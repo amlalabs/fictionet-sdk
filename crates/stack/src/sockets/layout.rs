@@ -3,7 +3,7 @@
 //!
 //! The caller makes each arena once, of at least these lengths, and hands
 //! them to the set's constructor, which cuts every row's buffers and run
-//! tables from them; the set allocates nothing after.
+//! tables from them. After that only `UdpMemory::grow` may ask for memory.
 
 /// The limits of a socket set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -72,17 +72,14 @@ theorem UdpRoomsMade.slot {before after : UdpSocks} (rooms : UdpRoomsMade udp be
     exact ⟨row, (wrote.rows slot same_).trans at', made⟩
 
 /-- `add`, full or not. -/
-theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp before) (entriesLaw : EntriesLaw udp)
-    (added : UdpTableAdded udp before after) : UdpRoomsMade udp after := by
+theorem UdpRoomsMade.added {before after : UdpSocks} {more : Bool} (rooms : UdpRoomsMade udp before)
+    (entriesLaw : EntriesLaw udp) (added : UdpTableAdded udp more before after) : UdpRoomsMade udp after := by
   refine rooms.carried fun new slot entry' read here stands => ?_
   obtain ⟨old, _, readOld, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new', readNew, size, each⟩ := added.entries old readOld
+  obtain ⟨new', readNew, each, fresh⟩ := added.entries old readOld
   obtain rfl := Library.ok_inj (read.symm.trans readNew)
-  have inside : slot.val < old.val.length := by
-    have := (List.getElem?_eq_some_iff.1 here).1
-    have size' : new.val.length = old.val.length := size
-    omega
-  obtain ⟨e, was⟩ : ∃ e, old.val[slot.val]? = some e := ⟨_, List.getElem?_eq_getElem inside⟩
+  obtain ⟨e, was⟩ : ∃ e, old.val[slot.val]? = some e :=
+    Option.ne_none_iff_exists'.mp fun none_ => stands (fresh _ _ none_ here)
   obtain ⟨e', there, same_⟩ := each _ e was
   obtain rfl := Option.some.inj (here.symm.trans there)
   have pending : entry'.pending = e.pending := by
@@ -91,7 +88,8 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
     · exact absurd none_ stands
     · exact same_
   refine ⟨old, e, readOld, was, pending, fun row at_ _ => ?_⟩
-  obtain ⟨deferred, now⟩ := added.some_ slot row at_
+  obtain ⟨_, now, one⟩ := added.some_ slot row at_
+  obtain ⟨_, rfl⟩ := one.waiting
   exact ⟨_, now, rfl, rfl⟩
 
 /-- The place `send_room` takes says it. -/

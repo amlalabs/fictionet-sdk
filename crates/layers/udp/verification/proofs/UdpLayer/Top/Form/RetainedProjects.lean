@@ -30,7 +30,7 @@ def FittingSourcesSuit (c : Cfg) (sending : List Udp.Host.Taken) : Prop :=
 /-- What a step that changes no setting tells of its event: a queued send refused for anything but its
 size fits. `Udp::unsendable` checks the size first. -/
 def RetainedUdpEvent.SizeFirst : RetainedUdpEvent → Prop
-  | .refresh _ | .configured (.configure _) => False
+  | .refresh _ | .configured (.configure _) | .configured .grow => False
   | .retainedRefuse fNow req _ _ why => why = .doesNotFit ∨ Udp.Host.SendFits fNow req
   | _ => True
 
@@ -249,7 +249,7 @@ theorem RetainedUdpEvent.step_projects {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
   | configured ev =>
     refine ⟨trivial, ?_⟩
     cases ev with
-    | configure _ => exact sizeFirst.elim
+    | configure _ | grow => exact sizeFirst.elim
     | pull ev =>
       cases ev with
       | reportPull _ => obtain rfl : after = before := step; exact ⟨rfl, suits⟩

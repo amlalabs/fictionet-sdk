@@ -108,12 +108,18 @@
 //! # use fictionet_net::address::HardwareAddress;
 //! # use fictionet_net::{Limits, Net};
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-//! use fictionet_net::memory::{Borrowed, OwnedLink, OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
+//! use fictionet_net::memory::{Borrowed, NoHeap, OwnedLink, OwnedTcp, OwnedUdp};
+//! use fictionet_net::memory::{message_arena, reassembly_arena};
 //!
 //! const PACKETS: usize = reassembly_arena(1500);
 //! const MESSAGES: usize = message_arena(1500, 4);
-//! type SmallNet<'a> =
-//!     Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>, OwnedLink<Borrowed<'a>>, PACKETS, MESSAGES>;
+//! type SmallNet<'a> = Net<
+//!     OwnedTcp<Borrowed<'a>>,
+//!     OwnedUdp<false, Borrowed<'a>, NoHeap>,
+//!     OwnedLink<Borrowed<'a>>,
+//!     PACKETS,
+//!     MESSAGES,
+//! >;
 //!
 //! # const MAX: Limits = Limits::new().udp_sockets(1).udp_datagrams(2).udp_queue_bytes(1500);
 //! # fn main() -> Result<(), fictionet_net::Error> {

@@ -23,6 +23,7 @@ structure UdpTableOf (set : p.Sockets) (g : Program) (r : Records) : Prop where
   udpOnce : g.udps.Nodup
   udp : ∀ h e, UdpNamed set h e → UdpSocketOf g h e
   udpRows : ∀ row e, UdpEntryAt set row e → e.generation.val = g.udpRows.count row
+  udpGiven : ∀ row ∈ g.udpRows, ∃ e, UdpEntryAt set row e
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)
   unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
@@ -51,6 +52,7 @@ theorem UdpTableOf.same {set : p.Sockets} {g g' : Program} {r : Records} (table 
       placed := by rw [same.draft]; exact old.placed
       draft := by rw [same.draft]; exact old.draft }
   udpRows := by rw [same.udpRows]; exact table.udpRows
+  udpGiven := by rw [same.udpRows]; exact table.udpGiven
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted

@@ -56,11 +56,12 @@ theorem runs_agree {log : List RetainedUdpEvent} {q : RunWithConfig} (run : Ran 
   induction run with
   | nil init => rw [init.2]; rfl
   | @snoc _ _ _ e _ step ih =>
-    rcases e with ((_ | _) | _) | _ | _ | _
+    rcases e with ((_ | _) | _ | _) | _ | _ | _
     · exact step.2.2.1
     · obtain rfl : _ = _ := step; exact ih
+    · obtain ⟨_, rfl⟩ := step; exact ih
     · obtain rfl : _ = _ := step; exact ih
-    · obtain rfl : _ = _ := step; exact ih
+    · obtain ⟨_, rfl⟩ := step; exact ih
     · exact step.2.2.1
     · exact step.2.2.1
 
@@ -78,7 +79,7 @@ private theorem host_after {before after : RunWithConfig} {e : RetainedUdpEvent}
     rcases waiting_after moved p other.2 with ⟨closed, _⟩ | ⟨_, kept⟩
     · exact (other.1 p closed).elim
     · rw [kept, none_, List.append_nil]
-  rcases e with (((e | _ | _) | _) | _) | _ | _ | _
+  rcases e with (((e | _ | _) | _) | _ | _) | _ | _ | _
   · obtain ⟨_, _, _, _, ran, _⟩ := step
     cases e with
     | step event result => exact .inl ⟨event, result, rfl, ran.2.2.1⟩
@@ -95,8 +96,9 @@ private theorem host_after {before after : RunWithConfig} {e : RetainedUdpEvent}
     obtain ⟨_, _, _, ⟨⟩⟩ := step
     rfl
   · obtain rfl : after = before := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
+  · obtain ⟨_, rfl⟩ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
   · obtain rfl : after = _ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
-  · obtain rfl : after = _ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
+  · obtain ⟨_, rfl⟩ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, moved⟩ := step
     exact .inr ⟨fun p => by simp [moved, waitingOn], fun _ _ is => nomatch is⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, moved⟩ := step
@@ -246,7 +248,7 @@ theorem receive_stays {past steps more : List RetainedUdpEvent} {port : ReceiveP
   obtain ⟨asking, runFirst, step⟩ := runs_last run
   -- The event that took the call is the RECEIVE, and what it gave is the datagram.
   obtain ⟨result, rfl⟩ : ∃ result, e = hostEvent (.receive port cap) result := by
-    rcases e with (((e | _ | _) | _) | _) | _ | _ | _
+    rcases e with (((e | _ | _) | _) | _ | _) | _ | _ | _
     · cases e with
       | step event result => cases event <;> cases took; exact ⟨result, rfl⟩
       | _ => cases took

@@ -32,7 +32,7 @@ use fictionet_layer_link::{Arenas as LinkArenas, Link, Memory as LinkMemory};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub use build::{SetKeys, SetMemory, set_of};
-pub use heap::{Heap, HeapOf};
+pub use heap::{Heap, HeapOf, NoHeap};
 pub use owned::owned_on;
 pub use types::{Config, RouteTableFull};
 

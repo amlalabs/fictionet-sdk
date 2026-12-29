@@ -54,7 +54,7 @@ theorem kept (put : DatagramsPutOff p t Q us) (count : next.count = us.count) (k
     DatagramsPutOff p t Q next := by
   unfold DatagramsPutOff
   rw [count]
-  exact PutOffOnly.kept put kept
+  exact PutOffOnly.kept put kept.putsOffNone
 
 /-- UDP is told to go on. -/
 private theorem told (timed : Timed udpMem us.udp) (run : sockets.udp.UdpSockets.unblock p.udp us = ok next) :
@@ -78,7 +78,7 @@ theorem failed_v6 (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {now : U64} {h
     (goes : (socketUpper p.tcp p.udp).unblocked mid = ok after) : DatagramsPutOff p t' Q' after.udp := by
   obtain ⟨_, _, _, -, failed, drained, -⟩ := socket_failed_v6_eq run
   obtain ⟨_, _, -, tells, rfl⟩ := StackEffect.socket_unblocked_ran goes
-  refine told (drained.toPulls.keeps (Q := Timed udpMem) (fun pull timed => timed.kept (pull_kept (metasOk p) (payloadsOk p) (rowsOk p) pull)) ?_) tells
+  refine told (drained.toPulls.keeps (Q := Timed udpMem) (fun pull timed => timed.kept (pull_kept (metasOk p) (payloadsOk p) (rowsOk p) pull).putsOffNone) ?_) tells
   exact failed_v6_timed (rowsOk p) (metasOk p) (payloadsOk p) put.timed failed
 
 /-- The sockets take the interface's latest configuration. -/
@@ -87,7 +87,7 @@ theorem sync (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {s : p.Iface}
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨_, _, -, tells, rfl⟩ := StackEffect.socket_unblocked_ran sync.unblocked
   refine told (us := { ss.udp with udp := _ }) (check_sources_timed (rowsOk p) ?_ sync.checks) tells
-  exact put.timed.kept (.of_rows rfl rfl)
+  exact put.timed.kept (SendsKept.of_rows rfl rfl).putsOffNone
 
 /-- A report of a size changes no socket. -/
 theorem learned (put : DatagramsPutOff p t Q ss.udp) {lesson}

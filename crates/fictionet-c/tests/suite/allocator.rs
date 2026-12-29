@@ -15,6 +15,8 @@ pub struct Ledger {
     pub room: Cell<usize>,
     pub granted: Cell<usize>,
     pub moved: Cell<usize>,
+    /// Refuse one request, after as many more as this.
+    pub before_refusal: Cell<Option<usize>>,
     live: RefCell<Vec<(*mut c_void, usize, usize)>>,
 }
 
@@ -24,6 +26,7 @@ impl Ledger {
             room: Cell::new(room),
             granted: Cell::new(0),
             moved: Cell::new(0),
+            before_refusal: Cell::new(None),
             live: RefCell::new(Vec::new()),
         }
     }
@@ -42,6 +45,11 @@ impl Ledger {
     }
 
     fn grants(&self) -> bool {
+        let before = self.before_refusal.take();
+        if before == Some(0) {
+            return false;
+        }
+        self.before_refusal.set(before.map(|more| more - 1));
         let granted = self.granted.get();
         self.granted
             .set(granted + usize::from(granted < self.room.get()));

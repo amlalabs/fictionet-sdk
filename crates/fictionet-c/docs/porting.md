@@ -3,7 +3,7 @@
 A program written for lwIP's raw API (`NO_SYS=1`) ports to `fictionet.h`
 call for call. The program keeps its loop and its clock; what changes is
 that lwIP's callbacks become calls the program makes after each poll, and
-that a network gets all its memory when it is made.
+that a network gets its memory when it is made.
 
 ## What stays the same
 
@@ -26,12 +26,13 @@ that a network gets all its memory when it is made.
   `fnet_tcp_status` for what `tcp_sent`, `tcp_err` and `connected` would
   have said. Nothing runs inside the stack but the device callbacks, and a
   device callback that calls back into the network gets `FNET_ERR_BUSY`.
-- **Memory is sized once.** `fnet_limits_t` says how many TCP and UDP
+- **Memory is sized when the network is made.** `fnet_limits_t` says how many TCP and UDP
   sockets and how large their buffers. Then either `fnet_layout` gives the
   octets and `fnet_new` takes them (any alignment), as with lwIP's static
   pools, or `fnet_create` takes the blocks from the program's own `alloc`,
   `realloc` and `free`, as with `MEM_LIBC_MALLOC`. There is no `pbuf` pool and
-  no `MEMP_NUM_*`, and no packet allocates. Listeners and connections share the TCP rows:
+  no `MEMP_NUM_*`, and no packet allocates. After `fnet_create`, `fnet_bind_udp`
+  takes memory for one more socket when all are in use. Listeners and connections share the TCP rows:
   a server with one listener and four open connections needs five.
 - **The room for ICMP messages is fixed.** Every network keeps up to 16
   messages, such as answers to pings, until they can be sent. That room is

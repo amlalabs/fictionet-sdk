@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_udp_UdpTo
@@ -56,6 +57,9 @@ structure sockets.UdpMemory (Self : Type _) (Self_Entries : Type _)
     Self_Entries (Slice sockets.UdpEntry)
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst : core.convert.AsMut
     Self_Entries (Slice sockets.UdpEntry)
+  grow : Self_Clause0_Rows → Self_Entries →
+    fictionet_layer_udp.memory.Config → Result (Bool × Self_Clause0_Rows ×
+    Self_Entries)
   set_addresses : Self_Clause0_Addresses →
     fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize) → Result Self_Clause0_Addresses

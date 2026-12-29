@@ -12,10 +12,10 @@
 //! socket in it gets a new serial, so an old copy of a handle is refused
 //! and never reaches the new socket.
 
-use core::alloc::{Allocator, Layout};
+use core::alloc::Layout;
 use core::ops::{Deref, DerefMut};
 
-use fictionet_block::{Block, Borrowed, Filling, Region};
+use fictionet_block::{Block, Borrowed, Filling, Region, Table};
 use fictionet_net::{BootstrapSocket, TcpListener, TcpStream, UdpSocket};
 
 use crate::allocator::CAllocator;
@@ -61,31 +61,46 @@ impl<S: Slot> Record<S> {
 pub enum Records<S: 'static> {
     /// On the caller's memory.
     Lent(Block<Record<S>, Borrowed<'static>>),
-    /// On memory from the caller's allocator.
-    Heap(Block<Record<S>, CAllocator>),
+    /// On memory from the caller's allocator: it grows.
+    Heap(Table<Record<S>, CAllocator>),
 }
 
 impl<S: Slot> Records<S> {
-    /// `count` free records on memory from `allocator`.
+    /// Room for `count` records on memory from `allocator`, which gives more
+    /// when they are in use.
     pub(crate) fn from_allocator(count: usize, allocator: CAllocator) -> Result<Self, Code> {
-        let records = Filling::new(count, allocator).map_err(|_| Code::Allocation)?;
-        free_records(records).map(Self::Heap)
+        Filling::new(count, allocator)
+            .map(|records| Self::Heap(records.into()))
+            .map_err(|_| Code::Allocation)
     }
 
     /// `count` free records on memory from `region`.
     pub(crate) fn cut(count: usize, region: &mut Region<'static>) -> Result<Self, Code> {
-        let records = Filling::cut(count, region).ok_or(Code::Memory)?;
-        free_records(records).map(Self::Lent)
+        let mut records = Filling::cut(count, region).ok_or(Code::Memory)?;
+        while records.push(Record::FREE).is_ok() {}
+        // Every place has its record now.
+        records.full().map(Self::Lent).map_err(|_| Code::Full)
     }
-}
 
-/// A free record in every place of `records`.
-fn free_records<S: Slot, A: Allocator>(
-    mut records: Filling<Record<S>, A>,
-) -> Result<Block<Record<S>, A>, Code> {
-    while records.push(Record::FREE).is_ok() {}
-    // Every place has its record now.
-    records.full().map_err(|_| Code::Full)
+    /// The place of a free record, a new one when all are in use. `Full` when
+    /// there is no memory for it.
+    fn free(&mut self) -> Result<usize, Code> {
+        if let Some(at) = self.iter().position(|r| r.slot.is_free()) {
+            return Ok(at);
+        }
+        let Self::Heap(records) = self else {
+            return Err(Code::Full);
+        };
+        if records.is_full() {
+            let one_more = records.len().saturating_add(1);
+            records
+                .grow(records.more_places())
+                .or_else(|_| records.grow(one_more))
+                .map_err(|_| Code::Full)?;
+        }
+        records.push(Record::FREE).map_err(|_| Code::Full)?;
+        Ok(records.len() - 1)
+    }
 }
 
 impl<S> Deref for Records<S> {
@@ -94,7 +109,7 @@ impl<S> Deref for Records<S> {
     fn deref(&self) -> &[Record<S>] {
         match self {
             Self::Lent(records) => records,
-            Self::Heap(records) => records,
+            Self::Heap(records) => records.as_ref(),
         }
     }
 }
@@ -103,7 +118,7 @@ impl<S> DerefMut for Records<S> {
     fn deref_mut(&mut self) -> &mut [Record<S>] {
         match self {
             Self::Lent(records) => records,
-            Self::Heap(records) => records,
+            Self::Heap(records) => records.as_mut(),
         }
     }
 }
@@ -246,14 +261,6 @@ fn find<S: Slot, H: Handle>(records: &mut [Record<S>], h: H) -> Result<&mut Reco
     }
 }
 
-/// The place of a free record in `records`.
-fn free<S: Slot>(records: &[Record<S>]) -> Result<usize, Code> {
-    records
-        .iter()
-        .position(|r| r.slot.is_free())
-        .ok_or(Code::Full)
-}
-
 /// Puts `slot` in the free record `at` with a fresh serial: the handle
 /// that names it.
 fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: usize, slot: S) -> H {
@@ -268,13 +275,13 @@ fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: usize, slot
 
 impl State {
     /// The place of a free TCP record.
-    pub fn free_tcp(&self) -> Result<usize, Code> {
-        free(&self.tcp)
+    pub fn free_tcp(&mut self) -> Result<usize, Code> {
+        self.tcp.free()
     }
 
     /// The place of a free UDP record.
-    pub fn free_udp(&self) -> Result<usize, Code> {
-        free(&self.udp)
+    pub fn free_udp(&mut self) -> Result<usize, Code> {
+        self.udp.free()
     }
 
     /// Puts `slot` in the free TCP record `at`: its handle.

@@ -48,12 +48,13 @@ theorem udpHoldingAfter_step {facts : Udp.Host.Facts} {c : Cfg} {q next : RunWit
     (step : RetainedUdpEvent.step facts c q e next) :
     next.res.udp.host.bootstrap = udpHoldingAfter q.res.udp.host.bootstrap e := by
   cases e with
-  | refresh live => obtain rfl := step; rfl
+  | refresh live => obtain ⟨_, rfl⟩ := step; rfl
   | retainedSend => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, same_⟩ := step; rw [same_]; rfl
   | retainedRefuse => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, same_⟩ := step; rw [same_]; rfl
   | configured e =>
     cases e with
-    | configure live => obtain rfl := step; rfl
+    | configure live => obtain ⟨_, rfl⟩ := step; rfl
+    | grow => obtain rfl := step; rfl
     | pull e =>
       cases e with
       | reportPull => obtain rfl := step; rfl
@@ -213,7 +214,7 @@ theorem PublicReached.holding (reached : PublicReached p state m) {port : U16} {
     (holds : PublicHolds p state.sockets port i) : ∃ q ∈ udpHolding m.udp.ordinary, q.port = port.val := by
   obtain ⟨q, tagged, st, _⟩ := reached.udp.aligned
   obtain ⟨row, read, port_, boot⟩ := holds
-  have inside : i.val < m.base.udpRows.val := by
+  have inside : i.val < m.udpRows.val := by
     by_contra past
     cases Library.ok_inj (read.symm.trans (p.storage.udpLayer.rows.2.2.1 _ _ i st.body.count (Nat.le_of_not_lt past)))
   have sock := st.body.boot.acquiring i row inside read boot

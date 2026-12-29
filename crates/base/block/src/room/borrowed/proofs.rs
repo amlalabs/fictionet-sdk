@@ -35,8 +35,7 @@ fn cut_anywhere<T: Copy + PartialEq + kani::Arbitrary, U>() {
         let value: T = kani::any();
         assert!(room.push(value).is_ok() == (room.places() > 0));
         drop(cut::<U>(kani::any(), &mut region));
-        let mut values = room.close();
-        if let Some(first) = values.get_mut().first_mut() {
+        if let Some(first) = room.get_mut().first_mut() {
             assert!(*first == value);
             *first = kani::any();
         }

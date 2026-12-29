@@ -67,36 +67,85 @@ impl<T, A: Allocator> Room<T, A> {
         Ok(())
     }
 
+    /// Room for `places` values, those written as they are. Nothing changes
+    /// when the allocator refuses, when no layout is that large, or when
+    /// there is as much room already.
+    pub fn grow(&mut self, places: usize) -> Result<(), AllocError> {
+        if places <= self.places {
+            return Ok(());
+        }
+        let old = Layout::array::<T>(self.places).map_err(|_| AllocError)?;
+        let new = Layout::array::<T>(places).map_err(|_| AllocError)?;
+        if new.size() != 0 {
+            let block = if old.size() == 0 {
+                self.allocator.allocate(new)?
+            } else {
+                // SAFETY: `allocator` gave the block for `old`, and `new` is
+                // no smaller. The old block is not used again: `first` is
+                // replaced below, or stays valid when this is refused.
+                unsafe { self.allocator.grow(self.first.cast(), old, new)? }
+            };
+            self.first = block.cast();
+        }
+        self.places = places;
+        Ok(())
+    }
+
     /// How many values are written.
     pub const fn len(&self) -> usize {
         self.len
     }
 
-    /// The values written, and no room for more.
-    pub const fn close(self) -> Values<T, A> {
-        Values(self)
-    }
-}
-
-/// The values written in a room that is closed.
-pub struct Values<T, A: Allocator>(Room<T, A>);
-
-impl<T, A: Allocator> Values<T, A> {
+    /// The values written.
     pub const fn get(&self) -> &[T] {
         // SAFETY: the first `len` places hold a value each, and no one
         // writes to them while `self` is borrowed.
-        unsafe { slice::from_raw_parts(self.0.first.as_ptr(), self.0.len) }
+        unsafe { slice::from_raw_parts(self.first.as_ptr(), self.len) }
     }
 
+    /// The values written, to change.
     pub const fn get_mut(&mut self) -> &mut [T] {
         // SAFETY: the first `len` places hold a value each, and no one else
         // reads or writes them while `self` is borrowed for writing.
-        unsafe { slice::from_raw_parts_mut(self.0.first.as_ptr(), self.0.len) }
+        unsafe { slice::from_raw_parts_mut(self.first.as_ptr(), self.len) }
     }
 
     #[cfg(feature = "alloc")]
     pub const fn allocator(&self) -> &A {
-        &self.0.allocator
+        &self.allocator
+    }
+
+    /// The values written, in a room that is full.
+    ///
+    /// # Panics
+    ///
+    /// A place is still empty.
+    pub const fn close(self) -> Values<T, A> {
+        assert!(self.len == self.places, "a place is still empty");
+        Values(self)
+    }
+}
+
+/// The values in a room that is closed: one in every place.
+pub struct Values<T, A: Allocator>(Room<T, A>);
+
+impl<T, A: Allocator> Values<T, A> {
+    pub const fn get(&self) -> &[T] {
+        self.0.get()
+    }
+
+    pub const fn get_mut(&mut self) -> &mut [T] {
+        self.0.get_mut()
+    }
+
+    /// The room again, full.
+    pub fn open(self) -> Room<T, A> {
+        self.0
+    }
+
+    #[cfg(feature = "alloc")]
+    pub const fn allocator(&self) -> &A {
+        self.0.allocator()
     }
 }
 
@@ -127,4 +176,4 @@ impl<T, A: Allocator> Drop for Room<T, A> {
 }
 
 #[cfg(kani)]
-mod proofs;
+pub mod proofs;

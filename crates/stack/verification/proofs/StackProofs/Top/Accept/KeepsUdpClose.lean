@@ -94,6 +94,7 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
     refine stands.keeps_udp saw shown on tells clock rfl noError
       { Program.SameTcp.refl g with } (table.at_one (table.apart held)
         (fun j e ne => udpEntryAt_other (fun is => ne (UScalar.eq_of_val_eq (is.symm.trans place))) written)
+        ⟨_, (udpEntryAt_written (set := before.sockets) place written).mpr rfl⟩
         (fun e here => by
           cases (udpEntryAt_written (set := before.sockets) place written).mp here
           exact ⟨table.udpRows _ entry named.2.1, .inr rfl⟩)

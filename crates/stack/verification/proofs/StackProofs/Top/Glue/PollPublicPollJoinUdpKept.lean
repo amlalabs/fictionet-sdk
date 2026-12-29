@@ -38,7 +38,7 @@ theorem UdpKept.imp {m : PublicModel p} {u : fictionet_layer_udp.Udp p.UM p.U p.
 
 /-- The state of UDP between public calls, in the form a step of a poll reads. -/
 theorem PublicReached.udpCarried {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
-    ∃ owing, UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows
+    ∃ owing, UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows
       state.sockets.udp.udp m.udp m.accepted m.ended owing := by
   obtain ⟨owing, ledger, owes⟩ := reached.udp.ledger
   exact ⟨owing, ledger, owes, reached.udp.carrier.rows.1, reached.udp.aligned⟩

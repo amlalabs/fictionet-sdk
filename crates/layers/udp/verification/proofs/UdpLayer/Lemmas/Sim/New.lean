@@ -169,6 +169,10 @@ private theorem queues_fit_loop_returns (rows : R) (layout : memory.Layout) (hal
       repeat' split
       all_goals first | exact ⟨_, rfl⟩ | exact rest
 
+/-- `part` of the rows stays when a socket is written in its place. -/
+def WritesKeep {R T α : Type} (rows : fictionet_core.layer.Rows R T) (part : R → α) : Prop :=
+  ∀ t i row back row', rows.row_mut t i = ok (some row, back) → part (back (some row')) = part t
+
 /-- What `Udp.new_loop` from `at'` leaves of the rows `rows`: the rows
 `rows'` it answers, with the same count and slot count, the places before
 `at'` unchanged, and each populated place from `at'` on a closed socket over
@@ -180,6 +184,8 @@ structure NewLoopOut (count : Usize) (rows : R) (at' : Usize) (rows' : R) : Prop
   row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count
   /-- The slot count. -/
   slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows
+  /-- What no write of a socket changes. -/
+  kept : ∀ {α : Type} (part : R → α), WritesKeep mem.fictionet_corelayerRowsSelf_RowsSocketInst part → part rows' = part rows
   /-- The places before `at'`. -/
   before : ∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i
   /-- The places from `at'` on. -/
@@ -200,7 +206,7 @@ theorem new_loop_spec
   | zero =>
     intro at' rows hk hle hcnt
     have hlt : ¬ at' < count := by scalar_tac
-    refine ⟨rows, { loop := (by rw [Udp.new_loop]; simp [hlt]), row_count := hcnt, slots := rfl, before := (fun _ _ => rfl), after := (fun i hi1 hi2 => by omega) }⟩
+    refine ⟨rows, { loop := (by rw [Udp.new_loop]; simp [hlt]), row_count := hcnt, slots := rfl, kept := fun _ _ => rfl, before := (fun _ _ => rfl), after := (fun i hi1 hi2 => by omega) }⟩
   | succ k ih =>
     intro at' rows hk hle hcnt
     have hlt : at' < count := by scalar_tac
@@ -237,7 +243,7 @@ theorem new_loop_spec
       have hslots' := hnl.slots
       have hpre := hnl.before
       have hpost := hnl.after
-      refine ⟨rows', { hnl with loop := ?_, slots := (by rw [hslots', hslots1]), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
+      refine ⟨rows', { hnl with loop := ?_, slots := (by rw [hslots', hslots1]), kept := fun part keep => (hnl.kept part keep).trans (keep _ _ _ _ _ hrm), before := (fun i hi => ?_), after := (fun i hi1 hi2 => ?_) }⟩
       · rw [Udp.new_loop]
         simp [hlt, hrm, hclose, UdpQueue.clear_eq, hat1]
         exact hloop
@@ -343,6 +349,8 @@ structure NewRows (rows : R) (n : Usize) (rows' : R) : Prop where
   /-- The slot count. -/
   slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' =
     Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows
+  /-- What no write of a socket changes. -/
+  kept : ∀ {α : Type} (part : R → α), WritesKeep mem.fictionet_corelayerRowsSelf_RowsSocketInst part → part rows' = part rows
   /-- An empty place stays empty, a socket is closed over the same slices. -/
   closed : ∀ i, i.val < n.val →
     (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none →
@@ -361,15 +369,6 @@ structure NewState (config : memory.Config) (host : memory.HostConfig) (arenas :
     (ephemeral_key := host.ephemeral_key) (bootstrap := UdpBuild.bootstrapMode b) (config := config)
   /-- The rows. -/
   rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst → NewRows mem arenas.rows n s.rows
-
-private theorem half_max : ∃ half : Usize, core.num.Usize.MAX / 2#usize = ok half ∧
-    half.val = Usize.max / 2 := by
-  obtain ⟨half, run, value⟩ := ok_of_spec
-    (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
-  refine ⟨half, run, ?_⟩
-  have two : (2#usize).val = 2 := rfl
-  have top : (core.num.Usize.MAX).val = Usize.max := by scalar_tac
-  rw [value, two, top]
 
 /-- A queue total, the product of twice the sockets and a size saturated, is
 other than `usize::MAX` exactly when the product is below it. -/
@@ -512,7 +511,7 @@ theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : 
     exact ⟨o, hfit⟩
   · obtain ⟨rows'', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) count
     obtain rfl := Library.ok_inj (out.loop.symm.trans cleared)
-    exact ⟨out.row_count, out.slots, fun i inside => out.after i (by simp) inside⟩
+    exact ⟨out.row_count, out.slots, out.kept, fun i inside => out.after i (by simp) inside⟩
 
 /-- `Udp::new` builds a layer on every argument it takes. -/
 theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD}

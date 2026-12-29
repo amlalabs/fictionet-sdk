@@ -19,7 +19,7 @@ theorem PublicCall.takeUdpError_steps {p : PublicProfile} {before : p.State} {mo
     (before.withUdp next)).StepsSaw model := by
   rw [StackEffect.udp_view_take_error] at ran
   obtain ⟨taken, fields⟩ := udp_take_error_of_run p.storage.udpEntries ran
-  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_)
+  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_ (by rw [fields]; exact ⟨rfl, rfl⟩))
   · have table := reached.udp.carrier.table
     cases taken with
     | stale _ same => rw [same]; exact table

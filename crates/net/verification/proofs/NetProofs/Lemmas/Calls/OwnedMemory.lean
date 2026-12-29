@@ -1,12 +1,15 @@
 import BlockProofs.Storage
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Top.Glue.PollNetTraceConcreteProfile
+import NetProofs.Lemmas.Calls.TableSlices
+import StackProofs.Lemmas.StackStorageSliceVec
 
-/-! # Net's heap memory is the stack proofs' heap memory -/
+/-! # Net's heap memory keeps the laws the stack proofs ask for
+
+`OwnedTcp`'s memory is the one the stack proofs have for vectors. `OwnedUdp`'s is not: its tables grow. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open BlockProofs (block_as_mut)
-open StackGlue.Poll StackEffect.StorageSliceVec
+open Machines.Storage StackGlue.Poll StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
@@ -16,9 +19,10 @@ namespace NetCalls
 def bootstrapOf (acquire : Bool) : fictionet_layer_udp.Bootstrap :=
   if acquire then .Acquiring else .Off
 
-/-- The profile of a network on the heap. -/
-abbrev heap {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D) : PublicProfile :=
-  .owned R MB driver (bootstrapOf acquire)
+private theorem block_lawful (T A : Type) : SliceLawful (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice T A)
+    (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice T A) := by
+  rw [block_as_mut]
+  exact sliceLawful_vec T
 
 /-- `OwnedTcp`'s memory. -/
 theorem owned_tcp (A : Type) :
@@ -29,30 +33,28 @@ theorem owned_tcp (A : Type) :
   simp only [block_as_mut]
   rfl
 
-/-- `OwnedUdp<ACQUIRE>`'s memory. -/
-theorem owned_udp (A : Type) (acquire : Bool) :
-    fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284 A
-      acquire = vecUdpSocketsMemory (bootstrapOf acquire) := by
-  have boot : fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284.BOOTSTRAP A
-      acquire = bootstrapOf acquire := by
-    unfold fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284.BOOTSTRAP
-    rfl
-  unfold fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284
-    fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284
-  simp only [boot, block_as_mut]
+/-- `OwnedUdp<ACQUIRE>`'s memory, whose tables grow from `later`. -/
+abbrev ownedUdp {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A) :=
+  fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryTableUdpEntryABlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284
+    acquire later
+
+variable {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A)
+
+theorem owned_udp_bootstrap :
+    (ownedUdp acquire later).fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok (bootstrapOf acquire) := by
+  refine congrArg ok ?_
+  unfold fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284.BOOTSTRAP
   rfl
 
-/-- So the heap profile's TCP memory is Net's. -/
-theorem heap_tcp (A : Type) {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D) :
-    (heap acquire R MB driver).tcp =
-      fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA A :=
-  (owned_tcp A).symm
+theorem owned_udp_lawful : UdpStorageLaws (ownedUdp acquire later).fictionet_layer_udpmemoryMemoryInst where
+  metas := block_lawful _ _
+  payload := block_lawful _ _
+  rows := rowsLawful_blanket _ _ (on_heap_lawful _ _ _) (on_heap_keeps _ _ _)
 
-/-- And its UDP memory, for either `ACQUIRE`. -/
-theorem heap_udp (A : Type) {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D) :
-    (heap acquire R MB driver).udp =
-      fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284 A
-        acquire :=
-  (owned_udp A acquire).symm
+/-- The interface's list of addresses is the one UDP reads. -/
+theorem owned_udp_addresses {held next addresses : UdpAddresses}
+    (run : (ownedUdp acquire later).set_addresses held next = ok addresses) : addresses = next :=
+  have made : (ownedUdp acquire later).set_addresses held next = ok next := rfl
+  Library.ok_inj (run.symm.trans made)
 
 end NetCalls

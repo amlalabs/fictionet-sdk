@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
+import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 
 /-! # A UDP socket that is bound to nothing has nothing queued to send
@@ -191,13 +192,9 @@ private theorem UdpUnboundIdle.mint (idle : UdpUnboundIdle udp before) {slot : U
   rw [rows] at rowAt
   exact (idle entries read slot entry row here rowAt free).resolve_left (by simp [isFree])
 
-theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : EntriesLaw udp) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
-    {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (ran : sockets.udp.UdpSockets.add udp before = ok (answer, after)) : UdpUnboundIdle udp after := by
-  have walk := (udpSockets_add_native_exact rows entriesLaw table ran).1
-  clear ran table
-  generalize (0#usize : Usize) = start at walk
+private theorem UdpUnboundIdle.scan (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
+    (entriesLaw : EntriesLaw udp) {capacity start : Usize} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (walk : UdpAddScan udp capacity before start answer after) : UdpUnboundIdle udp after := by
   induction walk with
   | end_ _ => exact idle
   | passed _ _ reclaim read fields _ ih =>
@@ -207,6 +204,37 @@ theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful
     exact idle.reclaim rows entriesLaw reclaim one (was.trans (now.symm.trans read)) slot entry row here rowAt
   | unrepresentable _ _ reclaim _ mint _ ih => exact ih ((idle.reclaim rows entriesLaw reclaim).mint mint)
   | returned _ reclaim _ mint => exact (idle.reclaim rows entriesLaw reclaim).mint mint
+
+private theorem UdpUnboundIdle.grown (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
+    {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity) {more : Bool}
+    (grown : UdpTableGrown udp before after more) : UdpUnboundIdle udp after := by
+  intro entries read slot entry row here rowAt free
+  obtain ⟨old, readOld, size, -⟩ := table.backing
+  obtain ⟨_, now, is⟩ := grown.storage.entries old readOld
+  cases Library.ok_inj (now.symm.trans read)
+  have added := grown.added rows table.rowCount
+  obtain ⟨was, _, readRow, -⟩ := rows.1 before.udp.rows slot
+  cases was with
+  | none =>
+    rcases added.none_ slot readRow with none_ | ⟨_, _, now, fresh⟩
+    · cases Library.ok_inj (rowAt.symm.trans none_)
+    · cases Library.ok_inj (rowAt.symm.trans now); exact .inr fresh.idle.2
+  | some was =>
+    obtain ⟨_, now, one⟩ := added.some_ slot was readRow
+    cases Library.ok_inj (rowAt.symm.trans now)
+    obtain ⟨_, rfl⟩ := one.waiting
+    have inside : slot.val < old.val.length := Nat.lt_of_lt_of_eq (udp_row_inside rows table.rowCount readRow) size.symm
+    rw [is, List.getElem?_append_left inside] at here
+    exact idle old readOld slot entry was here readRow free
+
+theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
+    (entriesLaw : EntriesLaw udp) {capacity more : Usize} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (add : UdpTableAdd udp capacity before more answer after) : UdpUnboundIdle udp after := by
+  cases add with
+  | free walk => exact idle.scan rows entriesLaw walk
+  | full walk table kept => exact (idle.scan rows entriesLaw walk).grown rows table kept
+  | made walk table grown _ _ last =>
+    exact ((idle.scan rows entriesLaw walk).grown rows table grown).scan rows entriesLaw last
 
 #print axioms UdpUnboundIdle.steady
 #print axioms UdpUnboundIdle.sendSlice

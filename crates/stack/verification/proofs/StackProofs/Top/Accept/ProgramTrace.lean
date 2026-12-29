@@ -27,6 +27,7 @@ def modelOn {p : PublicProfile} (m : PublicModel p) {D : Type} (driver : device.
   ipEvents := m.ipEvents
   tcpLog := m.tcpLog
   tcpEvents := m.tcpEvents
+  udpRows := m.udpRows
   udp := m.udp
   accepted := m.accepted
   ended := m.ended
@@ -44,6 +45,7 @@ def modelBack {p : PublicProfile} {D : Type} {driver : device.Device D} (m : Pub
   ipEvents := m.ipEvents
   tcpLog := m.tcpLog
   tcpEvents := m.tcpEvents
+  udpRows := m.udpRows
   udp := m.udp
   accepted := m.accepted
   ended := m.ended

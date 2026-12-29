@@ -20,6 +20,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetNet.Groups.net_limits_Layout
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -11,6 +11,7 @@ public import FictionetLayerUdp.Groups.Queue_new
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

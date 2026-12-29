@@ -43,13 +43,14 @@ theorem UdpRowBeside.trans {a b c : Option sockets.UdpEntry} (first : UdpRowBesi
     · exact .inr ⟨generation, tag, was, same.trans now⟩
     · rw [now] at was'; cases was'
 
-/-- The row of `h`: it was `old`, not in use; it is `new` now, in `use`, its generation one higher.
-`entries` and `final` are the whole tables, before and after. -/
+/-- The row of `h`: it was `old`, not in use; it is `new` now, in `use`, its generation one higher. A row that the table
+grew by was an empty one. `entries` and `final` are the whole tables, before and after. -/
 structure UdpRowTurned (use : sockets.Use) {p : PublicProfile} (before after : p.UdpTable) (h : sockets.UdpHandle)
     (entries final : Slice sockets.UdpEntry) (old new : sockets.UdpEntry) : Prop where
   read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok entries
   left : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok final
-  was : entries[UScalar.cast .Usize h.row]? = some old
+  inside : (UScalar.cast .Usize h.row : Usize).val ≤ entries.val.length
+  was : entries[UScalar.cast .Usize h.row]?.getD .EMPTY = old
   unnamed : old.state ≠ .Named
   now : final[UScalar.cast .Usize h.row]? = some new
   state : new.state = use

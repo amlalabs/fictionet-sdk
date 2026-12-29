@@ -123,8 +123,9 @@ theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
 
 /-- At one clock the pull leaves UDP no more to do, and settled. -/
 theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ table run => by
-  obtain ⟨_, _, ran, _, _, most⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries (us := us) table tick
+  obtain ⟨_, _, ran, _, left, most⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries (us := us) table tick
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
+  rw [udpWork_eq p _ table.count, udpWork_eq p _ left.count]
   exact most
 
 theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => by

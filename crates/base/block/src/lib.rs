@@ -1,8 +1,9 @@
-//! A fixed number of places from an allocator, whose refusal is an answer.
+//! Memory from an allocator, whose refusal is an answer.
 //!
 //! A [`Block`] holds a number of values fixed when it is made, in memory of
 //! any [`Allocator`](core::alloc::Allocator). It never grows. A [`Filling`] is a block on its way:
-//! room for the values, which are put in one by one.
+//! room for the values, which are put in one by one. A [`Table`] is for a
+//! number of values not known before: it takes more memory when it is asked to.
 //!
 //! Without an allocator, [`Filling::cut`] takes the memory from octets the
 //! program lends, a [`Region`].
@@ -45,7 +46,9 @@ mod allocator;
 mod block;
 mod region;
 mod room;
+mod table;
 
 pub use allocator::{DEFAULT_ALLOCATOR, DefaultAllocator};
 pub use block::{Block, Filling};
 pub use region::{Borrowed, Region};
+pub use table::Table;

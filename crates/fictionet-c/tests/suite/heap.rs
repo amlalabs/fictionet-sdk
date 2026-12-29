@@ -77,6 +77,58 @@ fn each_refused_request_is_an_error_and_everything_goes_back() {
 }
 
 #[test]
+fn udp_sockets_past_the_limit_open_until_the_allocator_refuses() {
+    let ledger = Ledger::new(usize::MAX);
+    let (wire, _q) = loopback();
+    let h = Host::create(wire, 1, &limits(), &ledger.functions()).expect("a network");
+    let mut sockets = [UdpSocket::default(); 9];
+    let mut bind =
+        |k: usize| unsafe { fnet_bind_udp(h.net, &any(7000 + k as u16), &raw mut sockets[k]) };
+    for k in 0..limits().udp_sockets {
+        assert_eq!(bind(k), OK);
+    }
+    // The next one needs more memory. However much of it is granted, a
+    // refusal is an error, and the same call works later.
+    let mut granted = 0;
+    ledger.room.set(ledger.granted.get());
+    while bind(limits().udp_sockets) != OK {
+        granted += 1;
+        assert!(granted < 20, "a call asks for a few blocks only");
+        ledger.room.set(ledger.granted.get() + granted);
+    }
+    assert!(granted > 0);
+    ledger.room.set(usize::MAX);
+    for k in limits().udp_sockets + 1..9 {
+        assert_eq!(bind(k), OK);
+    }
+    // Every handle names its own socket.
+    for socket in &mut sockets {
+        assert_eq!(unsafe { fnet_udp_close(h.net, socket) }, OK);
+    }
+    drop(h);
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn a_table_that_can_not_double_grows_by_one() {
+    // One more socket needs room in the table of its records and in two of the
+    // network. Each asks for twice as much first, and then for one place.
+    for granted in 0..3 {
+        let ledger = Ledger::new(usize::MAX);
+        let (wire, _q) = loopback();
+        let h = Host::create(wire, 1, &limits(), &ledger.functions()).expect("a network");
+        let mut socket = UdpSocket::default();
+        let mut bind =
+            |k: usize| unsafe { fnet_bind_udp(h.net, &any(7000 + k as u16), &raw mut socket) };
+        for k in 0..limits().udp_sockets {
+            assert_eq!(bind(k), OK);
+        }
+        ledger.before_refusal.set(Some(granted));
+        assert_eq!(bind(limits().udp_sockets), OK, "{granted}");
+    }
+}
+
+#[test]
 fn a_network_without_sockets_and_bad_limits() {
     let ledger = Ledger::new(usize::MAX);
     let functions = ledger.functions();

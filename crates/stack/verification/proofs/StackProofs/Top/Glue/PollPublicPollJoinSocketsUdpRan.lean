@@ -21,8 +21,8 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (since : PublicUdpAt model next.udp items history log accepted ends owing q tagged) {ordinary : List RetainedUdpEvent}
-    (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next)
+    (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.udpRows)
+    (rooms : UdpRoomsMade p.udp next) (queues : UdpSizesKept before.sockets.udp next)
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items) → told)
     (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
@@ -51,7 +51,7 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
     .same rfl rfl rfl rfl, at_.of_same_link rfl rfl rfl { at_.lower with } at_.tcp ?_ ?_ synced,
       .same, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran, logged⟩
-  · constructor <;> try exact ledgerKept
+  · constructor <;> try first | exact ledgerKept | exact UdpRowsMade.same
     all_goals simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
@@ -60,9 +60,10 @@ theorem PublicPollAt.udpRan {next : p.UdpTable} (at_ : PublicPollAt p before mod
   · intro _ here; simp at here
   · intro _ here; simp [PublicObservation.framesRead, List.filterMap_map] at here
   · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
-  · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+  · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
         { before.sockets with udp := next } := ⟨lookups, q, tagged, st⟩
-    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms, ledgerKept.order at_.udp.order⟩
+    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms,
+      queues.queues at_.udp.queues, ledgerKept.order at_.udp.order⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge, answered⟩ := at_.crossed
     refine ⟨lower, ip, tcp, st.kept.toKept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_,
       .second items merge ?_ ?_,
@@ -82,14 +83,14 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (since : PublicUdpAt model next.udp items history log accepted ends owing q tagged) {ordinary : List RetainedUdpEvent}
-    (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next)
+    (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.udpRows)
+    (rooms : UdpRoomsMade p.udp next) (queues : UdpSizesKept before.sockets.udp next)
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items) → told)
     (errors : UdpErrorsKept model.base.mtu.val before.sockets.udp next items) :
     PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last [] [] ordinary log) :=
-  (at_.udpRan (.inl synced) above since ran table rooms heard errors).weaken (fun _ h => h) fun _ base _ h =>
+  (at_.udpRan (.inl synced) above since ran table rooms queues heard errors).weaken (fun _ h => h) fun _ base _ h =>
     ⟨by unfold PublicSynced; rw [base]; exact synced, h⟩
 
 #print axioms PublicPollAt.udpRan

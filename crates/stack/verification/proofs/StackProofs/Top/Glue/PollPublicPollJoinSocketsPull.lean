@@ -54,7 +54,7 @@ theorem PublicUdpAboveSince.pulls {m : PublicModel p} {h : List PublicUdpHistory
 
 theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   intro before next handed run m at_ synced
-  have table : UdpSocketOccupiedTable p.udp next m.base.udpRows :=
+  have table : UdpSocketOccupiedTable p.udp next m.udpRows :=
     (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
   have rooms := (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at_.udp.rooms
   have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨⟨_, _, _, _, at_.udpSince⟩, fun _ here => nomatch here⟩
@@ -62,7 +62,8 @@ theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   obtain ⟨⟨_, _, _, _, _, _, _, on⟩, above⟩ := start.pulls pulls
   obtain ⟨_, ran, _⟩ := on.run
   have sizes := on.sizes at_ synced.2
-  refine (at_.udpStep (next := next) ⟨synced.1, sizes⟩ above on ran table rooms (Or.imp_right ?_)
+  refine (at_.udpStep (next := next) ⟨synced.1, sizes⟩ above on ran table rooms
+    (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).sizes (Or.imp_right ?_)
     (.pulled pulls noted sizes)).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩
   rintro ⟨_, here⟩

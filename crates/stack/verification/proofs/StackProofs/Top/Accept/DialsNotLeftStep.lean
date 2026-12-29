@@ -83,7 +83,7 @@ theorem StandsWith.not_left_step {seen : List (PublicObservation p)} {step : Ste
       (r.and (recordsSeen seen items)) := by
   intro d (dialled : d ∈ told.dials) x member left
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have rel' := tcpRel_of_reached reached records (stands.holds.follows follows)
+  have rel' := tcpRel_of_reached reached records (stands.holds.follows follows reached)
   obtain ⟨t, user, is, leaves⟩ := rel'.asked_of_userLeft (Uniq.mem_subLog member) left
   rw [recordOf_and] at member
   rcases List.mem_append.mp member with old | added

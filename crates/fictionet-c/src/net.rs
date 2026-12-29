@@ -114,7 +114,7 @@ pub unsafe extern "C" fn fnet_new(
 /// and the sockets `*limits` allows, on `*device`, at `now_us`. Writes the
 /// network in `*net`.
 ///
-/// Every block is asked for in this call. `FNET_ERR_ALLOCATION` when the
+/// The blocks for `*limits` are asked for in this call. `FNET_ERR_ALLOCATION` when the
 /// allocator refuses one: the others have gone back to it then.
 ///
 /// # Safety

@@ -200,7 +200,7 @@ theorem records (c : CallRan o s n call m next seen entries calls items g r step
 
 /-- The settings are those of the model after the call. -/
 theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
-  c.stood.with_.holds.follows c.ordered.valid.follows
+  c.stood.with_.holds.follows c.ordered.valid.follows c.there
 
 theorem starts (c : CallRan o s n call m next seen entries calls items g r step) :
     StartsWithTicks n after.ifaceState.stack.last_now next :=

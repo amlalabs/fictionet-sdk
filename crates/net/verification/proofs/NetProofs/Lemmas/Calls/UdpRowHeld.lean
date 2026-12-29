@@ -20,17 +20,40 @@ namespace NetCalls
 
 /-- The UDP table of a reached state is well formed. -/
 theorem udp_table_of {p : PublicProfile} {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
-    UdpSocketOccupiedTable p.udp state.sockets.udp m.base.udpRows := reached.udp.carrier.table
+    UdpSocketOccupiedTable p.udp state.sockets.udp m.udpRows := reached.udp.carrier.table
 
-/-- One step of an add's walk: the row it looks at stays, or was a closed socket's and is freed. -/
+/-- What a search leaves of the entries it passed: each is as it was, or was a closed socket's and is free. -/
+structure UdpPassed (entries final : Slice sockets.UdpEntry) : Prop where
+  length : final.val.length = entries.val.length
+  rows : ∀ i : Usize, final[i]? = entries[i]? ∨
+    ∃ e : sockets.UdpEntry, entries[i]? = some e ∧ e.state = .Leaving ∧ final[i]? = some { e with state := .Free }
+
+theorem UdpPassed.refl (entries : Slice sockets.UdpEntry) : UdpPassed entries entries := ⟨rfl, fun _ => .inl rfl⟩
+
+theorem UdpPassed.trans {a b c : Slice sockets.UdpEntry} (first : UdpPassed a b) (next : UdpPassed b c) :
+    UdpPassed a c where
+  length := next.length.trans first.length
+  rows i := by
+    rcases next.rows i with same | ⟨e, was, leaving, now⟩
+    · exact (first.rows i).imp same.trans fun ⟨e, was, leaving, now⟩ => ⟨e, was, leaving, same.trans now⟩
+    · rcases first.rows i with same | ⟨_, _, _, freed⟩
+      · exact .inr ⟨e, same.symm.trans was, leaving, now⟩
+      · cases was.symm.trans freed; cases leaving
+
+/-- Such a row, by use and generation. -/
+theorem UdpPassed.beside {entries final : Slice sockets.UdpEntry} (passed : UdpPassed entries final) (i : Usize) :
+    UdpRowBeside entries[i]? final[i]? := by
+  rcases passed.rows i with same | ⟨e, was, leaving, now⟩
+  · exact .inl (congrArg _ same)
+  · exact .inr ⟨e.generation, e.tag, by rw [was, Option.map_some, udpUse, leaving], by rw [now]; rfl⟩
+
+/-- One step of an add's walk. -/
 theorem reclaimed {p : PublicProfile} {capacity at_ : Usize} {before mid : p.UdpTable}
     (table : UdpSocketOccupiedTable p.udp before capacity) (inside : at_ < capacity)
     (run : sockets.udp.UdpSockets.free_if_settled p.udp before at_ = ok mid) :
     UdpSocketOccupiedTable p.udp mid capacity ∧
     ∃ entries final, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok entries ∧
-      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref mid.entries = ok final ∧
-      ∀ i : Usize, final[i]? = entries[i]? ∨
-        ∃ e : sockets.UdpEntry, entries[i]? = some e ∧ e.state = .Leaving ∧ final[i]? = some { e with state := .Free } := by
+      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref mid.entries = ok final ∧ UdpPassed entries final := by
   obtain ⟨entries, read, length, _, _⟩ := table.backing
   have bound : at_.val < entries.val.length := by rw [← Slice.length, length]; exact inside
   have found : entries[at_]? = some entries.val[at_.val] := by
@@ -38,21 +61,13 @@ theorem reclaimed {p : PublicProfile} {capacity at_ : Usize} {before mid : p.Udp
   obtain ⟨_, _, branch⟩ := udpSockets_reclaim_exact p.storage.udpLayer.rows p.storage.udpEntries read found run
   refine ⟨branch.preserves_occupancy table read found, ?_⟩
   cases branch with
-  | kept _ same => subst mid; exact ⟨entries, entries, read, read, fun _ => .inl rfl⟩
+  | kept _ same => subst mid; exact ⟨entries, entries, read, read, .refl _⟩
   | freed leaving _ _ afterRead _ _ =>
-    refine ⟨entries, _, read, afterRead, fun i => ?_⟩
+    refine ⟨entries, _, read, afterRead, by simp, fun i => ?_⟩
     by_cases here : i = at_
     · subst i
       exact .inr ⟨_, found, leaving, slice_set_opt_some_getElem?_self _ _ _ bound⟩
     · exact .inl (slice_set_opt_some_getElem?_ne _ _ _ _ (Ne.symm here))
-
-/-- Such a step, by use and generation. -/
-private theorem beside_of_step {was now : Option sockets.UdpEntry}
-    (step : now = was ∨ ∃ e : sockets.UdpEntry, was = some e ∧ e.state = .Leaving ∧ now = some { e with state := .Free }) :
-    UdpRowBeside was now := by
-  rcases step with rfl | ⟨e, rfl, leaving, rfl⟩
-  · exact .inl rfl
-  · exact .inr ⟨e.generation, e.tag, by rw [Option.map_some, udpUse, leaving], rfl⟩
 
 /-- The table after a row that an add does not take. -/
 theorem passed_table {p : PublicProfile} {capacity : Usize} {mid next : p.UdpTable} {entries}
@@ -82,24 +97,26 @@ private theorem UdpRowHeld.earlier {p : PublicProfile} {before next after : p.Ud
     (held : UdpRowHeld next after h entries final old new)
     (nextRead : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref next.entries = ok between)
     (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok first)
-    (step : ∀ i : Usize, between[i]? = first[i]? ∨ ∃ e : sockets.UdpEntry, first[i]? = some e ∧ e.state = .Leaving ∧
-      between[i]? = some { e with state := .Free }) : ∃ was, UdpRowHeld before after h first final was new := by
+    (passed : UdpPassed first between) : ∃ was, UdpRowHeld before after h first final was new := by
   cases Library.ok_inj (nextRead.symm.trans held.turned.read)
   have others : ∀ i : Usize, i ≠ UScalar.cast .Usize h.row → UdpRowBeside first[i]? final[i]? := fun i other =>
-    (beside_of_step (step i)).trans (held.turned.others i other)
-  rcases step (UScalar.cast .Usize h.row) with same | ⟨e, was, leaving, now⟩
-  · exact ⟨old, { held with turned := { held.turned with read, was := same ▸ held.turned.was, others } }⟩
-  · rw [held.turned.was] at now
-    cases now
+    (passed.beside i).trans (held.turned.others i other)
+  have inside := passed.length ▸ held.turned.inside
+  have here := held.turned.was
+  rcases passed.rows (UScalar.cast .Usize h.row) with same | ⟨e, was, leaving, now⟩
+  · exact ⟨old, { held with turned := { held.turned with read, inside, was := same ▸ here, others } }⟩
+  · rw [now] at here
+    subst here
     exact ⟨e, { held with
-      turned := { held.turned with read, was, unnamed := by rw [leaving]; nofun, grown := held.turned.grown, others } }⟩
+      turned := { held.turned with
+        read, inside, was := by rw [was]; rfl, unnamed := by rw [leaving]; nofun, grown := held.turned.grown, others } }⟩
 
 /-- The walk of an add that answers a handle leaves its row held. -/
 private theorem scanned {p : PublicProfile} {capacity start : Usize} {before after : p.UdpTable} {answer}
     (walk : UdpAddScan p.udp capacity before start answer after)
     (table : UdpSocketOccupiedTable p.udp before capacity) :
     ∀ h, answer = .Ok h → start.val ≤ (UScalar.cast .Usize h.row : Usize).val ∧
-      ∃ entries final old new, UdpRowHeld before after h entries final old new := by
+      (UScalar.cast .Usize h.row : Usize).val < capacity.val ∧ ∃ entries final old new, UdpRowHeld before after h entries final old new := by
   induction walk with
   | end_ _ => nofun
   | @passed before mid next after at_ nextIndex answer inside advance reclaim read fields _ ih =>
@@ -107,10 +124,10 @@ private theorem scanned {p : PublicProfile} {capacity start : Usize} {before aft
     obtain ⟨midTable, entries, midEntries, beforeRead, midRead, step⟩ := reclaimed table inside reclaim
     obtain ⟨_, _, midRead', _, _, nextRead⟩ := read
     cases Library.ok_inj (midRead.symm.trans midRead')
-    obtain ⟨from_, _, final, _, new, held⟩ := ih (passed_table midTable midRead nextRead fields) h named
+    obtain ⟨from_, below, _, final, _, new, held⟩ := ih (passed_table midTable midRead nextRead fields) h named
     have advanced := Library.add_val advance
     obtain ⟨was, done⟩ := held.earlier nextRead beforeRead step
-    exact ⟨by simp only [UScalar.ofNatCore_val_eq] at advanced; omega, entries, final, was, new, done⟩
+    exact ⟨by simp only [UScalar.ofNatCore_val_eq] at advanced; omega, below, entries, final, was, new, done⟩
   | @unrepresentable before mid next after at_ nextIndex answer generation tag inside advance reclaim width mint _ ih =>
     -- No later row has a number either.
     intro h named
@@ -131,7 +148,8 @@ private theorem scanned {p : PublicProfile} {capacity start : Usize} {before aft
       { turned :=
           { read := midRead
             left := written
-            was
+            inside := Nat.le_of_lt bound
+            was := by rw [was]; rfl
             unnamed := by rw [free]; nofun
             now := slice_set_opt_some_getElem?_self _ _ _ bound
             state := rfl
@@ -146,15 +164,70 @@ private theorem scanned {p : PublicProfile} {capacity start : Usize} {before aft
           rw [congrArg sockets.udp.UdpSockets.udp mint.fields]
           exact known.2 }
     obtain ⟨was, done⟩ := held.earlier midRead beforeRead step
-    exact ⟨le_rfl, entries, _, was, _, done⟩
+    exact ⟨le_rfl, inside, entries, _, was, _, done⟩
+
+/-- The search of a table with no free row passes every entry, where each row has a number. -/
+private theorem passed_all {p : PublicProfile} {capacity start : Usize} {before after : p.UdpTable} {answer} {row : U32}
+    (walk : UdpAddScan p.udp capacity before start answer after)
+    (table : UdpSocketOccupiedTable p.udp before capacity) (named : sockets.row_u32 capacity = ok (some row)) :
+    answer = .Err () → ∃ entries final,
+      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok entries ∧
+      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok final ∧ UdpPassed entries final := by
+  induction walk with
+  | end_ =>
+    obtain ⟨entries, read, _⟩ := table.backing
+    exact fun _ => ⟨entries, entries, read, read, .refl _⟩
+  | passed inside _ reclaim read fields _ ih =>
+    intro full
+    obtain ⟨midTable, entries, _, beforeRead, midRead, step⟩ := reclaimed table inside reclaim
+    obtain ⟨_, _, midRead', _, _, nextRead⟩ := read
+    cases Library.ok_inj (midRead.symm.trans midRead')
+    obtain ⟨_, final, again, left, rest⟩ := ih (passed_table midTable midRead nextRead fields) full
+    cases Library.ok_inj (nextRead.symm.trans again)
+    exact ⟨entries, final, beforeRead, left, step.trans rest⟩
+  | unrepresentable inside _ _ narrow =>
+    cases Library.ok_inj ((row_u32_narrow narrow (Nat.le_of_lt inside)).symm.trans named)
+  | returned => nofun
 
 /-- The row an `add_udp` gave is held. -/
 theorem udp_row_held {p : PublicProfile} {ss next : p.Sockets} {h : sockets.UdpHandle} {capacity}
     (table : UdpSocketOccupiedTable p.udp ss.udp capacity)
     (added : sockets.SocketSet.add_udp p.tcp p.udp ss = ok (.Ok h, next)) :
     ∃ entries final old new, UdpRowHeld ss.udp next.udp h entries final old new := by
-  obtain ⟨walk, _, _⟩ := socketSet_add_udp_native_exact p.storage.udpLayer.rows p.storage.udpEntries table added
-  exact (scanned walk table h rfl).2
+  obtain ⟨_, did, _, _⟩ :=
+    socketSet_add_udp_native_exact p.storage.udpLayer.rows p.storage.udpEntries p.storage.udpGrow table added
+  cases did with
+  | free scan => exact (scanned scan table h rfl).2.2
+  | made scan searched grown one room last named =>
+    obtain ⟨_, named⟩ := named
+    obtain ⟨first, seen, read, readSeen, passed⟩ := passed_all scan table named rfl
+    obtain ⟨from_, below, entries, final, old, new, held⟩ := scanned last room h rfl
+    obtain ⟨_, again, are⟩ := grown.storage.entries seen readSeen
+    cases Library.ok_inj (again.symm.trans held.turned.read)
+    obtain ⟨_, readSeen', length, _⟩ := searched.backing
+    cases Library.ok_inj (readSeen.symm.trans readSeen')
+    have end_ : (UScalar.cast .Usize h.row : Usize).val = seen.val.length := by
+      rw [← Slice.length, length]; omega
+    -- The row is the one the table grew by.
+    have empty : old = .EMPTY := by
+      rw [← held.turned.was, slice_getElem?_eq_val, are, end_, List.getElem?_append_right le_rfl, Nat.sub_self]
+      rfl
+    subst empty
+    refine ⟨first, final, .EMPTY, new, { held with turned := { held.turned with
+      read
+      inside := by rw [← passed.length, end_]
+      was := by rw [slice_getElem?_eq_val, List.getElem?_eq_none (by rw [← passed.length, end_])]; rfl
+      others := fun i other => ?_ } }⟩
+    refine (passed.beside i).trans ?_
+    have beside := held.turned.others i other
+    rw [slice_getElem?_eq_val entries, are] at beside
+    by_cases old_ : i.val < seen.val.length
+    · rwa [List.getElem?_append_left old_, ← slice_getElem?_eq_val] at beside
+    · have past : seen.val.length < i.val := by
+        refine Nat.lt_of_le_of_ne (Nat.le_of_not_lt old_) fun same => other (UScalar.eq_of_val_eq ?_)
+        rw [end_, same]
+      rw [List.getElem?_append_right (Nat.le_of_not_lt old_), List.getElem?_eq_none (by simp; omega)] at beside
+      rwa [slice_getElem?_eq_val seen, List.getElem?_eq_none (Nat.le_of_not_lt old_)]
 
 /-- The handle names the row it holds. -/
 theorem UdpRowHeld.names {p : PublicProfile} {before table : p.UdpTable} {h : sockets.UdpHandle}

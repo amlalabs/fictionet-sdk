@@ -27,8 +27,8 @@ theorem PublicCall.giveUpUdpRoom_steps {p : PublicProfile} {before : p.State} {m
       exact reached.udp.rooms.slot ⟨written, fun _ _ => by rw [rest]⟩ fun stands =>
         (stands (by simp [udpEntryReserved, sockets.udp.Pending.NONE])).elim
   exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
-    ((call.effect table minted fun _ => False).occupied p.storage.udpLayer.rows table) rooms
-    (by rw [layer]; exact ⟨rfl, rfl, rfl⟩) fun q _ st => ⟨q, by simpa [layer] using st⟩
+    ((call.effect table minted fun _ => False).occupied p.storage.udpLayer.rows id table) rooms
+    (by rw [call.rest]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩) fun q _ st => ⟨q, by simpa [layer] using st⟩
 
 #print axioms PublicCall.giveUpUdpRoom_steps
 

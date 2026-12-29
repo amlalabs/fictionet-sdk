@@ -314,8 +314,27 @@ fn exported(block: &Declaration<'_>) -> String {
     if is_type(block) && !block.text.contains("@[reducible") {
         text.replace("\ndef ", "\n@[expose]\ndef ")
     } else {
-        text
+        implicit_types(&text)
     }
+}
+
+/// The text with the type parameters of a trait record's methods implicit, as
+/// the fields take them. Aeneas writes `room := fun (T : Type) =>` for a method
+/// `room<T>` without bounds on `T`, which Lean refuses.
+fn implicit_types(text: &str) -> String {
+    let lines = text.split('\n').map(|line| {
+        let types = line
+            .split_once(" := fun (")
+            .and_then(|(field, rest)| Some((field, rest.strip_suffix(" : Type) =>")?)));
+        match types {
+            Some((field, types)) => {
+                let types = types.replace(") (", "} {");
+                format!("{field} := fun {{{types} : Type}} =>")
+            }
+            None => line.to_owned(),
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// The ranges of blocks that form each group, in source order. A group holds

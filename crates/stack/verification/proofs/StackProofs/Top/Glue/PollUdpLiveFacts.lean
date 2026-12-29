@@ -25,7 +25,7 @@ theorem layerFactsOf_effective {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     exact { settings := lf.settings
             send_buffer := lf.send_buffer
             max_send_options := lf.max_send_options
-            max_ports := lf.max_ports
+            max_ports := rfl
             host_addresses := rfl
             send_tunnel_ports := lf.send_tunnel_ports
             local_fragmentation := lf.local_fragmentation

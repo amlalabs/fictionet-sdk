@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.PublicProfile
+import UdpLayer.Top.RowsMade
 import StackProofs.Top.Glue.PollNetTraceBootstrapKept
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
@@ -43,8 +44,6 @@ structure PublicBase (p : PublicProfile) where
   udpCfg : UdpLayerSim.Cfg
   udpFacts : Udp.Host.Facts
   udpLayer : LayerFactsOf udpCfg udpFacts
-  /-- The UDP rows there are, in use or not. -/
-  udpRows : Usize
 
 /-- What a native configure does to Link before its next call, for the Link relation of
 the medium. -/
@@ -79,6 +78,8 @@ structure PublicModel (p : PublicProfile) where
   ipEvents : List IpEv
   tcpLog : List TcpLayerTopJoin.TcpSettleEv
   tcpEvents : List TcpLayerTopJoin.LayerEvSettle
+  /-- The UDP rows there are, in use or not. A table on a heap may get more. -/
+  udpRows : Usize
   udp : PublicSourceHistory
   /-- Each accepted datagram, at the index it was accepted with. -/
   accepted : List PublicUdpOrdinalEntry
@@ -152,6 +153,18 @@ def deviceLinkFrames (l : List (PublicObservation p)) : List LinkDeviceFrame :=
 
 end PublicObservation
 
+/-- `after` rows, where there were `before` and a run made `made`: none came that the run did not make, and each that came
+has a number a handle can hold. -/
+def UdpRowsMade (before : Usize) (made : Nat) (after : Usize) : Prop :=
+  after.val ≤ before.val + made ∧ after.val ≤ max before.val (2 ^ 32)
+
+theorem UdpRowsMade.same {rows : Usize} {made : Nat} : UdpRowsMade rows made rows :=
+  ⟨Nat.le_add_right .., Nat.le_max_left ..⟩
+
+theorem UdpRowsMade.trans {a b c : Usize} {first next : Nat} (ab : UdpRowsMade a first b) (bc : UdpRowsMade b next c) :
+    UdpRowsMade a (first + next) c := by
+  unfold UdpRowsMade at *; omega
+
 open PublicObservation in
 /-- `after` is `before` with what `seen` shows, in order, and nothing else. -/
 structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen : List (PublicObservation p))
@@ -167,11 +180,12 @@ structure PublicModel.Follows {p : PublicProfile} (before : PublicModel p) (seen
   udpLog : after.udp.log = before.udp.log ++ udps seen
   ended : after.ended = before.ended ++ udpEnds seen
   ledgerKept : UdpLedgerKept before.accepted after.accepted
+  udpRows : UdpRowsMade before.udpRows (UdpLayerTop.rowsMade (udpSteps seen)) after.udpRows
 
 theorem PublicModel.Follows.refl {p : PublicProfile} (m : PublicModel p) : m.Follows [] m := by
   constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
     PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-    PublicObservation.udps, PublicObservation.udpEnds, UdpLedgerKept.refl]
+    PublicObservation.udps, PublicObservation.udpEnds, UdpLedgerKept.refl, UdpRowsMade.same]
 
 theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
     {first next : List (PublicObservation p)} (ab : a.Follows first b) (bc : b.Follows next c) :
@@ -187,5 +201,8 @@ theorem PublicModel.Follows.trans {p : PublicProfile} {a b c : PublicModel p}
   udpLog := by rw [bc.udpLog, ab.udpLog]; simp
   ended := by rw [bc.ended, ab.ended]; simp
   ledgerKept := ab.ledgerKept.trans bc.ledgerKept
+  udpRows := by
+    rw [PublicObservation.udpSteps_append, rowsMade_append]
+    exact ab.udpRows.trans bc.udpRows
 
 end StackGlue.Poll

@@ -4,8 +4,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
 /-! # What `sync_sockets_slow` logs
 
-UDP alone logs settings, in three events. Each is a fixed function of the stack and of the sizes UDP
-held before. -/
+UDP alone logs settings, in three events. Each is a fixed function of the stack, of the sizes UDP
+held before and of the number of its rows. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerTop
@@ -19,8 +19,8 @@ namespace StackGlue.Poll
 /-- What UDP logs in one slow sync with `stack`, from the sizes `z4` and `z6`: the new sources and
 addresses at the old sizes, the same at the stack's sizes, then the sources the check leaves. -/
 def SlowSyncRun {R MB : Usize} (stack : stackOn! lm R MB) (z4 z6 : Usize) (run : List RetainedUdpEvent) : Prop :=
-  run = [.refresh (udpSyncTold stack z4 z6), .configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2)),
-    .refresh (udpSyncLive stack)]
+  ∃ slots, run = [.refresh (udpSyncTold stack z4 z6 slots),
+    .configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2 slots)), .refresh (udpSyncLive stack slots)]
 
 variable {p : PublicProfile}
 

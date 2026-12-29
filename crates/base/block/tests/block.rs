@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::rc::Rc;
 
-use fictionet_block::{Block, Filling};
+use fictionet_block::{Block, Filling, Table};
 
 /// Refuses the request numbered `refuse`, and holds every block to the
 /// layout it was made with.
@@ -112,6 +112,116 @@ fn a_filling_becomes_a_block_when_full() {
     drop(left);
     assert_eq!(Rc::strong_count(&counted), 1);
     assert_eq!(ledger.live(), 0);
+}
+
+/// Room for one more value in `table`.
+fn make_room<T>(table: &mut Table<T, &Ledger>) -> Result<(), AllocError> {
+    if table.is_full() {
+        table.grow(table.more_places())
+    } else {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_table_grows_and_keeps_what_is_in_it() {
+    let ledger = Ledger::default();
+    let mut table = Table::from(Filling::new(0, &ledger).unwrap());
+    for value in 0..100u8 {
+        make_room(&mut table).unwrap();
+        table.push(Wide(value)).unwrap();
+    }
+    assert!((0..100).map(Wide).eq(table.as_ref().iter().cloned()));
+    assert_eq!(table.as_ref().as_ptr().addr() % 64, 0);
+    assert_eq!(ledger.live(), 1, "the smaller blocks went back");
+    assert_eq!(ledger.asked.get(), 8, "1, 2, 4 and on to 128 places");
+    drop(table);
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn a_table_that_is_refused_room_is_as_it_was() {
+    let ledger = Ledger::default();
+    let counted = Rc::new(());
+    let mut table = Table::from(Filling::new(2, &ledger).unwrap());
+    for _ in 0..2 {
+        make_room(&mut table).unwrap();
+        table.push(Rc::clone(&counted)).unwrap();
+    }
+    assert_eq!(ledger.asked.get(), 1, "the first two have room already");
+    ledger.refuse.set(Some(1));
+    assert!(make_room(&mut table).is_err());
+    assert!(table.push(Rc::clone(&counted)).is_err());
+    assert_eq!(table.len(), 2);
+    assert_eq!(Rc::strong_count(&counted), 3);
+
+    make_room(&mut table).unwrap();
+    table.push(Rc::clone(&counted)).unwrap();
+    assert_eq!(
+        Rc::strong_count(&counted),
+        4,
+        "a later request may be granted"
+    );
+    drop(table);
+    assert_eq!(Rc::strong_count(&counted), 1);
+    assert_eq!(ledger.live(), 0);
+}
+
+/// A table with the values 1 and 2 and room for `places`.
+fn one_and_two(places: usize, ledger: &Ledger) -> Table<u8, &Ledger> {
+    let mut filling = Filling::new(places, ledger).unwrap();
+    filling.push(1).unwrap();
+    filling.push(2).unwrap();
+    Table::from(filling)
+}
+
+#[test]
+fn a_table_has_the_places_it_was_granted() {
+    let ledger = Ledger::default();
+    let mut table = one_and_two(2, &ledger);
+    table.grow(5).unwrap();
+    for value in 3..=5 {
+        table.push(value).unwrap();
+    }
+    assert_eq!(table.as_ref(), [1, 2, 3, 4, 5]);
+    assert_eq!(ledger.asked.get(), 2, "one block of 2, one of 5");
+}
+
+#[test]
+fn a_refused_table_keeps_its_places_too() {
+    let ledger = Ledger::default();
+    let mut table = one_and_two(3, &ledger);
+    ledger.refuse.set(Some(1));
+    assert!(table.grow(5).is_err());
+    assert_eq!(table.as_ref(), [1, 2]);
+    table.push(3).unwrap();
+    assert_eq!(table.push(4), Err(4));
+}
+
+#[test]
+fn a_clone_of_a_table_has_the_same_room() {
+    let ledger = Ledger::default();
+    let table = one_and_two(3, &ledger);
+    let mut copy = table.clone();
+    copy.push(3).unwrap();
+    assert_eq!(copy.push(4), Err(4));
+    assert_eq!(
+        (table.as_ref(), copy.as_ref()),
+        (&[1, 2][..], &[1, 2, 3][..])
+    );
+    assert_eq!(ledger.live(), 2);
+}
+
+#[test]
+fn a_table_of_values_without_size_asks_nothing() {
+    let ledger = Ledger::default();
+    let mut table = Table::from(Filling::new(0, &ledger).unwrap());
+    for _ in 0..5 {
+        make_room(&mut table).unwrap();
+        table.push(()).unwrap();
+    }
+    assert_eq!(table.len(), 5);
+    assert_eq!(ledger.asked.get(), 0);
 }
 
 /// Its `clone` panics when no clones are left, and its drop when `bad`.

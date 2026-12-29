@@ -40,7 +40,7 @@ private theorem scan_full {p : PublicProfile} {capacity start : Usize} {before a
     cases Library.ok_inj (read.symm.trans beforeRead)
     obtain ⟨_, passedEntry, midRead', at_here, busy, nextRead⟩ := readMid
     cases Library.ok_inj (midRead.symm.trans midRead')
-    have still := stays here free (step slot)
+    have still := stays here free (step.rows slot)
     have advanced : nextIndex.val = at_.val + 1 := Library.add_val advance
     by_cases same : slot = at_
     · subst slot
@@ -63,8 +63,11 @@ theorem add_udp_finds {p : PublicProfile} {capacity : Usize} {ss next : p.Socket
     (here : entries[UScalar.cast .Usize r]? = some e) (free : e.state = .Free)
     (left : e.generation < core.num.U32.MAX) : answer ≠ .Err () := by
   intro full
-  obtain ⟨walk, _, _⟩ := socketSet_add_udp_native_exact p.storage.udpLayer.rows p.storage.udpEntries table ran
+  obtain ⟨_, did, _, _⟩ :=
+    socketSet_add_udp_native_exact p.storage.udpLayer.rows p.storage.udpEntries p.storage.udpGrow table ran
   obtain ⟨_, width⟩ := row_u32_of_cast r
-  exact scan_full walk table full entries _ e _ read here free left (Nat.zero_le _) width
+  cases did with
+  | full scan => exact scan_full scan table full entries _ e _ read here free left (Nat.zero_le _) width
+  | free | made => cases full
 
 end NetCalls

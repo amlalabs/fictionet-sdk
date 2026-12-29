@@ -38,6 +38,48 @@ unsafe impl Allocator for &Any {
     }
 }
 
+/// An allocator with any number of blocks out, as [`Allocator::grow`] and a
+/// clone need. It refuses whenever Kani likes, or never.
+#[derive(Default)]
+pub struct Moving {
+    out: Cell<usize>,
+    never_refuses: bool,
+}
+
+impl Moving {
+    pub const fn granting() -> Self {
+        Self {
+            out: Cell::new(0),
+            never_refuses: true,
+        }
+    }
+
+    pub const fn none_out(&self) -> bool {
+        self.out.get() == 0
+    }
+}
+
+// SAFETY: a block is of the layout asked, and lives until it is given back.
+unsafe impl Allocator for &Moving {
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        if !self.never_refuses && kani::any() {
+            return Err(AllocError);
+        }
+        // SAFETY: no room asks for an empty layout.
+        let block = NonNull::new(unsafe { alloc(layout) });
+        kani::assume(!self.never_refuses || block.is_some());
+        let block = block.ok_or(AllocError)?;
+        self.out.set(self.out.get() + 1);
+        Ok(NonNull::slice_from_raw_parts(block, layout.size()))
+    }
+
+    unsafe fn deallocate(&self, block: NonNull<u8>, layout: Layout) {
+        self.out.set(self.out.get() - 1);
+        // SAFETY: `alloc` gave the block, for this layout.
+        unsafe { dealloc(block.as_ptr(), layout) };
+    }
+}
+
 /// A value aligned to more than its size would ask.
 #[derive(Clone, Copy, PartialEq, kani::Arbitrary)]
 #[repr(align(64))]
@@ -50,9 +92,8 @@ fn one_value_in_any_length<T: Copy + PartialEq + kani::Arbitrary>() {
     if let Ok(mut room) = Room::new(places, &allocator) {
         assert!(room.places() == places && room.len() == 0);
         assert!(room.push(value).is_ok() == (places > 0));
-        let mut values = room.close();
-        assert!(values.get().len() == places.min(1));
-        if let Some(first) = values.get_mut().first_mut() {
+        assert!(room.get().len() == places.min(1));
+        if let Some(first) = room.get_mut().first_mut() {
             assert!(*first == value);
             *first = kani::any();
         }
@@ -89,6 +130,33 @@ fn too_large_a_layout_is_refused() {
 /// The most places of the proofs that write more than one value.
 const MOST: usize = 3;
 
+/// A room that grows keeps its values in their order, and one that is refused
+/// stays as it was, up to [`MOST`].
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_grown_room_keeps_its_values() {
+    let allocator = Moving::default();
+    let places = kani::any_where(|&places| places <= MOST);
+    let more = kani::any_where(|&more| more <= MOST);
+    let given: [u16; MOST + 1] = kani::any();
+    if let Ok(mut room) = Room::new(places, &allocator) {
+        let grown = room.grow(more).is_ok();
+        let half = if places < more { places } else { more };
+        for &value in &given[..half] {
+            assert!(room.push(value).is_ok());
+        }
+        let now = if grown { places.max(more) } else { places };
+        assert!(room.places() == now);
+        let again = room.grow(MOST + 1).is_ok();
+        assert!(room.get() == &given[..half]);
+        for &value in &given[half..] {
+            _ = room.push(value);
+        }
+        assert!(room.get() == &given[..if again { MOST + 1 } else { now }]);
+    }
+    assert!(allocator.none_out());
+}
+
 /// The values stand in the order they were written, up to [`MOST`].
 #[kani::proof]
 #[kani::unwind(5)]
@@ -103,6 +171,45 @@ fn octets_stay_in_order() {
         assert!(room.close().get() == &given[..places]);
     }
     assert!(allocator.out.get().is_none());
+}
+
+/// What is written through a room, and through the values of a closed one, is
+/// what they hold then. A closed room opens full, with its values, up to
+/// [`MOST`].
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_change_stays_and_a_closed_room_opens_full() {
+    let allocator = Any::default();
+    let places = kani::any_where(|&places| places <= MOST);
+    let (at, mut held): (usize, [u8; MOST]) = kani::any();
+    kani::assume(at < places);
+    if let Ok(mut room) = Room::new(places, &allocator) {
+        for &octet in &held[..places] {
+            assert!(room.push(octet).is_ok());
+        }
+        held[at] = kani::any();
+        room.get_mut()[at] = held[at];
+        assert!(room.get() == &held[..places]);
+        let mut values = room.close();
+        held[at] = kani::any();
+        values.get_mut()[at] = held[at];
+        assert!(values.get() == &held[..places]);
+        let mut room = values.open();
+        assert!(room.get() == &held[..places]);
+        assert!(room.places() == places && room.push(0).is_err());
+    }
+    assert!(allocator.out.get().is_none());
+}
+
+/// A room with an empty place does not close.
+#[kani::proof]
+#[kani::should_panic]
+fn a_room_with_an_empty_place_stays_open() {
+    let allocator = Any::default();
+    let places = kani::any_where(|&places| places == 1);
+    if let Ok(room) = Room::<u8, _>::new(places, &allocator) {
+        _ = room.close();
+    }
 }
 
 /// Counts how often it is dropped.

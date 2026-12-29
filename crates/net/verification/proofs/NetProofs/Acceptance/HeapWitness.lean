@@ -4,7 +4,8 @@ import StackProofs.Lemmas.SameVec
 /-! # The promise of a heap can be kept, whatever the heap refuses
 
 `Keeps` asks nothing that no heap can do: here is a heap for every choice of the requests to refuse.
-The choice may look at all that was asked before, so equal requests may be answered differently. -/
+The choice may look at all that was asked before, so equal requests may be answered differently. Nor does `Grows`:
+`counted` lets a table grow for a time, and then no more. -/
 
 open Aeneas Aeneas.Std Result
 open SameVec
@@ -19,6 +20,7 @@ def heapThat (refuses : List Event → Bool) : fictionet_net.iface.heap.Heap (Li
     ok (if refuses log then (none, log ++ [.refused]) else (some (same value n), log ++ [.granted T n]))
   room := fun {T} log n =>
     ok (if refuses log then (none, log ++ [.refused]) else (some ⟨alloc.vec.Vec.new T, n⟩, log ++ [.granted T n]))
+  grow := fun log table _ => ok (false, log, table)
   give_back := fun log held => ok (log ++ [.back held])
 
 theorem heapThat_keeps (refuses : List Event → Bool) : Keeps (heapThat refuses) id where
@@ -31,5 +33,32 @@ theorem heapThat_keeps (refuses : List Event → Bool) : Keeps (heapThat refuses
     · exact .inl ⟨_, by simp [heapThat, no], rfl⟩
     · exact .inr ⟨_, by simp [heapThat, no], rfl⟩
   give_back _ _ := ⟨_, rfl, rfl⟩
+
+/-- The heap that grants as many requests as the first number of its state says. The second counts what it refused. -/
+def counted : fictionet_net.iface.heap.Heap (Nat × Nat) Unit where
+  places := fun _ g n value => ok (match g with
+    | (left + 1, refused) => (some (same value n), left, refused)
+    | (0, refused) => (none, 0, refused + 1))
+  room := fun {T} g n => ok (match g with
+    | (left + 1, refused) => (some ⟨alloc.vec.Vec.new T, n⟩, left, refused)
+    | (0, refused) => (none, 0, refused + 1))
+  grow := fun g table places => ok (match g with
+    | (left + 1, refused) => (true, (left, refused), { table with size := places })
+    | (0, refused) => (false, (0, refused + 1), table))
+  give_back := fun g _ => ok g
+
+theorem counted_grows : Grows counted where
+  places
+    | _, _, (0, _), _, _ => ⟨none, _, rfl, nofun⟩
+    | _, _, (_ + 1, _), n, value => ⟨_, _, rfl, by rintro _ ⟨⟩; exact same_val value n⟩
+  grow
+    | (0, _), table, _ => ⟨false, _, table, rfl, rfl, nofun, fun _ => rfl⟩
+    | (_ + 1, _), _, _ => ⟨true, _, _, rfl, rfl, fun _ => le_rfl, nofun⟩
+  give_back g _ := ⟨g, rfl⟩
+
+theorem counted_counts : CountsRefusals counted (·.2) where
+  places {_ _ g} _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
+  grow {_ g} _ _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
+  give_back run := by cases Library.ok_inj run; rfl
 
 end NetAccept

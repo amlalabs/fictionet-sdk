@@ -49,7 +49,7 @@ variable {p : PublicProfile} {m : PublicModel p}
 private theorem since_prepared {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     (since : PublicUdpOn m u h) (now : U64) :
     ∃ o u', udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst u now = ok (o, u') ∧ PublicUdpOn m u' h ∧
-      ∀ unit, o = some unit → RetainedReady p.udp.fictionet_layer_udpmemoryMemoryInst u' m.base.udpRows unit := by
+      ∀ unit, o = some unit → RetainedReady p.udp.fictionet_layer_udpmemoryMemoryInst u' m.udpRows unit := by
   obtain ⟨next, log, accepted, ends, owing, run, logged, crossing, written, ledgerKept, noUdpCall,
     carried⟩ := since.carried
   obtain ⟨o, u', ran, after, ready⟩ := carried.prepare p.storage.udpLayer now

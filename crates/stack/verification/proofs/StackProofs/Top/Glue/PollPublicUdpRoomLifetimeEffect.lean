@@ -27,28 +27,29 @@ variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- What a call did to the table. `ends` says whose room it ended and `gives` whom it
-gave one. A call that is in neither for a standing room left it alone. -/
+gave one. A call that is in neither for a standing room left it alone. Only one that `adds` a socket may leave
+another number of rows. -/
 inductive UdpCallEffect (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) (capacity : Usize)
-    (ends : sockets.UdpHandle → Prop) (gives : sockets.UdpHandle → Prop) : Prop
+    (adds : Prop) (ends : sockets.UdpHandle → Prop) (gives : sockets.UdpHandle → Prop) : Prop
   /-- No room was taken. Where `ends` holds there was none. -/
   | steady (kept : UdpTableSteady udp before after)
       (nothing : ∀ handle, ends handle → ∀ slot row pending written,
         ¬ UdpRoomLive udp before handle slot row pending written)
-  /-- The scan of `add`. -/
-  | added (kept : UdpTableAdded udp before after) (occupied : UdpSocketOccupiedTable udp after capacity)
-      (nothing : ∀ handle, ¬ ends handle)
+  /-- `add`, whatever it answers. -/
+  | added {more larger} (own : adds) (kept : UdpTableAdded udp more before after)
+      (occupied : UdpSocketOccupiedTable udp after larger) (nothing : ∀ handle, ¬ ends handle)
   /-- The entry of `h` has no room now. -/
   | ended {h : sockets.UdpHandle} {slot : Usize} {entry next : sockets.UdpEntry}
       (selected : UdpSplitEntryAt udp before h slot entry) (wrote : UdpSlotWritten udp slot entry next before after)
       (occupied : UdpSocketOccupiedTable udp after capacity) (none_ : next.pending.len = core.num.Usize.MAX)
       (mine : ∀ handle, ends handle → handle = h)
-      (own : ends h) : UdpCallEffect udp before after capacity ends gives
+      (own : ends h) : UdpCallEffect udp before after capacity adds ends gives
   /-- The entry of `h` has a new room. -/
   | gave {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} {pending : sockets.udp.Pending}
       (selected : UdpSplitEntryAt udp before h slot entry)
       (wrote : UdpSlotWritten udp slot entry (udpEntryReserved entry pending) before after)
       (occupied : UdpSocketOccupiedTable udp after capacity) (nothing : ∀ handle, ¬ ends handle)
-      (got : gives h) : UdpCallEffect udp before after capacity ends gives
+      (got : gives h) : UdpCallEffect udp before after capacity adds ends gives
 
 /-- A handle is its tag and its row. -/
 theorem udpHandle_unique {table : UdpSocks} {a b : sockets.UdpHandle} {slot : Usize} {entry entry' : sockets.UdpEntry}
@@ -64,17 +65,18 @@ theorem udpHandle_unique {table : UdpSocks} {a b : sockets.UdpHandle} {slot : Us
   simp only [sockets.UdpHandle.mk.injEq]
   exact ⟨⟨tag, row⟩, trivial⟩
 
+/-- A call that adds no socket leaves as many rows. -/
 theorem UdpCallEffect.occupied (rows : RowsLawful (rowsOf udp)) {before after : UdpSocks} {capacity : Usize}
-    {ends gives} (effect : UdpCallEffect udp before after capacity ends gives)
+    {adds ends gives} (none_ : ¬ adds) (effect : UdpCallEffect udp before after capacity adds ends gives)
     (table : UdpSocketOccupiedTable udp before capacity) : UdpSocketOccupiedTable udp after capacity := by
   cases effect with
   | steady kept => exact kept.occupied table rows
-  | added _ occupied => exact occupied
+  | added own => exact absurd own none_
   | ended _ _ occupied => exact occupied
   | gave _ _ occupied => exact occupied
 
-theorem UdpCallEffect.room (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks} {capacity : Usize} {ends gives}
-    (effect : UdpCallEffect udp before after capacity ends gives) (table : UdpSocketOccupiedTable udp before capacity)
+theorem UdpCallEffect.room (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks} {capacity : Usize}
+    {adds ends gives} (effect : UdpCallEffect udp before after capacity adds ends gives) (table : UdpSocketOccupiedTable udp before capacity)
     {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize} {row : Socket U P}
     {pending : sockets.udp.Pending} {written : Slice U8}
     (live : UdpRoomLive udp before handle slot row pending written) :
@@ -83,7 +85,7 @@ theorem UdpCallEffect.room (storage : UdpStorageLaws (memOf udp)) {before after 
     (ends handle → UdpRoomOver udp after handle) := by
   cases effect with
   | steady kept nothing => exact ⟨fun _ _ => kept.live storage live, fun h => absurd live (nothing _ h _ _ _ _)⟩
-  | added kept _ nothing => exact ⟨fun _ _ => kept.live table minted live, fun h => absurd h (nothing _)⟩
+  | added _ kept _ nothing => exact ⟨fun _ _ => kept.live table minted live, fun h => absurd h (nothing _)⟩
   | @ended h at_ entry next selected wrote _ none_ mine own =>
     obtain ⟨entry', chosen, _⟩ := live.stands.entry
     by_cases here : slot = at_
@@ -141,7 +143,7 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
     {RS MS : Std.Usize} {st : stackOn! lm RS MS} (seen : UdpSendRoomCall udp before st handle len to_ octets answer last) (set : last.set = before.set)
     (count : last.count = before.count) (sizes : UdpSizesKept before last) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
-    UdpCallEffect udp before last capacity (fun _ => False)
+    UdpCallEffect udp before last capacity False (fun _ => False)
       (fun h => ∃ written, handle = h ∧ octets = written ∧ ∃ first, answer = .Ok first) := by
   cases seen with
   | invalidHandle | noRow => exact .steady (.refl _) fun _ h => h.elim
@@ -158,7 +160,7 @@ theorem udpSendWritten_effect {before last : UdpSocks} {handle : sockets.UdpHand
     (seen : UdpSendWrittenCall udp before st handle answer last) (set : last.set = before.set)
     (count : last.count = before.count) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
     (minted : handle.tag ≠ 0#u64) :
-    UdpCallEffect udp before last capacity (fun h => handle = h) (fun _ => ∃ _ : Slice U8, False) := by
+    UdpCallEffect udp before last capacity False (fun h => handle = h) (fun _ => ∃ _ : Slice U8, False) := by
   have none_ : ∀ entry, (udpEntryReserved entry sockets.udp.Pending.NONE).pending.len = core.num.Usize.MAX := by
     intro entry; simp only [udpEntryReserved, sockets.udp.Pending.NONE]
   have mine : ∀ h, handle = h → h = handle := fun _ h => h.symm
@@ -183,7 +185,7 @@ theorem udpSendWritten_effect {before last : UdpSocks} {handle : sockets.UdpHand
 theorem udpSplitSend_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : State}
     (call : NativeUdpSplitSend udp before after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before.sockets.udp capacity) (minted : (udpSplitSendHandle call).tag ≠ 0#u64) :
-    UdpCallEffect udp before.sockets.udp after.sockets.udp capacity (fun handle => UdpSplitSendEnds call handle)
+    UdpCallEffect udp before.sockets.udp after.sockets.udp capacity False (fun handle => UdpSplitSendEnds call handle)
       (fun handle => ∃ written, UdpSplitSendGives call handle written) := by
   have keeps := call.keeps storage entriesLaw
   have set : after.sockets.udp.set = before.sockets.udp.set := by rw [keeps.table]
@@ -194,9 +196,10 @@ theorem udpSplitSend_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
   | written => exact udpSendWritten_effect seen set count table minted
 
 theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+    (grows : UdpGrowLawful udp)
     {before after : UdpSocks} (call : NativeUdpRoomTableCall (lm := lm) udp before after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : ∀ h, call.handle = some h → h.tag ≠ 0#u64) :
-    UdpCallEffect udp before after capacity (fun handle => call.Ends handle) (fun _ => False) := by
+    UdpCallEffect udp before after capacity call.Adds (fun handle => call.Ends handle) (fun _ => False) := by
   cases call with
   | sendSlice handle data to_ answer ran =>
     obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
@@ -220,8 +223,9 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
       exact room.not_refused lookup
     | closed selected wrote _ none_ => exact .ended selected wrote occupied none_ (fun _ h => Eq.symm h) rfl
   | add answer ran =>
-    obtain ⟨added, occupied⟩ := udpSockets_add_added storage entriesLaw table ran
-    exact .added added occupied fun _ h => h
+    obtain ⟨_, add, occupied⟩ := udpSockets_add_exact storage.rows entriesLaw grows table ran
+    obtain ⟨_, added⟩ := add.added storage.rows entriesLaw
+    exact .added trivial added occupied fun _ h => h
   | setOptions handle options answer ran =>
     exact .steady (udpSockets_set_options_steady entriesLaw table (minted _ rfl) ran) fun _ h => h.elim
   | takeIcmpError handle answer ran =>
@@ -284,16 +288,17 @@ theorem UdpEndCall.entries {before after : Socks} {handle : sockets.UdpHandle}
 
 /-- Every public call. -/
 theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+    (grows : UdpGrowLawful udp)
     {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) (minted : call.Minted)
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before.sockets.udp capacity) :
-    UdpCallEffect udp before.sockets.udp after.sockets.udp capacity call.Ends (fun h => ∃ w, call.Gives h w) := by
-  have quiet : ∀ {x y : UdpSocks}, UdpTableSteady udp x y → UdpCallEffect udp x y capacity (fun _ => False)
+    UdpCallEffect udp before.sockets.udp after.sockets.udp capacity call.Adds call.Ends (fun h => ∃ w, call.Gives h w) := by
+  have quiet : ∀ {x y : UdpSocks}, UdpTableSteady udp x y → UdpCallEffect udp x y capacity False (fun _ => False)
       (fun _ => ∃ _ : Slice U8, False) := fun kept => .steady kept fun _ h => h.elim
   have never : (fun _ : sockets.UdpHandle => ∃ _ : Slice U8, False) = fun _ => False := by funext; simp
   cases call with
   | splitSend call => exact udpSplitSend_effect storage entriesLaw call table (minted _ rfl)
   | table call rest =>
-    have effect := udpTableCall_effect storage entriesLaw call table minted
+    have effect := udpTableCall_effect storage entriesLaw grows call table minted
     rw [← never] at effect
     exact effect
   | read call same_ =>

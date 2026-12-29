@@ -85,7 +85,7 @@ structure InTimeForModel (p : PublicProfile) (before : p.State) (m : PublicModel
   tcp : ∀ t, Deadline (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey
     m.base.cookieKey) m.tcpLog t → Before from_ due t
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp.rows
-      m.base.udpRows i sock →
+      m.udpRows i sock →
     sock.waiting.val < sock.tx.len.val → due = some from_
 
 /-- Both answers at a reached state, read at the model. -/

@@ -85,28 +85,28 @@ abbrev PublicModel.udpRan (model : PublicModel p) (run : List RetainedUdpEvent) 
     log := model.udp.log ++ items.map fun item => PublicUdpEvent.model (PublicUdpHistoryItem.layerEvent item) } }
 
 /-- The reached state after a call that adds `run` to the model and `items` at its
-boundary, and the receipt of any call that gave it and no device event. -/
-theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p before model)
+boundary and leaves `capacity` rows, and the receipt of any call that gave it and no device event. -/
+theorem PublicReached.udpRanExact {next : p.UdpTable} {capacity : Usize} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
-    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
+    (table : UdpSocketOccupiedTable p.udp next capacity) (made : UdpRowsMade model.udpRows (rowsMade run) capacity)
     (rooms : UdpRoomsMade p.udp next)
-    (slot : UdpCallKept before.sockets.udp.udp next.udp)
+    (slot : UdpCallKept before.sockets.udp next)
     (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
-        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
+        model.base.udpFacts model.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.refusal →
       ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
-        model.base.udpRows next.udp (model.udp.ordinary ++ run)
+        capacity next.udp (model.udp.ordinary ++ run)
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here) :
     (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-        call.Valid p model (model.udpRan run items) (udpRanSeen run items)) ∧
-      PublicReached p (before.withUdp next) (model.udpRan run items) := by
+        call.Valid p model { model.udpRan run items with udpRows := capacity } (udpRanSeen run items)) ∧
+      PublicReached p (before.withUdp next) { model.udpRan run items with udpRows := capacity } := by
   let items' : PublicUdpLog := items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ items' }
   change (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-      call.Valid p model { model with udp := history } (udpRanSeen run items)) ∧
-    PublicReached p (before.withUdp next) { model with udp := history }
+      call.Valid p model { model with udpRows := capacity, udp := history } (udpRanSeen run items)) ∧
+    PublicReached p (before.withUdp next) { model with udpRows := capacity, udp := history }
   have log : history.log.model = model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent := by
     change PublicUdpLog.model (model.udp.log ++ items') = _
     rw [PublicUdpLog.model_append]
@@ -122,7 +122,7 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
   obtain ⟨_, st₀'⟩ := moved q₀ tagged₀ st₀
   obtain ⟨q', st'⟩ := moved q tagged st
   rw [← log] at st₀' st'
-  have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+  have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts capacity
       { before.sockets with udp := next } := ⟨by rw [lookups]; exact logged, _, tagged₀, st₀'⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
@@ -130,11 +130,13 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl List.prefix_rfl links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
-      ledger.imp fun _ held => ⟨held.1, held.2.kept ⟨slot.1, slot.2.1⟩⟩, rooms, reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
+      ledger.imp fun _ held => ⟨held.1, held.2.kept ⟨slot.1, slot.2.1⟩⟩, rooms,
+        slot.2.2.2.queues reached.udp.queues, reached.udp.order⟩ ?_
+      (reached.synced.imp_left (·.withUdp slot.2.2.1))⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items', UdpLedgerKept.refl]
+    exact made
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

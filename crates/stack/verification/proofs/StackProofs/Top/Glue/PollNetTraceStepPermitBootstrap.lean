@@ -20,7 +20,7 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
   have views : ∀ i row, (udpRowsOf p.udp).row before.sockets.udp.udp.rows i = ok (some row) →
       ∃ es met pay, UdpTxView p.udp.fictionet_layer_udpmemoryMemoryInst row.tx es met pay := by
     intro i row read
-    have inside : i.val < model.base.udpRows.val := by
+    have inside : i.val < model.udpRows.val := by
       by_contra past
       cases Library.ok_inj (read.symm.trans (storage.rows.2.2.1 _ _ i st₀.body.count (Nat.le_of_not_lt past)))
     obtain ⟨es, met, pay, tx⟩ := (st₀.body.fifo i row inside read).tx
@@ -32,7 +32,7 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
   · -- Refused: the model's host answers so, and nothing is written.
     subst same_
     obtain ⟨host, _, passes, _⟩ := udpPermissionItems_host slot udpNoOctets .Refused
-    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table rooms ⟨rfl, rfl, rfl⟩
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := before.sockets.udp) host table .same rooms ⟨rfl, rfl, rfl, rfl, rfl⟩
       (fun q tagged st => by
         rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, q', _, _, next⟩ | ⟨_, _, no, _⟩⟩
         · cases no

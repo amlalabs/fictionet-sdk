@@ -7,7 +7,7 @@ import FictionetStack.Groups.sockets_UdpHandle
 
 /-! # Two native UDP adds on owned storage
 
-The exact result of the native `UdpSockets.add` when the first row is named
+The exact result of the native `UdpSockets.add_from` when the first row is named
 and the second is free, for any storage, and the two adds in a row on an
 unused owned set of two rows. -/
 
@@ -44,7 +44,7 @@ theorem udpSockets_add_second_free
     (one : entries[1#usize]? = some entry) (free : entry.state = .Free)
     (below : entry.generation < core.num.U32.MAX) (bump : entry.generation + 1#u32 = ok generation)
     (tagged : sockets.tag_of before.set generation = ok tag) (oneMore : before.count + 1#usize = ok count) :
-    sockets.udp.UdpSockets.add udp before = ok (.Ok ⟨tag, 1#u32⟩,
+    sockets.udp.UdpSockets.add_from udp before 0#usize = ok (.Ok ⟨tag, 1#u32⟩,
       { before with entries := back (entries.set_opt 1#usize (some (udpMintedEntry generation tag))), count }) := by
   have positive : (0#usize : Usize) < capacity := by
     change 1 < capacity.val at room
@@ -71,12 +71,12 @@ theorem udpSockets_add_second_free
       apply UScalar.eq_of_val_eq
       simp [UScalar.cast_val_eq]
     rw [cast]
-  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
+  unfold sockets.udp.UdpSockets.add_from sockets.udp.UdpSockets.rows
   rw [rowCount, Std.bind_ok]
-  rw [sockets.udp.UdpSockets.add_loop]
+  rw [sockets.udp.UdpSockets.add_from_loop]
   simp only [positive, ↓reduceIte, kept 0#usize first zero (by rw [named]; intro h; cases h), write, Std.bind_ok,
     core.slice.Slice.get_mut, uncurry_apply_pair, zero, named, Bool.false_eq_true, bump0, same, keep]
-  rw [sockets.udp.UdpSockets.add_loop]
+  rw [sockets.udp.UdpSockets.add_from_loop]
   simp only [room, ↓reduceIte, kept 1#usize entry one (by rw [free]; intro h; cases h), write, Std.bind_ok,
     core.slice.Slice.get_mut, uncurry_apply_pair, one, free, below, bump, tagged, oneMore, rowOne, udpMintedEntry]
 
@@ -90,33 +90,6 @@ theorem socketSet_add_udp_of_add {TM TE B G C O : Type} {tcp : sockets.TcpMemory
   rw [run, Std.bind_ok]
   rfl
 
-private theorem add_of_socketSet_add_udp {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (run : sockets.SocketSet.add_udp tcp udp before = ok (answer, after)) :
-    sockets.udp.UdpSockets.add udp before.udp = ok (answer, after.udp) := by
-  unfold sockets.SocketSet.add_udp at run
-  obtain ⟨⟨got, us⟩, added, rest⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  exact added
-
-/-- Two public adds in a row from an occupied table: each one's native scan,
-and the table after it, with the physical capacity unchanged. -/
-theorem socketSet_two_udp_adds_occupied {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : Machines.Storage.RowsLawful (udpRowsOf udp))
-    (entriesLaw : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {ss s₁ s₂ : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {capacity : Usize}
-    {a b : core.result.Result sockets.UdpHandle sockets.Full}
-    (table : UdpSocketOccupiedTable udp ss.udp capacity)
-    (first : sockets.SocketSet.add_udp tcp udp ss = ok (a, s₁))
-    (second : sockets.SocketSet.add_udp tcp udp s₁ = ok (b, s₂)) :
-    UdpAddScan udp capacity ss.udp 0#usize a s₁.udp ∧ UdpSocketOccupiedTable udp s₁.udp capacity ∧
-      UdpAddScan udp capacity s₁.udp 0#usize b s₂.udp ∧ UdpSocketOccupiedTable udp s₂.udp capacity := by
-  obtain ⟨scan₁, table₁⟩ := udpSockets_add_native_exact rows entriesLaw table (add_of_socketSet_add_udp first)
-  obtain ⟨scan₂, table₂⟩ := udpSockets_add_native_exact rows entriesLaw table₁ (add_of_socketSet_add_udp second)
-  exact ⟨scan₁, table₁, scan₂, table₂⟩
-
 end AnyStorage
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
@@ -128,8 +101,8 @@ private abbrev OwnedUdp := sockets.udp.UdpSockets Unit (alloc.vec.Vec sockets.Ud
 and the lookups of both handles afterwards. Nothing but the entries and the
 count differs between the three states. -/
 structure OwnedUdpTwoAdds (us s₁ s₂ : OwnedUdp) (a b : sockets.UdpHandle) : Prop where
-  first : sockets.udp.UdpSockets.add (vecUdpSocketsMemory .Off) us = ok (.Ok a, s₁)
-  second : sockets.udp.UdpSockets.add (vecUdpSocketsMemory .Off) s₁ = ok (.Ok b, s₂)
+  first : sockets.udp.UdpSockets.add_from (vecUdpSocketsMemory .Off) us 0#usize = ok (.Ok a, s₁)
+  second : sockets.udp.UdpSockets.add_from (vecUdpSocketsMemory .Off) s₁ 0#usize = ok (.Ok b, s₂)
   firstRow : a.row = 0#u32
   secondRow : b.row = 1#u32
   firstTag : sockets.tag_of us.set 1#u32 = ok a.tag
@@ -248,33 +221,8 @@ theorem owned_udp_pair_lookup (us : OwnedUdp) (a b : sockets.UdpHandle)
     (by rw [secondRow]; exact cast_row 1#usize 1#u32 (by decide) rfl) (by rw [entries]; rfl)
   exact ⟨handleA, handleB, rowA, rowB⟩
 
-/-- An unused set's occupied table: nothing occupied, two physical rows. -/
-theorem owned_udp_unused_occupied (us : OwnedUdp)
-    (rows : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) us = ok 2#usize)
-    (count : us.count = 0#usize)
-    (entries : us.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY])
-    (unsent : ∀ row ∈ us.udp.rows.slice.val, row.tx.len = 0#usize) :
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) us 2#usize := by
-  refine ⟨rows, us.entries.slice, rfl, by rw [Slice.length, entries]; rfl, ?_, ?_⟩
-  · rw [count, entries]
-    simp [udpOccupiedCount, udpEntryOccupied, sockets.UdpEntry.EMPTY]
-  · intro i entry _ found
-    have member := List.mem_of_getElem? ((slice_getElem?_eq_val us.entries.slice i).symm ▸ found)
-    have free : entry = sockets.UdpEntry.EMPTY := by
-      rw [entries] at member
-      simpa using member
-    subst entry
-    rw [sockets.UdpEntry.EMPTY]
-    refine ⟨rfl, fun sock row => unsent sock ?_⟩
-    have same : (udpRowsOf (vecUdpSocketsMemory .Off)).row us.udp.rows i = ok (us.udp.rows.slice.val[i.val]?) := by
-      simp only [vecUdpSocketsMemory, vecUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
-        alloc.vec.Vec.Insts.CoreConvertAsRefSlice, alloc.vec.Vec.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
-      rfl
-    exact List.mem_of_getElem? (Library.ok_inj (same.symm.trans row))
 #print axioms udpSockets_add_second_free
 #print axioms socketSet_add_udp_of_add
-#print axioms socketSet_two_udp_adds_occupied
 #print axioms owned_udp_two_adds
 #print axioms owned_udp_pair_lookup
-#print axioms owned_udp_unused_occupied
 end StackGlue.Poll

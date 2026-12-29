@@ -138,16 +138,9 @@ private theorem no_udp {p : PublicProfile} {n : NetOf p} {dev : p.D} {m : Public
     {entries : Slice sockets.UdpEntry} {old : sockets.UdpEntry} (reached : PublicReached p (stateOf n dev) m)
     (minted : h.tag ≠ 0#u64)
     (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref n.sockets.udp.entries = ok entries)
-    (was : entries[UScalar.cast .Usize h.row]? = some old) (unnamed : old.state ≠ .Named) : NoUdp n h := by
+    (was : entries[UScalar.cast .Usize h.row]?.getD .EMPTY = old) (unnamed : old.state ≠ .Named) : NoUdp n h := by
   obtain ⟨held, readHeld, length, _, each⟩ := (udp_table_of reached).backing
   cases Library.ok_inj (readHeld.symm.trans read)
-  have blank : old.tag = 0#u64 := by
-    have inside := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val _ _).symm.trans was)).1
-    have kind := each _ old (by rw [← length]; exact inside) was
-    cases state : old.state with
-    | Named => exact absurd state unnamed
-    | Free => rw [state] at kind; exact kind.1
-    | Leaving => rw [state] at kind; exact kind.1
   obtain ⟨looked, readLooked, found⟩ := udpSockets_lookup p.storage.udpEntries n.sockets.udp h
   cases Library.ok_inj (readLooked.symm.trans read)
   obtain ⟨answer, told, observed⟩ :=
@@ -159,7 +152,13 @@ private theorem no_udp {p : PublicProfile} {n : NetOf p} {dev : p.D} {m : Public
     | socket _ _ _ _ _ _ _ _ _ _ _ at_ => cases Library.ok_inj (refused.symm.trans at_.selected)
   · have same : (UScalar.cast .Usize h.row : Usize).val = slot.val := by rw [place]; scalar_tac
     rw [slice_getElem?_eq_val, same, there] at was
-    cases was
+    obtain rfl : entry = old := was
+    have kind := each slot entry (by rw [← length]; exact (List.getElem?_eq_some_iff.mp there).1)
+      ((slice_getElem?_eq_val _ _).trans there)
+    have blank : entry.tag = 0#u64 := by
+      cases state : entry.state with
+      | Named => exact absurd state unnamed
+      | Free | Leaving => rw [state] at kind; exact kind.1
     exact absurd (tag.symm.trans blank) minted
 
 /-- "Binds a UDP socket": the handle is new, and it names an open socket on the port the program named, or on one

@@ -115,13 +115,13 @@ abbrev PublicModel.udpQueued (model : PublicModel p) (s : PublicUdpSend) (pos : 
 /-- A call on the UDP table that queued the datagram `s` last on its row, at `pos`. -/
 theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
-    (slot : UdpCallKept before.sockets.udp.udp next.udp) (s : PublicUdpSend) (pos : Nat)
+    (table : UdpSocketOccupiedTable p.udp next model.udpRows) (rooms : UdpRoomsMade p.udp next)
+    (slot : UdpCallKept before.sockets.udp next) (s : PublicUdpSend) (pos : Nat)
     (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
-        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
+        model.base.udpFacts model.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
         model.udp.entries model.udp.refusal →
       ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
-        model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
+        model.base.udpFacts model.udpRows next.udp model.udp s pos tagged run added queue)
     (ip : call.IpSteps [] := by exact rfl) :
     ∃ run added queue, UdpSendEvents s added ∧ queue.Holds s ∧
       call.Valid p model (model.udpQueued s pos run added queue) (udpSendSeen run added) ∧
@@ -142,7 +142,7 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
     rw [PublicUdpLog.sends_append, events.sends]
   rw [← log] at st'
   have aligned := ordinals.born (after := history) s pos queue rfl rfl sends
-  have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+  have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
       { before.sockets with udp := next } := by
     refine ⟨?_, _, _, st'⟩
     rw [lookups]
@@ -156,11 +156,13 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       (by rw [List.map_append]; exact List.prefix_append ..) links ?_ ?_ ?_ ?_,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms, kept.order reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms,
+        slot.2.2.2.queues reached.udp.queues, kept.order reached.udp.order⟩ ?_
+      (reached.synced.imp_left (·.withUdp slot.2.2.1))⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
     constructor <;> try exact kept
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
+    exact UdpRowsMade.same
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here
   · intro _ here; rw [read] at here; cases here

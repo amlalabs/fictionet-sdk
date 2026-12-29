@@ -49,6 +49,7 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
     | rfl
     | rw [all]
     | exact UdpLedgerKept.refl _
+    | exact UdpRowsMade.same
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
 /-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShownWithForget` names. IP and the
@@ -179,7 +180,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       tcp := ⟨tcpNext, reached.tcp.2⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
-        ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms,
+        ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms, aged.sizes.queues reached.udp.queues,
           udpNext.ledgerKept.order reached.udp.order⟩
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with

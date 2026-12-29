@@ -124,7 +124,7 @@ theorem pending_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {q q' : RunWithCon
         old.request = packet.request ∧ old.reportedSource = packet.reportedSource :=
     ⟨packet, by subst was; simp only [List.mem_append, List.mem_cons] at mem ⊢; tauto, rfl, rfl⟩
   cases e with
-  | refresh lv => cases step; exact .inl ⟨packet, waits, rfl, rfl⟩
+  | refresh lv => obtain ⟨-, rfl⟩ := step; exact .inl ⟨packet, waits, rfl, rfl⟩
   | retainedSend _ _ _ _ =>
     obtain ⟨-, -, -, -, _, _, _, was, -, -, -, -, now, -⟩ := step
     exact .inl (kept was (now ▸ waits))
@@ -132,7 +132,7 @@ theorem pending_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {q q' : RunWithCon
     obtain ⟨-, -, -, -, _, _, _, was, -, -, -, -, now, -⟩ := step
     exact .inl (kept was (now ▸ waits))
   | configured e =>
-    rcases e with (e | _) | lv
+    rcases e with (e | _) | _ | _
     · obtain ⟨-, -, -, step⟩ := step
       cases e with
       | notice input =>
@@ -184,6 +184,7 @@ theorem pending_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {q q' : RunWithCon
           rw [show q'.res.pending = _ from step] at waits
           exact .inl ⟨packet, waits, rfl, rfl⟩
     · cases step; exact .inl ⟨packet, waits, rfl, rfl⟩
+    · obtain ⟨-, rfl⟩ := step; exact .inl ⟨packet, waits, rfl, rfl⟩
     · cases step; exact .inl ⟨packet, waits, rfl, rfl⟩
 
 /-- Every send still waiting was asked for by a SEND call in the log. -/
@@ -243,7 +244,7 @@ theorem down_cases (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (e : RetainedUdpEven
   | refresh _ | retainedRefuse _ _ _ _ _ => exact .inl rfl
   | retainedSend _ req _ o => exact .inr (.inr ⟨o, req, rfl, rfl⟩)
   | configured e =>
-    rcases e with (e | _) | _
+    rcases e with (e | _) | _ | _
     · cases e with
       | notice _ | refill => exact .inl rfl
       | ordinary e =>
@@ -254,8 +255,7 @@ theorem down_cases (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (e : RetainedUdpEven
         · exact .inr (.inr ⟨_, _, rfl, rfl⟩)
         · exact .inr (.inr ⟨_, _, rfl, rfl⟩)
         · exact .inl rfl
-    · exact .inl rfl
-    · exact .inl rfl
+    all_goals exact .inl rfl
 
 /-- Where each element makes at most one output, the output at a place has its element. -/
 theorem flatMap_at {α β : Type} {f : α → List β} (one : ∀ a, (f a).length ≤ 1) {l : List α}

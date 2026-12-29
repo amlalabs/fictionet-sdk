@@ -114,8 +114,9 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   link {P : U64 → p.link.State → Prop} (keeps : LinkKeeps P)
     (stands : P before.ifaceState.stack.last_now before.ifaceState.stack.link) :
     P after.ifaceState.stack.last_now after.ifaceState.stack.link
-  table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows
+  table : UdpSocketOccupiedTable p.udp after.sockets.udp m.udpRows
   rooms : UdpRoomsMade p.udp after.sockets.udp
+  queues : UdpSizesKept before.sockets.udp after.sockets.udp
   synced : PublicSynced p after m
 
 /-- Link and IP at the logs a step of the poll made, with what the step leaves of the interface. -/
@@ -217,7 +218,7 @@ theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicMo
       accepted, ended := m.ended ++ ends, owed } := by
   constructor
   · rfl
-  all_goals try exact ledgerKept
+  all_goals try first | exact ledgerKept | exact UdpRowsMade.same
   all_goals try first | rw [nextRun] | rw [nextLog]
   all_goals
     congr 1; symm; read_shown
@@ -355,7 +356,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
     · unfold PublicTcpReached; rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
-        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, ledgerKept.order at_.udp.order⟩
+        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, frame.queues.queues at_.udp.queues,
+        ledgerKept.order at_.udp.order⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
         tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,

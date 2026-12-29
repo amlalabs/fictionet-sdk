@@ -50,7 +50,7 @@ use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
     memory::{
-        DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
+        DefaultAllocator, LinkMemory, NoHeap, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
         STANDARD_REASSEMBLY,
     },
 };
@@ -103,14 +103,16 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
 pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>, OwnedLink<A>>;
 /// A network on memory borrowed for `'a`: [`Builder::build_in`]. The guide
 /// [Without a heap](crate::guide::no_heap) shows how to make one.
-pub type BorrowedNet<'a> = OwnedNet<Borrowed<'a>>;
+pub type BorrowedNet<'a> =
+    Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>, NoHeap>, OwnedLink<Borrowed<'a>>>;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].
 pub type AcquiringOwnedNet<A = DefaultAllocator> =
     Net<OwnedTcp<A>, OwnedUdp<true, A>, OwnedLink<A>>;
 /// A [`BorrowedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build_in`].
-pub type AcquiringBorrowedNet<'a> = AcquiringOwnedNet<Borrowed<'a>>;
+pub type AcquiringBorrowedNet<'a> =
+    Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<true, Borrowed<'a>, NoHeap>, OwnedLink<Borrowed<'a>>>;
 
 impl BorrowedNet<'_> {
     /// Starts to make a network. [`Builder::build`] finishes it.
@@ -748,9 +750,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     ///
     /// # Errors
     ///
-    /// - [`BindError::Full`]: all UDP sockets are in use. Allow more with
-    ///   [`Limits::udp_sockets`]. A closed socket counts until its last datagrams have
-    ///   gone.
+    /// - [`BindError::Full`]: all UDP sockets are in use, and there is no memory for
+    ///   one more: the allocator refused it, or the network is in an array of yours.
+    ///   Begin with more by [`Limits::udp_sockets`]. A closed socket counts until its
+    ///   last datagrams have gone.
     /// - [`BindError::InUse`]: another socket has the port.
     /// - [`BindError::NotLocal`]: this network does not have the address. So it answers for
     ///   0.0.0.0 too: to receive on every address, give the port alone.

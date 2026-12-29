@@ -37,7 +37,7 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
   intro some_
   refine ⟨_, rfl, ?_⟩
   have has := (stands.dials.each d dialled).nm
-  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
+  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows reached)
   -- The row of the dial, before the poll, after its last frame and after the poll.
   obtain ⟨numbered, first, there, owned⟩ := stands.program.row_owns stands.table has
   obtain ⟨_, whole⟩ := stands.reached.tcp_polled call up

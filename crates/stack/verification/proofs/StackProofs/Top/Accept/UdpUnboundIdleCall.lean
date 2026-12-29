@@ -65,9 +65,9 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
     obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       p.storage.tcpLayer.rows ran
     exact same (congrArg (·.udp) rest)
-  | addUdp _ next ran =>
-    exact idle.add storage.rows entries table
-      (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1
+  | addUdp _ _ ran =>
+    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact storage.rows entries p.storage.udpGrow table ran
+    exact idle.add storage.rows entries add
   | removeUdp _ minted _ next ran =>
     exact idle.close storage.rows entries table minted
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1

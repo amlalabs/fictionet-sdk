@@ -5,6 +5,7 @@ import StackProofs.Top.Accept.TellsUdpCloseRefused
 import StackProofs.Top.Accept.UdpAdded
 import StackProofs.Top.Accept.UdpBoundCall
 import StackProofs.Top.Accept.UdpCallItems
+import StackProofs.Top.Accept.UdpPlaceTaken
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPermit
 import UdpLayer.Top.BoundPort
@@ -171,12 +172,12 @@ theorem tellsCall_permitBootstrap (handle : sockets.UdpHandle) (minted : handle.
     exact ⟨_, rfl, rfl, held, bound, rfl⟩
 
 /-- A socket the program holds is in one of the places. -/
-private theorem udp_place_inside (reached : PublicReached p before m) (holds : StackAcceptJoin.HoldsSettings s m)
-    {e : sockets.UdpEntry} (named : UdpNamed before.sockets handle e) : handle.row.val < s.udpPlaces := by
+private theorem udp_place_inside (reached : PublicReached p before m) (records : RecordsOf n m r)
+    (holds : StackAcceptJoin.HoldsSettings s m) {e : sockets.UdpEntry} (named : UdpNamed before.sockets handle e) : handle.row.val < udpPlacesNow s r := by
   obtain ⟨-, ⟨entries, read, here⟩, -⟩ := named
   obtain ⟨_, read', length, -⟩ := reached.udp.carrier.table.backing
   cases Library.ok_inj (read.symm.trans read')
-  rw [holds.udpPlaces, ← length]
+  rw [udpPlacesNow_eq records holds, ← length]
   exact (List.getElem?_eq_some_iff.mp here).1
 
 theorem tellsCall_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
@@ -197,12 +198,13 @@ theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (.Ok handle, now)) :
     TellsCall o s (PublicCall.addUdp (p := p) (before := before) (.Ok handle) now ran) := by
   refine tellsCall_udp rfl fun {n m next seen g r items _} addressing _ stands saw valid reached read => ?_
-  obtain ⟨_, rfl, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
-  obtain rfl := no_items read rfl
+  obtain ⟨_, record, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
+  obtain rfl := no_items_of_add record read
   obtain ⟨-, fresh, apart, table⟩ := stands.program.udpTable.added stands.reached.udp.carrier.table ran
   obtain ⟨_, named⟩ := (table.udps handle).mp List.mem_cons_self
   exact ⟨_, rfl, rfl, fresh, apart,
-    udp_place_inside (before := { before with sockets := now }) reached (stands.holds.follows valid.follows) named, rfl⟩
+    udp_place_inside (before := { before with sockets := now }) reached
+      (stands.records.step valid read) (stands.holds.follows valid.follows reached) named, rfl⟩
 
 theorem tellsCall_bindUdp_taken (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (now : p.Sockets)

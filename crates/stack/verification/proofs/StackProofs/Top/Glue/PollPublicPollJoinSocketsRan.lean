@@ -148,7 +148,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map, UdpRowsMade.same]
   · simp [PublicObservation.device, List.filterMap_map]
   · simp [PublicObservation.links, PublicObservation.deviceLinkFrames, List.filterMap_map, linkDeviceFrames]
   · intro _ here; simp at here

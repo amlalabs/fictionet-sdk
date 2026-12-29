@@ -10,10 +10,10 @@ import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
 import StackProofs.Top.Glue.PollPublicUdpRefusalTold
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPermit
@@ -89,8 +89,8 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     change next.udp.udp.send_error = none
     rw [alone]; exact unowed
   | addUdp _ next ran =>
-    exact kept (next := next.udp)
-      (by rw [(socketSet_add_udp_layer_frame layer.rows entries table ran).2.2.2.fields])
+    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact layer.rows entries p.storage.udpGrow table ran
+    exact (add.added layer.rows entries).elim fun _ added => kept (next := next.udp) (by rw [added.layer])
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran =>

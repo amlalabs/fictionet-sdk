@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceClose
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseLayer
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceGrown
 
 /-! # Public UDP `close` and `add` on the public source history
 
@@ -103,32 +104,53 @@ theorem UdpCloseOutcome.source_state
     obtain ⟨q', mid⟩ := st.close rows ⟨host, layerCount, closed.priorRow, written, others⟩ (Slice.new U8)
     exact ⟨q', settle mid⟩
 
-/-- The rows a public add can change, as a step that writes nothing the history reads. -/
-theorem UdpAddLayerFrame.sourceFrame {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpState}
-    (frame : UdpAddLayerFrame udp before after) (n : Usize) : UdpSourceFrame (udpMemOf udp) n before after := by
-  refine ⟨by rw [frame.fields], frame.count, fun i _ => ⟨fun none_ => ?_, fun sock read => ?_⟩⟩
-  · rcases frame.row i with unchanged | ⟨old, original, _, _⟩
-    · exact unchanged.trans none_
-    · cases Library.ok_inj (none_.symm.trans original)
-  · rcases frame.row i with unchanged | ⟨old, original, _, cleared⟩
-    · exact ⟨sock.waiting, unchanged.trans read⟩
-    · obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans original))
-      exact ⟨0#usize, cleared⟩
-
-/-- Every public add, full or not, with any rows freed on the way: the same history. -/
-theorem UdpAddLayerFrame.source_state
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} (laws : RowsLawful (udpRowsOf udp))
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {before after : UdpState}
-    (frame : UdpAddLayerFrame udp before after)
+/-- A search for a free row writes nothing the history reads. -/
+theorem UdpAddScan.source_state {udp : sockets.UdpMemory UM UE U P Rows Addr} (laws : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {capacity at_ : Usize}
+    {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (scan : UdpAddScan udp capacity before at_ answer after) (done : UdpSocketOccupiedTable udp after capacity)
     {l : List RetainedUdpEvent} {items : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n before l items q tagged entries refusal) :
-    PublicSourceState (udpMemOf udp) c₀ facts₀ n after l items q tagged entries refusal :=
-  st.framed (udpRowsOkOfLawful laws) (frame.sourceFrame n)
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ capacity before.udp l items q tagged entries refusal) :
+    PublicSourceState (udpMemOf udp) c₀ facts₀ capacity after.udp l items q tagged entries refusal := by
+  have added := scan.added laws entriesLaw
+  refine st.framed (udpRowsOkOfLawful laws) ⟨by rw [added.layer], done.rowCount.trans st.body.count.symm, fun i _ =>
+    ⟨fun none_ => (added.none_ i none_).resolve_right fun grew => (nomatch grew.1), fun sock read => ?_⟩⟩
+  obtain ⟨_, now, one⟩ := added.some_ i sock read
+  obtain ⟨waiting, rfl⟩ := one.waiting
+  exact ⟨waiting, now⟩
+
+/-- Every public add, full or not, with any rows freed on the way: the same history, with one more place when the table
+grew. -/
+theorem UdpTableAdd.source_state {udp : sockets.UdpMemory UM UE U P Rows Addr} (laws : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {capacity more : Usize}
+    {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (add : UdpTableAdd udp capacity before more answer after) (done : UdpSocketOccupiedTable udp after more)
+    (queues : before.queue_entries.val ≠ 0 ∧ c₀.cap ≤ before.queue_bytes.val)
+    {l : List RetainedUdpEvent} {items : List PublicUdpHistoryItem} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (st : PublicSourceState (udpMemOf udp) c₀ facts₀ capacity before.udp l items q tagged entries refusal) :
+    ∃ q', PublicSourceState (udpMemOf udp) c₀ facts₀ more after.udp (l ++ udpGrowRun (more ≠ capacity)) items q' tagged
+      entries refusal := by
+  cases add with
+  | free scan => exact ⟨q, by simpa [udpGrowRun] using scan.source_state laws entriesLaw done st⟩
+  | full scan table kept =>
+    have queues := (scan.added laws entriesLaw).sizes.queues queues
+    obtain ⟨_, q', st⟩ := kept.source_state queues.1 queues.2 (scan.source_state laws entriesLaw table st)
+    cases Library.ok_inj (st.body.count.symm.trans done.rowCount)
+    exact ⟨q', by simpa [udpGrowRun] using st⟩
+  | made scan table grown one room last =>
+    have queues := (scan.added laws entriesLaw).sizes.queues queues
+    obtain ⟨_, q', st⟩ := grown.source_state queues.1 queues.2 (scan.source_state laws entriesLaw table st)
+    cases Library.ok_inj (st.body.count.symm.trans room.rowCount)
+    have other : more ≠ capacity := by rintro rfl; omega
+    exact ⟨q', by simpa [udpGrowRun, other] using last.source_state laws entriesLaw done st⟩
 
 #print axioms UdpCloseOutcome.source_state
-#print axioms UdpAddLayerFrame.sourceFrame
-#print axioms UdpAddLayerFrame.source_state
+#print axioms UdpTableAdd.source_state
 
 end StackGlue.Poll

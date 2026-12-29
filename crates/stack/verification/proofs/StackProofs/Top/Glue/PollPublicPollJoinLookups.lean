@@ -86,7 +86,7 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
     (synced.withUdp (next := { before.sockets.udp with udp := layer }) (by rw [fields])) (items := [])
     (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (aged.rooms p.storage.udpEntries at_.udp.rooms) aged.sizes
     (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 

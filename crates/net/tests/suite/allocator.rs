@@ -16,6 +16,7 @@ use fictionet_net::{Builder, Limits, Net, Secrets};
 pub struct Ledger {
     room: Cell<usize>,
     pub granted: Cell<usize>,
+    before_refusal: Cell<Option<usize>>,
     live: RefCell<Vec<(NonNull<u8>, Layout)>>,
 }
 
@@ -24,12 +25,23 @@ impl Ledger {
         Self {
             room: Cell::new(room),
             granted: Cell::new(0),
+            before_refusal: Cell::new(None),
             live: RefCell::new(Vec::new()),
         }
     }
 
     pub fn live(&self) -> usize {
         self.live.borrow().len()
+    }
+
+    /// Grants `more` requests from now on, then refuses.
+    pub fn grant(&self, more: usize) {
+        self.room.set(self.granted.get().saturating_add(more));
+    }
+
+    /// Grants `more` requests from now on, refuses one, then grants again.
+    pub fn refuse_one_after(&self, more: usize) {
+        self.before_refusal.set(Some(more));
     }
 }
 
@@ -38,9 +50,11 @@ impl Ledger {
 unsafe impl Allocator for Ledger {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         assert_ne!(layout.size(), 0, "nothing is asked for no octets");
-        if self.granted.get() == self.room.get() {
+        let before = self.before_refusal.take();
+        if self.granted.get() == self.room.get() || before == Some(0) {
             return Err(AllocError);
         }
+        self.before_refusal.set(before.map(|more| more - 1));
         self.granted.set(self.granted.get() + 1);
         let block = Global.allocate(layout)?;
         self.live.borrow_mut().push((block.cast(), layout));
@@ -65,7 +79,7 @@ unsafe impl Allocator for Ledger {
 /// resets owed, and the link's two tables of neighbours and its notices.
 const BLOCKS: usize = 3 * 5 + 2 * 4 + 5 + 3;
 
-const fn builder() -> Builder {
+pub const fn builder() -> Builder {
     let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],

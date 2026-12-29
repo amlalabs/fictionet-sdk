@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.UdpAdded
+import StackProofs.Top.Accept.UdpCallItems
 
 /-! # The step law for `add_udp`
 
@@ -21,9 +22,10 @@ theorem keepsProgram_addUdp (answer : core.result.Result sockets.UdpHandle socke
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
-  obtain ⟨_, rfl, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
-  obtain rfl := no_items read rfl
-  have table : UdpTableOf before.sockets g (r.and {}) := by rw [Records.and_nothing]; exact stands.program.udpTable
+  obtain ⟨record, named, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
+  obtain rfl := no_items_of_add named read
+  have table : UdpTableOf before.sockets g (r.and (recordsSeen (p := p) record.seen [])) :=
+    stands.program.udpTable.same_records (by simp [Records.and, recordsSeen]) (by simp [Records.and])
   have occupied := stands.reached.udp.carrier.table
   cases answer with
   | Err _ =>

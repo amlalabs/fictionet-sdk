@@ -7,8 +7,8 @@ Written by hand: Aeneas does not take unsafe code, and all of the crate's is in 
 these definitions in its place (`MODELED` in `tools/xtask/src/main.rs`), so a proof assumes that the Rust does what
 they say. The Kani proofs in `src/room/proofs.rs` check that it does, up to the lengths they name.
 
-A room is the values written in it, in their order, and its number of places. A closed room is its values. How a
-room is made and dropped is not here: that is between it and its allocator. -/
+A room is the values written in it, in their order, and its number of places. A closed room is its values, and opens as
+a room that is full. How a room is made, grows and is dropped is not here: that is between it and its allocator. -/
 
 public section
 open Aeneas Aeneas.Std Result
@@ -44,7 +44,19 @@ structure Room (T : Type) (A : Type) where
     ok (.Ok (), { r with written })
   else ok (.Err value, r)
 
-/-- `Room::close`. -/
-@[expose] def Room.close (r : Room T A) : Result (Values T A) := ok r.written
+/-- `Room::get`: the values written. -/
+@[expose] def Room.get (r : Room T A) : Result (Slice T) := Values.get r.written
+
+/-- `Room::get_mut`: the values written, and what changing them gives. -/
+@[expose] def Room.get_mut (r : Room T A) : Result (Slice T × (Slice T → Room T A)) := do
+  let (values, back) ← Values.get_mut r.written
+  ok (values, fun changed => { r with written := back changed })
+
+/-- `Room::close`: the values of a room that is full. It panics when a place is still empty. -/
+@[expose] def Room.close (r : Room T A) : Result (Values T A) :=
+  if r.written.len = r.size then ok r.written else fail .panic
+
+/-- `Values::open`: a room that is full. -/
+@[expose] def Values.open (values : Values T A) : Result (Room T A) := ok ⟨values, values.len⟩
 
 end fictionet_block.room

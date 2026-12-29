@@ -76,7 +76,7 @@ theorem PublicCall.StepsSaw.udpTaken {handle : sockets.UdpHandle} {slot : Usize}
     (named _ ⟨slot, row, back, m, rest, met, pay, rx', run, run', copied, head, record, rfl⟩)
     (received_host_items slot (row := row) (m := m) (pay := pay) (run := run) (run' := run') (copied := copied))
     (reached.udp.carrier.table.rowWritten rfl received.write rfl)
-    (reached.udp.rooms.sameEntries rfl fun i old read => ?_) ⟨rfl, rfl, rfl⟩ fun q tagged st => ?_
+    (reached.udp.rooms.sameEntries rfl fun i old read => ?_) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun q tagged st => ?_
   · by_cases hit : i = slot
     · subst hit
       obtain rfl := Option.some.inj (Library.ok_inj (received.write.read.symm.trans read))
@@ -84,7 +84,7 @@ theorem PublicCall.StepsSaw.udpTaken {handle : sockets.UdpHandle} {slot : Usize}
     · exact ⟨old, (received.write.other i hit).trans read, rfl, rfl⟩
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   have bound : row.port ≠ 0#u16 := fun free => by
-    have inside : slot.val < model.base.udpRows.val := by
+    have inside : slot.val < model.udpRows.val := by
       by_contra past
       cases Library.ok_inj (head.read.symm.trans (rows.past _ _ slot st.body.count (Nat.le_of_not_lt past)))
     obtain ⟨_, _, _, rx⟩ := (st.body.fifo slot row inside head.read).rx
@@ -105,7 +105,7 @@ theorem PublicCall.StepsSaw.udpSameRows {next : p.UdpTable} {call : PublicCall p
   refine .udpRan (ip := ip) device reached (run := []) (items := []) named (fun _ here => nomatch here)
     (reached.udp.carrier.table.framed rows facade (same_.sourceFrame _))
     (reached.udp.rooms.sameEntries (by rw [facade]) fun i row read => ⟨row, (same_.rowEq i).trans read, rfl, rfl⟩)
-    (by rw [same_.sameFields]; exact ⟨rfl, rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
+    (by rw [facade, same_.sameFields]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
   have framed := st.framed rows (same_.sourceFrame _)
   simpa using framed
 

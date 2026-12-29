@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
+import StackProofs.Top.Glue.PollPublicUdpTableAdd
 
 /-! # `add_udp` returns
 
@@ -51,18 +51,18 @@ private theorem add_loop_returns (rowsLaw : RowsLawful (udpRowsOf udp))
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (id : U32) (capacity : Usize) :
     ∀ (left : Nat) (table : UdpSocks) (at_ : Usize), capacity.val - at_.val ≤ left →
       UdpSocketOccupiedTable udp table capacity → table.set = id →
-      ∃ r, sockets.udp.UdpSockets.add_loop udp table.set table.udp table.entries table.count table.queue_entries
-        table.queue_bytes id capacity at_ = ok r := by
+      ∃ r, sockets.udp.UdpSockets.add_from_loop udp table.set table.udp table.entries table.count table.queue_entries
+        table.queue_bytes at_ id capacity = ok r := by
   intro left
   induction left with
   | zero =>
     intro table at_ bound _ _
-    rw [sockets.udp.UdpSockets.add_loop.eq_def, ite_eq_right (by
+    rw [sockets.udp.UdpSockets.add_from_loop.eq_def, ite_eq_right (by
       intro less; change at_.val < capacity.val at less; omega)]
     exact ⟨_, rfl⟩
   | succ left ih =>
     intro before at_ bound occupied same
-    rw [sockets.udp.UdpSockets.add_loop.eq_def]
+    rw [sockets.udp.UdpSockets.add_from_loop.eq_def]
     split
     case isFalse => exact ⟨_, rfl⟩
     case isTrue less =>
@@ -139,22 +139,43 @@ private theorem add_loop_returns (rowsLaw : RowsLawful (udpRowsOf udp))
             by rw [midSet]; exact tags, rfl, moreVal⟩
         exact ih minted next closer (mint.keeps_occupancy midTable) midSet
 
-theorem udpSockets_add_returns (rowsLaw : RowsLawful (udpRowsOf udp))
+private theorem add_from_returns (rowsLaw : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {table : UdpSocks} {capacity : Usize}
-    (occupied : UdpSocketOccupiedTable udp table capacity) :
-    ∃ r, sockets.udp.UdpSockets.add udp table = ok r := by
-  obtain ⟨⟨_, _, _, _, _, _, _⟩, run⟩ := add_loop_returns rowsLaw entriesLaw table.set capacity _ table 0#usize (Nat.le_refl _) occupied rfl
-  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
+    (occupied : UdpSocketOccupiedTable udp table capacity) (start : Usize) :
+    ∃ r, sockets.udp.UdpSockets.add_from udp table start = ok r := by
+  obtain ⟨⟨_, _, _, _, _, _, _⟩, run⟩ := add_loop_returns rowsLaw entriesLaw table.set capacity _ table start (Nat.le_refl _) occupied rfl
+  unfold sockets.udp.UdpSockets.add_from sockets.udp.UdpSockets.rows
   rw [occupied.rowCount, Std.bind_ok, run, Std.bind_ok]
   exact ⟨_, rfl⟩
+
+theorem udpSockets_add_returns (rowsLaw : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (law : UdpGrowLawful udp) {table : UdpSocks} {capacity : Usize}
+    (occupied : UdpSocketOccupiedTable udp table capacity) : ∃ r, sockets.udp.UdpSockets.add udp table = ok r := by
+  obtain ⟨⟨answer, searched⟩, search⟩ := add_from_returns rowsLaw entriesLaw occupied 0#usize
+  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
+  simp only [occupied.rowCount, search, Std.bind_ok, uncurry_apply_pair]
+  cases answer with
+  | Ok _ =>
+    simp only [core.result.Result.is_ok, Std.bind_ok, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  | Err _ =>
+    have room := (udpSockets_add_native_exact rowsLaw entriesLaw occupied search).2
+    obtain ⟨more, _, grew, grown, -⟩ := udpSockets_grow_exact rowsLaw law room.rowCount
+    obtain ⟨_, counted, -⟩ := grown.count room.rowCount
+    simp only [core.result.Result.is_ok, Bool.false_eq_true, ↓reduceIte, grew, Std.bind_ok, uncurry_apply_pair]
+    cases more with
+    | false => exact ⟨_, rfl⟩
+    | true => exact add_from_returns rowsLaw entriesLaw (grown.occupied room counted) capacity
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
 theorem PublicReached.addUdp_returns (reached : PublicReached p before model) :
     (PublicAsk.addUdp : PublicAsk p).Returns before := by
   obtain ⟨⟨answer, table⟩, run⟩ :=
-    udpSockets_add_returns p.storage.udpLayer.rows p.storage.udpEntries reached.udp.carrier.table
+    udpSockets_add_returns p.storage.udpLayer.rows p.storage.udpEntries p.storage.udpGrow
+      reached.udp.carrier.table
   refine ⟨answer, { before.sockets with udp := table }, ?_⟩
   unfold sockets.SocketSet.add_udp
   simp only [run, Std.bind_ok, uncurry_apply_pair]

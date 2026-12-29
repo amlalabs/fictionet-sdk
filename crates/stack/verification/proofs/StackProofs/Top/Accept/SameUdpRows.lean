@@ -51,19 +51,30 @@ theorem UdpQueuesGrown.of_row {set set' : p.Sockets} {slot : Usize} {row next : 
     exact ⟨_, wrote, rx ▸ .refl _⟩
   · exact ⟨was, (other at_ is).trans here, .refl _⟩
 
-/-- Every UDP row of the two sets has the same tag and generation, and its receive queue only grew. -/
+/-- Every UDP row of the first set has its tag and generation in the second, and its receive queue only grew. A row that
+the second has more is free, and was never given out. -/
 structure SameUdpRows (set set' : p.Sockets) : Prop where
   back : ∀ row e', UdpEntryAt set' row e' →
-    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.generation = e.generation
+    (∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.generation = e.generation) ∨
+      e' = sockets.UdpEntry.EMPTY ∧ ∀ e, ¬ UdpEntryAt set row e
   forth : ∀ row e, UdpEntryAt set row e →
     ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.generation = e.generation
   queues : UdpQueuesGrown set set'
 
 theorem SameUdpRows.of_entries {set set' : p.Sockets} (entries : set'.udp.entries = set.udp.entries)
     (queues : UdpQueuesGrown set set') : SameUdpRows set set' where
-  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
+  back _ e at_ := .inl ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
   forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
   queues := queues
+
+/-- A handle that names an entry in the second set named one in the first. -/
+theorem SameUdpRows.named {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
+    {e' : sockets.UdpEntry} (named : UdpNamed set' h e') : ∃ e, UdpNamed set h e := by
+  obtain ⟨minted, at', tag⟩ := named
+  rcases rows.back _ e' at' with ⟨e, at_, same, -⟩ | ⟨rfl, -⟩
+  · exact ⟨e, minted, at_, same.symm.trans tag⟩
+  · simp only [sockets.UdpEntry.EMPTY] at tag
+    exact (minted tag.symm).elim
 
 theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=
   .of_entries rfl fun _ row read => ⟨row, read, .refl _⟩

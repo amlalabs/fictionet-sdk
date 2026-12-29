@@ -54,15 +54,19 @@ inductive UdpRecord where
   | ran (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
   | rewritten (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
       (g : PublicSourceEntry → PublicSourceEntry)
+  /-- The table got one more row, and has `rows` now. -/
+  | grown (rows : Usize)
 
 /-- The model after it. -/
 def UdpRecord.next (model : PublicModel p) : UdpRecord → PublicModel p
   | .ran run items => model.udpRan run items
   | .rewritten run items g => model.udpRewritten run items g
+  | .grown rows => { model.udpRan [.configured .grow] [] with udpRows := rows }
 
 /-- What it shows. -/
 def UdpRecord.seen : UdpRecord → List (PublicObservation p)
   | .ran run items | .rewritten run items _ => udpRanSeen run items
+  | .grown _ => udpRanSeen [.configured .grow] []
 
 /-- The octets a permission call passes: none. -/
 abbrev udpNoOctets : Slice U8 := Array.to_slice (Array.repeat 0#usize 0#u8)
@@ -167,7 +171,8 @@ def UdpBindEnters {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U 
 
 /-- What the native code of the call added to the model, where the call is one on the UDP table. -/
 def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after → PublicModel p → UdpRecord → Prop
-  | .addUdp .., _, record => record = .ran [] []
+  | .addUdp _ after _, model, record => ∃ rows, (udpRowsOf p.udp).count after.udp.udp.rows = ok rows ∧
+      record = if rows = model.udpRows then .ran [] [] else .grown rows
   | .udpSendRoom .., _, record => record = .ran [] []
   | .giveUpUdpRoom .., _, record => record = .ran [] []
   | .udpSendSlice _ _ _ _ (.Err _) _ _, _, record => record = .ran [] []

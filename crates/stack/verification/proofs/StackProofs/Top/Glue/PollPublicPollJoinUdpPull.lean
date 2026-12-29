@@ -55,7 +55,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (slot : u'.send_error = none)
     (lookups : PublicSourceLookupsLogged after.entries after.log.lookups)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' after.ordinary after.log.model q' tagged' after.entries after.refusal)
+      m.udpRows u' after.ordinary after.log.model q' tagged' after.entries after.refusal)
     (aligned : PublicUdpOrdinalAlignment accepted' after tagged')
     (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent item)
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
@@ -94,7 +94,7 @@ theorem PublicUdpAt.refuses_source {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : 
     (slot : u'.send_error = none) {e : PublicSourceEntry} (queued : e ∈ next.entries)
     {why : fictionet_interface_datagrams_with_ports.SendRefusal}
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' next.ordinary next.log.model q tagged
+      m.udpRows u' next.ordinary next.log.model q tagged
       (publicSourceDropped (cfgWithLive m.base.udpCfg q.live) next.entries e.slot e.pos) next.refusal) :
     PublicUdpOn m u' (h ++ [.up (.record (.Unsent e.slot why e.occ.remote))]) := by
   let c := cfgWithLive m.base.udpCfg q.live
@@ -145,7 +145,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
   have still : h ++ pulled (.Nothing : layer.Pulled Ab) = h := List.append_nil h
   -- The pull reported nothing and changed nothing.
   have stays : a = .Nothing → PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg
-      m.base.udpFacts m.base.udpRows u' next.ordinary next.log.model q tagged next.entries none →
+      m.base.udpFacts m.udpRows u' next.ordinary next.log.model q tagged next.entries none →
       PublicUdpOn m u' (h ++ pulled a) := by
     rintro rfl state
     rw [still]

@@ -28,7 +28,7 @@ variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {
 
 /-- The queued datagrams from 0.0.0.0 of a reached state are those of its native table. -/
 theorem PublicReached.bootstrapTable (reached : PublicReached p before m) :
-    BootstrapUdpTable p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows before.sockets.udp.udp
+    BootstrapUdpTable p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows before.sockets.udp.udp
       (publicBootstraps m.udp.entries) := by
   obtain ⟨_, _, st, _⟩ := reached.udp.aligned
   exact st.bootstrap_table p.storage.udpLayer

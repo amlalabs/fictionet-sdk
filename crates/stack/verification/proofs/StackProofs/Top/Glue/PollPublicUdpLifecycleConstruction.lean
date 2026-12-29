@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
+import StackProofs.Top.Glue.PollPublicUdpTableAdd
 import FictionetStack.Groups.sockets_Capacities
 import StackProofs.Effect.Stack.SocketSetNew
 import FictionetStack.Groups.sockets_SocketSet_add_udp
@@ -27,23 +27,22 @@ theorem row_u32_below_representable {at_ capacity : Usize} {top : U32}
     cases Library.ok_inj capacityOk
   rw [ite_eq_right (not_lt_of_ge (inside.trans capOk))]
 
-/-- SocketSet's actual public add delegates to the same reclaim/allocate scan
-and changes only the returned UDP facade. -/
+/-- SocketSet's public add is the table's, and changes only the UDP table. -/
 theorem socketSet_add_udp_native_exact
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (law : UdpGrowLawful udp)
     {capacity : Usize} {before after : Sockets} {answer : core.result.Result sockets.UdpHandle sockets.Full}
     (table : UdpSocketOccupiedTable udp before.udp capacity)
     (run : sockets.SocketSet.add_udp tcp udp before = ok (answer, after)) :
-    UdpAddScan udp capacity before.udp 0#usize answer after.udp ∧
-      UdpSocketOccupiedTable udp after.udp capacity ∧ after = { before with udp := after.udp } := by
+    ∃ more, UdpTableAdd udp capacity before.udp more answer after.udp ∧
+      UdpSocketOccupiedTable udp after.udp more ∧ after = { before with udp := after.udp } := by
   unfold sockets.SocketSet.add_udp at run
   obtain ⟨⟨res, returned⟩, add, rest⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-  obtain ⟨scan, reached⟩ := udpSockets_add_native_exact rows entriesLaw table add
-  exact ⟨scan, reached, rfl⟩
+  obtain ⟨more, did, reached⟩ := udpSockets_add_exact rows entriesLaw law table add
+  exact ⟨more, did, reached, rfl⟩
 
 #print axioms row_u32_below_representable
 #print axioms socketSet_add_udp_native_exact

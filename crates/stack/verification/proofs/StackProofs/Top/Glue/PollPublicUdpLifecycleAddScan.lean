@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReclaimTable
 import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
-import FictionetStack.Groups.sockets_udp_UdpSockets_add_loop
+import FictionetStack.Groups.sockets_udp_UdpSockets_add_from_loop
 import FictionetStack.Groups.sockets_udp_UdpSockets_free_if_settled
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -62,8 +62,8 @@ inductive UdpAddScan (udp : sockets.UdpMemory UM UE U P Rows Addr) (capacity : U
 private def scan (udp : sockets.UdpMemory UM UE U P Rows Addr) (capacity : Usize) (id : U32)
     (before : UdpSocks) (at_ : Usize) : Result (core.result.Result sockets.UdpHandle sockets.Full × UdpSocks) := do
   let (answer, set, native, entries, count, queueEntries, queueBytes) ←
-    sockets.udp.UdpSockets.add_loop udp before.set before.udp before.entries before.count
-      before.queue_entries before.queue_bytes id capacity at_
+    sockets.udp.UdpSockets.add_from_loop udp before.set before.udp before.entries before.count
+      before.queue_entries before.queue_bytes at_ id capacity
   ok (answer, ⟨set, native, entries, count, queueEntries, queueBytes⟩)
 
 private theorem add_val_of_ok {ty : UScalarTy} {x y z : UScalar ty} (run : x + y = ok z) :
@@ -115,7 +115,7 @@ private theorem scan_exact
   generalize measureEq : capacity.val - at_.val = measure
   induction measure using Nat.strong_induction_on generalizing before after at_ answer with
   | h measure ih =>
-      unfold scan sockets.udp.UdpSockets.add_loop at native
+      unfold scan sockets.udp.UdpSockets.add_from_loop at native
       by_cases inside : at_ < capacity
       · simp only [inside, ↓reduceIte, Std.bind_assoc] at native
         obtain ⟨mid, reclaim, native⟩ := Library.bind_ok_inv native
@@ -202,17 +202,17 @@ private theorem scan_exact
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj returned)
         exact ⟨.end_ inside, table, steady⟩
 
-/-- The actual ordinary add, including each exact reclaim the native loop
+/-- The search for a free row from `start` on, with each reclaim the native loop
 visited and the unchanged physical row capacity of the returned table. -/
 theorem udpSockets_add_native_exact
     {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {capacity : Usize} {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    {capacity start : Usize} {before after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
     (table : UdpSocketOccupiedTable udp before capacity)
-    (run : sockets.udp.UdpSockets.add udp before = ok (answer, after)) :
-    UdpAddScan udp capacity before 0#usize answer after ∧ UdpSocketOccupiedTable udp after capacity := by
-  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows at run
+    (run : sockets.udp.UdpSockets.add_from udp before start = ok (answer, after)) :
+    UdpAddScan udp capacity before start answer after ∧ UdpSocketOccupiedTable udp after capacity := by
+  unfold sockets.udp.UdpSockets.add_from sockets.udp.UdpSockets.rows at run
   rw [table.rowCount, Std.bind_ok] at run
   obtain ⟨walk, reached, _⟩ := scan_exact entriesLaw (invariant := fun _ => True) (by
     intro capacity at_ before mid table _ inside reclaim

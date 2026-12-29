@@ -25,7 +25,8 @@ theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) (told sized : UdpLiveCfg)
-    {live : UdpLiveCfg}
+    {live : UdpLiveCfg} (slots : live.slotCount = (cfgWithLive c₀ q.live).slotCount)
+    (toldSlots : told.slotCount = live.slotCount) (sizedSlots : sized.slotCount = live.slotCount)
     (installed : stored = { u with
       source4 := stored.source4, source6 := live.s6, addresses := stored.addresses
       size4_max := live.z4, size6_max := live.z6 })
@@ -36,13 +37,15 @@ theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage
       (l ++ [.refresh told, .configured (.configure sized), .refresh live]) h { q with live := some live } tagged
       (entries.map (·.rechecked live.s4 live.s6 live.addrs)) refusal := by
   have source6 : stored.source6 = live.s6 := by rw [installed]
-  have base := ((PublicSourceRunKept.told ⟨st.run, st.kept⟩ told).configured sized).told live
+  have base := ((PublicSourceRunKept.told ⟨st.run, st.kept⟩ told (toldSlots.trans slots)).configured sized
+    (sizedSlots.trans toldSlots.symm)).told live sizedSlots.symm
   rw [List.append_assoc, List.append_assoc] at base
   have table := udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads run
   have cfg : cfgWithLive c₀ (some live) =
       { { cfgWithLive c₀ q.live with z4 := live.z4, z6 := live.z6 } with
         s4 := UdpEffect.source4Of stored.source4 live.addrs, s6 := stored.source6, addrs := live.addrs } := by
-    rw [source4, source6]; cases q.live <;> rfl
+    rw [source4, source6]
+    cases old : q.live <;> rw [old] at slots <;> simp only [cfgWithLive, slots]
   have owed : u'.send_error = u.send_error := by rw [table.fields, installed]
   refine ⟨base.run, base.kept, ?_, by rw [owed]; exact st.slotSound, fun free e' he hop => ?_,
     fun i sock' read => ?_⟩

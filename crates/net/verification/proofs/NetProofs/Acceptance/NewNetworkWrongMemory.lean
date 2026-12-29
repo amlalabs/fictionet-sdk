@@ -18,12 +18,11 @@ namespace NetAccept
 
 /-- `native`, whose `build` changes the rows of TCP in the network that `Builder::build` gave. -/
 def withRows (rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpRow) : Makers.{1} :=
-  { calls with build := fun {_ _ _ acquire R MB} driver heap b h device now => do
-      let (answer, h, dev) ← native.build driver heap b h device now
+  { calls with build := fun driver heap later b h g device now => do
+      let (answer, h, dev) ← native.build driver heap later b h g device now
       match answer with
-      | .Ok net => ok (.Ok ({ net with sockets := { net.sockets with tcp := { net.sockets.tcp with
-          host := { net.sockets.tcp.host with rows := rows net.sockets.tcp.host.rows } } } } :
-            Network (heapOf acquire R MB driver)), h, dev)
+      | .Ok net => ok (.Ok { net with sockets := { net.sockets with tcp := { net.sockets.tcp with
+          host := { net.sockets.tcp.host with rows := rows net.sockets.tcp.host.rows } } } }, h, dev)
       | .Err e => ok (.Err e, h, dev) }
 
 /-- `f` of each row. -/
@@ -54,11 +53,11 @@ def shortBuffer := withRows (each cut)
 /-- Every connection has a table of sent packets' boundaries of another length than the send buffer asks for. -/
 def shortFlights := withRows (each unflown)
 
-private abbrev H := heapOf false R0 M0 (quiet (bareCaps 1500#usize))
+private abbrev H := sample false (bareCaps 1500#usize)
 
 /-- The network such a builder gives has the changed rows of one. -/
 private theorem with_ran {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpRow} {net : Network H} {h : Grants}
-    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (plain false) nothing false ⟨0#i64⟩ =
+    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing () false ⟨0#i64⟩ =
       ok (.Ok net, h, false)) :
     ∃ was : alloc.vec.Vec HeapTcpRow, (net.sockets.tcp.host.rows : alloc.vec.Vec HeapTcpRow) = rows was := by
   obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run
@@ -114,13 +113,13 @@ theorem shortFlights_refuted : ¬ NewNetworkMeets shortFlights := by
 
 /-- The block for the link's IPv4 neighbours is lost, and the link stands on an empty table. -/
 def losesNeighbours : Makers.{1} :=
-  { calls with build := fun {_ _ _ acquire R MB} driver heap b h device now => do
-      let (answer, h, dev) ← native.build driver heap b h device now
+  { calls with build := fun {_ G _ _ _ R MB} driver heap later b h g device now => do
+      let (answer, h, dev) ← native.build driver heap later b h g device now
       match answer with
       | .Ok net => ok (.Ok ({ net with iface := { net.iface with core := { net.iface.core with
           stack := { net.iface.core.stack with link := { net.iface.core.stack.link with
             neighbours := alloc.vec.Vec.new fictionet_layer_link.Neighbour } } } } } :
-            Network (heapOf acquire R MB driver)), h, dev)
+            HeapNet _ G R MB), h, dev)
       | .Err e => ok (.Err e, h, dev) }
 
 theorem losesNeighbours_refuted : ¬ NewNetworkMeets losesNeighbours := by

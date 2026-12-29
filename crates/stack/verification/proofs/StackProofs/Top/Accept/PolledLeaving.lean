@@ -55,7 +55,7 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
     ∃ x ∈ g.leaving, ¬ (Over codeOffsets s (r.and (recordsSeen seen items)) x.2 ∧
         ¬ OwesReset (r.and (recordsSeen seen items))) ∧ x.1 = row ∧ LeftRow after.sockets.tcp x := by
-  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
+  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows reached)
   obtain ⟨x, member, rfl, place, number⟩ := stands.left_before up at_ leaves
   obtain ⟨es, held, here⟩ := at_
   replace here : es[UScalar.cast .Usize x.1]? = some e := by rw [slice_getElem?_eq_val, handleRow_val]; exact here

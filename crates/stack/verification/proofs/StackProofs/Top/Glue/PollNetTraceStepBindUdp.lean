@@ -378,7 +378,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, -⟩ := udpRan_seen_others (p := p) run items
   have follows : model.Follows (udpRanSeen run items) { model with udp := history, accepted } := by
     obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
-    constructor <;> try exact ledgerKept
+    constructor <;> try first | exact ledgerKept | exact UdpRowsMade.same
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
   refine ⟨follows, .none follows (.same rfl) rfl rfl rfl grows links,
@@ -446,6 +446,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
     have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
     have table := public_bind_occupied reached.udp.carrier.table minted lookup (bind_at_frame rows layer)
     have rooms := public_bind_rooms reached.udp.rooms ran
+    have queues := (udpSockets_bind_steady p.storage.udpLayer ran).sizes.queues reached.udp.queues
     have refused : ∀ why, result = .Refused why → final.rows = before.sockets.udp.udp.rows := by
       intro why eq
       subst result
@@ -497,13 +498,13 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
     | Refused why =>
       have aligned' : PublicUdpOrdinalAlignment model.accepted history tagged :=
         ⟨aligned.sources, aligned.ordinary, aligned.owed, aligned.sends.trans sends.symm⟩
-      have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+      have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
           { before.sockets with udp := next } :=
         ⟨by rw [lookupLog]; exact logged, q', tagged, advanced⟩
       have there := public_bind_valid reached host (history := history)
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
-          ⟨owing, ledger, owed.kept slotReport⟩, rooms, reached.udp.order⟩
+          ⟨owing, ledger, owed.kept slotReport⟩, rooms, queues, reached.udp.order⟩
         (fun ended => ended.quiet quietItems) sizes
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
     | Bound port =>
@@ -514,12 +515,12 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
           (next := history) rfl rfl sends lookupLog slotReport quietItems
       obtain ⟨_, _, _, _, past, _, _, terminal, _, _⟩ := reached.crossed
       obtain ⟨ordinal, positions, logged', ledger', owed', _, _⟩ := frame terminal
-      have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+      have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
           { before.sockets with udp := next } :=
         ⟨logged', q', tagged, advanced⟩
       have there := public_bind_valid reached host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
-        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms,
+        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms, queues,
           UdpLedgerKept.order (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot)) reached.udp.order⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
       exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩

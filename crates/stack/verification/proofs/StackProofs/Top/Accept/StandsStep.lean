@@ -95,7 +95,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     table := stands.reached.tcpTableKept stands.table call
     tcpDue := stands.tcpDue.step stands.reached reached call
     settings := .step stands.reached stands.settings ran.shown tells
-    holds := stands.holds.follows valid.follows
+    holds := stands.holds.follows valid.follows reached
     unowed := stands.reached.udpUnowed stands.unowed call
     sets := stands.sets.step stands.reached stands.table saw reached records ran.shown tells
     opens := stands.opens.step stands.reached stands.records saw valid.follows.base reached records ran.shown tells

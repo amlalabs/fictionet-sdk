@@ -87,8 +87,9 @@ pub enum ConnectError {
 /// Why [`Net::bind_udp`](crate::Net::bind_udp) opened no socket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindError {
-    /// All UDP sockets are in use. Close one, or allow more with
-    /// [`Limits::udp_sockets`](crate::Limits::udp_sockets).
+    /// There is no memory for one more UDP socket: the allocator refused it, or the
+    /// network is in an array of yours and all its sockets are in use. Close one, or
+    /// begin with more by [`Limits::udp_sockets`](crate::Limits::udp_sockets).
     Full,
     /// A hop limit of zero.
     InvalidOption,

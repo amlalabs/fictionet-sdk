@@ -1,9 +1,10 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
+import StackProofs.Top.Glue.PollPublicUdpTableAdd
 
 /-! # The entries over `add_udp`
 
-The scan frees the settled entries it passes. Then it names one free entry, or it finds none. -/
+A scan frees the settled entries it passes, and a table that grows has one free entry more. Then `add_udp` names one
+free entry, or it finds none. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage
@@ -15,12 +16,14 @@ namespace StackGlue.Poll
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-/-- Of the entries a handle can name, some whose closed socket had settled are free now, and no other changed. -/
+/-- Of the entries a handle can name, some whose closed socket had settled are free now, there may be new ones, and no
+other changed. -/
 def UdpEntriesFreed (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop :=
   ∀ old, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok old →
     ∃ new, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok new ∧
-      ∀ row : U32, new.val[row.val]? = old.val[row.val]? ∨ ∃ e, old.val[row.val]? = some e ∧ e.state = .Leaving ∧
-        new.val[row.val]? = some { e with state := .Free }
+      ∀ row : U32, new.val[row.val]? = old.val[row.val]? ∨ (∃ e, old.val[row.val]? = some e ∧ e.state = .Leaving ∧
+        new.val[row.val]? = some { e with state := .Free }) ∨
+        old.val[row.val]? = none ∧ new.val[row.val]? = some sockets.UdpEntry.EMPTY
 
 theorem UdpEntriesFreed.refl (table : UdpSocks) : UdpEntriesFreed udp table table :=
   fun old read => ⟨old, read, fun _ => .inl rfl⟩
@@ -31,11 +34,29 @@ theorem UdpEntriesFreed.trans {a b c : UdpSocks} (first : UdpEntriesFreed udp a 
   obtain ⟨mid, readMid, one⟩ := first old read
   obtain ⟨new, readNew, two⟩ := second mid readMid
   refine ⟨new, readNew, fun row => ?_⟩
-  rcases two row with same | ⟨e, was, leaving, now⟩
+  rcases two row with same | ⟨e, was, leaving, now⟩ | ⟨was, now⟩
   · rw [same]; exact one row
-  · rcases one row with same | ⟨_, _, _, freed⟩
-    · exact .inr ⟨e, same ▸ was, leaving, now⟩
+  · rcases one row with same | ⟨_, _, _, freed⟩ | ⟨_, fresh⟩
+    · exact .inr (.inl ⟨e, same ▸ was, leaving, now⟩)
     · cases Option.some.inj (was.symm.trans freed); cases leaving
+    · cases Option.some.inj (was.symm.trans fresh); simp [sockets.UdpEntry.EMPTY] at leaving
+  · rcases one row with same | ⟨_, _, _, freed⟩ | ⟨_, fresh⟩
+    · exact .inr (.inr ⟨same ▸ was, now⟩)
+    · cases was.symm.trans freed
+    · cases was.symm.trans fresh
+
+private theorem UdpTableGrown.freed {before after : UdpSocks} {more : Bool}
+    (grown : UdpTableGrown udp before after more) : UdpEntriesFreed udp before after := by
+  intro old read
+  obtain ⟨new, now, is⟩ := grown.storage.entries old read
+  refine ⟨new, now, fun row => ?_⟩
+  rw [is]
+  rcases Nat.lt_or_ge row.val old.val.length with inside | past
+  · exact .inl (List.getElem?_append_left inside)
+  · rw [List.getElem?_append_right past, List.getElem?_eq_none_iff.mpr past, List.getElem?_replicate]
+    split
+    · exact .inr (.inr ⟨rfl, rfl⟩)
+    · exact .inl rfl
 
 private theorem reclaim_freed (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -57,7 +78,7 @@ private theorem reclaim_freed (rows : RowsLawful (udpRowsOf udp))
       rw [Slice.set_opt_val_eq, list_set_opt_some]
       by_cases is : slot.val = row.val
       · rw [← is]
-        exact .inr ⟨entry, at_, leaving, List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_).1⟩
+        exact .inr (.inl ⟨entry, at_, leaving, List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_).1⟩)
       · exact .inl (List.getElem?_set_ne is)
 
 /-- What `add_udp` did to the entries: it freed some, and then named the entry of the handle it answers. -/
@@ -76,7 +97,7 @@ theorem UdpAddEntries.of_freed {before mid after : UdpSocks}
   | full freed => exact .full (first.trans freed)
   | named freed width mint => exact .named (first.trans freed) width mint
 
-theorem UdpAddScan.entries (rows : RowsLawful (udpRowsOf udp))
+private theorem UdpAddScan.entries (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {capacity start : Usize} {before after : UdpSocks}
     {answer : core.result.Result sockets.UdpHandle sockets.Full}
@@ -98,6 +119,20 @@ theorem UdpAddScan.entries (rows : RowsLawful (udpRowsOf udp))
       row_u32_none width row (UScalar.eq_of_val_eq ((u32_cast_usize_val row).trans is.symm))
   | returned _ reclaim width mint => exact .named (reclaim_freed rows entriesLaw reclaim) width mint
 
-#print axioms UdpAddScan.entries
+theorem UdpTableAdd.entries (rows : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {capacity more : Usize} {before after : UdpSocks}
+    {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (add : UdpTableAdd udp capacity before more answer after) : UdpAddEntries udp before answer after := by
+  cases add with
+  | free scan => exact scan.entries rows entriesLaw
+  | full scan _ same =>
+    cases scan.entries rows entriesLaw with
+    | full freed => exact .full (freed.trans same.freed)
+  | made scan _ grown _ _ last =>
+    cases scan.entries rows entriesLaw with
+    | full freed => exact .of_freed (freed.trans grown.freed) (last.entries rows entriesLaw)
+
+#print axioms UdpTableAdd.entries
 
 end StackGlue.Poll

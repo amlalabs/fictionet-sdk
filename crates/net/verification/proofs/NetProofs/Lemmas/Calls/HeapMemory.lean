@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Calls.HeapTcpRows
 import NetProofs.Lemmas.Calls.HeapUdpRows
+import NetProofs.Lemmas.Calls.TableSlices
 import StackProofs.Top.Clone
 
 /-! # `set_memory`: the memory of a new network on a heap
@@ -15,7 +16,7 @@ namespace NetCalls
 
 universe u
 
-variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
+variable {A G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
 
 /-- The octets of all the blocks. -/
 noncomputable def memoryCost (A : Type) (cfg : sockets.layout.SocketConfig) (flights : Usize) : ℕ∞ :=
@@ -23,12 +24,12 @@ noncomputable def memoryCost (A : Type) (cfg : sockets.layout.SocketConfig) (fli
     costOf sockets.TcpEntry A cfg.tcp.connections + udpRowsCost A cfg.udp + costOf sockets.UdpEntry A cfg.udp.sockets
 
 /-- **`set_memory`**: new memory for `cfg`, which owns every block granted; or none, when one was refused and all the
-others went back. -/
-theorem set_memory_gives (keeps : Keeps heap log) (acquire : Bool) {cfg : sockets.layout.SocketConfig}
-    {need : sockets.layout.SocketLayout} (tcp : need.tcp_entries = cfg.tcp.connections)
+others went back. The heap `later` is asked nothing. -/
+theorem set_memory_gives (keeps : Keeps heap log) (later : fictionet_net.iface.heap.Heap G A) (g : G) (acquire : Bool)
+    {cfg : sockets.layout.SocketConfig} {need : sockets.layout.SocketLayout} (tcp : need.tcp_entries = cfg.tcp.connections)
     (udp : need.udp_entries = cfg.udp.sockets) :
     ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ ∀ start : H, Gives heap log start (memoryCost A cfg flights)
-      (fictionet_net.iface.owned.set_memory acquire heap start cfg need) (FreshMemory cfg) := by
+      (fictionet_net.iface.owned.set_memory acquire heap later start g cfg need) (FreshMemory cfg g) := by
   obtain ⟨row, flights, new, count, rows⟩ := tcp_rows_gives keeps cfg.tcp
   refine ⟨flights, count, fun start => ?_⟩
   unfold fictionet_net.iface.owned.set_memory
@@ -43,8 +44,12 @@ theorem set_memory_gives (keeps : Keeps heap log) (acquire : Bool) {cfg : socket
   rintro _ h rfl held
   refine .join keeps held (places_gives keeps .udpEntry StackClone.udp_entry_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  exact .done rfl ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ (held.as (by
+  have opened {T : Type} (value : T) (n : Usize) :
+      fictionet_block.table.Table.Insts.CoreConvertFromBlock.from (A := A) (same value n) = ok ⟨same value n, n⟩ := by
+    rw [table_of_block, show (same value n).len = n from same_len value n]
+  exact .done (thenOk (opened _ _) (thenOk (opened _ _) rfl)) ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ (held.as (by
     rintro _ ⟨_, _, ⟨_, _, ⟨_, _, ⟨_, _, rows, owed, rfl⟩, entries, rfl⟩, sockets, rfl⟩, others, rfl⟩
-    exact .memory (memory := ⟨_, _, _, _, _, _⟩) rows owed entries sockets others))
+    exact .memory (memory := ⟨_, _, _, _, _, _⟩) rows owed entries sockets others
+      (same_len _ _).symm (same_len _ _).symm))
 
 end NetCalls

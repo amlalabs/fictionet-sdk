@@ -99,6 +99,7 @@ mod udp_services;
 mod udp_silent_drops;
 mod udp_smoltcp;
 mod udp_source_given_back;
+mod udp_table_grows;
 mod udp_v6_small_link;
 mod udp_wildcard_source;
 mod v6;

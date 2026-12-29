@@ -217,7 +217,8 @@ private theorem retainedSendingAccepted_configured_step {facts₀ : Udp.Host.Fac
     (hStep : UdpConfiguredEvent.step facts₀ c₀ q₁ ev q₂) :
     RetainedSendingAccepted c₀ q₂.res.udp.sending := by
   cases ev with
-  | configure _ => rw [hStep]; exact ih
+  | configure _ => rw [hStep.2]; exact ih
+  | grow => rw [hStep]; exact ih
   | pull pe =>
     cases pe with
     | reportPull _ => rw [hStep]; exact ih
@@ -254,7 +255,7 @@ theorem retainedSendingAccepted_of_retained_runs
     rename_i q₁ ev q₂
     cases ev with
     | configured ce => exact retainedSendingAccepted_configured_step hFb ih hStep
-    | refresh _ => rw [hStep]; exact ih
+    | refresh _ => rw [hStep.2]; exact ih
     | retainedSend _ _ _ _ | retainedRefuse _ _ _ _ _ =>
       obtain ⟨_, hAg1, _, _, pre, pkt, post, hPend, _, _, _, _, _, hUdp⟩ := hStep
       refine ih.mono fun p hp => ?_

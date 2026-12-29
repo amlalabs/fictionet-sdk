@@ -47,6 +47,14 @@ theorem udp_new_closes (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_Rows
   have rows := state.rows ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩
   exact ⟨count, takes.count, rows.count, rows.closed⟩
 
+/-- What no write of a socket changes of the rows, `Udp::new` leaves as it was. -/
+theorem udp_new_keeps {α : Type} (part : R → α) (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (kept : ∀ t i row back row', mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t i = ok (some row, back) →
+      part (back (some row')) = part t)
+    (made : Udp.new mem config host arenas = ok (some s)) : part s.rows = part arenas.rows := by
+  obtain ⟨_, _, _, _, state⟩ := UdpLayerSim.new_start mem made
+  exact (state.rows ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩).kept part kept
+
 /-- Rows of closed, empty sockets come back from `Udp::new` as they went in, where rows that read alike are the
 same rows. -/
 theorem udp_new_keeps_closed (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -70,6 +78,7 @@ theorem udp_new_keeps_closed (lawful : RowsLawful mem.fictionet_corelayerRowsSel
 
 #print axioms udp_new_host
 #print axioms udp_new_closes
+#print axioms udp_new_keeps
 #print axioms udp_new_keeps_closed
 
 end UdpLayerTop

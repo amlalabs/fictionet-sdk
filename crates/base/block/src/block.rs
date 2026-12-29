@@ -10,7 +10,7 @@ use crate::room::{Room, Values};
 /// Room for a fixed number of values, which are put in one by one.
 ///
 /// [`full`](Self::full) makes it a [`Block`] once every place has its value.
-pub struct Filling<T, A: Allocator>(Room<T, A>);
+pub struct Filling<T, A: Allocator>(pub(crate) Room<T, A>);
 
 impl<T, A: Allocator> Filling<T, A> {
     /// Room for `places` values from `allocator`.
@@ -108,7 +108,7 @@ impl<T, A: Allocator> fmt::Debug for Filling<T, A> {
 ///
 /// It reads and writes as a slice. Its memory goes back to the allocator when
 /// it is dropped.
-pub struct Block<T, A: Allocator>(Values<T, A>);
+pub struct Block<T, A: Allocator>(pub(crate) Values<T, A>);
 
 impl<T, A: Allocator> Block<T, A> {
     /// `places` times `value`, in memory from `allocator`.

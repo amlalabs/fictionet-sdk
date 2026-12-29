@@ -84,6 +84,7 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
       udpRows := fun row e at_ => by
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
+      udpGiven := fun _ mem => nomatch mem
       bound := fun _ mem => nomatch mem
       unbound := fun _ _ => ⟨rfl, rfl⟩
       vacant := fun _ _ => ⟨rfl, rfl⟩

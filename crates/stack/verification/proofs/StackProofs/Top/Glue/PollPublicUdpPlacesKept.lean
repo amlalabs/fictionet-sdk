@@ -24,7 +24,8 @@ theorem PublicNetStart.udp_places {state : p.State} (start : PublicNetStart p st
   exact UdpLayerTop.udp_new_rows_places _ p.storage.udpLayer.rows start.udpNew read
 
 theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    (call : PublicCall p before after) (places : UdpTxPlaces p.udp n before.sockets.udp) :
+    (call : PublicCall p before after) (places : UdpTxPlaces p.udp n before.sockets.udp)
+    (size : before.sockets.udp.queue_entries.val = n) :
     UdpTxPlaces p.udp n after.sockets.udp := by
   have storage := p.storage.udpLayer
   have entries := p.storage.udpEntries
@@ -32,7 +33,7 @@ theorem PublicReached.udp_places {before after : p.State} {m : PublicModel p} (r
   have queues := udpQueuesRead_of_source_history storage reached.udp.carrier.rows
   cases reached.udp_effect call with
   | steady kept => exact places.steady storage queues kept
-  | added kept => exact places.add storage.rows kept
+  | added _ kept => exact places.add storage.rows size kept
   | ended _ _ _ _ _ own =>
     cases call with
     | removeUdp _ minted _ next ran =>

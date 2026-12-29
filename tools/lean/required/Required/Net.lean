@@ -1,9 +1,12 @@
 import RestsOnFoundations
 import NetProofs.Top.WakeTime
+import NetProofs.Acceptance.CloneHeaps
+import NetProofs.Lemmas.Calls.GrowAlike
 import NetProofs.Acceptance.WakeTimeWithoutIp
 import NetProofs.Acceptance.WakeTimeWithoutLink
 import NetProofs.Acceptance.WakeTimeWrong
 import NetProofs.Top.NewNetwork
+import NetProofs.Acceptance.NewNetworkWrongHeap
 import NetProofs.Acceptance.NewNetworkWrongLent
 import NetProofs.Acceptance.NewNetworkWrongMemory
 import NetProofs.Acceptance.NewNetworkWrongRefusal
@@ -19,6 +22,16 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.always_refuted
   NetAccept.withoutLink_refuted
   NetAccept.withoutIp_refuted
+
+#rests_on_foundations
+  NetClone.owned_net_clone
+  NetClone.owned_net_copies
+  NetCalls.grow_udp_alike
+  NetClone.counted_net_copies
+  NetClone.global_net_copies
+  NetClone.counted_alike
+  NetClone.anew_alike
+  NetClone.another_refuted
 
 #rests_on_foundations
   NetAccept.new_network_is_as_asked
@@ -49,7 +62,10 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.shortBuffer_refuted
   NetAccept.shortFlights_refuted
   NetAccept.asksFirst_refuted
+  NetAccept.asksLater_refuted
   NetAccept.heapThat_keeps
+  NetAccept.counted_grows
+  NetAccept.counted_counts
   NetAccept.keepsFirst_refuted
   NetAccept.losesFirst_refuted
   NetAccept.givesLonger_refuted

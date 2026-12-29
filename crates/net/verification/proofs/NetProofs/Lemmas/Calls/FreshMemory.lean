@@ -44,17 +44,19 @@ theorem NewTcpRow.on {cfg : fictionet_layer_tcp.memory.Config} {row : VecTcpRow}
   exact Library.ok_inj (again.symm.trans made) ▸ on
 
 /-- New memory for `cfg`: closed TCP rows and unbound UDP rows on buffers of `cfg`'s sizes, as many as `cfg` asks
-for, with an empty entry for each, `cfg.tcp.resets` empty owed places, and no address. -/
-structure FreshMemory (cfg : sockets.layout.SocketConfig) (memory : HeapMemory) : Prop where
+for, with an empty entry for each, `cfg.tcp.resets` empty owed places, and no address. The tables of UDP are full, and
+grow from `later`. -/
+structure FreshMemory {A G : Type} (cfg : sockets.layout.SocketConfig) (later : G) (memory : HeapMemory A G) : Prop where
   tcp_rows : ∃ row, NewTcpRow cfg.tcp row ∧ memory.tcp_rows = same row cfg.tcp.connections
   tcp_owed : memory.tcp_owed = same fictionet_layer_tcp.NO_RESET cfg.tcp.resets
   tcp_entries : memory.tcp_entries = same sockets.TcpEntry.EMPTY cfg.tcp.connections
-  udp_rows : memory.udp_rows = same (emptySocket cfg.udp) cfg.udp.sockets
+  udp_rows : memory.udp_rows = ⟨⟨same (emptySocket cfg.udp) cfg.udp.sockets, cfg.udp.sockets⟩, later⟩
   udp_addresses : memory.udp_addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-  udp_entries : memory.udp_entries = same sockets.UdpEntry.EMPTY cfg.udp.sockets
+  udp_entries : memory.udp_entries = ⟨same sockets.UdpEntry.EMPTY cfg.udp.sockets, cfg.udp.sockets⟩
 
 /-- There is such memory for every configuration. -/
-theorem fresh_memory (cfg : sockets.layout.SocketConfig) : ∃ memory, FreshMemory cfg memory := by
+theorem fresh_memory {A G : Type} (cfg : sockets.layout.SocketConfig) (later : G) :
+    ∃ memory : HeapMemory A G, FreshMemory cfg later memory := by
   obtain ⟨runs, _, count⟩ := TcpTop.flight_runs_for_val cfg.tcp.send_bytes
   obtain ⟨row, made, _⟩ := closed_row_on cfg.tcp runs
   exact ⟨⟨_, _, _, _, _, _⟩, ⟨row, ⟨runs, count, made⟩, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩

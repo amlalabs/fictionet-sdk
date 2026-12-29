@@ -4,7 +4,7 @@
 use core::alloc::Allocator;
 use core::marker::PhantomData;
 
-use fictionet_block::{Block, Filling};
+use fictionet_block::{Block, Filling, Table};
 use fictionet_layer_link::nd::NO_NEIGHBOUR6;
 use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_UP};
 use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
@@ -14,7 +14,7 @@ use fictionet_stack::sockets::{
 };
 
 use super::build::{SetMemory, unbound};
-use super::heap::{Heap, with};
+use super::heap::{Heap, HeapOf, OnHeap, more, with};
 use crate::memory::{DefaultAllocator, OwnedLink};
 use crate::net::Layout;
 
@@ -37,13 +37,14 @@ impl<A: Allocator> TcpMemory for OwnedTcp<A> {
     type Entries = Block<TcpEntry, A>;
 }
 
-/// UDP memory the set owns, from the allocator `A`.
-pub struct OwnedUdp<const ACQUIRE: bool, A = DefaultAllocator>(PhantomData<A>);
+/// UDP memory the set owns, from the allocator `A`. The rows keep the heap `G`,
+/// from which more of them come.
+pub struct OwnedUdp<const ACQUIRE: bool, A = DefaultAllocator, G = HeapOf<A>>(PhantomData<(A, G)>);
 
-impl<const ACQUIRE: bool, A: Allocator> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE, A> {
+impl<const ACQUIRE: bool, A: Allocator, G> fictionet_layer_udp::Memory for OwnedUdp<ACQUIRE, A, G> {
     type Meta = Block<Meta, A>;
     type Payload = Block<u8, A>;
-    type Rows = Block<OwnedUdpRow<A>, A>;
+    type Rows = OnHeap<OwnedUdpRow<A>, A, G>;
     type Addresses = UdpAddresses;
     const BOOTSTRAP: Bootstrap = if ACQUIRE {
         Bootstrap::Acquiring
@@ -52,8 +53,16 @@ impl<const ACQUIRE: bool, A: Allocator> fictionet_layer_udp::Memory for OwnedUdp
     };
 }
 
-impl<const ACQUIRE: bool, A: Allocator> UdpMemory for OwnedUdp<ACQUIRE, A> {
-    type Entries = Block<UdpEntry, A>;
+impl<const ACQUIRE: bool, A: Allocator, G: Heap<A>> UdpMemory for OwnedUdp<ACQUIRE, A, G> {
+    type Entries = Table<UdpEntry, A>;
+
+    fn grow(
+        rows: &mut Self::Rows,
+        entries: &mut Self::Entries,
+        config: &fictionet_layer_udp::Config,
+    ) -> bool {
+        grow_udp(rows, entries, config)
+    }
 
     fn set_addresses(held: &mut UdpAddresses, addresses: UdpAddresses) {
         *held = addresses;
@@ -61,9 +70,9 @@ impl<const ACQUIRE: bool, A: Allocator> UdpMemory for OwnedUdp<ACQUIRE, A> {
 }
 
 /// The memory of a network that owns it: the link's and the sockets'.
-type OwnedMemory<const ACQUIRE: bool, A> = (
+type OwnedMemory<const ACQUIRE: bool, A, G> = (
     LinkArenas<OwnedLink<A>>,
-    SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>,
+    SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>>,
 );
 
 /// A closed row on its own buffers and run tables, or `None` when one is
@@ -186,13 +195,32 @@ fn fill_udp_rows<A: Allocator, H: Heap<A>>(
     }
 }
 
+/// One more unbound row after `rows` and its entry after `entries`; `false`,
+/// and neither has one more, when memory for it is refused.
+fn grow_udp<A: Allocator, G: Heap<A>>(
+    rows: &mut OnHeap<OwnedUdpRow<A>, A, G>,
+    entries: &mut Table<UdpEntry, A>,
+    cfg: &fictionet_layer_udp::Config,
+) -> bool {
+    let OnHeap { table, heap } = rows;
+    if !more(heap, table) || !more(heap, entries) {
+        return false;
+    }
+    let Some(row) = udp_row(heap, cfg) else {
+        return false;
+    };
+    // Both have room, so neither gives its value back.
+    table.push(row).is_ok() && entries.push(UdpEntry::EMPTY).is_ok()
+}
+
 /// Everything a socket set for `cfg` holds, `need` its layout, or `None` when
-/// memory for it is refused.
-fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
+/// memory for it is refused. The rows keep `later`, to grow from.
+fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
+    later: G,
     cfg: &SocketConfig,
     need: &SocketLayout,
-) -> Option<SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>> {
+) -> Option<SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>>> {
     let Some(tcp_rows) = tcp_rows(heap, &cfg.tcp) else {
         return None;
     };
@@ -218,9 +246,12 @@ fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
         tcp_rows,
         tcp_owed,
         tcp_entries,
-        udp_rows,
+        udp_rows: OnHeap {
+            table: Table::from(udp_rows),
+            heap: later,
+        },
         udp_addresses: UdpAddresses::NONE,
-        udp_entries,
+        udp_entries: Table::from(udp_entries),
     })
 }
 
@@ -244,17 +275,18 @@ fn link_memory<A: Allocator, H: Heap<A>>(
 }
 
 /// The link's and the sockets' memory for `cfg` from `heap`, `need` its
-/// layout, or `None` when it is refused; the UDP sockets may acquire the
-/// interface's IPv4 address when `ACQUIRE`.
-pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
+/// layout, or `None` when it is refused. The rows of UDP keep `later`, to grow
+/// from; their sockets may acquire the interface's IPv4 address when `ACQUIRE`.
+pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
+    later: G,
     cfg: &SocketConfig,
     need: &Layout,
-) -> Option<OwnedMemory<ACQUIRE, A>> {
+) -> Option<OwnedMemory<ACQUIRE, A, G>> {
     let Some(link) = link_memory(heap, need) else {
         return None;
     };
-    let sockets = set_memory(heap, cfg, &need.sockets);
+    let sockets = set_memory(heap, later, cfg, &need.sockets);
     with(heap, link, sockets)
 }
 

@@ -1,5 +1,5 @@
-//! What a new network holds, on memory it owns and on memory it is lent: as
-//! many free sockets as its limits say.
+//! What a new network holds, on a heap that grants nothing more and on memory
+//! it is lent: as many free sockets as its limits say.
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
@@ -10,6 +10,8 @@ use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+use super::allocator::Ledger;
 
 /// Every number differs, so no two lengths can be swapped unseen.
 const LIMITS: Limits = Limits::new()
@@ -57,9 +59,12 @@ fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut 
 fn a_built_network_has_every_socket_of_its_limits_free() {
     let secrets = || super::secrets_of(1, 1);
     let mut device = Device::new(Medium::Ip);
+    let heap = Ledger::new(usize::MAX);
     let mut owned = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
+        .allocator(&heap)
         .build(&mut device, Instant::ZERO)
         .unwrap();
+    heap.grant(0);
     every_socket_is_free(&mut owned);
 
     let mut memory = super::memory::octets_for(&LIMITS);

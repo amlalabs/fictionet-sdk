@@ -17,21 +17,34 @@ theorem PublicCall.addUdp_stepsSaw {p : PublicProfile} {before : p.State} {model
     (PublicCall.addUdp (p := p) (before := before) answer next ran : PublicCall p before
     (before.withSockets next)).StepsSaw model := by
   have rows := p.storage.udpLayer.rows
-  obtain ⟨_, table, _, frame⟩ :=
-    socketSet_add_udp_layer_frame rows p.storage.udpEntries reached.udp.carrier.table ran
-  obtain ⟨us, rfl⟩ : ∃ us, next = { before.sockets with udp := us } :=
-    ⟨_, (socketSet_add_udp_native_exact rows p.storage.udpEntries reached.udp.carrier.table ran).2.2⟩
-  have rooms : UdpRoomsMade p.udp us := by
-    obtain ⟨⟨added, us'⟩, inner, done_⟩ := Library.bind_ok_inv (show _ = _ from by
-      unfold sockets.SocketSet.add_udp at ran; exact ran)
-    obtain ⟨-, same_⟩ := Prod.mk.inj (Library.ok_inj done_)
-    obtain rfl : us' = us := congrArg sockets.SocketSet.udp same_
-    exact reached.udp.rooms.added p.storage.udpEntries
-      (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1
-  obtain ⟨valid, there⟩ := PublicReached.udpRanExact reached (run := []) (items := [])
-    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl, rfl⟩)
-    fun q tagged st => ⟨q, by simpa using frame.source_state rows st⟩
-  exact ⟨_, _, .udp _ model (.ran [] []) rfl, valid _ rfl rfl, there⟩
+  have entries := p.storage.udpEntries
+  obtain ⟨more, add, table, frame⟩ :=
+    socketSet_add_udp_native_exact rows entries p.storage.udpGrow reached.udp.carrier.table ran
+  obtain ⟨_, added⟩ := add.added rows entries
+  have made : UdpRowsMade model.udpRows (UdpLayerTop.rowsMade (udpGrowRun (more ≠ model.udpRows))) more := by
+    cases add with
+    | free | full => exact .same
+    | made _ _ _ one _ _ named =>
+      obtain ⟨row, named⟩ := named
+      have grew : more ≠ model.udpRows := fun same => by simp [same] at one
+      have number := congrArg UScalar.val (row_u32_cast_back named)
+      rw [U32.cast_Usize_val_eq] at number
+      have few : row.val < 2 ^ 32 := row.hBounds
+      exact ⟨by simp [udpGrowRun, grew, UdpLayerTop.rowsMade, one], by omega⟩
+  obtain ⟨us, rfl⟩ : ∃ us, next = { before.sockets with udp := us } := ⟨_, frame⟩
+  obtain ⟨valid, there⟩ := reached.udpRanExact (run := udpGrowRun (more ≠ model.udpRows)) (items := [])
+    (fun _ here => nomatch here) table made (reached.udp.rooms.added entries added)
+    ⟨by rw [added.layer], by rw [added.layer], by rw [added.layer], added.sizes⟩
+    fun _ _ st => by simpa using add.source_state rows entries table reached.udp.queues st
+  refine ⟨_, _, .udp _ model _ ⟨more, table.rowCount, rfl⟩, ?_⟩
+  by_cases same : more = model.udpRows
+  · subst same
+    rw [show udpGrowRun (model.udpRows ≠ model.udpRows) = [] by simp [udpGrowRun]] at valid there
+    rw [ite_eq_left rfl]
+    exact ⟨valid (.addUdp _ _ ran) rfl rfl, there⟩
+  · rw [show udpGrowRun (more ≠ model.udpRows) = [.configured .grow] by simp [udpGrowRun, same]] at valid there
+    rw [ite_eq_right same]
+    exact ⟨valid (.addUdp _ _ ran) rfl rfl, there⟩
 
 #print axioms PublicCall.addUdp_stepsSaw
 end StackGlue.Poll

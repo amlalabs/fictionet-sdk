@@ -27,13 +27,13 @@ private theorem freed_of_turned {h : sockets.UdpHandle} {entries final : Slice s
     {old new : sockets.UdpEntry} (turned : UdpRowTurned .Free n.sockets.udp left.sockets.udp h entries final old new) :
     UdpFreed n left := by
   refine ⟨entries, final, (UScalar.cast .Usize h.row : Usize).val, old, new, turned.read, turned.left,
-    (slice_getElem?_eq_val _ _).symm.trans turned.was, (slice_getElem?_eq_val _ _).symm.trans turned.now,
+    turned.inside, slice_getElem?_eq_val entries _ ▸ turned.was, (slice_getElem?_eq_val _ _).symm.trans turned.now,
     turned.unnamed, turned.state, turned.grown, fun i e here named => ?_⟩
   obtain ⟨j, rfl⟩ := index_of here
   by_cases same : j = UScalar.cast .Usize h.row
-  · have was := (slice_getElem?_eq_val _ _).symm.trans (same ▸ turned.was)
-    cases was.symm.trans here
-    exact absurd named turned.unnamed
+  · have was := turned.was
+    rw [← same, slice_getElem?_eq_val, here] at was
+    exact absurd (was ▸ named) turned.unnamed
   · have beside := turned.others j same
     rw [slice_getElem?_eq_val, slice_getElem?_eq_val, UdpRowBeside, here, Option.map_some] at beside
     rcases beside with kept | ⟨_, _, was, _⟩
@@ -60,7 +60,7 @@ theorem bind_udp_with_refuses {T : Type} {into : core.convert.Into T LocalEnd} {
     rw [length] at inside
     have row : (UScalar.cast .Usize (UScalar.cast .U32 j : U32) : Usize) = j := UScalar.eq_of_val_eq (by
       rw [U32.cast_Usize_val_eq, UScalar.cast_val_eq]
-      exact Nat.mod_eq_of_lt (Nat.lt_trans inside fits))
+      exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le inside fits))
     exact bind_udp_with_finds (r := UScalar.cast .U32 j) reached read
       (by rw [row]; exact (slice_getElem?_eq_val _ _).trans here) state room ran full
 

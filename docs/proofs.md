@@ -207,24 +207,50 @@ whatever it answered before
 ([Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean)).
 When everything is granted, the network owns every block. When a request is
 refused, the answer is `BuildError::Allocation`, and every block has gone back.
+The network keeps the allocator, for its table of UDP sockets, which grows when a
+socket is opened and there is no place for it. That heap too may refuse any
+request, and the table then holds what it held. `bind_udp` answers
+`BindError::Full` only when that heap refused it, when the table has
+4,294,967,295 sockets, or when a socket's queue is to be longer than half of what
+a `usize` counts
+([BindGrows.lean](../crates/net/verification/proofs/NetProofs/Acceptance/BindGrows.lean)).
+
+A `clone` of a network is proved to be that network, on the clone of its allocator:
+the same connections, datagrams, free places, timers and random streams
+([Clone.lean](../crates/net/verification/proofs/NetProofs/Top/Clone.lean)). When the
+clone of the allocator equals it, so do the two networks, and from there on the same
+calls give the same results on each, taken alone. When it answers alike and is not
+equal, only this is proved: the tables of each grow alike. For an allocator whose
+clone answers differently, nothing is said of what the two do later. That can happen
+with one allocator behind both networks: what the one takes, the other may then be
+refused.
 
 `Builder::build_in`, and `fnet_new` in C, take their memory from octets you lend.
 It is proved for a heap that grants every request while it has octets enough
 ([LentMemory.lean](../crates/net/verification/proofs/NetProofs/Acceptance/LentMemory.lean)).
 Lean does not know the size of a Rust type, so the proof holds whatever the sizes
-are.
+are. Its tables do not grow.
 
 Between those heaps and your allocator or octets there is code that Aeneas does not
-take. It is trusted: the proofs rest on it, and other checks look at it.
+take. It is trusted: the proofs rest on it, and other checks look at it. It is the
+code that asks your allocator for memory, and the storage file `room.rs`. A
+translated function answers equal requests alike, and an allocator does not. When a
+table grows, and by how much, is translated and proved.
 
 | Trusted | Where | What checks it |
 |---|---|---|
 | A room keeps the values put in it, in order, and `push` refuses past its places | `crates/base/block/src/room.rs`, assumed as in [Room.lean](../crates/base/block/verification/proofs/BlockModels/Room.lean) | Kani: `octets_stay_in_order`; Miri |
 | A room's block has the size and alignment asked for, and goes back once, with both; nothing is left after a refusal | `room.rs` | Kani: `one_octet_in_any_length`, `one_wide_value_in_any_length`, `one_empty_value_in_any_length`, `too_large_a_layout_is_refused`; Miri |
+| A room that grows keeps its values, and is as it was after a refusal | `room.rs` | Kani: `a_grown_room_keeps_its_values`; Miri |
 | Each value is dropped once | `room.rs` | Kani: `each_value_is_dropped_once`; Miri, also when a `drop` or a `clone` panics |
 | A room cut from lent octets lies inside them, aligned, and shares no octet with another; what is left stays whole when there is too little | `crates/base/block/src/room/borrowed.rs` | Kani: `octets_then_wide_values_cut_anywhere`, `wide_values_then_words_cut_anywhere`, `empty_values_then_octets_cut_anywhere`; Miri |
 | As many octets as `octets_for` says are always enough, wherever they begin, and no more are used | `room/borrowed.rs`, a number Lean knows nothing of: [OctetsFor.lean](../crates/base/block/verification/proofs/BlockModels/OctetsFor.lean) | the same Kani proofs; a test at every offset from 0 to 16 |
-| `Filling::new`, `Filling::cut`, `Block::repeat` and `clone` | `crates/base/block/src/block.rs`, safe code | tests, under Miri |
+| What is written through `Room::get_mut` or `Values::get_mut` is what `get` reads then; `Room::close` takes a full room only, and `Values::open` gives it back full | `room.rs`, assumed as in the same file | Kani: `a_change_stays_and_a_closed_room_opens_full`, `a_room_with_an_empty_place_stays_open`; Miri |
+| `Table::grow`: the values stay; when it is granted, there are the places asked for; when it is refused, the table has the places it had | `crates/base/block/src/table.rs`, safe code over `Room::grow`, assumed as `Grows.grow` in [Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean) | tests, under Miri: `a_table_grows_and_keeps_what_is_in_it`; `a_table_has_the_places_it_was_granted`; `a_table_that_is_refused_room_is_as_it_was`, `a_refused_table_keeps_its_places_too` |
+| `Block::clone` and `Table::clone`: the same values and as many places | `block.rs`, `table.rs`, safe code, assumed as `CloneallocvecVec` and `tableClone` in [CloneOwned.lean](../crates/net/verification/proofs/NetProofs/Acceptance/CloneOwned.lean) | Kani: `a_cloned_block_is_its_own`, `a_cloned_table_is_its_own`; tests, under Miri: `a_clone_has_memory_of_its_own`, `a_clone_of_a_table_has_the_same_room` |
+| The `clone` that Rust derives for `OnHeap` and `HeapOf`: the clone of the table and of the allocator | `crates/net/src/iface/heap.rs`, assumed as `onHeapClone` in `CloneOwned.lean` | tests on a network: `a_copy_and_its_original_grow_apart`, `every_block_comes_from_the_allocator_and_goes_back` |
+| A `clone` of a network that is refused memory ends the program | `block.rs`, `table.rs` | a test that refuses each request in turn: `a_copy_that_is_refused_ends_the_program` |
+| `Filling::new`, `Filling::cut`, `Block::repeat` | `block.rs`, safe code | tests, under Miri |
 | `HeapOf` answers as the heap of the proof does, `build` hands its allocator to it, and `DEFAULT_ALLOCATOR` is the global one | `crates/net/src/iface/heap.rs`, `net/builder.rs`, `crates/base/block/src/allocator.rs`, safe code | tests with an allocator that refuses its n-th request, for every n |
 | A `Region` answers as the heap of the proof for lent octets does, and `build_in` hands it all of them, and their number | `crates/net/src/iface/borrowed.rs`, `net/builder.rs`, safe code | tests, one with an octet too few |
 | `fnet_new` hands the network all the octets after its own | `crates/fictionet-c/src/memory.rs` | tests; Miri |
@@ -235,8 +261,9 @@ more sockets than it can number), Rust drops that memory. A test shows that it g
 back, not a proof.
 
 Kani tries every answer an allocator may give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
-`a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order` and
-`each_value_is_dropped_once` go up to 3 values, and
+`a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order`,
+`each_value_is_dropped_once`, `a_change_stays_and_a_closed_room_opens_full` and the
+two named `is_its_own` go up to 3 values, `a_grown_room_keeps_its_values` up to 4, and
 `a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
 ones. Those named `cut_anywhere` hold for up to 2^40 octets that begin at any of 128
 offsets. Kani stops at a panic, so what happens after one is checked by Miri only.

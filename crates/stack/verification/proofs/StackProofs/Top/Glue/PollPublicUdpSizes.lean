@@ -25,14 +25,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- A new network tells the sizes of its UDP configuration. -/
-theorem PublicNetStart.udp_sizes {state : p.State} (start : PublicNetStart p state) :
-    state.sockets.udp.queue_entries = start.udpCfg.entries ∧
-      state.sockets.udp.queue_bytes = start.udpCfg.payload_bytes := by
-  obtain ⟨_, told, sizes⟩ := (socket_set_new_fields start.socketsNew).udpTold
-  cases Library.ok_inj (told.symm.trans (UdpLayerSim.udp_new_tells_config start.udpNew))
-  exact sizes
-
 /-- No public call changes them. -/
 theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) (call : PublicCall p before after) :
@@ -61,8 +53,8 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
       p.storage.tcpLayer.rows ran
     exact unwritten rest
   | addUdp _ _ ran =>
-    exact (udpSockets_add_added storage entriesLaw table
-      (udpRoomCall_of_add (after := before.withSockets _) ran).1).1.sizes
+    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact storage.rows entriesLaw p.storage.udpGrow table ran
+    exact (add.added storage.rows entriesLaw).elim fun _ added => added.sizes
   | removeUdp _ minted _ _ ran =>
     have closed := (udpRoomCall_of_remove (after := before.withSockets _) ran).1
     rw [(udpSockets_close_native_exact storage.rows entriesLaw table minted closed).1.facade_fields]
@@ -105,7 +97,6 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
     exact (udpSockets_recv_slice_steady storage (StackEffect.udp_view_recv_slice p.udp ▸ ran)).sizes
   | _ => exact ⟨rfl, rfl⟩
 
-#print axioms PublicNetStart.udp_sizes
 #print axioms PublicReached.udp_sizes_kept
 
 end StackGlue.Poll

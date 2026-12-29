@@ -33,7 +33,7 @@ theorem failed_v6_timed (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaIn
   obtain ⟨_, rows, marks, run⟩ := failed_v6_run mem run
   have was := failed_v6_each mem laws (E := fun old new => old.waiting = new.waiting) (fun _ => rfl) Eq.trans
     (fun _ _ failed => by rw [failed.others]) marks
-  exact (timed.waits_was laws was (s4 := s.source4)).kept (refill_kept metas payloads laws run)
+  exact (timed.waits_was laws was (s4 := s.source4)).kept (refill_kept metas payloads laws run).putsOffNone
 
 /-- A check of the sources puts off nothing. -/
 theorem check_sources_timed (timed : Timed mem s) (run : Udp.check_sources mem s = ok s') : Timed mem s' := by

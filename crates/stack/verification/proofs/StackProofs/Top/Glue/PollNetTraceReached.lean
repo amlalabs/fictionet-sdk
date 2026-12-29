@@ -92,17 +92,19 @@ def PublicTcpReached (p : PublicProfile) (t : p.TcpTable) (m : PublicModel p) : 
     m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu t.host m.base.mtu) m.tcpLog m.tcpEvents
 
 structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : PublicModel p) : Prop where
-  carrier : PublicSourceCarrier p.udp m.base.udpCfg m.base.udpFacts m.base.udpRows
+  carrier : PublicSourceCarrier p.udp m.base.udpCfg m.base.udpFacts m.udpRows
     (UdpSourceNative p.udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst)
     (PublicUdpOrdinalSourceAlignment m.accepted) m.udp sockets
   /-- The datagrams the RFC model holds as ordinary ones are the ledger's, in order. -/
   aligned : ∃ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows sockets.udp.udp m.udp.ordinary m.udp.log.model q tagged m.udp.entries m.udp.refusal ∧
+      m.udpRows sockets.udp.udp m.udp.ordinary m.udp.log.model q tagged m.udp.entries m.udp.refusal ∧
     PublicUdpOrdinalAlignment m.accepted m.udp tagged
   ledger : ∃ owing, UdpLedger m.accepted m.ended owing ∧
     UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing
   /-- A room `send_room` gave stands on a bound row, to ends that a send may have. -/
   rooms : UdpRoomsMade p.udp sockets.udp
+  /-- The table keeps queue sizes that the configuration asks for, so a row it gets later has them. -/
+  queues : sockets.udp.queue_entries.val ≠ 0 ∧ m.base.udpCfg.cap ≤ sockets.udp.queue_bytes.val
   /-- The datagrams wait in the order they were accepted. -/
   order : InQueueOrder m.accepted
 

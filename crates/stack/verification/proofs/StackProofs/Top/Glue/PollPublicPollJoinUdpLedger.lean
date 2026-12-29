@@ -201,7 +201,7 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     (quiet : UdpEndsRead accepted [] (items.map PublicUdpHistoryItem.layerEvent))
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
+      m.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
       tagged next.entries next.refusal)
     (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent item))
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :

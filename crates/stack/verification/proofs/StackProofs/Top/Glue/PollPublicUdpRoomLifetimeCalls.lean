@@ -16,7 +16,7 @@ import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import FictionetStack.Groups.iface_PollIngressSingleResult
 import FictionetStack.Groups.sockets_SocketSet_add_udp
-import FictionetStack.Groups.sockets_udp_UdpSockets_add_loop
+import FictionetStack.Groups.sockets_udp_UdpSockets_add_from_loop
 import FictionetStack.Groups.sockets_SocketSet_remove_udp
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 import FictionetStack.Groups.iface_InterfaceOf_poll
@@ -101,6 +101,12 @@ def NativeUdpRoomTableCall.handle {udp : sockets.UdpMemory UM UE U P Rows Addr} 
   | .takeIcmpError handle _ _ | .recv handle _ _ | .recvSlice handle _ _ _ _ => some handle
   | .add _ _ => none
 
+/-- The call adds a socket, whatever it answers. -/
+def NativeUdpRoomTableCall.Adds {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} :
+    NativeUdpRoomTableCall (lm := lm) udp before after → Prop
+  | .add .. => True
+  | _ => False
+
 /-- `send_slice` and `close` end a room, whatever they answer. -/
 def NativeUdpRoomTableCall.Ends {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
     (call : NativeUdpRoomTableCall (lm := lm) udp before after) (handle : sockets.UdpHandle) : Prop :=
@@ -158,6 +164,11 @@ def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driv
   | .table call _ => call.Ends handle
   | .permit .. | .endPermit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress ..
   | .beside .. => False
+
+/-- The call adds a socket, whatever it answers. -/
+def NativeUdpRoomCall.Adds {before after : State} : NativeUdpRoomCall driver tcp udp before after → Prop
+  | .table call _ => call.Adds
+  | _ => False
 
 /-- The handle was one `add` gave: its tag is not zero. Rust callers have no other. -/
 def NativeUdpRoomCall.Minted {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) : Prop :=

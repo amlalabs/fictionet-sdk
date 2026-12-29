@@ -125,12 +125,14 @@ typedef struct {
     uint8_t has_cookie_key;                /* 1: SYN cookies on */
 } fnet_config_t;
 
-/* How many sockets a network holds and their buffers, fixed when it is made.
+/* How many sockets a network has memory for when it is made, and their buffers.
  * Listeners and connections share the TCP rows: a server with one
  * listener and four open connections needs five. A network keeps handles
  * for up to twice as many TCP sockets as rows (a listener waiting for a
  * free row keeps its handle), and for as many UDP sockets as rows; past
- * that a call that makes a socket gives FNET_ERR_FULL.
+ * that a call that makes a socket gives FNET_ERR_FULL. A network from
+ * fnet_create takes memory for one more UDP socket instead, and gives
+ * FNET_ERR_FULL when the allocator refuses it.
  * A network knows `neighbors` IPv4 and as many IPv6 neighbors on its
  * link; the default is the largest of 64, tcp_sockets + udp_sockets and
  * udp_datagrams. Set it when the sockets together talk to more hosts on
@@ -206,10 +208,11 @@ fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
                     int64_t now_us, fnet_net_t **net);
 
-/* A network on memory from *allocator, writing it in *net. Every block is
- * asked for in this call: FNET_ERR_ALLOCATION when one is refused, and then
- * the others have gone back. FNET_ERR_ARGUMENT when a function is missing.
- * Needs as much stack as fnet_new. */
+/* A network on memory from *allocator, writing it in *net. The blocks for
+ * *limits are asked for in this call: FNET_ERR_ALLOCATION when one is
+ * refused, and then the others have gone back. FNET_ERR_ARGUMENT when a
+ * function is missing. Needs as much stack as fnet_new. Later a call that
+ * opens a socket may ask for more, and no other call does. */
 fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *config,
                        const fnet_limits_t *limits, const fnet_device_t *device,
                        int64_t now_us, fnet_net_t **net);

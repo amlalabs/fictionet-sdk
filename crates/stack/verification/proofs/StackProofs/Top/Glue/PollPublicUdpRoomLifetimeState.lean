@@ -45,6 +45,11 @@ def UdpEntryAged (before after : sockets.UdpEntry) : Prop :=
 def UdpSizesKept (before after : UdpSocks) : Prop :=
   after.queue_entries = before.queue_entries ∧ after.queue_bytes = before.queue_bytes
 
+theorem UdpSizesKept.queues {before after : UdpSocks} (kept : UdpSizesKept before after) {cap : Nat}
+    (queues : before.queue_entries.val ≠ 0 ∧ cap ≤ before.queue_bytes.val) :
+    after.queue_entries.val ≠ 0 ∧ cap ≤ after.queue_bytes.val := by
+  rwa [kept.1, kept.2]
+
 /-- What a poll or a sync may do to the socket table. Every entry keeps its tag, its
 generation, its settings and its reservation. -/
 structure UdpTableMoved (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where

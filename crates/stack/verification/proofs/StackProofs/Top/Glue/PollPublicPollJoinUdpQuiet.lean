@@ -18,7 +18,7 @@ local notation "udpOf" => StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpme
 /-- A change the history does not read: the same history, log, numbers and ends. -/
 theorem PublicUdpAt.framed {next log accepted ends owing q tagged}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged)
-    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u') : PublicUdpAt m u' h next log accepted ends owing q tagged := by
+    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows u u') : PublicUdpAt m u' h next log accepted ends owing q tagged := by
   have slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at := by
     rw [frame.fields]; exact ⟨rfl, rfl⟩
   exact { at_ with
@@ -26,7 +26,7 @@ theorem PublicUdpAt.framed {next log accepted ends owing q tagged}
     state := at_.state.framed (udpRowsOkOfLawful p.storage.udpLayer.rows) frame }
 
 theorem PublicUdpOn.framed (on : PublicUdpOn m u h)
-    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows u u') : PublicUdpOn m u' h :=
+    (frame : UdpSourceFrame p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows u u') : PublicUdpOn m u' h :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   ⟨next, log, accepted, ends, owing, q, tagged, at_.framed frame⟩
 

@@ -41,7 +41,7 @@ structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) wher
   log : history.log = []
   ordinary : history.ordinary = []
   reached : ∀ m : PublicModel p, m.base.udpCfg = udpCfg → m.base.udpFacts = udpFacts →
-    m.base.udpRows = udpRows → m.udp = history → m.accepted = [] → m.ended = [] →
+    m.udpRows = udpRows → m.udp = history → m.accepted = [] → m.ended = [] →
     PublicUdpReached p state.sockets m
 
 /-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
@@ -94,10 +94,10 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
       ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
       tcpCfg := TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
       tcpKey := start.tcpKey, cookieKey := start.cookieKey
-      udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer, udpRows := udp.udpRows }
+      udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer }
   let m : PublicModel p :=
     { base, applied := start.fresh.cx.addressing, linkTarget := 0#u64, linkLog := events, linkEvents := []
-      ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udp := udp.history, accepted := [], ended := []
+      ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udpRows := udp.udpRows, udp := udp.history, accepted := [], ended := []
       owed := .start start.fresh.stack.ip }
   have udpReached := udp.reached m rfl rfl rfl rfl rfl rfl
   have udpKept := udpReached.aligned.choose_spec.choose_spec.1.kept.toKept

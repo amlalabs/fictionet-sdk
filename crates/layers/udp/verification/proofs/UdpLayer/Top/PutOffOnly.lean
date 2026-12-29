@@ -7,7 +7,7 @@ import UdpLayer.Top.BusyRow
 
 A socket's oldest datagrams, `waiting` of them, are the ones put off. `PutOffOnly mem t Q s`: `Q` holds of the source, the
 destination and the type of service octet of every datagram put off at `t`.
-A call that puts off nothing keeps it (`PutOffOnly.kept`, from `SendsKept`). What the steps on one socket keep is in
+A call that puts off nothing keeps it (`PutOffOnly.kept`, from `PutsOffNone`). What the steps on one socket keep is in
 `Top/PutOffRows.lean`, the calls are in `Top/PutOffCalls.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core.addresses fictionet_layer_udp
@@ -62,6 +62,12 @@ def SendsKept (s s' : Udp X M P R AD) : Prop :=
   ∀ i new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some new) →
     ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧ SameRoom mem old new ∧
       (new.waiting ≠ 0#usize → s'.deferred_at = s.deferred_at ∧ RowPutOffKept mem old new)
+
+/-- From `s` to `s'` nothing is put off: what is put off in `s'` was so in `s`. -/
+def PutsOffNone (s s' : Udp X M P R AD) : Prop :=
+  ∀ i new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some new) → new.waiting ≠ 0#usize →
+    ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧
+      s'.deferred_at = s.deferred_at ∧ RowPutOffKept mem old new
 
 variable {mem} {t : Nat} {Q Q' : Address → Address → U8 → Prop} {s s' s'' : Udp X M P R AD}
 
@@ -132,9 +138,12 @@ theorem SendsKept.write (law : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocke
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (access.row_mut.symm.trans row)
   exact .row time access.row (rows ▸ (law.write _ _ _ _ row new).rows) kept
 
-theorem Timed.kept (timed : Timed mem s) (kept : SendsKept mem s s') : Timed mem s' := fun _ _ read on =>
-  have ⟨_, before, _, putOff⟩ := kept _ _ read
-  have ⟨time, row⟩ := putOff on
+theorem SendsKept.putsOffNone (kept : SendsKept mem s s') : PutsOffNone mem s s' := fun _ _ read on =>
+  have ⟨old, before, _, putOff⟩ := kept _ _ read
+  ⟨old, before, putOff on⟩
+
+theorem Timed.kept (timed : Timed mem s) (kept : PutsOffNone mem s s') : Timed mem s' := fun _ _ read on =>
+  have ⟨_, before, time, row⟩ := kept _ _ read on
   time ▸ timed _ _ before row.was
 
 /-- Nothing was put off: each datagram to send may go. -/
@@ -145,11 +154,10 @@ theorem Timed.may_go (timed : Timed mem s) (cleared : s.deferred_at = core.num.U
   exact Nat.pos_of_ne_zero fun empty => busy.nonempty (UScalar.eq_of_val_eq empty)
 
 /-- **A call that puts off nothing keeps it.** -/
-theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : SendsKept mem s s') : PutOffOnly mem t Q s' where
+theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : PutsOffNone mem s s') : PutOffOnly mem t Q s' where
   timed := put.timed.kept kept
   rows read on := by
-    obtain ⟨_, before, _, putOff⟩ := kept _ _ read
-    obtain ⟨time, row⟩ := putOff on
+    obtain ⟨_, before, time, row⟩ := kept _ _ read on
     obtain ⟨_, off, holds⟩ := put.rows before row.was
     obtain ⟨_, off', from_⟩ := row.kept off
     refine ⟨_, off', fun now_ m' here => ?_⟩

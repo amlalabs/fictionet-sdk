@@ -343,8 +343,10 @@ theorem udp_step_work_le
       exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
-theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run =>
-  (udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer table early run).2
+theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run => by
+  obtain ⟨left, falls⟩ := udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer table early run
+  rw [udpWork_eq p _ table.count, udpWork_eq p _ left.count]
+  exact falls
 
 end UdpSteps
 

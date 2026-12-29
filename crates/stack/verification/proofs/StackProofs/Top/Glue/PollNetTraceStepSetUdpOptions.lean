@@ -20,7 +20,7 @@ theorem PublicCall.setUdpOptions_steps {p : PublicProfile} {before : p.State} {m
       before (before.withUdp next)).StepsSaw model := by
   rw [StackEffect.udp_view_set_options] at ran
   obtain ⟨set, fields⟩ := udp_set_options_of_run p.storage.udpEntries ran
-  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_)
+  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_ (by rw [fields]; exact ⟨rfl, rfl⟩))
   · have table := reached.udp.carrier.table
     cases set with
     | stale _ same | zeroHop _ _ _ same => rw [same]; exact table

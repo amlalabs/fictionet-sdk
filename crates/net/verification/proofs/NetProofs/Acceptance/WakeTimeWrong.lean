@@ -49,19 +49,6 @@ def always : Wakes where
 
 private abbrev Lo := OwnedLoopbackNet
 
-private theorem minted {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss s₁ s₂ : AppVecSockets}
-    {a b : sockets.UdpHandle} (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
-    (pair : StandardOwnedUdpPair ss s₁ s₂ a b) : a.tag ≠ 0#u64 ∧ b.tag ≠ 0#u64 := by
-  obtain ⟨_, _, _, _, table⟩ := standard_owned_udp_pair_occupied start pair
-  obtain ⟨entries, read, _, _, rows⟩ := table.backing
-  have same_ : entries = s₂.udp.entries.slice := (Library.ok_inj read).symm
-  subst same_
-  have first := rows 0#usize { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := .Named } (by decide)
-    (by rw [slice_getElem?_eq_val, pair.entries]; rfl)
-  have second := rows 1#usize { sockets.UdpEntry.EMPTY with tag := b.tag, generation := 1#u32, state := .Named } (by decide)
-    (by rw [slice_getElem?_eq_val, pair.entries]; rfl)
-  exact ⟨first.2.2, second.2.2⟩
-
 private def one_ : Slice U8 := Slice.from [7#u8] (by scalar_tac)
 
 /-- A network with an address whose UDP holds a datagram no poll has taken yet, at time 0. -/
@@ -73,7 +60,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
-  obtain ⟨mintedA, mintedB⟩ := minted set pair
+  obtain ⟨mintedA, mintedB⟩ := pair.minted
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, _, _, _, bindA, bindB, sent⟩ :=
     bare_ip_loopback_told_send sources sizes ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent set
       pair 1#u16 2#u16 (by decide) (by decide) (by decide) one_ (by decide)
@@ -116,14 +103,14 @@ private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Lo start calls
   obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#i64⟩
   have count := reached.udp.carrier.table.rowCount
-  have two : m.base.udpRows.val = 2 := by
+  have two : m.udpRows.val = 2 := by
     change (vecUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count n.sockets.udp.udp.rows = _ at count
     simp only [vecUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
       alloc.vec.Vec.Insts.CoreConvertAsRefSlice, alloc.vec.Vec.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok] at count
     rw [← Library.ok_inj count]
     change n.sockets.udp.udp.rows.slice.val.length = 2
     rw [rows]; rfl
-  have queued : UdpLayerSim.BusyRow Lo.udp.fictionet_layer_udpmemoryMemoryInst n.sockets.udp.udp.rows m.base.udpRows 0#usize rowA :=
+  have queued : UdpLayerSim.BusyRow Lo.udp.fictionet_layer_udpmemoryMemoryInst n.sockets.udp.udp.rows m.udpRows 0#usize rowA :=
     ⟨by rw [two]; decide, owned_udp_read_row n.sockets.udp 0#usize rowA (by rw [rows]; rfl), busy⟩
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   have timed := ((StackAccept.DatagramsWait.trace calls first (StackAccept.DatagramsWait.start start)).waits 0#u64).timed

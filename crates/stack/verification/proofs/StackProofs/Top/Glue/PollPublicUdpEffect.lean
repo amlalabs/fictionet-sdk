@@ -35,12 +35,17 @@ def PublicCall.GivesRoom (call : PublicCall p before after) (handle : sockets.Ud
   | .udpSendRoom h _ _ _ answer _ written _ _ => h = handle ∧ written = octets ∧ ∃ lent, answer = .Ok lent
   | _ => False
 
+/-- The call adds a UDP socket, whatever it answers. -/
+def PublicCall.AddsUdp : PublicCall p before after → Prop
+  | .addUdp .. => True
+  | _ => False
+
 theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : PublicCall p before after) :
-    UdpCallEffect p.udp before.sockets.udp after.sockets.udp m.base.udpRows call.EndsRoom
+    UdpCallEffect p.udp before.sockets.udp after.sockets.udp m.udpRows call.AddsUdp call.EndsRoom
       fun handle => ∃ octets, call.GivesRoom handle octets := by
   have storage := p.storage.udpLayer
   have effect {after : p.State} (call : NativeUdpRoomCall p.driver p.tcp p.udp before after) (minted : call.Minted) :=
-    call.effect storage p.storage.udpEntries minted reached.udp.carrier.table
+    call.effect storage p.storage.udpEntries p.storage.udpGrow minted reached.udp.carrier.table
   have named {handle h : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) (is : some handle = some h) : h.tag ≠ 0#u64 :=
     Option.some.inj is ▸ minted
   cases call with

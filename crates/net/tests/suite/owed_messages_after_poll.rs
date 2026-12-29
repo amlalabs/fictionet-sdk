@@ -9,7 +9,8 @@ use std::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::memory::{
-    Borrowed, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena,
+    Borrowed, NoHeap, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
+    message_arena,
 };
 use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, OwnedNet};
@@ -356,7 +357,7 @@ fn a_network_keeps_as_many_messages_as_asked_for() {
 fn a_network_for_fewer_messages_is_smaller() {
     type Keeps<const MB: usize> = Net<
         OwnedTcp<Borrowed<'static>>,
-        OwnedUdp<false, Borrowed<'static>>,
+        OwnedUdp<false, Borrowed<'static>, NoHeap>,
         OwnedLink<Borrowed<'static>>,
         STANDARD_REASSEMBLY,
         MB,

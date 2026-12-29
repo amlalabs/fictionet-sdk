@@ -62,25 +62,27 @@ theorem row_u32_answers (n : Usize) : ∃ o, sockets.row_u32 n = ok o ∧ (o.isS
 
 /-- `SocketSet::new` on `connections` and `count` new entries, over layers of as many rows that are not in use,
 with the capacities the layers tell, always answers: a set exactly when both counts fit `u32`, and otherwise
-`TooManyRows`. -/
-theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : U32) {connections count : Usize}
+`TooManyRows`. The memory of UDP may be any, whose entries are written as that many new ones. -/
+theorem socket_set_new_answers {UM UE U P Rows Addr : Type} {udpMem : sockets.UdpMemory UM UE U P Rows Addr} (id : U32)
+    {connections count : Usize}
     {tcp : fictionet_layer_tcp.Tcp Unit (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
       (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
         (alloc.vec.Vec fictionet_layer_tcp.assemble.Run))) (alloc.vec.Vec fictionet_layer_tcp.Owed)}
-    {udp : fictionet_layer_udp.Udp Unit (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
-      (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)))
-      UdpAddresses}
-    (tcpRows : tcp.rows.slice.len = connections) (udpRows : udp.rows.slice.len = count)
+    {udp : fictionet_layer_udp.Udp UM U P Rows Addr} {entries : UE} {back : Slice sockets.UdpEntry → UE}
+    (tcpRows : tcp.rows.slice.len = connections)
+    (udpRows : udpMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count udp.rows = ok count)
+    (written : udpMem.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut entries =
+      ok ((same sockets.UdpEntry.EMPTY count).slice, back)) (kept : back (same sockets.UdpEntry.EMPTY count).slice = entries)
     (tcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp = ok false)
-    (udpFree : fictionet_layer_udp.Udp.in_use (vecUdpMemory boot) udp = ok false)
+    (udpFree : fictionet_layer_udp.Udp.in_use udpMem.fictionet_layer_udpmemoryMemoryInst udp = ok false)
     (capacities : sockets.Capacities)
     (told : ∃ buffers queues, fictionet_layer_tcp.Tcp.buffer_sizes vecTcpMemory tcp = ok buffers ∧
-      fictionet_layer_udp.Udp.impl.config (vecUdpMemory boot) udp = ok queues ∧
+      fictionet_layer_udp.Udp.impl.config udpMem.fictionet_layer_udpmemoryMemoryInst udp = ok queues ∧
       capacities =
         { tcp_receive := buffers.receive_bytes, tcp_send := buffers.send_bytes,
           udp_entries := queues.entries, udp_payload := queues.payload_bytes }) :
-    ∃ made, sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory boot) id
-        (tcp, same sockets.TcpEntry.EMPTY connections) (udp, same sockets.UdpEntry.EMPTY count) capacities = ok made ∧
+    ∃ made, sockets.SocketSet.new vecTcpSocketsMemory udpMem id
+        (tcp, same sockets.TcpEntry.EMPTY connections) (udp, entries) capacities = ok made ∧
       if connections.val ≤ U32.max ∧ count.val ≤ U32.max then ∃ set, made = .Ok set else made = .Err .TooManyRows := by
   obtain ⟨o, oRun, oSome⟩ := row_u32_answers connections
   obtain ⟨q, qRun, qSome⟩ := row_u32_answers count
@@ -89,13 +91,12 @@ theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : 
     receive_bytes := capacities.tcp_receive, send_bytes := capacities.tcp_send,
     now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
     reported := false, pending := false, epoch := 0#u64, room_given := false }
-  let u : sockets.udp.UdpSockets Unit _ _ _ _ _ := {
-    set := id, udp, entries := same sockets.UdpEntry.EMPTY count, count := 0#usize,
+  let u : sockets.udp.UdpSockets UM UE U P Rows Addr := {
+    set := id, udp, entries, count := 0#usize,
     queue_entries := capacities.udp_entries, queue_bytes := capacities.udp_payload }
   have tcpCount : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t = ok connections :=
     thenOk (a := tcp.rows) rfl ((vec_count _).trans (congrArg ok tcpRows))
-  have udpCount : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory boot) u = ok count :=
-    (vec_count _).trans (congrArg ok udpRows)
+  have udpCount : sockets.udp.UdpSockets.rows udpMem u = ok count := udpRows
   have tcpMatch : sockets.tcp.TcpSockets.entries_match vecTcpSocketsMemory t = ok (true, t) := by
     unfold sockets.tcp.TcpSockets.entries_match
     refine thenOk tcpCount (thenOk (a := ((same sockets.TcpEntry.EMPTY connections).slice, alloc.vec.Vec.mk)) rfl ?_)
@@ -103,13 +104,13 @@ theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : 
     rw [same_len]
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     exact thenOk (tcp_entries connections _ 0#usize rfl) rfl
-  have udpMatch : sockets.udp.UdpSockets.entries_match (vecUdpSocketsMemory boot) u = ok (true, u) := by
+  have udpMatch : sockets.udp.UdpSockets.entries_match udpMem u = ok (true, u) := by
     unfold sockets.udp.UdpSockets.entries_match
-    refine thenOk udpCount (thenOk (a := ((same sockets.UdpEntry.EMPTY count).slice, alloc.vec.Vec.mk)) rfl ?_)
+    refine thenOk udpCount (thenOk written ?_)
     change (if (same sockets.UdpEntry.EMPTY count).slice.len != count then _ else _) = _
     rw [same_len]
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    exact thenOk (udp_entries count _ 0#usize rfl) rfl
+    exact thenOk (udp_entries count _ 0#usize rfl) (by rw [kept])
   by_cases small : connections.val ≤ U32.max ∧ count.val ≤ U32.max
   · obtain ⟨_, rfl⟩ := Option.isSome_iff_exists.mp (oSome.mpr small.1)
     obtain ⟨_, rfl⟩ := Option.isSome_iff_exists.mp (qSome.mpr small.2)

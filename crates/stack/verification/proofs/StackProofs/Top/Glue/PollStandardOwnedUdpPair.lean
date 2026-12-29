@@ -1,3 +1,4 @@
+import StackProofs.Effect.AddUdp
 import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
 import StackProofs.Lemmas.StandardMessages
@@ -41,30 +42,18 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
     have row := congrArg sockets.UdpHandle.row equal
     rw [adds.firstRow, adds.secondRow] at row
     exact (by decide : (0#u32 : U32) ≠ 1#u32) row
-  exact ⟨a, b, s₁, _, ⟨socketSet_add_udp_of_add adds.first, socketSet_add_udp_of_add (before := s₁) adds.second,
+  exact ⟨a, b, s₁, _, ⟨socketSet_add_udp_of_add (StackEffect.udp_add_of_free rows adds.first),
+    socketSet_add_udp_of_add (before := s₁)
+      (StackEffect.udp_add_of_free (show sockets.udp.UdpSockets.rows _ u₁ = _ by rw [adds.firstFields]; exact rows)
+        adds.second),
     adds.firstRow, adds.secondRow, distinct, rfl, rfl, adds.secondEntries,
     ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle, idle.tcpFacade⟩⟩⟩
 
-/-- Each of the two adds is the native scan from row zero. The physical
-capacity is two throughout, and the occupied table holds before the first add,
-between the two, and after the second. -/
-theorem standard_owned_udp_pair_occupied {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
-    (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss) (pair : StandardOwnedUdpPair ss s₁ s₂ a b) :
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) ss.udp 2#usize ∧
-    UdpAddScan (vecUdpSocketsMemory .Off) 2#usize ss.udp 0#usize (.Ok a) s₁.udp ∧
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) s₁.udp 2#usize ∧
-    UdpAddScan (vecUdpSocketsMemory .Off) 2#usize s₁.udp 0#usize (.Ok b) s₂.udp ∧
-    UdpSocketOccupiedTable (vecUdpSocketsMemory .Off) s₂.udp 2#usize := by
-  obtain ⟨row, rowsNow, _, _, unsent, _⟩ := standard_owned_udp_initial_rows start
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, count, _, rows, _, initial, _⟩ := start
-  have table := owned_udp_unused_occupied ss.udp rows count initial (by
-    intro r member
-    rw [rowsNow] at member
-    have same : r = row := by simpa using member
-    rw [same, unsent])
-  exact ⟨table, socketSet_two_udp_adds_occupied (vecUdpStorageLaws .Off).rows (vecUdpEntriesLawful .Off)
-    table pair.first pair.second⟩
+theorem StandardOwnedUdpPair.minted {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
+    (pair : StandardOwnedUdpPair ss s₁ s₂ a b) : a.tag ≠ 0#u64 ∧ b.tag ≠ 0#u64 := by
+  obtain ⟨_, _, first⟩ := StackEffect.add_udp_new (vecUdpEntriesLawful .Off) pair.first
+  obtain ⟨_, _, second⟩ := StackEffect.add_udp_new (vecUdpEntriesLawful .Off) pair.second
+  exact ⟨first.tag, second.tag⟩
 
 
 /-- The public indexed lookup recovers each returned handle, and the
@@ -81,7 +70,7 @@ theorem standard_owned_udp_pair_lookup {ss s₁ s₂ : AppVecSockets} {a b : soc
 
 #print axioms StandardOwnedUdpPair
 #print axioms standard_owned_add_udp_pair
-#print axioms standard_owned_udp_pair_occupied
+#print axioms StandardOwnedUdpPair.minted
 #print axioms standard_owned_udp_pair_lookup
 
 end StackGlue.Poll

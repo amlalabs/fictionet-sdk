@@ -202,6 +202,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   udpOnce : g.udps.Nodup
   udp : ∀ h e, UdpNamed state.sockets h e → UdpSocketOf g h e
   udpRows : ∀ row e, UdpEntryAt state.sockets row e → e.generation.val = g.udpRows.count row
+  /-- A row that was given out is in the table. -/
+  udpGiven : ∀ row ∈ g.udpRows, ∃ e, UdpEntryAt state.sockets row e
   /-- The port and the address of a socket are those of the last bind of its slot on record. -/
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)

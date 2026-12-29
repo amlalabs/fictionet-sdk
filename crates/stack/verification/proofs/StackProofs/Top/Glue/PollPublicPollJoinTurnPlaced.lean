@@ -290,7 +290,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     · exact frame.lower at_.lower ⟨linkRel.1.1, ipRel.1, ipNow⟩ linkRel.1.2.extract inner.records ipRel.2.extract arp
     · unfold PublicTcpReached; rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
-        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, ledgerKept.order at_.udp.order⟩
+        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, frame.queues.queues at_.udp.queues,
+        ledgerKept.order at_.udp.order⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
         tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,

@@ -38,7 +38,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   tcpCfg : m.base.tcpCfg = TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
   tcpKey : m.base.tcpKey = start.tcpKey
   cookieKey : m.base.cookieKey = start.cookieKey
-  udpRows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok m.base.udpRows
+  udpRows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok m.udpRows
   /-- Link, IP and UDP as the constructors were asked for them. -/
   linkCfg : LinkMadeWith p.driver start.linkArenas start.address start.linkSources start.device m.base.medium m.base.mtu m.base.linkCfg
   ipCfg : ∃ caps mtu, p.driver.capabilities start.device = ok caps ∧ mtu.val = m.base.mtu.val ∧

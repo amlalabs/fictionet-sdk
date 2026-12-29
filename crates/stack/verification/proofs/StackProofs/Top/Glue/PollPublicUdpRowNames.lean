@@ -70,12 +70,17 @@ private theorem udpNameAt_each (law : RowsLawful mem.fictionet_corelayerRowsSelf
       ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧
         next.address = row.address ∧ next.port = row.port)
     (none_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok none →
-      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none) :
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none ∨
+        ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧
+          next.address = none ∧ next.port = 0#u16) :
     udpNameAt mem after = udpNameAt mem before := by
   funext i
   obtain ⟨o, _, read, _⟩ := law.1 before i
   cases o with
-  | none => simp [udpNameAt, read, none_ i read]
+  | none =>
+    rcases none_ i read with now | ⟨_, now, address, port⟩
+    · simp [udpNameAt, read, now]
+    · simp [udpNameAt, read, now, address, port]
   | some row =>
     obtain ⟨next, now, address, port⟩ := some_ i row read
     simp [udpNameAt, read, now, address, port]
@@ -84,7 +89,7 @@ theorem _root_.UdpLayerTop.UdpRowsAged.names (aged : UdpRowsAged mem before afte
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) : udpNameAt mem after = udpNameAt mem before :=
   udpNameAt_each law (fun i row read =>
     let ⟨next, now, one⟩ := aged.some_ i row read
-    ⟨next, now, one.address, one.port⟩) aged.none_
+    ⟨next, now, one.address, one.port⟩) fun i read => .inl (aged.none_ i read)
 
 end Rows
 
@@ -92,11 +97,13 @@ variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Ad
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
 
-theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : RowsLawful (udpRowsOf udp)) :
+theorem UdpTableAdded.names {more : Bool} (added : UdpTableAdded udp more before after) (law : RowsLawful (udpRowsOf udp)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows :=
   udpNameAt_each law (fun i row read =>
-    let ⟨_, now⟩ := added.some_ i row read
-    ⟨_, now, rfl, rfl⟩) added.none_
+    let ⟨next, now, one⟩ := added.some_ i row read
+    let ⟨_, is⟩ := one.waiting
+    ⟨next, now, by rw [is], by rw [is]⟩) fun i read =>
+      (added.none_ i read).imp_right fun ⟨_, next, now, fresh⟩ => ⟨next, now, fresh.nameless⟩
 
 theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}

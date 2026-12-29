@@ -30,7 +30,7 @@ structure PublicWakeInTime (p : PublicProfile) (state : p.State) (m : PublicMode
     m.base.cookieKey) m.tcpLog wake
   /-- A datagram is queued that is not deferred: at once. -/
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp.rows
-      m.base.udpRows i sock →
+      m.udpRows i sock →
     sock.waiting.val < sock.tx.len.val → wake.val = 0
 
 /-- Link's wake, before every deadline of its log. The wake does not read the receive limit. -/

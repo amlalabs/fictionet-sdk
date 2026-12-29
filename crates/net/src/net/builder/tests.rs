@@ -23,8 +23,9 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
     let fewer = Limits::new().tcp_sockets(1).udp_sockets(1);
     let need = fewer.layout().expect("a layout");
     let mut heap = HeapOf(allocator.clone());
+    let later = HeapOf(allocator.clone());
     let (link, sockets) =
-        owned_on::<false, _, _>(&mut heap, &fewer.config(), &need).expect("memory");
+        owned_on::<false, _, _, _>(&mut heap, later, &fewer.config(), &need).expect("memory");
     drop(heap);
     assert!(Rc::strong_count(&allocator) > 1);
 

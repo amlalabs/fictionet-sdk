@@ -38,7 +38,7 @@ theorem PublicModel.lowerWent_follows (m : PublicModel p) (applied : iface.Addre
     m.Follows (lowerSeen p le lhe ie ihe) (m.lowerWent applied target le lhe ie ihe owed) := by
   constructor <;> simp [lowerSeen, PublicModel.lowerWent, PublicObservation.linkSteps, PublicObservation.links,
     PublicObservation.ipSteps, PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps,
-    PublicObservation.udpSteps, PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+    PublicObservation.udpSteps, PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map, UdpRowsMade.same]
 
 /-- Link's side of a reached lower part, at its form. -/
 theorem PublicLowerReached.linkKept {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
@@ -125,7 +125,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
   · have none_ : m.Follows (writes.map .transmitted) m := by
       constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
         PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-        PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+        PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map, UdpRowsMade.same]
     exact none_.trans seen
   · have shown : PublicObservation.device (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) =
         writes.map .transmitted := by

@@ -10,7 +10,7 @@ namespace UdpLayerTop
 theorem retainedUdpForm_unreachable {facts₀ : Udp.Host.Facts} {c₀ : UdpLayerSim.Cfg} {e : RetainedUdpEvent}
     {a : Udp.Host.Arrival} (gives : .portUnreachable a ∈ (retainedUdpForm facts₀ c₀).down e) :
     .inl (.arrival a) ∈ (retainedUdpForm facts₀ c₀).below e := by
-  rcases e with ((e | _) | _) | _ | _ | _
+  rcases e with ((e | _) | _ | _) | _ | _ | _
   · rcases e with e | _ | _
     · have gives : Udp.Host.ToIp.portUnreachable a ∈ e.down := gives
       have takes : Udp.Host.FromIp.arrival a ∈ e.below := by

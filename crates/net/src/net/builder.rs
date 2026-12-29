@@ -16,7 +16,7 @@ use crate::phy::Device;
 use crate::time::Instant;
 use crate::{
     iface::{
-        Config, DeviceRefused, Heap, HeapOf, InterfaceOf, SetKeys, SetMemory, borrowed,
+        Config, DeviceRefused, Heap, HeapOf, InterfaceOf, NoHeap, SetKeys, SetMemory, borrowed,
         check_device, owned_on, set_of,
     },
     memory::{
@@ -25,9 +25,9 @@ use crate::{
     },
 };
 
-/// The network [`Builder::build`] makes.
-type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
-    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>, OwnedLink<A>, R, MB>;
+/// The network [`Builder::build`] makes. Its tables grow from the heap `G`.
+type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A, G = HeapOf<A>> =
+    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, R, MB>;
 
 /// A network to make, from [`Net::builder`].
 ///
@@ -180,6 +180,9 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     /// Takes the network's memory from an allocator of yours, and gives it back when
     /// the network is dropped. Without this it is the global allocator.
     ///
+    /// A clone of `allocator` should be equivalent to it, as that of a reference is:
+    /// a clone of the network goes on with it.
+    ///
     /// Each block of memory holds a clone of `allocator`. If yours is large or has
     /// state of its own, pass a reference to it.
     ///
@@ -264,13 +267,13 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     }
 
     /// The network on `link` and `sockets`.
-    fn on<B: Allocator, D: Device + ?Sized>(
+    fn on<B: Allocator, G: Heap<B>, D: Device + ?Sized>(
         self,
         link: LinkArenas<OwnedLink<B>>,
-        sockets: SetMemory<OwnedTcp<B>, OwnedUdp<ACQUIRE, B>>,
+        sockets: SetMemory<OwnedTcp<B>, OwnedUdp<ACQUIRE, B, G>>,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, B>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, R, MB, B, G>, BuildError> {
         let limits = self.limits.config();
         let (interface, keys) = self.interface(link, device, now)?;
         match set_of(&limits, sockets, keys) {
@@ -282,7 +285,10 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         }
     }
 
-    /// Makes the network. It takes all its memory here, and none later.
+    /// Makes the network, with memory for the sockets of its [`Limits`].
+    ///
+    /// Later it asks the allocator only when [`bind_udp`](Net::bind_udp) opens one
+    /// more UDP socket than there was memory for. A [`poll`](Net::poll) asks for none.
     ///
     /// Pass every later [`poll`](Net::poll) the same `device`, or another value that leads to
     /// the same network card. `now` is the present time of the clock you will poll with.
@@ -305,18 +311,21 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         A: Allocator + Clone,
     {
         let mut heap = HeapOf(self.allocator.clone());
-        self.build_on(None, &mut heap, device, now)
+        let later = HeapOf(self.allocator.clone());
+        self.build_on(None, &mut heap, later, device, now)
     }
 
     /// The network with its memory from `heap`, which has `octets` to give, or
-    /// tells at each request whether it has them.
-    fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>>(
+    /// tells at each request whether it has them. What a table takes to grow comes
+    /// from `later`.
+    pub(crate) fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
         self,
         octets: Option<usize>,
         heap: &mut H,
+        later: G,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, B>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, R, MB, B, G>, BuildError> {
         let need = self.layout(device)?;
         let limits = self.limits.config();
         if let Some(octets) = octets {
@@ -325,7 +334,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
                 return Err(BuildError::TooSmall { needed });
             }
         }
-        let Some((link, sockets)) = owned_on(heap, &limits, &need) else {
+        let Some((link, sockets)) = owned_on(heap, later, &limits, &need) else {
             return Err(BuildError::Allocation);
         };
         self.on(link, sockets, device, now)
@@ -344,9 +353,9 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         memory: &'a mut [MaybeUninit<u8>],
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, Borrowed<'a>>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, R, MB, Borrowed<'a>, NoHeap>, BuildError> {
         let octets = Some(memory.len());
-        self.build_on(octets, &mut Region::new(memory), device, now)
+        self.build_on(octets, &mut Region::new(memory), NoHeap, device, now)
     }
 }
 

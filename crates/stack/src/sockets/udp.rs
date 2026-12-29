@@ -5,7 +5,7 @@ use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
 use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
-use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Udp};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Config, Udp};
 
 use super::{
     Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32, tag_of,
@@ -300,12 +300,21 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         true
     }
 
-    /// Names a free row. A leaving row whose last datagram went since is
-    /// freed here, so that no poll looks for one.
+    /// Names a free row, or a new one when none is free and there is memory for it.
     pub(crate) fn add(&mut self) -> Result<UdpHandle, Full> {
+        let rows = self.rows();
+        let free = self.add_from(0);
+        if free.is_ok() || !self.grow() {
+            return free;
+        }
+        self.add_from(rows)
+    }
+
+    /// Names the first free row at `at` or after it. A leaving row whose last
+    /// datagram went since is freed here, so that no poll looks for one.
+    fn add_from(&mut self, mut at: usize) -> Result<UdpHandle, Full> {
         let set = self.set;
         let rows = self.rows();
-        let mut at = 0;
         while at < rows {
             self.free_if_settled(at);
             if let Some(e) = self.entries.as_mut().get_mut(at) {
@@ -326,6 +335,23 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             at += 1;
         }
         Err(Full)
+    }
+
+    /// Makes one more row, free; `false` when there is no memory for it, when a
+    /// handle could not name it, or when its queues would be longer than any queue
+    /// [`Udp::new`] takes. The other rows stay as they are.
+    fn grow(&mut self) -> bool {
+        let half = usize::MAX / 2;
+        if row_u32(self.rows()).is_none() | (self.queue_entries > half) | (self.queue_bytes > half)
+        {
+            return false;
+        }
+        let one = Config {
+            sockets: 1,
+            entries: self.queue_entries,
+            payload_bytes: self.queue_bytes,
+        };
+        UM::grow(&mut self.udp.rows, &mut self.entries, &one)
     }
 
     /// The row `h` names, when it names a live socket of this set.

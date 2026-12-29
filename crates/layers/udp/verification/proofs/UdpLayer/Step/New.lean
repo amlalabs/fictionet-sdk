@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Top.UnboundRowStands
 import UdpLayer.Record.Build.BootstrapMode
 
 /-! # `Udp::new` starts in `Sim`
@@ -161,56 +162,10 @@ theorem new_sim
     · rw [hpN hro] at hsi; simp at hsi
     · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
       subst hsi
-      obtain ⟨qs, hqf⟩ := takes.queues i sock0 hi hro
-      have hrxm := hqf.rx_meta
-      have hrxp := hqf.rx_payload
-      have htxm := hqf.tx_meta
-      have htxp := hqf.tx_payload
-      have h1 := hqf.rx_entries
-      have h2 := hqf.rx_meta_half
-      have h3 := hqf.tx_entries
-      have h4 := hqf.tx_meta_half
-      have h5 := hqf.rx_bytes
-      have h6 := hqf.rx_payload_half
-      have h7 := hqf.tx_bytes
-      have h8 := hqf.tx_payload_half
-      have hpay_pos : 0 < config.payload_bytes.val := by
-        have : Udp.Host.minReceiveBuffer false = 1452 := rfl
-        omega
-      refine
-        { handle := by simp [handlePort]
-          rx :=
-            ⟨[], qs.rxm, qs.rxp,
-              { view :=
-                  { hmeta := hrxm
-                    hpay := hrxp
-                    entries := by omega
-                    len := by simp
-                    room := by simp
-                    start := by change 0 < qs.rxm.length; omega
-                    slots := fun _ hk => by simp at hk
-                    layout := by simp [UdpRing.Layout]
-                    fitsP := by omega
-                    fitsM := by omega }
-                cap := h5.ge
-                datagrams := fun _ h => by cases h
-                unbound := fun _ => rfl
-                held := fun h => absurd rfl h }⟩
-          tx :=
-            ⟨[], qs.txm, qs.txp,
-              { view :=
-                  { hmeta := htxm
-                    hpay := htxp
-                    entries := by omega
-                    len := by simp
-                    room := by simp
-                    start := by change 0 < qs.txm.length; omega
-                    slots := fun _ hk => by simp at hk
-                    layout := by simp [UdpRing.Layout]
-                    fitsP := by omega
-                    fitsM := by omega }
-                cap := h7.ge
-                sends := .nil }⟩ }
+      obtain ⟨slices, fit⟩ := takes.queues i sock0 hi hro
+      have fresh : UnboundRow mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst config
+          { closed sock0 with waiting := 0#usize, tx := cleared sock0.tx } := ⟨rfl, _, slices, { fit with }⟩
+      exact fresh.row (by omega) le_rfl (fit.rx_entries ▸ fit.rx_meta_half) (fit.rx_bytes ▸ fit.rx_payload_half) rfl
   · intro p
     simp only [List.not_mem_nil, false_iff, not_exists, not_and]
     intro i sock hbat

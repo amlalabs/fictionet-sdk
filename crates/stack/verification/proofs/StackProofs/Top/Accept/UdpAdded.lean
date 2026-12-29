@@ -3,7 +3,8 @@ import StackProofs.Top.Accept.ProgramOfUdpOne
 import StackProofs.Top.Accept.UdpEntryWrittenOf
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
 import StackProofs.Top.Glue.PollPublicUdpAddFreed
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
+import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
 
 /-! # The UDP table after `add_udp`
 
@@ -22,48 +23,56 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {set set' : p.Sockets} {g : Program} {r : Records} {capacity : Usize}
 
-/-- Freeing a settled entry changes nothing of the ledger: no handle names it. -/
+/-- Freeing a settled entry changes nothing of the ledger, nor does a new free entry: no handle names it. -/
 theorem UdpTableOf.freed (table : UdpTableOf set g r) (freed : UdpEntriesFreed p.udp set.udp set'.udp)
     (queues : UdpQueuesGrown set set') : UdpTableOf set' g r := by
   obtain ⟨old, _, read, _, _⟩ := p.storage.udpEntries set.udp.entries
   obtain ⟨new, now, each⟩ := freed old read
-  have back : ∀ row e', UdpEntryAt set' row e' → ∃ e, UdpEntryAt set row e ∧
-      (e' = e ∨ e.state = .Leaving ∧ e' = { e with state := .Free }) := by
+  have back : ∀ row e', UdpEntryAt set' row e' → (∃ e, UdpEntryAt set row e ∧
+      (e' = e ∨ e.state = .Leaving ∧ e' = { e with state := .Free })) ∨
+        e' = sockets.UdpEntry.EMPTY ∧ ∀ e, ¬ UdpEntryAt set row e := by
     rintro row e' ⟨_, read', at'⟩
     cases Library.ok_inj (now.symm.trans read')
-    rcases each row with same | ⟨e, was, leaving, is⟩
-    · exact ⟨e', ⟨old, read, same ▸ at'⟩, .inl rfl⟩
-    · exact ⟨e, ⟨old, read, was⟩, .inr ⟨leaving, Option.some.inj (at'.symm.trans is)⟩⟩
+    rcases each row with same | ⟨e, was, leaving, is⟩ | ⟨none_, is⟩
+    · exact .inl ⟨e', ⟨old, read, same ▸ at'⟩, .inl rfl⟩
+    · exact .inl ⟨e, ⟨old, read, was⟩, .inr ⟨leaving, Option.some.inj (at'.symm.trans is)⟩⟩
+    · refine .inr ⟨Option.some.inj (at'.symm.trans is), ?_⟩
+      rintro e ⟨_, read', at_⟩
+      cases Library.ok_inj (read.symm.trans read')
+      cases none_.symm.trans at_
   refine table.same_rows ⟨fun row e' at' => ?_, fun row e at_ => ?_, queues⟩ (.set g _ _ _ _)
     (fun h e' named => ?_) table.drafted
-  · obtain ⟨e, at_, rfl | ⟨_, rfl⟩⟩ := back row e' at' <;> exact ⟨_, at_, rfl, rfl⟩
+  · exact (back row e' at').imp_left fun ⟨e, at_, is⟩ => ⟨e, at_, by rcases is with rfl | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl⟩⟩
   · obtain ⟨_, read', at_⟩ := at_
     cases Library.ok_inj (read.symm.trans read')
-    rcases each row with same | ⟨_, was, _, is⟩
+    rcases each row with same | ⟨_, was, _, is⟩ | ⟨none_, -⟩
     · exact ⟨e, ⟨new, now, same ▸ at_⟩, rfl, rfl⟩
     · cases Option.some.inj (at_.symm.trans was)
       exact ⟨_, ⟨new, now, is⟩, rfl, rfl⟩
+    · cases none_.symm.trans at_
   · obtain ⟨minted, at', tag⟩ := named
-    obtain ⟨e, at_, rfl | ⟨leaving, rfl⟩⟩ := back _ _ at'
+    rcases back _ _ at' with ⟨e, at_, rfl | ⟨leaving, rfl⟩⟩ | ⟨rfl, -⟩
     · exact table.udp h _ ⟨minted, at_, tag⟩
     · cases leaving.symm.trans (table.udp h e ⟨minted, at_, tag⟩).named
+    · simp only [sockets.UdpEntry.EMPTY] at tag
+      exact (minted tag.symm).elim
 
-private theorem add_queues {next : p.Sockets} (frame : UdpAddLayerFrame p.udp set.udp.udp next.udp.udp) :
+private theorem add_queues {next : p.Sockets} {more : Bool} (added : UdpTableAdded p.udp more set.udp next.udp) :
     UdpQueuesGrown set next := fun slot row read => by
-  rcases frame.row slot with same | ⟨was, read', _, now⟩
-  · exact ⟨row, same.trans read, .refl _⟩
-  · cases Library.ok_inj (read.symm.trans read')
-    exact ⟨_, now, .refl _⟩
+  obtain ⟨_, now, one⟩ := added.some_ slot row read
+  obtain ⟨_, rfl⟩ := one.waiting
+  exact ⟨_, now, .refl _⟩
 
 /-- `add_udp` that found no place. -/
 theorem UdpTableOf.not_added (table : UdpTableOf set g r)
     (occupied : UdpSocketOccupiedTable p.udp set.udp capacity) {e : sockets.Full}
     (ran : sockets.SocketSet.add_udp p.tcp p.udp set = ok (.Err e, set')) :
     set'.tcp = set.tcp ∧ UdpTableOf set' g r := by
-  obtain ⟨scan, -, tcp, frame⟩ :=
-    socketSet_add_udp_layer_frame p.storage.udpLayer.rows p.storage.udpEntries occupied ran
-  cases scan.entries p.storage.udpLayer.rows p.storage.udpEntries with
-  | full freed => exact ⟨tcp, table.freed freed (add_queues frame)⟩
+  have ⟨rows, entriesLaw⟩ := And.intro p.storage.udpLayer.rows p.storage.udpEntries
+  obtain ⟨_, add, -, rest⟩ := socketSet_add_udp_native_exact rows entriesLaw p.storage.udpGrow occupied ran
+  obtain ⟨_, added⟩ := add.added rows entriesLaw
+  cases add.entries rows entriesLaw with
+  | full freed => exact ⟨by rw [rest], table.freed freed (add_queues added)⟩
 
 /-- The handle is new, its row is no held socket's, and the ledger with the handle added is true of the new table. -/
 theorem UdpTableOf.added (table : UdpTableOf set g r)
@@ -71,12 +80,15 @@ theorem UdpTableOf.added (table : UdpTableOf set g r)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp set = ok (.Ok h, set')) :
     set'.tcp = set.tcp ∧ h ∉ g.udps ∧ (∀ k ∈ g.udps, k.row ≠ h.row) ∧
       UdpTableOf set' { g.withoutUdp h with udps := h :: g.udps, udpRows := h.row :: g.udpRows } r := by
-  obtain ⟨scan, -, tcp, frame⟩ :=
-    socketSet_add_udp_layer_frame p.storage.udpLayer.rows p.storage.udpEntries occupied ran
-  cases scan.entries p.storage.udpLayer.rows p.storage.udpEntries with
+  have ⟨rows, entriesLaw⟩ := And.intro p.storage.udpLayer.rows p.storage.udpEntries
+  obtain ⟨_, add, -, rest⟩ := socketSet_add_udp_native_exact rows entriesLaw p.storage.udpGrow occupied ran
+  obtain ⟨_, added⟩ := add.added rows entriesLaw
+  cases add.entries rows entriesLaw with
   | @named mid _ slot generation _ freed width mint =>
   have layer : set'.udp.udp = mid.udp := congrArg (·.udp) mint.fields
-  have table := table.freed (set' := { set with udp := mid }) freed (add_queues (layer ▸ frame))
+  have table := table.freed (set' := { set with udp := mid }) freed fun slot row read => by
+    have queue := add_queues added slot row read
+    rwa [layer] at queue
   obtain ⟨_, entry, read, at_, free, -, advanced, now⟩ := mint.slots
   have place : slot.val = h.row.val := by rw [row_u32_cast_back width]; exact u32_cast_usize_val _
   have written : UdpEntryWritten p.udp mid.entries set'.udp.entries slot entry (udpMintedEntry generation h.tag) :=
@@ -89,9 +101,9 @@ theorem UdpTableOf.added (table : UdpTableOf set g r)
     cases named.entry_at (row ▸ was)
     cases free.symm.trans (table.udp k _ named).named
   have fresh : h ∉ g.udps := fun held => apart h held rfl
-  refine ⟨tcp, fresh, apart, table.at_one (fun k held _ => apart k held)
+  refine ⟨by rw [rest], fresh, apart, table.at_one (fun k held _ => apart k held)
     (fun row e ne => udpEntryAt_other (fun is => ne (UScalar.eq_of_val_eq (is.symm.trans place))) written)
-    (fun e here => ?_) (fun j row _ found => ⟨row, by rw [layer]; exact found, .refl _⟩)
+    ⟨_, (udpEntryAt_written (set := { set with udp := mid }) place written).mpr rfl⟩ (fun e here => ?_) (fun j row _ found => ⟨row, by rw [layer]; exact found, .refl _⟩)
     (fun k ne => by constructor <;> simp [Program.withoutUdp, put, ne])
     (fun row ne => List.count_cons_of_ne ne.symm) (List.nodup_cons.mpr ⟨fresh, table.udpOnce⟩)
     (fun _ _ => ⟨rfl, rfl⟩) (le_refl _) ?_ fun out => (out List.mem_cons_self).elim⟩

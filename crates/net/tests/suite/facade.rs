@@ -16,6 +16,7 @@ use fictionet_net::error::{
     ConnectError, InvalidHandle, ListenError, OptionsError, RecvError, SendError, UdpOptionsError,
     UdpRecvError,
 };
+use fictionet_net::memory::{LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
@@ -25,6 +26,8 @@ use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket,
 };
+
+use super::allocator::Ledger;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -100,6 +103,18 @@ fn address(last: u8) -> Cidr {
     Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()
 }
 
+/// The first network of [`world`] on `heap`, which grants it nothing more: it has
+/// the rows of `limits` only.
+fn full_net(heap: &Ledger, limits: Limits) -> OwnedNet<&Ledger> {
+    let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits)
+        .allocator(heap)
+        .build(&mut pipes().0, Instant::ZERO)
+        .unwrap();
+    heap.grant(0);
+    net.set_ip_addrs(&[address(1)]).unwrap();
+    net
+}
+
 fn net_with(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
     let mut net = Net::builder(HardwareAddress::Ip, secrets(last), limits)
         .build(device, Instant::ZERO)
@@ -135,7 +150,7 @@ fn server_end(port: u16) -> Endpoint {
 
 /// TCP rows of `net` a new socket can take now: as many as take a
 /// listener, each closed again.
-fn tcp_free(net: &mut OwnedNet) -> usize {
+fn tcp_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut Net<TM, UM, LM>) -> usize {
     let mut open = Vec::new();
     while let Ok(l) = net.listen(60_000 + open.len() as u16) {
         open.push(l);
@@ -195,8 +210,8 @@ fn limits_hold_their_defaults_until_set() {
 
 #[test]
 fn a_network_without_sockets_says_which_limit_to_set() {
-    let (mut d, _) = pipes();
-    let mut net = net_with(&mut d, 1, Limits::new());
+    let heap = Ledger::new(usize::MAX);
+    let mut net = full_net(&heap, Limits::new());
     let refused = [
         net.listen(80).err().map(Error::from),
         net.bind_udp(80).err().map(Error::from),
@@ -454,7 +469,8 @@ fn a_udp_exchange_through_every_call() {
 
 #[test]
 fn a_refused_open_frees_its_row() {
-    let (mut a, _da, _b, _db) = world();
+    let heap = Ledger::new(usize::MAX);
+    let mut a = full_net(&heap, LIMITS);
     assert_eq!(a.listen(0).err(), Some(ListenError::Unaddressable));
     assert_eq!(
         a.connect(Endpoint::new(Address::V4([0, 0, 0, 0]), 80), LocalPort::Any)
@@ -509,7 +525,7 @@ impl From<Panics> for ListenEndpoint {
 /// takes a row, so one whose conversion panics leaves every row free.
 #[test]
 fn an_endpoint_whose_conversion_panics_takes_no_row() {
-    type Open = fn(&mut OwnedNet);
+    type Open = fn(&mut OwnedNet<&Ledger>);
     let opens: [(&str, Open); 8] = [
         ("listen", |net| drop(net.listen(Panics))),
         ("listen_with", |net| {
@@ -534,7 +550,8 @@ fn an_endpoint_whose_conversion_panics_takes_no_row() {
     ];
     let mut taken = Vec::new();
     for (call, open) in opens {
-        let (mut net, ..) = world();
+        let heap = Ledger::new(usize::MAX);
+        let mut net = full_net(&heap, LIMITS);
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(&mut net)));
         assert!(run.is_err(), "{call} never converted its endpoint");
         let tcp = (0..4).take_while(|i| net.listen(1000 + i).is_ok()).count();
@@ -848,13 +865,14 @@ fn a_handle_of_another_generation_is_refused_and_comes_back() {
 /// the same.
 #[test]
 fn a_handle_used_on_another_network_acts_on_the_row_of_its_place() {
-    let (mut d1, mut d2) = pipes();
+    let (mut d, _) = pipes();
+    let heap = Ledger::new(usize::MAX);
     let limits = Limits::new()
         .udp_sockets(1)
         .udp_datagrams(2)
         .udp_queue_bytes(2048);
-    let mut x = net_with(&mut d1, 1, limits);
-    let mut y = net_with(&mut d2, 2, limits);
+    let mut x = net_with(&mut d, 2, limits);
+    let mut y = full_net(&heap, limits);
     let of_y = y.bind_udp(53).unwrap();
     assert_eq!(
         x.udp(&of_y).status().err(),

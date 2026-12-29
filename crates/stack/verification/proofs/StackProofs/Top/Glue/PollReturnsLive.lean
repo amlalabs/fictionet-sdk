@@ -153,8 +153,8 @@ theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :
     ∃ total, sockets.udp.UdpSockets.rx_total p.udp s.sockets.udp = ok total := by
   obtain ⟨m, _, reached, _⟩ := live
   have table := reached.pollTables.udp
-  have loop : ∀ (k : Nat) (total at_ : Usize), m.base.udpRows.val - at_.val = k →
-      ∃ out, sockets.udp.UdpSockets.rx_total_loop p.udp s.sockets.udp m.base.udpRows total at_ = ok out := by
+  have loop : ∀ (k : Nat) (total at_ : Usize), m.udpRows.val - at_.val = k →
+      ∃ out, sockets.udp.UdpSockets.rx_total_loop p.udp s.sockets.udp m.udpRows total at_ = ok out := by
     intro k
     induction k using Nat.strong_induction_on with
     | _ k again =>
@@ -162,7 +162,7 @@ theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :
     rw [sockets.udp.UdpSockets.rx_total_loop.eq_def]
     split
     · rename_i more
-      have inside : at_.val < m.base.udpRows.val := more
+      have inside : at_.val < m.udpRows.val := more
       obtain ⟨row, _, read⟩ := (udpRowsOkOfLawful p.storage.udpLayer.rows).law.agree s.sockets.udp.udp.rows at_
       obtain ⟨next, added, value⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have one : (1#usize : Usize).val = 1 := rfl
@@ -172,7 +172,7 @@ theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :
   obtain ⟨total, run⟩ := loop _ 0#usize 0#usize rfl
   refine ⟨total, ?_⟩
   unfold sockets.udp.UdpSockets.rx_total sockets.udp.UdpSockets.rows
-  rw [show fictionet_core.layer.Rows.count _ s.sockets.udp.udp.rows = ok m.base.udpRows from table.count, Std.bind_ok]
+  rw [show fictionet_core.layer.Rows.count _ s.sockets.udp.udp.rows = ok m.udpRows from table.count, Std.bind_ok]
   exact run
 
 /-- The start of every poll. -/

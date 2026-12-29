@@ -48,6 +48,17 @@ pub trait UdpMemory: fictionet_layer_udp::Memory {
     /// The entries, one per UDP row.
     type Entries: AsRef<[UdpEntry]> + AsMut<[UdpEntry]>;
 
+    /// Puts one more unbound row after `rows`, its queues of the sizes in
+    /// `config`, and [`UdpEntry::EMPTY`] after `entries`. `false`, and neither
+    /// has one more, when there is no memory for it. By default there is none.
+    fn grow(
+        _rows: &mut Self::Rows,
+        _entries: &mut Self::Entries,
+        _config: &fictionet_layer_udp::Config,
+    ) -> bool {
+        false
+    }
+
     /// Gives `held` the interface's addresses `addresses`.
     fn set_addresses(held: &mut Self::Addresses, addresses: UdpAddresses);
 }
@@ -387,12 +398,13 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         self.tcp.add()
     }
 
-    /// Adds a UDP socket, unbound, in a free row.
+    /// Adds a UDP socket, unbound, in a free row, or in a new one when none is
+    /// free and the memory of the set can grow.
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free: each has a socket, or a closed one's
-    /// datagrams still to send.
+    /// `Full` when no row is free, each with a socket or a closed one's
+    /// datagrams still to send, and there is no memory for another.
     pub fn add_udp(&mut self) -> Result<UdpHandle, Full> {
         self.udp.add()
     }

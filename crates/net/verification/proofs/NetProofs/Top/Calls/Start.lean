@@ -1,3 +1,4 @@
+import NetProofs.Acceptance.HeapProfile
 import NetProofs.Lemmas.Calls.Interface
 import NetProofs.Lemmas.Calls.SetOf
 import StackProofs.Top.Glue.PollNetTraceStart

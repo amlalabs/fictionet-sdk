@@ -5,12 +5,14 @@
 //! whose peer is a second network.
 
 use crate::memory::LinkMemory;
+use std::alloc::Global;
 use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::error::{BindError, ConnectError};
+use crate::iface::{HeapOf, NoHeap};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
 use crate::time::Instant;
@@ -225,7 +227,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> World<TM, UM, LM> {
     }
 }
 
-/// Runs `$rule` on a network of `$limits` in every memory and family.
+/// Runs `$rule` on a network of `$limits` in every memory and family. No heap
+/// has memory for a table that grows, so none has more rows than its limits.
 macro_rules! on_each {
     ($limits:expr, $rule:ident) => {
         for family in [
@@ -238,7 +241,13 @@ macro_rules! on_each {
                 crate::set_tests::udp_close::secrets(1),
                 $limits,
             )
-            .build(&mut port, crate::time::Instant::ZERO)
+            .build_on(
+                None,
+                &mut crate::iface::HeapOf(std::alloc::Global),
+                crate::iface::NoHeap,
+                &mut port,
+                crate::time::Instant::ZERO,
+            )
             .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
 
@@ -561,7 +570,7 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     let mut port = Port::default();
     let mut net = Net::builder(station(1), secrets(1), ONE)
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build_on(None, &mut HeapOf(Global), NoHeap, &mut port, Instant::ZERO)
         .unwrap();
     let s = net.bind_udp(68).unwrap();
     let s = net.start_bootstrap(s).unwrap();

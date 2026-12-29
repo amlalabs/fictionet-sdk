@@ -43,15 +43,18 @@ theorem UdpTableOf.same_rows {p : PublicProfile} {set set' : p.Sockets} {g g' : 
     · rintro ⟨e, minted, at_, tag⟩
       obtain ⟨e', at', tag', -⟩ := rows.forth _ e at_
       exact ⟨e', minted, at', tag'.trans tag⟩
-    · rintro ⟨e', minted, at', tag⟩
-      obtain ⟨e, at_, tag', -⟩ := rows.back _ e' at'
-      exact ⟨e, minted, at_, tag'.symm.trans tag⟩
+    · exact fun ⟨_, named⟩ => rows.named named
   udpOnce := by rw [same.udps]; exact table.udpOnce
   udp := udp
   udpRows row e' at' := by
-    obtain ⟨e, at_, -, generation⟩ := rows.back row e' at'
-    rw [generation, same.udpRows]
-    exact table.udpRows row e at_
+    rw [same.udpRows]
+    rcases rows.back row e' at' with ⟨e, at_, -, generation⟩ | ⟨rfl, none_⟩
+    · rw [generation]; exact table.udpRows row e at_
+    · rw [List.count_eq_zero.mpr fun given => (table.udpGiven row given).elim none_]
+      simp [sockets.UdpEntry.EMPTY]
+  udpGiven row mem := by
+    obtain ⟨e, at_⟩ := table.udpGiven row (same.udpRows ▸ mem)
+    exact (rows.forth row e at_).imp fun _ is => is.1
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted

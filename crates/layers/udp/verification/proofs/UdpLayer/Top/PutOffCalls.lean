@@ -86,7 +86,7 @@ theorem prepare_offers (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
     ∃ m source initializing, Offers mem now m.local m.remote (tosOf m) s' ∧
       (if initializing then source = m.local else resolved m.local s'.source4 s'.source6 = ok source) ∧
       send_of source m.remote m.entry header.len initializing = ok header.requested := by
-  have timed' := timed.kept (prepare_kept laws run)
+  have timed' := timed.kept (prepare_kept laws run).putsOffNone
   cases prepares_of_prepare mem run with
   | @ready at_ _ m s1 initializing source _ _ turn first _ _ from_ _ asked =>
     refine ⟨m, source, initializing, ⟨fun i sock read on =>
@@ -153,7 +153,7 @@ theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
         · exact holds now_
       · obtain ⟨off, are, holds⟩ := put.rows read on
         exact ⟨off, are, fun now_ => holds ((congrArg _ (offers.fresh i other read on)).trans now_)⟩
-  · exact put.kept (.of_rows rfl rfl)
+  · exact put.kept (SendsKept.of_rows rfl rfl).putsOffNone
 
 theorem unblocked_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (run : unblocked mem s = ok s') :
     SendsKept mem s s' := by

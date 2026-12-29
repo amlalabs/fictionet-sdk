@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::memory::{Borrowed, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp};
+use fictionet_net::memory::{Borrowed, LinkMemory, NoHeap, OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
@@ -389,7 +389,9 @@ impl Host<OwnedTcp, OwnedUdp<false>, OwnedLink> {
     }
 }
 
-impl<'a> Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>, OwnedLink<Borrowed<'a>>> {
+impl<'a>
+    Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>, NoHeap>, OwnedLink<Borrowed<'a>>>
+{
     fn borrowed(memory: &'a mut [MaybeUninit<u8>]) -> Self {
         Self::borrowed_on(memory, false)
     }

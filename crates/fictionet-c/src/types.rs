@@ -74,8 +74,8 @@ pub struct Config {
     pub has_cookie_key: u8,
 }
 
-/// `fnet_limits_t`: how many sockets a network holds and their buffers,
-/// fixed when it is made.
+/// `fnet_limits_t`: how many sockets a network has memory for when it is
+/// made, and their buffers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Limits {

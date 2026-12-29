@@ -9,11 +9,12 @@ import FictionetStack
 
 /-! # `clone` of the stack
 
-`interface_copies` and `owned_copies` are about the two halves of a `Net`:
-the interface, given a clone of its link, and the socket set, on vectors
-as `OwnedNet` keeps it. A clone of either returns and is equal to the
-original. So the same calls give the same results on both, the random values
-drawn included.
+`interface_copies` and `set_clone` are about the two halves of a `Net`: the
+interface, given a clone of its link, and the socket set, on any memory. A
+clone of the interface returns and is equal to the original. A clone of the set
+is the set on the clone of its UDP sockets, so it is equal to the original when
+that is. Then the same calls give the same results on each, taken alone, the random
+values drawn included.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -80,67 +81,25 @@ theorem tcp_sockets_copies
   have he := he x.entries
   simp [sockets.tcp.TcpSockets.Insts.CoreCloneClone.clone, ht, he]
 
-theorem udp_sockets_copies
+/-- A clone of the UDP sockets is these sockets on the clone of the layer. -/
+theorem udp_sockets_clone
     {udp : core.clone.Clone (fictionet_layer_udp.Udp UM Metas Payload UdpRows Addresses)}
-    {entries : core.clone.Clone UdpEntries} (hu : Copies udp) (he : Copies entries) :
-    Copies (sockets.udp.UdpSockets.Insts.CoreCloneClone udpMemory udp entries) := by
-  intro x
-  have hu := hu x.udp
+    {entries : core.clone.Clone UdpEntries} (he : Copies entries)
+    {x : sockets.udp.UdpSockets UM UdpEntries Metas Payload UdpRows Addresses} {copy}
+    (hu : udp.clone x.udp = ok copy) :
+    (sockets.udp.UdpSockets.Insts.CoreCloneClone udpMemory udp entries).clone x = ok { x with udp := copy } := by
   have he := he x.entries
   simp [sockets.udp.UdpSockets.Insts.CoreCloneClone.clone, hu, he]
 
-/-- A clone of the socket set is the set, when the clones of its TCP and its
-UDP sockets are what they were made from. -/
-theorem set_copies
+/-- A clone of the socket set is the set on the clone of its UDP sockets. -/
+theorem set_clone
     {tcp : core.clone.Clone (sockets.tcp.TcpSockets TM Entries Buffer RunRows Rows Owes)}
     {udp : core.clone.Clone (sockets.udp.UdpSockets UM UdpEntries Metas Payload UdpRows Addresses)}
-    (ht : Copies tcp) (hu : Copies udp) :
-    Copies (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory tcp udp) := by
-  intro x
+    (ht : Copies tcp)
+    {x : sockets.SocketSet TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses} {copy}
+    (hu : udp.clone x.udp = ok copy) :
+    (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory tcp udp).clone x = ok { x with udp := copy } := by
   have ht := ht x.tcp
-  have hu := hu x.udp
   simp [sockets.SocketSet.Insts.CoreCloneClone.clone, ht, hu]
-
-/-- The `Clone` that Rust picks for the socket set of `OwnedNet` in
-`crates/net/src/net.rs`: the standard library's on every vector, and the clone of
-each row in it. -/
-abbrev ownedSet
-    (tcpMemory : sockets.TcpMemory TM (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
-      (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
-      (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
-        (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))
-      (alloc.vec.Vec fictionet_layer_tcp.Owed))
-    (udpMemory : sockets.UdpMemory UM (alloc.vec.Vec sockets.UdpEntry)
-      (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
-      (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
-        (alloc.vec.Vec U8)))
-      (fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize))) :=
-  sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory
-    (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory
-      (fictionet_layer_tcp.Tcp.Insts.CoreCloneClone tcpMemory.fictionet_layer_tcpmemoryMemoryInst
-        (core.clone.CloneallocvecVec (fictionet_layer_tcp.conn.Conn.Insts.CoreCloneClone
-          (core.clone.CloneallocvecVec core.clone.CloneU8)
-          (core.clone.CloneallocvecVec fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone)))
-        (core.clone.CloneallocvecVec fictionet_layer_tcp.Owed.Insts.CoreCloneClone))
-      (core.clone.CloneallocvecVec sockets.TcpEntry.Insts.CoreCloneClone))
-    (sockets.udp.UdpSockets.Insts.CoreCloneClone udpMemory
-      (fictionet_layer_udp.Udp.Insts.CoreCloneClone udpMemory.fictionet_layer_udpmemoryMemoryInst
-        (core.clone.CloneallocvecVec (fictionet_layer_udp.Socket.Insts.CoreCloneClone
-          (core.clone.CloneallocvecVec fictionet_layer_udp.Meta.Insts.CoreCloneClone)
-          (core.clone.CloneallocvecVec core.clone.CloneU8)))
-        (fictionet_layer_udp.memory.Addresses.Insts.CoreCloneClone
-          (core.clone.CloneArray 4#usize core.clone.CloneU32)
-          (core.clone.CloneArray 4#usize core.clone.CloneU128)))
-      (core.clone.CloneallocvecVec sockets.UdpEntry.Insts.CoreCloneClone))
-
-/-- A clone of the socket set of `OwnedNet` is the set. -/
-theorem owned_copies (tcpMemory) (udpMemory) :
-    Copies (ownedSet (TM := TM) (UM := UM) tcpMemory udpMemory) :=
-  set_copies tcpMemory udpMemory
-    (tcp_sockets_copies _ (TcpClone.owned_copies _) (copies_vec tcp_entry_copies))
-    (udp_sockets_copies _
-      (UdpClone.owned_copies _ (UdpClone.addresses_copies (copies_array (fun _ => rfl) _)
-        (copies_array (fun _ => rfl) _)))
-      (copies_vec udp_entry_copies))
 
 end StackClone

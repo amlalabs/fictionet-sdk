@@ -38,7 +38,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     exact (configuredLinkRelForMedium_media link₁).1.trans at_.lower.medium.symm
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
     rw [generation]; exact at_.lower.marked
-  have table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows := by
+  have table : UdpSocketOccupiedTable p.udp after.sockets.udp m.udpRows := by
     cases turn with
     | First => rw [(tcp_step_keeps_udp isIp p.driver p.tcp p.udp step).1]; exact at_.udp.carrier.table
     | Second =>
@@ -49,6 +49,13 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First => exact at_.udp.rooms.tcpStep step
     | Second => exact at_.udp.rooms.udpStep p.storage.udpLayer p.storage.udpEntries step
+  have queues : UdpSizesKept before.sockets.udp after.sockets.udp := by
+    cases turn with
+    | First => rw [(tcp_step_keeps_udp isIp p.driver p.tcp p.udp step).1]; exact ⟨rfl, rfl⟩
+    | Second =>
+      rw [(udp_step_rows p.storage.udpLayer.rows
+        (fun _ request header run => at_.header_bound spec request header run) step).1]
+      exact ⟨rfl, rfl⟩
   obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses, sizes, _⟩, link, routes, context, changed⟩ :
       LowerStackReady after.ifaceState.stack ∧ after.ifaceState.now = before.ifaceState.now ∧
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
@@ -70,7 +77,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
            sources := at_.lower.sources.of_cache_eq sources addresses
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            sizesCopied := by rw [sizes]; exact at_.lower.sizesCopied
-           rooms
+           rooms, queues
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩

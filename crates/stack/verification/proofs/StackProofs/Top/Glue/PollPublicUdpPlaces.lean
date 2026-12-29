@@ -48,12 +48,17 @@ theorem UdpPlacesKept.of_aged {mem : memory.Memory UM U P Rows Addr} (storage : 
 theorem UdpTxPlaces.of_rows (places : UdpTxPlaces udp n before) (rows : RowsLawful (udpRowsOf udp))
     (some_ : ∀ i row, (udpRowsOf udp).row before.udp.rows i = ok (some row) →
       ∃ next, (udpRowsOf udp).row after.udp.rows i = ok (some next) ∧ UdpPlacesKept (memOf udp) row.tx next.tx)
-    (none_ : ∀ i, (udpRowsOf udp).row before.udp.rows i = ok none → (udpRowsOf udp).row after.udp.rows i = ok none) :
+    (none_ : ∀ i, (udpRowsOf udp).row before.udp.rows i = ok none → (udpRowsOf udp).row after.udp.rows i = ok none ∨
+      ∃ next, (udpRowsOf udp).row after.udp.rows i = ok (some next) ∧
+        ∃ metas, (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst.as_ref next.tx.meta = ok metas ∧ metas.length = n) :
     UdpTxPlaces udp n after := by
   intro slot now read
   obtain ⟨old, _, was, -⟩ := rows.1 before.udp.rows slot
   cases old with
-  | none => cases Library.ok_inj (read.symm.trans (none_ _ was))
+  | none =>
+    rcases none_ _ was with none_ | ⟨_, next, held⟩
+    · cases Library.ok_inj (read.symm.trans none_)
+    · cases Library.ok_inj (read.symm.trans next); exact held
   | some row =>
     obtain ⟨_, next, kept⟩ := some_ _ _ was
     cases Library.ok_inj (read.symm.trans next)
@@ -65,7 +70,7 @@ theorem UdpTxPlaces.steady (places : UdpTxPlaces udp n before) (storage : UdpSto
   places.of_rows storage.rows (fun i row held =>
     let ⟨next, now, aged⟩ := kept.some_ i row held
     let ⟨_, _, _, _, view⟩ := read i row held
-    ⟨next, now, .of_aged storage view aged.tx⟩) kept.none_
+    ⟨next, now, .of_aged storage view aged.tx⟩) fun i held => .inl (kept.none_ i held)
 
 theorem UdpTxPlaces.same (places : UdpTxPlaces udp n before)
     (rows : ∀ i, (udpRowsOf udp).row after.udp.rows i = (udpRowsOf udp).row before.udp.rows i) :
@@ -109,9 +114,16 @@ theorem UdpTxPlaces.close (places : UdpTxPlaces udp n before) (rows : RowsLawful
     | kept _ same => rw [same]; exact closing
     | freed _ _ _ _ _ freed => exact closing.mapped ((marked.rows _).trans (ite_eq_left rfl)) (fun _ => by rfl) freed
 
+/-- A new row has the places the table keeps for one. -/
 theorem UdpTxPlaces.add (places : UdpTxPlaces udp n before) (rows : RowsLawful (udpRowsOf udp))
-    (added : UdpTableAdded udp before after) : UdpTxPlaces udp n after :=
-  places.of_rows rows (fun i row read => (added.some_ i row read).elim fun _ next => ⟨_, next, .of_meta rfl⟩) added.none_
+    (size : before.queue_entries.val = n) {more : Bool} (added : UdpTableAdded udp more before after) : UdpTxPlaces udp n after :=
+  places.of_rows rows (fun i row read =>
+    let ⟨next, now, one⟩ := added.some_ i row read
+    let ⟨_, is⟩ := one.waiting
+    ⟨next, now, .of_meta (by rw [is])⟩) fun i read =>
+      (added.none_ i read).imp_right fun ⟨_, next, now, fresh⟩ =>
+        let ⟨_, _, fit⟩ := fresh.queues
+        ⟨next, now, _, fit.tx_meta, fit.tx_entries.trans size⟩
 
 theorem UdpTxPlaces.sendSlice (places : UdpTxPlaces udp n before) (storage : UdpStorageLaws (memOf udp))
     (read : UdpQueuesRead udp before) {RS MS : Std.Usize} {st : stackOn! lm RS MS} {data : Slice U8}

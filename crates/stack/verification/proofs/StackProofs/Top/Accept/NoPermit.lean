@@ -53,7 +53,10 @@ private theorem record_asked {record : UdpRecord} (named : call.UdpCallsOf m rec
     · cases (named : _ = _); exact ran_asked _ (fun _ h => nomatch h)
     · obtain ⟨_, _, rfl⟩ := named
       exact ran_asked _ (by simp [udpPermitItems, PublicUdpHistoryItem.layerEvent, AskedBy, shownBy, asksPermission])
-  | addUdp | udpSendRoom | giveUpUdpRoom => cases (named : _ = _); exact ran_asked _ (fun _ h => nomatch h)
+  | addUdp =>
+    obtain ⟨_, _, rfl⟩ := named
+    split <;> exact ran_asked _ (fun _ h => nomatch h)
+  | udpSendRoom | giveUpUdpRoom => cases (named : _ = _); exact ran_asked _ (fun _ h => nomatch h)
   | udpSendSlice _ _ _ _ answer | udpSendWritten _ _ answer =>
     cases answer with
     | Ok _ => exact (named : False).elim

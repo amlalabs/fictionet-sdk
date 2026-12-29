@@ -6,7 +6,7 @@ import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
-import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLayerFrame
+import StackProofs.Top.Glue.PollPublicUdpEffect
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
 import StackProofs.Top.Glue.PollTcpTableRanAccept
@@ -67,9 +67,8 @@ private theorem bound {handle endpoint answer} {next : p.Sockets}
   | invalidHandle | missingRow | occupiedRow => exact checked
   | checked _ _ _ _ _ _ _ binds => exact checked.trans (bind_at_kept (.of_chain p.storage.udpLayer.metas) laws binds)
 
-/-- **A call on the sockets** puts no datagram off. -/
-theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : call.setsStack = false)
-    (reached : PublicUdpReached p before.sockets m) : SendsKept udpMem before.sockets.udp.udp after.sockets.udp.udp := by
+private theorem PublicCall.sends_kept (call : PublicCall p before after) (alone : call.setsStack = false)
+    (none_ : ¬ call.AddsUdp) (reached : PublicUdpReached p before.sockets m) : SendsKept udpMem before.sockets.udp.udp after.sockets.udp.udp := by
   have entries := p.storage.udpEntries
   have layer := p.storage.udpLayer
   have laws := udpRowsOkOfLawful layer.rows
@@ -106,13 +105,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
     obtain ⟨_, _, _, alone⟩ :=
       public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows ran
     exact same (congrArg (·.udp.udp) alone)
-  | addUdp _ _ ran =>
-    have added := (socketSet_add_udp_layer_frame layer.rows entries table ran).2.2.2
-    intro i new read
-    rcases added.row i with is_ | ⟨old, was, -, cleared⟩
-    · exact ⟨new, is_.symm.trans read, .of_tx rfl, fun on => ⟨by rw [added.fields], .same on rfl rfl⟩⟩
-    · obtain rfl := Option.some.inj (Library.ok_inj (cleared.symm.trans read))
-      exact ⟨old, was, .of_tx rfl, fun on => absurd rfl on⟩
+  | addUdp => exact (none_ trivial).elim
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact bound ran
@@ -192,6 +185,31 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       obtain ⟨_, _, _, _, _, _, _, _, found, _, rfl, _⟩ := done
       exact .write laws.law found.access rfl rfl (.same rfl rfl)
   | _ => first | exact .of_rows rfl rfl | cases alone
+
+/-- **A call on the sockets** puts no datagram off. -/
+theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : call.setsStack = false)
+    (reached : PublicUdpReached p before.sockets m) :
+    PutsOffNone udpMem before.sockets.udp.udp after.sockets.udp.udp := by
+  cases call with
+  | addUdp _ _ ran =>
+    have rows := p.storage.udpLayer.rows
+    obtain ⟨_, add, _⟩ :=
+      socketSet_add_udp_native_exact rows p.storage.udpEntries p.storage.udpGrow reached.carrier.table ran
+    obtain ⟨_, added⟩ := add.added rows p.storage.udpEntries
+    intro i new read on
+    obtain ⟨old, _, was, -⟩ := rows.1 before.sockets.udp.udp.rows i
+    cases old with
+    | none =>
+      rcases added.none_ i was with none_ | ⟨_, _, now, fresh⟩
+      · cases Library.ok_inj (read.symm.trans none_)
+      · cases Library.ok_inj (read.symm.trans now); exact (on fresh.idle.1).elim
+    | some old =>
+      obtain ⟨_, now, one⟩ := added.some_ i old was
+      cases Library.ok_inj (read.symm.trans now)
+      rcases one with rfl | ⟨_, rfl⟩
+      · exact ⟨_, was, by rw [added.layer], .same on rfl rfl⟩
+      · exact (on rfl).elim
+  | _ => exact (PublicCall.sends_kept _ alone id reached).putsOffNone
 
 /-- What holds of every datagram UDP put off does after a call on the sockets: a socket with a datagram still counts. -/
 theorem EachPutOff.public_call {Q : stackOn! p.link p.R p.MB → U64 → addresses.Address → addresses.Address → U8 → Prop}

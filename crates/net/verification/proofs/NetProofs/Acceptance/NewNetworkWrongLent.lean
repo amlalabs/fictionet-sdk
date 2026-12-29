@@ -33,6 +33,7 @@ def lent : fictionet_net.iface.heap.Heap (List Event × Nat) Borrowed where
   room := fun {T} h n => ok (match rest T n h.2 with
     | some left => (some ⟨alloc.vec.Vec.new T, n⟩, h.1 ++ [.granted T n], left)
     | none => (none, h.1 ++ [.refused], h.2))
+  grow := fun h table _ => ok (false, h, table)
   give_back := fun h held => ok (h.1 ++ [.back held], h.2)
 
 theorem lent_keeps : Keeps lent (·.1) where
@@ -75,7 +76,7 @@ def oneOver := resized (· + 1#usize)
 /-- `build_in` starts to build in whatever memory it is given. -/
 def skipsSize : Makers.{1} :=
   { calls with buildIn := fun driver heap b _ h device now =>
-      fictionet_net.net.builder.Builder.build_on driver heap b none h device now }
+      fictionet_net.net.builder.Builder.build_on driver heap (noHeap _) b none h () device now }
 
 /-- `build_in` looks at the size before the device. -/
 def sizeFirst : Makers.{1} :=
@@ -142,8 +143,8 @@ theorem skipsSize_refuted (size : calls.tryMemoryBytes few = ok (.Ok needed)) (s
   cases Library.ok_inj (size.symm.trans ran)
   replace run := cast (ite_eq_left some_) (run.2 serves_bare)
   -- `build` has no such answer.
-  obtain ⟨answer, _, _, ran, -, told, -⟩ := meets.build R0 M0 (quiet (bareCaps 1500#usize)) lent _ lent_keeps
-    (plain false) ([], 0) false _ rfl ⟨0#i64⟩
+  obtain ⟨answer, _, _, ran, -, told, -⟩ := meets.build R0 M0 (quiet (bareCaps 1500#usize)) lent _ lent_keeps _
+    (noHeap_grows _) (plain false) ([], 0) () false _ rfl ⟨0#i64⟩
   cases (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   exact told
 

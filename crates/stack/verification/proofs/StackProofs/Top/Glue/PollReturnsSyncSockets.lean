@@ -36,7 +36,7 @@ local notation "UdpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 /-- What the native calls of a poll read of the two tables. -/
 structure PollTables (p : PublicProfile) (m : PublicModel p) (ss : p.Sockets) : Prop where
   tcp : TcpTableLive p m ss.tcp
-  udp : UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows ss.udp.udp
+  udp : UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows ss.udp.udp
 
 theorem PublicReached.pollTables (reached : PublicReached p before m) : PollTables p m before.sockets :=
   ⟨reached.tcpLive, by obtain ⟨_, _, _, state⟩ := reached.udp.carrier.rows; exact state.body.reads⟩
@@ -130,12 +130,12 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
   exact ⟨_, rfl, live.of_host rfl, table⟩
 
 /-- UDP takes the settings of an interface. -/
-theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads UdpMem m.base.udpRows us.udp) (set : AddressesSet p)
+theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads UdpMem m.udpRows us.udp) (set : AddressesSet p)
     (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.udp s us s.stack.sources s.stack.addresses = ok next ∧
-      UdpLayerTop.TableReads UdpMem m.base.udpRows next.udp := by
+      UdpLayerTop.TableReads UdpMem m.udpRows next.udp := by
   obtain ⟨kept, keeps⟩ := set us.udp.addresses s.stack.addresses
   obtain ⟨checked, checks, after⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows
-    (n := m.base.udpRows) (s := syncedUdp s us.udp kept)
+    (n := m.udpRows) (s := syncedUdp s us.udp kept)
     ⟨table.count, table.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, table.bootstrap⟩
   exact ⟨_, copy_to_udp_iff.2 ⟨kept, checked, keeps, checks, rfl⟩, after⟩
 

@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeRecv
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
+import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
+import StackProofs.Effect.AddUdpRow
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Lemmas.StandardMessages
 
@@ -154,8 +156,9 @@ theorem borrowed_udp_add_empty_pair (ss : AppBorrowSockets) (tag : U64)
   have write1 : es1.set_opt 1#usize (some e) = es2 := mkSlice2_set_opt_1 e sockets.UdpEntry.EMPTY e
   have physicalOne : sockets.udp.UdpSockets.rows borrowUdpSockMem one.udp = ok 2#usize := physical
   constructor
-  · unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add
-    rw [physical, Std.bind_ok, sockets.udp.UdpSockets.add_loop]
+  · refine socketSet_add_udp_of_add (StackEffect.udp_add_of_free physical ?_)
+    unfold sockets.udp.UdpSockets.add_from
+    rw [physical, Std.bind_ok, sockets.udp.UdpSockets.add_from_loop]
     simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, free0, Std.bind_ok]
     simp only [borrowUdpSockMem, borrowUdpSocketsMemory,
       core.convert.AsMutMut.as_mut, Slice.Insts.CoreConvertAsMutSlice.as_mut,
@@ -164,15 +167,16 @@ theorem borrowed_udp_add_empty_pair (ss : AppBorrowSockets) (tag : U64)
       tagRead, count, count1, row0]
     simp only [e, sockets.UdpEntry.EMPTY] at write0
     rw [write0]
-  · unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add
-    rw [physicalOne, Std.bind_ok, sockets.udp.UdpSockets.add_loop]
+  · refine socketSet_add_udp_of_add (before := one) (StackEffect.udp_add_of_free physicalOne ?_)
+    unfold sockets.udp.UdpSockets.add_from
+    rw [physicalOne, Std.bind_ok, sockets.udp.UdpSockets.add_from_loop]
     simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, keep0, Std.bind_ok]
     simp only [borrowUdpSockMem, borrowUdpSocketsMemory, core.convert.AsMutMut.as_mut,
       Slice.Insts.CoreConvertAsMutSlice.as_mut, core.slice.Slice.get_mut, getOne0, Std.bind_ok,
       uncurry_apply_pair, show e.state = .Named from rfl, Bool.false_eq_true, ↓reduceIte,
       count1]
     rw [show one.udp.entries.set_opt 0#usize (some e) = one.udp.entries from same0]
-    rw [sockets.udp.UdpSockets.add_loop]
+    rw [sockets.udp.UdpSockets.add_from_loop]
     simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
     have free1Fields : sockets.udp.UdpSockets.free_if_settled borrowUdpSockMem
         ⟨one.udp.set, one.udp.udp, one.udp.entries, one.udp.count, one.udp.queue_entries,

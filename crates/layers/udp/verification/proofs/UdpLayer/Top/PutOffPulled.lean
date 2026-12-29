@@ -38,7 +38,7 @@ theorem PutOffOnly.pulled (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMeta
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s)
     (run : (UdpTakes mem).pull s now = ok (.Nothing, s')) :
     PutOffOnly mem t (fun source destination tos => now.val = t ∧ Q source destination tos) s' := by
-  have after := put.kept (pull_kept metas payloads laws run)
+  have after := put.kept (pull_kept metas payloads laws run).putsOffNone
   refine ⟨after.timed, fun read on => ?_⟩
   obtain ⟨off, are, holds⟩ := after.rows read on
   have time := (pull_time run).resolve_left (after.timed _ _ read on)

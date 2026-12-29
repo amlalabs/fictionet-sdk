@@ -181,7 +181,7 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
         DatagramTakenWait4 after.ifaceState.stack s.ifaceState.stack.last_now from_ to_ tos) :
       DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) after.sockets.udp := by
     obtain ⟨some_, source, destination, tos, offers, to_, octet, from4, from6⟩ := there.udp.offers timed prepare
-    have put := PutOffOnly.kept later (prepared prepare)
+    have put := PutOffOnly.kept later (prepared prepare).putsOffNone
     have holds (now_ : s.ifaceState.stack.last_now.val = t.val) :
         s.sockets.udp.count ≠ 0#usize ∧ DatagramWaitsNow after.ifaceState.stack t source destination tos := by
       obtain rfl := UScalar.eq_of_val_eq now_
@@ -204,7 +204,7 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
     | none => cases Library.ok_inj told; exact PutOffOnly.deferred laws put offers holds deferred
     | some =>
       obtain ⟨kept, still⟩ := waiting_kept metas laws told
-      exact PutOffOnly.deferred laws (put.kept kept) (still offers) holds deferred
+      exact PutOffOnly.deferred laws (put.kept kept.putsOffNone) (still offers) holds deferred
   cases went with
   | Sent =>
     cases isIp with

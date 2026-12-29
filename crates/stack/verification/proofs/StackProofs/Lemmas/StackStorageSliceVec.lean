@@ -189,6 +189,7 @@ def borrowUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
+  grow rows entries _ := ok (false, rows, entries)
   set_addresses _ next := ok next
 
 theorem borrowIpStorageLaws : IpStorageLaws borrowIpMemory where
@@ -348,6 +349,7 @@ def vecUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
   fictionet_layer_udpmemoryMemoryInst := vecUdpMemory boot
   coreconvertAsRefSelf_EntriesSliceUdpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
+  grow rows entries _ := ok (false, rows, entries)
   set_addresses _ next := ok next
 
 theorem vecIpStorageLaws : IpStorageLaws vecIpMemory where
@@ -405,10 +407,15 @@ theorem vecUdpLayerRfcLawfulPayload (boot : fictionet_layer_udp.Bootstrap) :
       (vecUdpMemory boot).coreconvertAsMutSelf_PayloadSliceU8Inst :=
   UdpLayerRfc.Lawful.of_chain (sliceLawful_vec _)
 
-theorem vecUdpSimRowsOk (boot : fictionet_layer_udp.Bootstrap) :
-    UdpLayerSim.RowsOk (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst := by
-  obtain ⟨hagree, hwrite, hpast, hnone⟩ := (vecUdpStorageLaws boot).rows
+/-- The rows keep the laws in the form the layer's proofs use. -/
+theorem UdpStorageLaws.simRows {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
+    (laws : UdpStorageLaws mem) : UdpLayerSim.RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst := by
+  obtain ⟨hagree, hwrite, hpast, hnone⟩ := laws.rows
   exact { law := UdpLayerRfc.RowsLaw.of_chain _ ⟨hagree, hwrite⟩, past := hpast, none_back := hnone }
+
+theorem vecUdpSimRowsOk (boot : fictionet_layer_udp.Bootstrap) :
+    UdpLayerSim.RowsOk (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst :=
+  (vecUdpStorageLaws boot).simRows
 
 theorem vecUdpEntriesLawful (boot : fictionet_layer_udp.Bootstrap) :
     SliceLawful (vecUdpSocketsMemory boot).coreconvertAsRefSelf_EntriesSliceUdpEntryInst

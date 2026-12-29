@@ -58,7 +58,7 @@ theorem UdpRoomGivenUp.rest {before after : UdpSocks} (call : UdpRoomGivenUp udp
 theorem UdpRoomGivenUp.effect {before after : UdpSocks} {capacity : Usize}
     (call : UdpRoomGivenUp udp before after handle answer)
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
-    (gives : sockets.UdpHandle → Prop) : UdpCallEffect udp before after capacity (handle = ·) gives := by
+    (gives : sockets.UdpHandle → Prop) : UdpCallEffect udp before after capacity False (handle = ·) gives := by
   cases call with
   | refused lookup same =>
     refine .steady (.of_eq same) fun h is _ _ _ _ live => ?_

@@ -34,7 +34,7 @@ def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Ud
     (items : List PublicUdpHistoryItem) : Prop :=
   ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (owing : Option Nat),
-    after.ordinary = next.ordinary ++ ordinary ∧ ordinary.filterMap writtenSettings = [] ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
+    after.ordinary = next.ordinary ++ ordinary ∧ ordinary.filterMap writtenSizes = [] ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
@@ -62,7 +62,7 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
       UdpRunOn m next ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
       PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
       UdpLedgerKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
-      UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u next
+      UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows u next
         accepted (m.ended ++ ends) owing :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   ⟨next, log, accepted, ends, owing, at_.run, ⟨at_.logged, at_.quiet⟩, at_.crossing, ⟨accepted, at_.aligned.sends, at_.read⟩,
@@ -72,7 +72,7 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
 theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat}
-    (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u
+    (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows u
       next accepted (m.ended ++ ends) owing) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted)
@@ -88,7 +88,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
 theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List PublicUdpHistoryItem}
     {next : PublicSourceHistory} {log : PublicUdpLog} {accepted₀ : List PublicUdpOrdinalEntry}
     {ends ends' : List (Nat × UdpOutcome)}
-    (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows next
+    (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows next
       accepted₀ (m.ended ++ ends) u' ends' items) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted₀)

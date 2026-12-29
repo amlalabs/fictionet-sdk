@@ -32,17 +32,17 @@ structure Numbered (cfg : sockets.layout.SocketConfig) : Prop where
 
 /-- **`set_of` answers on new heap memory for any `cfg` whose layout fits `usize`**: a socket set exactly when
 the layers take the sizes and the rows can be numbered. Without the layout, `Builder::layout` refuses first. -/
-theorem set_of_answers (A : Type) (acquire : Bool) {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
-    (fresh : FreshMemory cfg memory) (fits : Fits cfg) (keys : fictionet_net.iface.build.SetKeys) :
+theorem set_of_answers {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A)
+    {cfg : sockets.layout.SocketConfig} {g : G} {memory : HeapMemory A G} (fresh : FreshMemory cfg g memory) (fits : Fits cfg) (keys : fictionet_net.iface.build.SetKeys) :
     ∃ made, fictionet_net.iface.build.set_of
         (fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA A)
-        (fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284 A
-          acquire) cfg memory keys = ok made ∧
+        (ownedUdp acquire later) cfg memory keys = ok made ∧
       (made.isSome ↔ Valid cfg ∧ Numbered cfg) := by
   obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory
   obtain ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
   obtain ⟨_, _, _, _, _, _, metas, bytes⟩ := fits
-  rw [owned_tcp, owned_udp]
+  rw [owned_tcp]
+  let udpMem := (ownedUdp acquire later).fictionet_layer_udpmemoryMemoryInst
   obtain ⟨tcpMade, tcpRun, tcpSome, tcpRows⟩ := vec_tcp_new_answers new.on keys.isn.seed
   cases tcpMade with
   | none =>
@@ -60,7 +60,11 @@ theorem set_of_answers (A : Type) (acquire : Bool) {cfg : sockets.layout.SocketC
     | some k =>
       obtain ⟨keyed, run, rows, free⟩ := TcpLayerTopStart.set_cookie_key_in_use StorageSliceVec.vecTcpMemory tcp k
       exact ⟨keyed, run, rows, free.trans tcpFree⟩
-  obtain ⟨udpMade, udpRun, udpSome, udpRows⟩ := vec_udp_new_answers (bootstrapOf acquire) cfg.udp metas bytes
+  obtain ⟨udpMade, udpRun, udpSome, udpRows⟩ := udp_new_answers (mem := udpMem) (owned_udp_bootstrap acquire later) rfl rfl rfl
+    (owned_udp_lawful acquire later).simRows cfg.udp
+    (rows := ⟨⟨SameVec.same (emptySocket cfg.udp) cfg.udp.sockets, cfg.udp.sockets⟩, g⟩)
+    (SameVec.thenOk (on_heap_as_ref _) (congrArg ok (SameVec.same_len _ _)))
+    (fun i => SameVec.thenOk (on_heap_as_ref _) (congrArg (ok ·[i.val]?) (SameVec.same_val _ _))) metas bytes
     keys.udp_ports.seed
   cases udpMade with
   | none =>
@@ -69,11 +73,11 @@ theorem set_of_answers (A : Type) (acquire : Bool) {cfg : sockets.layout.SocketC
     exact fun ⟨⟨_, _, _, entries, payload⟩, _⟩ => udpSome ⟨entries, payload⟩
   | some udp =>
   obtain ⟨entries, payload⟩ := udpSome.mp rfl
-  have udpFree := UdpLayerTop.udp_new_not_in_use (StorageSliceVec.vecUdpMemory (bootstrapOf acquire))
-    (StorageSliceVec.vecUdpStorageLaws (bootstrapOf acquire)).rows udpRun
-  obtain ⟨setMade, setRun, meaning⟩ := vec_socket_set_new_answers (bootstrapOf acquire) cfg.id (tcp := host)
-    (udp := udp) ((congrArg (·.slice.len) hostRows).trans (tcpRows tcp rfl)) (udpRows udp rfl) hostFree udpFree
-    (capacitiesOf cfg) ⟨_, _, (TcpTop.installs_buffer_sizes installed).trans (TcpTop.new_buffer_sizes tcpRun),
+  have udpFree := UdpLayerTop.udp_new_not_in_use udpMem (owned_udp_lawful acquire later).rows udpRun
+  obtain ⟨setMade, setRun, meaning⟩ := socket_set_new_answers (udpMem := ownedUdp acquire later) cfg.id (tcp := host)
+    (udp := udp) ((congrArg (·.slice.len) hostRows).trans (tcpRows tcp rfl)) (udpRows udp rfl)
+    (table_as_mut ⟨SameVec.same sockets.UdpEntry.EMPTY cfg.udp.sockets, cfg.udp.sockets⟩) rfl hostFree udpFree (capacitiesOf cfg)
+    ⟨_, _, (TcpTop.installs_buffer_sizes installed).trans (TcpTop.new_buffer_sizes tcpRun),
       UdpLayerSim.udp_new_tells_config udpRun, rfl⟩
   have valid : Valid cfg := ⟨some_reset, receive, send, entries, payload⟩
   split at meaning

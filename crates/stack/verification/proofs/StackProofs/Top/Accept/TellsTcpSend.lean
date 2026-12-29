@@ -111,9 +111,9 @@ theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
   | full row wrote given =>
     rw [Records.and_silent _ silent rfl] at records ⊢
-    exact tellsTcp_sendSlice_full stands minted row wrote given reached records (stands.holds.same rfl) step
+    exact tellsTcp_sendSlice_full stands minted row wrote given reached records { stands.holds with } step
   | taken row wrote named some_ =>
-    exact tellsTcp_sendSlice_taken stands minted row wrote named some_ reached records (stands.holds.same rfl) step
+    exact tellsTcp_sendSlice_taken stands minted row wrote named some_ reached records { stands.holds with } step
   | refused row wrote =>
     rw [Records.and_silent _ silent rfl]
     exact tellsTcp_sendSlice_refused stands minted row wrote step

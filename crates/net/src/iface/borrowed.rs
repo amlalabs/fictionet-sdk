@@ -3,7 +3,7 @@
 
 use core::alloc::Allocator;
 
-use fictionet_block::{Block, Borrowed, Filling, Region};
+use fictionet_block::{Block, Borrowed, Filling, Region, Table};
 use fictionet_layer_link::{Neighbour, OwedUp, nd::Neighbour6};
 use fictionet_layer_tcp::{Owed, Run, flight_runs_for};
 use fictionet_layer_udp::Meta;
@@ -20,6 +20,10 @@ impl<'a> Heap<Borrowed<'a>> for Region<'a> {
 
     fn room<T>(&mut self, n: usize) -> Option<Filling<T, Borrowed<'a>>> {
         Filling::cut(n, self)
+    }
+
+    fn grow<T>(&mut self, _: &mut Table<T, Borrowed<'a>>, _: usize) -> bool {
+        false
     }
 
     /// The octets stay cut off. A network that is refused leaves nothing in

@@ -15,29 +15,29 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-variable {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+variable {A G D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+  {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later}
 
 theorem times_same {α : Type} (n : Usize) (x : α) : Times n x (same x n) :=
   same_val x n
 
-theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
-    (fresh : NetCalls.FreshMemory cfg memory) :
-    NewMemory (acquire := acquire) (R := R) (MB := MB) (driver := driver) cfg memory := by
+theorem new_memory {cfg : sockets.layout.SocketConfig} {g : G} {memory : HeapMemory A G}
+    (fresh : NetCalls.FreshMemory cfg g memory) : NewMemory cfg g memory := by
   obtain ⟨tcpRows, tcpOwed, tcpEntries, udpRows, udpAddresses, udpEntries⟩ := memory
   obtain ⟨⟨row, ⟨runs, count, made⟩, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
   refine ⟨⟨_, _, _, _, _, row, times_same _ _, times_same _ _, times_same _ _, times_same _ _, ?_, made,
     times_same _ _⟩,
     times_same _ _, times_same _ _, ⟨_, _, _, _, _, _, times_same _ _, times_same _ _, times_same _ _,
       times_same _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _,
-      times_same _ _⟩, rfl, times_same _ _⟩
+      times_same _ _, rfl⟩, rfl, rfl, times_same _ _, rfl⟩
   rw [← count]
   exact times_same _ _
 
-theorem on_settings {A : Type} {b : Builder A acquire R MB} {memory : HeapMemory} {dev : D}
-    {now : time.Instant} {state : (NetCalls.heap acquire R MB driver).State}
-    {link : (NetCalls.heap acquire R MB driver).link.Arenas} {start : PublicNetStart (NetCalls.heap acquire R MB driver) state}
-    (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) b link (sizesOf b.limits) memory dev now start) :
-    OnSettings (p := heapOf acquire R MB driver) b link memory dev now start where
+theorem on_settings {B : Type} {b : Builder B acquire R MB} {memory : HeapMemory A G} {dev : D}
+    {now : time.Instant} {state : (heapOf acquire R MB driver grows).State}
+    {link : (heapOf acquire R MB driver grows).link.Arenas} {start : PublicNetStart (heapOf acquire R MB driver grows) state}
+    (asked : NetCalls.Asked (p := heapOf acquire R MB driver grows) b link (sizesOf b.limits) memory dev now start) :
+    OnSettings (p := heapOf acquire R MB driver grows) b link memory dev now start where
   now := asked.now
   device := asked.device
   address := asked.address.trans (by cases b.hardware <;> rfl)

@@ -7,6 +7,7 @@
 //! octets. The rest is what code over any network's memory names
 //! ([`TcpMemory`], [`UdpMemory`], [`LinkMemory`]).
 
+pub use crate::iface::heap::NoHeap;
 pub use crate::iface::owned::{OwnedTcp, OwnedUdp};
 /// In place of an allocator, in the type of a network on memory you lend.
 pub use fictionet_block::Borrowed;

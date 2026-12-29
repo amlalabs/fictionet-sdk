@@ -24,8 +24,8 @@ theorem PublicCall.endBootstrap_steps {p : PublicProfile} {before : p.State} {mo
   | @ended _ slot _ row selected rows frame =>
     have same_ : next = { before.sockets with udp := next.udp } := by rw [frame]
     obtain ⟨_, host, _, passes⟩ := udpPermissionItems_host slot udpNoOctets .Ended
-    obtain ⟨valid, there⟩ := reached.udpRanExact (next := next.udp) host table rooms
-      (by rw [frame]; exact ⟨rfl, rfl, rfl⟩) (fun _ _ st => st.end_permission (slot := slot) p.storage.udpLayer rows.count
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := next.udp) host table .same rooms
+      (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩) (fun _ _ st => st.end_permission (slot := slot) p.storage.udpLayer rows.count
         rows.read rows.wrote rows.other (by rw [frame]) udpNoOctets) passes
     refine ⟨_, _, .udp _ model (.ran (udpEndRun model.udp.log.model slot) (udpEndItems slot udpNoOctets))
       (Or.inr ⟨slot, selected.selected, Or.inr ⟨row, rows.read, rfl⟩⟩), valid _ rfl rfl, ?_⟩

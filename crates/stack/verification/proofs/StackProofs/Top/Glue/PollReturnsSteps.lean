@@ -38,7 +38,7 @@ def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now 
 /-- The reports UDP owes in the middle of the egress. -/
 def UdpPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64), PollTables p m ss →
   ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp ss.udp now = ok (handed, next) ∧
-    UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows next.udp
+    UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.udpRows next.udp
 
 /-- Whether a socket has a datagram queued. -/
 def UdpWaitingReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, PollTables p m ss →
@@ -66,16 +66,25 @@ def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : 
     ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
+open Classical in
+/-- What UDP has left to do at `tick`, over all the rows there are. -/
+noncomputable def udpWork (tick : U64) (us : p.UdpTable) : Nat :=
+  if counted : ∃ rows, (udpRowsOf p.udp).count us.udp.rows = ok rows then
+    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst counted.choose tick us.udp
+  else 0
+
+theorem udpWork_eq {rows : Usize} {us : p.UdpTable} (tick : U64) (count : (udpRowsOf p.udp).count us.udp.rows = ok rows) :
+    udpWork p tick us = UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp := by
+  have counted : ∃ rows, (udpRowsOf p.udp).count us.udp.rows = ok rows := ⟨rows, count⟩
+  rw [udpWork, dite_eq_left counted, Library.ok_inj (counted.choose_spec.symm.trans count)]
+
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
   iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
-    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp ≤
-      UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp ∧
-    ((went = .Sent ∨ went = .Retry) →
-      UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp <
-        UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp) ∧
+    udpWork p s.stack.last_now set'.udp ≤ udpWork p s.stack.last_now set.udp ∧
+    ((went = .Sent ∨ went = .Retry) → udpWork p s.stack.last_now set'.udp < udpWork p s.stack.last_now set.udp) ∧
     set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now
 
 /-- The pull of UDP's reports at one clock leaves it no more to do, and what UDP then gives can go
@@ -83,8 +92,7 @@ or UDP wants no poll now. -/
 def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTable} {handed : Bool},
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows us.udp →
   sockets.udp.UdpSockets.pull_all p.udp us tick = ok (handed, us') →
-  UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp ≤
-    UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∧
+  udpWork p tick us' ≤ udpWork p tick us ∧
   (UdpLayerTop.FirstsOutbound p.udp.fictionet_layer_udpmemoryMemoryInst us'.udp →
     UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick us'.udp)
 

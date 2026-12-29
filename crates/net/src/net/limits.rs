@@ -142,10 +142,11 @@ impl Limits {
         self
     }
 
-    /// How many UDP sockets there are. The default is 0.
+    /// How many UDP sockets there is memory for from the start. The default is 0.
     ///
     /// A closed socket counts until the datagrams it still had to send have
-    /// gone. When all are taken, `bind_udp` answers `Full`.
+    /// gone. When all are taken, `bind_udp` asks the allocator for one more. In an
+    /// array of yours ([`build_in`](crate::Builder::build_in)) it answers `Full`.
     #[must_use]
     pub const fn udp_sockets(mut self, count: usize) -> Self {
         self.udp.sockets = count;
@@ -180,7 +181,8 @@ impl Limits {
     /// IPv4 and `count` of IPv6, together 240 octets of memory for each. The
     /// default is the largest of 64, `tcp_sockets + udp_sockets` and
     /// `udp_datagrams`. Set it when the sockets together talk to more hosts on
-    /// the link than that. A `count` set here is taken as it is.
+    /// the link than that. A `count` set here is taken as it is. The number does not
+    /// grow when more UDP sockets are opened than `udp_sockets`.
     ///
     /// The least `count` is 3; a smaller one has no layout. The network keeps
     /// the places of its two IPv6 default routers, and without one more it

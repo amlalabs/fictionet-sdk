@@ -14,8 +14,8 @@ public section
 /-! # `clone` of the UDP layer
 
 A clone of the UDP layer is the layer itself: every socket with both its
-queues, and everything the layer keeps beside them. `owned_copies` is the
-theorem on vectors, the memory of `OwnedUdp` in `crates/net/src/iface/owned.rs`.
+queues, and everything the layer keeps beside them. `udp_clone` says it for the
+rows that the memory's own `clone` gives.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -49,31 +49,16 @@ theorem meta_copies : Copies Meta.Insts.CoreCloneClone := fun _ => rfl
 
 theorem mode_copies (M : Type) : Copies (BootstrapMode.Insts.CoreCloneClone M) := fun _ => rfl
 
-/-- A clone of the UDP layer is the layer, on any memory whose own `Clone`
-copies. -/
-theorem udp_copies {M Metas Payload Rows Addresses : Type}
+/-- A clone of the UDP layer is the layer on the clone of its rows. -/
+theorem udp_clone {M Metas Payload Rows Addresses : Type}
     (memory : memory.Memory M Metas Payload Rows Addresses)
     {rows : core.clone.Clone Rows} {addresses : core.clone.Clone Addresses}
-    (hrows : Copies rows) (haddresses : Copies addresses) :
-    Copies (Udp.Insts.CoreCloneClone memory rows addresses) := by
-  intro x
-  have hrows := hrows x.rows
+    (haddresses : Copies addresses) {x : Udp M Metas Payload Rows Addresses} {copy : Rows}
+    (hrows : rows.clone x.rows = ok copy) :
+    (Udp.Insts.CoreCloneClone memory rows addresses).clone x = ok { x with rows := copy } := by
   have haddresses := haddresses x.addresses
   have hmode : BootstrapMode.Insts.CoreCloneClone.clone x.bootstrap = ok x.bootstrap :=
     mode_copies M x.bootstrap
   simp [Udp.Insts.CoreCloneClone.clone, hrows, haddresses, hmode]
-
-/-- The same on vectors: a vector of sockets, each with vectors for its
-queues. -/
-theorem owned_copies {M Addresses : Type}
-    (memory : memory.Memory M (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
-      (alloc.vec.Vec (Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8))) Addresses)
-    {addresses : core.clone.Clone Addresses} (haddresses : Copies addresses) :
-    Copies (Udp.Insts.CoreCloneClone memory
-      (core.clone.CloneallocvecVec (Socket.Insts.CoreCloneClone
-        (core.clone.CloneallocvecVec Meta.Insts.CoreCloneClone)
-        (core.clone.CloneallocvecVec core.clone.CloneU8))) addresses) :=
-  udp_copies memory
-    (copies_vec (socket_copies (copies_vec meta_copies) (copies_vec fun _ => rfl))) haddresses
 
 end UdpClone

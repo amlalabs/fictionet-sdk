@@ -57,7 +57,8 @@ private theorem full_filled (row : T) (k n : Usize) : Filling.full (filled (A :=
   unfold Filling.full
   refine thenOk (len_filled row k n) (thenOk (a := n) rfl ?_)
   split
-  exacts [thenOk (a := same row k) rfl rfl, rfl]
+  next is => exact thenOk (a := same row k) (ite_eq_left ((same_len row k).trans is)) rfl
+  next => rfl
 
 /-- One more row, while there is a place. -/
 private theorem push_filled {row : T} {k n : Usize} (more : k.val < n.val) :

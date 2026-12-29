@@ -60,8 +60,8 @@ theorem SizesHeld.step {m : PublicModel p} (held : SizesHeld s before) (reached 
   have ⟨entries, octets⟩ := reached.udp_sizes_kept call
   have ⟨neighbours, neighbours6, _⟩ := LinkLayerState.tablePlaces_eq.mp call.link_places
   ⟨receive.trans held.tcpReceive, send.trans held.tcpSend, entries.trans held.udpEntries, octets.trans held.udpOctets,
-    held.udpRoom, reached.udp_places call held.udpPlaces, held.udpCap, neighbours.trans held.neighbours,
-    neighbours6.trans held.neighbours6, held.neighbour, held.neighbour6⟩
+    held.udpRoom, reached.udp_places call held.udpPlaces (congrArg _ held.udpEntries), held.udpCap,
+    neighbours.trans held.neighbours, neighbours6.trans held.neighbours6, held.neighbour, held.neighbour6⟩
 
 #print axioms SizesHeld.start
 #print axioms SizesHeld.step

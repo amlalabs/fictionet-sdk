@@ -72,6 +72,7 @@ theorem UdpTableOf.apart (table : UdpTableOf set g r) (held : handle ∈ g.udps)
 /-- The frame of a call on one handle, whose row is no other socket's. The new entry has the handle's tag, or none. -/
 theorem UdpTableOf.at_one (table : UdpTableOf set g r) (apart : ∀ h ∈ g.udps, h ≠ handle → h.row ≠ handle.row)
     (elsewhere : ∀ row e, row ≠ handle.row → (UdpEntryAt set' row e ↔ UdpEntryAt set row e))
+    (there : ∃ e, UdpEntryAt set' handle.row e)
     (here : ∀ e, UdpEntryAt set' handle.row e →
       e.generation.val = g'.udpRows.count handle.row ∧ (e.tag = handle.tag ∨ e.tag = 0#u64))
     (queues : ∀ slot row, slot.val ≠ handle.row.val → (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
@@ -136,6 +137,11 @@ theorem UdpTableOf.at_one (table : UdpTableOf set g r) (apart : ∀ h ∈ g.udps
       by_cases is : row = handle.row
       · subst is; exact (here e at_).1
       · rw [udpRows row is]; exact table.udpRows row e ((elsewhere row e is).mp at_)
+    udpGiven := fun row mem => by
+      by_cases is : row = handle.row
+      · exact is ▸ there
+      · have mem : row ∈ g.udpRows := List.count_pos_iff.mp (udpRows row is ▸ List.count_pos_iff.mpr mem)
+        exact (table.udpGiven row mem).imp fun e => (elsewhere row e is).mpr
     bound := fun h => (all h).bound
     unbound := fun h => (all h).unbound
     permitted := fun h => (all h).permitted
@@ -157,7 +163,7 @@ theorem UdpTableOf.at_handle (table : UdpTableOf set g r) (held : handle ∈ g.u
         permittedAt slot (ordinaryIn r'.udpLog) false = permittedAt slot (ordinaryIn r.udpLog) false)
     (ended : r.ended.length ≤ r'.ended.length) (own : UdpHandleOf set g' r' handle) : UdpTableOf set g' r' :=
   let named := (table.udps handle).mp held
-  table.at_one (table.apart held) (fun _ _ _ => .rfl)
+  table.at_one (table.apart held) (fun _ _ _ => .rfl) (named.imp fun _ is => is.2.1)
     (fun e at_ => ⟨by rw [udpRows]; exact table.udpRows _ e at_,
       let ⟨_, is⟩ := named; .inl (is.entry_at at_ ▸ is.2.2)⟩)
     (fun _ row _ read => ⟨row, read, .refl _⟩) same (fun _ _ => by rw [udpRows]) once records ended own

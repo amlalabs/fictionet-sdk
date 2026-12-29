@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.table_Table
+public import FictionetBlock.Groups.table_Table_Insts_CoreConvertFromBlock_from
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCloneClone_clone
@@ -21,6 +23,8 @@ public import FictionetStack.Groups.sockets_layout_SocketConfig
 public import FictionetStack.Groups.sockets_layout_SocketLayout
 public import FictionetNet.Groups.iface_build_SetMemory
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_OnHeap
+public import FictionetNet.Groups.iface_heap_with
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_tcp_rows
@@ -45,22 +49,22 @@ namespace fictionet_net
 /-- [fictionet_net::iface::owned::set_memory]:
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.set_memory
-  {A : Type _} {H : Type _} (ACQUIRE : Bool) (heapHeapInst : iface.heap.Heap H
-  A) (heap : H) (cfg : fictionet_stack.sockets.layout.SocketConfig)
+  {A : Type _} {H : Type _} {G : Type _} (ACQUIRE : Bool) (heapHeapInst :
+  iface.heap.Heap H A) (heapHeapInst1 : iface.heap.Heap G A) (heap : H)
+  (later : G) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : fictionet_stack.sockets.layout.SocketLayout) :
   Result ((Option (iface.build.SetMemory (iface.owned.OwnedTcp A)
-    (iface.owned.OwnedUdp A ACQUIRE) (fictionet_block.block.Block
+    (iface.owned.OwnedUdp A G ACQUIRE) (fictionet_block.block.Block
     fictionet_stack.sockets.TcpEntry A) (fictionet_block.block.Block Std.U8 A)
     (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
     (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
     fictionet_layer_tcp.assemble.Run A)) A) (fictionet_block.block.Block
-    fictionet_layer_tcp.Owed A) (fictionet_block.block.Block
+    fictionet_layer_tcp.Owed A) (fictionet_block.table.Table
     fictionet_stack.sockets.UdpEntry A) (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block (fictionet_layer_udp.Socket
-    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-    (fictionet_block.block.Block Std.U8 A)) A)
+    (iface.heap.OnHeap (fictionet_layer_udp.Socket (fictionet_block.block.Block
+    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)))) × H)
   := do
@@ -101,15 +105,21 @@ def iface.owned.set_memory
             let ((((tcp_rows1, tcp_owed1), tcp_entries1), udp_rows1),
               udp_entries1) :=
               p
+            let t ←
+              fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
+                udp_rows1
+            let t1 ←
+              fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
+                udp_entries1
             ok (some
               {
                 tcp_rows := tcp_rows1,
                 tcp_owed := tcp_owed1,
                 tcp_entries := tcp_entries1,
-                udp_rows := udp_rows1,
+                udp_rows := { table := t, heap := later },
                 udp_addresses :=
                   fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
-                udp_entries := udp_entries1
+                udp_entries := t1
               }, heap9)
 
 end fictionet_net

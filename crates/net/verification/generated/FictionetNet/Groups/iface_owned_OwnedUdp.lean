@@ -12,6 +12,8 @@ public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.memory_Addresses_Insts_Fictionet_layer_udpMemoryAddressList_ipv4
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetNet.Groups.core_marker_PhantomData
+public import FictionetNet.Groups.iface_heap_OnHeap
+public import FictionetNet.Groups.iface_heap_OnHeap_Insts_CoreConvertAsMutSlice_as_mut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,36 +35,36 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 @[expose, reducible]
-def iface.owned.OwnedUdp (A : Type _) (ACQUIRE : Bool) :=
-  core.marker.PhantomData A
+def iface.owned.OwnedUdp (A : Type _) (G : Type _) (ACQUIRE : Bool) :=
+  core.marker.PhantomData (A × G)
 
-/-- [fictionet_net::iface::owned::{impl fictionet_layer_udp::memory::Memory<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_udp::Socket<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>>, A>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<A, ACQUIRE>}::BOOTSTRAP]
+/-- [fictionet_net::iface::owned::{impl fictionet_layer_udp::memory::Memory<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>, fictionet_net::iface::heap::OnHeap<fictionet_layer_udp::Socket<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>>, A, G>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<A, G, ACQUIRE>}::BOOTSTRAP]
     Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284.BOOTSTRAP
-  (A : Type _) (ACQUIRE : Bool) : fictionet_layer_udp.Bootstrap :=
+  iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284.BOOTSTRAP
+  (A : Type _) (G : Type _) (ACQUIRE : Bool) : fictionet_layer_udp.Bootstrap :=
   if ACQUIRE
   then fictionet_layer_udp.Bootstrap.Acquiring
   else fictionet_layer_udp.Bootstrap.Off
 
-/-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_layer_udp::memory::Memory<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_udp::Socket<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>>, A>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<A, ACQUIRE>}]
+/-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_layer_udp::memory::Memory<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>, fictionet_net::iface::heap::OnHeap<fictionet_layer_udp::Socket<fictionet_block::block::Block<fictionet_layer_udp::Meta, A>, fictionet_block::block::Block<u8, A>>, A, G>, fictionet_layer_udp::memory::Addresses<[u32; 4usize], [u128; 4usize]>> for fictionet_net::iface::owned::OwnedUdp<A, G, ACQUIRE>}]
     Source: 'crates/net/src/iface/owned.rs' -/
 @[expose, reducible]
 def
-  iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284
-  (A : Type _) (ACQUIRE : Bool) : fictionet_layer_udp.memory.Memory
-  (iface.owned.OwnedUdp A ACQUIRE) (fictionet_block.block.Block
-  fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
-  (fictionet_block.block.Block (fictionet_layer_udp.Socket
+  iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284
+  (A : Type _) (G : Type _) (ACQUIRE : Bool) :
+  fictionet_layer_udp.memory.Memory (iface.owned.OwnedUdp A G ACQUIRE)
   (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-  (fictionet_block.block.Block Std.U8 A)) A)
+  (fictionet_block.block.Block Std.U8 A) (iface.heap.OnHeap
+  (fictionet_layer_udp.Socket (fictionet_block.block.Block
+  fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A G)
   (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array Std.U128
   4#usize)) := {
   BOOTSTRAP := ok
-    (iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284.BOOTSTRAP
-    A ACQUIRE)
+    (iface.owned.OwnedUdp.Insts.Fictionet_layer_udpMemoryMemoryBlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284.BOOTSTRAP
+    A G ACQUIRE)
   coreconvertAsRefSelf_MetaSliceMetaInst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
     fictionet_layer_udp.Meta A
@@ -75,12 +77,12 @@ def
     fictionet_block.block.Block.Insts.CoreConvertAsMutSlice Std.U8 A
   fictionet_corelayerRowsSelf_RowsSocketInst :=
     fictionet_core.layer.Rows.Blanket
-    (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
-    (fictionet_layer_udp.Socket (fictionet_block.block.Block
-    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A)
-    (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
-    (fictionet_layer_udp.Socket (fictionet_block.block.Block
-    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A)
+    (iface.heap.OnHeap.Insts.CoreConvertAsRefSlice (fictionet_layer_udp.Socket
+    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
+    (fictionet_block.block.Block Std.U8 A)) A G)
+    (iface.heap.OnHeap.Insts.CoreConvertAsMutSlice (fictionet_layer_udp.Socket
+    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
+    (fictionet_block.block.Block Std.U8 A)) A G)
   AddressListInst :=
     fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList
     (Array.Insts.CoreConvertAsRefSlice Std.U32 4#usize)

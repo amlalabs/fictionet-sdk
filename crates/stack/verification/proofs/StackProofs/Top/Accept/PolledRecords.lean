@@ -62,7 +62,7 @@ theorem StandsWith.over_polled (stands : StandsWith codeOffsets s n before m g r
     ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun _ log => OverAs how log := by
   obtain ⟨_, moved⟩ := stands.reached.tcp_polled call up
   exact stands.over_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows)) rfl over has (stands.name_since up has moved)
+    (stands.holds.follows valid.follows reached)) rfl over has (stands.name_since up has moved)
 
 /-- What the program was shown before a poll that records no call of the program, and did not take, may be received
 after it, or the connection is over and nothing waits. -/
@@ -72,7 +72,7 @@ theorem StandsWith.shown_polled (stands : StandsWith codeOffsets s n before m g 
     (quiet : ∀ asked, .above (.call (.inl asked)) ∉ (recordsSeen seen items).tcpEvents) (h : sockets.TcpHandle) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) (g.shown h) := by
   refine stands.shown_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows)) rfl rfl (taken := []) (fun nm has was there => ?_)
+    (stands.holds.follows valid.follows reached)) rfl rfl (taken := []) (fun nm has was there => ?_)
     fun _ _ => .nothing fun _ _ _ asked => (quiet _ asked).elim
   obtain ⟨_, moved⟩ := stands.reached.tcp_polled call up
   obtain ⟨old, row, prior, slot, held⟩ := stands.row_since up has moved

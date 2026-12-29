@@ -68,9 +68,9 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
       public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
         p.storage.tcpLayer.rows ran
     exact same (congrArg (·.udp.udp) alone)
-  | addUdp _ next ran =>
-    exact (udpSockets_add_added storage entries table
-      (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1).1.names rows
+  | addUdp _ _ ran =>
+    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact rows entries p.storage.udpGrow table ran
+    exact (add.added rows entries).elim fun _ added => added.names rows
   | removeUdp handle minted answer next ran =>
     have closed := udpSockets_close_names rows entries table minted
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1

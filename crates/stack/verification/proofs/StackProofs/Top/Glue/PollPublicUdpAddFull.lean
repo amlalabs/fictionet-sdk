@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddScan
+import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
 
 /-! # Why `add_udp` found no place
@@ -20,7 +21,7 @@ local notation "EntriesLaw" => SliceLawful udp.coreconvertAsRefSelf_EntriesSlice
 
 /-- `add_udp` can give out no handle for `slot`: a socket has its entry, or datagrams wait in its send queue, or it was
 given out as often as a generation counts. -/
-def UdpPlaceTaken (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) (slot : Usize) : Prop :=
+def UdpSlotTaken (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) (slot : Usize) : Prop :=
   ∃ entries entry, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok entries ∧
     entries[slot]? = some entry ∧ (entry.state = .Named ∨
       (∃ row, (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧ 0#usize < row.tx.len) ∨
@@ -32,8 +33,8 @@ def UdpSlotSame (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : Ud
     ∃ old new, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok old ∧
       udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok new ∧ new[slot]? = old[slot]?
 
-theorem UdpPlaceTaken.back {before after : UdpSocks} {slot : Usize} (taken : UdpPlaceTaken udp after slot)
-    (same : UdpSlotSame udp before after slot) : UdpPlaceTaken udp before slot := by
+theorem UdpSlotTaken.back {before after : UdpSocks} {slot : Usize} (taken : UdpSlotTaken udp after slot)
+    (same : UdpSlotSame udp before after slot) : UdpSlotTaken udp before slot := by
   obtain ⟨row, old, new, read, read', entry⟩ := same
   obtain ⟨_, e, seen, at_, why⟩ := taken
   cases Library.ok_inj (read'.symm.trans seen)
@@ -65,7 +66,7 @@ private theorem reclaim_taken (rows : RowsLawful (udpRowsOf udp)) (entriesLaw : 
     {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry}
     (readMid : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref mid.entries = ok entries)
     (found : entries[slot]? = some entry) (why : entry.state ≠ .Free ∨ ¬ entry.generation < core.num.U32.MAX) :
-    UdpPlaceTaken udp before slot := by
+    UdpSlotTaken udp before slot := by
   obtain ⟨old, _, read, _, _⟩ := entriesLaw before.entries
   cases was : old[slot]? with
   | none =>
@@ -104,7 +105,7 @@ theorem UdpAddScan.full (rows : RowsLawful (udpRowsOf udp)) (entriesLaw : Entrie
     (scan : UdpAddScan udp capacity before start answer after) (none_ : answer = .Err ()) {row : U32}
     (inside : (UScalar.cast .Usize row : Usize) < capacity)
     (ahead : start.val ≤ (UScalar.cast .Usize row : Usize).val) :
-    UdpPlaceTaken udp before (UScalar.cast .Usize row) := by
+    UdpSlotTaken udp before (UScalar.cast .Usize row) := by
   induction scan with
   | end_ finished => exact (finished (Nat.lt_of_le_of_lt ahead inside)).elim
   | @passed _ _ _ _ at_ _ _ _ advance reclaim read fields _ ih =>
@@ -133,6 +134,23 @@ theorem UdpAddScan.full (rows : RowsLawful (udpRowsOf udp)) (entriesLaw : Entrie
     omega
   | returned => cases none_
 
+/-- The handle's row is one the search looked at. -/
+theorem UdpAddScan.inside {capacity start : Usize} {before after : UdpSocks}
+    {answer : core.result.Result sockets.UdpHandle sockets.Full} (scan : UdpAddScan udp capacity before start answer after)
+    {h : sockets.UdpHandle} (given : answer = .Ok h) : start.val ≤ h.row.val ∧ h.row.val < capacity.val := by
+  induction scan with
+  | end_ => cases given
+  | passed _ advance _ _ _ _ ih | unrepresentable _ advance _ _ _ _ ih =>
+    obtain ⟨least, most⟩ := ih given
+    rw [Library.add_val advance] at least
+    exact ⟨Nat.le_of_succ_le least, most⟩
+  | returned inside _ width =>
+    cases given
+    have place := congrArg UScalar.val (row_u32_cast_back width)
+    rw [u32_cast_usize_val] at place
+    exact ⟨place.le, place ▸ inside⟩
+
 #print axioms UdpAddScan.full
+#print axioms UdpAddScan.inside
 
 end StackGlue.Poll

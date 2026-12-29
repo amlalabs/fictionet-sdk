@@ -57,7 +57,7 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
   · exact (none_ _ takes).elim
   · exact no.elim
   · obtain rfl := UdpRecvTaken.unique taken takes
-    have holds := stands.holds.follows valid.follows
+    have holds := stands.holds.follows valid.follows there
     have kept := crossed_udp there (stands.records.step valid (.of_ran _ _)) holds.udpFacts holds.udpStart
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
     obtain ⟨src, port, dst, data⟩ := UdpLayerTop.receive_tells record.tells

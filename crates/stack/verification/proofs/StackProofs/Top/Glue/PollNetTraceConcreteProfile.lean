@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.UdpNotGrown
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem address_list_reads (addresses : UdpAddresses) :
+theorem address_list_reads (addresses : UdpAddresses) :
     UdpEffect.ReadsAs udpAddressListInst addresses
       ⟨addresses.v4.to_slice, addresses.v6.to_slice, addresses.any_ip⟩ :=
   ⟨rfl, rfl, rfl⟩
@@ -45,6 +46,7 @@ def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
     tcpBuffers := vecBufferAsRefInjective
     udpLayer := vecUdpStorageLaws boot
     udpEntries := vecUdpEntriesLawful boot
+    udpGrow := fun config rows entries => ⟨false, rows, entries, rfl, .refused (vecUdpStorageLaws boot).rows config rows entries⟩
     setAddresses := by
       intro _ next addresses ran
       change ok next = ok addresses at ran
@@ -80,6 +82,7 @@ def PublicProfile.borrowed {D : Type} (R MB : Usize) (driver : device.Device D)
     tcpBuffers := borrowBufferAsRefInjective
     udpLayer := borrowUdpStorageLaws boot
     udpEntries := borrowUdpEntriesLawful boot
+    udpGrow := fun config rows entries => ⟨false, rows, entries, rfl, .refused (borrowUdpStorageLaws boot).rows config rows entries⟩
     setAddresses := by
       intro _ next addresses ran
       change ok next = ok addresses at ran

@@ -9,7 +9,7 @@ A handle that is not refused has one, the program holds it, and it is in the row
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open UdpLayerTop (cfgWithLive udp_new_slotCount_eq_count)
+open UdpLayerTop (cfgWithLive slotCount_of_run udp_new_slotCount_eq_count)
 
 set_option autoImplicit false
 
@@ -28,8 +28,8 @@ theorem udp_socket_there (reached : PublicReached p before m) (holds : HoldsSett
   obtain ⟨_, read', length, -⟩ := reached.udp.carrier.table.backing
   cases Library.ok_inj (read.symm.trans read')
   obtain ⟨q, _, state, _⟩ := reached.udp.aligned
-  have full : (cfgWithLive m.base.udpCfg q.live).slotCount = m.base.udpRows.val := by
-    cases q.live <;> exact holds.udpRows
+  have full : (cfgWithLive m.base.udpCfg q.live).slotCount = m.udpRows.val := by
+    rw [slotCount_of_run state.run, holds.udpPlaces, holds.udpRows]
   obtain ⟨row, rowAt⟩ := (udp_new_slotCount_eq_count _ _ state.body.count).mp
     (state.body.slots.trans full) slot (length ▸ (List.getElem?_eq_some_iff.mp here).1)
   exact ⟨entry, row, selected, place, ⟨entries, read, here⟩, tag, rowAt⟩

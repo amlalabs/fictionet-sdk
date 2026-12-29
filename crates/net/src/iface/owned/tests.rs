@@ -39,7 +39,8 @@ fn all_goes_back(asked: &SocketConfig) {
     let allocator = Rc::new(Global);
     let mut heap = HeapOf(allocator.clone());
     let need = socket_layout(&HELD).expect("a layout");
-    let memory = set_memory::<false, _, _>(&mut heap, &HELD, &need).expect("memory");
+    let memory = set_memory::<false, _, _, _>(&mut heap, HeapOf(allocator.clone()), &HELD, &need)
+        .expect("memory");
     drop(heap);
     assert!(Rc::strong_count(&allocator) > 1);
     let keys = SetKeys {

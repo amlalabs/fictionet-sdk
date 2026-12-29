@@ -903,6 +903,7 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::region::_::_"));
         items.push(format!("{krate}::block::_::cut"));
         items.push(format!("{krate}::block::_::repeat"));
+        items.push(format!("{krate}::table::_::grow"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
     }
     if name == "engine-dns" {
@@ -927,6 +928,12 @@ fn left_out(name: &str) -> Vec<String> {
         ));
         items.push(format!(
             "{{impl {krate}::iface::heap::Heap<_> for {krate}::iface::heap::HeapOf<_>}}"
+        ));
+        items.push(format!(
+            "{{impl core::clone::Clone for {krate}::iface::heap::HeapOf<_>}}"
+        ));
+        items.push(format!(
+            "{{impl core::clone::Clone for {krate}::iface::heap::OnHeap<_, _, _>}}"
         ));
         items.push(format!("{krate}::phy::loopback"));
         let route = "iface::types::Route";
@@ -1084,15 +1091,18 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 10] = [
+const MODELED: [(&str, &str, &str); 13] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
     ("block", "room.Room.len", "BlockModels.Room"),
     ("block", "room.Room.push", "BlockModels.Room"),
+    ("block", "room.Room.get", "BlockModels.Room"),
+    ("block", "room.Room.get_mut", "BlockModels.Room"),
     ("block", "room.Room.close", "BlockModels.Room"),
     ("block", "room.Values", "BlockModels.Room"),
     ("block", "room.Values.get", "BlockModels.Room"),
     ("block", "room.Values.get_mut", "BlockModels.Room"),
+    ("block", "room.Values.open", "BlockModels.Room"),
     (
         "block",
         "room.borrowed.Room.octets_for",

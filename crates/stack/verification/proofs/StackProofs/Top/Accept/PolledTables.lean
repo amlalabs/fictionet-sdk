@@ -104,8 +104,7 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
 /-- A handle that names an entry after a poll named one before it. -/
 theorem udp_before (up : setsTcpClock (shownBy call) = true) {h : sockets.UdpHandle} {e : sockets.UdpEntry}
     (named : UdpNamed after.sockets h e) : ∃ old, UdpNamed before.sockets h old :=
-  have ⟨old, at_, tag, _⟩ := (SameUdpRows.of_aged (udp_aged call up)).back _ e named.2.1
-  ⟨old, named.1, at_, tag.symm.trans named.2.2⟩
+  (SameUdpRows.of_aged (udp_aged call up)).named named
 
 /-- A socket without a port took no error in a poll. Its row was idle: nothing waited there, and UDP held no refusal. -/
 theorem StandsWith.udpError_unbound {o : Offsets} (stands : StandsWith o s n before m g r)

@@ -7,6 +7,7 @@ public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetNet.Groups.iface_build_unbound
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_with
 public import FictionetNet.Groups.iface_owned_queue
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -55,12 +55,13 @@ variable {R MB : Usize}
 /-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
 stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
 addresses. -/
-def udpSyncTold (st : stackOn! lm R MB) (z4 z6 : Usize) : UdpLiveCfg :=
-  { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6 }
+def udpSyncTold (st : stackOn! lm R MB) (z4 z6 : Usize) (slots : Nat) : UdpLiveCfg :=
+  { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6
+    slotCount := slots }
 
 /-- The UDP configuration a sync from this stack leaves current. -/
-def udpSyncLive (st : stackOn! lm R MB) : UdpLiveCfg :=
+def udpSyncLive (st : stackOn! lm R MB) (slots : Nat) : UdpLiveCfg :=
   { s4 := UdpEffect.source4Of st.sources.1 (addressListsOf st.addresses), s6 := st.sources.2
-    addrs := addressListsOf st.addresses, z4 := st.sizes.1, z6 := st.sizes.2 }
+    addrs := addressListsOf st.addresses, z4 := st.sizes.1, z6 := st.sizes.2, slotCount := slots }
 
 end StackGlue.Poll

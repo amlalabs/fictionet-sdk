@@ -6,6 +6,8 @@ import NetProofs.Top.OpenAnswers
 import NetProofs.Top.OpenCalls
 import NetProofs.Top.OpenFull
 import NetProofs.Top.OpenOptions
+import NetProofs.Acceptance.BindGrowsWrong
+import NetProofs.Top.BindGrows
 import NetProofs.Top.OpenRefusals
 import NetProofs.Top.Options
 import NetProofs.Acceptance.OpenCallsWrong
@@ -31,6 +33,8 @@ free. Not proved: their first half, what a refusal other than `Full` leaves. -/
   NetAccept.bind_udp_with_returns
   NetAccept.bind_udp_with_binds
   NetAccept.bind_udp_with_refuses
+  NetAccept.bind_udp_grows
+  NetAccept.neverAsks_refuted
   NetAccept.listen_with_full
   NetAccept.connect_with_full
   NetAccept.connect_with_refuses

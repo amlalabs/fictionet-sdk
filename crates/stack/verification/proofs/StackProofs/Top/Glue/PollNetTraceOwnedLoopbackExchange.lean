@@ -145,20 +145,6 @@ def calls : PublicTrace OwnedLoopbackNet (initial iface0 ss) e.final := e.setUp 
 
 end OwnedLoopbackExchange
 
-/-- A handle the two adds gave out carries a tag. -/
-private theorem pair_minted {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss s₁ s₂ : AppVecSockets}
-    {a b : sockets.UdpHandle} (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
-    (pair : StandardOwnedUdpPair ss s₁ s₂ a b) : a.tag ≠ 0#u64 ∧ b.tag ≠ 0#u64 := by
-  obtain ⟨_, _, _, _, table⟩ := standard_owned_udp_pair_occupied start pair
-  obtain ⟨entries, read, _, _, rows⟩ := table.backing
-  have same_ : entries = s₂.udp.entries.slice := (Library.ok_inj read).symm
-  subst same_
-  have first := rows 0#usize { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := .Named } (by decide)
-    (by rw [slice_getElem?_eq_val, pair.entries]; rfl)
-  have second := rows 1#usize { sockets.UdpEntry.EMPTY with tag := b.tag, generation := 1#u32, state := .Named } (by decide)
-    (by rw [slice_getElem?_eq_val, pair.entries]; rfl)
-  exact ⟨first.2.2, second.2.2⟩
-
 /-- A socket with one datagram in its receive queue reads it, and then finds nothing. -/
 private theorem read_once (ss : AppVecSockets) (h : sockets.UdpHandle) (idx : Usize)
     (row : Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)) (m : Meta) (met : Slice Meta) (pay out : Slice U8)
@@ -208,7 +194,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
   rw [got.loc, got.remote, got.fromPort] at read
   rw [got.octets] at counted octets
   obtain ⟨_, tcp, udp, makeTcp, makeUdp, made, _⟩ := start.before_sync
-  obtain ⟨mintedA, mintedB⟩ := pair_minted start pair
+  obtain ⟨mintedA, mintedB⟩ := pair.minted
   obtain ⟨publicA, publicB⟩ := standard_owned_udp_pair_public_bind start pair nonzeroA nonzeroB distinctPorts
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA

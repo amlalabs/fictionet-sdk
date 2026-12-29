@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_closed_with_flight
 public import FictionetLayerTcp.Groups.flight_flight_runs_for
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

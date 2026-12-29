@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerUdp
 
 /-! # The queues of a socket, of the sizes a configuration asks for
@@ -9,6 +10,16 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp
 set_option autoImplicit false
 
 namespace UdpLayerSim
+
+/-- The most entries or octets a queue may have. -/
+theorem half_max : ∃ half : Usize, core.num.Usize.MAX / 2#usize = ok half ∧
+    half.val = Usize.max / 2 := by
+  obtain ⟨half, run, value⟩ := Library.ok_of_spec
+    (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
+  refine ⟨half, run, ?_⟩
+  have two : (2#usize).val = 2 := rfl
+  have top : (core.num.Usize.MAX).val = Usize.max := by scalar_tac
+  rw [value, two, top]
 
 variable {M P : Type} (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
 

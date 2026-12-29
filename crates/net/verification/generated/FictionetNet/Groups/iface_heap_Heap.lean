@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Filling
+public import FictionetBlock.Groups.table_Table
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,19 +30,8 @@ structure iface.heap.Heap (Self : Type _) (A : Type _) where
     × Self)
   room : forall {T : Type}, Self → Std.Usize → Result ((Option
     (fictionet_block.block.Filling T A)) × Self)
+  grow : forall {T : Type}, Self → fictionet_block.table.Table T A →
+    Std.Usize → Result (Bool × Self × (fictionet_block.table.Table T A))
   give_back : forall {T : Type}, Self → T → Result Self
-
-/-- [fictionet_net::iface::heap::with]:
-    Source: 'crates/net/src/iface/heap.rs'
-    Visibility: public -/
-def iface.heap.with
-  {A : Type _} {H : Type _} {X : Type _} {Y : Type _} (HeapInst :
-  iface.heap.Heap H A) (heap : H) (first : X) (second : Option Y) :
-  Result ((Option (X × Y)) × H)
-  := do
-  match second with
-  | none => let heap1 ← HeapInst.give_back heap first
-            ok (none, heap1)
-  | some second1 => ok (some (first, second1), heap)
 
 end fictionet_net

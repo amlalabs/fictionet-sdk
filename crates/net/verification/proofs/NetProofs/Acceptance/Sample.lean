@@ -41,6 +41,10 @@ def zeroSecrets : NetSecrets :=
   { tcp_sequence_numbers := key 0#u8, tcp_ports := key 0#u8, udp_ports := key 0#u8, ipv4_identifications := key 0#u8,
     neighbor_times := key 0#u8, duplicate_address_nonces := key 0#u8 }
 
+/-- The network that is tried. Its tables do not grow. -/
+abbrev sample (acquire : Bool) (caps : device.DeviceCapabilities) : PublicProfile :=
+  heapOf acquire R0 M0 (quiet caps) (noHeap_grows Unit)
+
 /-- One connection, one UDP socket and three neighbours of each family. -/
 def few : NetLimits where
   tcp := { connections := 1#usize, receive_bytes := 1024#usize, send_bytes := 512#usize, runs := 4#usize,
@@ -122,6 +126,7 @@ of any builder's run on it. -/
 def generous : fictionet_net.iface.heap.Heap Grants Unit where
   places := fun {T} _ h n value => ok (some (same value n), ⟨h.1 ++ [.granted T n], by simp [h.2]⟩)
   room := fun {T} h n => ok (some ⟨alloc.vec.Vec.new T, n⟩, ⟨h.1 ++ [.granted T n], by simp [h.2]⟩)
+  grow := fun h table _ => ok (false, h, table)
   give_back := fun h held => ok ⟨h.1 ++ [.back held], by simp [h.2]⟩
 
 theorem generous_keeps : Keeps generous (·.1) where
@@ -170,25 +175,26 @@ include meets
 
 /-- What the statement says of a run on the generous heap. -/
 theorem on_generous {acquire : Bool} (caps : device.DeviceCapabilities) (b : Builder Unit acquire R0 M0)
-    (now : time.Instant) : Builds (quiet caps) (fun h : Grants => h.1) b caps nothing false now
-      (make.build (quiet caps) generous b nothing false now) :=
-  meets.build R0 M0 (quiet caps) generous _ generous_keeps b nothing false caps rfl now
+    (now : time.Instant) : Builds (quiet caps) (noHeap_grows Unit) (fun h : Grants => h.1) b caps nothing () false now
+      (make.build (quiet caps) generous (noHeap Unit) b nothing () false now) :=
+  meets.build R0 M0 (quiet caps) generous _ generous_keeps _ (noHeap_grows Unit) b nothing () false caps rfl now
 
 /-- On a device that is served there is a network. -/
 theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder Unit acquire R0 M0}
     (serves : Serves R0 M0 caps b.hardware) (good : Good b.limits) (now : time.Instant) :
-    ∃ (net : Network (heapOf acquire R0 M0 (quiet caps))) (h : Grants),
-      make.build (quiet caps) generous b nothing false now = ok (.Ok net, h, false) := by
+    ∃ (net : Network (sample acquire caps)) (h : Grants),
+      make.build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (.Ok net, h, false) := by
   obtain ⟨answer, h, events, run, logged, right, -⟩ := on_generous meets caps b now
   obtain ⟨net, rfl⟩ := nothing_wrong right serves good (none_refused logged)
   exact ⟨net, h, run⟩
 
 /-- The network of a run stands on new memory and is a start on the settings asked for. -/
 theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder Unit acquire R0 M0}
-    {now : time.Instant} {net : Network (heapOf acquire R0 M0 (quiet caps))} {h : Grants}
-    (run : make.build (quiet caps) generous b nothing false now = ok (.Ok net, h, false)) :
-    ∃ (link : HeapLink) (memory : MemoryOf (heapOf acquire R0 M0 (quiet caps))), NewLinkMemory b.limits link ∧
-      NewMemory (sizesOf b.limits) memory ∧ ∃ start : PublicNetStart (heapOf acquire R0 M0 (quiet caps)) (stateOf net false),
+    {now : time.Instant} {net : Network (sample acquire caps)} {h : Grants}
+    (run : make.build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (.Ok net, h, false)) :
+    ∃ (link : HeapLink) (memory : MemoryOf (sample acquire caps)), NewLinkMemory b.limits link ∧
+      NewMemory (sizesOf b.limits) () memory ∧
+      ∃ start : PublicNetStart (sample acquire caps) (stateOf (p := sample acquire caps) net false),
         OnSettings b link memory false now start := by
   obtain ⟨answer, _, _, ran, -, -, starts⟩ := on_generous meets caps b now
   obtain ⟨link, memory, newLink, new, -, start, on⟩ := starts net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
@@ -196,16 +202,16 @@ theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder
 
 /-- One state that is a start on both settings, at both times. -/
 def Twice (caps : device.DeviceCapabilities) (one two : Builder Unit false R0 M0) (then_ after : time.Instant) : Prop :=
-  ∃ (state : (heapOf false R0 M0 (quiet caps)).State) (link link' : HeapLink) (first second : MemoryOf (heapOf false R0 M0 (quiet caps)))
-    (a b : PublicNetStart (heapOf false R0 M0 (quiet caps)) state),
+  ∃ (state : (sample false caps).State) (link link' : HeapLink) (first second : MemoryOf (sample false caps))
+    (a b : PublicNetStart (sample false caps) state),
     OnSettings one link first false then_ a ∧ OnSettings two link' second false after b
 
 omit meets in
 /-- Two settings with one run give one state. -/
 theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : Builder Unit false R0 M0}
     {then_ after : time.Instant} (serves : Serves R0 M0 caps one.hardware) (good : Good one.limits)
-    (alike : make.build (quiet caps) generous one nothing false then_ =
-      make.build (quiet caps) generous two nothing false after) : Twice caps one two then_ after := by
+    (alike : make.build (quiet caps) generous (noHeap Unit) one nothing () false then_ =
+      make.build (quiet caps) generous (noHeap Unit) two nothing () false after) : Twice caps one two then_ after := by
   obtain ⟨net, _, run⟩ := network meets serves good then_
   obtain ⟨link, first, -, -, a, asked⟩ := started meets run
   obtain ⟨link', second, -, -, b, asked'⟩ := started meets (alike.symm.trans run)

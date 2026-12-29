@@ -26,7 +26,7 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
-      m.base.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.refusal)
+      m.udpRows u' (next.ordinary ++ events) next.log.model q' tagged (next.entries.map f) next.refusal)
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpAt m u' h (next.next events added (next.entries.map f) next.refusal) (log ++ added)
       (accepted.map (PublicUdpOrdinalEntry.mapSource f)) ends owing q' tagged := by

@@ -59,7 +59,7 @@ private theorem udp_back (aged : UdpTableAged p.udp set.udp set'.udp) {e' : sock
 /-- An error is no part of a row's tag or generation. -/
 theorem SameUdpRows.of_aged (aged : UdpTableAged p.udp set.udp set'.udp) : SameUdpRows set set' where
   back row e' at' := by
-    obtain ⟨e, at_, rfl | ⟨_, _, rfl⟩⟩ := udp_back aged at' <;> exact ⟨_, at_, rfl, rfl⟩
+    obtain ⟨e, at_, rfl | ⟨_, _, rfl⟩⟩ := udp_back aged at' <;> exact .inl ⟨_, at_, rfl, rfl⟩
   forth row e at_ := by
     obtain ⟨_, at', rfl | ⟨_, _, rfl⟩⟩ := udp_forth aged at_ <;> exact ⟨_, at', rfl, rfl⟩
   queues := aged.rows.queues

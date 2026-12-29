@@ -22,7 +22,7 @@ theorem udpSockets_add_first_free
     (first : entries[0#usize]? = some entry) (free : entry.state = .Free)
     (below : entry.generation < core.num.U32.MAX) (bump : entry.generation + 1#u32 = ok generation)
     (tagged : sockets.tag_of before.set generation = ok tag) (oneMore : before.count + 1#usize = ok count) :
-    sockets.udp.UdpSockets.add udp before = ok (.Ok ⟨tag, 0#u32⟩,
+    sockets.udp.UdpSockets.add_from udp before 0#usize = ok (.Ok ⟨tag, 0#u32⟩,
       { before with entries := back (entries.set_opt 0#usize (some (udpMintedEntry generation tag))), count }) := by
   have reclaim : sockets.udp.UdpSockets.free_if_settled udp before 0#usize = ok before := by
     unfold sockets.udp.UdpSockets.free_if_settled
@@ -36,9 +36,9 @@ theorem udpSockets_add_first_free
       apply UScalar.eq_of_val_eq
       simp [UScalar.cast_val_eq]
     rw [cast]
-  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
+  unfold sockets.udp.UdpSockets.add_from sockets.udp.UdpSockets.rows
   rw [rowCount, Std.bind_ok]
-  unfold sockets.udp.UdpSockets.add_loop
+  unfold sockets.udp.UdpSockets.add_from_loop
   simp only [positive, ↓reduceIte, reclaim, write, Std.bind_ok, core.slice.Slice.get_mut,
     uncurry_apply_pair, first, free, below, bump, tagged, oneMore, rowZero, udpMintedEntry]
 

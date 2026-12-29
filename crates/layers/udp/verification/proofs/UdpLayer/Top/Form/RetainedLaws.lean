@@ -63,13 +63,13 @@ theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
 without requiring `QueueSourcesCompatible`, empty queues, or unchanged defaults. -/
 theorem retainedUdpForm_refresh_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
-    (lv : UdpLiveCfg)
+    (lv : UdpLiveCfg) (rows : lv.slotCount = (cfgWithLive c₀ q.live).slotCount)
     (hRun : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q)
     (hKept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h) :
     Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
       (l ++ [.refresh lv]) { q with live := some lv } ∧
     Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [.refresh lv]) h := by
-  have run' := Rfc.Runs.snoc hRun (show RetainedUdpEvent.step facts₀ c₀ q (.refresh lv) _ from rfl)
+  have run' := Rfc.Runs.snoc hRun (show RetainedUdpEvent.step facts₀ c₀ q (.refresh lv) _ from ⟨rows, rfl⟩)
   refine ⟨run', ⟨_, run'⟩, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, List.flatMap_singleton,
       show (retainedUdpForm facts₀ c₀).below (.refresh lv) = [] from rfl, List.append_nil]

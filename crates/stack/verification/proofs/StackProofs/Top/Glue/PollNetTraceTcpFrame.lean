@@ -109,6 +109,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
       UdpLedgerKept.refl]
+    exact UdpRowsMade.same
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here

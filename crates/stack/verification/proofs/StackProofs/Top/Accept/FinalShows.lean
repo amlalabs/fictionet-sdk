@@ -5,6 +5,7 @@ import StackProofs.Top.Accept.FinalRest
 import StackProofs.Top.Accept.LateRest
 import StackProofs.Top.Accept.RefusedCause
 import StackProofs.Top.Accept.RefusedOwn
+import StackProofs.Top.Accept.MakesPlace
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.CarriedRun
 import StackProofs.Top.Accept.AskedRun
@@ -135,6 +136,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
       c.stood.with_.settings.given c.stood.with_.names ip idle whole
   stations := c.stationsRight
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items
+  places := c.makesPlace
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step
   calls quiet x member := by
