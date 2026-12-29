@@ -71,12 +71,13 @@ spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.EcnResponseOk 1911797993413978871
 spec TcpWireSpec TcpProtoSpec.Encodes 10288439907483607827
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.EndReportOk 5289014890294205407
 spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.EndpointConfig 11734629396335587977
-framework RfcFormTcp TcpProtoSpec.EndpointTraceUntimed 7618024501956292170
+framework RfcFormTcp TcpProtoSpec.EndpointTraceUntimed 16721634520904653577
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Entry 1304274761339368277
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.EntryTimesOk 10686389391377804588
 framework RfcFormTcp TcpProtoSpec.Ev 1568559247810524203
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event 15509078916685722120
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.EventOk 4919872290363413733
+spec TcpProtoSpec.Endpoint.TimerExpiry TcpProtoSpec.ExpiryAfterSend 15784501092991522671
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.FinAfterCloseOk 16612361662725692931
 spec TcpProtoSpec.Core.SendRules TcpProtoSpec.FinWindowOk 3483413062986370468
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
@@ -195,7 +196,9 @@ spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.SyncedActionOk 9062310794126496658
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold 9525176213369282987
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.TimeoutCloseOk 4677192885261093905
+spec TcpProtoSpec.Endpoint.TimerExpiry TcpProtoSpec.TimeoutCountTakesTime 4813809263809834118
 spec TcpProtoSpec.Endpoint.RetransmitTiming TcpProtoSpec.TimeoutResendOk 15947022708059862736
+spec TcpProtoSpec.Endpoint.TimerExpiry TcpProtoSpec.TimerExpiryOk 4719981772626818021
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk 6157826442752183364
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.TimestampOfferOkWith 15633619013633532448
 framework RfcFormTcp TcpProtoSpec.ToIp 13015803303941874339
@@ -1471,6 +1474,8 @@ spec TcpProtoSpec.Endpoint.Configuration TcpProtoSpec.Threshold.lt 1794215867008
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold.rec 15173374010870889188
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold.timeouts 7430380662343357388
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Threshold.timeoutsAndElapsed 2366046852787444921
+spec TcpProtoSpec.Endpoint.TimerExpiry TcpProtoSpec.TimerExpiryOk._sparseCasesOn_1 7368660285382200620
+spec TcpProtoSpec.Endpoint.TimerExpiry TcpProtoSpec.TimerExpiryOk.match_1 6881477108523620047
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk._f 16512321255039661279
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk._sparseCasesOn_1 8746243587509454602
 spec TcpProtoSpec.Core.Log TcpProtoSpec.TimesOk.match_1 9200465975664838240

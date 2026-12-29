@@ -24,7 +24,7 @@ LayerTcpAcceptance.CallAnswers 17127409341099185763
 LayerTcpAcceptance.CallAnswersProof 7598544700151119558
 LayerTcpAcceptance.ReleaseMutants 12535951661510850924
 LayerTcpAcceptance.SettleAnswers 7105286835642067517
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 7788343292735841293
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -87,6 +87,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 323674763368928524
@@ -121,7 +122,7 @@ Endpoints 3208451612632724505
 LayerTcpAcceptance.HeldNames 13937406306716553771
 LayerTcpAcceptance.HeldNamesProof 2437791222630802566
 LayerTcpAcceptance.SettleAnswers 18437794819103849644
-RfcFormTcp 7755262856169547937
+RfcFormTcp 14394636477095163079
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -177,6 +178,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
@@ -196,7 +198,7 @@ LayerTcpAcceptance.LetGo 10412172145231403096
 LayerTcpAcceptance.LetGoProof 7565063678844512119
 LayerTcpAcceptance.ReleaseMutants 12535951661510850924
 LayerTcpAcceptance.SettleAnswers 598198542102923745
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -259,6 +261,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
@@ -278,7 +281,7 @@ LayerTcpAcceptance.PawsAndRetry 9625724557202756407
 LayerTcpAcceptance.PawsAndRetryProof 11596690820318988598
 LayerTcpAcceptance.ReleaseMutants 12535951661510850924
 LayerTcpAcceptance.SettleAnswers 598198542102923745
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -341,6 +344,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
@@ -359,7 +363,7 @@ LayerRfc.Items 1229553790257048989
 LayerTcpAcceptance.ReleaseMutants 12535951661510850924
 LayerTcpAcceptance.SettleAnswers 3124931542646442690
 LayerTcpAcceptance.SettleAnswersHold 17532935335874394718
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -422,6 +426,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
@@ -443,7 +448,7 @@ LayerTcpAcceptance.ReleaseMutants 12535951661510850924
 LayerTcpAcceptance.SettleAnswers 4361800468416594975
 LayerTcpAcceptance.StackCalls 6810714964753473803
 LayerTcpAcceptance.StackCallsProof 9373380651275900587
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 7788343292735841293
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -507,6 +512,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 323674763368928524
@@ -524,7 +530,7 @@ LayerRfc.Form 8369752706388573354
 LayerRfc.Items 1229553790257048989
 LayerTcpAcceptance.Discharged 11187608383268277159
 LayerTcpAcceptanceRelease 17739964594329227541
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -577,6 +583,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
@@ -594,7 +601,7 @@ LayerRfc.Form 8369752706388573354
 LayerRfc.Items 1229553790257048989
 LayerTcpAcceptance.HeapStorage 15028077468292429130
 LayerTcpAcceptanceRelease 14347420561969575483
-RfcFormTcp 2572507786894526911
+RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 15848428791068387027
 RfcFormTcpCalls.Resolution 16491896310178061646
 RfcFormTcpCookieTag 423932629095924819
@@ -647,6 +654,7 @@ TcpProtoSpec.Endpoint.RttSampling 8342762334632410439
 TcpProtoSpec.Endpoint.SendSequence 7342131985094625868
 TcpProtoSpec.Endpoint.Settings 16227801995699103724
 TcpProtoSpec.Endpoint.TimeoutClose 9454953390716688812
+TcpProtoSpec.Endpoint.TimerExpiry 9282506204266015128
 TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
 TcpProtoSpec.Endpoint.WindowProbes 14717239621579311262
 TcpProtoSpec.Lookup 17939249237979060242
