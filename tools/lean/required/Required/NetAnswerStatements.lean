@@ -76,11 +76,11 @@ UdpLayer.Top.AddressList 16667402201526275333
 /--
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.Builder 8394796188054986974
+NetProofs.Acceptance.Builder 2927124606275849617
 NetProofs.Acceptance.Heap 15331775223520108715
 NetProofs.Acceptance.LentMemory 8021420947498230014
-NetProofs.Acceptance.NewMemory 590480915962661618
-NetProofs.Acceptance.NewNetwork 1923326065661119839
+NetProofs.Acceptance.NewMemory 17673732872819272137
+NetProofs.Acceptance.NewNetwork 6747661147290640257
 NetProofs.Top.NewNetwork 9235179224611108504
 RfcFormLinkCalls.Memory 353277467924509090
 StackProofs.Acceptance.PublicNetStart 9679762421809321442
