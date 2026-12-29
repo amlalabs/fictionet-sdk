@@ -37,7 +37,7 @@ def octetsOf : addresses.Address → List U8
 structure Flow where
   source : addresses.Address
   port : U16
-  remote : sockets.Endpoint
+  remote : addresses.Endpoint
 
 /-! ## Octets -/
 

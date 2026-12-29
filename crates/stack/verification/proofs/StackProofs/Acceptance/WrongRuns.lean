@@ -134,7 +134,7 @@ theorem after_answered {o : Offsets} {s : Settings} {g : Program} {step : Step} 
 
 abbrev hereOctets : Std.Array U8 4#usize := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
 abbrev here : addresses.Address := .V4 hereOctets
-abbrev there : sockets.Endpoint := ⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 7#u8] (by decide)), 80#u16⟩
+abbrev there : addresses.Endpoint := ⟨.V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 7#u8] (by decide)), 80#u16⟩
 
 /-- 192.0.2.1/24. -/
 def hereCidrs : Slice fictionet_core.addresses.Cidr := Slice.from [⟨here, 24#u8⟩] (by scalar_tac)

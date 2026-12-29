@@ -58,7 +58,7 @@ def stateOf (a : Agreed) (log : List (TcpProtoSpec.Ev fictionet_interface_datagr
       else .Established
 
 /-- `shown` is the end `socket` of a connection. -/
-def IsEnd (socket : TcpProtoSpec.Lookup.Socket AddressesRoutes.Address) (shown : Option sockets.Endpoint) : Prop :=
+def IsEnd (socket : TcpProtoSpec.Lookup.Socket AddressesRoutes.Address) (shown : Option addresses.Endpoint) : Prop :=
   ∃ e, shown = some e ∧ e.port.val = socket.port.toNat ∧
     match socket.address, e.address with
     | .v4 a, .V4 octets => a.toNat = (core.num.U32.from_be_bytes octets).val

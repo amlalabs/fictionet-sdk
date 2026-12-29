@@ -162,7 +162,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable)
       (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
       PublicCall p before (before.withTcp next)
-  | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint)
+  | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : addresses.Endpoint)
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.tcp.ConnectError)
     (next : p.TcpTable) (nextIface : p.Iface)
       (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState

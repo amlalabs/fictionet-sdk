@@ -71,7 +71,7 @@ structure DataCalls where
   udpCommit : ∀ (p : PublicProfile) {S : Type}, BoundUdp S → NetOf p → S → Result (SocketAnswer Unit UdpSendError × NetOf p)
   sendBroadcast : ∀ p : PublicProfile, NetOf p → BootstrapSocket → U16 → Slice U8 → Result (SocketAnswer Unit UdpSendError × NetOf p)
   /-- The three things a datagram's addresses are made of. -/
-  ofEndpoint : sockets.Endpoint → Result UdpMetadata
+  ofEndpoint : addresses.Endpoint → Result UdpMetadata
   ofPair : ∀ {T : Type}, core.convert.Into T addresses.Address → T × U16 → Result UdpMetadata
   ofUdpTo : sockets.udp.UdpTo → Result UdpMetadata
 
@@ -247,7 +247,7 @@ structure DatagramsMeet (calls : DataCalls) : Prop where
         (everyHost port)
       ok (answer, withUdp n udp)
   /-- A datagram goes to the address and port the program names, and the source is left to the network. -/
-  ofEndpoint : ∀ endpoint : sockets.Endpoint,
+  ofEndpoint : ∀ endpoint : addresses.Endpoint,
     calls.ofEndpoint endpoint = ok { remote := endpoint, «local» := none }
   ofPair : ∀ {T : Type} (into : core.convert.Into T addresses.Address) (address : T) (port : U16),
     calls.ofPair into (address, port) =

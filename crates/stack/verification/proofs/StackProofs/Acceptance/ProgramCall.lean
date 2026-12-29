@@ -92,7 +92,7 @@ inductive ProgramCall where
   | tcpAdd (answer : core.result.Result sockets.TcpHandle sockets.Full)
   | tcpListen (handle : sockets.TcpHandle) (at_ : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.tcp.ListenError)
-  | tcpConnect (handle : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
+  | tcpConnect (handle : sockets.TcpHandle) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.tcp.ConnectError)
   | tcpAccept (listener : sockets.listener.Listening)
       (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError)

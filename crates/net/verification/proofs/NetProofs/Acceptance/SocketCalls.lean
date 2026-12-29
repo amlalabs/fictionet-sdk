@@ -67,9 +67,9 @@ structure SocketCalls where
       sockets.udp.BootstrapError × NetOf p)
   endBootstrap : ∀ p : PublicProfile, NetOf p → fictionet_net.net.handles.BootstrapSocket →
     Result (SocketGives fictionet_net.net.handles.UdpSocket fictionet_net.net.handles.BootstrapSocket Dead × NetOf p)
-  metadata : sockets.Endpoint → Option addresses.Address →
+  metadata : addresses.Endpoint → Option addresses.Address →
     Result fictionet_net.net.view.UdpMetadata
-  endpoint : fictionet_net.net.view.UdpMetadata → Result sockets.Endpoint
+  endpoint : fictionet_net.net.view.UdpMetadata → Result addresses.Endpoint
   localAddress : fictionet_net.net.view.UdpMetadata → Result (Option addresses.Address)
 
 /-- The ones that run. -/
@@ -259,7 +259,7 @@ structure ChangesMeet (calls : SocketCalls) : Prop where
 /-- The addresses of a datagram: the stack gets the ones the program names, and the program
 reads the ones the stack tells. -/
 structure AddressesMeet (calls : SocketCalls) : Prop where
-  metadata : ∀ (endpoint : sockets.Endpoint) («local» : Option addresses.Address),
+  metadata : ∀ (endpoint : addresses.Endpoint) («local» : Option addresses.Address),
     calls.metadata endpoint «local» = ok { remote := endpoint, «local» := «local» }
   endpoint : ∀ metadata : fictionet_net.net.view.UdpMetadata,
     calls.endpoint metadata = ok metadata.remote

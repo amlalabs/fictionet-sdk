@@ -62,7 +62,7 @@ abbrev LocalEnd := fictionet_net.socket.LocalEndpoint
 abbrev ListenError := fictionet_net.error.ListenError
 abbrev ConnectError := fictionet_net.error.ConnectError
 abbrev BindError := fictionet_net.error.BindError
-abbrev RemoteEnd := sockets.Endpoint
+abbrev RemoteEnd := addresses.Endpoint
 abbrev BoundSocket := fictionet_net.net.handles.UdpSocket
 abbrev BroadcastSocket := fictionet_net.net.handles.BootstrapSocket
 

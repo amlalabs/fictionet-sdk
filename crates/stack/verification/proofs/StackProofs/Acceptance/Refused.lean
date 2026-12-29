@@ -146,30 +146,30 @@ inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) :
   | names (used : NamesUsed r) : ListenRefused h at_ .InvalidState
 
 /-- The pair is between this port of the host and `remote`. -/
-def PairTo (pair : Lookup.Pair AddressesRoutes.Address) (remote : sockets.Endpoint) (port : U16) : Prop :=
+def PairTo (pair : Lookup.Pair AddressesRoutes.Address) (remote : addresses.Endpoint) (port : U16) : Prop :=
   pair.localSocket.port.toNat = port.val ∧ pair.remoteSocket.port.toNat = remote.port.val ∧
   (match pair.remoteSocket.address with
     | .v4 a => isV6 remote.address = false ∧ a.toNat = valueOf remote.address
     | .v6 a => isV6 remote.address = true ∧ a.toNat = valueOf remote.address)
 
 /-- A connection of the host, not over, has these ends. -/
-def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
+def EndsTaken (remote : addresses.Endpoint) (port : U16) : Prop :=
   ∃ nm, StillOpen o s r nm fun c _ => PairTo c.pair remote port
 
 /-- A SYN,ACK with a cookie (RFC 4987 3.6), the answer to a SYN from `remote` to the port, has not gone. -/
-def CookieWaits (remote : sockets.Endpoint) (port : U16) : Prop :=
+def CookieWaits (remote : addresses.Endpoint) (port : U16) : Prop :=
   ∃ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧ ∃ q ∈ st.replies, q.syn = true ∧ PairTo q.pair remote port
 
 /-- A reset goes before a SYN between the same two sockets. The resets not sent yet of the connection that the socket had
 and aborted, and of other aborted connections between the port and `remote`, do not all fit in the places the host has for
 resets. -/
-def NoRoomForResets (h : sockets.TcpHandle) (remote : sockets.Endpoint) (port : U16) : Prop :=
+def NoRoomForResets (h : sockets.TcpHandle) (remote : addresses.Endpoint) (port : U16) : Prop :=
   ∃ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧ ∃ first : List (Nat × QueuedReply),
     first.Sublist st.aborts ∧ (∀ a ∈ first, (∃ nm, g.nm h = some nm ∧ a.1 = tcpNameId nm) ∨ PairTo a.2.pair remote port) ∧
     s.tcp.resets.val < st.replies.length + first.length
 
 /-- `now`: the time of the call, in milliseconds. -/
-inductive ConnectRefused (now : Nat) (h : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) :
+inductive ConnectRefused (now : Nat) (h : sockets.TcpHandle) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) :
     sockets.tcp.ConnectError → Prop where
   | handle (unknown : h ∉ g.tcps) : ConnectRefused now h remote from_ .InvalidHandle
   /-- It has a connection past LISTEN: "error: connection already exists" (RFC 9293 3.10.1). -/

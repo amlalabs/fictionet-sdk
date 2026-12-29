@@ -58,7 +58,7 @@ def ListensAt (at_ : sockets.ListenEndpoint) (call : TcpHostCall) : Prop :=
 /-- An active OPEN to exactly the remote asked for, from the address and port asked for, where the
 caller named them, in the family of the remote. An address it did not name is one the interface
 holds (RFC 1122 4.2.3.7). -/
-def ConnectsTo (addressing : iface.Addressing) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (call : TcpHostCall) : Prop :=
+def ConnectsTo (addressing : iface.Addressing) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) (call : TcpHostCall) : Prop :=
   ∃ row address port, call = .OpenActive row address port remote.address remote.port ∧
     (match from_.address with | some a => address = a | none => HoldsNow addressing address) ∧
     isV6 address = isV6 remote.address ∧ port ≠ 0#u16 ∧ (from_.port ≠ 0#u16 → port = from_.port)
