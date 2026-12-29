@@ -695,6 +695,52 @@ fn pipelined_tcp_queries() {
     assert_eq!((r2.id, r2.rcode()), (2, 3));
 }
 
+/// A client on TCP gets an answer whatever `buffer` holds: a reply longer
+/// than it becomes a server failure, and the queries after it are answered.
+#[test]
+fn a_reply_longer_than_the_buffer_is_a_server_failure() {
+    let mut s = server();
+    let z = example(&mut s);
+    let many = name("many.example.");
+    for host in 0..60 {
+        s.add_record(z, rec(&many, A, 60, &[192, 0, 2, host]))
+            .unwrap();
+    }
+    let mut stream = Vec::new();
+    for (id, q) in [(1, "many.example."), (2, "www.example.")] {
+        let m = query(id, q, A, Some(1232));
+        stream.extend_from_slice(&(m.len() as u16).to_be_bytes());
+        stream.extend(m);
+    }
+    let mut out = vec![0; 4096];
+    let mut buffer = vec![0; 1232];
+    let served = serve(&mut s, &stream, &mut out, &mut buffer, Ask::Never);
+    assert_eq!(served.consumed, stream.len());
+    let first = u16::from_be_bytes([out[0], out[1]]) as usize;
+    let failure = decode(&out[2..2 + first]);
+    assert_eq!((failure.id, failure.rcode(), failure.aa()), (1, 2, false));
+    assert_eq!((failure.questions, failure.answer.len()), (1, 0));
+    assert!(failure.opt().is_some());
+    let answer = decode(&out[4 + first..served.written]);
+    assert_eq!((answer.id, answer.rcode()), (2, 0));
+}
+
+/// A reply that `out` has no room for is told from a stream that has no whole
+/// query yet.
+#[test]
+fn a_full_out_is_not_a_wait_for_octets() {
+    let mut s = server();
+    example(&mut s);
+    let m = query(1, "www.example.", A, None);
+    let mut stream = (m.len() as u16).to_be_bytes().to_vec();
+    stream.extend(m);
+    let mut buffer = [0; 512];
+    let full = serve(&mut s, &stream, &mut [0; 20], &mut buffer, Ask::Never);
+    let waiting = serve(&mut s, &stream[..9], &mut [0; 512], &mut buffer, Ask::Never);
+    assert_eq!((full.consumed, waiting.consumed), (0, 0));
+    assert_ne!(format!("{full:?}"), format!("{waiting:?}"));
+}
+
 #[test]
 fn zone_rules_are_kept() {
     let mut s = server();
