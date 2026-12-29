@@ -94,6 +94,23 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     /// limits: [the guide](crate::guide::tcp#a-port-that-never-refuses) lists
     /// them.
     ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # use fictionet_net::phy::{Loopback, Medium};
+    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_net::wire::HardwareAddress;
+    /// # use fictionet_net::{Limits, Net};
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut device = Loopback::new(Medium::Ip);
+    /// let mut key = [0; 32];
+    /// getrandom::fill(&mut key)?;
+    /// let net = Net::builder(HardwareAddress::Ip, secrets()?, Limits::new().tcp_sockets(8))
+    ///     .syn_cookies(key)
+    ///     .build(&mut device, Instant::ZERO)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
     /// # In TCP's terms
     ///
     /// A SYN that finds no socket in LISTEN, on a port and address where an

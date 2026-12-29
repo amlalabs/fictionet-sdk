@@ -141,6 +141,14 @@ impl Limits {
     /// How much memory these limits need, part by part. Use it to check limits
     /// before a network is made, also when you compile.
     ///
+    /// ```
+    /// use fictionet_net::Limits;
+    ///
+    /// const LIMITS: Limits = Limits::new().tcp_sockets(4).tcp_receive_bytes(4096);
+    /// // Wrong limits are an error of the compiler here, not of the running program.
+    /// const _: () = assert!(LIMITS.layout().is_ok());
+    /// ```
+    ///
     /// # Errors
     ///
     /// - [`LayoutError::InvalidConfig`]: a limit is under the least value its

@@ -347,6 +347,15 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// `None`: it has no address of that family that can be used now. An answer does not say
     /// that `destination` can be reached: routes don't count here.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// assert_eq!(net.source_address(fictionet_core::Address::V4([10, 0, 0, 7])), Some(ADDRESS));
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn source_address(&self, destination: Address) -> Option<Address> {
         self.iface.get_source_address(&destination)
@@ -381,6 +390,19 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// Stops receiving what is sent to the multicast group `addr`.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let group = fictionet_core::Address::V4([239, 1, 2, 3]);
+    /// net.join_multicast_group(group)?;
+    /// assert!(net.has_multicast_group(group));
+    /// net.leave_multicast_group(group)?;
+    /// assert!(!net.has_multicast_group(group));
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
@@ -438,6 +460,18 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// This is for IPv4. For IPv6 it is always 60 seconds (RFC 8200 section 4.5). A time
     /// under a millisecond changes nothing.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::time::Duration;
+    ///
+    /// net.set_reassembly_timeout(Duration::from_secs(5));
+    /// assert_eq!(net.reassembly_timeout(), Duration::from_secs(5));
+    /// # Ok(())
+    /// # }
+    /// ```
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
         self.iface.set_reassembly_timeout(timeout);
     }
@@ -450,6 +484,20 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// No call says which card a datagram came from. A DHCP client writes its own into
     /// the request.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::wire::EthernetAddress;
+    ///
+    /// // From the client's request: its card, and the address you give it.
+    /// let card = EthernetAddress([2, 0, 0, 0, 0, 7]);
+    /// let given = [10, 0, 0, 7].into();
+    /// net.learn_neighbour4(given, card);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
         self.iface
             .learn_neighbour4(address, link, &mut self.sockets);
@@ -459,6 +507,18 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// that order.
     ///
     /// Both count the 8 bytes of the UDP header, so the data is 8 bytes less.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let other = fictionet_core::Address::V4([10, 0, 0, 7]);
+    /// let (_, send) = net.udp_max_sizes(ADDRESS, other, 0);
+    /// let most_data = send - 8;
+    /// assert_eq!(most_data, 1472); // on a network of 1500 bytes
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn udp_max_sizes(&self, local: Address, remote: Address, tos: u8) -> (usize, usize) {
         self.iface.udp_max_sizes(local, remote, tos)
@@ -865,6 +925,18 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// Looks at a listener: whether it can take a client now, and its settings.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let listener = net.listen(80)?;
+    /// if !net.listener(&listener).is_listening()? {
+    ///     println!("busy: the next client is refused");
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     #[inline]
     pub const fn listener<'a>(
         &'a self,
@@ -877,6 +949,24 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// Uses a listener: this is where you change its settings.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::socket::tcp::TcpOptions;
+    /// use fictionet_net::time::Duration;
+    ///
+    /// let mut listener = net.listen(80)?;
+    /// // Each connection made to this port ends when its client is silent for too long.
+    /// net.listener_mut(&mut listener).set_options(
+    ///     TcpOptions::new()
+    ///         .keep_alive(Some(Duration::from_secs(30)))
+    ///         .timeout(Some(Duration::from_secs(60))),
+    /// )?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[inline]
     pub const fn listener_mut<'a>(
         &'a mut self,

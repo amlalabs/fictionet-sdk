@@ -54,6 +54,21 @@ pub struct UdpMetadata(UdpTo);
 impl UdpMetadata {
     /// A datagram to `endpoint`, sent from your address `local`. `None`: from the socket's
     /// own address, or else the one the network chooses.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::UdpMetadata;
+    /// use fictionet_net::socket::Endpoint;
+    ///
+    /// // This network has several addresses, and the answer must come from this one.
+    /// let socket = net.bind_udp(7000)?;
+    /// let to = UdpMetadata::new(Endpoint::new(ADDRESS, 9000), Some(ADDRESS));
+    /// net.udp_mut(&socket).send_to(b"hello", to)?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub const fn new(endpoint: Endpoint, local: Option<Address>) -> Self {
         Self(UdpTo {
@@ -192,6 +207,23 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// slice is empty when nothing has.
     ///
     /// It may show less than has arrived: see [`Tcp`](Self#without-a-copy).
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// net.tcp_mut(&client).send(b"GET /")?;
+    /// # for ms in 5..9 {
+    /// net.poll(fictionet_net::time::Instant::from_millis(ms), &mut device);
+    /// # }
+    /// let is_get = net.tcp(&server).peek(4)? == b"GET ";
+    /// assert!(is_get);
+    /// // All of it is still there to be read.
+    /// let mut buffer = [0; 64];
+    /// assert_eq!(net.tcp_mut(&server).recv(&mut buffer)?, 5);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
@@ -355,6 +387,17 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     ///
     /// The connection goes on trying in spite of it. When it gives up,
     /// [`recv`](Self::recv) tells you.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, _device, client, _server) = connection()?;
+    /// if let Some(report) = net.tcp_mut(&client).take_error()? {
+    ///     println!("trouble on the way: {report}");
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
@@ -695,6 +738,22 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
 
     /// Looks at the oldest datagram that has arrived and its sender, and leaves it there.
     ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// # use fictionet_net::time::Instant;
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?;
+    /// # for ms in 0..3 {
+    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// # }
+    /// let (data, from) = net.udp(&socket).peek().map(|(data, from)| (data.len(), from))?;
+    /// println!("{data} bytes wait from {}", from.endpoint());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
     /// # Errors
     ///
     /// - [`UdpRecvError::WouldBlock`]: nothing has arrived.
@@ -748,6 +807,18 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
 
 impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCalls<S>, K>> {
     /// Changes the settings of the socket, for the datagrams you send from now on.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::socket::udp::UdpOptions;
+    ///
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).set_options(UdpOptions::new().hop_limit(Some(1)))?;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
