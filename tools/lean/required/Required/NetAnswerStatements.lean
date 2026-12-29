@@ -613,7 +613,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 /--
 info: NetProofs.Acceptance.NetworkCalls 214597592868928815
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 13157003218131289943
+NetProofs.Acceptance.RoutesPut 15663522814062564513
 NetProofs.Lemmas.Calls.Base 15521238427588764032
 NetProofs.Lemmas.Calls.GivenList 18415059541785708095
 NetProofs.Top.RoutesPut 9863457021462372097

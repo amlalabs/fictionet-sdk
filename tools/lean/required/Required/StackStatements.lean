@@ -203,7 +203,7 @@ StackProofs.Acceptance.Refused 4677143905086362766
 StackProofs.Acceptance.Rules 17244185617917978320
 StackProofs.Acceptance.Sent 12069006786922716858
 StackProofs.Acceptance.Tells 3197727914893683264
-StackProofs.Acceptance.WholeStack 13550191046375849332
+StackProofs.Acceptance.WholeStack 5996239376596752871
 StackProofs.Acceptance.Wire 16826174446278503822
 StackProofs.Top.Accept.Final 15102696995768552317
 StackProofs.Top.Accept.RunSteps 16393314895561245051
@@ -300,7 +300,7 @@ StackProofs.Effect.Tx.Memory 2637821458886132575
 StackProofs.Lemmas.StackStorageSliceVec 1897624312680869462
 StackProofs.Top.Glue.PollBareIpLoopbackAddress 12987703794236348250
 StackProofs.Top.Glue.PollBareIpLoopbackDevice 4502993743856422897
-StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend 14471475754716597018
+StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend 12506629678627779781
 StackProofs.Top.Glue.PollBareIpLoopbackToldSend 11725074778707593587
 StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage 4952346034047669306
 StackProofs.Top.Glue.PollDeviceGrantEmit 3270761788760512546
