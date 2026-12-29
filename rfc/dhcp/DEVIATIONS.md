@@ -19,13 +19,12 @@ Kinds:
 ## Minimum lease floor on short leases
 
 - **Does:** when a DHCPACK grants a finite IP address lease time (option 51)
-  shorter than `ClientConfig::lease_seconds_min` (default 20 s,
-  `LEASE_SECONDS_MIN`), the client raises the effective
-  lease duration to `lease_seconds_min` seconds: expiry is
-  `request_at + 1000 * lease_seconds_min` and T1/T2 are computed from that
-  raised duration. An infinite lease (`0xffffffff`) stays infinite. Setting
-  `lease_seconds_min` to `0` disables the floor and recovers the RFC 2131
-  rule. In `DhcpBehavior.lean`, the profile clause `Dhcp.LeaseFromWithMin`
+  shorter than `Builder::bound_lease_least` (default 20 s), the client
+  raises the effective lease duration to it, a part of a second counted
+  as a whole one: expiry is that many seconds after `request_at`, and
+  T1/T2 are computed from the raised duration. An infinite lease
+  (`0xffffffff`) stays infinite. Setting it to zero disables the floor and
+  recovers the RFC 2131 rule. In `DhcpBehavior.lean`, the profile clause `Dhcp.LeaseFromWithMin`
   states this for any floor (`Dhcp.leaseFromWithMin_zero_iff` recovers
   `Dhcp.LeaseFrom` at `0`, and `Dhcp.leaseFromWithMin_of_ge_iff` recovers
   `Dhcp.LeaseFrom` whenever the granted lease is at least the floor).
