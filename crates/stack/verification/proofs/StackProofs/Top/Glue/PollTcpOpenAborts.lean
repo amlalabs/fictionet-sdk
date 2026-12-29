@@ -29,7 +29,7 @@ theorem aborts_of_left {calls : List (TcpSettleCall × TcpSettleAnswer)} {found 
   | abort may => cases leaves; exact may
 
 theorem ListenAborts.time_wait {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {mtu : U32} {log : List TcpLayerTopJoin.TcpSettleEv} {events : List TcpLayerTopJoin.LayerEvSettle} {given : U64}
     {state : fictionet_layer_tcp.conn.State} (aborts : ListenAborts tcp ts nm.row)
     (rel : TcpTop.TcpRel tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey mtu

@@ -11,7 +11,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type}
 variable {mem : memory.Memory M Bf Rn Rw Ow}
-variable {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig}
 variable {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The native pull advances the open TCP relation with the same clock and

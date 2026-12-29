@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- A read on the row itself, CLOSED rows included, is the RECEIVE of what it gives, at `now`. -/

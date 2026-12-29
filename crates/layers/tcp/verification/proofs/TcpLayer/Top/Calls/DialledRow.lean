@@ -85,11 +85,11 @@ theorem sole_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs
 end
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName} {row : conn.Conn Bf Rn}
 
 /-- The row `row` with the name `nm` is open, and the connection log `c` that it matches holds what the record ran. -/
-structure DialledRow (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+structure DialledRow (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) (nm : TcpName)
     (row : conn.Conn Bf Rn) (cs : Nat → List (Inc Msg)) (c : Inc Msg) (net : Network) : Prop where
   rows : RowsInv mem laws config key cookieKey deviceMtu s cs (project l)

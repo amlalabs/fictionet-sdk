@@ -42,7 +42,7 @@ theorem tcp_abort_before_open_left (laws : TcpLayerTopInv.TcpStorageLaws tcp.fic
     ⟨last, row, ⟨n, agree.count.trans count, inside, (agree.row _).trans read⟩, rest⟩
   split <;> exact there
 
-theorem tcp_listen_refused {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+theorem tcp_listen_refused {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {mtu : U32} {log : List TcpLayerTopJoin.TcpSettleEv}
     {events : List LayerEvSettle} {handle : sockets.TcpHandle} {endpoint : sockets.ListenEndpoint}
     (rel : TcpTop.TcpRel tcp.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey mtu

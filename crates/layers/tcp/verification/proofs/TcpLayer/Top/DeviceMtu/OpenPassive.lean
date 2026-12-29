@@ -30,7 +30,7 @@ section PassiveOpenStep
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 /-- Passive OPEN under `TcpEventMtuOpenRel`: native `Tcp.host_call ... (.OpenPassive ...)`
 creates a `Listen` row without committing MSS to `device_mtu` yet (the listener can be

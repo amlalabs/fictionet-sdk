@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 section Tcp
 
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-variable {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
+variable {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig}
 variable {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The row facts of a TCP host in the reached relation. -/
@@ -44,7 +44,7 @@ theorem tcpSockets_live_observations_of_reached
     {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     (entries : Machines.Storage.SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : iface.InterfaceOf R MB} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr} {log history}
     (related : RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst

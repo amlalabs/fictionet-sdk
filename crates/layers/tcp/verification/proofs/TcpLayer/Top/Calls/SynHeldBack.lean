@@ -27,7 +27,7 @@ theorem toHostLog_mem {Message : Type} {log : List (CallsEv Message)} {e : Calls
   exact List.mem_append_right _ (List.mem_append_left _ gives)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
 /-- **A connection with its end on the record of its OPEN is over.** Only a SYN that reopens it leads on from one of its

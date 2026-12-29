@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The TCP host API on a device of IP MTU `deviceMtu`, with closed-row
@@ -42,7 +42,7 @@ the projected base log is related to the native TCP state by
 `OpenResolutionRelOf`, with the names that the settlements of the log gave up
 (`SettledBefore`). -/
 def OpenResolutionRelWithSettle (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (log : List TcpSettleEv)
     (h : List LayerEvSettle) : Prop :=
   Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle log h ∧

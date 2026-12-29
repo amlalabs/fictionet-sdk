@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem tcpTopInvPlus_of_rowsAgree
     {mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
     {laws : TcpLayerTopInv.TcpStorageLaws mem}
-    {config : fictionet_layer_tcp.memory.Config}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}
@@ -84,7 +84,7 @@ theorem tcpTopInvPlus_of_rowsAgree
 theorem openResolutionRel_of_rowsAgree
     {mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
     {laws : TcpLayerTopInv.TcpStorageLaws mem}
-    {config : fictionet_layer_tcp.memory.Config}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}
@@ -107,7 +107,7 @@ theorem openResolutionRel_of_rowsAgree
 theorem openResolutionRelWithSettle_of_rowsAgree
     {mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
     {laws : TcpLayerTopInv.TcpStorageLaws mem}
-    {config : fictionet_layer_tcp.memory.Config}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}

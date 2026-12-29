@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s chosen next : Tcp M Bf Rn Rw Ow} {log ready : List TcpSettleEv} {prior h : List LayerEvSettle}
   {now : U64} {hd : fictionet_core.layer.Header Rd}
 

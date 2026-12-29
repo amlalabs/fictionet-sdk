@@ -31,7 +31,7 @@ private theorem Settles.selected_reply_waits (settled : Settles mid s)
       | .V4 _ => ∃ src, request.source = .V4 src ∧ core.num.U32.from_be_bytes src ≠ 0#u32
       | .V6 _ => ∃ src, request.source = .V6 src ∧ core.num.U128.from_be_bytes src ≠ 0#u128)
     (waits : ReplyWaitsBelow mid request)
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
     (rel : TcpTop.TcpRel Mem p.storage.tcpLayer config key cookieKey deviceMtu host log h)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -146,7 +146,7 @@ theorem Settles.tcp_step_keeps_waiting_reply
       | .V4 _ => ∃ src, rq.source = .V4 src ∧ core.num.U32.from_be_bytes src ≠ 0#u32
       | .V6 _ => ∃ src, rq.source = .V6 src ∧ core.num.U128.from_be_bytes src ≠ 0#u128)
     (waits : ReplyWaitsBelow mid rq)
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
     (rel : TcpTop.TcpRel Mem p.storage.tcpLayer config key cookieKey deviceMtu state.sockets.tcp.host log h)
     (early : max state.sockets.tcp.host.clock.val state.ifaceState.stack.last_now.val < U64.max - 1)

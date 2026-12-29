@@ -18,14 +18,14 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The host `s` stands for the RFC log `log`, with `h` across its boundary. -/
-def TcpRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def TcpRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (log : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
   OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h
 
 /-- RFC 9293's form for a host of this start, with the settlement of closed rows and the pull of
 owed reports among its calls. -/
-noncomputable abbrev tcpForm (config : memory.Config) (key : Std.Array U8 32#usize)
+noncomputable abbrev tcpForm (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) :=
   openResolutionFormWithSettle config deviceMtu key cookieKey
 

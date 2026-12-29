@@ -32,7 +32,7 @@ section ActiveOpenStep
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 /-- First ordinary active OPEN after any `Tcp.set_device_mtu` write:
 native `Tcp.host_call ... (.OpenActive ...)` reads `curMtu = effectiveMtu initMtu dynLog`,

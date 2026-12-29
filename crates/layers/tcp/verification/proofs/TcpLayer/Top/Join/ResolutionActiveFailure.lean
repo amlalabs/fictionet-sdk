@@ -81,7 +81,7 @@ private theorem resolutionInputs_crossed (done h : List LayerEv) :
     rw [tookBelow_append, List.filterMap_append, ih, List.filterMap_append, head]
 
 theorem ResolutionHistoryAgrees.of_kept
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
@@ -92,7 +92,7 @@ theorem ResolutionHistoryAgrees.of_kept
 /-- Ordinary calls cannot append a resolution operation unless one
 crossed from the lower layer. -/
 theorem resolutions_of_ordinary
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
     (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
@@ -183,7 +183,7 @@ theorem failed_v6_extends_resolution_trace
 /-- Keep the open-API TCP relation when the lower layer delivers the actual
 resolution failure. Its local log records the reports before a later pull. -/
 theorem failed_v6_keeps_open
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     {waits : Nat → Option Nat} (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
@@ -268,7 +268,7 @@ it gave (`NamesOk`), each native resolution marker beside a local RFC trace that
 reports for those markers, the marker of every connection that waits by the log
 (`WaitersHeld`), and what each lost segment was refused for (`LossesDue`). -/
 def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (settled : Nat → Nat → Prop)
     (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
   TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧ NamesOk mem settled s log ∧
@@ -277,7 +277,7 @@ def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 
 /-- The open TCP relation of a host that no row settled of: no name is settled. -/
 abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
   OpenResolutionRelOf mem laws config key cookieKey deviceMtu fun _ _ => False
 
@@ -289,7 +289,7 @@ noncomputable def openResolutionForm (config : TcpHostConfig) (deviceMtu : U32)
 
 section
 
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
 
@@ -346,7 +346,7 @@ end
 
 /-- Keep the open relation when the lower layer delivers a resolution failure. -/
 theorem OpenResolutionRelOf.failed
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     (lasting : Lasting settled) (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
@@ -372,7 +372,7 @@ theorem OpenResolutionRelOf.failed
 /-- The local failure records an untimed event and keeps the TCP log
 finishable at the same call. -/
 theorem tcp_resolution_failed_within
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {g : List (CallsEv Msg)} {T : U64}
     {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (token : U128) (nonzero : token ≠ 0#u128)

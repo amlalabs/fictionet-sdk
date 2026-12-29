@@ -9,20 +9,20 @@ still counts its wait from where it did there (`TcpTop.TextStood`). Every call o
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
 open TcpLayerTopJoin (TcpSettleEv LayerEvSettle)
-open TcpProtoSpec.HostCalls (tcpBack tcpArrivalEvidence)
+open TcpProtoSpec.HostCalls (TcpHostConfig tcpBack tcpArrivalEvidence)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
+  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {start : fictionet_layer_tcp.Tcp TM B G C O} {began : List TcpSettleEv}
 
 /-- TCP's relation, and text that waited since the host was `start` at the log `began` counts its wait as there. -/
 def TcpSinceRel (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (laws : TcpLayerTopInv.TcpStorageLaws mem)
-    (config : fictionet_layer_tcp.memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (start : fictionet_layer_tcp.Tcp TM B G C O) (began : List TcpSettleEv)
     (host : fictionet_layer_tcp.Tcp TM B G C O) (log : List TcpSettleEv) (events : List LayerEvSettle) : Prop :=
   TcpLeftRel mem laws config key cookieKey deviceMtu host log events ∧

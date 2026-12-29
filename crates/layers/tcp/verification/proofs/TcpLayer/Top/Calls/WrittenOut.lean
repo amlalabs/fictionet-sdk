@@ -18,7 +18,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The form with the key's cookie tag named by its reading. -/
-theorem tcpForm_written (config : memory.Config) (key : Std.Array U8 32#usize)
+theorem tcpForm_written (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) :
     tcpForm config key cookieKey deviceMtu =
       formWithSettle fun settled => formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0

@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow}
 
 include laws in
@@ -47,7 +47,7 @@ theorem RowsKept.of_run_timers (laws : TcpStorageLaws mem) {after : Tcp M Bf Rn 
     fun _ _ _ _ step held => held.of_timers_at (laws := laws) step
 
 /-- What holds of the host at the place `at_` of the pass. -/
-private structure Passed (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+private structure Passed (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now count : Nat) (at_ : Nat)
     (current : Tcp M Bf Rn Rw Ow) (es : List (CallsEv Msg)) : Prop where

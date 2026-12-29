@@ -36,7 +36,7 @@ def RowOwnsName (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm 
 
 /-- The RFC reading of the host log gives the connection `nm` a current log satisfying `P`, with
 the first-option values taken from any peer SYN. -/
-def ConnectionLog (config : memory.Config) (key : Std.Array U8 32#usize)
+def ConnectionLog (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName)
     (P : Inc Msg → List (Ev Msg) → Prop) : Prop :=
   ∃ cs c log,
@@ -50,7 +50,7 @@ def ConnectionLog (config : memory.Config) (key : Std.Array U8 32#usize)
       (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (syn.wsValues.headD 0))) ∧
     P c log
 
-theorem ConnectionLog.mono {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+theorem ConnectionLog.mono {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {l : List TcpSettleEv} {nm : TcpName} {P Q : Inc Msg → List (Ev Msg) → Prop}
     (log : ConnectionLog config key cookieKey deviceMtu l nm P) (weaker : ∀ c log, P c log → Q c log) :
     ConnectionLog config key cookieKey deviceMtu l nm Q := by
@@ -58,7 +58,7 @@ theorem ConnectionLog.mono {config : memory.Config} {key : Std.Array U8 32#usize
   exact ⟨cs, c, log, named, reads, now, first, weaker c log holds⟩
 
 /-- In every reading of the log the connection `nm` is not over. -/
-def StillGoing (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+def StillGoing (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName) : Prop :=
   ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
       (tcpCookieTags cookieKey) →
@@ -82,7 +82,7 @@ def takesDataLog (log : List (Ev Msg)) : Prop :=
 section CoreFacts
 
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
 theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

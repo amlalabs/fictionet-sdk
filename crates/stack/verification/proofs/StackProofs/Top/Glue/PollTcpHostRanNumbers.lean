@@ -30,7 +30,7 @@ variable {TM B G C O : Type}
 section
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {laws : TcpLayerTopInv.TcpStorageLaws mem}
-  {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {opens but : Usize → Prop} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O}
   {calls : List (TcpSettleCall × TcpSettleAnswer)}

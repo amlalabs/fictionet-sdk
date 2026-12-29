@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {config : fictionet_layer_tcp.memory.Config} {deviceMtu : Aeneas.Std.U32}
+variable {config : TcpHostConfig} {deviceMtu : Aeneas.Std.U32}
   {key : Aeneas.Std.Array Aeneas.Std.U8 32#usize} {cookieKey : Option TcpCookieKey}
   {es : List TcpSettleEv}
 

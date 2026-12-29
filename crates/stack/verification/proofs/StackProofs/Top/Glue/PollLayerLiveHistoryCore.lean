@@ -46,7 +46,7 @@ theorem openResolutionRelWithSettle_of_relatedByRows
     {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}

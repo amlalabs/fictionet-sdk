@@ -34,7 +34,7 @@ section ListenSynAcceptStep
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 /-- Passive SYN accept after any `Tcp.set_device_mtu` write (for a listener opened
 before or after the MTU write) at any real nonzero live device MTU `curMtu ≠ 0#u32`:

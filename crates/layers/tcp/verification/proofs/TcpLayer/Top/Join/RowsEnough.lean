@@ -10,7 +10,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-theorem rows_enough {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem rows_enough {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
     {h : List LayerEvSettle} (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
     ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧

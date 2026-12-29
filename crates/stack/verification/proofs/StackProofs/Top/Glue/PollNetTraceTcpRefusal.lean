@@ -16,7 +16,7 @@ private theorem host_not_refusal {Message : Type} (b : HostForm.Below Message) :
     StackAccept.isRefusal (hostBelowToCalls b) = false := by
   unfold hostBelowToCalls; split <;> rfl
 
-theorem tcp_refuses_alone {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+theorem tcp_refuses_alone {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} :
     StackAccept.RefusesAlone (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
       StackAccept.isRefusal where

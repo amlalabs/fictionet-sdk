@@ -69,7 +69,7 @@ def NothingReclaimed (l : List TcpSettleEv) : Prop :=
   ∀ nm x t, .conn nm x ∈ toHostLog (project l) → x.ev ≠ .entry (.reclaimed t)
 
 /-- `tcpForm` over logs in which `NothingReclaimed` and `SettledGone` hold. -/
-noncomputable def settleForm (config : memory.Config) (key : Std.Array U8 32#usize)
+noncomputable def settleForm (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) :=
   let base := tcpForm config key cookieKey deviceMtu
   { base with Allowed := fun l => base.Allowed l ∧ NothingReclaimed l ∧ SettledGone l }

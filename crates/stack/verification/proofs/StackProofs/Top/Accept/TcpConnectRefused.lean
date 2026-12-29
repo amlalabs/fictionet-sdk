@@ -47,7 +47,7 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
     refine ⟨_, TcpTop.network_of_v6 here there, port, ?_, ?_, wide⟩ <;>
       simp only [TcpEffect.unspecifiedRemote, TcpEffect.invalidRemote, some_, decide_false, good]
 
-variable {p : PublicProfile} {ts next : p.TcpTable} {config : fictionet_layer_tcp.memory.Config}
+variable {p : PublicProfile} {ts next : p.TcpTable} {config : TcpProtoSpec.HostCalls.TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {handle : sockets.TcpHandle} {nm : fictionet_interface_streams.tcp.TcpName}
   {i i' : iface.InterfaceOf p.R p.MB}

@@ -35,7 +35,7 @@ theorem takenOf_eq_zero {calls : List (TcpSettleCall × TcpSettleAnswer)} {i : U
 section
 
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop} {now : U64}
   {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
   {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} {i : Usize} {k : Nat}

@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+variable {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The empty log is finished as it stands: no event of the host is owed. -/
 theorem finished_start : (tcpForm config key cookieKey deviceMtu).Finished [] := by

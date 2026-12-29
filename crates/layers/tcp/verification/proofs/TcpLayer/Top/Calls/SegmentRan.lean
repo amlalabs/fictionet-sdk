@@ -69,7 +69,7 @@ theorem heard_ran {Message : Type} {log : List (HostEv Message)} {nm : Nat}
     | _ => exact Nat.zero_le _
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h more : List LayerEvSettle} {nm : TcpName}
   {row : conn.Conn Bf Rn} {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16}
   {remote : Lookup.Socket Address} {c : Bool} {route : Option (List Nat)}

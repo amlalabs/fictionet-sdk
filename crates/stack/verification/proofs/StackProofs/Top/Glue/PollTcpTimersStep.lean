@@ -28,7 +28,7 @@ theorem TcpTimersStep.ran {Rel : Tcp TM B G C O → List E → List V → Prop} 
   exact ⟨_, kept⟩
 
 /-- TCP's public relation has the step. -/
-theorem tcpTimersStep_settle {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem tcpTimersStep_settle {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} :
     TcpTimersStep mem (TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu) := by
   intro _ _ _ now rel

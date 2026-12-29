@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-theorem given_of_unit {config : memory.Config} {deviceMtu : U32} {key : Std.Array U8 32#usize}
+theorem given_of_unit {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {log es : List TcpSettleEv} {h : List LayerEvSettle}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8}
     (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle log h)

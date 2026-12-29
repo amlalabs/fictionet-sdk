@@ -56,7 +56,7 @@ private theorem crossed_of_entry {Message : Type} {log : List (CallsEv Message)}
       all_goals grind [CallsEv.above, CallsEv.up, Leaves]
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
 /-- **Behind the entry is a call** of the step that asked it of the connection, and an answer that TCP took it. -/

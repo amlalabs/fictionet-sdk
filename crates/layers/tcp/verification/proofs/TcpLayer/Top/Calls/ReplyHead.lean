@@ -90,7 +90,7 @@ theorem prepare_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64}
   exact TcpLayerQueue.choose_len_keeps (reply_head_keeper laws) s now _ after first choose
 
 /-- The reply `prepare` chose is the one its request sends, at a clock no later than both clocks before. -/
-theorem TcpRel.prepare_reply {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem TcpRel.prepare_reply {laws : TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
     {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -127,7 +127,7 @@ private theorem OffersBehindFirst.taken (behind : OffersBehindFirst mem s) (rese
   exact FirstOwed.after_taken (s := { s with clock }) first (chosen.at_clock clock) later run
 
 /-- What `prepare` offers sends the first reply, or stands behind it. -/
-theorem TcpRel.offers_first_or_behind {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem TcpRel.offers_first_or_behind {laws : TcpStorageLaws mem} {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
     {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

@@ -61,7 +61,7 @@ theorem AnsweredOnly.keepsOff (alone : AnsweredOnly a) (whole : ∀ x ∈ a, ∀
 end Record
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
 
 theorem AnsweredOnly.waited (alone : AnsweredOnly (subLog (tcpNameId nm) (toHostLog (project l))))

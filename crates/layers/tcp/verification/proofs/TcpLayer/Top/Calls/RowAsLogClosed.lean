@@ -42,7 +42,7 @@ structure ClosedRowReads (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) (c 
     | none => row.recv.fin = false → ∀ e, e.isEnd = true → endsWith c.agreed c.proto e = false
 
 variable {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
   {row : conn.Conn Bf Rn}
 

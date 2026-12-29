@@ -17,14 +17,14 @@ open Machines Machines.Storage
 open TcpLayerTopInv (RingWf)
 open TcpLayerTopDataRing (free_runs_write_spec ring_write_spec ring_front_spec
   ringBytes ringSlice ringSlice_getElem? ringSlice_length)
-open TcpProtoSpec.HostCalls (writtenOver)
+open TcpProtoSpec.HostCalls (TcpHostConfig writtenOver)
 open StackEffect.StorageSliceVec
 
 /-- The reached TCP row relation provides both native socket ring invariants. -/
 theorem open_resolution_rows_ringWf
     {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {tcpLaws : TcpLayerTopInv.TcpStorageLaws mem}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {tcpCfg : TcpHostConfig} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {t : fictionet_layer_tcp.Tcp TM B G C O} {g₃ h₃}
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle mem tcpLaws tcpCfg tcpKey cookieKey deviceMtu t g₃ h₃)
@@ -49,7 +49,7 @@ or synchronization boundary. -/
 theorem open_resolution_device_mtu
     {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {tcpLaws : TcpLayerTopInv.TcpStorageLaws mem}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {tcpCfg : TcpHostConfig} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {t : fictionet_layer_tcp.Tcp TM B G C O} {g₃ h₃}
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle mem tcpLaws tcpCfg tcpKey cookieKey deviceMtu t g₃ h₃) :

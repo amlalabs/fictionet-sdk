@@ -27,7 +27,7 @@ def TcpRoomWriteKept {E Ev : Type} {mem : memory.Memory TM B G C O} (laws : TcpS
 
 /-- The TCP relation of the public theorems is one. -/
 theorem openResolution_roomWriteKept {mem : memory.Memory TM B G C O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} :
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} :
     TcpRoomWriteKept laws (TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu) := by
   exact fun held related => related.of_rowsHeld held
 

@@ -58,7 +58,7 @@ def DeniesTheRest
 
 /-- Every log the release theorem allows denies no name the application holds. -/
 def ReleaseDenies : Prop :=
-  ∀ (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+  ∀ (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l : List TcpSettleEv),
     (settleForm config key cookieKey deviceMtu).Allowed l → Denials (project l) (SettledBefore l)
 

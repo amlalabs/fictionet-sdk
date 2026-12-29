@@ -25,13 +25,13 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {start s s' : Tcp M Bf Rn Rw Ow} {l₀ l es : List TcpSettleEv} {h : List LayerEvSettle} {nm since : Nat}
 
 /-- From `start` at the log `l₀` to `s` at the log `l`, text that waited all along counts its wait as before, and
 `TextTimed` goes on. A call that changes the host adds to its log after it, so this speaks of every log that goes on
 from `l` and is the host's. -/
-def TextStood (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def TextStood (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (start : Tcp M Bf Rn Rw Ow)
     (l₀ : List TcpSettleEv) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
   ∃ ran, l = l₀ ++ ran ∧ ∀ es h, TcpRel mem laws config key cookieKey deviceMtu s (l ++ es) h →

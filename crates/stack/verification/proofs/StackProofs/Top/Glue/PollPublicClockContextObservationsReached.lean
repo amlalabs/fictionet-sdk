@@ -27,7 +27,7 @@ namespace StackGlue.Poll
 theorem tcp_host_sound_of_open_resolution
     {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {tcpLaws : TcpLayerTopInv.TcpStorageLaws mem}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
+    {tcpCfg : TcpProtoSpec.HostCalls.TcpHostConfig} {tcpKey : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {t : fictionet_layer_tcp.Tcp TM B G C O} {g₃ h₃}
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle mem tcpLaws tcpCfg tcpKey cookieKey deviceMtu t g₃ h₃) :

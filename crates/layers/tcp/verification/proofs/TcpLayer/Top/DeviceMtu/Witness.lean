@@ -15,7 +15,7 @@ verbatim and add a SYN-SENT row with receive MSS 536. Both rows are seated in
 the returned state, whose OPEN history is recorded at the new MTU. -/
 theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
     {M B G C O : Type} {mem : memory.Memory M B G C O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {initMtu src dst : U32} {s configured : Tcp M B G C O}
     {dynLog : List TcpDynamicMtuEv} {history : List LayerEvSettle}
     (rel : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s dynLog history)

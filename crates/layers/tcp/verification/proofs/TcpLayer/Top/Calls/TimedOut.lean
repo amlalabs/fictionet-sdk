@@ -199,7 +199,7 @@ theorem timed_out (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log c
 
 /-- Nothing on a record is later than the clock of the host. -/
 theorem TcpRel.record_time_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {id : Nat} {x : Tagged Msg}
     (inside : x ∈ subLog id (toHostLog (project l))) {e : Entry Msg} (is : x.ev = .entry e) : e.time ≤ s.clock.val := by

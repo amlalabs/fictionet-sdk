@@ -43,7 +43,7 @@ private theorem WaitersAccounted.marked
     simpa [resolutionWaitStep, different] using accounted i seen ((other i seen chosen).mp present) nonzero
 
 theorem tcp_resolution_unblocked
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
@@ -61,7 +61,7 @@ theorem tcp_resolution_unblocked
     (by simpa only [List.append_nil] using named.opened)
 
 private theorem record_waiting
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     {time token : Nat} (record : Option Nat)
@@ -121,7 +121,7 @@ private theorem record_waiting
 /-- Register the actual output that deferred. Only a connection row can
 own a waiter; a reset still records the lower layer's wait receipt. -/
 theorem waiting_v6_extends_resolution_trace
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}
     (prepareKeeps : ∀ {s log crossed} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →
@@ -256,7 +256,7 @@ theorem waiting_v6_extends_resolution_trace
     exact event
 
 theorem tcp_resolution_waiting_within
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}
     (prepareKeeps : ∀ {s log crossed} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →

@@ -19,7 +19,7 @@ import LayerOnTime
 
 open Aeneas Aeneas.Std Result fictionet_core
 open Machines Machines.Calls
-open TcpProtoSpec.HostCalls (tcpNameId tcpReading toHostLog toHostLog_append)
+open TcpProtoSpec.HostCalls (TcpHostConfig tcpNameId tcpReading toHostLog toHostLog_append)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
@@ -77,7 +77,7 @@ theorem CallsOnRecord.limits {log calls steps} (on : CallsOnRecord log calls ste
 variable {TM B G C O : Type}
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
+  {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop}
  {now : U64}
   {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}

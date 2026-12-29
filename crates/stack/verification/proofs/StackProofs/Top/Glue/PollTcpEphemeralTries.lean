@@ -49,7 +49,7 @@ private theorem port_after_next {first next port more : Nat} (one : next = 49152
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
-  {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {mtu : U32} {ts next : sockets.tcp.TcpSockets TM TE B G C O} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {nm : TcpName} {ends : sockets.tcp_calls.Active} {e : TcpError}
   {net : fictionet_proto_tcp.segment.Network} {issued : U64}
@@ -66,7 +66,7 @@ structure MayConnect (mtu : U32) (source : addresses.Address) (remote : sockets.
   wide : ∀ a, remote.address = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu
 
 /-- A table that asks the host for an active open of the CLOSED row of `nm`. -/
-structure Asks (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (config : fictionet_layer_tcp.memory.Config)
+structure Asks (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (config : TcpProtoSpec.HostCalls.TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (mtu : U32) (issued : U64)
     (nm : TcpName) (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop where
   rel : ∃ log events, TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events

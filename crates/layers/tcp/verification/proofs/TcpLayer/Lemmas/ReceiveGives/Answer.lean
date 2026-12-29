@@ -105,7 +105,7 @@ theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ pr
   | settleFlush _ t nm => exact .inr ⟨t, nm, List.mem_singleton.mp is⟩
   | _ => cases is
 
-variable {config : memory.Config} {deviceMtu : U32} {key : Std.Array U8 32#usize}
+variable {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey}
 
 theorem no_receive_event {es : List TcpSettleEv} {nm : Nat}

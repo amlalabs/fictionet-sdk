@@ -87,7 +87,7 @@ theorem top_counts : Counts topMem := fun _ => ⟨0#usize, rfl⟩
 /-! ## Changes the theorem refuses -/
 
 /-- A log with no input from above has no settlement and no report pull. -/
-private theorem calls_of_above_nil {config : memory.Config} {key : Std.Array U8 32#usize}
+private theorem calls_of_above_nil {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l : List TcpSettleEv}
     (none_above : l.flatMap (tcpForm config key cookieKey deviceMtu).above = []) :
     ∃ calls : List (CallsEv Msg), l = calls.map .base := by
@@ -150,7 +150,7 @@ theorem failing_settle_refused : ¬ ReleaseWith tcpTakes (fun _ _ _ => fail .pan
 section Unchecked
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32}
 
 /-- A settlement that changes nothing keeps the relation of the host that runs, whichever way it

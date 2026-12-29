@@ -41,7 +41,7 @@ def settleLatest : List TcpSettleEv → Nat
 /-- Extended RFC specification over `TcpSettleEv`, keeping `below` and `down`
 types identical to `openResolutionForm`. -/
 noncomputable def openResolutionFormWithSettle
-    (config : memory.Config) (deviceMtu : U32)
+    (config : TcpHostConfig) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :
     Rfc TcpSettleEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down :=
   formWithSettle fun settled => openResolutionForm config deviceMtu key cookieKey settled
@@ -63,7 +63,7 @@ def liftEv : LayerEv → LayerEvSettle
 
 section TimeAndProjection
 
-variable {config : memory.Config} {deviceMtu : U32}
+variable {config : TcpHostConfig} {deviceMtu : U32}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 theorem openResolutionFormWithSettle_latest (l : List TcpSettleEv) :
@@ -373,7 +373,7 @@ end TimeAndProjection
 
 section ReadingAndKept
 
-variable {config : memory.Config} {deviceMtu : U32}
+variable {config : TcpHostConfig} {deviceMtu : U32}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}

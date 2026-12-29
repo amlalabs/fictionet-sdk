@@ -74,7 +74,7 @@ structure RowReads (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) (c : Inc 
     | .Listen => awaited = some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
     | _ => c.pair = endsToPair row.ends
 
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv}
   {h : List LayerEvSettle} {nm : TcpName} {row : conn.Conn Bf Rn}
 

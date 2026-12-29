@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {s next : Tcp M Bf Rn Rw Ow} {i : Usize} {k : Nat}
 
 /-- How many octets a call took from the place `i`: a RECEIVE says it. -/

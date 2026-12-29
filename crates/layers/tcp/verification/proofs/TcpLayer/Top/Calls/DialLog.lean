@@ -39,7 +39,7 @@ theorem sendStream_events {Message : Type} : ∀ (record : List (Tagged Message)
       | _ => exact ih
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName} {t : Nat}
   {pair : Option (Lookup.Pair Address)} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
   {b : Bool} {route : Option (List Nat)} {cs : Nat → List (Inc Msg)} {c : Inc Msg} {log : List (Ev Msg)}

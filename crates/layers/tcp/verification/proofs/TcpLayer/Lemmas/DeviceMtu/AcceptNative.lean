@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type}
 bypasses the `device_mtu = 0` fast path directly into `take_general_with_mtu` and returns
 the accepted `SynReceived` row with `receive_mss = deviceMss (swapNet net) curMtu`. -/
 theorem mtu_arrive_listen_syn_native {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {initMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {dynLog : List TcpDynamicMtuEv} {h : List LayerEvSettle}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -352,7 +352,7 @@ private theorem idle_off_of_settings_local (ka ut : U64) :
     · rintro ⟨rfl, rfl⟩; exact False.elim (masked (UScalar.eq_of_val_eq (by rw [UScalar.val_and, hfar]; decide)))
 
 theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {incMtu : Nat → Nat → U32} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -439,7 +439,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
 
 theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {incMtu : Nat → Nat → U32} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l finalLog : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
@@ -541,7 +541,7 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       inc', latest, matchedFinalRow, by rw [rowFacts.generation]; exact hgen_pos⟩
 
 theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {curMtu : U32}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {ev : CallsEv Msg}
     {nm : Nat} {pair' : Lookup.Pair AddressesRoutes.Address} {rx : Rx} {more : RecvMore}

@@ -52,7 +52,7 @@ theorem wake_deferred_clock_moved_reset (mem : memory.Memory M Bf Rn Rw Ow) {s :
 /-- A non-deferred row owes a planned segment (or a reset with room in the owed ring when deferred
 work exists): TCP's wake is 0. -/
 theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     {count i : Usize} {row : conn.Conn Bf Rn}
@@ -123,7 +123,7 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
 
 /-- A deferred row waits while the host's clock has moved past `deferred_at`: TCP's wake is 0. -/
 theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     {count i : Usize} {row : conn.Conn Bf Rn}
@@ -164,7 +164,7 @@ theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws 
 /-- A non-deferred row has a timer due at or before the host's clock: TCP's wake is at most the
 host's clock. -/
 theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     {count i : Usize} {row : conn.Conn Bf Rn}

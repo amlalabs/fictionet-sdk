@@ -34,7 +34,7 @@ theorem Stopped.append {l : List TcpSettleEv} {id : Nat} (stopped : Stopped (sub
   exact stopped.imp fun _ there => ⟨List.mem_append_left _ there.1, there.2⟩
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
 
 /-- The record of a connection that is over and heard nothing has its end. -/
