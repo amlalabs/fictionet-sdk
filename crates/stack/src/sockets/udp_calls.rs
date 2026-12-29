@@ -5,6 +5,7 @@ use fictionet_core::layer::Rows;
 use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
+use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_layer_udp::{Bootstrap, Entry, Meta, SourceCheck, bootstrap_send};
 
 use super::udp::{
@@ -190,9 +191,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn ends_now<LM: LinkMemory, const R: usize, const MB: usize>(
+    fn ends_now<LM: LinkMemory, IM: IpMemory>(
         &self,
-        stack: &Stack<LM, R, MB>,
+        stack: &Stack<LM, IM>,
         at: usize,
         df_mode: DfMode,
         to: &UdpTo,
@@ -225,9 +226,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(super) fn send_slice<LM: LinkMemory, const R: usize, const MB: usize>(
+    pub(super) fn send_slice<LM: LinkMemory, IM: IpMemory>(
         &mut self,
-        interface: &InterfaceOf<LM, R, MB>,
+        interface: &InterfaceOf<LM, IM>,
         h: UdpHandle,
         data: &[u8],
         to: &UdpTo,
@@ -265,9 +266,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// [`UdpCalls::send_room`](super::UdpCalls::send_room).
-    pub(super) fn send_room<LM: LinkMemory, const R: usize, const MB: usize>(
+    pub(super) fn send_room<LM: LinkMemory, IM: IpMemory>(
         &mut self,
-        interface: &InterfaceOf<LM, R, MB>,
+        interface: &InterfaceOf<LM, IM>,
         h: UdpHandle,
         len: usize,
         to: &UdpTo,
@@ -301,9 +302,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// [`UdpCalls::send_written`](super::UdpCalls::send_written).
-    pub(super) fn send_written<LM: LinkMemory, const R: usize, const MB: usize>(
+    pub(super) fn send_written<LM: LinkMemory, IM: IpMemory>(
         &mut self,
-        interface: &InterfaceOf<LM, R, MB>,
+        interface: &InterfaceOf<LM, IM>,
         h: UdpHandle,
     ) -> Result<(), UdpSendError> {
         let Ok(at) = self.row_of(h) else {
@@ -477,10 +478,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 /// it is an address the host does not hold now, whatever the socket last
 /// checked (RFC 1122 section 3.3.4.2). Such a send is refused at the call, as
 /// Linux refuses it.
-fn unheld<LM: LinkMemory, const R: usize, const MB: usize>(
-    stack: &Stack<LM, R, MB>,
-    local: &Address,
-) -> bool {
+fn unheld<LM: LinkMemory, IM: IpMemory>(stack: &Stack<LM, IM>, local: &Address) -> bool {
     unspecified(*local) || !stack.holds_source(local)
 }
 
@@ -533,8 +531,8 @@ const fn left_to_host(
     reason = "keeps the send fused in the caller's loop"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn sourced<LM: LinkMemory, const R: usize, const MB: usize>(
-    stack: &Stack<LM, R, MB>,
+fn sourced<LM: LinkMemory, IM: IpMemory>(
+    stack: &Stack<LM, IM>,
     bound: Option<Address>,
     permission: Bootstrap,
     to: &UdpTo,
@@ -556,8 +554,8 @@ fn sourced<LM: LinkMemory, const R: usize, const MB: usize>(
     reason = "a few compares in the caller's loop unless the mode is `Do`"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn limits_to<LM: LinkMemory, const R: usize, const MB: usize>(
-    stack: &Stack<LM, R, MB>,
+fn limits_to<LM: LinkMemory, IM: IpMemory>(
+    stack: &Stack<LM, IM>,
     df_mode: DfMode,
     remote: &Address,
 ) -> (usize, usize) {
@@ -577,8 +575,8 @@ fn limits_to<LM: LinkMemory, const R: usize, const MB: usize>(
 /// RFC 8201 section 5.1).
 #[cold]
 #[inline(never)]
-fn path_limits<LM: LinkMemory, const R: usize, const MB: usize>(
-    stack: &Stack<LM, R, MB>,
+fn path_limits<LM: LinkMemory, IM: IpMemory>(
+    stack: &Stack<LM, IM>,
     remote: &Address,
     limits: (usize, usize),
 ) -> (usize, usize) {

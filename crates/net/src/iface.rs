@@ -5,9 +5,9 @@
 //! - An IPv6 address on Ethernet is tested for duplicates before it is used
 //!   (RFC 4862 section 5.4); frames shorter than Ethernet's minimum are
 //!   padded to 60 octets (RFC 894).
-//! - The IP reassembly and ICMP message arenas are sized for a link MTU
-//!   chosen at compile time ([`Builder::ip_arenas`](crate::Builder::ip_arenas));
-//!   the standard ones are for 1500 octets.
+//! - The memory for reassembly and for ICMP messages follows from
+//!   [`Limits::packet_bytes`](crate::Limits::packet_bytes) and
+//!   [`Limits::icmp_messages`](crate::Limits::icmp_messages).
 
 #![deny(
     clippy::indexing_slicing,
@@ -28,7 +28,8 @@ pub mod owned;
 pub mod types;
 
 use fictionet_core::{Address, Cidr};
-use fictionet_layer_link::{Arenas as LinkArenas, Link, Memory as LinkMemory};
+use fictionet_layer_ip::Memory as IpMemory;
+use fictionet_layer_link::{Arenas as LinkArenas, Memory as LinkMemory};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub use build::{SetKeys, SetMemory, set_of};
@@ -62,19 +63,15 @@ pub struct AddressRefused;
 
 /// A network interface on the stack.
 ///
-/// Its IP reassembly arena holds `R` octets and its ICMP message arena
-/// `MB`, and its link's neighbors live in the memory `LM` names: the largest link MTU it uses is
-/// [`arena_mtu(R, MB)`][fictionet_stack::arena_mtu]. For a link of `mtu`, `R` is
-/// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
-/// [`message_arena(mtu, messages)`][message_arena], which keeps `messages`
-/// ICMP messages.
-pub struct InterfaceOf<LM: LinkMemory, const R: usize, const MB: usize> {
-    core: fictionet_stack::iface::InterfaceOf<LM, R, MB>,
+/// Its link's neighbors live in the memory `LM` names, and the datagrams IP
+/// puts back together and the ICMP messages it owes in the memory `IM` names.
+pub struct InterfaceOf<LM: LinkMemory, IM: IpMemory> {
+    core: fictionet_stack::iface::InterfaceOf<LM, IM>,
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> Clone for InterfaceOf<LM, R, MB>
+impl<LM: LinkMemory, IM: IpMemory> Clone for InterfaceOf<LM, IM>
 where
-    Link<LM>: Clone,
+    fictionet_stack::iface::InterfaceOf<LM, IM>: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -83,7 +80,7 @@ where
     }
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<LM, R, MB> {
+impl<LM: LinkMemory, IM: IpMemory> core::fmt::Debug for InterfaceOf<LM, IM> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Interface")
             .field("hardware", &self.hardware_addr())
@@ -142,18 +139,18 @@ const fn station(hardware: HardwareAddress) -> Option<[u8; 6]> {
 /// # Errors
 ///
 /// As [`InterfaceOf::new`].
-pub fn check_device<const R: usize, const MB: usize, D: Device + ?Sized>(
+pub fn check_device<D: Device + ?Sized>(
     hardware: HardwareAddress,
     device: &D,
 ) -> Result<(), DeviceRefused> {
-    if fictionet_stack::iface::takes_device::<R, MB>(device.capabilities(), station(hardware)) {
+    if fictionet_stack::iface::takes_device(device.capabilities(), station(hardware)) {
         Ok(())
     } else {
         Err(DeviceRefused)
     }
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
+impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// An interface on `device` and `link_arenas`, with no addresses.
     ///
     /// # Errors
@@ -163,16 +160,19 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     /// all-zero or multicast.
     pub fn new<D: Device + ?Sized>(
         link_arenas: LinkArenas<LM>,
+        ip_arenas: fictionet_layer_ip::Arenas<IM>,
         config: Config,
         device: &mut D,
         now: Instant,
     ) -> Result<Self, DeviceRefused> {
         let Some(mut below) = fictionet_stack::iface::InterfaceOf::new(
             link_arenas,
+            ip_arenas,
             station(config.hardware_addr),
             config.link_sources,
             config.ports,
             config.ipv4_ids,
+            config.packet_bytes,
             device,
             now,
         ) else {
@@ -236,12 +236,12 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
 
     /// The stack's interface.
     #[must_use]
-    pub const fn core(&self) -> &fictionet_stack::iface::InterfaceOf<LM, R, MB> {
+    pub const fn core(&self) -> &fictionet_stack::iface::InterfaceOf<LM, IM> {
         &self.core
     }
 
     /// The stack's interface, to change.
-    pub const fn core_mut(&mut self) -> &mut fictionet_stack::iface::InterfaceOf<LM, R, MB> {
+    pub const fn core_mut(&mut self) -> &mut fictionet_stack::iface::InterfaceOf<LM, IM> {
         &mut self.core
     }
 

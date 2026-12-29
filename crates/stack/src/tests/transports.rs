@@ -135,6 +135,7 @@ impl Node {
     fn new(medium: LinkMedium, last: u8, udp_port: u16) -> Self {
         let mut stack = HostStack::new(
             crate::host_arenas(),
+            crate::ip_arenas(1500, 16),
             medium,
             [2, 0, 0, 0, 0, last],
             MTU as usize,

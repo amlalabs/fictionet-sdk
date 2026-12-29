@@ -140,7 +140,14 @@ typedef struct {
  * takes the place of another, which is looked up again, and a place
  * changes hands at most once a second. The least is 3 (FNET_ERR_LAYOUT for
  * 1 and 2): two IPv6 default routers keep their places, and without one
- * more no other IPv6 host on the link could be reached. */
+ * more no other IPv6 host on the link could be reached.
+ * `packet_bytes` is the largest IP packet the network sends, where the
+ * device takes as much, without the link header. The default is 1500, the
+ * least 68. Set it for a device with jumbo frames, or for a smaller network.
+ * `icmp_messages` is how many ICMP messages, such as answers to pings, the
+ * network keeps until they can be sent. The default is 16, the least 4. Each
+ * takes 1,568 octets with packets of up to 1500. While all places are taken,
+ * a ping gets no answer. */
 typedef struct {
     size_t tcp_sockets;
     size_t tcp_receive_bytes;  /* each TCP receive buffer */
@@ -149,6 +156,8 @@ typedef struct {
     size_t udp_datagrams;      /* datagrams each UDP queue holds */
     size_t udp_queue_bytes;    /* octets each UDP queue holds */
     size_t neighbors;         /* neighbors known at once; 0: the default */
+    size_t packet_bytes;       /* the largest IP packet sent; 0: the default */
+    size_t icmp_messages;      /* ICMP messages kept to send; 0: the default */
 } fnet_limits_t;
 
 #define FNET_MEDIUM_IP 0       /* IP packets, no link header (a TUN device) */
@@ -199,11 +208,8 @@ typedef struct {
 
 /* A network on the size octets at memory, writing it in *net.
  *
- * Every network keeps up to 16 ICMP messages, such as answers to pings,
- * until they can be sent. Their room is 24,320 octets of the memory, and a
- * program in C cannot choose fewer. The call needs 330,000 to 460,000 octets
- * of stack in a release build, depending on the compiler's flags: give the
- * thread that makes it as much. */
+ * The call needs 80,000 to 160,000 octets of stack in a release build, depending
+ * on the compiler's flags: give the thread that makes it as much. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
                     int64_t now_us, fnet_net_t **net);

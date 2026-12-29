@@ -6,6 +6,7 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState,
 };
+use fictionet_layer_ip::Memory as IpMemory;
 
 use super::tcp::{
     CloseError, ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of,
@@ -170,10 +171,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// [`TcpCalls::connect`](super::TcpCalls::connect).
-    pub(super) fn connect<LM: LinkMemory, const R: usize, const MB: usize>(
+    pub(super) fn connect<LM: LinkMemory, IM: IpMemory>(
         &mut self,
         h: TcpHandle,
-        interface: &mut InterfaceOf<LM, R, MB>,
+        interface: &mut InterfaceOf<LM, IM>,
         remote: Endpoint,
         local: ListenEndpoint,
     ) -> Result<(), ConnectError> {
@@ -308,9 +309,9 @@ const fn bad_remote(remote: Address) -> bool {
 
 /// The source address of an active OPEN from `local` to `remote`, and
 /// whether its local port is to be drawn.
-fn active_ends<LM: LinkMemory, const R: usize, const MB: usize>(
+fn active_ends<LM: LinkMemory, IM: IpMemory>(
     cx: &Context,
-    stack: &Stack<LM, R, MB>,
+    stack: &Stack<LM, IM>,
     remote: Endpoint,
     local: ListenEndpoint,
 ) -> Result<(Address, bool), ConnectError> {

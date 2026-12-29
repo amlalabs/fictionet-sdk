@@ -83,16 +83,9 @@ pub mod ours {
         }
     }
 
-    /// The network, for the largest device MTU a scenario draws (9000): its
-    /// arenas take every MTU the difftest runs. Its UDP sockets may acquire
+    /// The network. Its UDP sockets may acquire
     /// an IPv4 address (for the DHCP client).
-    type HostNet = net::Net<
-        net::memory::OwnedTcp,
-        net::memory::OwnedUdp<true>,
-        net::memory::OwnedLink,
-        { net::memory::reassembly_arena(9000) },
-        { net::memory::message_arena(9000, 16) },
-    >;
+    type HostNet = net::AcquiringOwnedNet;
 
     const NAME: &str = "fictionet";
     include!("device_ours.rs");

@@ -30,6 +30,9 @@ pub struct Config {
     /// The longest frame the interface takes, link header included and the
     /// Ethernet FCS left out; longer frames are dropped.
     pub receive_limit: usize,
+    /// The longest IP packet the interface sends or takes, where the device
+    /// takes as much.
+    pub packet_bytes: usize,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of

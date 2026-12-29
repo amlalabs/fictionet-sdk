@@ -7,6 +7,7 @@ use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, Region};
 use fictionet_core::{
     CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
+use fictionet_layer_ip::{Arenas as IpArenas, Memory as IpMemory};
 use fictionet_layer_link::{Arenas as LinkArenas, Sources};
 
 use super::{Layout, Limits, Net, Secrets};
@@ -19,15 +20,12 @@ use crate::{
         Config, DeviceRefused, Heap, HeapOf, InterfaceOf, NoHeap, SetKeys, SetMemory, borrowed,
         check_device, owned_on, set_of,
     },
-    memory::{
-        DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
-        STANDARD_REASSEMBLY,
-    },
+    memory::{DefaultAllocator, LinkMemory, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp},
 };
 
 /// The network [`Builder::build`] makes. Its tables grow from the heap `G`.
-type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A, G = HeapOf<A>> =
-    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, R, MB>;
+type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
+    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, OwnedIp<A>>;
 
 /// A network to make, from [`Net::builder`].
 ///
@@ -35,9 +33,8 @@ type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A, G = HeapOf<A
 /// network on memory from an allocator, [`build_in`](Self::build_in) in memory
 /// you declare.
 ///
-/// Either needs 290,000 to 460,000 bytes of stack in a release build, and
-/// 170,000 to 270,000 with room for 4 ICMP messages
-/// ([`ip_arenas`](Self::ip_arenas)), so call it on a thread that has them.
+/// Either needs up to 110,000 bytes of stack in a release build, so call it on a
+/// thread that has them.
 ///
 /// ```
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -60,16 +57,10 @@ type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A, G = HeapOf<A
 /// # Type parameters
 ///
 /// You never write them: the methods set them. `ACQUIRE` is set by
-/// [`acquiring`](Self::acquiring), `R` and `MB`, two sizes in bytes, by
-/// [`ip_arenas`](Self::ip_arenas), and `A` by [`allocator`](Self::allocator).
+/// [`acquiring`](Self::acquiring), and `A` by [`allocator`](Self::allocator).
 #[must_use = "a builder makes nothing until build or build_in"]
 #[derive(Debug)]
-pub struct Builder<
-    const ACQUIRE: bool = false,
-    const R: usize = STANDARD_REASSEMBLY,
-    const MB: usize = STANDARD_MESSAGES,
-    A = DefaultAllocator,
-> {
+pub struct Builder<const ACQUIRE: bool = false, A = DefaultAllocator> {
     hardware: HardwareAddress,
     secrets: Secrets,
     limits: Limits,
@@ -92,7 +83,7 @@ impl Builder {
     }
 }
 
-impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R, MB, A> {
+impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     /// Lets a TCP client wait when no listener is free, instead of refusing
     /// it. By default this is off.
     ///
@@ -133,7 +124,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         self
     }
 
-    /// Drops received packets longer than `bytes`. By default there is no limit
+    /// Drops received frames longer than `bytes`. By default there is no limit
     /// beyond the protocols' own.
     ///
     /// On Ethernet the 14 bytes of its header count, and the checksum at the end
@@ -148,32 +139,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     ///
     /// The network then has the type
     /// [`AcquiringOwnedNet`](crate::AcquiringOwnedNet).
-    pub fn acquiring(self) -> Builder<true, R, MB, A> {
-        self.with_types()
-    }
-
-    /// Makes room for IP packets above 1500 bytes, or for fewer ICMP messages.
-    /// By default a network uses at most 1500 of what its device takes, and
-    /// keeps up to 16 ICMP messages, such as answers to pings, until they can
-    /// be sent. More are dropped.
-    ///
-    /// Compute the two sizes with
-    /// [`reassembly_arena`](crate::memory::reassembly_arena) and
-    /// [`message_arena`](crate::memory::message_arena), which takes the number
-    /// of messages too, 4 to 16:
-    /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>()`.
-    /// [The guide](crate::guide::devices#large-packets) has the whole program.
-    ///
-    /// Each message takes as much memory as the largest packet: 1520 bytes for
-    /// packets of up to 1500 bytes.
-    ///
-    /// Sizes too small for the device make the network send and take shorter
-    /// packets. If they are too small for any network, [`build`](Self::build)
-    /// answers [`BuildError::Device`].
-    ///
-    /// The memory is part of the network itself, so the two sizes are part of
-    /// its type.
-    pub fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2, A> {
+    pub fn acquiring(self) -> Builder<true, A> {
         self.with_types()
     }
 
@@ -202,7 +168,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     /// # Ok(())
     /// # }
     /// ```
-    pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, R, MB, A2> {
+    pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, A2> {
         Builder {
             hardware: self.hardware,
             secrets: self.secrets,
@@ -214,9 +180,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     }
 
     /// The same settings for a network of another type.
-    fn with_types<const A2: bool, const R2: usize, const MB2: usize>(
-        self,
-    ) -> Builder<A2, R2, MB2, A> {
+    fn with_types<const A2: bool>(self) -> Builder<A2, A> {
         Builder {
             hardware: self.hardware,
             secrets: self.secrets,
@@ -228,12 +192,13 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     }
 
     /// The interface on `device`, and the sockets' secrets.
-    fn interface<LM: LinkMemory, D: Device + ?Sized>(
+    fn interface<LM: LinkMemory, IM: IpMemory, D: Device + ?Sized>(
         self,
         link: LinkArenas<LM>,
+        ip: IpArenas<IM>,
         device: &mut D,
         now: Instant,
-    ) -> Result<(InterfaceOf<LM, R, MB>, SetKeys), BuildError> {
+    ) -> Result<(InterfaceOf<LM, IM>, SetKeys), BuildError> {
         let keys = SetKeys {
             isn: IsnKey::new(self.secrets.tcp_sequence_numbers),
             cookie: self.cookie_key,
@@ -242,6 +207,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         let config = Config {
             hardware_addr: self.hardware,
             receive_limit: self.receive_limit,
+            packet_bytes: self.limits.packet_bytes,
             ports: PortSource::new(self.secrets.tcp_ports),
             link_sources: Sources {
                 nd: NdSource::new(self.secrets.neighbor_times),
@@ -249,7 +215,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
             },
             ipv4_ids: Ipv4IdKey::new(self.secrets.ipv4_identifications),
         };
-        match InterfaceOf::new(link, config, device, now) {
+        match InterfaceOf::new(link, ip, config, device, now) {
             Ok(on) => Ok((on, keys)),
             Err(_) => Err(BuildError::Device),
         }
@@ -257,7 +223,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
 
     /// The lengths of the arenas; a device the stack refuses is refused first.
     fn layout<D: Device + ?Sized>(&self, device: &D) -> Result<Layout, BuildError> {
-        if let Err(DeviceRefused) = check_device::<R, MB, D>(self.hardware, device) {
+        if let Err(DeviceRefused) = check_device(self.hardware, device) {
             return Err(BuildError::Device);
         }
         match self.limits.layout() {
@@ -270,12 +236,13 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     fn on<B: Allocator, G: Heap<B>, D: Device + ?Sized>(
         self,
         link: LinkArenas<OwnedLink<B>>,
+        ip: IpArenas<OwnedIp<B>>,
         sockets: SetMemory<OwnedTcp<B>, OwnedUdp<ACQUIRE, B, G>>,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, B, G>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
         let limits = self.limits.config();
-        let (interface, keys) = self.interface(link, device, now)?;
+        let (interface, keys) = self.interface(link, ip, device, now)?;
         match set_of(&limits, sockets, keys) {
             Some(sockets) => Ok(Net {
                 iface: interface,
@@ -306,7 +273,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         self,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, A>, BuildError>
+    ) -> Result<Owned<ACQUIRE, A>, BuildError>
     where
         A: Allocator + Clone,
     {
@@ -325,7 +292,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         later: G,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, B, G>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
         let need = self.layout(device)?;
         let limits = self.limits.config();
         if let Some(octets) = octets {
@@ -334,10 +301,10 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
                 return Err(BuildError::TooSmall { needed });
             }
         }
-        let Some((link, sockets)) = owned_on(heap, later, &limits, &need) else {
+        let Some(((link, ip), sockets)) = owned_on(heap, later, &limits, &need) else {
             return Err(BuildError::Allocation);
         };
-        self.on(link, sockets, device, now)
+        self.on(link, ip, sockets, device, now)
     }
 
     /// Makes the network in `memory`, of which it uses
@@ -353,7 +320,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         memory: &'a mut [MaybeUninit<u8>],
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, Borrowed<'a>, NoHeap>, BuildError> {
+    ) -> Result<Owned<ACQUIRE, Borrowed<'a>, NoHeap>, BuildError> {
         let octets = Some(memory.len());
         self.build_on(octets, &mut Region::new(memory), NoHeap, device, now)
     }

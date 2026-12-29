@@ -21,6 +21,7 @@ mod view;
 
 use fictionet_block::Borrowed;
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_stack::sockets::{
     self, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
     UdpSockets, UdpTo,
@@ -49,10 +50,7 @@ use crate::time::{Duration, Instant};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
-    memory::{
-        DefaultAllocator, LinkMemory, NoHeap, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
-        STANDARD_REASSEMBLY,
-    },
+    memory::{DefaultAllocator, LinkMemory, NoHeap, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp},
 };
 
 /// A network of your own: its addresses, its routes and all its sockets.
@@ -63,22 +61,15 @@ use crate::{
 /// call [`poll`](Self::poll).
 ///
 /// You write its type as [`OwnedNet`]. The type parameters say where its memory is.
-pub struct Net<
-    TM: TcpMemory,
-    UM: UdpMemory,
-    LM: LinkMemory,
-    const R: usize = STANDARD_REASSEMBLY,
-    const MB: usize = STANDARD_MESSAGES,
-> {
-    iface: InterfaceOf<LM, R, MB>,
+pub struct Net<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> {
+    iface: InterfaceOf<LM, IM>,
     sockets: SocketSet<TM, UM>,
 }
 
-impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize> Clone
-    for Net<TM, UM, LM, R, MB>
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Clone for Net<TM, UM, LM, IM>
 where
     SocketSet<TM, UM>: Clone,
-    InterfaceOf<LM, R, MB>: Clone,
+    InterfaceOf<LM, IM>: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -89,8 +80,8 @@ where
 }
 
 /// Shows the interface's own addresses, and nothing of the sockets.
-impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize> core::fmt::Debug
-    for Net<TM, UM, LM, R, MB>
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> core::fmt::Debug
+    for Net<TM, UM, LM, IM>
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Net")
@@ -100,19 +91,28 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
 }
 
 /// A network on memory it owns, from the allocator `A`: [`Builder::build`].
-pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>, OwnedLink<A>>;
+pub type OwnedNet<A = DefaultAllocator> =
+    Net<OwnedTcp<A>, OwnedUdp<false, A>, OwnedLink<A>, OwnedIp<A>>;
 /// A network on memory borrowed for `'a`: [`Builder::build_in`]. The guide
 /// [Without a heap](crate::guide::no_heap) shows how to make one.
-pub type BorrowedNet<'a> =
-    Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>, NoHeap>, OwnedLink<Borrowed<'a>>>;
+pub type BorrowedNet<'a> = Net<
+    OwnedTcp<Borrowed<'a>>,
+    OwnedUdp<false, Borrowed<'a>, NoHeap>,
+    OwnedLink<Borrowed<'a>>,
+    OwnedIp<Borrowed<'a>>,
+>;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].
 pub type AcquiringOwnedNet<A = DefaultAllocator> =
-    Net<OwnedTcp<A>, OwnedUdp<true, A>, OwnedLink<A>>;
+    Net<OwnedTcp<A>, OwnedUdp<true, A>, OwnedLink<A>, OwnedIp<A>>;
 /// A [`BorrowedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build_in`].
-pub type AcquiringBorrowedNet<'a> =
-    Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<true, Borrowed<'a>, NoHeap>, OwnedLink<Borrowed<'a>>>;
+pub type AcquiringBorrowedNet<'a> = Net<
+    OwnedTcp<Borrowed<'a>>,
+    OwnedUdp<true, Borrowed<'a>, NoHeap>,
+    OwnedLink<Borrowed<'a>>,
+    OwnedIp<Borrowed<'a>>,
+>;
 
 impl BorrowedNet<'_> {
     /// Starts to make a network. [`Builder::build`] finishes it.
@@ -137,9 +137,7 @@ const fn broadcast(port: u16) -> UdpTo {
     }
 }
 
-impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize>
-    Net<TM, UM, LM, R, MB>
-{
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM, IM> {
     /// Takes the packets that have arrived at `device`, and sends those that are due.
     ///
     /// Nothing moves without it. Call it in a loop, work on your sockets after each
@@ -535,7 +533,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
 
     /// The interface and the socket set, for this crate's tests of the set.
     #[cfg(test)]
-    pub(crate) const fn split(&mut self) -> (&mut InterfaceOf<LM, R, MB>, &mut SocketSet<TM, UM>) {
+    pub(crate) const fn split(&mut self) -> (&mut InterfaceOf<LM, IM>, &mut SocketSet<TM, UM>) {
         (&mut self.iface, &mut self.sockets)
     }
 
@@ -922,7 +920,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     /// # }
     /// ```
     #[inline]
-    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, LM, R, MB>> {
+    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, LM, IM>> {
         let table = UdpTable {
             sockets: self.sockets.udp_mut(),
             iface: self.iface.core(),

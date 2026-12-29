@@ -10,12 +10,19 @@
 //! them until the datagram is whole; an ICMP message IP owes is written
 //! once, into its place, because IP keeps it until it is sent.
 
+use core::alloc::Allocator;
+use core::marker::PhantomData;
+
+use fictionet_block::Block;
 use fictionet_core::sat_mul_usize;
 
 use crate::icmp::Message;
-use crate::reasm::{DATA_MAX, HEAD, Slot, slot_bytes};
-use crate::routes::{ROUTES, Route4, Route6};
-use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
+use crate::reasm::{DATA_MAX, FREE, HEAD, SLOTS, Slot, slot_bytes};
+use crate::routes::{NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6};
+use crate::{
+    ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, NO_PMTU4, NO_PMTU6, PMTU4_SLOTS, PMTU6_SLOTS,
+    PathMtu4, Pmtu6,
+};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -102,12 +109,12 @@ impl Limits {
     #[must_use]
     pub const fn new(data_max: usize) -> Self {
         Self {
-            addresses4: crate::ADDRESSES,
-            addresses6: crate::ADDRESSES,
+            addresses4: ADDRESSES,
+            addresses6: ADDRESSES,
             routes4: ROUTES,
             routes6: ROUTES,
-            path_mtu_entries: (crate::PMTU4_SLOTS, crate::PMTU6_SLOTS),
-            slots: crate::reasm::SLOTS,
+            path_mtu_entries: (PMTU4_SLOTS, PMTU6_SLOTS),
+            slots: SLOTS,
             data_max,
             messages: crate::icmp::QUEUE,
         }
@@ -215,21 +222,6 @@ pub const fn reply_bytes(data_max: usize) -> usize {
     } else {
         data_max + crate::v6::HEADER
     }
-}
-
-/// The [`Limits::data_max`] whose Echo Replies fit the places of a
-/// `bytes`-octet arena of `messages` ICMP messages, in whole eight-octet
-/// blocks: the inverse of [`reply_bytes`].
-#[must_use]
-pub const fn data_answered(bytes: usize, messages: usize) -> usize {
-    if messages == 0 {
-        return 0;
-    }
-    let place = bytes / messages;
-    if place <= crate::v6::HEADER {
-        return 0;
-    }
-    (place - crate::v6::HEADER) / 8 * 8
 }
 
 /// `EMTU_R` on a link of `mtu` (RFC 1122 section 3.3.2).
@@ -388,4 +380,52 @@ impl<M: Memory> Arenas<M> {
         }
         self.path_mtu6.as_ref().len() >= layout.path_mtu_entries.1
     }
+}
+
+impl<A: Allocator> Arenas<OwnedIp<A>> {
+    /// The memory of an interface, its tables empty: `reassembly` for the
+    /// datagrams put back together, and `messages` with their `message_bytes`
+    /// for the ICMP messages owed.
+    #[must_use]
+    pub const fn on(
+        reassembly: Block<u8, A>,
+        messages: Block<Message, A>,
+        message_bytes: Block<u8, A>,
+    ) -> Self {
+        Self {
+            addresses4: [NO_CIDR4; ADDRESSES],
+            addresses6: [NO_CIDR6; ADDRESSES],
+            routes4: [NO_ROUTE4; ROUTES],
+            routes6: [NO_ROUTE6; ROUTES],
+            slots: [FREE; SLOTS],
+            reassembly,
+            messages,
+            message_bytes,
+            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
+            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
+        }
+    }
+}
+
+/// The memory of an interface's IP that owns its room for datagrams and for the
+/// ICMP messages owed, blocks from the allocator `A`.
+pub struct OwnedIp<A>(PhantomData<A>);
+
+impl<A> Clone for OwnedIp<A> {
+    fn clone(&self) -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<A: Allocator> Memory for OwnedIp<A> {
+    type Addresses4 = [Cidr4; ADDRESSES];
+    type Addresses6 = [Cidr6; ADDRESSES];
+    type Routes4 = [Route4; ROUTES];
+    type Routes6 = [Route6; ROUTES];
+    type Slots = [Slot; SLOTS];
+    type Reassembly = Block<u8, A>;
+    type Messages = Block<Message, A>;
+    type MessageBytes = Block<u8, A>;
+    type PathMtu4 = [PathMtu4; PMTU4_SLOTS];
+    type PathMtu6 = [Pmtu6; PMTU6_SLOTS];
 }

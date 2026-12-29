@@ -94,6 +94,11 @@ pub struct Limits {
     /// Neighbors of each family the network knows at once, 0 for the
     /// default.
     pub neighbors: usize,
+    /// Octets of the largest IP packet the network sends, 0 for the default.
+    pub packet_bytes: usize,
+    /// ICMP messages the network keeps until they can be sent, 0 for the
+    /// default.
+    pub icmp_messages: usize,
 }
 
 /// The receive callback: the oldest received frame and its length, or

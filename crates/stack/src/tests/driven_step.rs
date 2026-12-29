@@ -151,6 +151,7 @@ fn udp() -> Udp<Datagrams> {
 fn node(medium: LinkMedium) -> (HostStack, SocketSet<Streams, Datagrams>) {
     let mut stack = HostStack::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         medium,
         [2, 0, 0, 0, 0, 1],
         MTU,

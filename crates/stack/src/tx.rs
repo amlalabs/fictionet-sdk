@@ -18,6 +18,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Header, Layer, Retry, Sending, Turn};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
+use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_layer_link::SendTo;
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
@@ -172,7 +173,7 @@ pub enum UdpEthStep {
     Emit(EthPlan),
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
+impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     /// Whether the link's `prepare` at `self.last_now` has anything to do:
     /// frames it owes or a timer due. Otherwise it offers nothing and
     /// changes nothing but its clock.

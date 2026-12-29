@@ -6,8 +6,9 @@ use crate::LinkMemory;
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
 use crate::time::Instant;
+use fictionet_layer_ip::Memory as IpMemory;
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
+impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// Drains the device's received frames; whether there was one.
     #[allow(
         clippy::inline_always,

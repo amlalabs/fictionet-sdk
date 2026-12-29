@@ -16,13 +16,15 @@ const TAP: usize = 0;
 const TUNNEL: usize = 1;
 
 /// The network has the router for its device, which carries IP packets: it looks
-/// up no neighbours, and 3 places are the fewest there can be.
+/// up no neighbours, and 3 places are the fewest there can be. So are 4 for answers
+/// to pings.
 const SOCKETS: Limits = Limits::new()
     .tcp_sockets(2)
     .tcp_receive_bytes(1024)
     .tcp_send_bytes(1024)
     .tcp_early_runs(8)
-    .neighbors(3);
+    .neighbors(3)
+    .icmp_messages(4);
 
 enum Side<T, U> {
     Tap(T),
@@ -127,6 +129,7 @@ where
         .rule((only_tcp_from_the_tunnel, no_mail))
         .build()?;
 
+    #[expect(clippy::large_stack_arrays, reason = "the memory of the whole network")]
     let mut memory = [MaybeUninit::uninit(); SOCKETS.memory_bytes()];
     let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS)
         .build_in(&mut memory, &mut router, now)

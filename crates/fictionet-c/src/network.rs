@@ -5,7 +5,7 @@
 //! ones it makes and no other.
 
 use fictionet_core::{Address, Cidr, Endpoint};
-use fictionet_net::memory::{LinkMemory, TcpMemory, UdpMemory};
+use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::socket::tcp::{TcpOptions, TcpStatus};
 use fictionet_net::socket::udp::{UdpError, UdpStatus};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint};
@@ -27,11 +27,12 @@ macro_rules! network {
             $(fn $name(&mut self $(, $arg: $ty)*) -> $out;)*
         }
 
-        impl<TM, UM, LM> Network for Net<TM, UM, LM>
+        impl<TM, UM, LM, IM> Network for Net<TM, UM, LM, IM>
         where
             TM: TcpMemory + 'static,
             UM: UdpMemory + 'static,
             LM: LinkMemory + 'static,
+            IM: IpMemory + 'static,
         {
             $(fn $name(&mut self $(, $arg: $ty)*) -> $out {
                 let $net = self;
@@ -186,8 +187,8 @@ where
 }
 
 /// Queues `data` as one datagram to `to`.
-fn send_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn send_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     socket: &impl BoundUdp,
     data: &[u8],
     to: Endpoint,
@@ -197,8 +198,8 @@ fn send_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 
 /// Copies the oldest datagram into `buf` and takes it: its length and
 /// sender. Refused, it leaves `buf` as it was.
-fn recv_from<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn recv_from<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     socket: &impl BoundUdp,
     buf: Buffer,
 ) -> Result<(usize, Endpoint), Code> {

@@ -35,6 +35,12 @@ impl Limits {
         if self.neighbors > 0 {
             rust = rust.neighbors(self.neighbors);
         }
+        if self.packet_bytes > 0 {
+            rust = rust.packet_bytes(self.packet_bytes);
+        }
+        if self.icmp_messages > 0 {
+            rust = rust.icmp_messages(self.icmp_messages);
+        }
         rust
     }
 

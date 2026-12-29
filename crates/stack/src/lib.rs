@@ -31,11 +31,9 @@ use fictionet_core::sat_mul_usize;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
-    ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
-    Config as IpConfig, FREE, HEADER4, Ip, LENGTH_MAX, Limits as IpLimits, Memory as IpMemory,
-    Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
-    PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, data_answered, data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
+    Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, HEADER4, Ip,
+    Limits as IpLimits, Memory as IpMemory, NO_CIDR4, NO_CIDR6, Refusal as IpRefusal, SLOTS,
+    data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Config as LinkConfig, Link, Medium as LinkMedium, Memory as LinkMemory,
@@ -53,9 +51,7 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 /// The octets of the reassembly arena a stack on a link of `mtu` needs.
 ///
 /// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
-/// link MTU (RFC 1122 section 3.3.2): what `R` of an
-/// [`InterfaceOf`](iface::InterfaceOf) is for that
-/// link. RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
+/// link MTU (RFC 1122 section 3.3.2). RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
 /// receives and reassembles (`MMS_R`). `usize::MAX` when they do not fit a
 /// `usize`. No stack is made on a link below 68 octets.
 #[must_use]
@@ -63,77 +59,23 @@ pub const fn reassembly_arena(mtu: usize) -> usize {
     reassembly_bytes(reassembly_data(mtu))
 }
 
-/// The octets of the ICMP message arena a stack on a link of `mtu` needs to
-/// keep `messages` messages, 4 to 16.
+/// The octets that `messages` ICMP messages take in a stack on a link of `mtu`.
 ///
-/// Each place has room for the Echo Reply to the longest datagram the arena
-/// of [`reassembly_arena`] reassembles ([`reply_bytes`]). A smaller arena
-/// keeps fewer messages, and below 4 lowers the MTU ([`arena_mtu`]).
-///
-/// It is what `MB` of an [`InterfaceOf`](iface::InterfaceOf) is for that
-/// link; `usize::MAX` when they do not fit a `usize`. No stack is made on a
-/// link below 68 octets.
-///
-/// # Panics
-///
-/// If `messages` is less than 4 or more than 16, which no stack keeps. In a
-/// constant that is an error of the compiler.
+/// Each place has room for the Echo Reply to the longest datagram that
+/// [`reassembly_arena`] reassembles ([`reply_bytes`]). `usize::MAX` when they
+/// do not fit a `usize`.
 #[must_use]
 pub const fn message_arena(mtu: usize, messages: usize) -> usize {
-    assert!(
-        messages >= SLOTS && messages <= QUEUE,
-        "a stack keeps 4 to 16 ICMP messages"
-    );
     sat_mul_usize(messages, reply_bytes(reassembly_data(mtu)))
 }
 
-/// The largest link MTU an interface with `reassembly` and `messages` octets
-/// of arena uses: the longest IPv4 datagram its IP reassembles and answers.
-///
-/// It is at most the 65,535 octets of the longest datagram (RFC 791 section
-/// 3.1).
-#[must_use]
-pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
-    let mtu = arena_data(reassembly, messages) + HEADER4;
-    if mtu < LENGTH_MAX { mtu } else { LENGTH_MAX }
-}
-
-/// How many ICMP messages a stack with `reassembly` and `messages` octets of
-/// arena keeps: as many as there is room for with the longest reply to what
-/// a slot holds, at least one for each slot and at most [`QUEUE`].
-const fn arena_messages(reassembly: usize, messages: usize) -> usize {
-    let places = messages / reply_bytes(data_in(reassembly, SLOTS));
-    if places < SLOTS {
-        SLOTS
-    } else if places > QUEUE {
-        QUEUE
-    } else {
-        places
-    }
-}
-
-/// The most data octets of a datagram a stack with `reassembly` and
-/// `messages` octets of arena reassembles: what a slot holds, and no more
-/// than it can answer an Echo Request with.
-const fn arena_data(reassembly: usize, messages: usize) -> usize {
-    let held = data_in(reassembly, SLOTS);
-    let answered = data_answered(messages, arena_messages(reassembly, messages));
-    if held < answered { held } else { answered }
-}
-
-/// The limits of the IP layer on these two arenas.
+/// The limits of the IP layer on `reassembly` octets for its slots and
+/// `messages` places.
 const fn ip_limits(reassembly: usize, messages: usize) -> IpLimits {
-    let mut limits = IpLimits::new(arena_data(reassembly, messages));
-    limits.messages = arena_messages(reassembly, messages);
+    let mut limits = IpLimits::new(data_in(reassembly, SLOTS));
+    limits.messages = messages;
     limits
 }
-
-/// The reassembly arena of a stack configured for a 1500-octet link.
-pub const STANDARD_REASSEMBLY: usize = reassembly_arena(1500);
-
-/// The ICMP message arena of a stack configured for a 1500-octet link, for
-/// 16 messages.
-pub const STANDARD_MESSAGES: usize = message_arena(1500, QUEUE);
 
 pub use fictionet_layer_ip::{
     GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
@@ -153,8 +95,8 @@ const fn address_count(count: usize) -> usize {
 /// Replaces IP's static routes with `routing`'s at `now`.
 #[cold]
 #[inline(never)]
-fn install_routes<const R: usize, const MB: usize>(
-    host: &mut fictionet_layer_ip::Host<IpArena<R, MB>>,
+fn install_routes<IM: IpMemory>(
+    host: &mut fictionet_layer_ip::Host<IM>,
     now: u64,
     routing: &Routing,
 ) {
@@ -170,25 +112,6 @@ fn install_routes<const R: usize, const MB: usize>(
         let _ = host.add_route6(now, routing.routes6[at]);
         at += 1;
     }
-}
-
-/// The IP layer's memory in an interface: fixed-size arrays for every table
-/// and byte arena, requiring no heap allocation; `R` octets of reassembly
-/// arena and `MB` of ICMP messages.
-#[derive(Clone)]
-pub struct IpArena<const R: usize, const MB: usize>;
-
-impl<const R: usize, const MB: usize> IpMemory for IpArena<R, MB> {
-    type Addresses4 = [Cidr4; IP_ADDRESSES];
-    type Addresses6 = [Cidr6; IP_ADDRESSES];
-    type Routes4 = [Route4; IP_ROUTES];
-    type Routes6 = [Route6; IP_ROUTES];
-    type Slots = [Slot; SLOTS];
-    type Reassembly = [u8; R];
-    type Messages = [Message; QUEUE];
-    type MessageBytes = [u8; MB];
-    type PathMtu4 = [PathMtu4; PMTU4_SLOTS];
-    type PathMtu6 = [Pmtu6; PMTU6_SLOTS];
 }
 
 /// An ephemeral port for an active open that names none (RFC 6056 section
@@ -222,33 +145,17 @@ fn link_layer<LM: LinkMemory>(
     Link::new(&config, arenas, medium, address, sources, mtu)
 }
 
-/// Builds the stack's IP layer on fixed-size arrays with zero heap
-/// allocation, each slot holding the data its share of `R` octets holds and
-/// each ICMP message its share of `MB`; `None` when that cannot reassemble a
-/// datagram of the link's MTU or keep an ICMP message of it, or a share is
-/// past what a datagram carries (RFC 1122 section 3.3.2, RFC 791 section
-/// 3.1: `limits_valid`), or when the MTU is below 68. `Ip::new` checks both.
-#[allow(
-    clippy::large_stack_arrays,
-    reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
-)]
-fn ip_layer<const R: usize, const MB: usize>(
-    mtu: usize,
-    ipv4_ids: [u8; 32],
-) -> Option<Ip<IpArena<R, MB>>> {
-    let limits = ip_limits(R, MB);
-    let arenas = IpArenas {
-        addresses4: [NO_CIDR4; IP_ADDRESSES],
-        addresses6: [NO_CIDR6; IP_ADDRESSES],
-        routes4: [NO_ROUTE4; IP_ROUTES],
-        routes6: [NO_ROUTE6; IP_ROUTES],
-        slots: [FREE; SLOTS],
-        reassembly: [0; R],
-        messages: [NO_MESSAGE; QUEUE],
-        message_bytes: [0; MB],
-        path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
-        path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
-    };
+/// Builds the stack's IP layer on `arenas`: each reassembly slot holds the data
+/// its share of the octets holds, and there are as many ICMP messages as places.
+/// `None` when a slot cannot reassemble a datagram of the link's MTU (RFC 1122
+/// section 3.3.2), when there is no message or the octets do not hold the
+/// answer to such a datagram for each, or when the MTU is below 68 or past
+/// 65,535. `Ip::new` checks all of it.
+fn ip_layer<IM: IpMemory>(arenas: IpArenas<IM>, mtu: usize, ipv4_ids: [u8; 32]) -> Option<Ip<IM>> {
+    let limits = ip_limits(
+        arenas.reassembly.as_ref().len(),
+        arenas.messages.as_ref().len(),
+    );
     let mut config = IpConfig::new(mtu);
     config.ipv4_id_key = ipv4_ids;
     Ip::new(config, &limits, arenas)
@@ -315,11 +222,7 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-pub(crate) struct Stack<
-    LM: LinkMemory,
-    const R: usize = STANDARD_REASSEMBLY,
-    const MB: usize = STANDARD_MESSAGES,
-> {
+pub(crate) struct Stack<LM: LinkMemory, IM: IpMemory> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -341,7 +244,7 @@ pub(crate) struct Stack<
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
     link: Link<LM>,
-    ip: Ip<IpArena<R, MB>>,
+    ip: Ip<IM>,
     /// Which transport goes first at the next egress step: TCP's turn
     /// (`Turn::First`) or UDP's, as core's `Pair` takes them in turn.
     turn: Turn,
@@ -350,9 +253,10 @@ pub(crate) struct Stack<
     lookups: Lookups,
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> Clone for Stack<LM, R, MB>
+impl<LM: LinkMemory, IM: IpMemory> Clone for Stack<LM, IM>
 where
     Link<LM>: Clone,
+    Ip<IM>: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -378,7 +282,8 @@ use std::alloc::Global;
 
 /// The stack of a host, as the tests make it.
 #[cfg(test)]
-type HostStack = Stack<fictionet_layer_link::OwnedLink<Global>>;
+type HostStack =
+    Stack<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -388,6 +293,20 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
         fictionet_block::Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
         fictionet_block::Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
         fictionet_block::Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
+
+#[cfg(test)]
+/// IP's memory for packets of up to `mtu` octets and for `messages` ICMP
+/// messages.
+fn ip_arenas(
+    mtu: usize,
+    messages: usize,
+) -> fictionet_layer_ip::Arenas<fictionet_layer_ip::OwnedIp<Global>> {
+    fictionet_layer_ip::Arenas::on(
+        fictionet_block::Block::repeat(0, reassembly_arena(mtu), Global).unwrap(),
+        fictionet_block::Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
+        fictionet_block::Block::repeat(0, message_arena(mtu, messages), Global).unwrap(),
     )
 }
 
@@ -407,8 +326,8 @@ enum Lookups {
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
 /// directly (`Arrival::Done`).
-fn deliver_link_up_notice<const R: usize, const MB: usize>(
-    ip: &mut Ip<IpArena<R, MB>>,
+fn deliver_link_up_notice<IM: IpMemory>(
+    ip: &mut Ip<IM>,
     now: u64,
     record: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> bool {
@@ -418,19 +337,24 @@ fn deliver_link_up_notice<const R: usize, const MB: usize>(
     }
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
-    /// Creates a new stack on `link_arenas`, for `medium`, hardware `address`, IP `mtu`, the
-    /// link's entropy sources `sources`, and initial millisecond clock
+impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
+    /// Creates a new stack on `link_arenas` and `ip_arenas`, for `medium`,
+    /// hardware `address`, IP `mtu`, the link's entropy sources `sources`, and initial millisecond clock
     /// `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters. The device IP MTU must be between 68 octets and what the
-    /// stack's arenas take, [`arena_mtu(R, MB)`][arena_mtu]: its IP reassembles
-    /// datagrams of that MTU and keeps ICMP messages of it. Below 68 octets
+    /// memory lent takes: its IP reassembles datagrams of that MTU and keeps
+    /// ICMP messages of it. Below 68 octets
     /// no stack is made (RFC 791 section 3.2).
     #[must_use]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is one thing only the caller has"
+    )]
     pub fn new(
         link_arenas: LinkArenas<LM>,
+        ip_arenas: IpArenas<IM>,
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
@@ -448,7 +372,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
         let Some(link) = link_layer(link_arenas, medium, address, mtu as u32, sources) else {
             return None;
         };
-        let Some(ip) = ip_layer(mtu, ipv4_ids.into_key()) else {
+        let Some(ip) = ip_layer(ip_arenas, mtu, ipv4_ids.into_key()) else {
             return None;
         };
         // The empty configuration is made at time zero, before the clock starts.
@@ -551,7 +475,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
         match remote {
             Address::V4(o) => {
                 let remote = u32::from_be_bytes(o);
-                match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
+                match fictionet_layer_ip::select_source4(host.v4.as_ref(), host.v4_len, remote) {
                     Some(source) => Some(Address::V4(source.to_be_bytes())),
                     None => None,
                 }
@@ -755,7 +679,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
         let now = self.last_now;
         let len4 = address_count(addrs4_len);
         let len6 = address_count(addrs6_len);
-        if !Ip::<IpArena<R, MB>>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+        if !Ip::<IM>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
         // Every question below is asked at one time: IP's clock comes first.
@@ -847,7 +771,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
     /// `config_gen`).
     #[cold]
     #[inline(never)]
-    const fn copied(&mut self) {
+    fn copied(&mut self) {
         self.generation = self.ip.host.configured6().changes;
         self.sources = self.first_addresses();
         self.addresses = self.all_addresses();
@@ -870,7 +794,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
         reason = "generation check runs at the end of egress_loop and stays a single compare"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) const fn sync6(&mut self) -> bool {
+    pub(crate) fn sync6(&mut self) -> bool {
         if self.ip.host.configured6().changes == self.generation {
             return false;
         }
@@ -978,15 +902,15 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
     }
 
     /// The first assigned IPv4 and IPv6 addresses.
-    pub(crate) const fn first_addresses(&self) -> (u32, u128) {
+    pub(crate) fn first_addresses(&self) -> (u32, u128) {
         let host = &self.ip.host;
         let v4 = if host.v4_len > 0 {
-            host.v4[0].address
+            host.v4.as_ref()[0].address
         } else {
             0
         };
         let v6 = if host.v6_len > 0 {
-            host.v6[0].address
+            host.v6.as_ref()[0].address
         } else {
             0
         };
@@ -994,17 +918,17 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
     }
 
     /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
-    pub(crate) const fn all_addresses(&self) -> UdpAddresses {
+    pub(crate) fn all_addresses(&self) -> UdpAddresses {
         let host = &self.ip.host;
         let mut v4 = [0; UDP_ADDRESSES];
         let mut v6 = [0; UDP_ADDRESSES];
         let mut at = 0;
         while at < UDP_ADDRESSES {
             if at < host.v4_len {
-                v4[at] = host.v4[at].address;
+                v4[at] = host.v4.as_ref()[at].address;
             }
             if at < host.v6_len {
-                v6[at] = host.v6[at].address;
+                v6[at] = host.v6.as_ref()[at].address;
             }
             at += 1;
         }
@@ -1183,11 +1107,7 @@ const fn is_error(record: &IpAbove<'_>) -> bool {
 /// it once the slot is gone.
 #[cold]
 #[inline(never)]
-fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
-    ip: &mut Ip<IpArena<R, MB>>,
-    upper: &mut U,
-    now: u64,
-) {
+fn deliver_ip_held<U: Upper, IM: IpMemory>(ip: &mut Ip<IM>, upper: &mut U, now: u64) {
     let refused = match ip.held() {
         Some(record) => match upper.arrive(now, record) {
             Some(why) => Some(ip.held_refused(why)),
@@ -1204,11 +1124,7 @@ fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
 /// path (core's `teach`). Asking clears what the transport said.
 #[cold]
 #[inline(never)]
-fn error_taken<U: Upper, const R: usize, const MB: usize>(
-    ip: &mut Ip<IpArena<R, MB>>,
-    upper: &mut U,
-    now: u64,
-) {
+fn error_taken<U: Upper, IM: IpMemory>(ip: &mut Ip<IM>, upper: &mut U, now: u64) {
     if let Some(t) = upper.too_big_taken() {
         ip.path_too_big(now, t);
     }
@@ -1220,11 +1136,7 @@ fn error_taken<U: Upper, const R: usize, const MB: usize>(
     reason = "keeps the refusal in the ingress path"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn answer_ip_refusal<const R: usize, const MB: usize>(
-    ip: &mut Ip<IpArena<R, MB>>,
-    now: u64,
-    refusal: Option<IpRefusal<'_>>,
-) {
+fn answer_ip_refusal<IM: IpMemory>(ip: &mut Ip<IM>, now: u64, refusal: Option<IpRefusal<'_>>) {
     if let Some(why) = refusal {
         ip.refused(now, why);
     }
@@ -1243,8 +1155,8 @@ fn answer_ip_refusal<const R: usize, const MB: usize>(
     reason = "keeps IP and transport arrival fused into one pass per frame"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
-    ip: &mut Ip<IpArena<R, MB>>,
+fn deliver_ip_packet<U: Upper, IM: IpMemory>(
+    ip: &mut Ip<IM>,
     upper: &mut U,
     now: u64,
     packet: fictionet_interface_packets::ToIp<&[u8]>,
@@ -1273,7 +1185,7 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
     }
 }
 
-impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
+impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     /// The link took a frame itself (ARP, Neighbor Discovery, one dropped):
     /// IP, and then the transports, may send what they were told to wait
     /// for, as core's chain tells its upper layers.
@@ -1432,15 +1344,13 @@ mod tests {
     extern crate std;
 
     use super::*;
-    use fictionet_layer_link::OwnedLink;
+    use fictionet_layer_ip::OwnedIp;
 
-    /// A stack with `R` and `MB` octets of arena on a device of `mtu`.
-    fn configured<const R: usize, const MB: usize>(
-        medium: LinkMedium,
-        mtu: usize,
-    ) -> Option<Stack<OwnedLink<Global>, R, MB>> {
+    /// A stack made for packets of up to `most` octets, on a device of `mtu`.
+    fn configured(most: usize, medium: LinkMedium, mtu: usize) -> Option<HostStack> {
         Stack::new(
             host_arenas(),
+            ip_arenas(most, 4),
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
@@ -1453,22 +1363,6 @@ mod tests {
         )
     }
 
-    #[test]
-    fn stack_footprint_tracks_its_configured_arenas() {
-        type Standard = Stack<OwnedLink<Global>, STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
-        type Jumbo =
-            Stack<OwnedLink<Global>, { reassembly_arena(9000) }, { message_arena(9000, 16) }>;
-        assert_eq!(size_of::<HostStack>(), size_of::<Standard>());
-
-        let arena_growth = reassembly_arena(9000) - STANDARD_REASSEMBLY + message_arena(9000, 16)
-            - STANDARD_MESSAGES;
-        let stack_growth = size_of::<Jumbo>() - size_of::<Standard>();
-        // Layout padding can vary with the target, but the footprint must
-        // grow by the configured arenas rather than a fixed jumbo allocation.
-        let padding = 2 * align_of::<Jumbo>();
-        assert!(stack_growth.abs_diff(arena_growth) <= padding);
-    }
-
     /// The stack's arenas take their size from its configuration: one for
     /// a 1500-octet link takes device MTUs up to 1500, one for a 9000-octet
     /// link up to 9004, the whole blocks of eight octets its slots hold and
@@ -1478,36 +1372,30 @@ mod tests {
     /// reassembled). `MMS_R` is what the arena reassembles.
     #[test]
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
-        const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
-        const M9: usize = message_arena(9000, 16);
-        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 24_320));
-        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 144_384));
-        assert_eq!(arena_mtu(STANDARD_REASSEMBLY, STANDARD_MESSAGES), 1500);
-        assert_eq!(arena_mtu(JUMBO_REASSEMBLY, M9), 9004);
+        assert_eq!(
+            (reassembly_arena(1500), message_arena(1500, 16)),
+            (7172, 24_320)
+        );
+        assert_eq!(
+            (reassembly_arena(9000), message_arena(9000, 16)),
+            (40940, 144_384)
+        );
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
             for mtu in [68, 576, 1500] {
-                let stack = configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(medium, mtu)
-                    .expect("a device MTU the arenas take");
+                let stack = configured(1500, medium, mtu).expect("a device MTU the arenas take");
                 assert_eq!(stack.ip.reasm.data_max, 1480);
                 assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 1480);
             }
             for mtu in [68, 1500, 9000, 9004] {
-                let stack = configured::<JUMBO_REASSEMBLY, M9>(medium, mtu)
-                    .expect("a device MTU the arenas take");
+                let stack = configured(9000, medium, mtu).expect("a device MTU the arenas take");
                 assert_eq!(stack.ip.reasm.data_max, 8984);
                 assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 8984);
             }
             for mtu in [1501, 9000, 65535] {
-                assert!(
-                    configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(medium, mtu).is_none(),
-                    "{mtu}"
-                );
+                assert!(configured(1500, medium, mtu).is_none(), "{mtu}");
             }
             for mtu in [9005, 65535] {
-                assert!(
-                    configured::<JUMBO_REASSEMBLY, M9>(medium, mtu).is_none(),
-                    "{mtu}"
-                );
+                assert!(configured(9000, medium, mtu).is_none(), "{mtu}");
             }
         }
     }
@@ -1520,14 +1408,14 @@ mod tests {
     /// `ip_layer_none_of_limits_invalid`).
     #[test]
     fn ip_layer_answers_as_limits_valid_does() {
-        fn check<const R: usize, const MB: usize>() {
-            let limits = ip_limits(R, MB);
+        for most in [100, 1500, 9000] {
+            let limits = ip_limits(reassembly_arena(most), 4);
             for mtu in (0..=9100).chain([65_535, 65_536, 70_000]) {
-                let made = ip_layer::<R, MB>(mtu, [3; 32]);
+                let made = ip_layer(ip_arenas(most, 4), mtu, [3; 32]);
                 assert_eq!(
                     made.is_some(),
                     mtu >= 68 && fictionet_layer_ip::limits_valid(&limits, mtu),
-                    "R {R} MB {MB} mtu {mtu}"
+                    "most {most} mtu {mtu}"
                 );
                 if let Some(ip) = made {
                     #[allow(
@@ -1535,36 +1423,31 @@ mod tests {
                         reason = "mtu is at most 65,535 here"
                     )]
                     let expected = (mtu.saturating_sub(20) as u32, mtu.saturating_sub(40) as u32);
-                    assert_eq!(ip.host.payload_max, expected, "R {R} MB {MB} mtu {mtu}");
+                    assert_eq!(ip.host.payload_max, expected, "most {most} mtu {mtu}");
                 }
             }
         }
-        check::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>();
-        check::<{ reassembly_arena(9000) }, { message_arena(9000, 16) }>();
-        check::<STANDARD_REASSEMBLY, { message_arena(9000, 16) }>();
-        check::<{ reassembly_arena(9000) }, STANDARD_MESSAGES>();
-        check::<600, 1200>();
     }
 
     /// The longest ICMP message kept answers the longest datagram
-    /// reassembled, whichever of the two arenas is the larger.
+    /// reassembled. IP is not made with less room than that.
     #[test]
     fn a_message_is_as_long_as_the_longest_datagram_reassembled() {
-        fn sizes<const R: usize, const MB: usize>() -> (usize, usize) {
-            let stack = configured::<R, MB>(LinkMedium::Ethernet, 1500).unwrap();
-            (stack.ip.reasm.data_max, stack.ip.host.icmp.size)
+        for (most, data, message) in [(1500, 1480, 1520), (9000, 8984, 9024)] {
+            let stack = configured(most, LinkMedium::Ethernet, 1500).unwrap();
+            assert_eq!(stack.ip.reasm.data_max, data);
+            assert_eq!(stack.ip.host.icmp.size, message);
+            let mut less = ip_arenas(most, 4);
+            less.message_bytes = ip_arenas(most, 3).message_bytes;
+            assert!(ip_layer(less, 1500, [3; 32]).is_none());
         }
-        const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
-        const JUMBO_MESSAGES: usize = message_arena(9000, 16);
-        assert_eq!(sizes::<JUMBO_REASSEMBLY, JUMBO_MESSAGES>(), (8984, 9024));
-        assert_eq!(sizes::<JUMBO_REASSEMBLY, STANDARD_MESSAGES>(), (6040, 6080));
-        assert_eq!(sizes::<STANDARD_REASSEMBLY, JUMBO_MESSAGES>(), (1480, 1520));
     }
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
         let mut stack = HostStack::new(
             host_arenas(),
+            ip_arenas(1500, 16),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1607,6 +1490,7 @@ mod tests {
         let ipv4_group = 0xef00_0001;
         let mut stack = HostStack::new(
             host_arenas(),
+            ip_arenas(1500, 16),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1660,26 +1544,16 @@ mod tests {
     /// ceiling stays, so 65536 is refused whatever the arenas.
     #[test]
     fn stack_new_accepts_1500_mtu_and_rejects_1501_and_65536() {
-        const R: usize = reassembly_arena(65_535);
-        const MB: usize = message_arena(65_535, 4);
-        assert!(
-            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1500)
-                .is_some()
-        );
-        assert!(
-            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1501)
-                .is_none()
-        );
-        assert!(
-            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 65_536)
-                .is_none()
-        );
-        assert!(configured::<R, MB>(LinkMedium::Ethernet, 65_536).is_none());
+        assert!(configured(1500, LinkMedium::Ethernet, 1500).is_some());
+        assert!(configured(1500, LinkMedium::Ethernet, 1501).is_none());
+        assert!(configured(1500, LinkMedium::Ethernet, 65_536).is_none());
+        assert!(configured(65_535, LinkMedium::Ethernet, 65_536).is_none());
     }
 
     fn ip_stack() -> HostStack {
         HostStack::new(
             host_arenas(),
+            ip_arenas(1500, 16),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1703,7 +1577,7 @@ mod tests {
     }
 
     /// Every table of IP that a reader can see, as text.
-    fn ip_tables(ip: &Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>) -> std::string::String {
+    fn ip_tables(ip: &Ip<OwnedIp<Global>>) -> std::string::String {
         let h = &ip.host;
         let r = &ip.reasm;
         std::format!(
@@ -1768,30 +1642,15 @@ mod tests {
         clippy::large_stack_arrays,
         reason = "the arenas of the stack's IP, as the stack makes them"
     )]
-    fn built(
-        stack: &HostStack,
-        gateway4: u32,
-        gateway6: u128,
-    ) -> Option<Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>> {
+    fn built(stack: &HostStack, gateway4: u32, gateway6: u128) -> Option<Ip<OwnedIp<Global>>> {
         let host = &stack.ip.host;
         let mut config = IpConfig::new(stack.ip.mtu());
         config.gateway4 = gateway4;
         config.ipv4_id_key = [3; 32];
         config.gateway6 = gateway6;
         config.loopback = stack.ip.loopback();
-        let limits = ip_limits(STANDARD_REASSEMBLY, STANDARD_MESSAGES);
-        let arenas = IpArenas {
-            addresses4: [NO_CIDR4; IP_ADDRESSES],
-            addresses6: [NO_CIDR6; IP_ADDRESSES],
-            routes4: [NO_ROUTE4; IP_ROUTES],
-            routes6: [NO_ROUTE6; IP_ROUTES],
-            slots: [FREE; SLOTS],
-            reassembly: [0; STANDARD_REASSEMBLY],
-            messages: [NO_MESSAGE; QUEUE],
-            message_bytes: [0; STANDARD_MESSAGES],
-            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
-            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
-        };
+        let limits = ip_limits(reassembly_arena(1500), 16);
+        let arenas = ip_arenas(1500, 16);
         Ip::build(
             config,
             &limits,
@@ -1820,6 +1679,7 @@ mod tests {
     ) -> Option<usize> {
         let mut stack = HostStack::new(
             host_arenas(),
+            ip_arenas(1500, 16),
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
@@ -2034,6 +1894,7 @@ mod tests {
         for medium in [LinkMedium::Ip, LinkMedium::Ethernet] {
             let mut stack = HostStack::new(
                 host_arenas(),
+                ip_arenas(1500, 16),
                 medium,
                 [2, 0, 0, 0, 0, 1],
                 1500,
@@ -2060,10 +1921,7 @@ mod tests {
                     let (address, prefix) = POOL6[draw(among)];
                     *cidr = Cidr6 { address, prefix };
                 }
-                let valid = Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
-                    &a4[..n4],
-                    &a6[..n6],
-                );
+                let valid = Ip::<OwnedIp<Global>>::addrs_valid(&a4[..n4], &a6[..n6]);
                 let answer = apply(&mut stack, &a4[..n4], &a6[..n6]);
                 assert_eq!(answer, valid, "{:?} {:?}", &a4[..n4], &a6[..n6]);
                 if answer {

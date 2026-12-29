@@ -1,11 +1,12 @@
-//! How many sockets a [`Net`](super::Net) has, their buffers, and how many
-//! neighbors its link knows.
+//! How many sockets a [`Net`](super::Net) has, their buffers, how many
+//! neighbors its link knows, and its IP packets.
 
 use fictionet_block::Borrowed;
 use fictionet_layer_link::OWED_UP;
 use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_stack::sockets::layout::{add, mul};
 use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
+use fictionet_stack::{message_arena, reassembly_arena};
 
 use crate::iface::borrowed::octets;
 
@@ -16,6 +17,14 @@ const NEIGHBORS: usize = 64;
 /// The fewest places [`Limits::neighbors`] can set: the default routers keep
 /// theirs, and one more is needed to find any other host.
 const FEWEST_NEIGHBORS: usize = ROUTERS6 + 1;
+
+/// The least [`Limits::packet_bytes`] can set: every link carries an IPv4
+/// packet of 68 octets (RFC 791 section 3.2).
+const FEWEST_PACKET_BYTES: usize = 68;
+
+/// The fewest ICMP messages [`Limits::icmp_messages`] can set: an answer for
+/// each datagram that can be in reassembly.
+const FEWEST_MESSAGES: usize = fictionet_layer_ip::SLOTS;
 
 /// How many sockets a network has, how large their buffers are, and how many
 /// neighbors it knows. It sets the memory the network takes.
@@ -45,6 +54,8 @@ pub struct Limits {
     tcp: fictionet_layer_tcp::Config,
     udp: fictionet_layer_udp::Config,
     neighbors: Neighbors,
+    pub(super) packet_bytes: usize,
+    icmp_messages: usize,
 }
 
 /// How many neighbors of each family a network knows.
@@ -66,6 +77,12 @@ pub struct Layout {
     pub neighbors: usize,
     /// Places for what the link has to tell IP.
     pub link_notices: usize,
+    /// Octets to put datagrams back together in.
+    pub reassembly: usize,
+    /// Places for ICMP messages owed.
+    pub messages: usize,
+    /// Octets of those messages.
+    pub message_bytes: usize,
 }
 
 impl Limits {
@@ -87,6 +104,8 @@ impl Limits {
                 payload_bytes: 65_536,
             },
             neighbors: Neighbors::ForSockets,
+            packet_bytes: 1500,
+            icmp_messages: fictionet_layer_ip::QUEUE,
         }
     }
 
@@ -198,6 +217,32 @@ impl Limits {
         self
     }
 
+    /// The largest IP packet that the network sends, in bytes, where its device
+    /// takes as much. The default is 1500, which is what most Ethernet carries. It must
+    /// be at least 68, and above 65,535 it only takes more memory.
+    ///
+    /// Set it for a device with jumbo frames:
+    /// [the guide](crate::guide::devices#large-packets) has a program. The memory for it
+    /// is about four times this number to put packets back together in, and once for each of
+    /// the [`icmp_messages`](Self::icmp_messages).
+    #[must_use]
+    pub const fn packet_bytes(mut self, bytes: usize) -> Self {
+        self.packet_bytes = bytes;
+        self
+    }
+
+    /// How many ICMP messages, such as answers to pings, the network keeps until
+    /// they can be sent. The default is 16, each 1568 bytes of memory with packets of up
+    /// to 1500 bytes. It must be at least 4.
+    ///
+    /// Answers wait when the hardware address of the other machine is not known yet, or
+    /// when the device is full. While all places are taken, a `ping` gets no answer.
+    #[must_use]
+    pub const fn icmp_messages(mut self, count: usize) -> Self {
+        self.icmp_messages = count;
+        self
+    }
+
     /// Whether [`Self::neighbors`] set fewer than [`FEWEST_NEIGHBORS`].
     const fn too_few_neighbors(&self) -> bool {
         if let Neighbors::Set(count) = self.neighbors {
@@ -227,9 +272,8 @@ impl Limits {
     /// How many bytes of memory [`Builder::build_in`](crate::Builder::build_in) needs for
     /// these limits, wherever they lie.
     ///
-    /// They are for the sockets and for the link: its neighbors, and what it has
-    /// to tell IP. The memory for IP packets is not counted: it is part of the
-    /// [`Net`](crate::Net) that `build_in` returns, and stands where you keep it.
+    /// They are for the sockets, for the link's neighbors and what it has to tell IP, and
+    /// for IP's packets: those it puts back together and the ICMP messages it keeps.
     ///
     /// # Panics
     ///
@@ -262,7 +306,10 @@ impl Limits {
 
     /// The length of each part of the memory.
     pub(crate) const fn layout(&self) -> Result<Layout, LayoutError> {
-        if self.too_few_neighbors() {
+        if self.too_few_neighbors()
+            || self.packet_bytes < FEWEST_PACKET_BYTES
+            || self.icmp_messages < FEWEST_MESSAGES
+        {
             return Err(LayoutError::InvalidConfig);
         }
         let sockets = match socket_layout(&self.config()) {
@@ -279,10 +326,18 @@ impl Limits {
         let Some(link_notices) = add(OWED_UP, failures) else {
             return Err(LayoutError::Overflow);
         };
+        let reassembly = reassembly_arena(self.packet_bytes);
+        let message_bytes = message_arena(self.packet_bytes, self.icmp_messages);
+        if (reassembly == usize::MAX) | (message_bytes == usize::MAX) {
+            return Err(LayoutError::Overflow);
+        }
         Ok(Layout {
             sockets,
             neighbors,
             link_notices,
+            reassembly,
+            messages: self.icmp_messages,
+            message_bytes,
         })
     }
 

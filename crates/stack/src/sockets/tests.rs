@@ -4,6 +4,7 @@
 
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+use fictionet_layer_ip::OwnedIp;
 use fictionet_layer_link::OwnedLink;
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
@@ -23,6 +24,8 @@ use crate::time::Instant;
 extern crate std;
 
 use self::std::vec::Vec;
+
+type Iface = InterfaceOf<OwnedLink<Global>, OwnedIp<Global>>;
 
 struct Rows<const N: usize>;
 
@@ -204,24 +207,20 @@ impl Device for Wire {
     fn send(&mut self) {}
 }
 
-const REASSEMBLY: usize = crate::reassembly_arena(1500);
-const MESSAGES: usize = crate::message_arena(1500, 16);
-
 /// An interface on that device, with the address `address`.
-fn interface(
-    address: Address,
-    prefix_len: u8,
-) -> InterfaceOf<OwnedLink<Global>, REASSEMBLY, MESSAGES> {
+fn interface(address: Address, prefix_len: u8) -> Iface {
     let sources = fictionet_layer_link::Sources {
         nd: NdSource::new([1; 32]),
         dad: DadSource::new([2; 32]),
     };
     let mut iface = InterfaceOf::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         None,
         sources,
         PortSource::new([3; 32]),
         fictionet_core::Ipv4IdKey::new([4; 32]),
+        1500,
         &mut Wire,
         Instant::from_millis(7),
     )
@@ -391,7 +390,7 @@ fn neighbour_answer(peer: u8) -> Vec<u8> {
 }
 
 fn connect_next(
-    iface: &mut InterfaceOf<OwnedLink<Global>, REASSEMBLY, MESSAGES>,
+    iface: &mut Iface,
     ms: i64,
     wire: &mut NeighbourWire,
     sockets: &mut SocketSet<Rows<1>, UdpRows<0>>,
@@ -433,7 +432,7 @@ enum LookupCase {
 }
 
 fn lookup_listener() -> (
-    InterfaceOf<OwnedLink<Global>, REASSEMBLY, MESSAGES>,
+    Iface,
     NeighbourWire,
     SocketSet<Rows<1>, UdpRows<0>>,
     TcpHandle,
@@ -450,12 +449,14 @@ fn lookup_listener() -> (
         nd: NdSource::new([1; 32]),
         dad: DadSource::new([2; 32]),
     };
-    let mut iface = InterfaceOf::<OwnedLink<Global>, REASSEMBLY, MESSAGES>::new(
+    let mut iface = Iface::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         Some([2, 0, 0, 0, 0, 1]),
         sources,
         PortSource::new([3; 32]),
         fictionet_core::Ipv4IdKey::new([4; 32]),
+        1500,
         &mut wire,
         Instant::from_millis(0),
     )

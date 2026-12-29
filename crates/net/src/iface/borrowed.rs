@@ -4,6 +4,7 @@
 use core::alloc::Allocator;
 
 use fictionet_block::{Block, Borrowed, Filling, Region, Table};
+use fictionet_layer_ip::Message;
 use fictionet_layer_link::{Neighbour, OwedUp, nd::Neighbour6};
 use fictionet_layer_tcp::{Owed, Run, flight_runs_for};
 use fictionet_layer_udp::Meta;
@@ -51,6 +52,9 @@ pub const fn octets<A: Allocator>(cfg: &SocketConfig, need: &Layout) -> Result<u
     let sum = and::<Neighbour, A>(Some(0), 1, need.neighbors);
     let sum = and::<Neighbour6, A>(sum, 1, need.neighbors);
     let sum = and::<OwedUp, A>(sum, 1, need.link_notices);
+    let sum = and::<u8, A>(sum, 1, need.reassembly);
+    let sum = and::<Message, A>(sum, 1, need.messages);
+    let sum = and::<u8, A>(sum, 1, need.message_bytes);
     let sum = and::<OwnedTcpRow<A>, A>(sum, 1, t.connections);
     let sum = and::<u8, A>(sum, t.connections, t.receive_bytes);
     let sum = and::<u8, A>(sum, t.connections, t.send_bytes);

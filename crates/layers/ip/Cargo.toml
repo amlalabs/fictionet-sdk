@@ -25,6 +25,7 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-packets/small", "fictionet-proto-ip/small"]
 
 [dependencies]
+fictionet-block = { version = "0.1.0", path = "../../base/block", default-features = false }
 fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
 fictionet-core = { version = "0.1.0", path = "../../base/core" }
 fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }

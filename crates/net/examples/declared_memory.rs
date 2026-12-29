@@ -1,4 +1,4 @@
-//! A network without a heap: its sockets live in an array of the program,
+//! A network without a heap: its memory is an array of the program,
 //! as large as a constant says. The device is a fixed ring of frames.
 //!
 //! The second command builds `fictionet-net` without its `alloc` feature.
@@ -18,12 +18,14 @@ use fictionet_net::{Error, Limits, Net, Secrets};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
 /// datagrams in 1500 bytes. A queue holds at least 1452 bytes. The network
-/// talks to at most 8 hosts on its link at a time.
+/// talks to at most 8 hosts on its link at a time, and keeps at most 4 answers
+/// to pings that can't be sent yet.
 const MAX: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(2)
     .udp_queue_bytes(1500)
-    .neighbors(8);
+    .neighbors(8)
+    .icmp_messages(4);
 
 fn main() -> Result<(), Error> {
     // 4 frames of 1500 bytes.
@@ -41,6 +43,10 @@ fn main() -> Result<(), Error> {
 
     // On the stack here. It is an ordinary array of bytes, so it can be in a
     // `static` as well.
+    #[expect(
+        clippy::large_stack_arrays,
+        reason = "a computer's stack has room for it"
+    )]
     let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
     // These could be other limits, chosen while the program runs, as long as
     // they need no more memory than there is.
@@ -67,9 +73,6 @@ fn main() -> Result<(), Error> {
         println!("got {:?} from {from}", core::str::from_utf8(data));
         assert_eq!(data, message);
     })?;
-    println!(
-        "the network keeps its sockets and neighbors in {} bytes",
-        MAX.memory_bytes()
-    );
+    println!("the network takes {} bytes", MAX.memory_bytes());
     Ok(())
 }

@@ -117,6 +117,7 @@ fn node(last: u8, seed: u64) -> Node {
     dad[..8].copy_from_slice(&seed.to_le_bytes());
     let mut stack = HostStack::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         Medium::Ethernet,
         address,
         MTU,

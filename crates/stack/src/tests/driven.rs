@@ -43,11 +43,7 @@ use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame, Taken};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
-use fictionet_layer_ip::{
-    ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
-    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
-    PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
-};
+use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip, NO_CIDR4, NO_CIDR6, OwnedIp};
 use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
@@ -60,8 +56,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
 use fictionet_stack::time::Duration;
 use fictionet_stack::{
-    HostStack, IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES,
-    STANDARD_REASSEMBLY, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
+    HostStack, IFACE_MAX_ADDR_COUNT, LowerStep, Routing, TcpEthStep, TcpIpStep, UdpEthStep,
+    UdpIpStep, Upper,
 };
 
 // ---------------------------------------------------------------------
@@ -270,7 +266,7 @@ struct Layers {
     addresses: Addresses,
     sizes: (usize, usize),
     link: Link<OwnedLink<Global>>,
-    ip: Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
+    ip: Ip<OwnedIp<Global>>,
     tcp_first: bool,
 }
 
@@ -293,19 +289,8 @@ impl Layers {
             mtu as u32,
         )
         .unwrap();
-        let limits = crate::ip_limits(STANDARD_REASSEMBLY, STANDARD_MESSAGES);
-        let arenas = IpArenas {
-            addresses4: [NO_CIDR4; IP_ADDRESSES],
-            addresses6: [NO_CIDR6; IP_ADDRESSES],
-            routes4: [NO_ROUTE4; IP_ROUTES],
-            routes6: [NO_ROUTE6; IP_ROUTES],
-            slots: [FREE; SLOTS],
-            reassembly: [0; STANDARD_REASSEMBLY],
-            messages: [NO_MESSAGE; QUEUE],
-            message_bytes: [0; STANDARD_MESSAGES],
-            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
-            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
-        };
+        let limits = crate::ip_limits(crate::reassembly_arena(1500), 16);
+        let arenas = crate::ip_arenas(1500, 16);
         let mut config = IpConfig::new(mtu);
         config.ipv4_id_key = [3; 32];
         let ip = Ip::new(config, &limits, arenas).unwrap();
@@ -345,10 +330,7 @@ impl Layers {
         let now = self.last_now;
         let len4 = addrs4_len.min(IFACE_MAX_ADDR_COUNT);
         let len6 = addrs6_len.min(IFACE_MAX_ADDR_COUNT);
-        if !Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
-            &addrs4[..len4],
-            &addrs6[..len6],
-        ) {
+        if !Ip::<OwnedIp<Global>>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
         let redirect = self.ip.host.take_redirect4(now);
@@ -503,7 +485,7 @@ impl Layers {
 
     /// IP's arrival and the upper's, as core's chain makes them.
     fn ip_packet(
-        ip: &mut Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
+        ip: &mut Ip<OwnedIp<Global>>,
         up: &mut Up,
         now: u64,
         packet: fictionet_interface_packets::ToIp<&[u8]>,
@@ -1014,6 +996,7 @@ impl Twin {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
         let mut fused = HostStack::new(
             crate::host_arenas(),
+            crate::ip_arenas(1500, 16),
             medium,
             mac(last),
             mtu,
@@ -1362,6 +1345,7 @@ impl Peer {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
         let mut stack = HostStack::new(
             crate::host_arenas(),
+            crate::ip_arenas(1500, 16),
             medium,
             mac(last),
             mtu,

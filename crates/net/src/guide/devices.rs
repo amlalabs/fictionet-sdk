@@ -62,27 +62,23 @@
 //!
 //! # Large packets
 //!
-//! A network is made for IP packets of up to 1500 bytes, whatever the device
-//! says. For a device that takes more, choose the size when you compile:
+//! A network sends IP packets of up to 1500 bytes, whatever the device
+//! says. For a device that takes more, say so in the limits:
 //!
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-//! use fictionet_net::memory::{message_arena, reassembly_arena};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
 //! # use fictionet_net::{Limits, Net};
-//!
-//! const LARGEST: usize = 9000;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let hardware = HardwareAddress::Ip;
-//! # let limits = Limits::new();
-//! let net = Net::builder(hardware, secrets()?, limits)
-//!     .ip_arenas::<{ reassembly_arena(LARGEST) }, { message_arena(LARGEST, 4) }>()
-//!     .build(&mut device, Instant::ZERO)?;
+//! let limits = Limits::new().tcp_sockets(4).packet_bytes(9000);
+//! let net = Net::builder(hardware, secrets()?, limits).build(&mut device, Instant::ZERO)?;
 //! # Ok(())
 //! # }
 //! ```
 //!
-//! The size leaves out the 14 bytes of Ethernet.
+//! The size leaves out the 14 bytes of Ethernet. [`Limits::packet_bytes`](crate::Limits::packet_bytes)
+//! says what memory it takes.

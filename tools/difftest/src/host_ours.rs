@@ -139,12 +139,13 @@ fn network(
     let hardware = HardwareAddress::Ethernet(EthernetAddress(config.mac));
     let (rx, tx) = tcp_bytes;
     let limits = net::Limits::new().tcp_sockets(rows).tcp_receive_bytes(rx).tcp_send_bytes(tx)
-        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES);
+        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES)
+        // The largest device MTU a scenario draws.
+        .packet_bytes(9000);
     let build = || -> Box<HostNet> {
         Box::new(
             net::Net::builder(hardware, secrets_of(config.seed), limits)
                 .acquiring()
-                .ip_arenas()
                 .build(device, now)
                 .expect("the device and the host's socket limits"),
         )

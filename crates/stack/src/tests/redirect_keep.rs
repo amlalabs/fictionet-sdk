@@ -583,6 +583,7 @@ fn one(seed: u64) -> Outcome {
     let mut d = Draw(seed);
     let mut stack = HostStack::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         LinkMedium::Ip,
         [0; 6],
         1500,

@@ -1,6 +1,7 @@
 //! The router as the device of its own `Net`.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_net::Net;
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -132,15 +133,9 @@ where
     ///
     /// [`Error::Address`]: the router has more addresses than one `Net` takes, four of IPv4 and
     /// four of IPv6.
-    pub fn attach<
-        TM: TcpMemory,
-        UM: UdpMemory,
-        LM: LinkMemory,
-        const RB: usize,
-        const MB: usize,
-    >(
+    pub fn attach<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         &self,
-        net: &mut Net<TM, UM, LM, RB, MB>,
+        net: &mut Net<TM, UM, LM, IM>,
     ) -> Result<(), Error> {
         let list = self.addresses()?;
         let Ok(()) = net.set_ip_addrs(&list.cidrs[..list.len]) else {

@@ -5,6 +5,7 @@ use core::alloc::Allocator;
 use core::marker::PhantomData;
 
 use fictionet_block::{Block, Filling, Table};
+use fictionet_layer_ip::{Arenas as IpArenas, NO_MESSAGE};
 use fictionet_layer_link::nd::NO_NEIGHBOUR6;
 use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_UP};
 use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
@@ -15,7 +16,7 @@ use fictionet_stack::sockets::{
 
 use super::build::{SetMemory, unbound};
 use super::heap::{Heap, HeapOf, OnHeap, more, with};
-use crate::memory::{DefaultAllocator, OwnedLink};
+use crate::memory::{DefaultAllocator, OwnedIp, OwnedLink};
 use crate::net::Layout;
 
 /// A TCP row on owned buffers and tables.
@@ -71,7 +72,7 @@ impl<const ACQUIRE: bool, A: Allocator, G: Heap<A>> UdpMemory for OwnedUdp<ACQUI
 
 /// The memory of a network that owns it: the link's and the sockets'.
 type OwnedMemory<const ACQUIRE: bool, A, G> = (
-    LinkArenas<OwnedLink<A>>,
+    (LinkArenas<OwnedLink<A>>, IpArenas<OwnedIp<A>>),
     SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>>,
 );
 
@@ -274,7 +275,26 @@ fn link_memory<A: Allocator, H: Heap<A>>(
     Some(LinkArenas::on(neighbors, neighbors6, notices))
 }
 
-/// The link's and the sockets' memory for `cfg` from `heap`, `need` its
+/// IP's memory for `need`, or `None` when it is refused.
+fn ip_memory<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    need: &Layout,
+) -> Option<IpArenas<OwnedIp<A>>> {
+    let Some(reassembly) = heap.places(need.reassembly, 0) else {
+        return None;
+    };
+    let messages = heap.places(need.messages, NO_MESSAGE);
+    let Some(both) = with(heap, reassembly, messages) else {
+        return None;
+    };
+    let message_bytes = heap.places(need.message_bytes, 0);
+    let Some(((reassembly, messages), message_bytes)) = with(heap, both, message_bytes) else {
+        return None;
+    };
+    Some(IpArenas::on(reassembly, messages, message_bytes))
+}
+
+/// The link's, IP's and the sockets' memory for `cfg` from `heap`, `need` its
 /// layout, or `None` when it is refused. The rows of UDP keep `later`, to grow
 /// from; their sockets may acquire the interface's IPv4 address when `ACQUIRE`.
 pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
@@ -286,8 +306,12 @@ pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     let Some(link) = link_memory(heap, need) else {
         return None;
     };
+    let ip = ip_memory(heap, need);
+    let Some(below) = with(heap, link, ip) else {
+        return None;
+    };
     let sockets = set_memory(heap, later, cfg, &need.sockets);
-    with(heap, link, sockets)
+    with(heap, below, sockets)
 }
 
 #[cfg(all(test, feature = "std"))]

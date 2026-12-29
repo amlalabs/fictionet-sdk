@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(fictionet_model, feature(allocator_api))]
 #![allow(
     clippy::inline_always,
     reason = "the fused pass is the design: the datagram path inlines into the stack's one call"
@@ -39,7 +40,7 @@ pub use given::{
 pub use icmp::{BURST, Icmp, Limit, Message, NO_MESSAGE, QUEUE};
 pub use id4::BUCKETS as ID4_BUCKETS;
 pub use memory::{
-    Arenas, Limits, Memory, data_answered, data_in, emtu_r, layout, limits_valid, reassembles,
+    Arenas, Limits, Memory, OwnedIp, data_in, emtu_r, layout, limits_valid, reassembles,
     reassembly_data, reply_bytes,
 };
 pub use multicast::{

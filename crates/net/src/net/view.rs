@@ -4,6 +4,7 @@
 //! mutable borrow makes every call.
 
 use core::ops::{Deref, DerefMut};
+use fictionet_layer_ip::Memory as IpMemory;
 
 use fictionet_core::{Address, Endpoint};
 use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocketFacade};
@@ -667,8 +668,8 @@ impl<T> core::fmt::Debug for Udp<T> {
 
 /// The part of a network that sends and receives datagrams: the `T` of the [`Udp`] that
 /// [`Net::udp_mut`](super::Net::udp_mut) gives. You never need to write it.
-pub type UdpTable<'a, UM, LM, const R: usize, const MB: usize> =
-    SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<LM, R, MB>>;
+pub type UdpTable<'a, UM, LM, IM> =
+    SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<LM, IM>>;
 
 /// The sockets a call works on, and the interface it sends through. Its parts
 /// are type parameters because Aeneas returns no borrow through a field
@@ -912,9 +913,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
 
 /// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
 /// when `fill` answers `Some`, else given up.
-pub(super) fn udp_send_with<LM: LinkMemory, UM, S, const R: usize, const MB: usize, T>(
+pub(super) fn udp_send_with<LM: LinkMemory, UM, S, IM: IpMemory, T>(
     sockets: &mut UdpCalls<S>,
-    iface: &InterfaceOf<LM, R, MB>,
+    iface: &InterfaceOf<LM, IM>,
     h: UdpHandle,
     len: usize,
     to: &UdpTo,
@@ -934,8 +935,7 @@ where
     Ok(filled)
 }
 
-impl<LM: LinkMemory, UM, S, const R: usize, const MB: usize>
-    Udp<SocketsOn<UdpCalls<S>, &InterfaceOf<LM, R, MB>>>
+impl<LM: LinkMemory, UM, S, IM: IpMemory> Udp<SocketsOn<UdpCalls<S>, &InterfaceOf<LM, IM>>>
 where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,

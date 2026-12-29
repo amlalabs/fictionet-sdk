@@ -64,6 +64,7 @@ fn sources() -> fictionet_layer_link::Sources {
 fn stack_mtu(medium: LinkMedium, v6: bool, mtu: usize) -> HostStack {
     let mut stack = HostStack::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         medium,
         MAC,
         mtu,

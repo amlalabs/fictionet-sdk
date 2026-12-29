@@ -1170,6 +1170,7 @@ dependencies = [
 name = "fictionet-layer-ip"
 version = "0.1.0"
 dependencies = [
+ "fictionet-block",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-datagrams",

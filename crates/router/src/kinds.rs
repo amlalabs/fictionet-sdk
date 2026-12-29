@@ -2,8 +2,6 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_layer_ip::{Cidr4, Cidr6, Ip, is_unicast4, mask4, mask6};
-use fictionet_net::memory::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
-use fictionet_stack::IpArena;
 
 /// Whether `a` and `b` are the same address.
 pub const fn same(a: Address, b: Address) -> bool {
@@ -85,7 +83,9 @@ pub const fn is_group(address: Address) -> bool {
 
 /// Whether a machine may hold these addresses, by the rule of the IP layer.
 pub const fn may_hold(addrs4: &[Cidr4], addrs6: &[Cidr6]) -> bool {
-    Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(addrs4, addrs6)
+    Ip::<fictionet_net::memory::OwnedIp<fictionet_net::memory::Borrowed<'static>>>::addrs_valid(
+        addrs4, addrs6,
+    )
 }
 
 /// Whether `address` is that of one machine (RFC 1812 section 5.3.7, RFC

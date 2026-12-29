@@ -103,6 +103,7 @@ pub fn make(m: Making) -> HostStack {
     };
     HostStack::new(
         crate::host_arenas(),
+        crate::ip_arenas(1500, 16),
         m.medium,
         address,
         m.mtu,
