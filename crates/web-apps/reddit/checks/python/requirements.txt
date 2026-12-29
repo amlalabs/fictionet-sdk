@@ -1,0 +1,2 @@
+asyncpraw==8.0.3
+praw==8.0.3

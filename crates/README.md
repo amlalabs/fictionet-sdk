@@ -12,6 +12,7 @@ and it brings in the rest. Read [`net`](net/) next, for the sockets.
 | [`interfaces`](interfaces/) | What two neighboring layers hand each other. |
 | [`protocols`](protocols/) | Reading and writing the packets of 26 protocols. |
 | [`engines`](engines/) | DHCP, DNS, HTTP, SSH and others as state machines. |
+| [`web-apps`](web-apps/) | Simulated websites. Reddit is the first. |
 | [`router`](router/) | A router between networks. |
 | [`wire`](wire/) | A simulated network between hosts. |
 | [`tls-rustls`](tls-rustls/) | TLS over a TCP stream, with rustls. |

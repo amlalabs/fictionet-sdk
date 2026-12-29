@@ -5,6 +5,8 @@ target/
 # Python environments, caches and eval logs
 .venv/
 __pycache__/
+# Packages of the checks that run JavaScript clients
+node_modules/
 .pytest_cache/
 logs/
 # Secrets and local state

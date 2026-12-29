@@ -881,6 +881,7 @@ dependencies = [
  "fictionet-router",
  "fictionet-simd",
  "fictionet-tls-rustls",
+ "fictionet-web-app-reddit",
  "fictionet-wire",
 ]
 
@@ -1657,6 +1658,17 @@ dependencies = [
  "fictionet-proto-http1",
  "rustls",
  "rustls-pki-types",
+]
+
+[[package]]
+name = "fictionet-web-app-reddit"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "libm",
+ "serde",
+ "serde_json",
+ "time",
 ]
 
 [[package]]

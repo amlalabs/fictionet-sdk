@@ -8,6 +8,7 @@
 //! | join networks and decide what passes between them | [`router`] |
 //! | simulate delays and full cables between hosts, packet by packet | [`wire`] |
 //! | speak DHCP, DNS, HTTP, SSH and others | [`engines`] |
+//! | run a simulated website | `web_apps` |
 //! | read or write single packets | [`protocols`] |
 //! | write an IP address or a network | [`Address`], [`Cidr`] |
 //!
@@ -123,6 +124,13 @@ pub mod interfaces {
     pub use fictionet_interface_packets as packets;
     pub use fictionet_interface_sockets as sockets;
     pub use fictionet_interface_streams as streams;
+}
+
+/// Simulated websites, one module per site. Each is a value that takes a request
+/// and gives the reply. None of them is proved.
+#[cfg(feature = "alloc")]
+pub mod web_apps {
+    pub use fictionet_web_app_reddit as reddit;
 }
 
 /// The protocol engines, one module per engine.

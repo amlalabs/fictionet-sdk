@@ -61,7 +61,7 @@ connection and lets each copy go its own way.
 | Feature | Default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Uses the global allocator for a network's memory when you give no other, and adds `net::phy::Loopback`, `router::OwnedRouter`, `crypto`, the HTTP and SSH engines, and the modules for HTTP/1, HPACK, QPACK and JOSE messages. |
+| `alloc` | yes | Uses the global allocator for a network's memory when you give no other, and adds `net::phy::Loopback`, `router::OwnedRouter`, `crypto`, the HTTP and SSH engines, the simulated websites in `web_apps`, and the modules for HTTP/1, HPACK, QPACK and JOSE messages. |
 | `socket-tcp-cubic` | yes | Adds CUBIC, a second way for TCP to choose its speed. |
 | `rustls` | no | Adds `tls_rustls`. |
 

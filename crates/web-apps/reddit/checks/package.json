@@ -1,0 +1,13 @@
+{
+  "name": "fictionet-web-app-reddit-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "browser": "node --test browser.mjs",
+    "snoowrap": "node --test snoowrap.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0",
+    "snoowrap": "1.23.0"
+  }
+}
