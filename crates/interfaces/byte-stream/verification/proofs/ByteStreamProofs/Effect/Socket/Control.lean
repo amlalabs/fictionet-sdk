@@ -21,7 +21,7 @@ def controlToCommand : Control → Command B
   | .Abort => .Abort
 
 theorem state_control_eq (inst : core.convert.AsRef B (Slice U8))
-    (s : State B N) (c : Control) {r : core.result.Result Unit (Command B)} {s' : State B N}
+    (s : State B N) (c : Control) {r : core.result.Result Unit (refused.Refused B)} {s' : State B N}
     (ht : State.take inst s (controlToCommand c) = ok (r, s')) :
     State.control inst s c = ok s' := by
   cases c <;> simp only [State.control, controlToCommand, bind_ok] at ht ⊢ <;>

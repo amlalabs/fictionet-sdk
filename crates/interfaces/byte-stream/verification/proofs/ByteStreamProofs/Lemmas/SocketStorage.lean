@@ -129,13 +129,7 @@ theorem new_storage (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice
   | none => exact absurd hvalid hspec
   | some b =>
     obtain ⟨hrep, hcapEq, hsegEq, hbakEq⟩ := hspec
-    have hcapNe : capacity ≠ 0#usize := by
-      intro hz; subst hz; have := hvalid.2.1; have := hvalid.2.2; simp at *; omega
-    have hsegNe : segment ≠ 0#usize := by
-      intro hz; subst hz; have := hvalid.2.1; simp at *
-    have hnNe : N ≠ 0#usize := by
-      intro hz; subst hz; have := hvalid.1; simp at *
-    obtain ⟨s, hnew, hns⟩ := state_new_some inst capacity segment backing hcapNe hsegNe hnNe hbuf
+    obtain ⟨s, hnew, hns⟩ := state_new_some inst capacity segment backing hbuf
     have hlim : BuffersProofs.limits b =
         ByteStream.Ownership.Limits.mk N.val capacity.val segment.val backing.val := by
       simp [BuffersProofs.limits, hcapEq, hsegEq, hbakEq]
@@ -176,7 +170,7 @@ theorem fail_storage (inst : core.convert.AsRef B (Slice U8)) {view : B → Slic
 theorem take_storage (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
     {limits : ByteStream.Ownership.Limits} {s s' : State B N} {c : Command B}
-    {r : core.result.Result Unit (Command B)}
+    {r : core.result.Result Unit (refused.Refused B)}
     (hst : HasStorage view limits s)
     (ht : State.take inst s c = ok (r, s')) :
     HasStorage view limits s' := by
@@ -192,7 +186,7 @@ theorem take_storage (inst : core.convert.AsRef B (Slice U8)) (view : B → Slic
       send_rep := hspec0.1, recv_rep := h.recv_rep
       send_lim := hlim0.trans h.send_lim, recv_lim := h.recv_lim
     }⟩
-  | writeRefused _ hpush =>
+  | writeRefused _ hpush _ =>
     obtain ⟨r0, b0, hps⟩ := BuffersProofs.push_spec inst view law h.send_rep _
     obtain ⟨hp0, _, hspec0⟩ := hps
     rw [hp0] at hpush; simp only [ok.injEq, Prod.mk.injEq] at hpush

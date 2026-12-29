@@ -17,19 +17,20 @@ variable {B : Type} {N : Usize}
 
 /-- Branching effect relation for `State.take`. -/
 inductive TakeRun (inst : core.convert.AsRef B (Slice U8)) (s : State B N) :
-    Command B → core.result.Result Unit (Command B) → State B N → Prop
+    Command B → core.result.Result Unit (refused.Refused B) → State B N → Prop
   | writeBlocked {span} :
       ((s.notices.closed || s.send.failed) || s.send.sealed) = true →
-      TakeRun inst s (.Write span) (.Err (.Write span)) s
+      TakeRun inst s (.Write span) (.Err ⟨.Write span, .Ended⟩) s
   | writeAccepted {span b} :
       ((s.notices.closed || s.send.failed) || s.send.sealed) = false →
       Buffers.push inst s.send.buffers span = ok (.Ok (), b) →
       TakeRun inst s (.Write span) (.Ok ())
         { s with send := { s.send with buffers := b } }
-  | writeRefused {span span1 b} :
+  | writeRefused {span span1 b why} :
       ((s.notices.closed || s.send.failed) || s.send.sealed) = false →
       Buffers.push inst s.send.buffers span = ok (.Err span1, b) →
-      TakeRun inst s (.Write span) (.Err (.Write span1))
+      Buffers.refusal inst b span1 = ok why →
+      TakeRun inst s (.Write span) (.Err ⟨.Write span1, why⟩)
         { s with send := { s.send with buffers := b } }
   | finishClosed :
       s.notices.closed = true →
@@ -64,7 +65,7 @@ inductive TakeRun (inst : core.convert.AsRef B (Slice U8)) (s : State B N) :
 
 theorem state_take_effect (inst : core.convert.AsRef B (Slice U8))
     (s : State B N) (c : Command B)
-    (r : core.result.Result Unit (Command B)) (s' : State B N) :
+    (r : core.result.Result Unit (refused.Refused B)) (s' : State B N) :
     State.take inst s c = ok (r, s') ↔ TakeRun inst s c r s' := by
   constructor
   · intro h
@@ -88,9 +89,10 @@ theorem state_take_effect (inst : core.convert.AsRef B (Slice U8))
           obtain ⟨hr, hs⟩ := h; subst hr; subst hs
           exact .writeAccepted hallow hpush
         | Err span1 =>
+          obtain ⟨why, hwhy, h⟩ := bind_eq_ok_elim h
           simp only [ok.injEq, Prod.mk.injEq] at h
           obtain ⟨hr, hs⟩ := h; subst hr; subst hs
-          exact .writeRefused hallow hpush
+          exact .writeRefused hallow hpush hwhy
     | FinishWrite =>
       dsimp only at h
       by_cases hc : s.notices.closed = true
@@ -137,8 +139,9 @@ theorem state_take_effect (inst : core.convert.AsRef B (Slice U8))
       unfold State.take; dsimp only; rw [ite_t hblk]
     | writeAccepted hallow hpush =>
       unfold State.take; dsimp only; rw [ite_f (by simp [hallow]), hpush, bind_ok_prod]
-    | writeRefused hallow hpush =>
-      unfold State.take; dsimp only; rw [ite_f (by simp [hallow]), hpush, bind_ok_prod]
+    | writeRefused hallow hpush hwhy =>
+      unfold State.take; dsimp only
+      rw [ite_f (by simp [hallow]), hpush, bind_ok_prod]; dsimp only; rw [hwhy, bind_ok]
     | finishClosed hc =>
       unfold State.take; dsimp only; rw [ite_t hc]
     | finishOpen ho =>

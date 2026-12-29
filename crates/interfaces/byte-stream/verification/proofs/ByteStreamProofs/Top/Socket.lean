@@ -48,17 +48,17 @@ theorem room_accepts (inst : core.convert.AsRef B (Slice U8)) (view : B → Slic
     { send_rep := hrep', recv_rep := hst.recv_rep,
       send_lim := hlim0.trans hst.send_lim, recv_lim := hst.recv_lim }⟩
 
-/-- A refused write returns its span unchanged and leaves state unchanged. -/
+/-- A refused write returns its span unchanged and leaves state unchanged, whatever the reason. -/
 theorem refused_write_unchanged (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
     {limits : ByteStream.Ownership.Limits} {s s' : State B N} {span returned : Octets B}
-    (hst : HasStorage view limits s)
-    (ht : State.take inst s (.Write span) = ok (.Err (.Write returned), s')) :
+    {why : refused.Refusal} (hst : HasStorage view limits s)
+    (ht : State.take inst s (.Write span) = ok (.Err ⟨.Write returned, why⟩, s')) :
     returned = span ∧ s' = s := by
   obtain ⟨send_xs, recv_xs, h⟩ := hst
-  cases (state_take_effect inst s (.Write span) (.Err (.Write returned)) s').mp ht with
+  cases (state_take_effect inst s (.Write span) (.Err ⟨.Write returned, why⟩) s').mp ht with
   | writeBlocked _ => exact ⟨rfl, rfl⟩
-  | writeRefused _ hpush =>
+  | writeRefused _ hpush _ =>
     obtain ⟨r0, b0, hps⟩ := BuffersProofs.push_spec inst view law h.send_rep span
     obtain ⟨hp0, _, hspec0⟩ := hps
     rw [hp0] at hpush; simp only [ok.injEq, Prod.mk.injEq] at hpush
@@ -66,12 +66,12 @@ theorem refused_write_unchanged (inst : core.convert.AsRef B (Slice U8)) (view :
     obtain ⟨hret, hbEq, _⟩ := hspec0
     refine ⟨hret, ?_⟩
     cases s with
-    | mk sw rw nt off seg bak ab inv =>
+    | mk sw rw nt off seg bak ab =>
       cases sw; dsimp only at hbEq ⊢; subst hbEq; rfl
 
 /-- `FinishWrite` leaves the receive half and notices completely unchanged. -/
 theorem finish_write_independent (inst : core.convert.AsRef B (Slice U8))
-    {s s' : State B N} {r : core.result.Result Unit (Command B)}
+    {s s' : State B N} {r : core.result.Result Unit (refused.Refused B)}
     (ht : State.take inst s .FinishWrite = ok (r, s')) :
     r = .Ok () ∧ s'.recv = s.recv ∧ s'.notices = s.notices := by
   cases (state_take_effect inst s .FinishWrite r s').mp ht with
@@ -88,7 +88,7 @@ structure AbortEffect (view : B → Slice U8) (limits : ByteStream.Ownership.Lim
 
 theorem abort_clears_without_spurious_failure (inst : core.convert.AsRef B (Slice U8))
     {view : B → Slice U8} {limits : ByteStream.Ownership.Limits}
-    {s s' : State B N} {r : core.result.Result Unit (Command B)}
+    {s s' : State B N} {r : core.result.Result Unit (refused.Refused B)}
     (hst : HasStorage view limits s) (hopen : s.notices.closed = false)
     (ht : State.take inst s .Abort = ok (r, s')) :
     AbortEffect view limits s s' := by
