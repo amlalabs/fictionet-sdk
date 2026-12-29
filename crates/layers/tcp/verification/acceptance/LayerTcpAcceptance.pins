@@ -595,7 +595,7 @@ spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.resentByTimer 426659333201440
 spec TcpProtoSpec.Endpoint.SendSequence TcpProtoSpec.retransmits 1714120716889100105
 spec TcpProtoSpec.Core.Log TcpProtoSpec.rxs 9744730773816399536
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackAgreed 10030870772544121452
-spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackHistStep 4906758740805619782
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackHistStep 10750245412833872231
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackedBlocksSinceRto 11232586397922289517
 spec TcpProtoSpec.Endpoint.SendSequence TcpProtoSpec.sendStream 5210904763508272565
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.sentBefore 18183230414622947788
@@ -609,6 +609,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.synAckStep 9146285298450062754
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.synLost 18038952875585096655
 spec TcpProtoSpec.Endpoint.Congestion TcpProtoSpec.timerResentPosition 7639781074376056335
 spec TcpProtoSpec.Core.Log TcpProtoSpec.txs 7425896576131112145
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.validSackBlocks 12300887508440871212
 spec TcpProtoSpec.Core.Log TcpProtoSpec.windowScaleSeen 10414507098284211795
 spec TcpProtoSpec.Endpoint.WindowProbes TcpProtoSpec.windowWaits 1858890115551229001
 spec TcpProtoSpec.Core.Log TcpProtoSpec.withPrefix 10223537236233863470

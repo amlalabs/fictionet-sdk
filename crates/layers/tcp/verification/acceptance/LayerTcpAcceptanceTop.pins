@@ -556,7 +556,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.rxs 9744730773816399536
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackAgreed 10030870772544121452
 spec TcpWireSpec TcpProtoSpec.sackBlocks 14280531175023378309
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackDupAcks 1473915519556003853
-spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackHistStep 4906758740805619782
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackHistStep 10750245412833872231
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.sackIsLost 14970683666602519955
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.sackPriorQueued 12801786402795540028
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.sackTrigger 3381983235017074424
@@ -616,6 +616,7 @@ spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.urgentEndOffset 89798
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userRoute 11955262819894596588
 spec TcpProtoSpec.Endpoint.ApplicationReports TcpProtoSpec.userTimeoutExpiredAt 16537029152623506552
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.userTimeoutNow 13483591041745614474
+spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.validSackBlocks 12300887508440871212
 spec TcpProtoSpec.Endpoint.WindowProbes TcpProtoSpec.windowProbes 4378640359521584400
 spec TcpProtoSpec.Endpoint.WindowProbes TcpProtoSpec.windowProbesAnswer 11539575204760108329
 spec TcpProtoSpec.Endpoint.WindowProbes TcpProtoSpec.windowProbesAnswered 2729612115807285232
