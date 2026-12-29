@@ -41,7 +41,7 @@ theorem heldRow_marker {key : Array U8 32#usize} {micros clock : U64} {row next 
   | waits =>
     obtain ⟨_, _, shape, -⟩ := TcpEffect.waitedRow_shape (TcpEffect.clockedRow clock row)
     rw [shape]
-  | opens _ _ seat => exact TcpEffect.seat_syn_iss_marker seat
+  | opens _ _ seat => exact (TcpEffect.seat_syn_iss_marker seat).trans rfl
 
 /-- One turn of the walk, at the place `at_`. -/
 private theorem held_turn (laws : TcpStorageLaws mem) {key : Array U8 32#usize} {micros clock : U64} {at_ : Usize}

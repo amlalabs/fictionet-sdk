@@ -100,7 +100,7 @@ theorem tcp_settle_keeps_open_resolution
     obtain ⟨_, -, rows, -⟩ := topInv.witness
     rcases settle_rows laws (rows.1.count_ok.imp fun _ found => found.1) hrun with
       ⟨-, unchanged, -⟩ | ⟨-, cleared, -⟩
-    · exact .inl unchanged
+    · exact .inl (congrArg Tcp.rows unchanged)
     · exact .inr cleared
   have rows : RowsKept mem s next ∨ Cleared mem at_ s next :=
     changeRows.imp RowsKept.of_rows id
