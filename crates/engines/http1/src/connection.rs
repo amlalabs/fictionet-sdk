@@ -113,6 +113,24 @@ pub struct Rules<const PENDING: usize> {
     recovery_gate: bool,
 }
 
+impl<const PENDING: usize> Clone for Rules<PENDING> {
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows,
+            start: self.start,
+            pending: self.pending,
+            first: self.first,
+            next_number: self.next_number,
+            errors: self.errors,
+            last: self.last,
+            process_limit: self.process_limit,
+            stop_requests: self.stop_requests,
+            stop_processing: self.stop_processing,
+            recovery_gate: self.recovery_gate,
+        }
+    }
+}
+
 impl<const PENDING: usize> Rules<PENDING> {
     /// No request yet. `failed_pipeline`: this connection replaces one whose
     /// pipeline failed.

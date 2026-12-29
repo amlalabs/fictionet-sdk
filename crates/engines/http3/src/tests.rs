@@ -1756,3 +1756,26 @@ fn owed_feedback_goes_one_at_a_time() {
         }]
     ));
 }
+
+#[test]
+fn a_fork_keeps_the_pending_control_stream_open() {
+    let mut original = Engine::new(config(Role::Client), ESTABLISHED).expect("valid configuration");
+    assert!(original.take(Event::SendOpportunity));
+    let mut fork = original.clone();
+
+    for engine in [&mut original, &mut fork] {
+        let request = request_in(&lower_all(engine));
+        assert_eq!(request.ticket, Critical::Control.ticket());
+        assert!(engine.take(Event::Opened { request, stream: 2 }));
+        assert!(matches!(
+            lower_all(engine).as_slice(),
+            [
+                Lower::Prefix {
+                    stream: 2,
+                    critical: Critical::Control
+                },
+                Lower::Settings { stream: 2 }
+            ]
+        ));
+    }
+}

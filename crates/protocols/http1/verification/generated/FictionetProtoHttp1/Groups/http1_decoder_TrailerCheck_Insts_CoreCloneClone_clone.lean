@@ -26,20 +26,4 @@ def http1.decoder.TrailerCheck.Insts.CoreCloneClone.clone
   (self : http1.decoder.TrailerCheck) : Result http1.decoder.TrailerCheck := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::TrailerCheck}]
-    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
-@[expose, reducible]
-def http1.decoder.TrailerCheck.Insts.CoreCloneClone : core.clone.Clone
-  http1.decoder.TrailerCheck := {
-  clone := http1.decoder.TrailerCheck.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::marker::Copy for fictionet_proto_http1::http1::decoder::TrailerCheck}]
-    Source: 'crates/protocols/http1/src/http1/decoder.rs' -/
-@[expose, reducible]
-def http1.decoder.TrailerCheck.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.decoder.TrailerCheck := {
-  cloneInst := http1.decoder.TrailerCheck.Insts.CoreCloneClone
-}
-
 end fictionet_proto_http1

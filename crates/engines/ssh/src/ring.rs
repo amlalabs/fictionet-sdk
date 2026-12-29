@@ -30,6 +30,7 @@ fn slots<T>(count: usize) -> Vec<Option<T>> {
 }
 
 /// Items taken out in the order they were put in.
+#[derive(Clone)]
 pub struct Ring<T> {
     slots: Vec<Option<T>>,
     /// The slot of the oldest item.
@@ -194,6 +195,7 @@ impl<T> Ring<T> {
 /// than the count held, and only while the count is below `channelLimit`
 /// (`SshSpec.allocate`, `channelRoom`), so every number is below the limit
 /// and names one item.
+#[derive(Clone)]
 pub struct Slab<T> {
     /// `slots[k]` holds the item keyed `k`.
     slots: Vec<Option<T>>,
@@ -300,6 +302,7 @@ impl<T> Slab<T> {
 
 /// Items in the order they were added; removing one keeps the order of the
 /// rest.
+#[derive(Clone)]
 pub struct Ordered<T> {
     slots: Vec<Option<T>>,
     len: usize,

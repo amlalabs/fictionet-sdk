@@ -58,6 +58,7 @@ pub trait Clock {
 }
 
 /// An origin with no UTC service.
+#[derive(Clone)]
 pub struct NoClock;
 
 impl Clock for NoClock {
@@ -178,7 +179,7 @@ pub enum Refusal {
 /// What the application gets (`UserOut`). A head is read through the
 /// engine (`request`, `response`, `field`, `octets`) after its event is
 /// pulled and before the next step.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Event<B> {
     /// Request `number` arrived; its head is the engine's current head.
     RequestHead {
@@ -371,11 +372,31 @@ struct Exchange<H> {
     request: RequestFacts,
 }
 
+impl<H: Clone> Clone for Exchange<H> {
+    fn clone(&self) -> Self {
+        Self {
+            head: fictionet_core::clone_option(&self.head),
+            request: self.request.clone(),
+        }
+    }
+}
+
 struct RequestFacts {
     method: Vec<u8>,
     version: Version,
     te: Option<Vec<u8>>,
     upgrade: Option<Vec<u8>>,
+}
+
+impl Clone for RequestFacts {
+    fn clone(&self) -> Self {
+        Self {
+            method: self.method.clone(),
+            version: self.version,
+            te: fictionet_core::clone_option(&self.te),
+            upgrade: fictionet_core::clone_option(&self.upgrade),
+        }
+    }
 }
 
 /// The message being read (`Receiving`).
@@ -442,6 +463,7 @@ struct Handoff {
 }
 
 /// One queued write (`TransportOut`, after the encoder).
+#[derive(Clone)]
 enum Wire<B> {
     /// Octets to write. `content` says they count against
     /// `Config::transport_octets`.
@@ -453,6 +475,7 @@ enum Wire<B> {
 }
 
 /// The incoming segment owned by the engine.
+#[derive(Clone)]
 struct Held<B> {
     bytes: Octets<B>,
     /// Octets of it the reader has taken.
@@ -536,6 +559,55 @@ pub struct Http1<
     connection: ConnectionStatus,
     reading: ReadActivity,
     history: RecoveryHistory,
+}
+
+impl<
+    B: Clone,
+    H: Clone,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+    K: proto::Knowledge + Clone,
+    C: Clock + Clone,
+> Clone for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
+{
+    fn clone(&self) -> Self {
+        Self {
+            config: self.config,
+            clock: self.clock.clone(),
+            server: self.server,
+            decoder: self.decoder.clone(),
+            encoder: self.encoder.clone(),
+            read: self.read,
+            write: self.write,
+            rules: self.rules.clone(),
+            exchanges: self.exchanges.clone(),
+            oldest: self.oldest,
+            handed: self.handed,
+            pending_handoff: self.pending_handoff,
+            now: self.now,
+            last_activity: self.last_activity,
+            wire: self.wire.clone(),
+            front: fictionet_core::clone_option(&self.front),
+            wire_octets: self.wire_octets,
+            user: self.user.clone(),
+            user_octets: self.user_octets,
+            parked: self.parked,
+            abandoned: self.abandoned,
+            segment: fictionet_core::clone_option(&self.segment),
+            carry: self.carry,
+            head_at: self.head_at,
+            field_rows: self.field_rows,
+            visible_fields: self.visible_fields,
+            below: self.below,
+            overrun: self.overrun,
+            connection: self.connection,
+            reading: self.reading,
+            history: self.history,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

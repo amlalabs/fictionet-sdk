@@ -14,6 +14,16 @@ pub struct Deque<T, const N: usize> {
     len: usize,
 }
 
+impl<T: Clone, const N: usize> Clone for Deque<T, N> {
+    fn clone(&self) -> Self {
+        Self {
+            slots: core::array::from_fn(|at| crate::clone_option(&self.slots[at])),
+            head: self.head,
+            len: self.len,
+        }
+    }
+}
+
 impl<T, const N: usize> Default for Deque<T, N> {
     fn default() -> Self {
         Self::new()

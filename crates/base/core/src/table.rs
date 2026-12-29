@@ -24,6 +24,17 @@ pub struct Table<K, V, const N: usize> {
     rows: [Option<(K, V)>; N],
 }
 
+impl<K: Clone, V: Clone, const N: usize> Clone for Table<K, V, N> {
+    fn clone(&self) -> Self {
+        Self {
+            rows: core::array::from_fn(|at| match &self.rows[at] {
+                Some((key, value)) => Some((key.clone(), value.clone())),
+                None => None,
+            }),
+        }
+    }
+}
+
 impl<K, V, const N: usize> Default for Table<K, V, N> {
     fn default() -> Self {
         Self::new()

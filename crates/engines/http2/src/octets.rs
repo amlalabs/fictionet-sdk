@@ -11,6 +11,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 /// A first-in first-out queue of octets in storage allocated once.
+#[derive(Clone)]
 pub(crate) struct ByteRing {
     bytes: Vec<u8>,
     head: usize,
@@ -114,6 +115,7 @@ const NONE: usize = usize::MAX;
 
 /// Fixed chunks of octets allocated once; `next` links each chunk to the
 /// next one of its chain, and the unused chunks form one free chain.
+#[derive(Clone)]
 pub(crate) struct Arena {
     #[cfg(test)]
     bytes: Vec<u8>,

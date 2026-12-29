@@ -513,3 +513,24 @@ fn a_tick_past_the_clock_limit_is_refused() {
     assert!(engine.step(Input::Tick(u64::MAX)));
     assert_eq!(engine.now(), u64::MAX);
 }
+
+#[test]
+fn a_fork_keeps_an_outstanding_ping_and_can_queue_another() {
+    let mut original = engine(Role::Client);
+    let _ = drain(&mut original);
+    let first = 1u64.to_be_bytes();
+    let second = 2u64.to_be_bytes();
+    assert!(original.step(Input::Ping(first)));
+    let mut fork = original.clone();
+
+    for engine in [&mut original, &mut fork] {
+        assert!(engine.step(Input::Ping(second)));
+        assert_eq!(engine.outstanding_ping(0), Some((1, 0)));
+        assert_eq!(engine.outstanding_ping(1), Some((2, 0)));
+        let sent = drain(engine);
+        assert!(matches!(sent.as_slice(), [
+            Transmission::Ping { ack: false, data: a },
+            Transmission::Ping { ack: false, data: b }
+        ] if *a == first && *b == second));
+    }
+}

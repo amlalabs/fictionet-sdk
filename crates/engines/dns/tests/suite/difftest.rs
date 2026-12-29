@@ -431,3 +431,34 @@ fn connection_loss_never_sends_on_closed_connection() {
         Some(Output::Connect { .. })
     ));
 }
+
+#[test]
+fn a_fork_keeps_the_pending_query_and_can_retry_it() {
+    let mut original = engine();
+    assert!(
+        original
+            .step(Input::Lookup(lookup(1, ordinary_name())))
+            .is_none()
+    );
+    draw(&mut original, 1, 41000, 0);
+    let mut fork = original.clone();
+
+    for (id, port, elapsed) in [(1, 41000, 0), (2, 41001, 10000)] {
+        if elapsed != 0 {
+            draw(&mut original, id, port, elapsed);
+            draw(&mut fork, id, port, elapsed);
+        }
+        let (route, query_id, question, opt) = query(&mut original);
+        let (fork_route, fork_id, fork_question, fork_opt) = query(&mut fork);
+        assert!(route.same(&fork_route));
+        assert_eq!(query_id, id);
+        assert_eq!(query_id, fork_id);
+        assert_eq!(question.name.bytes(), fork_question.name.bytes());
+        assert_eq!(
+            (question.qtype, question.qclass, opt),
+            (fork_question.qtype, fork_question.qclass, fork_opt)
+        );
+        assert!(original.step(Input::Drain).is_none());
+        assert!(fork.step(Input::Drain).is_none());
+    }
+}

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
+public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public section

@@ -24,12 +24,19 @@ namespace fictionet_proto_http1
 @[expose, reducible]
 def http1.send.Known := Unit
 
-/-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::send::Knowledge for fictionet_proto_http1::http1::send::Known}::honors_request]:
+/-- [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Known}::clone]:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
-def
-  http1.send.Known.Insts.Fictionet_proto_http1Http1SendKnowledge.honors_request
-  (self : http1.send.Known) (s : Slice Std.U8) : Result Bool := do
-  ok false
+def http1.send.Known.Insts.CoreCloneClone.clone
+  (self : http1.send.Known) : Result http1.send.Known := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Known}]
+    Source: 'crates/protocols/http1/src/http1/send.rs' -/
+@[expose, reducible]
+def http1.send.Known.Insts.CoreCloneClone : core.clone.Clone http1.send.Known
+  := {
+  clone := http1.send.Known.Insts.CoreCloneClone.clone
+}
 
 end fictionet_proto_http1

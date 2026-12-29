@@ -1709,6 +1709,7 @@ fn least(room: u64, offer: usize) -> u64 {
 
 /// One HTTP/3 connection endpoint: `ROWS` stream rows, `LOWER` queued
 /// provider commands and `UPPER` queued notifications.
+#[derive(Clone)]
 pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     // Read on every event.
     closed: bool,

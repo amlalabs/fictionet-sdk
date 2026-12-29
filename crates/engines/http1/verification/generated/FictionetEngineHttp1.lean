@@ -10,6 +10,7 @@ public import FictionetEngineHttp1.Groups.connection_Info_IDLE
 public import FictionetEngineHttp1.Groups.connection_Info_is_last
 public import FictionetEngineHttp1.Groups.connection_Owed
 public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_Rules_new
 public import FictionetEngineHttp1.Groups.connection_Rules_impl_pending
 public import FictionetEngineHttp1.Groups.connection_Rules_impl_first
 public import FictionetEngineHttp1.Groups.connection_Rules_full
@@ -71,14 +72,18 @@ public import FictionetEngineHttp1.Groups.fields_offers_loop
 public import FictionetEngineHttp1.Groups.fields_offers_all_loop
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.NoClock
+public import FictionetEngineHttp1.Groups.NoClock_Insts_Fictionet_engine_http1Clock_date
 public import FictionetEngineHttp1.Groups.RequestContext
 public import FictionetEngineHttp1.Groups.ResponseContext
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Error_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.Command
 public import FictionetEngineHttp1.Groups.Admission
 public import FictionetEngineHttp1.Groups.RequestFacts
+public import FictionetEngineHttp1.Groups.Exchange_Insts_CoreCloneClone_clone
+public import FictionetEngineHttp1.Groups.RequestFacts_Insts_CoreCloneClone
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.ReceiveBoundary_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.Read
@@ -93,6 +98,7 @@ public import FictionetEngineHttp1.Groups.Is
 public import FictionetEngineHttp1.Groups.RecoveryHistory
 public import FictionetEngineHttp1.Groups.ReadActivity
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.ConnectionStatus_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.ReadActivity_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.RecoveryHistory_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.rules_ERROR_FIELDS

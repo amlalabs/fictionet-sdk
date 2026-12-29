@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.Route_is_tcp
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public section
@@ -38,13 +37,24 @@ inductive Queued where
 | Close : Std.U64 → Queued
 | Failed : Std.U64 → Failure → Queued
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::uses]:
+/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Queued}::clone]:
+    Source: 'crates/engines/dns/src/lib.rs'
+    Visibility: public -/
+def Queued.Insts.CoreCloneClone.clone (self : Queued) : Result Queued := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Queued}]
     Source: 'crates/engines/dns/src/lib.rs' -/
-def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
-  match self with
-  | Queued.Query _ route _ _ _ => Route.is_tcp route key
-  | Queued.Connect _ _ => ok false
-  | Queued.Close _ => ok false
-  | Queued.Failed _ _ => ok false
+@[expose, reducible]
+def Queued.Insts.CoreCloneClone : core.clone.Clone Queued := {
+  clone := Queued.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Queued}]
+    Source: 'crates/engines/dns/src/lib.rs' -/
+@[expose, reducible]
+def Queued.Insts.CoreMarkerCopy : core.marker.Copy Queued := {
+  cloneInst := Queued.Insts.CoreCloneClone
+}
 
 end fictionet_engine_dns

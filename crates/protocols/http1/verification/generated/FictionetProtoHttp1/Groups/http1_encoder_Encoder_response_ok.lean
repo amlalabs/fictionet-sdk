@@ -10,9 +10,9 @@ public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_head_bodiless
 public import FictionetProtoHttp1.Groups.http1_send_Kept
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_same_kind
 public import FictionetProtoHttp1.Groups.http1_encoder_framed_as
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -150,6 +150,7 @@ impl Settings {
 }
 
 /// RFC 4253 sections 7.1-7.3, 8-9: the exchange in progress.
+#[derive(Clone)]
 pub struct Exchange<B, N, M> {
     pub own: KexInit<B>,
     pub own_sent: bool,
@@ -165,6 +166,7 @@ pub struct Exchange<B, N, M> {
 }
 
 /// RFC 4252 section 5: the authentication of one user and service.
+#[derive(Clone)]
 pub struct Authentication<B> {
     pub user: B,
     pub service: B,
@@ -176,12 +178,14 @@ pub struct Authentication<B> {
 }
 
 /// RFC 4254 sections 4, 5.4: a request awaiting its reply.
+#[derive(Clone)]
 pub struct PendingGlobal<B> {
     pub want_reply: bool,
     pub request: GlobalReq<B>,
 }
 
 /// RFC 4254 sections 5.1, 5.4: a channel request awaiting its reply.
+#[derive(Clone)]
 pub struct PendingRequest<B> {
     pub want_reply: bool,
     pub request: ChanReq<B>,
@@ -189,6 +193,7 @@ pub struct PendingRequest<B> {
 
 /// RFC 4254 sections 5.2, 6.6: received data not yet read, with its
 /// extended data type.
+#[derive(Clone)]
 pub struct Segment<B> {
     pub code: Option<u32>,
     pub bytes: B,
@@ -196,6 +201,7 @@ pub struct Segment<B> {
 
 /// RFC 4254 sections 5.1-5.4, 6 (`SshSpec.Channel`). Windows are within
 /// `0 ..= 2^32 - 1`. The hot fields (numbers, windows, flags) come first.
+#[derive(Clone)]
 pub struct Channel<B> {
     pub id: u32,
     pub peer: u32,
@@ -226,6 +232,7 @@ pub struct Channel<B> {
 /// A retired channel's storage, emptied and kept for the next channel, so
 /// opening a channel allocates nothing once that many channels have been
 /// retired.
+#[derive(Clone)]
 pub struct Spare<B> {
     pub buffered: Ring<Segment<B>>,
     pub requests_in: Ring<PendingRequest<B>>,
@@ -233,6 +240,7 @@ pub struct Spare<B> {
 }
 
 /// RFC 4254 sections 5.1, 7.2: an open in either direction.
+#[derive(Clone)]
 pub struct Opening<B> {
     pub id: u32,
     pub peer: Option<u32>,
@@ -246,6 +254,7 @@ pub struct Opening<B> {
 /// packet kept whole, and whether service traffic was legal when it
 /// arrived. Every message but a USERAUTH_REQUEST is kept this way
 /// (`SshSpec.Message.kept`).
+#[derive(Clone)]
 pub struct Inbound<B, N> {
     pub message: Msg<B, N>,
     pub payload: B,
@@ -263,6 +272,7 @@ pub struct Inbound<B, N> {
 /// requests in flight then (RFC 4253 section 7.1), so there is room for many
 /// (`Settings::inbox_limit`). Processing reads nothing of a request but the
 /// request the decoder boxed, so the record keeps that and not the payload.
+#[derive(Clone)]
 pub struct Arrival<B> {
     pub request: Box<AuthRequest<B>>,
     pub sequence: u32,
@@ -288,6 +298,10 @@ pub enum Place {
 
 /// One SSH server connection (`SshSpec.State`), with the world's services
 /// `W` and account store `A`.
+///
+/// Clone snapshots the engine for replay in a separate run. Only one copy
+/// may drive the live connection because its packet sequence numbers and
+/// key epochs are part of the snapshot.
 pub struct Ssh<B, W: World<B>, A> {
     pub closed: bool,
     pub identification_sent: bool,
@@ -355,6 +369,58 @@ pub struct Ssh<B, W: World<B>, A> {
     pub settings: Settings,
     pub world: W,
     pub accounts: A,
+}
+
+impl<B: Clone, W: World<B> + Clone, A: Clone> Clone for Ssh<B, W, A>
+where
+    W::Num: Clone,
+    W::Material: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            closed: self.closed,
+            identification_sent: self.identification_sent,
+            send_sequence: self.send_sequence,
+            receive_sequence: self.receive_sequence,
+            unaccounted: self.unaccounted,
+            send_epoch: self.send_epoch,
+            receive_epoch: self.receive_epoch,
+            transmitted: self.transmitted,
+            sent_under_keys: self.sent_under_keys,
+            receive_keys_at: self.receive_keys_at,
+            strict: self.strict,
+            ext_info: self.ext_info,
+            now: self.now,
+            key_since: self.key_since,
+            random_index: self.random_index,
+            output: self.output.clone(),
+            ready: self.ready.clone(),
+            held: self.held.clone(),
+            transport_ready: self.transport_ready.clone(),
+            inbox: self.inbox.clone(),
+            arrivals: self.arrivals.clone(),
+            kept_before: self.kept_before,
+            inbox_payload: self.inbox_payload,
+            notices: self.notices.clone(),
+            channels: self.channels.clone(),
+            send_material: self.send_material.clone(),
+            receive_material: self.receive_material.clone(),
+            exchange: self.exchange.clone(),
+            session_id: self.session_id.clone(),
+            peer_identification: self.peer_identification.clone(),
+            service: self.service.clone(),
+            auth: self.auth.clone(),
+            openings: self.openings.clone(),
+            local_forwards: self.local_forwards.clone(),
+            remote_forwards: self.remote_forwards.clone(),
+            global_in: self.global_in.clone(),
+            global_out: self.global_out.clone(),
+            spare: self.spare.clone(),
+            settings: self.settings,
+            world: self.world.clone(),
+            accounts: self.accounts.clone(),
+        }
+    }
 }
 
 /// The effects of a sent message, read before the message moves into the

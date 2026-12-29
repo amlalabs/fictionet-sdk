@@ -51,6 +51,7 @@ impl AsMut<[u8]> for Buf {
 }
 
 /// The parts of a head an application sends.
+#[derive(Clone)]
 struct Parts {
     octets: Vec<u8>,
     fields: Vec<Field>,
@@ -122,6 +123,7 @@ const PENDING: usize = 4;
 const USER: usize = 12;
 const WIRE: usize = 6;
 
+#[derive(Clone)]
 struct AppKnowledge;
 impl proto::Knowledge for AppKnowledge {
     fn list_based(&self, _: &[u8]) -> bool {
@@ -2731,4 +2733,38 @@ fn nothing_is_pipelined_behind_an_offer_to_upgrade() {
     pair.ask("GET", "/next", &pairs(&[("Host", "h")]), &Body::None);
     pair.settle();
     assert_eq!(requests(&pair.server.seen), 2);
+}
+
+#[test]
+fn a_fork_finishes_a_request_head_split_across_segments() {
+    let now = Time(0);
+    let mut original = engine(config(), true);
+    original.take_event(
+        now,
+        StreamEvent::Data {
+            span: Octets::new(Buf::of(b"GET /fork HTTP/1.1\r\nHo")),
+        },
+    );
+    assert!(original.event().is_none());
+    let mut fork = original.clone();
+
+    let finish = |engine: &mut Engine| {
+        assert!(engine.room_below());
+        engine.take_event(
+            now,
+            StreamEvent::Data {
+                span: Octets::new(Buf::of(b"st: example.test\r\n\r\n")),
+            },
+        );
+        let mut seen = Vec::new();
+        while let Some(event) = engine.event() {
+            see(engine, event, &mut seen);
+        }
+        seen
+    };
+    let seen = finish(&mut original);
+    assert!(
+        matches!(seen.as_slice(), [Seen::Request { target, .. }, Seen::End { .. }] if target == b"/fork")
+    );
+    assert_eq!(seen, finish(&mut fork));
 }

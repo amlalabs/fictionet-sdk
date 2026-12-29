@@ -455,6 +455,14 @@ pub(crate) enum Queued {
     },
 }
 
+impl Copy for Queued {}
+
+impl Clone for Queued {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
 impl Queued {
     /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
     pub(crate) fn uses(&self, key: u64) -> bool {
@@ -642,6 +650,34 @@ pub struct Dns<
     rtts: Slots<Rtt, RTT_ROWS>,
     connections: [Connection; C],
     opening: [Open; C],
+}
+
+impl<
+    const L: usize,
+    const S: usize,
+    const A: usize,
+    const C: usize,
+    const Q: usize,
+    const P: usize,
+    const X: usize,
+> Clone for Dns<L, S, A, C, Q, P, X>
+{
+    fn clone(&self) -> Self {
+        Self {
+            now: self.now,
+            connection_count: self.connection_count,
+            opening_count: self.opening_count,
+            client_credits: self.client_credits,
+            draw: self.draw,
+            server_idle: self.server_idle,
+            output: self.output.clone(),
+            config: self.config,
+            lookups: self.lookups.clone(),
+            rtts: self.rtts.clone(),
+            connections: self.connections,
+            opening: self.opening,
+        }
+    }
 }
 
 /// The clock and every wait stay below this, so no sum of a clock, a wait

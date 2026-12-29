@@ -5,8 +5,8 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_send_Kept
-public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
 public import FictionetProtoHttp1.Groups.http1_send_Headers_new
 public import FictionetProtoHttp1.Groups.http1_head_written_section_loop

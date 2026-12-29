@@ -58,6 +58,16 @@ pub use sizes::sat_mul_usize;
 pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
+/// Copies the value when present.
+#[must_use]
+pub fn clone_option<T: Clone>(value: &Option<T>) -> Option<T> {
+    // Expose both arms to the translation, which treats Option::clone as opaque.
+    match value {
+        Some(value) => Some(value.clone()),
+        None => None,
+    }
+}
+
 /// A moment on the caller's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time(pub u64);

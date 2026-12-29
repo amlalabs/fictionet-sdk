@@ -231,6 +231,7 @@ impl Default for Stream {
 /// The stored records. Slot `order[i]`, for `i < count`, holds the record
 /// of `ids[order[i]]`, ascending by identifier; `free[..free_count]` are
 /// the unused slots.
+#[derive(Clone)]
 pub(crate) struct Streams {
     ids: Vec<u32>,
     records: Vec<Stream>,

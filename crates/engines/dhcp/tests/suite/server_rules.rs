@@ -964,3 +964,24 @@ fn a_discover_does_not_walk_the_pool() {
         "{spent:?} for {NEW} DHCPDISCOVERs"
     );
 }
+
+#[test]
+fn a_fork_keeps_an_outstanding_offer() {
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut original = server(config(&pools), 8);
+    let xid = 42;
+    let Got::Offer(address) = discover(&mut original, 1, xid) else {
+        panic!("expected an offer");
+    };
+    let mut fork = original.clone();
+    let mut request = msg(3, 1, xid);
+    request.requested = Some(address);
+    request.server_id = Some(SERVER);
+
+    let original_ack = send_on(&mut original, &request, SERVER);
+    let fork_ack = send_on(&mut fork, &request, SERVER);
+    assert_eq!(original_ack.got, Got::Ack(address));
+    assert_eq!(original_ack.got, fork_ack.got);
+    assert_eq!(original_ack.dest, fork_ack.dest);
+    assert_eq!(original_ack.bytes, fork_ack.bytes);
+}

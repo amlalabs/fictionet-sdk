@@ -32,6 +32,40 @@ inductive Notice (B : Type _) where
 | AddressChanged : Std.U32 → Std.U32 → Notice B
 | VendorUnavailable : Notice B
 
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Notice<B>}::clone]:
+    Source: 'crates/engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Notice.Insts.CoreCloneClone.clone
+  {B : Type _} (corecloneCloneInst : core.clone.Clone B) (self : Notice B) :
+  Result (Notice B)
+  := do
+  match self with
+  | Notice.Initialized __self_0 =>
+    let c ←
+      Configuration.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (Notice.Initialized c)
+  | Notice.StopAddress __self_0 =>
+    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
+    ok (Notice.StopAddress i)
+  | Notice.FailedAndRestarting => ok Notice.FailedAndRestarting
+  | Notice.DefaultsForInform __self_0 =>
+    let c ←
+      Configuration.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (Notice.DefaultsForInform c)
+  | Notice.AddressChanged __self_0 __self_1 =>
+    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
+    let i1 ← lift (core.clone.impls.CloneU32.clone __self_1)
+    ok (Notice.AddressChanged i i1)
+  | Notice.VendorUnavailable => ok Notice.VendorUnavailable
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Notice<B>}]
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
+@[expose, reducible]
+def Notice.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (Notice B) := {
+  clone := Notice.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
 /-- [fictionet_engine_dhcp::Output]
     Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/

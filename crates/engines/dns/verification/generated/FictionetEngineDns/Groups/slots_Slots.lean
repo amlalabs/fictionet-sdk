@@ -52,4 +52,17 @@ structure Dns (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
   connections : Array Connection C
   opening : Array Open C
 
+/-- [fictionet_engine_dns::slots::{impl core::clone::Clone for fictionet_engine_dns::slots::Slots<T, N>}::clone]:
+    Source: 'crates/engines/dns/src/slots.rs'
+    Visibility: public -/
+def slots.Slots.Insts.CoreCloneClone.clone
+  {T : Type _} {N : Std.Usize} (corecloneCloneInst : core.clone.Clone T)
+  (self : slots.Slots T N) :
+  Result (slots.Slots T N)
+  := do
+  let a ← core.array.CloneArray.clone corecloneCloneInst self.rows
+  let a1 ← core.array.CloneArray.clone core.clone.CloneU16 self.order
+  let i ← lift (core.clone.impls.CloneUsize.clone self.count)
+  ok { rows := a, order := a1, count := i }
+
 end fictionet_engine_dns

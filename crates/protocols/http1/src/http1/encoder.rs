@@ -96,6 +96,33 @@ pub struct Encoder<K: Knowledge, const LINES: usize> {
     has_clock: bool,
 }
 
+impl<K: Knowledge + Clone, const LINES: usize> Clone for Encoder<K, LINES> {
+    fn clone(&self) -> Self {
+        Self {
+            knowledge: self.knowledge.clone(),
+            limits: self.limits,
+            state: self.state,
+            request: self.request,
+            connect: self.connect,
+            version: self.version,
+            status: self.status,
+            filled: self.filled,
+            count: self.count,
+            rows: self.rows,
+            start_end: self.start_end,
+            line: self.line,
+            accepted: self.accepted.clone(),
+            head_names: self.head_names.clone(),
+            trailer_names: self.trailer_names.clone(),
+            allow_content: self.allow_content,
+            need_content: self.need_content,
+            saw_content: self.saw_content,
+            trace: self.trace,
+            has_clock: self.has_clock,
+        }
+    }
+}
+
 /// Copies `bytes` into `out` at `to`; gives where they end, or nothing when
 /// they do not fit.
 fn write(out: &mut [u8], to: usize, bytes: &[u8]) -> Option<usize> {

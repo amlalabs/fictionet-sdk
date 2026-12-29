@@ -5,8 +5,9 @@ public import FictionetCore.Groups.queue_Queue_new
 public import FictionetCore.Groups.table_Table_new
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_client
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_server
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_new
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.connection_Rules_new
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config

@@ -20,6 +20,7 @@
 /// `live` entries of `keys` are the live identities in ascending order, no
 /// two equal, and `places[k]` is the position in `order` of the row holding
 /// `keys[k]`.
+#[derive(Clone)]
 pub struct Rows<V, const N: usize> {
     ids: [u64; N],
     values: [V; N],

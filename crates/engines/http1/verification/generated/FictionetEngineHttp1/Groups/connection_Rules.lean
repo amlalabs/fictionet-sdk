@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineHttp1.Groups.connection_RequestTraits
-public import FictionetEngineHttp1.Groups.connection_Info_IDLE
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,27 +35,21 @@ structure connection.Rules (PENDING : Std.Usize) where
   stop_processing : Bool
   recovery_gate : Bool
 
-/-- [fictionet_engine_http1::connection::{fictionet_engine_http1::connection::Rules<PENDING>}::new]:
+/-- [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Rules<PENDING>}::clone]:
     Source: 'crates/engines/http1/src/connection.rs'
     Visibility: public -/
-def connection.Rules.new
-  (PENDING : Std.Usize) (failed_pipeline : Bool) :
+def connection.Rules.Insts.CoreCloneClone.clone
+  {PENDING : Std.Usize} (self : connection.Rules PENDING) :
   Result (connection.Rules PENDING)
   := do
-  let a := Array.repeat PENDING connection.Info.IDLE
-  ok
-    {
-      rows := a,
-      start := 0#usize,
-      pending := 0#usize,
-      first := 0#u64,
-      next_number := 0#u64,
-      errors := 0#usize,
-      last := 0#usize,
-      process_limit := none,
-      stop_requests := false,
-      stop_processing := false,
-      recovery_gate := failed_pipeline
-    }
+  ok self
+
+/-- Trait implementation: [fictionet_engine_http1::connection::{impl core::clone::Clone for fictionet_engine_http1::connection::Rules<PENDING>}]
+    Source: 'crates/engines/http1/src/connection.rs' -/
+@[expose, reducible]
+def connection.Rules.Insts.CoreCloneClone (PENDING : Std.Usize) :
+  core.clone.Clone (connection.Rules PENDING) := {
+  clone := connection.Rules.Insts.CoreCloneClone.clone
+}
 
 end fictionet_engine_http1

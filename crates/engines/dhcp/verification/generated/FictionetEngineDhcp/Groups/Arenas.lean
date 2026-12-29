@@ -9,6 +9,7 @@ public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.ClientId
+public import FictionetEngineDhcp.Groups.Memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,6 +36,42 @@ structure Arenas (M : Type _) (Clause0_Values : Type _) (Clause0_Defaults :
   defaults : Clause0_Defaults
   vendors : Clause0_Vendors
   scratch : Clause0_Scratch
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Arenas<M, Clause0_Values, Clause0_Defaults, Clause0_Vendors, Clause0_Scratch>}::clone]:
+    Source: 'crates/engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Arenas.Insts.CoreCloneClone.clone
+  {M : Type _} {Clause0_Values : Type _} {Clause0_Defaults : Type _}
+  {Clause0_Vendors : Type _} {Clause0_Scratch : Type _} (MemoryInst : Memory M
+  Clause0_Values Clause0_Defaults Clause0_Vendors Clause0_Scratch)
+  (corecloneCloneInst : core.clone.Clone Clause0_Values) (corecloneCloneInst1 :
+  core.clone.Clone Clause0_Defaults) (corecloneCloneInst2 : core.clone.Clone
+  Clause0_Vendors) (corecloneCloneInst3 : core.clone.Clone Clause0_Scratch)
+  (self : Arenas M Clause0_Values Clause0_Defaults Clause0_Vendors
+  Clause0_Scratch) :
+  Result (Arenas M Clause0_Values Clause0_Defaults Clause0_Vendors
+    Clause0_Scratch)
+  := do
+  let t ← corecloneCloneInst.clone self.values
+  let t1 ← corecloneCloneInst1.clone self.defaults
+  let t2 ← corecloneCloneInst2.clone self.vendors
+  let t3 ← corecloneCloneInst3.clone self.scratch
+  ok { values := t, defaults := t1, vendors := t2, scratch := t3 }
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Arenas<M, Clause0_Values, Clause0_Defaults, Clause0_Vendors, Clause0_Scratch>}]
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
+@[expose, reducible]
+def Arenas.Insts.CoreCloneClone {M : Type _} {Clause0_Values : Type _}
+  {Clause0_Defaults : Type _} {Clause0_Vendors : Type _} {Clause0_Scratch :
+  Type _} (MemoryInst : Memory M Clause0_Values Clause0_Defaults
+  Clause0_Vendors Clause0_Scratch) (corecloneCloneInst : core.clone.Clone
+  Clause0_Values) (corecloneCloneInst1 : core.clone.Clone Clause0_Defaults)
+  (corecloneCloneInst2 : core.clone.Clone Clause0_Vendors) (corecloneCloneInst3
+  : core.clone.Clone Clause0_Scratch) : core.clone.Clone (Arenas M
+  Clause0_Values Clause0_Defaults Clause0_Vendors Clause0_Scratch) := {
+  clone := Arenas.Insts.CoreCloneClone.clone MemoryInst corecloneCloneInst
+    corecloneCloneInst1 corecloneCloneInst2 corecloneCloneInst3
+}
 
 /-- [fictionet_engine_dhcp::Client]
     Source: 'crates/engines/dhcp/src/lib.rs'
@@ -76,5 +113,14 @@ structure Client (B : Type _) (M : Type _) (Clause0_Values : Type _)
   index : fictionet_proto_dhcp.dhcp.Index
   arenas : Arenas M Clause0_Values Clause0_Defaults Clause0_Vendors
     Clause0_Scratch
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Client<B, M, Clause1_Values, Clause1_Defaults, Clause1_Vendors, Clause1_Scratch, OFFERS, OUT>}::clone::{closure}]
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
+@[expose, reducible]
+def CloneClient.clone.closure (B : Type _) (M : Type _) (Clause1_Values :
+  Type _) (Clause1_Defaults : Type _) (Clause1_Vendors : Type _)
+  (Clause1_Scratch : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) :=
+  Client B M Clause1_Values Clause1_Defaults Clause1_Vendors Clause1_Scratch
+  OFFERS OUT
 
 end fictionet_engine_dhcp

@@ -9,10 +9,10 @@ public import FictionetProtoHttp1.Groups.http1_start_StatusLine
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_send_Kept
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_encoder_version_octets
 public import FictionetProtoHttp1.Groups.http1_encoder_sendable
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_refuse
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

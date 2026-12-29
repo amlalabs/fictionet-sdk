@@ -89,6 +89,7 @@ enum State {
 /// buffer a head that straddles segments is copied to, and `LINES` the
 /// number of field lines a head or a trailer section can have; `server` and
 /// `client` say what they must be for the limits.
+#[derive(Clone)]
 pub struct Decoder<const HEAD: usize, const LINES: usize> {
     config: Config,
     server: bool,

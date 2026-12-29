@@ -339,7 +339,7 @@ impl World<Buf> for TestWorld {
 }
 
 /// Every user may log in with the password "secret".
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Store {
     passwords: Vec<(Vec<u8>, Vec<u8>)>,
 }
@@ -2102,4 +2102,19 @@ fn queued_items_are_small() {
     assert!(size_of::<Out>() < 128);
     assert!(size_of::<Notice<Buf>>() < 128);
     assert!(size_of::<crate::engine::Segment<Buf>>() < 128);
+}
+
+#[test]
+fn a_fork_finishes_an_exchange_already_in_progress() {
+    let mut original = engine();
+    keyed(&mut original);
+    begin_rekey(&mut original);
+    let mut fork = original.clone();
+
+    let sent = packets(&finish_rekey(&mut original));
+    assert!(sent.iter().any(|packet| packet.3 == 21));
+    assert_eq!(sent, packets(&finish_rekey(&mut fork)));
+    assert_eq!(original.send_epoch, 2);
+    assert_eq!(original.send_epoch, fork.send_epoch);
+    assert_eq!(original.receive_epoch, fork.receive_epoch);
 }

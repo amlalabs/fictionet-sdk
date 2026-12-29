@@ -177,6 +177,27 @@ pub struct Arenas<M: Memory> {
     pub sections: M::Sections,
 }
 
+impl<M: Memory> Clone for Arenas<M>
+where
+    M::Zones: Clone,
+    M::Records: Clone,
+    M::Blocked: Clone,
+    M::Octets: Clone,
+    M::Stage: Clone,
+    M::Sections: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            zones: self.zones.clone(),
+            records: self.records.clone(),
+            blocked: self.blocked.clone(),
+            octets: self.octets.clone(),
+            stage: self.stage.clone(),
+            sections: self.sections.clone(),
+        }
+    }
+}
+
 /// The server's settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -285,6 +306,24 @@ pub struct Server<M: Memory> {
     truncate: Truncate,
     arenas: Arenas<M>,
     scratch: Scratch,
+}
+
+impl<M: Memory> Clone for Server<M>
+where
+    Arenas<M>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            zones_len: self.zones_len,
+            records_len: self.records_len,
+            blocked_len: self.blocked_len,
+            octets_len: self.octets_len,
+            config: self.config,
+            truncate: self.truncate,
+            arenas: self.arenas.clone(),
+            scratch: self.scratch.clone(),
+        }
+    }
 }
 
 impl<M: Memory> Server<M> {

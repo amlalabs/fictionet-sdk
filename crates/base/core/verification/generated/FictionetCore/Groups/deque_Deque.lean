@@ -26,18 +26,4 @@ structure deque.Deque (T : Type _) (N : Std.Usize) where
   head : Std.Usize
   len : Std.Usize
 
-/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}]
-    Source: 'crates/base/core/src/deque.rs' -/
-@[expose, reducible]
-def deque.Deque.new.closure (T : Type _) (N : Std.Usize) := Unit
-
-/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<T>> for fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::new::{closure}<T, N>}::call_mut]:
-    Source: 'crates/base/core/src/deque.rs' -/
-def deque.Deque.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut
-  {T : Type _} {N : Std.Usize} (c : deque.Deque.new.closure T N)
-  (tupled_args : Std.Usize) :
-  Result ((Option T) × (deque.Deque.new.closure T N))
-  := do
-  ok (none, c)
-
 end fictionet_core

@@ -26,20 +26,4 @@ def http1.head.Section.Insts.CoreCloneClone.clone
   (self : http1.head.Section) : Result http1.head.Section := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::Section}]
-    Source: 'crates/protocols/http1/src/http1/head.rs' -/
-@[expose, reducible]
-def http1.head.Section.Insts.CoreCloneClone : core.clone.Clone
-  http1.head.Section := {
-  clone := http1.head.Section.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::Copy for fictionet_proto_http1::http1::head::Section}]
-    Source: 'crates/protocols/http1/src/http1/head.rs' -/
-@[expose, reducible]
-def http1.head.Section.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.head.Section := {
-  cloneInst := http1.head.Section.Insts.CoreCloneClone
-}
-
 end fictionet_proto_http1

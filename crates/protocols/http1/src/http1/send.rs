@@ -43,6 +43,7 @@ pub trait Knowledge {
 }
 
 /// Knowledge covering standard HTTP list-based field definitions.
+#[derive(Clone)]
 pub struct Known;
 impl Knowledge for Known {
     fn list_based(&self, name: &[u8]) -> bool {
@@ -168,6 +169,7 @@ pub(super) struct Headers<'a> {
 
 /// A copy of the head of a chunked message, kept for its trailer section.
 /// It is refilled in place, so it grows only to the largest head.
+#[derive(Clone)]
 pub(super) struct Kept {
     bytes: Vec<u8>,
     rows: Vec<Row>,
@@ -357,6 +359,7 @@ pub(super) fn append(out: &mut Vec<u8>, bytes: &[u8]) {
 /// first row of a chain plus one, and for each row the next row of its
 /// bucket plus one. Built over one field section, with as many buckets as
 /// it has lines, so a lookup compares a name with the few of its bucket.
+#[derive(Clone)]
 pub(super) struct Names<const LINES: usize> {
     buckets: [u32; LINES],
     chain: [u32; LINES],

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Queued_uses
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -4,6 +4,7 @@
 
 use alloc::vec::Vec;
 
+#[derive(Clone)]
 pub(crate) struct Ring<T> {
     slots: Vec<Option<T>>,
     head: usize,

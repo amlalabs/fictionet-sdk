@@ -33,6 +33,7 @@ fn shift_down<const N: usize>(order: &mut [u16; N], count: usize) {
     }
 }
 
+#[derive(Clone)]
 pub struct Slots<T, const N: usize> {
     pub rows: [T; N],
     pub order: [u16; N],

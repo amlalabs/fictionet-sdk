@@ -26,20 +26,4 @@ def http1.lines.Scanner.Insts.CoreCloneClone.clone
   (self : http1.lines.Scanner) : Result http1.lines.Scanner := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Scanner}]
-    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
-@[expose, reducible]
-def http1.lines.Scanner.Insts.CoreCloneClone : core.clone.Clone
-  http1.lines.Scanner := {
-  clone := http1.lines.Scanner.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Scanner}]
-    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
-@[expose, reducible]
-def http1.lines.Scanner.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.lines.Scanner := {
-  cloneInst := http1.lines.Scanner.Insts.CoreCloneClone
-}
-
 end fictionet_proto_http1

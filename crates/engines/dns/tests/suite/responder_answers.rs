@@ -1323,3 +1323,30 @@ fn rdata_with_a_compression_pointer_is_refused() {
     let r = run(&mut s, Transport::Udp, &Q::new("mail.example.", MX).wire()).unwrap();
     assert_eq!(r.answer.len(), 1);
 }
+
+#[test]
+fn a_fork_answers_from_the_same_zone_and_adds_its_own_records() {
+    let mut original = server();
+    let zone = example(&mut original);
+    let mut fork = original.clone();
+    let query = Q::new("fresh.example.", A).wire();
+    let owner = name("fresh.example.");
+    let address = [192, 0, 2, 81];
+    let fresh = || rec(&owner, A, 600, &address);
+
+    original.add_record(zone, fresh()).expect("room in zone");
+    let before = run(&mut fork, Transport::Udp, &query).expect("negative reply");
+    assert_eq!(before.rcode(), 3);
+    fork.add_record(zone, fresh())
+        .expect("room in the forked zone");
+
+    let after = run(&mut original, Transport::Udp, &query).expect("positive reply");
+    let copied = run(&mut fork, Transport::Udp, &query).expect("forked reply");
+    assert_eq!(after.rcode(), 0);
+    assert_eq!(after.answer.len(), 1);
+    assert_eq!(after.answer[0].data, address);
+    assert_eq!(after.flags, copied.flags);
+    assert_eq!(after.answer, copied.answer);
+    assert_eq!(after.authority, copied.authority);
+    assert_eq!(after.additional, copied.additional);
+}

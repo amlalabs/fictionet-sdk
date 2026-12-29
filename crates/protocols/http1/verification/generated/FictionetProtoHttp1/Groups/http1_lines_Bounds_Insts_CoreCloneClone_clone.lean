@@ -26,20 +26,4 @@ def http1.lines.Bounds.Insts.CoreCloneClone.clone
   (self : http1.lines.Bounds) : Result http1.lines.Bounds := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::clone::Clone for fictionet_proto_http1::http1::lines::Bounds}]
-    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
-@[expose, reducible]
-def http1.lines.Bounds.Insts.CoreCloneClone : core.clone.Clone
-  http1.lines.Bounds := {
-  clone := http1.lines.Bounds.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::Copy for fictionet_proto_http1::http1::lines::Bounds}]
-    Source: 'crates/protocols/http1/src/http1/lines.rs' -/
-@[expose, reducible]
-def http1.lines.Bounds.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.lines.Bounds := {
-  cloneInst := http1.lines.Bounds.Insts.CoreCloneClone
-}
-
 end fictionet_proto_http1

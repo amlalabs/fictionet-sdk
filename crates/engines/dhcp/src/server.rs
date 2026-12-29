@@ -309,6 +309,25 @@ pub struct Arenas<M: Memory> {
     pub joined: M::Joined,
 }
 
+impl<M: Memory> Clone for Arenas<M>
+where
+    M::Bindings: Clone,
+    M::Offers: Clone,
+    M::Declined: Clone,
+    M::Places: Clone,
+    M::Joined: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            bindings: self.bindings.clone(),
+            offers: self.offers.clone(),
+            declined: self.declined.clone(),
+            places: self.places.clone(),
+            joined: self.joined.clone(),
+        }
+    }
+}
+
 /// Rows of the arenas the caller restores from its store after a restart:
 /// the first `bindings` binding rows and the first `declined` declined
 /// rows hold what was stored.
@@ -371,6 +390,8 @@ pub enum Outcome {
 }
 
 /// The server. Hot fields first.
+///
+/// A clone copies the mutable arenas and shares the borrowed configuration.
 pub struct Server<'c, M: Memory> {
     now_ms: u64,
     bindings_len: usize,
@@ -384,6 +405,24 @@ pub struct Server<'c, M: Memory> {
     heads: usize,
     config: Config<'c>,
     arenas: Arenas<M>,
+}
+
+impl<M: Memory> Clone for Server<'_, M>
+where
+    Arenas<M>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            now_ms: self.now_ms,
+            bindings_len: self.bindings_len,
+            offers_len: self.offers_len,
+            declined_len: self.declined_len,
+            declined_outside_max: self.declined_outside_max,
+            heads: self.heads,
+            config: self.config,
+            arenas: self.arenas.clone(),
+        }
+    }
 }
 
 impl<'c, M: Memory> Server<'c, M> {

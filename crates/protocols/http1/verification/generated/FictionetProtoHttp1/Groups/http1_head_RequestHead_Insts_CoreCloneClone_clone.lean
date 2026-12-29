@@ -26,20 +26,4 @@ def http1.head.RequestHead.Insts.CoreCloneClone.clone
   (self : http1.head.RequestHead) : Result http1.head.RequestHead := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::clone::Clone for fictionet_proto_http1::http1::head::RequestHead}]
-    Source: 'crates/protocols/http1/src/http1/head.rs' -/
-@[expose, reducible]
-def http1.head.RequestHead.Insts.CoreCloneClone : core.clone.Clone
-  http1.head.RequestHead := {
-  clone := http1.head.RequestHead.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::head::{impl core::marker::Copy for fictionet_proto_http1::http1::head::RequestHead}]
-    Source: 'crates/protocols/http1/src/http1/head.rs' -/
-@[expose, reducible]
-def http1.head.RequestHead.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.head.RequestHead := {
-  cloneInst := http1.head.RequestHead.Insts.CoreCloneClone
-}
-
 end fictionet_proto_http1

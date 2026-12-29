@@ -9,6 +9,16 @@ pub struct Queue<T, const N: usize> {
     len: usize,
 }
 
+impl<T: Clone, const N: usize> Clone for Queue<T, N> {
+    fn clone(&self) -> Self {
+        Self {
+            slots: core::array::from_fn(|at| crate::clone_option(&self.slots[at])),
+            head: self.head,
+            len: self.len,
+        }
+    }
+}
+
 impl<T, const N: usize> Default for Queue<T, N> {
     fn default() -> Self {
         Self::new()

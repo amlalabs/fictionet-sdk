@@ -209,6 +209,7 @@ pub enum ChanReq<B> {
 /// `UserauthFailure` is a failure as received, with its names as sent;
 /// `UserauthFailureMethods` is one this server sends, whose names are plan
 /// methods. Both are `Ssh.Msg.userauthFailure`.
+#[derive(Clone)]
 pub enum Msg<B, N> {
     Disconnect {
         reason: u32,
@@ -457,6 +458,7 @@ impl<B, N> Msg<B, N> {
 /// RFC 4253 sections 6.4, 7.3: a packet stamped with the send sequence,
 /// epoch and keys it is sent under. `M` is the world's handle for an
 /// exchange's derived keys; stamping clones the handle, not the keys.
+#[derive(Clone)]
 pub struct Packet<B, N, M> {
     pub message: Msg<B, N>,
     pub sequence: u32,
@@ -466,6 +468,7 @@ pub struct Packet<B, N, M> {
 
 /// RFC 4253 section 4.2 and sections 6-11: what the transport adapter
 /// writes, in order.
+#[derive(Clone)]
 pub enum TransportOutput<B, N, M> {
     Identification(Ident<B>),
     Preamble(B),
@@ -505,6 +508,7 @@ pub struct TerminalMode {
 /// `filter_display` gives it. `Terminal`
 /// holds the known terminal modes only, as the world's `terminal_modes`
 /// reads them (unknown modes are ignored).
+#[derive(Clone)]
 pub enum Notice<B> {
     Authenticated {
         user: B,

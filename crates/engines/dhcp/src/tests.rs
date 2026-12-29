@@ -1133,3 +1133,51 @@ fn new_refuses_a_configuration_whose_longest_send_overruns_a_datagram() {
     over.prl = Some(codes(285));
     assert!(over.client::<Buf, 4, 16>().is_none());
 }
+
+#[test]
+fn a_fork_keeps_the_pending_address_check() {
+    let entropy = Mix(7);
+    let mut original = client();
+    let options = lease_options(3600);
+    assert_eq!(
+        original.command(&entropy, Command::Boot(None)),
+        Answer::Consumed
+    );
+    assert!(original.tick(&entropy, 10_000));
+    let discover = sends(&drain_all(&mut original, &entropy));
+    let xid = discover[0].xid;
+    assert!(
+        original
+            .receive(&entropy, message(2, xid, &options))
+            .is_none()
+    );
+    let request = sends(&drain_all(&mut original, &entropy));
+    assert_eq!(request[0].kind, SendType::Request);
+    assert!(
+        original
+            .receive(&entropy, message(5, xid, &options))
+            .is_none()
+    );
+    let mut fork = original.clone();
+
+    for client in [&mut original, &mut fork] {
+        assert!(matches!(
+            client.drain(&entropy),
+            Some(Output::CheckAddress(ADDRESS))
+        ));
+        assert_eq!(
+            client.probe(&entropy, ADDRESS, ProbeResult::Clear),
+            Answer::Consumed
+        );
+        assert!(matches!(client.drain(&entropy),
+            Some(Output::Notice(Notice::Initialized(config))) if config.address == ADDRESS
+        ));
+        assert!(matches!(
+            client.drain(&entropy),
+            Some(Output::AnnounceAddress(ADDRESS))
+        ));
+        assert!(client.drain(&entropy).is_none());
+        assert_eq!(client.address(), Some(ADDRESS));
+    }
+    assert_eq!(original.wake(), fork.wake());
+}

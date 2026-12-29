@@ -198,7 +198,7 @@ pub struct Config<B> {
 /// A queued transmission (`Interface.Transmission`). Frames keep their
 /// numbers; content stays in the caller's buffers, each with the number of
 /// octets it holds.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Transmission<B> {
     /// SETTINGS carrying the entries of these values (`Entries`).
     Settings(Settings),
@@ -419,6 +419,7 @@ pub struct FieldLengths {
 }
 
 /// What the queued notices carry beyond their numbers, in notice order.
+#[derive(Clone)]
 struct Notices {
     octets: ByteRing,
     fields: Ring<FieldLengths>,
@@ -481,6 +482,7 @@ impl Notices {
 
 /// The field lists the queued HEADERS carry (`Transmission.headers`), in
 /// queue order: each field's lengths, and its name and value octets.
+#[derive(Clone)]
 struct WireFields {
     octets: ByteRing,
     fields: Ring<FieldLengths>,
@@ -515,6 +517,7 @@ impl WireFields {
 /// RFC 9113 sections 4.3 and 6.10: the frames of the field block waiting
 /// for CONTINUATION (`fragments`): how many, their payload octets, and the
 /// field block octets they carry, in order, in `bytes[..len]`.
+#[derive(Clone)]
 struct Fragments {
     bytes: Vec<u8>,
     len: usize,
@@ -610,6 +613,7 @@ pub(crate) struct Sweep {
 }
 
 /// One HTTP/2 connection. `B` is the caller's buffer handle.
+#[derive(Clone)]
 pub struct Http2<B> {
     now: u64,
     send_window: i64,

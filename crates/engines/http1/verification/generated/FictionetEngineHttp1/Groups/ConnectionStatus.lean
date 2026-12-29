@@ -2,14 +2,23 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCore.Groups.clone_option
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.queue_Queue_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.table_Table
+public import FictionetCore.Groups.table_Table_Insts_CoreCloneClone_clone
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
+public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_send_Kept
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.connection_Rules
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
+public import FictionetEngineHttp1.Groups.Event_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.RequestFacts
+public import FictionetEngineHttp1.Groups.Exchange_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp1.Groups.Read
 public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.Handoff
@@ -80,27 +89,73 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   reading : ReadActivity
   history : RecoveryHistory
 
-/-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}::clone]:
+/-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::clone]:
     Source: 'crates/engines/http1/src/lib.rs'
     Visibility: public -/
-def ConnectionStatus.Insts.CoreCloneClone.clone
-  (self : ConnectionStatus) : Result ConnectionStatus := do
-  ok self
+def Http1.Insts.CoreCloneClone.clone
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  (corecloneCloneInst : core.clone.Clone B) (corecloneCloneInst1 :
+  core.clone.Clone H) (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (corecloneCloneInst2 :
+  core.clone.Clone K) (ClockInst : Clock C) (corecloneCloneInst3 :
+  core.clone.Clone C) (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
+  := do
+  let t ← corecloneCloneInst3.clone self.clock
+  let d ←
+    fictionet_proto_http1.http1.decoder.Decoder.Insts.CoreCloneClone.clone
+      self.decoder
+  let e ←
+    fictionet_proto_http1.http1.encoder.Encoder.Insts.CoreCloneClone.clone
+      fictionet_proto_http1http1sendKnowledgeInst corecloneCloneInst2
+      self.encoder
+  let r ← connection.Rules.Insts.CoreCloneClone.clone self.rules
+  let t1 ←
+    fictionet_core.table.Table.Insts.CoreCloneClone.clone core.clone.CloneU64
+      (Exchange.Insts.CoreCloneClone corecloneCloneInst1) self.exchanges
+  let q ←
+    fictionet_core.queue.Queue.Insts.CoreCloneClone.clone
+      (Wire.Insts.CoreCloneClone corecloneCloneInst) self.wire
+  let o ←
+    fictionet_core.clone_option (Wire.Insts.CoreCloneClone corecloneCloneInst)
+      self.front
+  let q1 ←
+    fictionet_core.queue.Queue.Insts.CoreCloneClone.clone
+      (Event.Insts.CoreCloneClone corecloneCloneInst) self.user
+  let o1 ←
+    fictionet_core.clone_option (Held.Insts.CoreCloneClone corecloneCloneInst)
+      self.segment
+  ok
+    {
+      self
+        with
+        clock := t,
+        decoder := d,
+        encoder := e,
+        rules := r,
+        exchanges := t1,
+        wire := q,
+        front := o,
+        user := q1,
+        segment := o1
+    }
 
-/-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}]
+/-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'crates/engines/http1/src/lib.rs' -/
 @[expose, reducible]
-def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
-  := {
-  clone := ConnectionStatus.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ConnectionStatus}]
-    Source: 'crates/engines/http1/src/lib.rs' -/
-@[expose, reducible]
-def ConnectionStatus.Insts.CoreMarkerCopy : core.marker.Copy ConnectionStatus
-  := {
-  cloneInst := ConnectionStatus.Insts.CoreCloneClone
+def Http1.Insts.CoreCloneClone {B : Type _} {H : Type _} {K : Type _} {C :
+  Type _} (HEAD : Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize) (USER :
+  Std.Usize) (WIRE : Std.Usize) (corecloneCloneInst : core.clone.Clone B)
+  (corecloneCloneInst1 : core.clone.Clone H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (corecloneCloneInst2 :
+  core.clone.Clone K) (ClockInst : Clock C) (corecloneCloneInst3 :
+  core.clone.Clone C) : core.clone.Clone (Http1 B H K C HEAD LINES PENDING USER
+  WIRE) := {
+  clone := Http1.Insts.CoreCloneClone.clone corecloneCloneInst
+    corecloneCloneInst1 fictionet_proto_http1http1sendKnowledgeInst
+    corecloneCloneInst2 ClockInst corecloneCloneInst3
 }
 
 end fictionet_engine_http1

@@ -420,6 +420,7 @@ fn suffix_label(
 /// only the positions before its message's end and reads nothing at or after
 /// that end, so rebuilding over a short message costs its length, not the
 /// table's size.
+#[derive(Clone)]
 pub struct Chains {
     last: [u16; 16384],
     // The end of the positions the last pass wrote; later ones read as 0.
@@ -2171,6 +2172,7 @@ impl DataRule {
 /// It holds the pointer-chain table over the borrowed bytes. Make one and
 /// keep it: each message rebuilds only the positions its pointers reach,
 /// so writing a short message costs its length, not the table's size.
+#[derive(Clone)]
 pub struct Scratch {
     chains: Chains,
 }

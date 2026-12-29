@@ -451,7 +451,7 @@ pub struct Send {
 }
 
 /// RFC 2131 sections 3.1, 3.2, 4.4.3, 4.4.5 and 4.4.6.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Notice<B> {
     Initialized(Configuration<B>),
     StopAddress(u32),
@@ -463,7 +463,7 @@ pub enum Notice<B> {
 
 /// One output. Address checks use sender address 0 and the interface's
 /// hardware address (RFC 2131 sections 3.1 and 4.4.1).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Output<B> {
     Send(Send),
     CheckAddress(u32),
@@ -769,6 +769,23 @@ pub struct Arenas<M: Memory> {
     pub scratch: M::Scratch,
 }
 
+impl<M: Memory> Clone for Arenas<M>
+where
+    M::Values: Clone,
+    M::Defaults: Clone,
+    M::Vendors: Clone,
+    M::Scratch: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            values: self.values.clone(),
+            defaults: self.defaults.clone(),
+            vendors: self.vendors.clone(),
+            scratch: self.scratch.clone(),
+        }
+    }
+}
+
 /// The client of one interface. Hot fields first; the configuration, the
 /// index of the message in hand and the arena split option values are
 /// joined in come last.
@@ -822,6 +839,49 @@ pub struct Client<B, M: Memory, const OFFERS: usize, const OUT: usize> {
     fallback_mask: Option<u32>,
     index: dhcp::Index,
     arenas: Arenas<M>,
+}
+
+impl<B: Clone, M: Memory, const OFFERS: usize, const OUT: usize> Clone for Client<B, M, OFFERS, OUT>
+where
+    Arenas<M>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            now: self.now,
+            next_at: self.next_at,
+            choose_at: self.choose_at,
+            phase: self.phase,
+            xid: self.xid,
+            last_xid: self.last_xid,
+            entropy_index: self.entropy_index,
+            tries: self.tries,
+            started_at: self.started_at,
+            request_at: self.request_at,
+            discover_secs: self.discover_secs,
+            discover_destination: self.discover_destination,
+            known_tried: self.known_tried,
+            discover_sent: self.discover_sent,
+            reboot_rejected: self.reboot_rejected,
+            nak_backoff_ms: self.nak_backoff_ms,
+            inform_address: self.inform_address,
+            previous_address: self.previous_address,
+            offer_count: self.offer_count,
+            lease: fictionet_core::clone_option(&self.lease),
+            candidate: fictionet_core::clone_option(&self.candidate),
+            chosen: fictionet_core::clone_option(&self.chosen),
+            remembered: fictionet_core::clone_option(&self.remembered),
+            releasing: fictionet_core::clone_option(&self.releasing),
+            release_ahead: self.release_ahead,
+            offers: core::array::from_fn(|at| fictionet_core::clone_option(&self.offers[at])),
+            outputs: self.outputs.clone(),
+            config: self.config,
+            host_rows: self.host_rows,
+            fallback_broadcast: self.fallback_broadcast,
+            fallback_mask: self.fallback_mask,
+            index: self.index.clone(),
+            arenas: self.arenas.clone(),
+        }
+    }
 }
 
 /// Element equality for [`same`].
