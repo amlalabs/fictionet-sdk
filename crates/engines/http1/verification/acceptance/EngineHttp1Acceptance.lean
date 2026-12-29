@@ -1073,6 +1073,56 @@ theorem intake_room_retry_run :
       time, finish]
   · rw [same, slot]
 
+/-- A queue head past the last slot makes the retry fail even with enough room. -/
+theorem malformed_queue_retry_counterexample :
+    ∃ s : RetryEngine, s.user.head = 7#usize ∧ s.user.len = 0#usize ∧
+      RetryCallbacks trailerRetryBytes ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s 0#u64 trailerCommand =
+        ok (.Err (.Room trailerCommand 5#usize), s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s 0#u64
+        (.FinishWith () trailerRetryBytes) = fail .integerOverflow := by
+  obtain ⟨seed, _, _, _, _, _, _, _⟩ := intake_room_retry_run
+  let s : RetryEngine := { seed with
+    config := cfg
+    connection := { seed.connection with live := true }
+    write := .Ready
+    server := true
+    user := { seed.user with head := 7#usize, len := 0#usize }
+    wire := { seed.wire with len := 0#usize }
+    wire_octets := 0#usize
+    encoder := { seed.encoder with state := .Idle }
+    now := 0#u64 }
+  have allowed : rules.Http1.room_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s =
+      ok true := by
+    simp [rules.Http1.room_above, rules.Http1.takes_command, rules.Http1.command_room,
+      rules.Http1.room, s, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.RULE_EVENTS,
+      fictionet_core.queue.Queue.impl.len, connection.Rules.full,
+      usize_add_eq 4#usize 2#usize 6#usize (by simp),
+      usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),
+      usize_sub_eq 128#usize 0#usize 128#usize (by simp) (by simp)]
+  have preflight := trailer_preflight (s := s) rfl
+  have short : (Slice.new U8).len < 5#usize := by decide
+  have enough : ¬ trailerRetryBytes.len < 5#usize := by decide
+  have tick : rules.Http1.time sliceRef sliceMut sliceClone hHU kKU fixtureClock s 0#u64 =
+      ok s := by simp [rules.Http1.time, s]
+  have idle : fictionet_proto_http1.http1.encoder.Encoder.cancel_pending kKU s.encoder =
+      ok s.encoder := by simp [Http1Bridge.Encoder.cancel_pending_spec, s]
+  have size : (6#usize : Usize) - 7#usize = fail .integerOverflow := by
+    change UScalar.sub 6#usize 7#usize = _
+    simp [UScalar.sub]
+  have pushed : fictionet_core.queue.Queue.push s.user (.Refused .Invalid) =
+      fail .integerOverflow := by
+    unfold fictionet_core.queue.Queue.push
+    have empty : s.user.len = 0#usize := rfl
+    have past : s.user.head = 7#usize := rfl
+    simp [empty, past, size]
+  refine ⟨s, rfl, rfl, retry_callbacks, ?_, ?_⟩
+  · simp only [trailerCommand, Http1.take_above, allowed, bind_ok, ↓reduceIte, preflight, short]
+  · simp only [Http1.take_above, allowed, bind_ok, ↓reduceIte, preflight, enough, tick]
+    have live : s.connection.live = true := rfl
+    have ready : s.write = .Ready := rfl
+    simp [rules.Http1.command, rules.Http1.send_end, rules.Http1.emit, live, ready, idle, pushed]
+
 private abbrev RetryIntake :=
   RetryEngine → fictionet_core.Time → Command (Slice U8) Unit →
     Result (core.result.Result Unit (CommandRefused (Slice U8) Unit) × RetryEngine)
