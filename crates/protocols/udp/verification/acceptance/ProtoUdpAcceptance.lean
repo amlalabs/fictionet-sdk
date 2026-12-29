@@ -341,7 +341,7 @@ example (destination : Std.Array U8 16#usize) :
       unfold Udp.SpecificDestinationValid exRecv exAddrs
       decide +kernel
     exact Bool.false_ne_true (hiff.2 hsd))
-  (pin := 8002320563388267416)
+  (pin := 3436755119264494718)
 
 #rfc_acceptance UdpContext.receive_rfc
   (witness := ⟨Unit, noRecvTunnels, (), sl exBytes, exRecvCtx4, exRecv,
@@ -357,7 +357,7 @@ example (destination : Std.Array U8 16#usize) :
     rw [Result.ok.injEq] at ho
     subst ho
     exact Bool.false_ne_true hm.1)
-  (pin := 6982338610108404841)
+  (pin := 16126696136302990870)
 
 #rfc_acceptance UdpContext.may_omit_checksum_rfc
   (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, exSend, 1234#u16, 53#u16, fun _ => 0#u32,
@@ -411,7 +411,7 @@ example (destination : Std.Array U8 16#usize) :
     rw [Result.ok.injEq] at hb
     subst hb
     exact (hiff.1 rfl).2)
-  (pin := 14591560055006246438)
+  (pin := 13846277501886616021)
 
 #rfc_acceptance UdpContext.icmp_act_allowed_rfc
   (witness := ⟨Unit, noLocalPorts, (), exQuote6, .Omitted, slOf [], exSpecQuote6, [],
@@ -425,7 +425,7 @@ example (destination : Std.Array U8 16#usize) :
     rw [Result.ok.injEq] at hb
     subst hb
     exact (hact rfl rfl rfl).2)
-  (pin := 5533059836224454125)
+  (pin := 11838375834917582189)
 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware

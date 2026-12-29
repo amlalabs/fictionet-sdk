@@ -1,13 +1,5 @@
-theorem DnsEngineConfig.endpoint_same_addr_rfc
-statement 531970330
-spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
-spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
-spec Dns.Spec.ProtoSpec Dns.Endpoint.SameFamily 14583070163720916965
-spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
-spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
-
 theorem DnsEngineConfig.endpoint_valid_rfc
-statement 4224987225
+statement 2790474959
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec Dns.Spec.ProtoSpec Dns.Endpoint.Valid 14134567682005246486
@@ -16,7 +8,7 @@ spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 spec Dns.Spec.ProtoSpec Dns.Endpoint.port 12981951981541126999
 
 theorem DnsEngineConfig.new_config_rfc
-statement 87339500
+statement 3498239164
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec TimersSpec.TickRate TimersSpec.TickRate 10847259333755195314
@@ -32,6 +24,15 @@ spec TimersSpec.TickRate TimersSpec.TickRate.s 7083906659084474517
 spec TimersSpec.TickRate TimersSpec.TickRate.ticksPerMs 8262694294887173508
 spec TimersSpec.TickRate TimersSpec.TickRate.millisecond._proof_1 14614756473695355233
 
+theorem DnsEngineConfig.tables_valid_rfc
+statement 2303176071
+spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
+spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
+spec Dns.Spec.ProtoSpec Dns.Endpoint.Valid 14134567682005246486
+spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
+spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
+spec Dns.Spec.ProtoSpec Dns.Endpoint.port 12981951981541126999
+
 theorem DnsEngineConfig.udp_delay_rfc
 statement 2086889294
 spec Dns.Spec.Resolver Dns.Resolver.TimeoutOk 7598454284661216927
@@ -42,7 +43,7 @@ spec Dns.Spec.ProtoSpec Dns.PortExclusionsUnavailable 1404335136392637633
 spec Dns.Spec.ProtoSpec Dns.QueryPortRange 414987313900891659
 
 theorem DnsEngineIdle.close_if_idle_rfc
-statement 672724030
+statement 3161562907
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.ClientSessionIdle 14649490705556081485
@@ -84,10 +85,10 @@ spec Dns.Spec.ProtoSpec Dns.RData.txt 8955668428170529946
 spec Dns.Spec.ProtoSpec Dns.RData.unknown 11591889915085926152
 spec Dns.Spec.ProtoSpec Dns.RData.wks 8574134501625231855
 spec Dns.Spec.ProtoSpec Dns.RR.mk 12595710766498263300
-own DnsEngine.Top.Resolver.Idle DnsEngineIdle.close_if_idle_rfc._sparseCasesOn_1 11208939215722227736
+own DnsEngine.Top.Resolver.Idle DnsEngineIdle.close_if_idle_rfc._sparseCasesOn_1 9258046032108717376
 own DnsEngine.Top.Resolver.Idle DnsEngineIdle.close_if_idle_rfc.match_1 7950826316148125500
-own DnsEngine.Top.Resolver.Idle DnsEngineIdle.close_if_idle_rfc.match_4 10894166160678981021
-own DnsEngine.Top.Resolver.Idle DnsEngineIdle.queuedUsesTcp._sparseCasesOn_1 3341781532161506729
+own DnsEngine.Top.Resolver.Idle DnsEngineIdle.close_if_idle_rfc.match_4 4836183401146700415
+own DnsEngine.Top.Resolver.Idle DnsEngineIdle.queuedUsesTcp._sparseCasesOn_1 4422509230346401937
 
 theorem DnsEngineNames.name_valid_rfc
 statement 2015848655
@@ -128,7 +129,7 @@ spec Dns.Spec.ProtoSpec Dns.Name.flat 10177211345483677836
 spec Dns.Spec.ProtoSpec Dns.Name.wireLength 5043086634383043277
 
 theorem DnsEngineReply.answers_udp_rfc
-statement 1547178953
+statement 390175372
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.EdnsOption 14871277294338285823
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
@@ -214,7 +215,7 @@ spec Dns.Spec.ProtoSpec Dns.Opt.udpPayloadSize 2288708550909094317
 own DnsEngine.Top.Resolver.Answers DnsEngineReply.offered_payload_rfc.match_1 8525828915947799389
 
 theorem DnsEngineReply.question_fits_empty_rfc
-statement 1762305294
+statement 2392119310
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.EdnsOption 14871277294338285823
@@ -279,7 +280,7 @@ spec Dns.Spec.ProtoSpec Dns.RData.wks 8574134501625231855
 spec Dns.Spec.ProtoSpec Dns.RR.mk 12595710766498263300
 spec Dns.Spec.ProtoSpec Dns.targetRequirements._sparseCasesOn_2 8746243587509454602
 spec Dns.Spec.ProtoSpec Dns.targetRequirements._sparseCasesOn_3 7767952680721003321
-own DnsEngine.Top.Resolver.QuestionFits DnsEngineReply.question_fits_empty_rfc.match_1 10894166160678981021
+own DnsEngine.Top.Resolver.QuestionFits DnsEngineReply.question_fits_empty_rfc.match_1 4836183401146700415
 
 theorem DnsEngineReply.question_fits_one_rfc
 statement 3795454907
@@ -362,7 +363,7 @@ spec Dns.Spec.ProtoSpec Dns.RR.mk 12595710766498263300
 spec Dns.Spec.ProtoSpec Dns.bits._proof_1 8567982206343841357
 
 theorem DnsEngineReplyLookup.reply_lookup_udp_rfc
-statement 3878844595
+statement 1504014691
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.EdnsOption 14871277294338285823
@@ -608,7 +609,7 @@ spec Dns.Spec.Resolver Dns.Resolver.RequestLimits.mk 7977143264554580048
 spec Dns.Spec.Resolver Dns.Resolver.RequestLimits.work 13956914076495586407
 
 theorem DnsEngineRetry.first_next_rfc
-statement 2839304887
+statement 3633115579
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
@@ -617,10 +618,18 @@ own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc._proof_7 1677
 own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc._sparseCasesOn_1 6659370951090924265
 own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc._sparseCasesOn_2 8267438902078967773
 own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc.match_1 10037053548639919644
-own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc.match_5 10864364110660543473
+own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc.match_5 6288370409420650262
+
+theorem DnsEngineRetry.fits_rfc
+statement 3931605333
+spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
+spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
+spec Dns.Spec.ProtoSpec Dns.Endpoint.SameFamily 14583070163720916965
+spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
+spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 
 theorem DnsEngineRetry.lookup_valid_rfc
-statement 1324830389
+statement 4217680100
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.AxfrQueryTransportOk 16375191251587338178
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
@@ -721,6 +730,13 @@ spec Dns.Spec.ProtoSpec Dns.RData.unknown 11591889915085926152
 spec Dns.Spec.ProtoSpec Dns.RData.wks 8574134501625231855
 spec Dns.Spec.ProtoSpec Dns.RR.mk 12595710766498263300
 
+theorem DnsEngineRetry.rtt_is_for_rfc
+statement 2333274887
+spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
+spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
+spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
+spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
+
 theorem DnsEngineRetry.sole_send_rtt_rfc
 statement 2514531209
 spec Dns.Spec.Resolver Dns.Resolver.RttSampleOk 17220248585032466740
@@ -729,7 +745,7 @@ own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc._sparseCasesO
 own DnsEngine.Lemmas.Resolver.Select DnsEngineRetry.first_next_rfc.match_1 10037053548639919644
 
 theorem DnsEngineRetry.udp_route_rfc
-statement 1166236109
+statement 939136027
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec Dns.Spec.ProtoSpec Dns.QueryPortRange 414987313900891659
@@ -738,7 +754,7 @@ spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
 spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 
 theorem DnsEngineTakeReply.take_reply_rfc
-statement 1714442453
+statement 4074170292
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.EdnsFallbackRecommended 15589657323186977599
@@ -811,7 +827,7 @@ own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc._sparseCasesOn_15
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc._sparseCasesOn_3 17773760780771793676
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc._sparseCasesOn_6 12441289057248428894
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc._sparseCasesOn_9 7152030007013773099
-own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc.match_1 1095877151184692928
+own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc.match_1 3659367983857556720
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc.match_12 6911778744581225904
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc.match_14 2816504924055979573
 own DnsEngine.Step.TakeReply DnsEngineTakeReply.take_reply_rfc.match_3 4991191303590900983
@@ -1359,7 +1375,7 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsResponderUdp.udp_reply_rfc
-statement 3688702500
+statement 607096953
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec Dns.Spec.ProtoSpec Dns.UdpReplyAddressing 10951362723598007543

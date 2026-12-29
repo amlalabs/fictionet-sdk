@@ -37,7 +37,7 @@ set_option linter.unusedTactic false
     have hval : Dns.Endpoint.Valid epOf(ep1) := by
       refine ⟨Or.inl (by decide), by decide⟩
     exact absurd (hiff.mpr hval) (by decide))
-  (pin := 2053405694166622112)
+  (pin := 6892064307128813150)
 
 -- The mutant looks at the source's port alone, not at its address.
 #rfc_acceptance DnsEngineConfig.tables_valid_rfc
@@ -49,7 +49,7 @@ set_option linter.unusedTactic false
     obtain ⟨r, hr, hiff⟩ := h { sampleCfg with unicast_count := 0#usize }
     rw [ok.injEq] at hr; subst hr
     exact absurd (hiff.mp (by decide) ep53 (by decide)).2 (by decide))
-  (pin := 0)
+  (pin := 10195820479925857149)
 
 #rfc_acceptance DnsEngineConfig.usable_port_rfc
   (witness := ⟨1#usize, 1#usize, sampleCfg, 53#u16, by decide, trivial⟩)
@@ -92,7 +92,7 @@ set_option linter.unusedTactic false
     obtain ⟨-, -, hudp, -⟩ := h (L := 1#usize) (S := 1#usize) (A := 1#usize)
       (C := 1#usize) (Q := 1#usize) badCfg _ rfl
     exact absurd hudp (by decide))
-  (pin := 8429896642544927356)
+  (pin := 3943268938857255607)
 
 -- The mutant ignores the source address the caller asked for.
 #rfc_acceptance DnsEngineRetry.fits_rfc
@@ -103,7 +103,7 @@ set_option linter.unusedTactic false
     obtain ⟨r, hr, hiff⟩ := h ep53 epSrv epSrv.address
     rw [ok.injEq] at hr; subst hr
     exact absurd (hiff.mp rfl).2 (by decide))
-  (pin := 0)
+  (pin := 8097473412705779122)
 
 -- The mutant compares the source's port too.
 #rfc_acceptance DnsEngineRetry.rtt_is_for_rfc
@@ -114,7 +114,7 @@ set_option linter.unusedTactic false
     obtain ⟨r, hr, hiff⟩ := h { Rtt.ZERO with «local» := ep53, remote := epSrv } ep1 epSrv
     rw [ok.injEq] at hr; subst hr
     exact absurd (hiff.mpr ⟨rfl, rfl⟩) (by decide))
-  (pin := 0)
+  (pin := 10188265287161395492)
 
 /-! ## Section 2: Domain names and zone hierarchy (`DnsEngineNames`) -/
 
@@ -215,7 +215,7 @@ set_option linter.unusedTactic false
     simp [hsame] at hb; subst hb
     obtain ⟨-, -, -, hle⟩ := hiff.mp rfl
     exact absurd hle (by decide))
-  (pin := 1855834377069013957)
+  (pin := 11073839326000183386)
 
 #rfc_acceptance DnsEngineReply.classify_header_tc_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, .Udp ep53 epSrv,
@@ -255,7 +255,7 @@ set_option linter.unusedTactic false
       emptyQdSl sampleDnsQ emptyQdDnsR rfl (by decide) (by decide) rfl rfl rfl rfl
     simp [emptyQdMsg_qc] at hfits; subst hfits
     cases hf)
-  (pin := 5791318152025908592)
+  (pin := 9997011878658455029)
 
 #rfc_acceptance DnsEngineReply.question_fits_one_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, .Udp ep53 epSrv,
@@ -304,7 +304,7 @@ set_option linter.unusedTactic false
     have h1 := hq0 (by decide)
     rw [ok.injEq] at h1
     exact absurd h1 (by decide))
-  (pin := 3550271000893738800)
+  (pin := 10001944697210135685)
 
 /-! ## Section 3b: The reply step (`DnsEngineTakeReply`) -/
 
@@ -367,7 +367,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨rfl, rfl⟩ := hstep
     have hused := ((hTC (by decide)).1.2.2 (by decide)).1
     cases hused)
-  (pin := 10010296120517888349)
+  (pin := 16381413518716374585)
 
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
@@ -383,7 +383,7 @@ private theorem tcDnsMsg_rows :
     let mAx : Dns.Message := { sampleDnsQ with question := [qAx] }
     have htr := hax mAx qAx rfl rfl
     exact absurd (htr ⟨qAx, by simp [mAx], rfl⟩) (by decide))
-  (pin := 8333405876323079524)
+  (pin := 11478934966684271177)
 
 #rfc_acceptance DnsEngineRetry.first_next_rfc
   (witness := ⟨1#usize, 1#usize, samplePending1, 1#u32, false, 0#usize, rfl, by decide,
@@ -421,7 +421,7 @@ private theorem tcDnsMsg_rows :
         refine ⟨by decide, ?_⟩
         simp [hel1, Option.ofResult])
       exact absurd hbad (by decide))
-  (pin := 7767910498325045518)
+  (pin := 7287386142648096112)
 
 #rfc_acceptance DnsEngineRetry.sole_send_rtt_rfc
   (witness := ⟨1#usize, 2#usize, samplePending2Att, sampleUdpRoute, 100#u64, by decide, trivial⟩)
@@ -450,7 +450,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨hrange, -⟩ := h sampleEngWithLookup 0#usize false 42#u16 80#u16 0#usize
       (.Udp { ep53 with port := 80#u16 } epSrv) (by decide) (by decide) rfl
     rcases hrange with h53 | hge <;> exact absurd (by assumption) (by decide))
-  (pin := 9200120306363911343)
+  (pin := 13017953326806382673)
 
 #rfc_acceptance DnsEngineRetry.expire_waits_in_flight_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -542,7 +542,7 @@ private theorem tcDnsMsg_rows :
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
     rw [hkey] at hOutNil
     exact absurd hOutNil (by decide))
-  (pin := 10119258746939932003)
+  (pin := 17981352767987242908)
 
 /-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
 
@@ -594,7 +594,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨-, hperm, -⟩ := hok _ rfl
     revert hperm
     decide)
-  (pin := 2323917274116944535)
+  (pin := 3851476215111711046)
 
 /-! ## Section 8: The client's query octets (`DnsQueryWire`) -/
 

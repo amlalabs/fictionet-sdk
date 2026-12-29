@@ -23,7 +23,7 @@ namespace MptcpAcceptance
     simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next,
       core.option.Option.take] at h
     exact h ⟨true, false, false⟩ 4 (.capable (.synV1 1 ⟨false, false, 1⟩)) (by rfl))
-  (pin := 3963376848650480221)
+  (pin := 3821504875364021448)
 
 #rfc_acceptance MptcpOptionRfc.valid_rfc
   (witness := ⟨[], trivial⟩)
@@ -58,7 +58,7 @@ namespace MptcpAcceptance
     simp only [MptcpOptionBytes.wire] at h1 h2
     rw [h2] at h1
     simp [MptcpOptionDecode.abs] at h1)
-  (pin := 5858229461668619093)
+  (pin := 14560139068395312557)
 
 #rfc_coverage (spec := Mptcp.Spec.Core)
   MptcpSpec.decode => MptcpOptionRfc.decode_rfc

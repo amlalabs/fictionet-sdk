@@ -1,5 +1,5 @@
 theorem UdpContext.icmp_act_allowed_rfc
-statement 2047057393
+statement 814035047
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.IcmpActAllowed 9897250934372229294
 spec Udp.Spec.ProtoSpec Udp.IcmpQuote 15789725905784494987
@@ -16,7 +16,7 @@ spec Udp.Spec.ProtoSpec Udp.IpAddrs.src 9506534608131243721
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.v4 10155245291010862406
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.v6 8244224697507583753
 own UdpContext UdpContext.icmp_act_allowed_rfc.match_1 13230287743083813549
-own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 1517369408920719663
+own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 2239499823856216195
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_1 961799687351899749
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_2 3232956809335521801
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6.match_1 4538466783105734440
@@ -78,7 +78,7 @@ own UdpContext _private.UdpContext.0.UdpContext.same_isV6.match_1 45384667831057
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.isV6.match_1 7531557963528084731
 
 theorem UdpContext.quote_originated_rfc
-statement 3799586019
+statement 256960621
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.IcmpQuote 15789725905784494987
 spec Udp.Spec.ProtoSpec Udp.IpAddrs 12644138252485156602
@@ -92,14 +92,14 @@ spec Udp.Spec.ProtoSpec Udp.IpAddrs.rec 11542376167005357626
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.src 9506534608131243721
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.v4 10155245291010862406
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.v6 8244224697507583753
-own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 1517369408920719663
+own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 2239499823856216195
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_1 961799687351899749
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_2 3232956809335521801
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6.match_1 4538466783105734440
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.isV6.match_1 7531557963528084731
 
 theorem UdpContext.receive_rfc
-statement 832721443
+statement 3603338695
 spec Udp.Spec.ProtoSpec Udp.AcceptAllowed 5062401579637003385
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.ChecksumMatches 13947118004751652557
@@ -218,7 +218,7 @@ own UdpContext UdpContext.receive_rfc.match_1 2726334663187916927
 own UdpContext UdpContext.receive_rfc.match_3 9095481641907510369
 own UdpContext UdpContext.receive_rfc.match_5 17072382577753770982
 own UdpContext UdpContext.receive_rfc.match_7 3167743917560311856
-own UdpContext UdpContext.specific_destination_valid_rfc.match_3 1357914645657788515
+own UdpContext UdpContext.specific_destination_valid_rfc.match_3 8132239876774016421
 spec WirePrelude Wire.beBytes._f 16097455515878815661
 spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec WirePrelude Wire.foldCarries._proof_1 3339395297273418586
@@ -231,7 +231,7 @@ spec Udp.Spec.ProtoSpec Udp.IpAddrs.isV6.match_1 7531557963528084731
 spec Udp.Spec.ProtoSpec Udp.instReprRecvError.repr.match_1 7112352736437430918
 
 theorem UdpContext.specific_destination_valid_rfc
-statement 827211083
+statement 3157563656
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.IpAddrs 12644138252485156602
 spec Udp.Spec.ProtoSpec Udp.IpDelivery 14477340512656673381
@@ -272,8 +272,8 @@ spec Udp.Spec.TunnelExt Udp.TunnelPayload.rec 18183767759092599324
 spec Udp.Spec.ProtoSpec Udp.TunnelPorts.mk 15003363588490016410
 spec Udp.Spec.TunnelExt Udp.TunnelRequirements.match_1 423582929920318072
 own UdpContext UdpContext.specific_destination_valid_rfc.match_1 1591420179649696362
-own UdpContext UdpContext.specific_destination_valid_rfc.match_3 1357914645657788515
-own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 1517369408920719663
+own UdpContext UdpContext.specific_destination_valid_rfc.match_3 8132239876774016421
+own UdpContext _private.UdpContext.0.UdpContext.contains_v4_spec.match_1 2239499823856216195
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_1 961799687351899749
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6._sparseCasesOn_2 3232956809335521801
 own UdpContext _private.UdpContext.0.UdpContext.same_isV6.match_1 4538466783105734440

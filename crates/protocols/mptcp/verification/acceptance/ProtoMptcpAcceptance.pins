@@ -1,5 +1,5 @@
 theorem MptcpOptionRfc.decode_rfc
-statement 3865008361
+statement 1297755302
 spec Mptcp.Spec.Core MptcpSpec.AddAddr 2939602392962567887
 spec Mptcp.Spec.Core MptcpSpec.Bytes 12941251537485941222
 spec Mptcp.Spec.Core MptcpSpec.Capable 9391330976275829197
@@ -43,7 +43,7 @@ spec WirePrelude Wire.beNat 8493352634812933380
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc._sparseCasesOn_3 7216771871548871382
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc._sparseCasesOn_6 5498198361688125095
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_1 12168681116108030800
-own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_11 5238582407574721585
+own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_11 2239499823856216195
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_13 6262360961815046730
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_15 3566846364669342210
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_3 3910796194699408006
@@ -120,7 +120,7 @@ spec Mptcp.Spec.Core MptcpSpec.decodeJoin.match_1 2392185027001889791
 spec Mptcp.Spec.Core MptcpSpec.TcpRstReason.ofCode.match_1 17569682998153590480
 
 theorem MptcpOptionRfc.encode_rfc
-statement 441346338
+statement 1035605538
 spec Mptcp.Spec.Core MptcpSpec.AddAddr 2939602392962567887
 spec Mptcp.Spec.Core MptcpSpec.Bytes 12941251537485941222
 spec Mptcp.Spec.Core MptcpSpec.Capable 9391330976275829197
@@ -170,7 +170,7 @@ spec WirePrelude Wire.beNat 8493352634812933380
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc._sparseCasesOn_3 7216771871548871382
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc._sparseCasesOn_6 5498198361688125095
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_1 12168681116108030800
-own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_11 5238582407574721585
+own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_11 2239499823856216195
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_13 6262360961815046730
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_3 3910796194699408006
 own MptcpProofs.Top.Rfc MptcpOptionRfc.decode_rfc.match_6 10532787270946271734
