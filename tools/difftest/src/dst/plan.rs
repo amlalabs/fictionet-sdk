@@ -1094,6 +1094,10 @@ pub struct DrawSettings {
     /// `DST_ROUND14_DRAW=1`: seeds draw as the round 14 generator did,
     /// without pings (reruns of round 14 seeds).
     pub round14: bool,
+    /// `DST_ROUND15_DRAW=1`: seeds draw as the round 15 generator did,
+    /// whose streams need not end in time ([`in_time`]). The settings of the
+    /// rounds before leave that out too.
+    pub round15: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
     /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
@@ -1116,6 +1120,7 @@ impl DrawSettings {
             round12: is("DST_ROUND12_DRAW", "1"),
             round13: is("DST_ROUND13_DRAW", "1"),
             round14: is("DST_ROUND14_DRAW", "1"),
+            round15: is("DST_ROUND15_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1158,8 +1163,18 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
     };
     let mut scenario = one_buffer_size_per_host(&drawn, scenario);
     let share = OCTET_CAP / (2 * scenario.conns.len().max(1) as u64);
+    let earlier = [
+        draw.round9,
+        draw.round10,
+        draw.round11,
+        draw.round12,
+        draw.round13,
+        draw.round14,
+        draw.round15,
+    ];
+    let time = (!earlier.contains(&true)).then_some((scenario.limit - scenario.finish_at) as u64);
     for c in &mut scenario.conns {
-        bound_writes(c, share);
+        bound_writes(c, share, scenario.mtu, time);
     }
     scenario
 }
@@ -1175,22 +1190,90 @@ pub const OCTET_CAP: u64 = 32 << 20;
 /// run of such connections ends at `world::RUN_CAP`, unjudged.
 pub const SEGMENT_CAP: u64 = 5000;
 
-/// Cuts the octets each application of `c` writes to `share`, and to
-/// [`SEGMENT_CAP`] segments of the smaller of its send buffer, the other
-/// end's receive buffer and an MSS of 1220.
-fn bound_writes(c: &mut Conn, share: u64) {
-    let cap = |from: &TcpOptions, to: &TcpOptions| {
-        let segment = from.tx_bytes.min(to.rx_bytes).clamp(1, 1220);
-        (segment as u64 * SEGMENT_CAP).min(share)
+/// How long a receiver may keep an ACK when its program does not say (µs):
+/// Linux's least (`TCP_DELACK_MIN`).
+const ACK_DELAY_US: u64 = 40_000;
+
+/// How long a sender may wait before it uses a window that opened again
+/// (µs): the most RFC 9293 3.8.6.2.1 allows its override timeout.
+const OVERRIDE_US: u64 = 1_000_000;
+
+/// The most octets that go from a socket with the options `from` to one with
+/// `to` in half of `time` (µs), when the receiver keeps each ACK for
+/// `ack_delay` (µs) and an application writes `write` octets at a time.
+///
+/// An ACK is due at once only for a second full-sized segment (RFC 9293
+/// 3.8.6.3), so a window under two of `mtu` octets, and a small write, take
+/// an ACK delay each. A sender that can fill the receive buffer finds the
+/// window closed each time, and may use it again only after its override
+/// timeout. The other half is for losses.
+fn in_time(
+    from: &TcpOptions,
+    to: &TcpOptions,
+    mtu: u16,
+    ack_delay: u64,
+    write: Option<u64>,
+    time: u64,
+) -> u64 {
+    let rounds = |us: u64| (time / 2).checked_div(us).unwrap_or(u64::MAX);
+    let window = from.tx_bytes.min(to.rx_bytes).max(1) as u64;
+    let mut most = if window < 2 * u64::from(mtu) {
+        rounds(ack_delay).saturating_mul(window)
+    } else {
+        u64::MAX
     };
-    let mut left = cap(&c.tcp, &c.peer.tcp);
+    if let Some(write) = write {
+        most = most.min(rounds(ack_delay).saturating_mul(write.min(window)));
+    }
+    if from.tx_bytes >= to.rx_bytes {
+        most = most.min(rounds(OVERRIDE_US).saturating_mul(window));
+    }
+    most
+}
+
+/// The longest a receiver keeps an ACK (µs) under any of `settings`.
+fn longest_ack_delay(settings: impl Iterator<Item = AckDelay>) -> u64 {
+    let us = settings.map(|delay| match delay {
+        AckDelay::Default => ACK_DELAY_US,
+        AckDelay::Off => 0,
+        AckDelay::Ms(ms) => ms * 1000,
+    });
+    us.max().unwrap_or(0)
+}
+
+/// Cuts the octets each application of `c` writes to `share`, to
+/// [`SEGMENT_CAP`] segments of the smaller of its send buffer, the other
+/// end's receive buffer and an MSS of 1220, and, given the `time` of a run
+/// after its scripts, to what can go [`in_time`].
+fn bound_writes(c: &mut Conn, share: u64, mtu: u16, time: Option<u64>) {
+    let cap = |from: &TcpOptions, to: &TcpOptions, ack_delay, write| {
+        let segment = from.tx_bytes.min(to.rx_bytes).clamp(1, 1220);
+        let most = time.map_or(u64::MAX, |t| in_time(from, to, mtu, ack_delay, write, t));
+        (segment as u64 * SEGMENT_CAP).min(share).min(most)
+    };
+    let set = c.actions.iter().filter_map(|a| match a.act {
+        Act::Set(TcpSetting::AckDelay(delay)) => Some(delay),
+        _ => None,
+    });
+    let delay = longest_ack_delay(set.chain([c.tcp.ack_delay]));
+    let write = match c.peer.mode {
+        Mode::Trickle(_, write) => Some(write),
+        _ => None,
+    };
+    let back = cap(&c.peer.tcp, &c.tcp, delay, write);
+    let peers_delay = longest_ack_delay([c.peer.tcp.ack_delay].into_iter());
+    let mut left = cap(&c.tcp, &c.peer.tcp, peers_delay, None);
+    if time.is_some() && matches!(c.peer.mode, Mode::Echo) {
+        // It all comes back.
+        left = left.min(back);
+    }
     for a in &mut c.actions {
         if let Act::Send(n) = &mut a.act {
             *n = (*n).min(left);
             left -= *n;
         }
     }
-    c.peer.mode = capped(c.peer.mode, cap(&c.peer.tcp, &c.tcp));
+    c.peer.mode = capped(c.peer.mode, back);
 }
 
 /// The most octets all the receive buffers of a host may take, and all its
@@ -2756,6 +2839,38 @@ mod tests {
                     assert!(n <= to_us * SEGMENT_CAP, "seed {seed}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_stream_that_waits_for_every_ack_ends_in_time() {
+        // 300018699151: 1,490,000 octets from a send buffer of 298, to a
+        // receiver that keeps each ACK for 151 ms.
+        let seed = 300_018_699_151;
+        let of = |draw: &DrawSettings| generate(seed, 0, draw).conns[1].clone();
+        let before = of(&DrawSettings {
+            round14: true,
+            ..DrawSettings::default()
+        });
+        assert_eq!(before.peer.mode, Mode::Duplex(1_490_000));
+        assert_eq!(before.peer.tcp.tx_bytes, 298);
+        let Mode::Duplex(now) = of(&DrawSettings::default()).peer.mode else {
+            panic!("another mode");
+        };
+        assert_eq!(now, 150_000 / 151 * 298);
+        // A round 15 seed draws as before.
+        for seed in 1..500 {
+            let of = |round14, round15| {
+                let draw = DrawSettings {
+                    round14,
+                    round15,
+                    ..DrawSettings::default()
+                };
+                let mut s = generate(seed, 300, &draw);
+                s.pings.clear();
+                format!("{s:?}")
+            };
+            assert_eq!(of(true, false), of(false, true), "seed {seed}");
         }
     }
 

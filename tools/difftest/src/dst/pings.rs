@@ -277,10 +277,12 @@ mod tests {
             round14: true,
             ..DrawSettings::default()
         };
-        (15_000_001..15_003_001).map(move |seed| {
-            let with = generate(seed, 300, &DrawSettings::default());
-            (generate(seed, 300, &without), with)
-        })
+        let with = DrawSettings {
+            round15: true,
+            ..DrawSettings::default()
+        };
+        (15_000_001..15_003_001)
+            .map(move |seed| (generate(seed, 300, &without), generate(seed, 300, &with)))
     }
 
     #[test]
