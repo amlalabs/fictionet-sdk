@@ -240,8 +240,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
 
     /// Makes the network. It takes all its memory here, and none later.
     ///
-    /// Pass every later [`poll`](Net::poll) the same `device`. `now` is the
-    /// present time of the clock you will poll with.
+    /// Pass every later [`poll`](Net::poll) the same `device`, or another value that leads to
+    /// the same network card. `now` is the present time of the clock you will poll with.
     ///
     /// # Errors
     ///

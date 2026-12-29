@@ -160,9 +160,10 @@
 //! All three only make the packet ready. Keep polling, or it never leaves: a
 //! network that is dropped sends nothing more.
 //!
-//! **Did my data arrive?** Find out before you call `shutdown` or `close`: go on polling
-//! until `send_queue` in the [`status`](crate::Tcp::status) is 0. If the state is not
-//! [`State::Closed`](crate::socket::tcp::State::Closed) then, the other side has confirmed
+//! **Did my data arrive?** Find out before you call `shutdown` or `close`. When `send` has
+//! taken all your data, go on polling until `send_queue` in the
+//! [`status`](crate::Tcp::status) is 0, and look at the state in that same status. If it is
+//! not [`State::Closed`](crate::socket::tcp::State::Closed), the other side has confirmed
 //! all of it. Once it is `Closed`, nothing tells you any more: a connection that failed has
 //! an empty queue too.
 //!

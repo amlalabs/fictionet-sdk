@@ -9,8 +9,8 @@ use crate::iface::borrowed::octets;
 /// the memory the network takes.
 ///
 /// Say how many sockets you need: without that there are none. The buffers have
-/// a size by default, with which a TCP socket takes 195 KiB and a UDP socket
-/// 132 KiB (on a 64-bit machine).
+/// a size by default, with which a TCP socket takes 256 KiB and a UDP socket
+/// 133 KiB (on a 64-bit machine).
 ///
 /// All TCP sockets of a network have the same buffers, and so have all UDP
 /// sockets.
@@ -58,8 +58,8 @@ impl Limits {
     /// How many TCP sockets there are. The default is 0.
     ///
     /// Each listener takes one, and each connection takes one until it has
-    /// ended, also after [`Net::close`](super::Net::close). When all are taken,
-    /// `listen` and `connect` answer `Full`.
+    /// ended, also after [`Net::close`](super::Net::close). That can be four minutes later, if
+    /// your side closed first. When all are taken, `listen` and `connect` answer `Full`.
     #[must_use]
     pub const fn tcp_sockets(mut self, count: usize) -> Self {
         self.tcp.connections = count;
@@ -70,7 +70,7 @@ impl Limits {
     /// default is 65,536.
     ///
     /// The other side sends no more than fits, so a small buffer makes a
-    /// connection over a long way slow.
+    /// connection over a long way slow. There is no least size.
     #[must_use]
     pub const fn tcp_receive_bytes(mut self, bytes: usize) -> Self {
         self.tcp.receive_bytes = bytes;
@@ -78,7 +78,7 @@ impl Limits {
     }
 
     /// How many bytes each TCP socket holds until the other side has confirmed
-    /// them. The default is 65,536. It takes about twice as much memory.
+    /// them. The default is 65,536, and there is no least size. It takes about three times as much memory.
     #[must_use]
     pub const fn tcp_send_bytes(mut self, bytes: usize) -> Self {
         self.tcp.send_bytes = bytes;

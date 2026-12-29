@@ -18,6 +18,7 @@
 //!
 //! For a cable between two networks in one program, copy the type `Cable` from the front page
 //! of [`fictionet-router`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/router).
+//! Without a heap, write `FixedLoopback<4, 1500>` in it for `Loopback`.
 //!
 //! TUN and TAP are interfaces that an operating system hands to a program as a
 //! file. TUN carries bare IP packets, TAP Ethernet ones.

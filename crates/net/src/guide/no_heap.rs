@@ -10,6 +10,8 @@
 //! fictionet-core = { git = "https://github.com/amlalabs/fictionet-sdk" }
 //! ```
 //!
+//! With the one crate `fictionet`, put `default-features = false` on that.
+//!
 //! # A whole program
 //!
 //! ```
@@ -81,7 +83,7 @@
 //! | Limits | Bytes of the array |
 //! |---|---|
 //! | One TCP socket with the defaults | about 262,000 |
-//! | One TCP socket as in the program above | about 10,500 |
+//! | Each TCP socket of the program above | about 10,500 |
 //! | One UDP socket with the defaults | about 136,000 |
 //! | One UDP socket with 2 datagrams and 1500 bytes | about 4,300 |
 //!
@@ -90,8 +92,9 @@
 //!
 //! # In a `static`
 //!
-//! An array in `main` is on the stack, which is often small. To set the memory aside in a
-//! `static`, use the crate [`static_cell`](https://docs.rs/static_cell):
+//! An array in `main` is on the stack, which is often small, and so is the network value. To
+//! keep both in a `static`, use the crate [`static_cell`](https://docs.rs/static_cell),
+//! version 2:
 //!
 //! ```
 //! # use core::mem::MaybeUninit;
@@ -100,21 +103,27 @@
 //! # use fictionet_net::wire::HardwareAddress;
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::{BorrowedNet, Limits, Net};
-//! use static_cell::ConstStaticCell;
+//! use static_cell::{ConstStaticCell, StaticCell};
 //!
 //! const MAX: Limits = Limits::new().udp_sockets(1).udp_datagrams(2).udp_queue_bytes(1500);
 //!
 //! static MEMORY: ConstStaticCell<[MaybeUninit<u8>; MAX.memory_bytes()]> =
 //!     ConstStaticCell::new([MaybeUninit::uninit(); MAX.memory_bytes()]);
+//! static NET: StaticCell<BorrowedNet<'static>> = StaticCell::new();
 //!
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
-//! let net: BorrowedNet<'static> = Net::builder(HardwareAddress::Ip, secrets()?, MAX)
-//!     .build_in(MEMORY.take(), &mut device, Instant::ZERO)?;
-//! # drop(net);
+//! let net = NET.init(
+//!     Net::builder(HardwareAddress::Ip, secrets()?, MAX)
+//!         .build_in(MEMORY.take(), &mut device, Instant::ZERO)?,
+//! );
+//! net.poll(Instant::ZERO, &mut device);
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! `init` gets the network when it is made, so the stack needs room for it once, at the
+//! start.
 //!
 //! # Sizes chosen while the program runs
 //!
