@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerUdp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
-public import FictionetNet.Groups.net_limits_Neighbours
-public import FictionetNet.Groups.net_limits_Neighbours_Insts_CoreCmpPartialEqNeighbours_eq
+public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_limits_Neighbors_Insts_CoreCmpPartialEqNeighbors_eq
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,8 +37,8 @@ def net.limits.Limits.Insts.CoreCmpPartialEqLimits.eq
         self.udp other.udp
     if b1
     then
-      net.limits.Neighbours.Insts.CoreCmpPartialEqNeighbours.eq self.neighbours
-        other.neighbours
+      net.limits.Neighbors.Insts.CoreCmpPartialEqNeighbors.eq self.neighbors
+        other.neighbors
     else ok false
   else ok false
 

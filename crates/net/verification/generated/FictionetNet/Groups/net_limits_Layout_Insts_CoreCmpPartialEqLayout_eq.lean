@@ -30,7 +30,7 @@ def net.limits.Layout.Insts.CoreCmpPartialEqLayout.eq
       self.sockets other.sockets
   if b
   then
-    if self.neighbours = other.neighbours
+    if self.neighbors = other.neighbors
     then ok (self.link_notices = other.link_notices)
     else ok false
   else ok false

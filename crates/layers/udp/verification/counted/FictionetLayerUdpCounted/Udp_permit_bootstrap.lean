@@ -68,7 +68,7 @@ def Udp.permit_bootstrap
                 row_mut_back (some
                   { s1 with bootstrap := Bootstrap.Acquiring })
               _root_.Counted.C.pure (core.result.Result.Ok (), { self1 with rows := t })
-  else _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotHere, self)
+  else _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotAcquiring, self)
 
 theorem Udp.permit_bootstrap.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

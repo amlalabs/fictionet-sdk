@@ -26,7 +26,7 @@ inductive BootstrapRefusal where
 | NotBound : BootstrapRefusal
 | NotAnyIpv4 : BootstrapRefusal
 | PortShared : BootstrapRefusal
-| NotHere : BootstrapRefusal
+| NotAcquiring : BootstrapRefusal
 
 /-- [fictionet_layer_udp::{impl core::clone::Clone for fictionet_layer_udp::BootstrapRefusal}::clone]:
     Source: 'crates/layers/udp/src/lib.rs'

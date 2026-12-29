@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

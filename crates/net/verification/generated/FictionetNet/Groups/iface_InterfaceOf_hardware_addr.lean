@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_settings_InterfaceOf_hardware_addr
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,13 +36,13 @@ def iface.InterfaceOf.hardware_addr
   (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp R MB) :
-  Result wire.HardwareAddress
+  Result address.HardwareAddress
   := do
   let o ←
     fictionet_stack.iface.settings.InterfaceOf.hardware_addr
       fictionet_layer_linkmemoryMemoryInst self.core
   match o with
-  | none => ok wire.HardwareAddress.Ip
-  | some address => ok (wire.HardwareAddress.Ethernet address)
+  | none => ok address.HardwareAddress.Ip
+  | some card => ok (address.HardwareAddress.Ethernet card)
 
 end fictionet_net

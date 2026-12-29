@@ -17,7 +17,7 @@ namespace fictionet_router.Counted
 
 def view.Packet.protocol
   (self : view.Packet) :
-  C (core.result.Result fictionet_net.wire.IpProtocol rules.Refusal)
+  C (core.result.Result fictionet_net.address.IpProtocol rules.Refusal)
   := counted_do
   _root_.Counted.tick.{0}
   flows.protocol self.octets

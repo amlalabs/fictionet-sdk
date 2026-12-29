@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetBlock.Groups.region_Borrowed
 public import FictionetStack.Groups.sockets_layout_LayoutError
 public import FictionetNet.Groups.net_limits_Layout
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_limits_Limits_layout
 public section

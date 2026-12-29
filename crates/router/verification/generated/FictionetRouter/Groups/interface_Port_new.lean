@@ -9,7 +9,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_router
 public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetLayerLink.Groups.station_allowed
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetStack.Groups.device_DeviceCapabilities_ip_mtu
 public import FictionetStack.Groups.device_Medium
 public import FictionetStack.Groups.time_Instant
@@ -41,7 +41,7 @@ namespace fictionet_router
     Visibility: public -/
 def interface.Port.new
   {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (device : D) (hardware_addr : fictionet_net.wire.HardwareAddress)
+  D) (device : D) (hardware_addr : fictionet_net.address.HardwareAddress)
   (secrets : interface.LinkSecrets)
   (ip_addrs : Slice fictionet_core.addresses.Cidr) :
   Result (core.result.Result (interface.Port D) Error)
@@ -50,9 +50,9 @@ def interface.Port.new
   match of_device.medium with
   | fictionet_stack.device.Medium.Ethernet =>
     match hardware_addr with
-    | fictionet_net.wire.HardwareAddress.Ip =>
+    | fictionet_net.address.HardwareAddress.Ip =>
       ok (core.result.Result.Err Error.HardwareAddress)
-    | fictionet_net.wire.HardwareAddress.Ethernet a =>
+    | fictionet_net.address.HardwareAddress.Ethernet a =>
       let b ←
         fictionet_layer_link.station_allowed
           fictionet_layer_link.Medium.Ethernet a
@@ -92,7 +92,7 @@ def interface.Port.new
       else ok (core.result.Result.Err Error.HardwareAddress)
   | fictionet_stack.device.Medium.Ip =>
     match hardware_addr with
-    | fictionet_net.wire.HardwareAddress.Ip =>
+    | fictionet_net.address.HardwareAddress.Ip =>
       let station := Array.repeat 6#usize 0#u8
       let b ←
         fictionet_layer_link.station_allowed fictionet_layer_link.Medium.Ip
@@ -131,7 +131,7 @@ def interface.Port.new
           then ok (core.result.Result.Ok { used := (some used) })
           else ok (core.result.Result.Err Error.Address)
       else ok (core.result.Result.Err Error.HardwareAddress)
-    | fictionet_net.wire.HardwareAddress.Ethernet _ =>
+    | fictionet_net.address.HardwareAddress.Ethernet _ =>
       ok (core.result.Result.Err Error.HardwareAddress)
 
 end fictionet_router

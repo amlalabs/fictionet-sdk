@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.iface_takes_device
 public import FictionetStack.Groups.time_Instant
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.iface_DeviceRefused
 public import FictionetNet.Groups.iface_station
 public section
@@ -29,11 +29,11 @@ namespace fictionet_net
 def iface.check_device
   {D : Type _} (R : Std.Usize) (MB : Std.Usize)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (address : wire.HardwareAddress) (device : D) :
+  (hardware : address.HardwareAddress) (device : D) :
   Result (core.result.Result Unit iface.DeviceRefused)
   := do
   let dc ← fictionet_stackdeviceDeviceInst.capabilities device
-  let o ← iface.station address
+  let o ← iface.station hardware
   let b ← fictionet_stack.iface.takes_device R MB dc o
   if b
   then ok (core.result.Result.Ok ())

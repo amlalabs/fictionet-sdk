@@ -78,6 +78,6 @@ def Udp.permit_bootstrap
                 row_mut_back (some
                   { s1 with bootstrap := Bootstrap.Acquiring })
               ok (core.result.Result.Ok (), { self1 with rows := t })
-  else ok (core.result.Result.Err BootstrapRefusal.NotHere, self)
+  else ok (core.result.Result.Err BootstrapRefusal.NotAcquiring, self)
 
 end fictionet_layer_udp

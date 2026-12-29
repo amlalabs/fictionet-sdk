@@ -32,7 +32,7 @@ def net.error.Error.Insts.CoreConvertFromBootstrapRefusal.from
     ok net.error.Error.NotAnyIpv4
   | fictionet_layer_udp.BootstrapRefusal.PortShared =>
     ok net.error.Error.PortShared
-  | fictionet_layer_udp.BootstrapRefusal.NotHere =>
+  | fictionet_layer_udp.BootstrapRefusal.NotAcquiring =>
     ok net.error.Error.NotAcquiring
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_layer_udp::BootstrapRefusal> for fictionet_net::net::error::Error}]

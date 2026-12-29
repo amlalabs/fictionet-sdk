@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.iface_HardwareAddrRefused
 public import FictionetNet.Groups.iface_InterfaceOf_set_hardware_addr
 public import FictionetNet.Groups.net_Net
@@ -53,7 +53,7 @@ def net.Net.set_hardware_addr
   Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
   Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB)
-  (addr : wire.HardwareAddress) :
+  (addr : address.HardwareAddress) :
   Result ((core.result.Result Unit iface.HardwareAddrRefused) × (net.Net TM UM
     LM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries

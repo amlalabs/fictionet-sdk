@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint
-public import FictionetNet.Groups.wire_IpProtocol
+public import FictionetNet.Groups.address_IpProtocol
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +24,7 @@ namespace fictionet_router
     Source: 'crates/router/src/flows.rs'
     Visibility: public -/
 structure flows.Flow where
-  protocol : fictionet_net.wire.IpProtocol
+  protocol : fictionet_net.address.IpProtocol
   source : fictionet_core.addresses.Endpoint
   destination : fictionet_core.addresses.Endpoint
 

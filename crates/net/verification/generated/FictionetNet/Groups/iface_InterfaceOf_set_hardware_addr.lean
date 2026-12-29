@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_settings_InterfaceOf_set_hardware_addr
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.iface_HardwareAddrRefused
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
@@ -36,7 +36,7 @@ def iface.InterfaceOf.set_hardware_addr
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (addr : wire.HardwareAddress) :
+  Clause0_OwedUp R MB) (addr : address.HardwareAddress) :
   Result ((core.result.Result Unit iface.HardwareAddrRefused) ×
     (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
@@ -44,8 +44,8 @@ def iface.InterfaceOf.set_hardware_addr
   := do
   let address ←
     match addr with
-    | wire.HardwareAddress.Ip => ok none
-    | wire.HardwareAddress.Ethernet eth => ok (some eth)
+    | address.HardwareAddress.Ip => ok none
+    | address.HardwareAddress.Ethernet eth => ok (some eth)
   let (b, io) ←
     fictionet_stack.iface.settings.InterfaceOf.set_hardware_addr
       fictionet_layer_linkmemoryMemoryInst self.core address

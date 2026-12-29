@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_runs_for
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

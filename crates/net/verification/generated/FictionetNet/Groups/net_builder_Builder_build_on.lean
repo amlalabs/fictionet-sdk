@@ -26,7 +26,7 @@ public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_owned_on
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_builder_Builder_layout
 public import FictionetNet.Groups.net_builder_Builder_on

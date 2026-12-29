@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr_to_bits
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_EthernetAddress
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,10 +27,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::learn_neighbour4]:
+/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::learn_neighbor]:
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
-def iface.InterfaceOf.learn_neighbour4
+def iface.InterfaceOf.learn_neighbor
   {LM : Type _} {TM : Type _} {UM : Type _} {Clause0_Addresses : Type _}
   {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
   Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
@@ -51,8 +51,8 @@ def iface.InterfaceOf.learn_neighbour4
   Clause2_Clause0_Rows Clause2_Clause0_Addresses)
   (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (address : core.net.ip_addr.Ipv4Addr)
-  (link : wire.EthernetAddress)
+  Clause0_OwedUp R MB) (neighbor : core.net.ip_addr.Ipv4Addr)
+  (link : address.EthernetAddress)
   (sockets : fictionet_stack.sockets.SocketSet TM UM Clause1_Entries
   Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
   Clause1_Clause0_Owed Clause2_Entries Clause2_Clause0_Meta
@@ -65,7 +65,7 @@ def iface.InterfaceOf.learn_neighbour4
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses))
   := do
-  let i ← core.net.ip_addr.Ipv4Addr.to_bits address
+  let i ← core.net.ip_addr.Ipv4Addr.to_bits neighbor
   let (io, sockets1) ←
     fictionet_stack.iface.settings.InterfaceOf.learn_neighbour4
       fictionet_layer_linkmemoryMemoryInst fictionet_stacksocketsTcpMemoryInst

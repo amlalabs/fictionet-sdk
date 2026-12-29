@@ -5,7 +5,7 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.net_limits_Layout
 public import FictionetNet.Groups.iface_check_device
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_limits_Limits_layout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

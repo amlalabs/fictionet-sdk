@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_add
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,16 +20,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::NEIGHBOURS]
+/-- [fictionet_net::net::limits::NEIGHBORS]
     Source: 'crates/net/src/net/limits.rs' -/
-@[global_simps, irreducible] def net.limits.NEIGHBOURS : Std.Usize := 64#usize
+@[global_simps, irreducible] def net.limits.NEIGHBORS : Std.Usize := 64#usize
 
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::neighbour_places]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::neighbor_places]:
     Source: 'crates/net/src/net/limits.rs' -/
-def net.limits.Limits.neighbour_places
+def net.limits.Limits.neighbor_places
   (self : net.limits.Limits) : Result (Option Std.Usize) := do
-  match self.neighbours with
-  | net.limits.Neighbours.ForSockets =>
+  match self.neighbors with
+  | net.limits.Neighbors.ForSockets =>
     let o ←
       fictionet_stack.sockets.layout.add self.tcp.connections self.udp.sockets
     match o with
@@ -39,9 +39,9 @@ def net.limits.Limits.neighbour_places
         if places < self.udp.entries
         then ok self.udp.entries
         else ok places
-      if places1 < net.limits.NEIGHBOURS
-      then ok (some net.limits.NEIGHBOURS)
+      if places1 < net.limits.NEIGHBORS
+      then ok (some net.limits.NEIGHBORS)
       else ok (some places1)
-  | net.limits.Neighbours.Set count => ok (some count)
+  | net.limits.Neighbors.Set count => ok (some count)
 
 end fictionet_net

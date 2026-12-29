@@ -5,8 +5,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
-public import FictionetNet.Groups.wire_EthernetAddress
-public import FictionetNet.Groups.iface_InterfaceOf_learn_neighbour4
+public import FictionetNet.Groups.address_EthernetAddress
+public import FictionetNet.Groups.iface_InterfaceOf_learn_neighbor
 public import FictionetNet.Groups.net_Net
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,10 +25,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, LM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, Clause2_Addresses, Clause2_Neighbours, Clause2_Own, Clause2_Neighbours6, Clause2_Routers6, Clause2_Destinations6, Clause2_Owed, Clause2_OwedUp, R, MB>}::learn_neighbour4]:
+/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, LM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, Clause2_Addresses, Clause2_Neighbours, Clause2_Own, Clause2_Neighbours6, Clause2_Routers6, Clause2_Destinations6, Clause2_Owed, Clause2_OwedUp, R, MB>}::learn_neighbor]:
     Source: 'crates/net/src/net.rs'
     Visibility: public -/
-def net.Net.learn_neighbour4
+def net.Net.learn_neighbor
   {TM : Type _} {UM : Type _} {LM : Type _} {Clause0_Entries : Type _}
   {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
@@ -53,7 +53,7 @@ def net.Net.learn_neighbour4
   Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
   Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB)
-  (address : core.net.ip_addr.Ipv4Addr) (link : wire.EthernetAddress) :
+  (neighbor : core.net.ip_addr.Ipv4Addr) (link : address.EthernetAddress) :
   Result (net.Net TM UM LM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
@@ -62,9 +62,9 @@ def net.Net.learn_neighbour4
     Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB)
   := do
   let (io, ss) ←
-    iface.InterfaceOf.learn_neighbour4 fictionet_layer_linkmemoryMemoryInst
+    iface.InterfaceOf.learn_neighbor fictionet_layer_linkmemoryMemoryInst
       fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-      self.iface address link self.sockets
+      self.iface neighbor link self.sockets
   ok { iface := io, sockets := ss }
 
 end fictionet_net

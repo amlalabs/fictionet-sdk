@@ -17,7 +17,7 @@ namespace fictionet_router.Counted
 
 def flows.protocol
   (p : Slice Std.U8) :
-  C (core.result.Result fictionet_net.wire.IpProtocol rules.Refusal)
+  C (core.result.Result fictionet_net.address.IpProtocol rules.Refusal)
   := counted_do
   _root_.Counted.tick.{0}
   let u ← flows.upper p
@@ -25,12 +25,12 @@ def flows.protocol
   | flows.Upper.Here protocol _ =>
     let ip ←
       _root_.Counted.lift (core.convert.IntoFrom.into
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8 protocol)
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8 protocol)
     _root_.Counted.C.pure (core.result.Result.Ok ip)
   | flows.Upper.Elsewhere protocol =>
     let ip ←
       _root_.Counted.lift (core.convert.IntoFrom.into
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8 protocol)
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8 protocol)
     _root_.Counted.C.pure (core.result.Result.Ok ip)
   | flows.Upper.Hidden => _root_.Counted.C.pure (core.result.Result.Err rules.Refusal.Drop)
 

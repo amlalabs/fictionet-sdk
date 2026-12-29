@@ -6,7 +6,7 @@ public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetStack.Groups.iface_InterfaceOf_new
 public import FictionetStack.Groups.iface_settings_InterfaceOf_set_receive_limit
 public import FictionetStack.Groups.time_Instant
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.iface_types_Config
 public import FictionetNet.Groups.iface_DeviceRefused
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_station

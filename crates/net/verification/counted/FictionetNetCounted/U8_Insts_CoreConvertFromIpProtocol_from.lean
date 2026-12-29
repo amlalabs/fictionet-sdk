@@ -15,39 +15,39 @@ set_option linter.unreachableTactic false
 namespace fictionet_net.Counted
 
 def U8.Insts.CoreConvertFromIpProtocol.from
-  (value : wire.IpProtocol) :
+  (value : address.IpProtocol) :
   C Std.U8
   := counted_do
   _root_.Counted.tick.{0}
   match value with
-  | wire.IpProtocol.HopByHop => _root_.Counted.C.pure 0#u8
-  | wire.IpProtocol.Icmp => _root_.Counted.C.pure 1#u8
-  | wire.IpProtocol.Igmp => _root_.Counted.C.pure 2#u8
-  | wire.IpProtocol.Tcp => _root_.Counted.C.pure 6#u8
-  | wire.IpProtocol.Udp => _root_.Counted.C.pure 17#u8
-  | wire.IpProtocol.Ipv6Route => _root_.Counted.C.pure 43#u8
-  | wire.IpProtocol.Ipv6Frag => _root_.Counted.C.pure 44#u8
-  | wire.IpProtocol.IpSecEsp => _root_.Counted.C.pure 50#u8
-  | wire.IpProtocol.IpSecAh => _root_.Counted.C.pure 51#u8
-  | wire.IpProtocol.Icmpv6 => _root_.Counted.C.pure 58#u8
-  | wire.IpProtocol.Ipv6NoNxt => _root_.Counted.C.pure 59#u8
-  | wire.IpProtocol.Ipv6Opts => _root_.Counted.C.pure 60#u8
-  | wire.IpProtocol.Unknown other => _root_.Counted.C.pure other
+  | address.IpProtocol.HopByHop => _root_.Counted.C.pure 0#u8
+  | address.IpProtocol.Icmp => _root_.Counted.C.pure 1#u8
+  | address.IpProtocol.Igmp => _root_.Counted.C.pure 2#u8
+  | address.IpProtocol.Tcp => _root_.Counted.C.pure 6#u8
+  | address.IpProtocol.Udp => _root_.Counted.C.pure 17#u8
+  | address.IpProtocol.Ipv6Route => _root_.Counted.C.pure 43#u8
+  | address.IpProtocol.Ipv6Frag => _root_.Counted.C.pure 44#u8
+  | address.IpProtocol.IpSecEsp => _root_.Counted.C.pure 50#u8
+  | address.IpProtocol.IpSecAh => _root_.Counted.C.pure 51#u8
+  | address.IpProtocol.Icmpv6 => _root_.Counted.C.pure 58#u8
+  | address.IpProtocol.Ipv6NoNxt => _root_.Counted.C.pure 59#u8
+  | address.IpProtocol.Ipv6Opts => _root_.Counted.C.pure 60#u8
+  | address.IpProtocol.Unknown other => _root_.Counted.C.pure other
 
 theorem U8.Insts.CoreConvertFromIpProtocol.from.up
-  (value : wire.IpProtocol)  :
+  (value : address.IpProtocol)  :
     Up (fictionet_net.U8.Insts.CoreConvertFromIpProtocol.from value) (U8.Insts.CoreConvertFromIpProtocol.from value) := by
   unfold fictionet_net.U8.Insts.CoreConvertFromIpProtocol.from U8.Insts.CoreConvertFromIpProtocol.from
   count_walk
 
 theorem U8.Insts.CoreConvertFromIpProtocol.from.down
-  (value : wire.IpProtocol)  :
+  (value : address.IpProtocol)  :
     Down (fictionet_net.U8.Insts.CoreConvertFromIpProtocol.from value) (U8.Insts.CoreConvertFromIpProtocol.from value) := by
   unfold fictionet_net.U8.Insts.CoreConvertFromIpProtocol.from U8.Insts.CoreConvertFromIpProtocol.from
   count_walk
 
 theorem U8.Insts.CoreConvertFromIpProtocol.from.erase
-  (value : wire.IpProtocol)  :
+  (value : address.IpProtocol)  :
     Erases (fictionet_net.U8.Insts.CoreConvertFromIpProtocol.from value) (U8.Insts.CoreConvertFromIpProtocol.from value) :=
   Erases.of (U8.Insts.CoreConvertFromIpProtocol.from.up value) (U8.Insts.CoreConvertFromIpProtocol.from.down value)
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint_Insts_CoreCmpPartialEqEndpoint_eq
-public import FictionetNet.Groups.wire_IpProtocol_Insts_CoreCmpPartialEqIpProtocol_eq
+public import FictionetNet.Groups.address_IpProtocol_Insts_CoreCmpPartialEqIpProtocol_eq
 public import FictionetRouter.Groups.flows_Flow
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,7 +27,7 @@ namespace fictionet_router
 def flows.Flow.Insts.CoreCmpPartialEqFlow.eq
   (self : flows.Flow) (other : flows.Flow) : Result Bool := do
   let b ←
-    fictionet_net.wire.IpProtocol.Insts.CoreCmpPartialEqIpProtocol.eq
+    fictionet_net.address.IpProtocol.Insts.CoreCmpPartialEqIpProtocol.eq
       self.protocol other.protocol
   if b
   then

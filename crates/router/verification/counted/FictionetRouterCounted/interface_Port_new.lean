@@ -24,7 +24,7 @@ namespace fictionet_router.Counted
 
 def interface.Port.new
   {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (device : D) (hardware_addr : fictionet_net.wire.HardwareAddress)
+  D) (device : D) (hardware_addr : fictionet_net.address.HardwareAddress)
   (secrets : interface.LinkSecrets)
   (ip_addrs : Slice fictionet_core.addresses.Cidr) :
   C (core.result.Result (interface.Port D) Error)
@@ -35,9 +35,9 @@ def interface.Port.new
   match of_device.medium with
   | fictionet_stack.device.Medium.Ethernet =>
     match hardware_addr with
-    | fictionet_net.wire.HardwareAddress.Ip =>
+    | fictionet_net.address.HardwareAddress.Ip =>
       _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
-    | fictionet_net.wire.HardwareAddress.Ethernet a =>
+    | fictionet_net.address.HardwareAddress.Ethernet a =>
       let b ←
         fictionet_layer_link.Counted.station_allowed
           fictionet_layer_link.Medium.Ethernet a
@@ -77,7 +77,7 @@ def interface.Port.new
       else _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
   | fictionet_stack.device.Medium.Ip =>
     match hardware_addr with
-    | fictionet_net.wire.HardwareAddress.Ip =>
+    | fictionet_net.address.HardwareAddress.Ip =>
       let station := Array.repeat countedLength6 0#u8
       let b ←
         fictionet_layer_link.Counted.station_allowed fictionet_layer_link.Medium.Ip
@@ -116,12 +116,12 @@ def interface.Port.new
           then _root_.Counted.C.pure (core.result.Result.Ok { used := (some used) })
           else _root_.Counted.C.pure (core.result.Result.Err Error.Address)
       else _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
-    | fictionet_net.wire.HardwareAddress.Ethernet _ =>
+    | fictionet_net.address.HardwareAddress.Ethernet _ =>
       _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
 
 theorem interface.Port.new.up
   {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (device : D) (hardware_addr : fictionet_net.wire.HardwareAddress)
+  D) (device : D) (hardware_addr : fictionet_net.address.HardwareAddress)
   (secrets : interface.LinkSecrets)
   (ip_addrs : Slice fictionet_core.addresses.Cidr)  :
     Up (fictionet_router.interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) (interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) := by
@@ -138,7 +138,7 @@ theorem interface.Port.new.up
 
 theorem interface.Port.new.down
   {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (device : D) (hardware_addr : fictionet_net.wire.HardwareAddress)
+  D) (device : D) (hardware_addr : fictionet_net.address.HardwareAddress)
   (secrets : interface.LinkSecrets)
   (ip_addrs : Slice fictionet_core.addresses.Cidr)  :
     Down (fictionet_router.interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) (interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) := by
@@ -155,7 +155,7 @@ theorem interface.Port.new.down
 
 theorem interface.Port.new.erase
   {D : Type _} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (device : D) (hardware_addr : fictionet_net.wire.HardwareAddress)
+  D) (device : D) (hardware_addr : fictionet_net.address.HardwareAddress)
   (secrets : interface.LinkSecrets)
   (ip_addrs : Slice fictionet_core.addresses.Cidr)  :
     Erases (fictionet_router.interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) (interface.Port.new fictionet_stackdeviceDeviceInst device hardware_addr secrets ip_addrs) :=

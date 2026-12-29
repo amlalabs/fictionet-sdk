@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.RESETS
 public import FictionetLayerTcp.Groups.memory_EARLY_RUNS
 public import FictionetLayerTcp.Groups.memory_runs_for
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,7 +41,7 @@ def net.limits.Limits.new : Result net.limits.Limits := do
       udp :=
         { sockets := 0#usize, entries := 16#usize, payload_bytes := 65536#usize
         },
-      neighbours := net.limits.Neighbours.ForSockets
+      neighbors := net.limits.Neighbors.ForSockets
     }
 
 end fictionet_net

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_Ipv4IdKey
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetLayerLink.Groups.Sources
+public import FictionetNet.Groups.address_HardwareAddress
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,25 +22,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::wire::EthernetAddress]
-    Source: 'crates/net/src/wire.rs'
-    Visibility: public -/
-@[expose, reducible]
-def wire.EthernetAddress := Array Std.U8 6#usize
-
-/-- [fictionet_net::wire::HardwareAddress]
-    Source: 'crates/net/src/wire.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive wire.HardwareAddress where
-| Ip : wire.HardwareAddress
-| Ethernet : wire.EthernetAddress → wire.HardwareAddress
-
 /-- [fictionet_net::iface::types::Config]
     Source: 'crates/net/src/iface/types.rs'
     Visibility: public -/
 structure iface.types.Config where
-  hardware_addr : wire.HardwareAddress
+  hardware_addr : address.HardwareAddress
   receive_limit : Std.Usize
   ports : fictionet_core.entropy.PortSource
   link_sources : fictionet_layer_link.Sources

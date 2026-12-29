@@ -39,7 +39,7 @@ namespace fictionet_net
     Visibility: public -/
 structure net.limits.Layout where
   sockets : fictionet_stack.sockets.layout.SocketLayout
-  neighbours : Std.Usize
+  neighbors : Std.Usize
   link_notices : Std.Usize
 
 /-- [fictionet_net::iface::borrowed::octets]:
@@ -53,10 +53,10 @@ def iface.borrowed.octets
   := do
   let sum ←
     iface.borrowed.and fictionet_layer_link.Neighbour A (some 0#usize) 1#usize
-      need.neighbours
+      need.neighbors
   let sum1 ←
     iface.borrowed.and fictionet_layer_link.nd.Neighbour6 A sum 1#usize
-      need.neighbours
+      need.neighbors
   let sum2 ←
     iface.borrowed.and fictionet_layer_link.OwedUp A sum1 1#usize
       need.link_notices

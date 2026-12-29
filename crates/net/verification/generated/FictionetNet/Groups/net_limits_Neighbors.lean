@@ -5,7 +5,7 @@ public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Config
 public import NetModels.DefaultAllocator
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.net_secrets_Secrets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,12 +24,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::Neighbours]
+/-- [fictionet_net::net::limits::Neighbors]
     Source: 'crates/net/src/net/limits.rs' -/
 @[discriminant isize]
-inductive net.limits.Neighbours where
-| ForSockets : net.limits.Neighbours
-| Set : Std.Usize → net.limits.Neighbours
+inductive net.limits.Neighbors where
+| ForSockets : net.limits.Neighbors
+| Set : Std.Usize → net.limits.Neighbors
 
 /-- [fictionet_net::net::limits::Limits]
     Source: 'crates/net/src/net/limits.rs'
@@ -37,14 +37,14 @@ inductive net.limits.Neighbours where
 structure net.limits.Limits where
   tcp : fictionet_layer_tcp.memory.Config
   udp : fictionet_layer_udp.memory.Config
-  neighbours : net.limits.Neighbours
+  neighbors : net.limits.Neighbors
 
 /-- [fictionet_net::net::builder::Builder]
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
   : Std.Usize) where
-  hardware : wire.HardwareAddress
+  hardware : address.HardwareAddress
   secrets : net.secrets.Secrets
   limits : net.limits.Limits
   cookie_key : Option fictionet_core.entropy.CookieKey
@@ -54,7 +54,7 @@ structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false, 7172usize, 6080usize>}::new]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.BuilderGlobalFalse71726080.new
-  (hardware : wire.HardwareAddress) (secrets : net.secrets.Secrets)
+  (hardware : address.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
   Result (net.builder.Builder alloc.alloc.Global false 7172#usize 6080#usize)
   := do

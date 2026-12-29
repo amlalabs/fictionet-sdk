@@ -7,10 +7,10 @@ public import FictionetStack.Groups.sockets_layout_add
 public import FictionetStack.Groups.sockets_layout_mul
 public import FictionetStack.Groups.sockets_layout_socket_layout
 public import FictionetNet.Groups.net_limits_Layout
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_limits_Limits_config
-public import FictionetNet.Groups.net_limits_NEIGHBOURS
-public import FictionetNet.Groups.net_limits_Limits_too_few_neighbours
+public import FictionetNet.Groups.net_limits_NEIGHBORS
+public import FictionetNet.Groups.net_limits_Limits_too_few_neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,7 +35,7 @@ def net.limits.Limits.layout
   Result (core.result.Result net.limits.Layout
     fictionet_stack.sockets.layout.LayoutError)
   := do
-  let b ← net.limits.Limits.too_few_neighbours self
+  let b ← net.limits.Limits.too_few_neighbors self
   if b
   then
     ok (core.result.Result.Err
@@ -45,13 +45,13 @@ def net.limits.Limits.layout
     let r ← fictionet_stack.sockets.layout.socket_layout sc
     match r with
     | core.result.Result.Ok sockets =>
-      let o ← net.limits.Limits.neighbour_places self
+      let o ← net.limits.Limits.neighbor_places self
       match o with
       | none =>
         ok (core.result.Result.Err
           fictionet_stack.sockets.layout.LayoutError.Overflow)
-      | some neighbours =>
-        let o1 ← fictionet_stack.sockets.layout.mul neighbours 2#usize
+      | some neighbors =>
+        let o1 ← fictionet_stack.sockets.layout.mul neighbors 2#usize
         match o1 with
         | none =>
           ok (core.result.Result.Err
@@ -65,7 +65,7 @@ def net.limits.Limits.layout
             ok (core.result.Result.Err
               fictionet_stack.sockets.layout.LayoutError.Overflow)
           | some link_notices =>
-            ok (core.result.Result.Ok { sockets, neighbours, link_notices })
+            ok (core.result.Result.Ok { sockets, neighbors, link_notices })
     | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 end fictionet_net

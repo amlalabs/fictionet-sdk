@@ -54,16 +54,15 @@ def iface.owned.link_memory
   := do
   let (o, heap1) ←
     heapHeapInst.places fictionet_layer_link.Neighbour.Insts.CoreCloneClone
-      heap need.neighbours fictionet_layer_link.NO_NEIGHBOUR
+      heap need.neighbors fictionet_layer_link.NO_NEIGHBOUR
   match o with
   | none => ok (none, heap1)
-  | some neighbours =>
-    let (neighbours6, heap2) ←
+  | some neighbors =>
+    let (neighbors6, heap2) ←
       heapHeapInst.places
         fictionet_layer_link.nd.Neighbour6.Insts.CoreCloneClone heap1
-        need.neighbours fictionet_layer_link.nd.NO_NEIGHBOUR6
-    let (o1, heap3) ←
-      iface.heap.with heapHeapInst heap2 neighbours neighbours6
+        need.neighbors fictionet_layer_link.nd.NO_NEIGHBOUR6
+    let (o1, heap3) ← iface.heap.with heapHeapInst heap2 neighbors neighbors6
     match o1 with
     | none => ok (none, heap3)
     | some both =>
@@ -74,11 +73,11 @@ def iface.owned.link_memory
       match o2 with
       | none => ok (none, heap5)
       | some p =>
-        let ((neighbours1, neighbours61), notices1) := p
+        let ((neighbors1, neighbors61), notices1) := p
         let a ←
           fictionet_layer_link.memory.ArenasMArrayU324Clause0_NeighboursArrayOwn4Clause0_Neighbours6ArrayRouter62ArrayDest68ArrayOwed8Clause0_OwedUp.on
             (fictionet_layer_link.memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA
-            A) neighbours1 neighbours61 notices1
+            A) neighbors1 neighbors61 notices1
         ok (some a, heap5)
 
 end fictionet_net

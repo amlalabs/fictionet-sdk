@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
-public import FictionetNet.Groups.wire_EthernetAddress
+public import FictionetNet.Groups.address_HardwareAddress
 public import FictionetNet.Groups.iface_InterfaceOf_hardware_addr
 public import FictionetNet.Groups.net_Net
 public section
@@ -52,7 +52,7 @@ def net.Net.hardware_addr
   Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
   Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB) :
-  Result wire.HardwareAddress
+  Result address.HardwareAddress
   := do
   iface.InterfaceOf.hardware_addr fictionet_layer_linkmemoryMemoryInst
     self.iface

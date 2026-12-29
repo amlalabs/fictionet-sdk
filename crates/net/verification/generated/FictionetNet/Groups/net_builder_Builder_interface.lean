@@ -14,7 +14,7 @@ public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_build_SetKeys
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_InterfaceOf_new
-public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbors
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
