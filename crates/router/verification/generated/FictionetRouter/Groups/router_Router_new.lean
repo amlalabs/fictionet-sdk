@@ -13,8 +13,8 @@ public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_find_expiry_loop
 public import FictionetRouter.Groups.queue_Queue_new_loop
-public import FictionetRouter.Groups.router_all_fit_loop
 public import FictionetRouter.Groups.table_are_sound_loop
+public import FictionetRouter.Groups.router_all_fit_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,8 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_router
 /-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::new]:
-    Source: 'crates/router/src/router.rs'
-    Visibility: public -/
+    Source: 'crates/router/src/router.rs' -/
 def router.Router.new
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
   {MTU : Std.Usize} (roomRoomPortsPortInst : room.Room Ports (interface.Port

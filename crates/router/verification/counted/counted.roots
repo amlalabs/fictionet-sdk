@@ -4,7 +4,10 @@ fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.release
 fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.send
 fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.transmit
 fictionet_router.router.Router.counts
-fictionet_router.router.Router.new
+fictionet_router.router.builder.RouterPortsArrayPairUsizeRoute0SlotsTuple.builder
+fictionet_router.router.builder.BuilderPortsArrayPairUsizeRoute0SlotsR.routes
+fictionet_router.router.builder.BuilderPortsRoutesSlotsTuple.rule
+fictionet_router.router.builder.Builder.build
 fictionet_router.router.Router.poll
 fictionet_router.router.Router.poll_at
 fictionet_router.router.Router.set_ip_addrs
