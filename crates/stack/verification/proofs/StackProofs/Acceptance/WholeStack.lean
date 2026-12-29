@@ -520,6 +520,9 @@ def packetsTaken (events : List LinkEv) : List (List U8) :=
     | .above (.unit _ octets) => some octets
     | _ => none
 
+/-- Nothing passed TCP but the calls of its user and their answers. -/
+def CallsOnly (more : Records) : Prop := ∀ x ∈ more.tcpEvents, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)
+
 /-- What came on record in the call, `more`, is what the program, the device and the clock saw.
 `r` is the record before it and `g` what the program knew; `tcpNow` is the time TCP has after it. -/
 structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) (tcpNow : Nat) : Prop where
@@ -557,6 +560,9 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog
   clock : Clocked g step
   tcpClock : TcpClock g step tcpNow
+  /-- In a call that leaves TCP its clock only calls and answers pass between the program and TCP. A notice that the program refuses
+  would stand in the record as an ABORT, and beside it a connection could have opened that the program was told it does not have. -/
+  calls : setsTcpClock step.call = false → CallsOnly more
   settings : SettingsAsked s g r step more
   inForce : InForce s (r.and more) step
   polled : PollSays o s (r.and more) more g step

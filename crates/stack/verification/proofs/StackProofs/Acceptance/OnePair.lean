@@ -88,9 +88,6 @@ structure Host where
 def Host.tcp (host : Host) (i : Nat) : List (HostEv fictionet_interface_datagrams.IcmpMessage) :=
   toHostLog (TcpLayerTopJoin.project (host.before i).2.tcpLog)
 
-/-- Nothing passed TCP but the calls of its user and their answers. -/
-def CallsOnly (more : Records) : Prop := ∀ x ∈ more.tcpEvents, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)
-
 /-- The host at `e` has records that `ProgramMeetsRfc` allows for its calls, one call after the other, and `conns` is a reading by RFC
 9293 of all that its TCP has on record at the end. -/
 structure OnRecord (o : Offsets) {shows : ∀ p, Shows p} (run : Run) (e : Side) (ran : Ran shows (callsOf run e)) (host : Host) :

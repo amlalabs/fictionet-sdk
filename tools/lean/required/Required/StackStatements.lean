@@ -203,7 +203,7 @@ StackProofs.Acceptance.Refused 4417633770452724527
 StackProofs.Acceptance.Rules 17244185617917978320
 StackProofs.Acceptance.Sent 1480834541005301126
 StackProofs.Acceptance.Tells 7138202376808620542
-StackProofs.Acceptance.WholeStack 13550191046375849332
+StackProofs.Acceptance.WholeStack 5996239376596752871
 StackProofs.Acceptance.Wire 16826174446278503822
 StackProofs.Top.Accept.Final 15102696995768552317
 StackProofs.Top.Accept.RunSteps 16393314895561245051

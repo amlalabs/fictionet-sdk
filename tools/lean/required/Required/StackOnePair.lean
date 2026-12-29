@@ -100,7 +100,7 @@ StackProofs.Acceptance.LinkRules 3433470788799138741
 StackProofs.Acceptance.Messages 1620399059046270412
 StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 9512324553109984643
-StackProofs.Acceptance.OnePair 13854695086624121054
+StackProofs.Acceptance.OnePair 549522563106260531
 StackProofs.Acceptance.Program 6764875566757527572
 StackProofs.Acceptance.ProgramCall 14053003564415738707
 StackProofs.Acceptance.ProgramTrace 14086953616608603504
@@ -112,7 +112,7 @@ StackProofs.Acceptance.Refused 4417633770452724527
 StackProofs.Acceptance.Rules 17244185617917978320
 StackProofs.Acceptance.Sent 1480834541005301126
 StackProofs.Acceptance.Tells 7138202376808620542
-StackProofs.Acceptance.WholeStack 15873409037722796315
+StackProofs.Acceptance.WholeStack 3862335607166105000
 StackProofs.Acceptance.Wire 16826174446278503822
 StackProofs.Top.Accept.RunSteps 3799340719308978245
 StackProofs.Top.Glue.PollDeviceGrantEmit 1002974967693898679
