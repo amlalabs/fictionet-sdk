@@ -787,7 +787,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true,
                           ↓reduceIte, reports] at hrep_prefix
                         rw [hrep_prefix]
-                        cases row.reports.pending <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> rfl
+                        cases pending : row.reports.pending <;>
+                          simp only [advisedHost, pending, bind_ok, Bool.false_eq_true, ↓reduceIte,
+                            Bool.false_or, Bool.true_or]
                       refine IcmpArrivalRecords.of_native (harr_of advisedHost advisedRun)
                         (clearWrite row1 rfl (fun _ => stableMarker)) ?_
                       exact arrive_icmp_too_big_advised now eff p e hRel hreadsW hrows hnbW hdueW hrec heff
