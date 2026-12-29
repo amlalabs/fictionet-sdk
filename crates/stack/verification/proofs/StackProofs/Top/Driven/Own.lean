@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.States
 import RfcRefines
 
@@ -26,6 +27,8 @@ open Machines
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDriven
 
 variable {R MB : Usize}
@@ -37,7 +40,7 @@ earliest; the link's clock is never past the stack's (it moves when the
 link is called, as in core's join); on a bare IP link the link's MTU for
 either family is IP's (IP's MTU check is the link's); IP's clock is never
 past the stack's. -/
-structure Own (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
+structure Own (s : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   link_due : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
   link_clock : s.stack.link.now.val ≤ callTime s.stack.last_now
   ip_fits_link : s.stack.link.medium = .Ip →
@@ -53,7 +56,7 @@ inductive OwnPart where
   deriving DecidableEq, Repr
 
 /-- Part `p` is the same in `s` and `s'`. -/
-def OwnPart.Same (s s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : OwnPart → Prop
+def OwnPart.Same (s s' : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD) : OwnPart → Prop
   | .linkDue => s'.stack.link_due = s.stack.link_due
   | .linkTimers => s'.stack.link.due = s.stack.link.due ∧ s'.stack.link.arp_due = s.stack.link.arp_due
   | .medium => s'.stack.link.medium = s.stack.link.medium
@@ -79,7 +82,7 @@ def OwnFld.reads : OwnFld → List OwnPart
   | .ip_clock => [.ipNow, .lastNow]
 
 /-- Each field's statement in `Own`, word for word. -/
-def OwnFld.holds (f : OwnFld) (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop :=
+def OwnFld.holds (f : OwnFld) (s : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop :=
   match f with
   | .link_due => s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
   | .link_clock => s.stack.link.now.val ≤ callTime s.stack.last_now
@@ -88,13 +91,13 @@ def OwnFld.holds (f : OwnFld) (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : P
       s.stack.link.nd.link_mtu.val = s.stack.ip.host.config.mtu.val
   | .ip_clock => s.stack.ip.host.now.val ≤ s.stack.last_now.val
 
-theorem Own.field {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s) : ∀ f : OwnFld, f.holds s
+theorem Own.field {s : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s) : ∀ f : OwnFld, f.holds s
   | .link_due => h.link_due
   | .link_clock => h.link_clock
   | .ip_fits_link => h.ip_fits_link
   | .ip_clock => h.ip_clock
 
-theorem Own.ofFields {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : ∀ f : OwnFld, f.holds s) :
+theorem Own.ofFields {s : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : ∀ f : OwnFld, f.holds s) :
     Own s :=
   ⟨h .link_due, h .link_clock, h .ip_fits_link, h .ip_clock⟩
 
@@ -111,7 +114,7 @@ theorem OwnFld.untouched_reads {f : OwnFld} {changed : List OwnPart}
 /-! ## The frame -/
 
 section
-variable {s s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD}
+variable {s s' : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD}
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem OwnFld.frame (f : OwnFld) (hs : ∀ p ∈ f.reads, OwnPart.Same s s' p) (h : f.holds s) :
@@ -172,7 +175,7 @@ macro "own_rest" : tactic =>
 
 /-- A call that changes only the upper's TCP and UDP hosts (`tcpCall`,
 `udpCall`, `udpErrors`) keeps `Own`: no field reads them. -/
-theorem Own.hosts {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s)
+theorem Own.hosts {s : State lm R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s)
     (tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) (udp' : fictionet_layer_udp.Udp UX UM UP UR UAD) :
     Own { s with up := { s.up with tcp := tcp', udp := udp' } } := by
   refine own_frame h [] ?_ ?_

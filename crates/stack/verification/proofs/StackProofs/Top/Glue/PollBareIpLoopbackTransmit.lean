@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackIpv4Wrap
 import StackProofs.Top.Glue.PollTurnLending
 import UdpLayer.Lemmas.Rfc.RangeMut
@@ -9,6 +10,8 @@ open StackEffect.StorageSliceVec UdpLayerRfc FictionetSpec.Ip
 open scoped UdpLayerRfc
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -57,10 +60,10 @@ private theorem whole_writeback (buf frame : Slice U8) (full : frame.length = bu
 the actual device's transmit slice and queues the resulting IPv4 frame for
 receive. It consumes exactly the first row's queued entry. -/
 theorem bare_ip_loopback_udp_step_sent
-    (s : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (stamp : time.Instant)
+    (s : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (stamp : time.Instant)
     (a b : Row) (m : Meta) (met : Slice Meta) (pay : Slice U8) (len total : Usize)
     (ready : BareIpLoopbackIpv4Ready s.stack.ip.host)
-    (plan : tx.Stack.prepare_udp_ip mem s.stack ss.udp.udp =
+    (plan : tx.Stack.prepare_udp_ip lm.mem mem s.stack ss.udp.udp =
       ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
         { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (lone : UdpLayerTop.OnlySend mem ss.udp.udp 2#usize 0#usize a m met pay)
@@ -68,8 +71,8 @@ theorem bare_ip_loopback_udp_step_sent
     (srcPort : U16) (entry : m.entry = .Outbound srcPort .Held 0#u8 none .Want)
     (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (fits : len.val ≤ 1480) (frameSize : total.val = 20 + len.val) :
-    ∃ (next : iface.InterfaceOf R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
-      iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    ∃ (next : ifaceOn! lm R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
+      iface.egress.InterfaceOf.udp_step true lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
       out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a' = { a with tx := a'.tx } ∧
       out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
@@ -132,8 +135,8 @@ theorem bare_ip_loopback_udp_step_sent
   have ipBytes : frame.len = total := UScalar.eq_of_val_eq (packetSize.trans midLength)
   have putFrame : mid.setSlice! 0 frame.val = frame := whole_writeback mid frame packetSize
   let txPlan : tx.IpPlan := ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩
-  let stack' : Stack R0 MB0 := { s.stack with ip := ip', turn := .First }
-  have serialized : tx.Stack.emit_udp_ip mem { s.stack with turn := .Second } pre txPlan buf =
+  let stack' : stackOn! lm R0 MB0 := { s.stack with ip := ip', turn := .First }
+  have serialized : tx.Stack.emit_udp_ip lm.mem mem { s.stack with turn := .Second } pre txPlan buf =
       ok (stack', afterUdp, frame) := by
     unfold tx.Stack.emit_udp_ip
     simp only [txPlan, headerFits, grantLen, le_refl, decide_true, Bool.and_self, ↓reduceIte]
@@ -143,7 +146,7 @@ theorem bare_ip_loopback_udp_step_sent
       (thenOk wrap (congrArg (fun bytes => ok (stack', afterUdp, bytes)) putFrame))
   let txSockets : AppVecSockets := { ss with udp := { ss.udp with udp := pre } }
   let out : AppVecSockets := { ss with udp := { ss.udp with udp := afterUdp } }
-  have sent : iface.egress.InterfaceOf.send_udp_ip bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+  have sent : iface.egress.InterfaceOf.send_udp_ip lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       { s.stack with turn := .Second } txSockets txPlan stamp ⟨[], none⟩ =
       ok (true, stack', out, ⟨[frame], none⟩) :=
     StackEffect.Tx.SendUdpIp.run (.sent lent serialized (send frame))

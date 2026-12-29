@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpSettingEvents
 import StackProofs.Top.Glue.PollEntryIpCommitNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionSetAnyIp
@@ -14,12 +15,14 @@ open IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- What a change of `any_ip` on the native stack reads of IP. -/
-def anyIpReadingOf (before : Stack R MB) : IpAnyIpReading where
+def anyIpReadingOf (before : stackOn! lm R MB) : IpAnyIpReading where
   gateway6 := liveGateway6 before.ip
   addrs6 := liveAddresses6 before.ip
   redirect := redirOf before.ip.host
@@ -28,17 +31,17 @@ def anyIpReadingOf (before : Stack R MB) : IpAnyIpReading where
   stored := before.ip.host.now
 
 /-- IP after `set_any_ip` is IP before it but for the setting and the owed messages. -/
-structure AnyIpKept (before out : Stack R MB) (on : Bool) : Prop where
+structure AnyIpKept (before out : stackOn! lm R MB) (on : Bool) : Prop where
   ip : out.ip = { before.ip with host := { before.ip.host with
     config := { before.ip.host.config with any_ip := on }, icmp := out.ip.host.icmp } }
   count : out.ip.host.icmp.count = before.ip.host.icmp.count
   size : out.ip.host.icmp.size = before.ip.host.icmp.size
   clock : out.last_now = before.last_now
 
-theorem stack_set_any_ip_kept {before out : Stack R MB} {on : Bool} {floor : Nat}
+theorem stack_set_any_ip_kept {before out : stackOn! lm R MB} {on : Bool} {floor : Nat}
     (bounds : IpLiveBounds before.ip floor) {frames : List StackBoundary.Frame}
     (owed : Owes (ipMem R MB) before.ip.host.icmp frames)
-    (run : Stack.set_any_ip before on = ok out) : AnyIpKept before out on := by
+    (run : Stack.set_any_ip lm.mem before on = ok out) : AnyIpKept before out on := by
   let host : StackDifftest.StackHost R MB :=
     { before.ip.host with config := { before.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
@@ -77,9 +80,9 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheckBoth_timeout (view : IpAdmissio
 
 /-- `set_any_ip` is its event: the reading is the state's, and the messages owed after the
 call are those the event leaves. It holds for both values and from both values. -/
-theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : Config}
+theorem stack_set_any_ip_native {before out : stackOn! lm R MB} {on : Bool} {c₀ c : Config}
     {st : IpEvolvedState} {e6 : Addresses6} {room floor : Nat} {stored : U64}
-    (run : Stack.set_any_ip before on = ok out)
+    (run : Stack.set_any_ip lm.mem before on = ok out)
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { st.settings c₀ with
       gateway4 := st.gateway4, gateway6 := before.ip.host.config.gateway6, reassembly_timeout_ms := stored })
@@ -137,7 +140,7 @@ theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (i
   cases call <;> simp only [octetsFrom, octets, source, multicastSource6]
 
 /-- The event of a native group call. -/
-def groupCallOf (call : MulticastCall) (before out : Stack R MB) (answer : Bool) : IpGroupCall where
+def groupCallOf (call : MulticastCall) (before out : stackOn! lm R MB) (answer : Bool) : IpGroupCall where
   call := call
   answer := answer
   groups4 := liveGroups4 out.ip
@@ -147,7 +150,7 @@ def groupCallOf (call : MulticastCall) (before out : Stack R MB) (answer : Bool)
     then some (call.frame before.ip) else none
 
 /-- The message read off the native ring is the one the event leaves in the state. -/
-theorem groupCallOf_born {call : MulticastCall} {before out : Stack R MB} {answer : Bool}
+theorem groupCallOf_born {call : MulticastCall} {before out : stackOn! lm R MB} {answer : Bool}
     {st : IpEvolvedState} (ready : MulticastReady before.ip st.q.owed)
     (addrs4 : liveAddrs4 before.ip = st.addrs4)
     (ring : st.q.ring = before.ip.host.icmp.count.val) :
@@ -157,7 +160,7 @@ theorem groupCallOf_born {call : MulticastCall} {before out : Stack R MB} {answe
 
 /-- A native group call is its event: the answer and tables are those it allows, and the
 messages owed after the call are those it leaves. -/
-theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB} {answer : Bool}
+theorem stack_group_call_native {call : MulticastCall} {before out : stackOn! lm R MB} {answer : Bool}
     {st : IpEvolvedState}
     (run : call.run before = ok (answer, out))
     (ready : MulticastReady before.ip st.q.owed)

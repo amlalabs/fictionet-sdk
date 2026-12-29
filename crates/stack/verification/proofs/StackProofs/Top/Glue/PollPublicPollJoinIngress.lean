@@ -41,7 +41,7 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
       have read := (medium plain).trans (congrArg isIpMediumBool at_.lower.medium.symm)
       obtain ⟨bare, ether, _⟩ := medium_of_isIpMediumBool read
       exact ⟨bare, ether⟩
-    have native : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack ss frame = ok (stack, ss₁) := by
+    have native : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s.stack ss frame = ok (stack, ss₁) := by
       rw [← deliver_branch_eq isIp acquiring p.tcp p.udp s.stack ss frame branch]
       exact delivered
     obtain ⟨calls, made, chain⟩ := deliver_frame_calls native
@@ -62,7 +62,7 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
 theorem public_receive_frames_ran (laws : PublicPollStepLaws p) {before after : p.State} {now : time.Instant}
     {isIp acquiring received : Bool}
     (medium : acquiring = false → isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.driver p.tcp p.udp before.ifaceState now
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.driver p.tcp p.udp before.ifaceState now
       before.dev before.sockets = ok (received, after.toTuple)) {m : PublicModel p}
     (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) :
     PublicPollMade p before after m (PublicDeviceTook p now before after) (FrameSteps p isIp acquiring now before)

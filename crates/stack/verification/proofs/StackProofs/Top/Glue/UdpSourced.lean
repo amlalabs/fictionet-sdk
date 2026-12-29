@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import AddressOctets
 import FictionetStack.Groups.sockets_udp_calls_sourced
 import FictionetStack.Groups.sockets_udp_UdpSendError
@@ -20,6 +21,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -36,7 +39,7 @@ def udpSameFamily : addresses.Address → addresses.Address → Prop
 /-- The source IP answers for a datagram to `remote`, of the addresses the host holds now, or
 none. What it answers is IP's `select_source4_rfc` (RFC 1122 3.3.4.3) and `source_for6_rfc`
 (RFC 6724 5). -/
-def UdpSourceFor (st : Stack R MB) (remote : addresses.Address) (source : Option addresses.Address) : Prop :=
+def UdpSourceFor (st : stackOn! lm R MB) (remote : addresses.Address) (source : Option addresses.Address) : Prop :=
   match remote with
   | .V4 r => ∃ answer, fictionet_layer_ip.routes.select_source4 (Array.to_slice st.ip.host.v4) st.ip.host.v4_len
       (core.num.U32.from_be_bytes r) = ok answer ∧
@@ -69,7 +72,7 @@ def udpSourceLeft (bound : Option addresses.Address) (permission : Bootstrap) (a
   | none, _, _ => bound.isNone
 
 /-- The send `asked`, with the source `sourced` answers for it. -/
-inductive UdpSourced (st : Stack R MB) (bound : Option addresses.Address) (permission : Bootstrap)
+inductive UdpSourced (st : stackOn! lm R MB) (bound : Option addresses.Address) (permission : Bootstrap)
     (asked : sockets.udp.UdpTo) : sockets.udp.UdpTo → Prop
   /-- The call or the socket names a source. -/
   | named (source : udpSourceLeft bound permission asked = false) :
@@ -82,7 +85,7 @@ inductive UdpSourced (st : Stack R MB) (bound : Option addresses.Address) (permi
   | nothing (left : udpSourceLeft bound permission asked = true) (picked : UdpSourceFor st asked.remote.address none) :
       UdpSourced st bound permission asked { asked with «local» := udpNamed asked }
 
-variable {st : Stack R MB} {bound : Option addresses.Address} {permission : Bootstrap}
+variable {st : stackOn! lm R MB} {bound : Option addresses.Address} {permission : Bootstrap}
   {asked to_ : sockets.udp.UdpTo}
 
 private theorem named_eq (asked : sockets.udp.UdpTo) : sockets.udp_calls.named asked = ok (udpNamed asked) := by
@@ -99,7 +102,7 @@ private theorem left_eq : sockets.udp_calls.left_to_host bound permission (udpNa
 
 /-- `Stack::source_for`, exactly. -/
 theorem source_for_iff {remote : addresses.Address} {source : Option addresses.Address} :
-    Stack.source_for st remote = ok source ↔ UdpSourceFor st remote source := by
+    Stack.source_for lm.mem st remote = ok source ↔ UdpSourceFor st remote source := by
   unfold Stack.source_for UdpSourceFor
   cases remote <;> simp only [lift, Std.bind_ok] <;> constructor
   all_goals first
@@ -113,7 +116,7 @@ theorem source_for_iff {remote : addresses.Address} {source : Option addresses.A
 
 /-- `sourced`, exactly. -/
 theorem sourced_iff {source : Option addresses.Address} :
-    sockets.udp_calls.sourced st bound permission asked = ok source ↔
+    sockets.udp_calls.sourced lm.mem st bound permission asked = ok source ↔
       UdpSourced st bound permission asked { asked with «local» := source } := by
   unfold sockets.udp_calls.sourced
   simp only [named_eq, left_eq, Std.bind_ok]
@@ -136,7 +139,7 @@ theorem sourced_iff {source : Option addresses.Address} :
 
 /-- `Stack::source_for` returns while IP's configured addresses fit their places. -/
 theorem source_for_returns (small : st.ip.host.six.len.val ≤ 8) (remote : addresses.Address) :
-    ∃ source, Stack.source_for st remote = ok source := by
+    ∃ source, Stack.source_for lm.mem st remote = ok source := by
   suffices picks : ∃ source, UdpSourceFor st remote source from picks.imp fun _ => source_for_iff.mpr
   unfold UdpSourceFor
   split
@@ -148,7 +151,7 @@ theorem source_for_returns (small : st.ip.host.six.len.val ≤ 8) (remote : addr
 /-- `sourced` returns while IP's configured addresses fit their places. -/
 theorem sourced_returns (small : st.ip.host.six.len.val ≤ 8) (bound : Option addresses.Address)
     (permission : Bootstrap) (asked : sockets.udp.UdpTo) :
-    ∃ source, sockets.udp_calls.sourced st bound permission asked = ok source := by
+    ∃ source, sockets.udp_calls.sourced lm.mem st bound permission asked = ok source := by
   obtain ⟨source, picked⟩ := (source_for_returns small asked.remote.address).imp fun _ => source_for_iff.mp
   cases left : udpSourceLeft bound permission asked with
   | false => exact ⟨_, sourced_iff.mpr (.named left)⟩
@@ -248,10 +251,10 @@ variable (refM mutM refP mutP) in
 /-- The source and its check that native code finds under `limits` for a datagram of `size` octets to
 `to_` from `row`, its source chosen when it is left to the host. `sources` are the interface's own
 sources that UDP has read. -/
-def udpEndsFrom (st : Stack R MB) (row : Socket M P) (to_ : sockets.udp.UdpTo) (size : Usize)
+def udpEndsFrom (st : stackOn! lm R MB) (row : Socket M P) (to_ : sockets.udp.UdpTo) (size : Usize)
     (limits : Usize × Usize) (sources : U32 × U128) :
     Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
-  let source ← sockets.udp_calls.sourced st row.address row.bootstrap to_
+  let source ← sockets.udp_calls.sourced lm.mem st row.address row.bootstrap to_
   sockets.udp_calls.ends_of refM mutM refP mutP row { to_ with «local» := source } size limits sources
 
 variable {row : Socket M P} {size : Usize} {limits : Usize × Usize} {sources : U32 × U128}

@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface} {told : p.Sockets}
-    (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
+    (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
     (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by
   obtain ⟨given, gives, tells⟩ := StackEffect.set_ip_addrs_ran ran

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
@@ -29,11 +30,13 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 open StackGlue.Poll
 
-private theorem configure_keeps {R MB : Usize} (set) : ConfigureKeepsIp R MB (ProgramSetIs set) :=
+private theorem configure_keeps {R MB : Usize} (set) : ConfigureKeepsIp lm R MB (ProgramSetIs set) :=
   fun _ _ _ _ _ _ _ _ ran held => (stack_configure_keeps_program_set ran).trans held
 
 variable {p : PublicProfile}
@@ -70,7 +73,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
     · exact taken
     · exact tell_ip_addrs_keeps_ip_property keep.toIpPullKeeper tells taken
-  case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
+  case setRoutes ran => exact congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
   case applyRoutes waits ran =>
     exact configure.interface (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1) rfl
   case setAnyIp ran => exact (stack_set_any_ip_six_fit (StackEffect.set_any_ip_ran ran).1).settled.programSet_eq
@@ -82,7 +85,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
-    exact (congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) same).symm
+    exact (congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) same).symm
   case setReassemblyTimeout ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     change programSet _ = programSet _
@@ -98,7 +101,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
       exact kept
   case learnNeighbour4 ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
-    have kept := congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame took)
+    have kept := congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame took)
     exact kept
   case connect ran =>
     have kept := congrArg (fun i : p.Iface => programSet i.stack.ip.host) (StackEffect.tcpSockets_connect_frame
@@ -119,13 +122,13 @@ theorem PublicCall.keeps_groups {before after : p.State} {m : PublicModel p} (ca
 
 /-- A group call leaves `any_ip`. -/
 private theorem group_keeps_any_ip {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {call : IpLayerTop.MulticastCall} {answer : Bool} {next : Stack p.R p.MB}
+    {call : IpLayerTop.MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
     (ran : call.run before.ifaceState.stack = ok (answer, next)) :
     next.ip.host.config.any_ip = before.ifaceState.stack.ip.host.config.any_ip := by
   have live := reached.lower.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) live ran
   unfold MulticastKept at kept
-  have same := congrArg (fun s : Stack p.R p.MB => s.ip.host.config.any_ip) kept
+  have same := congrArg (fun s : stackOn! p.link p.R p.MB => s.ip.host.config.any_ip) kept
   exact same
 
 /-- **`any_ip` after a public call.** -/

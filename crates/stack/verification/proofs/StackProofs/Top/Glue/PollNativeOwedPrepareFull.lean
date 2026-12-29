@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeOwedPrepareQueue
 import StackProofs.Top.Glue.PollNativeOwedPreparedPlan
 import FictionetStack.Groups.tx_LowerStep_frame_len
@@ -11,6 +12,8 @@ open IpLayerQueue
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -31,14 +34,14 @@ inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : time.Inst
 unavailable loan with the planned length. No writer ran after preparation. -/
 theorem native_lower_full_of_plan
     {driver : device.Device D} {now : time.Instant} {dev dev' : D}
-    {before staged after : Stack R MB} {plan : tx.LowerStep} {len : Usize}
-    (prepare : tx.Stack.prepare_lower before = ok (some plan, staged))
+    {before staged after : stackOn! lm R MB} {plan : tx.LowerStep} {len : Usize}
+    (prepare : tx.Stack.prepare_lower lm.mem before = ok (some plan, staged))
     (length : tx.LowerStep.frame_len plan = ok len)
-    (ran : iface.egress.InterfaceOf.lower_step driver before now dev = ok (.Full, after, dev')) :
+    (ran : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (.Full, after, dev')) :
     after = staged ∧ NativeLowerLoanUnavailable driver now dev len dev' := by
   unfold iface.egress.InterfaceOf.lower_step at ran
   rw [prepare, bind_ok, uncurry_apply_pair] at ran
-  change iface.egress.InterfaceOf.lower_send driver staged now dev plan = _ at ran
+  change iface.egress.InterfaceOf.lower_send lm.mem driver staged now dev plan = _ at ran
   unfold iface.egress.InterfaceOf.lower_send at ran
   rw [length, bind_ok] at ran
   obtain ⟨⟨effective, put⟩, lent, ran⟩ := Library.bind_ok_inv ran

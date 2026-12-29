@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
@@ -36,10 +37,10 @@ variable {p : PublicProfile}
 /-- **The receive limit Link holds after a public call.** -/
 theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     (call : PublicCall p before after) (reached : PublicReached p before m) :
-    Stack.receive_limit after.ifaceState.stack =
+    Stack.receive_limit p.link.mem after.ifaceState.stack =
       (match shownBy call with
         | .receiveLimit limit => ok limit
-        | _ => Stack.receive_limit before.ifaceState.stack) := by
+        | _ => Stack.receive_limit p.link.mem before.ifaceState.stack) := by
   cases call
   case poll ran => exact PublicCall.poll_limit reached ran
   case pollEgress ran => exact PublicCall.pollEgress_limit reached ran
@@ -71,7 +72,7 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
-    exact (congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) same).symm
+    exact (congrArg (fun s : stackOn! p.link p.R p.MB => Stack.receive_limit p.link.mem s) same).symm
   case setReassemblyTimeout ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     exact PublicCall.setReassemblyTimeout_limit took
@@ -82,7 +83,7 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     exact PublicCall.learnNeighbour4_limit took
   case connect ran =>
-    have kept := congrArg (fun i : p.Iface => Stack.receive_limit i.stack) (StackEffect.tcpSockets_connect_frame
+    have kept := congrArg (fun i : p.Iface => Stack.receive_limit p.link.mem i.stack) (StackEffect.tcpSockets_connect_frame
       (StackEffect.tcp_view_connect _ ▸ ran))
     exact kept
   all_goals rfl

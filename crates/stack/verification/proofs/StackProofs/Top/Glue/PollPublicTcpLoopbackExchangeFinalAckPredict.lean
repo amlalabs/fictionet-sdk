@@ -21,7 +21,7 @@ private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnIns
 
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
   {id : U32} {tcpKey udpKey : Array U8 32#usize}
-  {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+  {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
   {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
   {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
   {p1 : BareIpLoopbackPoll1SynOutcome opened}

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CodecMeaning
 import LinkLayer.Top.StationAddressRead
 import StackProofs.Top.Glue.PollStackConstructor
@@ -14,6 +15,8 @@ other. -/
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -93,7 +96,7 @@ that time, at the device's IP MTU up to what the arenas take. -/
 theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
     (R MB : Usize) (capable : driver.capabilities dev = ok caps) (address : Option (Array U8 6#usize))
     (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
-    ∃ made, iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (made, dev) ∧
+    ∃ made, iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (made, dev) ∧
       (made.isSome ↔ DeviceSuits R MB caps address) ∧
       ∀ s, made = some s → s.now = now ∧ s.cx.device_ip_mtu.val = usedMtu R MB caps := by
   obtain ⟨linked, linkRun, isLinked, reads⟩ := link_of_answers caps address
@@ -142,8 +145,8 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
 interface is one `interface_new_answers` describes. -/
 theorem interface_new_some {D : Type} {R MB : Usize} {driver : device.Device D} {dev dev' : D}
     {address : Option (Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant} {s : ifaceOn! lm R MB}
+    (run : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps, driver.capabilities dev = ok caps ∧ DeviceSuits R MB caps address ∧ dev' = dev ∧ s.now = now ∧
       s.cx.device_ip_mtu.val = usedMtu R MB caps := by
   obtain ⟨caps, capable, _⟩ : ∃ caps, driver.capabilities dev = ok caps ∧ True := by
@@ -168,7 +171,7 @@ theorem standard_interface_constructor
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
     (valid : LinkEffect.isInvalidEthAddress medium mac = false) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver address sources ports ipv4Ids dev now = ok (some s, dev) ∧
+    ∃ (s : ifaceOn! lm R0 MB0), iface.InterfaceOf.new R0 MB0 lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
   obtain ⟨_, linked, isLinked, reads⟩ := link_of_answers caps address
   cases Library.ok_inj (linkConfig.symm.trans linked)
@@ -188,7 +191,7 @@ theorem standard_bare_ip_interface_constructor
     {D : Type} (driver : device.Device D) (dev : D) (loopback : Bool)
     (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids dev now = ok (some s, dev) ∧
+    ∃ (s : ifaceOn! lm R0 MB0), iface.InterfaceOf.new R0 MB0 lm.mem driver arenas none sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 :=
   standard_interface_constructor driver dev none sources ports ipv4Ids now capabilities rfl rfl
 
@@ -199,7 +202,7 @@ theorem standard_ethernet_interface_constructor
     (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
-    ∃ (s : iface.InterfaceOf R0 MB0), iface.InterfaceOf.new R0 MB0 driver (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
+    ∃ (s : ifaceOn! lm R0 MB0), iface.InterfaceOf.new R0 MB0 lm.mem driver arenas (some mac) sources ports ipv4Ids dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
   apply standard_interface_constructor driver dev (some mac) sources ports ipv4Ids now capabilities _ valid
   have subtract : core.num.Usize.saturating_sub 1514#usize fictionet_layer_link.HEADER = 1500#usize := by
@@ -213,9 +216,9 @@ theorem standard_ethernet_interface_constructor
 constructive instance of the public interface constructor. -/
 theorem standard_bare_ip_interface_witness
     (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
-    ∃ (driver : device.Device Unit) (s : iface.InterfaceOf R0 MB0),
+    ∃ (driver : device.Device Unit) (s : ifaceOn! lm R0 MB0),
       driver.capabilities () = ok ⟨.Ip, 1500#usize, false⟩ ∧
-      iface.InterfaceOf.new R0 MB0 driver none sources ports ipv4Ids () now = ok (some s, ()) ∧
+      iface.InterfaceOf.new R0 MB0 lm.mem driver arenas none sources ports ipv4Ids () now = ok (some s, ()) ∧
       s.cx.device_ip_mtu = 1500#u32 := by
   let driver : device.Device Unit :=
     { capabilities := fun _ => ok ⟨.Ip, 1500#usize, false⟩

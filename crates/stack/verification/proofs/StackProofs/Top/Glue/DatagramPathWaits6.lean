@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RoutesRest
 import StackProofs.Top.Glue.PathWaits6
 
@@ -5,23 +6,25 @@ import StackProofs.Top.Glue.PathWaits6
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_core.addresses fictionet_stack
 open IpLayerTop LinkLayerTop
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 /-- What IP or Link deferred for the first datagram of a row. An IP wait names
 the tentative source. A Link wait names the next hop, including when the
 source is accepted through a route, and Link has no link address for it. -/
-def DatagramDelay6 {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : U128) : Prop :=
+def DatagramDelay6 {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : U128) : Prop :=
   ∀ view, IpReads (ipMem R MB) a.ip view →
     (view.holds6 source = false ∧ ∃ addr ∈ view.addresses6.configured, addr.address = source) ∨
       (∃ addr, view.holds6 addr = true) ∧ ∃ hop, view.nextHop6 t destination = some hop ∧ Unresolved6 a.link hop ∧
         (a.link.medium = .Ethernet ∧ StillAsks6 a.link hop a.last_now ∨ a.lookups = .PutOff)
 
-variable {R MB : Usize} {a b : Stack R MB} {t : U64}
+variable {R MB : Usize} {a b : stackOn! lm R MB} {t : U64}
 
 theorem DatagramDelay6.untold {source destination : U128} (delay : DatagramDelay6 a t source destination)
     (untold : Untold a b) : DatagramDelay6 b t source destination := by
@@ -36,7 +39,7 @@ theorem DatagramDelay6.untold {source destination : U128} (delay : DatagramDelay
   exact (delay before read).imp_right fun ⟨assigned, hop, goes, lacks, asks⟩ =>
     ⟨assigned, hop, goes, untold.link.learns.unresolved lacks, asks.imp (.imp_right untold.link.asks6) untold.lookups⟩
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : Stack p.R p.MB}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.R p.MB}
   {source destination : U128} {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 /-- IP defers because the named source is still tentative. -/
@@ -76,10 +79,10 @@ theorem DatagramDelay6.of_link_later (there : PublicLowerReached p i m) (at_ : L
     (to_ : request.destination = .V6 (core.num.U128.to_be_bytes destination))
     (named : source ≠ 0#u128) {header ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip))
     {headed asked link token}
-    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
-    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
+    (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
+    (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
       asked = headed ∧ next.lookups = .PutOff)
-    (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
+    (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : next.link = link ∧ next.ip = ip ∧ next.last_now = i.stack.last_now) :
     DatagramDelay6 next i.stack.last_now source destination := by
   intro view reads
@@ -106,7 +109,7 @@ theorem DatagramDelay6.of_link_later (there : PublicLowerReached p i m) (at_ : L
   · exact .inr ⟨assigned, address, route, lacks, .inr off⟩
 
 /-- While the route stays live, the reason for the deferral holds at rest. -/
-theorem DatagramDelay6.at_rest {a : Stack p.R p.MB} {t : U64}
+theorem DatagramDelay6.at_rest {a : stackOn! p.link p.R p.MB} {t : U64}
     (waits : DatagramDelay6 a a.last_now source destination) (ready : LowerStackReady a)
     (clock : a.last_now.val ≤ t.val) (routes : RoutesRest (ipMem p.R p.MB) a.ip t) :
     DatagramDelay6 a t source destination := by

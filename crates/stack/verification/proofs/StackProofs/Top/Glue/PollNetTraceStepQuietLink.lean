@@ -14,7 +14,6 @@ during non-configure poll steps is `.normal _`. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackHeadlineJoin
-open StackDriven.Prepare (linkTakes)
 open LinkLayerForm
 open LinkReceiveLimit (Unlimited)
 
@@ -26,7 +25,7 @@ namespace StackGlue.Poll
 theorem configuredLinkRelForMedium_normal_meets_rfc
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (hmtu : cfg.deviceMtu = deviceMtu.val)
     (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) (ahead : Prop := False) :
-    MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
+    MeetsRfc p.link.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (LinkNormalFrom (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)

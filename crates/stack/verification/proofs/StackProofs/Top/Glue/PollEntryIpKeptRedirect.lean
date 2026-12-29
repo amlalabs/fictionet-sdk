@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativePublicConfigureRedirect
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import StackProofs.Top.Glue.PollEntryIpConfigNative
@@ -17,9 +18,11 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
+variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
   {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The IPv4 side of a reading, without its Redirect. -/

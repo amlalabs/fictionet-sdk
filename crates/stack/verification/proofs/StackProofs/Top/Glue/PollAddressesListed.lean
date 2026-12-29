@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.For
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollStandardStackCopy
@@ -10,9 +11,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {s : Stack R MB}
+variable {R MB : Usize} {s : stackOn! lm R MB}
 
 /-- One turn of the loop, for one family. -/
 private theorem listed_next {A C : Type} {len at_ : Usize} (address : C → A) {table : Array C 4#usize}
@@ -78,7 +81,7 @@ private theorem listed_mem {A C : Type} {len : Nat} {address : C → A} {table :
   exact List.mem_of_getElem? ((listed i (by simpa using four) inside).trans (by rw [List.getElem?_eq_getElem four]; rfl))
 
 theorem all_addresses_lists {addresses : StackEffect.StorageSliceVec.UdpAddresses}
-    (run : Stack.all_addresses s = ok addresses) :
+    (run : Stack.all_addresses lm.mem s = ok addresses) :
     (∀ c ∈ s.ip.host.v4.val.take s.ip.host.v4_len.val, c.address ∈ addresses.v4.val) ∧
       ∀ c ∈ s.ip.host.v6.val.take s.ip.host.v6_len.val, c.address ∈ addresses.v6.val := by
   unfold Stack.all_addresses at run

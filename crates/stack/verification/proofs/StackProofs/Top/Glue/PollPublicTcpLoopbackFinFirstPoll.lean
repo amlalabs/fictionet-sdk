@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientClose
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFifthPoll
 import StackProofs.Lemmas.StandardMessages
@@ -9,6 +10,8 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -17,11 +20,11 @@ local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- Readback from the first real graceful-close poll. -/
-structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
+structure LoopbackTcpFirstClosePoll (ifc : ifaceOn! lm R0 MB0)
     (ss : AppVecSockets) (handle : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) where
   closed : AppVecSockets
-  ifcAfter : iface.InterfaceOf R0 MB0
+  ifcAfter : ifaceOn! lm R0 MB0
   socketsAfter : AppVecSockets
   sent : LoopbackTcpRow
   frame : Slice U8
@@ -30,7 +33,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
   acknowledgment : U32
   close : sockets.tcp_calls.TcpSockets.close vecTcpSocketsMemory ss.tcp handle = ok (.Ok (), closed.tcp)
   closedSockets : closed = { ss with tcp := closed.tcp }
-  poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[], none⟩ closed =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf server sent extra
@@ -84,7 +87,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
 /-- The client's close and the poll that sends its FIN, alone, from any settled sockets. Of the
 server's row it asks only that it has nothing to send. The scan may begin at either turn. -/
 theorem bare_ip_loopback_tcp_client_close_poll
-    {ifc : iface.InterfaceOf R0 MB0} (ss : AppVecSockets)
+    {ifc : ifaceOn! lm R0 MB0} (ss : AppVecSockets)
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (stackQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
@@ -184,7 +187,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       loopbackHdr20IpSend 20#usize 40#usize bytes false _ stackQuiet rfl rfl rfl rfl rfl rfl
       (by decide) (by decide) (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl)
       (by decide) prepare emit rfl owed deferred reports quietAfter finish
-  let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
+  let after : ifaceOn! lm R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
@@ -208,7 +211,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
 close and one actual public poll. The sole emitted frame is the native
 checksum-valid 40-byte IPv4 FIN|ACK. -/
 theorem bare_ip_loopback_tcp_first_close_poll_operative
-    {ifc : iface.InterfaceOf R0 MB0} {input : AppVecSockets} {pkt : Slice U8} {host : AppVecTcpHost}
+    {ifc : ifaceOn! lm R0 MB0} {input : AppVecSockets} {pkt : Slice U8} {host : AppVecTcpHost}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (last : LoopbackTcpEchoFifthPoll ifc input pkt host server client extra)
     (handle : sockets.TcpHandle) (entry : sockets.TcpEntry)

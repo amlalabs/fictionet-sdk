@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Effect.Stack.DrainLinkUpLoop
@@ -14,6 +15,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section Native
@@ -24,41 +27,41 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 /-- What the pull of Link did: nothing when it owed nothing and was not due, else its
 loop of pulls and the new deadline. -/
 inductive PullPhaseNotices (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (start : Stack R MB) (before : Socks) : Stack R MB → Socks → Prop
+    (start : stackOn! lm R MB) (before : Socks) : stackOn! lm R MB → Socks → Prop
   | idle (early : ((start.link.owed_up_len > 0#usize) || (start.last_now ≥ start.link_due)) = false) :
       PullPhaseNotices tcp udp start before start before
-  | drained {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB} {after : Socks} {out : Stack R MB}
+  | drained {link : lm.State} {ip : StackDriven.IpState R MB} {after : Socks} {out : stackOn! lm R MB}
       (due : ((start.link.owed_up_len > 0#usize) || (start.last_now ≥ start.link_due)) = true)
       (loop : StackEffect.DrainRun (socketUpper tcp udp) start.last_now start.link start.ip before (link, ip, after))
-      (deadline : Stack.sync_link_due { start with link, ip } = ok out) :
+      (deadline : Stack.sync_link_due lm.mem { start with link, ip } = ok out) :
       PullPhaseNotices tcp udp start before out after
 
 /-- What became of the sockets after the stack's copy. -/
 inductive PullPhaseSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (copied : iface.InterfaceOf R MB) (pulled : Socks) : Bool → Socks → Prop
+    (copied : ifaceOn! lm R MB) (pulled : Socks) : Bool → Socks → Prop
   /-- IP's addresses are the ones the stack had. -/
   | same : PullPhaseSync tcp udp copied pulled false pulled
   /-- The sockets have this generation already. -/
   | current (needs : facade.needs_config_sync pulled.config_gen copied.stack.config_gen = ok false) :
       PullPhaseSync tcp udp copied pulled true pulled
   | synced {after : Socks} (needs : facade.needs_config_sync pulled.config_gen copied.stack.config_gen = ok true)
-      (sync : iface.InterfaceOf.sync_sockets_slow tcp udp copied pulled = ok after) :
+      (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp copied pulled = ok after) :
       PullPhaseSync tcp udp copied pulled true after
 
 structure PullPhaseCalls (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (start : iface.InterfaceOf R MB) (before : Socks) (quiet : Bool) (final : iface.InterfaceOf R MB) (after : Socks)
-    (drained copied : Stack R MB) (heard pulled : Socks) (changed : Bool) : Prop where
-  maintenance : Stack.poll_maintenance_now (socketUpper tcp udp) start.stack before = ok (changed, copied, pulled)
+    (start : ifaceOn! lm R MB) (before : Socks) (quiet : Bool) (final : ifaceOn! lm R MB) (after : Socks)
+    (drained copied : stackOn! lm R MB) (heard pulled : Socks) (changed : Bool) : Prop where
+  maintenance : Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) start.stack before = ok (changed, copied, pulled)
   notices : PullPhaseNotices tcp udp start.stack before drained heard
   reports : sockets.upper.SocketSet.pull_transports tcp udp heard drained.last_now = ok pulled
-  copy : Stack.sync6 drained = ok (changed, copied)
+  copy : Stack.sync6 lm.mem drained = ok (changed, copied)
   sync : PullPhaseSync tcp udp { start with stack := copied } pulled changed after
   answer : quiet = pulled.udp_quiet
   returned : final = { start with stack := copied }
 
 theorem pull_phase_calls {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp start before = ok (quiet, final, after)) :
+    {start final : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp start before = ok (quiet, final, after)) :
     ∃ drained copied heard pulled changed,
       PullPhaseCalls tcp udp start before quiet final after drained copied heard pulled changed := by
   have native := run

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Driven.States
@@ -14,6 +15,8 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 abbrev StackHost (R MB : Usize) :=
@@ -28,11 +31,9 @@ abbrev StackHost (R MB : Usize) :=
 def unpackLoop0
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
       (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
-        (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
-        (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize)) ×
+      U64 × U64 × (lm.NdState) ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
-      Usize × U64 × U64 × U64 × When × When × When) : StackDriven.LinkState :=
+      Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9, i10,
      a5, i11, i12, i13, i14, i15, i16, w, w1, w2) =>
@@ -54,7 +55,7 @@ def unpackLoop3
       (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
       Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
-      Usize × U64 × U64 × U64 × When × When × When) : StackDriven.LinkState :=
+      Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,
      a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
@@ -75,14 +76,14 @@ def unpackLoop3
 /-- Withdrawing the IPv4 addresses left out keeps the medium, the clock, the deferrals, the IPv6 rows and the
 reports to IP. The ARP replies that say a withdrawn address is here go. -/
 theorem configure_loop0_keeps {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
+    {link : lm.State} {t : _}
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) :
     LinkConfigStable link (unpackLoop0 t) ∧
     (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
     (unpackLoop0 t).owed_up = link.owed_up ∧
     (unpackLoop0 t).due = link.due := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
     (motive := fun f => ∀ link at_ t, f link at_ = ok t →
       LinkConfigStable link (unpackLoop0 t) ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
@@ -140,9 +141,9 @@ private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}
 
 theorem configure_loop1_keeps {R MB : Usize}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt')) :
     LinkConfigStable link link' ∧
     link'.nd.own = link.nd.own ∧ link'.nd.own_len = link.nd.own_len ∧
@@ -159,7 +160,7 @@ theorem configure_loop1_keeps {R MB : Usize}
         link1.nd.own_len = link.nd.own_len ∧ link1.owed_up = link.owed_up ∧ link1.due = link.due) ∧
         link1.owed = link.owed := by
       split at call
-      · exact ⟨link_address4_stable call, by rw [LinkAddress4.install_frame StackEffect.Tx.linkMem call]⟩
+      · exact ⟨link_address4_stable call, by rw [LinkAddress4.install_frame lm.mem call]⟩
       · cases Library.ok_inj call; exact ⟨⟨.refl link, rfl, rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨hn1, hac1, hi1, hsx1, hr41, hr61, hc1⟩ := add4_keeps_stable add
     obtain ⟨hl2, ho2, hol2, how2, hou2, hd2, hn2, hac2, hi2, hsx2, hr42, hr62, hc2⟩ := ih
@@ -169,11 +170,11 @@ theorem configure_loop1_keeps {R MB : Usize}
       hr42.trans hr41, hr62.trans hr61, hc2.trans hc1⟩
 
 theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
+    {link : lm.State} {t : _}
+    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t) :
     LinkRequest6Keeps link (unpackLoop3 t) := by
   revert run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop2.fixpoint_induct lm.mem addrs6 now len6
     (motive := fun f => ∀ link at_ t, f link at_ = ok t → LinkRequest6Keeps link (unpackLoop3 t))
     (Loop.answers_admissible2 fun link _ t => LinkRequest6Keeps link (unpackLoop3 t))
     ?_ link at_ t
@@ -196,11 +197,11 @@ theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 a
     subst h; exact .refl link
 
 theorem configure_loop3_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState}
-    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link') :
+    {link link' : lm.State}
+    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link') :
     LinkRequest6Keeps link link' := by
   revert run
-  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop3.fixpoint_induct lm.mem addrs6 now len6
     (motive := fun f => ∀ link j link', f link j = ok link' → LinkRequest6Keeps link link')
     (Loop.answers_admissible2 fun link _ link' => LinkRequest6Keeps link link')
     ?_ link j link'

@@ -24,8 +24,8 @@ set_option autoImplicit false
 
 namespace StackGlue
 
-open StackDriven.Prepare (transportsTakes networkTakes ipLayer ipTakes ipLearns linkTakes linkTold)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (transportsTakes networkTakes ipLayer ipTakes ipLearns linkTold)
+open StackEffect.Tx (ipMem)
 
 variable {T B G C O X U P D A : Type}
 

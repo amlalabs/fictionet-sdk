@@ -19,7 +19,7 @@ variable {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
 
 /-- `Net::learn_neighbour4` is one `learn_neighbour4` of the stack, on the interface and the sockets. -/
 theorem learn_neighbour4 {address : fictionet_net.core.net.ip_addr.Ipv4Addr} {link : Std.Array U8 6#usize}
-    (ran : fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp n address link = ok n') :
+    (ran : fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp p.link.mem n address link = ok n') :
     ∃ next told below, Leaves (before := stateOf n dev)
       (one (.learnNeighbour4 (bits4 address.octets) link next told below)) (stateOf n' dev) := by
   simp only [fictionet_net.net.Net.learn_neighbour4, fictionet_net.iface.InterfaceOf.learn_neighbour4,
@@ -37,7 +37,7 @@ variable {A : Type} {addr : A} {group : addresses.Address}
 caller's value converts to. The user hears
 whether the stack took the group. -/
 theorem join_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
-    (ran : fictionet_net.net.Net.join_multicast_group p.tcp p.udp into n addr = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.join_multicast_group p.tcp p.udp p.link.mem into n addr = ok (answer, n')) :
     ∃ taken next, answer = accepted taken ∧ match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup4 (bits4 a) taken next below)) (stateOf n' dev)
       | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup6 (bits6 a) taken next below)) (stateOf n' dev) := by
@@ -56,7 +56,7 @@ theorem join_multicast_group {answer : Refusable Unit GroupError} (named : into.
 caller's value converts to. The user hears
 whether the stack had the group. -/
 theorem leave_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
-    (ran : fictionet_net.net.Net.leave_multicast_group p.tcp p.udp into n addr = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.leave_multicast_group p.tcp p.udp p.link.mem into n addr = ok (answer, n')) :
     ∃ taken next, answer = accepted taken ∧ match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup4 (bits4 a) taken next below)) (stateOf n' dev)
       | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup6 (bits6 a) taken next below)) (stateOf n' dev) := by
@@ -74,7 +74,7 @@ theorem leave_multicast_group {answer : Refusable Unit GroupError} (named : into
 /-- `Net::has_multicast_group` is one `has_group4` or `has_group6` of the stack, by the address the
 caller's value converts to. The user gets the stack's answer. -/
 theorem has_multicast_group {answer : Bool} (named : into.into addr = ok group)
-    (ran : fictionet_net.net.Net.has_multicast_group p.tcp p.udp into n addr = ok answer) :
+    (ran : fictionet_net.net.Net.has_multicast_group p.tcp p.udp p.link.mem into n addr = ok answer) :
     match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.hasGroup4 (bits4 a) answer below)) (stateOf n dev)
       | .V6 a => ∃ below, Leaves (before := stateOf n dev) (one (.hasGroup6 (bits6 a) answer below)) (stateOf n dev) := by

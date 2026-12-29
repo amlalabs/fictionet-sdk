@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
@@ -10,10 +11,11 @@ import StackProofs.Effect.Stack.SyncLinkDue
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets fictionet_layer_link
-open StackDriven.Prepare (ipLayer ipTakes networkTakes linkTakes)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (ipLayer ipTakes networkTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -21,19 +23,19 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- Read the actual resolution token and both TCP writes from the
 native Ethernet deferral. The resolution query itself is read-only. -/
 theorem tcp_defer_eth_operations
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {stack next : Stack R MB} {offered after : fictionet_layer_tcp.Tcp TM B G C O}
+    {stack next : stackOn! lm R MB} {offered after : fictionet_layer_tcp.Tcp TM B G C O}
     {tick : U64} {frame : Frame U32}
-    (returned : tx.Stack.defer_tcp_eth mem stack offered tick frame = ok (next, after)) :
+    (returned : tx.Stack.defer_tcp_eth lm.mem mem stack offered tick frame = ok (next, after)) :
     ∃ asked token marked,
       StackEffect.Tx.ask stack tick frame = ok asked ∧
-      linkTakes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
+      lm.takes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
       (match (generalizing := false) token with
         | none => ok offered
         | some resolution => (tcpLayer mem).waiting_for_v6 offered resolution) = ok marked ∧
@@ -47,16 +49,16 @@ theorem tcp_defer_eth_operations
     exact ⟨_, token, marked, asks, read, recorded, wrote, rfl⟩
 
 private theorem tcp_prepare_ip_retry_network_write
-    {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
-    (run : tx.Stack.prepare_tcp_ip Tcp before host = ok (.Retry, after, updated)) :
+    {before after : stackOn! lm R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
+    (run : tx.Stack.prepare_tcp_ip lm.mem Tcp before host = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
   | later _ _ asked _ => exact .ipWant _ rfl asked
   | never _ _ _ => exact .unchanged rfl rfl
 
 private theorem tcp_prepare_eth_retry_network_write
-    {before after : Stack R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
-    (run : tx.Stack.prepare_tcp_eth Tcp before host = ok (.Retry, after, updated)) :
+    {before after : stackOn! lm R MB} {host updated : fictionet_layer_tcp.Tcp TM B G C O}
+    (run : tx.Stack.prepare_tcp_eth lm.mem Tcp before host = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
   | later _ _ asked _ => exact .ipWant _ rfl asked
@@ -75,7 +77,7 @@ private theorem tcp_prepare_eth_retry_network_write
 following native lower step executes its prepare. -/
 theorem tcp_step_retry_network_write
     {isIp : Bool} {before after : State}
-    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before.ifaceState now
+    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp before.ifaceState now
       before.dev before.sockets = ok (.Retry, after.toTuple)) :
     TransportRetryNetworkWrite before.ifaceState.stack after.ifaceState.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at run

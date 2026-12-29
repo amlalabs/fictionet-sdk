@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Tx.LinkIpChain
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTakes_arrive
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerTold_told
@@ -19,9 +20,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDriven.Prepare
 
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 variable {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
@@ -48,20 +51,20 @@ abbrev transportsLearns :=
     (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLearnsTooBig tcp)
 
 /-- The Link/IP `Chain` as a translated `Takes`. -/
-abbrev networkTakes (R MB : Usize) :=
+abbrev networkTakes (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerTakes
-    (ipTakes R MB) (ipLayer R MB) linkTakes linkTold (ipLearns R MB)
+    (ipTakes R MB) (ipLayer R MB) lm.takes linkTold (ipLearns R MB)
 
 /-- What the Link/IP `Chain` tells the transports. -/
-abbrev networkTold (R MB : Usize) :=
+abbrev networkTold (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerTold
-    linkTold (ipTakes R MB) (ipLayer R MB) linkTakes (ipLearns R MB)
+    linkTold (ipTakes R MB) (ipLayer R MB) lm.takes (ipLearns R MB)
     (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerToldTooBig (ipMem R MB))
 
 /-- Core's emission of the transports over the Link/IP `Chain`. -/
-abbrev ifaceEmit (R MB : Usize) :=
+abbrev ifaceEmit (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.emit
     (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
-    (networkTakes R MB) (networkTold R MB) (transportsLearns tcp udp)
+    (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns tcp udp)
 
 end StackDriven.Prepare

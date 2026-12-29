@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.SocketMarks
@@ -15,6 +16,8 @@ them. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -41,8 +44,8 @@ theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O}
 
 /-! ### The rest of a pull phase -/
 
-theorem sync_sockets_slow_kept {s : iface.InterfaceOf R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : SocketsKept before after := by
+theorem sync_sockets_slow_kept {s : ifaceOn! lm R MB} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s before = ok after) : SocketsKept before after := by
   rw [(sync_sockets_slow_return run).fields]
   exact ⟨⟨id, fun _ => rfl, id⟩, rfl, rfl⟩
 
@@ -55,10 +58,10 @@ theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
   exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
-theorem drain_link_up_marks {st out : Stack R MB} {before after : Socks}
-    (run : Stack.drain_link_up (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
+theorem drain_link_up_marks {st out : stackOn! lm R MB} {before after : Socks}
+    (run : Stack.drain_link_up lm.mem (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
   have walk : ∀ {start ip out tick} {b : Socks},
-      StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
+      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
       SocketMarksKept b out.2.2 := by
     intro start ip out tick b drain
     induction drain with

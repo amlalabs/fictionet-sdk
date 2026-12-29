@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.IpArena
 import FictionetLayerIp.Groups.routes_ROUTES
 import CoreProofs.Effect.Entropy.Ipv4IdKeyIntoKey
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackEffect
 
@@ -79,7 +82,7 @@ theorem new_eq
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
   (mtu : Std.Usize) (sources : fictionet_layer_link.Sources) (ipv4_ids : fictionet_core.entropy.Ipv4IdKey)
   (initial_now_ms : Std.U64) :
-    Stack.new R MB medium address mtu sources ipv4_ids initial_now_ms = (
+    Stack.new R MB lm.mem arenas medium address mtu sources ipv4_ids initial_now_ms = (
   do
     let i ← fictionet_layer_link.MAX_DEVICE_MTU
     let i1 ← lift (UScalar.cast .Usize i)
@@ -87,7 +90,7 @@ theorem new_eq
     then ok none
     else
       let i2 ← lift (UScalar.cast .U32 mtu)
-      let o ← link_layer medium address i2 sources
+      let o ← link_layer lm.mem medium address i2 sources
       match o with
       | none => ok none
       | some link =>
@@ -99,7 +102,7 @@ theorem new_eq
           let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
           let (_, stack) ←
             Stack.configure
-              {
+              lm.mem {
                 last_now := 0#u64,
                 link_due := core.num.U64.MAX,
                 config_gen := 1#u64,
@@ -115,7 +118,7 @@ theorem new_eq
               } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
           let link1 ←
             fictionet_layer_link.Link.advance
-              fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              lm.mem
               stack.link initial_now_ms
           ok (some { stack with last_now := initial_now_ms, link := link1 })) := by
   unfold Stack.new

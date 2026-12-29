@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.WrapProtocol
 import StackProofs.Top.Accept.OwedLowerStep
 import StackProofs.Top.Glue.PollEgressBareLinkKept
@@ -22,6 +23,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {R MB : Usize} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
@@ -34,7 +37,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 def NoIcmp4 (calls : List (PublicDeviceCall D)) : Prop := (wroteIn calls).filter isIcmp4 = []
 
 /-- What a transport wrote on bare IP, for a unit that carries its own length and is not of ICMP. -/
-private theorem turn_not_icmp {s s' : Stack R MB} {calls : List (IpCallAt R MB)} {prepared writer}
+private theorem turn_not_icmp {s s' : stackOn! lm R MB} {calls : List (IpCallAt R MB)} {prepared writer}
     {entries : List (PublicDeviceEntry D)} {device : List (PublicDeviceCall D)} (ip : IpOwesFirst rest s.ip)
     (made : TurnProduced true s s' now calls prepared writer went device)
     (order : PublicStepOrder driver now true dev went entries device dev')
@@ -71,8 +74,8 @@ private theorem turn_not_icmp {s s' : Stack R MB} {calls : List (IpCallAt R MB)}
     simp only [isIcmp4_wire, decide_eq_true_eq] at icmp
     exact other ((IpLayerTop.wrap_names_protocol ready fits ran icmp.1).symm.trans icmp.2)
 
-theorem owed_tcp_step {s s' : iface.InterfaceOf R MB} {set set' : Socks} (owes : BareOwes rest s.stack)
-    (ran : iface.egress.InterfaceOf.tcp_step true driver tcp udp s now dev set = ok (went, s', dev', set')) :
+theorem owed_tcp_step {s s' : ifaceOn! lm R MB} {set set' : Socks} (owes : BareOwes rest s.stack)
+    (ran : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     BareOwes rest s'.stack ∧ ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls := by
   obtain ⟨_, made, asked⟩ := tcpStepCalls_ran ran
   obtain ⟨entries, device, order, -, _, produced⟩ :=
@@ -84,8 +87,8 @@ theorem owed_tcp_step {s s' : iface.InterfaceOf R MB} {set set' : Socks} (owes :
   rw [(tcp_unit_request prepared).2, tcp_protocol_number]
   decide
 
-theorem owed_udp_step {s s' : iface.InterfaceOf R MB} {set set' : Socks} (owes : BareOwes rest s.stack)
-    (ran : iface.egress.InterfaceOf.udp_step true driver tcp udp s now dev set = ok (went, s', dev', set')) :
+theorem owed_udp_step {s s' : ifaceOn! lm R MB} {set set' : Socks} (owes : BareOwes rest s.stack)
+    (ran : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     BareOwes rest s'.stack ∧ ∃ entries calls, PublicDeviceOrder driver dev entries calls dev' ∧ NoIcmp4 calls := by
   obtain ⟨_, made, asked⟩ := udpStepCalls_ran ran
   obtain ⟨entries, device, order, -, _, produced⟩ :=

@@ -17,14 +17,14 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 /-- The configure an interface owes returns from every reached state. -/
 def RoutesReturn (p : PublicProfile) : Prop := ∀ {state : p.State} {m : PublicModel p},
-  PublicReached p state m → ∃ next, iface.InterfaceOf.routes_due state.ifaceState = ok next
+  PublicReached p state m → ∃ next, iface.InterfaceOf.routes_due p.link.mem state.ifaceState = ok next
 
 /-- Both steps before the first pull of a poll, and the state they leave is reached. The clock
 step moves the interface's clock and the TCP table's. -/
 theorem PublicReached.poll_enters (reached : PublicReached p before m) (routes : RoutesReturn p)
     (timestamp : time.Instant) : ∃ eff timed ready next,
-      iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok ready ∧
+      iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok ready ∧
       PublicReached p ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) next ∧ next.base = m.base := by
   obtain ⟨eff, timed, clock, _⟩ := advance_time_related before.ifaceState timestamp
     before.sockets (control := ⟨.First, .Nothing, .Nothing⟩) rfl
@@ -42,10 +42,10 @@ theorem PublicReached.poll_enters (reached : PublicReached p before m) (routes :
 theorem PublicReached.maintenance_now_returns (reached : PublicReached p before m) {U : Type} {upper : Upper U}
     {K : U → Prop} (above : UpperTold upper K) (pulls : ∀ {u} (now : U64), K u → ∃ u', upper.pull u now = ok u' ∧ K u')
     {u : U} (told : K u) : ∃ changed after u',
-      Stack.poll_maintenance_now upper before.ifaceState.stack u = ok (changed, after, u') ∧ K u' := by
+      Stack.poll_maintenance_now p.link.mem upper before.ifaceState.stack u = ok (changed, after, u') ∧ K u' := by
   obtain ⟨drained, u₁, drains, keep₁⟩ : ∃ drained u₁, (if (before.ifaceState.stack.link.owed_up_len > 0#usize) ||
       (before.ifaceState.stack.last_now >= before.ifaceState.stack.link_due) then
-        Stack.drain_link_up upper before.ifaceState.stack u else ok (before.ifaceState.stack, u)) = ok (drained, u₁) ∧
+        Stack.drain_link_up p.link.mem upper before.ifaceState.stack u else ok (before.ifaceState.stack, u)) = ok (drained, u₁) ∧
       K u₁ := by
     split
     · exact PublicPollAt.notices_return reached above told

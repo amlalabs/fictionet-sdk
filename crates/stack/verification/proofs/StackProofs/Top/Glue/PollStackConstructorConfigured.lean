@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollStackConstructor
@@ -9,14 +10,16 @@ open Aeneas Aeneas.Std Result fictionet_layer_ip fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- A configuration of no address is taken. -/
-theorem stack_configure_empty_taken {before out : Stack R MB} {addrs4 : Std.Array Cidr4 8#usize}
+theorem stack_configure_empty_taken {before out : stackOn! lm R MB} {addrs4 : Std.Array Cidr4 8#usize}
     {addrs6 : Std.Array Cidr6 8#usize} {routing : given.Routing} {accepted : Bool}
-    (returned : Stack.configure before addrs4 0#usize addrs6 0#usize routing = ok (accepted, out)) : accepted = true := by
+    (returned : Stack.configure lm.mem before addrs4 0#usize addrs6 0#usize routing = ok (accepted, out)) : accepted = true := by
   cases accepted with
   | true => rfl
   | false =>
@@ -31,11 +34,11 @@ theorem stack_configure_empty_taken {before out : Stack R MB} {addrs4 : Std.Arra
 the configuration has the count 1, and no lookup is put off. -/
 theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    ∃ (before out : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool)
+    {now : time.Instant} {s : ifaceOn! lm R MB}
+    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    ∃ (before out : stackOn! lm R MB) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool)
       (start : U64),
-      Stack.configure before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
+      Stack.configure lm.mem before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
       before.config_gen = 1#u64 ∧ before.lookups = .Last ∧ s.stack = { out with
         last_now := start, link := LinkEffect.advancedLink out.link start, ip := IpLayerBuild.withLoopback out.ip loopback } := by
   obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, new, loop, _, rfl, _⟩ :=

@@ -18,27 +18,27 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
 
 theorem PublicReached.poll_sets_tcp_clock (reached : PublicReached p before m) {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   public_poll_sets_tcp_clock p.storage.tcpLayer.rows p.storage.tcpEntries reached.lower.maxTime
     reached.lower.timeRead ran
 
 theorem PublicReached.poll_egress_sets_tcp_clock (reached : PublicReached p before m) {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
     after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   (reached.poll_egress_polled ran).clock p.storage.tcpLayer.rows rfl
 
 theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReached p before m)
     {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
     after.sockets.tcp.now = after.ifaceState.stack.last_now :=
   (reached.poll_ingress_single_polled ran).clock p.storage.tcpLayer.rows rfl
 
 theorem PublicReached.tell_ip_addrs_sets_tcp_clock (reached : PublicReached p before m) {next : p.Iface}
     {nextSockets : p.Sockets}
-    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets =
+    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp before.ifaceState before.sockets =
       ok (next, nextSockets)) : nextSockets.tcp.now = next.stack.last_now :=
   (reached.tell_ip_addrs_polled ran).clock p.storage.tcpLayer.rows rfl
 

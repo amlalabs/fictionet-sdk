@@ -17,35 +17,35 @@ variable {p : PublicProfile}
 
 theorem PublicCall.poll_limit {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
-    Stack.receive_limit next.ifaceState.stack = Stack.receive_limit before.ifaceState.stack := by
+    Stack.receive_limit p.link.mem next.ifaceState.stack = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   have kept := congrArg ok (PublicCall.poll_made (public_poll_step_laws p) reached ran).limit
   exact kept
 
 theorem PublicCall.pollEgress_limit {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    Stack.receive_limit next.ifaceState.stack = Stack.receive_limit before.ifaceState.stack := by
+    Stack.receive_limit p.link.mem next.ifaceState.stack = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   have kept := congrArg ok (PublicCall.pollEgress_made (public_poll_step_laws p) reached ran).limit
   exact kept
 
 theorem PublicCall.pollIngressSingle_limit {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     {next : p.State}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    Stack.receive_limit next.ifaceState.stack = Stack.receive_limit before.ifaceState.stack := by
+    Stack.receive_limit p.link.mem next.ifaceState.stack = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   have kept := congrArg ok (PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran).limit
   exact kept
 
 /-- So does the interface that tells its sockets of new addresses. -/
 theorem PublicReached.tell_ip_addrs_limit {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.Iface} {told : p.Sockets}
-    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
-    Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack := by
+    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    Stack.receive_limit p.link.mem next.stack = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   have kept := congrArg ok (public_told_ran (public_poll_step_laws p) reached ran).limit
   exact kept
 

@@ -134,7 +134,7 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
@@ -197,7 +197,7 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
 
 theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
@@ -227,7 +227,7 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
 
 theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries

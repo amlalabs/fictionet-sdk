@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan
@@ -27,7 +28,7 @@ variable {p : PublicProfile} {now : time.Instant} {isIp : Bool}
 
 local notation "Entries" => List (PublicDeviceEntry p.D)
 
-theorem lowerStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {calls : List (IpCallAt p.R p.MB)}
+theorem lowerStepCalls_recorded {s : stackOn! p.link p.R p.MB} {dev : p.D} {calls : List (IpCallAt p.R p.MB)}
     (made : lowerStepCalls p.driver now s dev = ok calls) (l : Entries) :
     lowerStepCalls (recordingDevice p.driver) now s (dev, l) = ok calls := by
   unfold lowerStepCalls at made ⊢
@@ -47,7 +48,7 @@ theorem lowerStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {calls : List (
     · obtain ⟨_, again, _⟩ := all l
       rw [again, bind_ok]; exact made
 
-theorem tcpStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
+theorem tcpStepCalls_recorded {s : stackOn! p.link p.R p.MB} {dev : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     {calls : List (IpCallAt p.R p.MB)} (made : tcpStepCalls p.driver p.tcp isIp now s dev host = ok calls) (l : Entries) :
     tcpStepCalls (recordingDevice p.driver) p.tcp isIp now s (dev, l) host = ok calls := by
   unfold tcpStepCalls at made ⊢
@@ -84,7 +85,7 @@ theorem tcpStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {host : fictionet
         rw [again, bind_ok]; exact made
     | _ => exact made
 
-theorem udpStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+theorem udpStepCalls_recorded {s : stackOn! p.link p.R p.MB} {dev : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
     {calls : List (IpCallAt p.R p.MB)} (made : udpStepCalls p.driver p.udp isIp now s dev host = ok calls) (l : Entries) :
     udpStepCalls (recordingDevice p.driver) p.udp isIp now s (dev, l) host = ok calls := by
   unfold udpStepCalls at made ⊢
@@ -243,7 +244,7 @@ theorem FrameSteps.recorded {acquiring : Bool} {s : p.State} {steps : List (IpSt
     exact .frame (receive_run taken l) made delivered (release_run release _) (ih _)
 
 theorem ReceiveSteps.recorded {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
-    {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (made : ReceiveSteps p cfg eff dev first acquiring input steps) (l : Entries) :
     ∃ after, ReceiveSteps p.recording cfg eff (dev, l) first acquiring (input.recorded after) steps := by
   cases made with

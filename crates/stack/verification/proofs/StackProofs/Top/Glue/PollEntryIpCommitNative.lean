@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollNativeIpAdmissionView
 import IpLayer.Top.Form.Commit
@@ -15,6 +16,8 @@ open StackEffect.Tx (ipMem)
 open IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -88,7 +91,7 @@ private theorem on_arrival_net_run (host : StackDifftest.StackHost R MB) (fits :
   simp
 
 /-- The change one accepted native configuration makes. -/
-def commitOf (before out : Stack R MB) : IpCommit where
+def commitOf (before out : stackOn! lm R MB) : IpCommit where
   gateway4 := liveGateway4 out.ip
   gateway6 := liveGateway6 out.ip
   addrs4 := liveAddrs4 out.ip
@@ -105,7 +108,7 @@ def commitOf (before out : Stack R MB) : IpCommit where
 
 /-- What an accepted native configuration adds to IP's log: IP's clock reaches the time of the call, which ages the
 learned path MTUs, and then the change. -/
-def commitEvents (before out : Stack R MB) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool) : List IpEvolvedEv :=
+def commitEvents (before out : stackOn! lm R MB) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool) : List IpEvolvedEv :=
   [.normal (.age (clocked before).ip.host.now.val keep4 keep6), .commit (commitOf (clocked before) out)]
 
 /-- The IPv4 router and addresses an IP state has, and its routes in the order tried. -/
@@ -113,7 +116,7 @@ def routing4Of (ip : StackDriven.IpState R MB) : IpRouting4 :=
   ⟨liveGateway4 ip, liveAddrs4 ip, triedRoutes4 ip⟩
 
 /-- The routes just set are tried from the first default route on. -/
-theorem IpConfiguredPostCommit.tried {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+theorem IpConfiguredPostCommit.tried {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} (post : IpConfiguredPostCommit before addrs6 len6 routing out floor) :
     triedOrder (·.prefix_len) 0 (commitOf before out).routes4 = triedRoutes4 out.ip ∧
       triedOrder (·.prefix_len) 0 (commitOf before out).routes6 = triedRoutes6 out.ip := by
@@ -122,7 +125,7 @@ theorem IpConfiguredPostCommit.tried {before out : Stack R MB} {addrs6 : Array C
   exact ⟨rfl, rfl⟩
 
 /-- The host after the call reads as the change says. -/
-private theorem commitOf_view {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+private theorem commitOf_view {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
     (config : before.ip.host.config = { base with
@@ -156,7 +159,7 @@ private theorem hop_remote {routing : IpRouting4} {base : Config} {view : IpAdmi
   exact IpAdmissionView.nextHop4_remote rfl far remote
 
 /-- The Redirect in force after the native call is the one the change works out. -/
-theorem commit_redirect_native {before out : Stack R MB}
+theorem commit_redirect_native {before out : stackOn! lm R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
@@ -231,7 +234,7 @@ theorem sixFlags_reported {q : Whole.Six} {six : Configured6} (same : q.configur
 
 /-- The native change fits the state before it. `paths` and the two clauses on the IPv6
 table are those every configured state keeps. -/
-theorem commit_fits_native {before out : Stack R MB}
+theorem commit_fits_native {before out : stackOn! lm R MB}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     {c : Config} {q : Whole.State}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
@@ -291,7 +294,7 @@ theorem commit_fits_native {before out : Stack R MB}
 
 /-- The whole native configuration: the Redirect, the fit, and the messages owed after it
 are the change's, read on the state `q` whose messages the ring held before. -/
-theorem commit_native {before out : Stack R MB}
+theorem commit_native {before out : stackOn! lm R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base c : Config} {q : Whole.State}
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)

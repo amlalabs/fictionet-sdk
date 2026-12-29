@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpEgress
 
 /-! # One native run has one list of steps: the parts of a poll
@@ -9,10 +10,12 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 theorem EgressState.toTuple_inj {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {s t : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} (same : s.toTuple = t.toTuple) : s = t := by
+    {s t : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} (same : s.toTuple = t.toTuple) : s = t := by
   cases s; cases t
   simpa only [EgressState.toTuple, Prod.mk.injEq, EgressState.mk.injEq] using same
 
@@ -23,7 +26,7 @@ theorem StepsWhen.one {R MB : Usize} {T : Type} {asked : Prop} {made : List (IpS
   · exact whole (x.1 h) (y.1 h)
   · rw [x.2 h, y.2 h]
 
-theorem DrainCalls.one {R MB : Usize} {U : Type} {up : Upper U} {now : U64} {link : StackEffect.DrainLink}
+theorem DrainCalls.one {R MB : Usize} {U : Type} {up : Upper U} {now : U64} {link : lm.State}
     {ip : StackEffect.StackIp R MB} {u : U} {a b : List (IpCallAt R MB)} (x : DrainCalls up now link ip u a)
     (y : DrainCalls up now link ip u b) : a = b := by
   induction x generalizing b with
@@ -50,7 +53,7 @@ theorem DrainCalls.one {R MB : Usize} {U : Type} {up : Upper U} {now : U64} {lin
       obtain rfl := Library.ok_inj (heard.symm.trans heard')
       rw [ih then_]
 
-theorem PullCalls.one {R MB : Usize} {U : Type} {up : Upper U} {s : Stack R MB} {u : U}
+theorem PullCalls.one {R MB : Usize} {U : Type} {up : Upper U} {s : stackOn! lm R MB} {u : U}
     {a b : List (IpCallAt R MB)} (x : PullCalls up s u a) (y : PullCalls up s u b) : a = b := by
   unfold PullCalls at x y
   by_cases due : ((s.link.owed_up_len > 0#usize) || (s.last_now >= s.link_due)) = true
@@ -70,7 +73,7 @@ theorem RoutesSteps.one {timed cfg : p.Iface} {a b : List (IpStepMade p.R p.MB p
     rfl
   · rw [ite_eq_right owed] at x y; rw [x, y]
 
-theorem PullSteps.one {s : Stack p.R p.MB} {set : p.Sockets} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+theorem PullSteps.one {s : stackOn! p.link p.R p.MB} {set : p.Sockets} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
     (x : PullSteps p s set a) (y : PullSteps p s set b) : a = b := by
   obtain ⟨_, x, rfl⟩ := x
   obtain ⟨_, y, rfl⟩ := y
@@ -115,9 +118,9 @@ variable {isIp : Bool}
 
 /-- A step of TCP that ends its part of the turn is none that goes on. -/
 private theorem tcp_turn_ends {now : time.Instant} {may : Bool} {s after after' : p.State} {went : iface.Went} {wake : U64}
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple))
-    (ran' : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran' : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (.Sent, after'.toTuple))
     (ends : went ≠ .Sent ∨ may = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.single_row_idle_wake
       p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake ≠ 0#u64 ∧
@@ -227,7 +230,7 @@ theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.
       rw [made.one made', ih then_]
 
 /-- A lower drain has one end. -/
-theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack stack' : Stack p.R p.MB} {dev dev' : p.D}
+theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D}
     (x : LowerDrain p.driver now s.ifaceState.stack s.dev before stack dev c ch)
     (y : LowerDrain p.driver now s.ifaceState.stack s.dev before stack' dev' c' ch') :
     c = c' ∧ stack = stack' ∧ dev = dev' ∧ ch = ch' := by

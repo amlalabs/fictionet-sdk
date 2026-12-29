@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceReplay
@@ -82,8 +83,8 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
   linkLeft := reached.linkLeft
 
 /-- Setting the receive limit moves nothing that a reached state reads. -/
-theorem PublicReached.receiveLimit (reached : PublicReached p before model) {limit : Usize} {next : Stack p.R p.MB}
-    (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
+theorem PublicReached.receiveLimit (reached : PublicReached p before model) {limit : Usize} {next : stackOn! p.link p.R p.MB}
+    (ran : Stack.set_receive_limit p.link.mem before.ifaceState.stack limit = ok next) :
     PublicReached p (before.withStack next) model := by
   have called := StackStep.keeps_linkCalled (.set_receive_limit ran) reached.lower.called
   rw [StackEffect.set_receive_limit_eq] at ran

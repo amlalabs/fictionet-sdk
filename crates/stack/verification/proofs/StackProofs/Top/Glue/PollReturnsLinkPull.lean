@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Step.Driven.Plan.PullsEnd
 import LinkLayer.Top.BarePull
@@ -13,20 +14,22 @@ open StackDriven.Prepare LinkLayerBareIp
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {ahead : Prop}
 
 /-- What Link may still hand up at the time `now`. -/
-noncomputable def linkNoticesLeft (mtu : U32) (medium : Medium) (now : U64) (s : StackDriven.LinkState) : Nat :=
+noncomputable def linkNoticesLeft (mtu : U32) (medium : Medium) (now : U64) (s : lm.State) : Nat :=
   match medium with
   | .Ip => s.owed_up_len.val
   | .Ethernet => if 1280 ≤ mtu.val then LinkDriven.pullsLeft now s
       else LinkDriven.pullsLeft now (LinkLayerDisabledV6Eth.shadowLink s)
 
 theorem configuredLink_pull_lowers {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : Medium}
-    {s s' : StackDriven.LinkState} {l h} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (rel : configuredLinkLogRelForMedium cfg mtu medium ahead s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    {s s' : lm.State} {l h} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
+    (rel : configuredLinkLogRelForMedium cfg mtu medium ahead s l h) (run : lm.takes.pull s now = ok (.Up x, s')) :
     linkNoticesLeft mtu medium now s' < linkNoticesLeft mtu medium now s := by
   unfold configuredLinkLogRelForMedium at rel
   unfold linkNoticesLeft

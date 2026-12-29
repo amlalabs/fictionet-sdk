@@ -91,9 +91,9 @@ structure InTimeForModel (p : PublicProfile) (before : p.State) (m : PublicModel
 /-- Both answers at a reached state, read at the model. -/
 theorem wake_reads (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
     (asked : time.Instant) :
-    ∃ due delay, iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets =
+    ∃ due delay, iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets =
         ok (due, before.ifaceState) ∧
-      iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets =
+      iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets =
         ok (delay, before.ifaceState) ∧
       InTimeForModel p before m (countsFrom before.ifaceState.now.micros.val asked.micros.val)
         (due.map (·.micros.val)) ∧
@@ -109,7 +109,7 @@ theorem wake_reads (reached : PublicReached p before m) (table : TcpTableReady p
 /-- **`poll_at`**, as `PollSays` reads its step. -/
 theorem wakeAt_in_time (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
     {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
     {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
     InTimeForModel p before m (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) := by
   obtain ⟨due', _, atRun, -, inTime, -⟩ := wake_reads reached table asked
@@ -120,7 +120,7 @@ theorem wakeAt_in_time (reached : PublicReached p before m) (table : TcpTableRea
 /-- **`poll_delay`**, as `PollSays` reads its step. -/
 theorem wakeIn_in_time (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
     {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
     {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
     InTimeForModel p before m (countsFrom step.now asked.micros.val)
       (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) := by
@@ -159,7 +159,7 @@ private theorem MadeAsAsked_wakesFor_ip_rules {s : Settings} {r : Records} {from
 records. -/
 theorem wakeAt_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r) {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
     {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
     ∃ m, RecordsOf n m r ∧
       InTimeForModel p before m (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) := by
@@ -169,7 +169,7 @@ theorem wakeAt_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
 /-- **`poll_delay` from a state that stands.** -/
 theorem wakeIn_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r) {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
     {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
     ∃ m, RecordsOf n m r ∧
       InTimeForModel p before m (countsFrom step.now asked.micros.val)

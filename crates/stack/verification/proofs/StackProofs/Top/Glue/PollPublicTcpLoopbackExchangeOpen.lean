@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
 import TcpLayer.Effect.Tcp.HostOpenPassive
@@ -20,6 +21,8 @@ open fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -46,7 +49,7 @@ pre-poll negative checks. -/
 structure BareIpLoopbackTcpOpenedState
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) where
   ssListen : AppVecSockets
   ssConnect : AppVecSockets
@@ -202,7 +205,7 @@ states and explicit pre-poll negative checks. -/
 theorem bare_ip_loopback_tcp_open_pair
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey)
+    (f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpOpenedState f serverPort clientPort) := by
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
@@ -532,7 +535,7 @@ theorem bare_ip_loopback_tcp_open_pair
       ok (.Ok (), ssConnect, f.iface1) := by
     unfold ownedTcpConnect
     refine thenOk (a := (tsListen, fun tcp => { ssListen with tcp })) rfl ?_
-    have hTcpConn : sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tsListen f.client
+    have hTcpConn : sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory lm.mem tsListen f.client
         f.iface1 ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
         ok (.Ok (), tsConnect, f.iface1) := by
       unfold sockets.tcp_calls.TcpSockets.connect

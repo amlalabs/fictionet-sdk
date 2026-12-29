@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -13,6 +14,8 @@ open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -21,15 +24,15 @@ local macro "pop" h:ident : tactic =>
 variable {R MB : Usize}
 
 /-- `Stack.configure`, accepted or refused. -/
-private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after))
+private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after))
     (ready : LinkCalled .DEFAULT False before.link) : LinkCalled .DEFAULT False after.link := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact ready
   | true => exact stack_configure_linkCalled ran ready
 
-theorem iface_configure_linkCalled {before after : iface.InterfaceOf R MB} {addressing applied}
-    (ran : iface.InterfaceOf.configure before addressing = ok (applied, after))
+theorem iface_configure_linkCalled {before after : ifaceOn! lm R MB} {addressing applied}
+    (ran : iface.InterfaceOf.configure lm.mem before addressing = ok (applied, after))
     (ready : LinkCalled .DEFAULT False before.stack.link) : LinkCalled .DEFAULT False after.stack.link := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨done, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
@@ -37,8 +40,8 @@ theorem iface_configure_linkCalled {before after : iface.InterfaceOf R MB} {addr
   cases done <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
 /-- The route changes a poll applies first. -/
-theorem routes_due_linkCalled {before after : iface.InterfaceOf R MB}
-    (ran : (if before.changed then iface.InterfaceOf.routes_due before else ok before) = ok after)
+theorem routes_due_linkCalled {before after : ifaceOn! lm R MB}
+    (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem before else ok before) = ok after)
     (ready : LinkCalled .DEFAULT False before.stack.link) : LinkCalled .DEFAULT False after.stack.link := by
   split at ran
   · unfold iface.InterfaceOf.routes_due at ran
@@ -48,8 +51,8 @@ theorem routes_due_linkCalled {before after : iface.InterfaceOf R MB}
   · cases Library.ok_inj ran; exact ready
 
 /-- The stack's clock moves and nothing of the link does. -/
-theorem advance_time_link {before after : iface.InterfaceOf R MB} {timestamp now}
-    (ran : iface.InterfaceOf.advance_time before timestamp = ok (now, after)) :
+theorem advance_time_link {before after : ifaceOn! lm R MB} {timestamp now}
+    (ran : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (now, after)) :
     after.stack.link = before.stack.link := by
   unfold iface.InterfaceOf.advance_time at ran
   pop ran; pop ran
@@ -70,8 +73,8 @@ theorem advance_time_link {before after : iface.InterfaceOf R MB} {timestamp now
 
 /-- Calls lead to the link of a new interface. -/
 theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
+    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm R MB}
+    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some made, dev')) :
     LinkCalled .DEFAULT False made.stack.link := by
   obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp ran

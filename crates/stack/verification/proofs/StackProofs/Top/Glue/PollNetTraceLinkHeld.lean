@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.PacketsUp
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import LinkLayer.Top.StateReads
@@ -19,21 +20,21 @@ namespace StackGlue.Poll
 
 /-- Read a staged Link at the target clock without changing its stored settings. -/
 theorem PublicBase.link_log_at {p : PublicProfile} (base : PublicBase p)
-    {link : StackDriven.LinkState} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
+    {link : p.link.State} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
     (stage : base.linkClock.Stage link target log events) :
     configuredLinkLogRelForMedium base.linkCfg base.mtu base.medium True
       { link with now := target } log events := by
   by_cases already : link.now = target
   · rw [← already]
     exact base.linkRel ▸ base.linkClock.to_rel stage already
-  · change ((configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).cast
+  · change ((configuredLinkStagedClockLaws p.link p.R p.MB base.linkCfg base.mtu base.medium True).cast
       base.linkRel.symm).Stage _ _ _ _ at stage
     rw [LinkStagedClockLaws.cast_stage] at stage
     exact (configuredLinkStage_behind stage already).2
 
 /-- The exact stage target is the clock at which its Ethernet history reads. -/
 theorem PublicBase.ethernet_stage_latest {p : PublicProfile} (base : PublicBase p)
-    {link : StackDriven.LinkState} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
+    {link : p.link.State} {target : U64} {log : List LinkConfigEv} {events : List PollLinkEv}
     (eth : base.medium = .Ethernet) (stage : base.linkClock.Stage link target log events) :
     (linkConfigRfc base.linkCfg).latest log = target.val := by
   have at_ := base.link_log_at stage
@@ -42,11 +43,11 @@ theorem PublicBase.ethernet_stage_latest {p : PublicProfile} (base : PublicBase 
 
 /-- The staged Ethernet view moves only the clock. -/
 theorem PublicBase.ethernet_atTarget {p : PublicProfile} (base : PublicBase p)
-    (ethernet : base.medium = .Ethernet) (link : StackDriven.LinkState) (target : U64) :
+    (ethernet : base.medium = .Ethernet) (link : p.link.State) (target : U64) :
     base.linkClock.atTarget link target = { link with now := target } := by
-  have project {rel rel' : StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop}
-      (same : rel = rel') (laws : LinkStagedClockLaws p.R p.MB rel) :
-      (same ▸ laws : LinkStagedClockLaws p.R p.MB rel').atTarget = laws.atTarget := by
+  have project {rel rel' : p.link.State → List LinkConfigEv → List PollLinkEv → Prop}
+      (same : rel = rel') (laws : LinkStagedClockLaws p.link p.R p.MB rel) :
+      (same ▸ laws : LinkStagedClockLaws p.link p.R p.MB rel').atTarget = laws.atTarget := by
     cases same
     rfl
   unfold PublicBase.linkClock
@@ -70,7 +71,7 @@ theorem PublicArpRecorded.of_aligned {p : PublicProfile} {s : p.Iface} {m : Publ
 
 /-- Read the record at the very clock of the returned Ethernet relation. -/
 theorem PublicArpRecorded.at_link {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
-    (record : PublicArpRecorded p s m) {link : StackDriven.LinkState}
+    (record : PublicArpRecorded p s m) {link : p.link.State}
     (ethernet : m.base.medium = .Ethernet)
     (same : link = { (unlimitedStack s.stack).link with now := link.now })
     (held : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
@@ -92,7 +93,7 @@ theorem PublicArpRecorded.frame {p : PublicProfile} {before after : p.Iface} {m 
   exact (record eth clock last).of_rows rows rfl
 
 /-- The MTU Link holds for the device is the one the interface was made with. -/
-theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}
+theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : p.link.State}
     {log : List LinkConfigEv} {events : List PollLinkEv} (held : base.link.Rel₁ link log events) :
     link.device_mtu.val = base.mtu.val := by
   refine Eq.trans ?_ base.linkMtu
@@ -104,7 +105,7 @@ theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : St
   · split at held <;> exact held.1.device_mtu
 
 /-- IP and Link hold the MTU of the interface, whether or not Link's clock is behind. -/
-theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack : Stack p.R p.MB} {target : U64}
+theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack : stackOn! p.link p.R p.MB} {target : U64}
     {linkLog : List LinkConfigEv} {linkEvents : List PollLinkEv} {ipLog : List IpNativeRoutedEv} {ipEvents : List IpEv}
     (lower : ColdWildcardLowerAt base.link base.linkClock base.ipCfg [] [] [] publicInitialSix base.ipStart
       stack target linkLog linkEvents ipLog ipEvents) :
@@ -116,7 +117,7 @@ theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack 
 
 /-- The complete lower frame, staged or aligned, gives the same clock-independent Link data. -/
 theorem PublicBase.link_log_stands {p : PublicProfile} (base : PublicBase p)
-    {ipCfg e4 g4 g6 six ctor} {stack : Stack p.R p.MB} {target l h il ih}
+    {ipCfg e4 g4 g6 six ctor} {stack : stackOn! p.link p.R p.MB} {target l h il ih}
     (lower : ColdWildcardLowerAt base.link base.linkClock ipCfg e4 g4 g6 six ctor stack target l h il ih) :
     ∃ now, configuredLinkLogRelForMedium base.linkCfg base.mtu base.medium True { stack.link with now } l h := by
   rcases lower with staged | aligned

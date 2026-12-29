@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -16,6 +17,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -29,9 +32,9 @@ theorem tcp_step_sent_ip_step
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧
     (s'.stack.ip = s.stack.ip ∨

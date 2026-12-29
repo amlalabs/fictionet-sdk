@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.IpHeld
 import StackProofs.Top.Glue.Ingress
@@ -12,10 +13,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (linkTakes linkTold ipTakes ipLayer ipLearns transportsTakes transportsLearns networkTakes
-  networkTold)
+open StackDriven.Prepare (linkTold ipTakes ipLayer ipLearns transportsTakes transportsLearns networkTakes networkTold)
 
 section Natural
 
@@ -96,9 +98,9 @@ theorem UpperRead.deliver_ip_packet (read : UpperRead above hosts f now) {ip ip'
       cases Library.ok_inj run
       simp only [↓reduceIte, read.error_taken taught, Std.bind_ok, Std.uncurry_apply_pair]
 
-theorem UpperRead.deliver_frame {s s' : Stack R MB} (read : UpperRead above hosts f s.last_now) {u u' : U} {frame : Slice U8}
-    (run : Stack.deliver_frame above s u frame = ok (s', u')) :
-    Stack.deliver_frame hosts s (f u) frame = ok (s', f u') := by
+theorem UpperRead.deliver_frame {s s' : stackOn! lm R MB} (read : UpperRead above hosts f s.last_now) {u u' : U} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem above s u frame = ok (s', u')) :
+    Stack.deliver_frame lm.mem hosts s (f u) frame = ok (s', f u') := by
   unfold Stack.deliver_frame at run ⊢
   obtain ⟨⟨answer, link⟩, arrived, run⟩ := Library.bind_ok_inv run
   rw [arrived, Std.bind_ok]
@@ -144,7 +146,7 @@ local notation "Hosts" => hosts PTcp PUdp
 
 /-- The socket tables hear what their two hosts hear. -/
 theorem socket_hosts_read (entries : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (s : iface.InterfaceOf R MB) (control : Control) :
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (s : ifaceOn! lm R MB) (control : Control) :
     UpperRead (socketUpper tcp udp) Hosts (socketTransports : Socks → _) s.stack.last_now where
   arrive := by
     intro u u' record refusal run

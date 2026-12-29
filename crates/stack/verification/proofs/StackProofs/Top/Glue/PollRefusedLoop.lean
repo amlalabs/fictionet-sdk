@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRefusedRoundCalls
 import StackProofs.Top.Glue.PollRefusedLoopRun
 
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -19,7 +22,7 @@ variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 theorem egress_rounds_answered {start out : State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended) :

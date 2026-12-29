@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
 import LinkLayer.Top.Form.Ethernet.Clock
 
@@ -16,13 +17,15 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock target : U64}
-    {link : StackDriven.LinkState} {events : List LinkConfigEv}
+    {link : lm.State} {events : List LinkConfigEv}
     (request : fictionet_interface_packets.Address4Request)
     (rel : LinkClockRel c₀ link target events h₁ ∧ link.now = clock) :
-    ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
+    ∃ next more, Link.address4 lm.mem link request = ok next ∧
       (LinkClockRel c₀ next target (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
   obtain ⟨next, run, same, after⟩ := rel.1.address4_step request
   exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
@@ -30,9 +33,9 @@ private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : 
 /-- Replay `Stack.configure_loop0` under `LinkClockRel c₀` with zero clock premise. -/
 theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : StackDriven.LinkState} {targetClock : U64} {t : _}
+    {link : lm.State} {targetClock : U64} {t : _}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t)
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
@@ -43,10 +46,10 @@ theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
 /-- Replay the Link half of `Stack.configure_loop1` under `LinkClockRel c₀` with zero clock premise. -/
 theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState} {targetClock : U64}
+    {host host' : StackHost R MB} {link link' : lm.State} {targetClock : U64}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ link' targetClock (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
   obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
@@ -56,7 +59,7 @@ theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Lin
 /-- The withdrawals keep `LinkClockRel` at the same clock. -/
 theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 at_ : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {link out : lm.State} {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out targetClock (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
@@ -76,7 +79,7 @@ theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
 address was missing; with every address held the relation and its history stay. -/
 theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState} {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {link out : lm.State} {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureInstalls addrs6 now len6 link j added out)
     (hMono : added = [] ∨ targetClock.val ≤ now.val)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
@@ -104,8 +107,8 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
 /-- Replay `Stack.configure_loop2`, the withdrawals, with no clock premise. -/
 theorem configure_loop2_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t)
+    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop3 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop3 t).now = link.now := by
@@ -117,9 +120,9 @@ theorem configure_loop2_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
 read at `now` where any address was asked for. -/
 theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState} {targetClock : U64}
+    {link link' : lm.State} {targetClock : U64}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link')
+    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
     (hMono : len6.val ≤ j.val ∨ targetClock.val ≤ now.val)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ link' (if len6.val ≤ j.val then targetClock else now) (g₁ ++ es₁) h₁ ∧
@@ -138,7 +141,7 @@ theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
       exact ⟨es₁, rel, clock⟩
 
 /-- Weakest monotonic Link clock guard for `Stack.configure`. -/
-def CombinedLinkMonotonicGuard {R MB : Usize} (self : Stack R MB) (addrs6Len : Usize) : Prop :=
+def CombinedLinkMonotonicGuard {R MB : Usize} (self : stackOn! lm R MB) (addrs6Len : Usize) : Prop :=
   addrs6Len = 0#usize ∨ self.link.now.val ≤ self.last_now.val
 
 /-- The whole Link half of one accepted configuration, with its IPv6 calls,
@@ -146,7 +149,7 @@ from a Link already at a later clock `t₀`: the withdrawals at `t₀`, the
 installs at the stack's clock. With nothing installed the clock stays `t₀`. -/
 theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -181,7 +184,7 @@ the withdrawals at the Link's clock, the installs at the stack's. With
 nothing installed the Link is at its own clock, whatever was asked for. -/
 theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -202,10 +205,10 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
 from `LinkConfigRel` under ONLY `CombinedLinkMonotonicGuard` (zero dummy clock advance). -/
 theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : CombinedLinkMonotonicGuard self addrs6Len)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     let targetClock : U64 := if addrs6Len = 0#usize then self.link.now else self.last_now
@@ -236,10 +239,10 @@ already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
 `addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. -/
 theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)
     (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
     let nextTarget : U64 := if addrs6Len = 0#usize then t₀ else self.last_now
@@ -263,7 +266,7 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
       exact ⟨es₁, rel, clock, medium⟩
 
 /-- The IPv6 address rows of a Link under `LinkClockRel`. -/
-theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h) :
     s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

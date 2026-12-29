@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReached
@@ -10,6 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -24,7 +27,7 @@ def loopbackLastAckReceivedHost (before : AppVecTcpHost) (closed receiver : Loop
                 flows }
 
 structure LoopbackReleasedLastAckPull
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra) where
   closed : LoopbackTcpRow
@@ -46,20 +49,20 @@ structure LoopbackReleasedLastAckPull
     ok server.incarnation.send.max
   receive :
     let host := loopbackLastAckReceivedHost fourth.socketsAfter.tcp.host closed receiver extra flows
-    iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
+    iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
       udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
       ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)
   pull :
     let host := loopbackLastAckReceivedHost fourth.socketsAfter.tcp.host closed receiver extra flows
     let received := loopbackPeerFinReceivedSockets fourth.socketsAfter host
-    iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
+    iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
       ok (true, fourth.ifcAfter,
         loopbackNormalReportPulledSockets received closed (loopbackPureAckSentRow receiver) extra)
 
 /-- Consume the exact ACK emitted by the fourth actual close poll and pull the
 resulting Normal report while retaining the same released socket table. -/
 theorem LoopbackReleasedFirstAck.takeLastAckAndPull
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}

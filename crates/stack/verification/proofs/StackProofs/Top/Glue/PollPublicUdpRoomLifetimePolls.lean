@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
@@ -18,10 +19,12 @@ open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
@@ -63,8 +66,8 @@ theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
   cases (Library.ok_pair_inj run).2; rfl
 
 theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp))
-    {cfg : iface.InterfaceOf R MB} {before after : Socks}
-    (ran : iface.InterfaceOf.sync_sockets tcp udp cfg before = ok after) : UdpTableAged udp before.udp after.udp := by
+    {cfg : ifaceOn! lm R MB} {before after : Socks}
+    (ran : iface.InterfaceOf.sync_sockets lm.mem tcp udp cfg before = ok after) : UdpTableAged udp before.udp after.udp := by
   unfold iface.InterfaceOf.sync_sockets at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨needs, _, ran⟩ := Library.bind_ok_inv ran
@@ -73,8 +76,8 @@ theorem public_sync_udp_aged (storage : UdpStorageLaws (memOf udp))
   | true => exact udpSyncSlow_aged storage ran
 
 theorem tell_ip_addrs_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : iface.InterfaceOf R MB} {set set' : Socks}
-    (ran : iface.InterfaceOf.tell_ip_addrs tcp udp before set = ok (after, set')) :
+    {before after : ifaceOn! lm R MB} {set set' : Socks}
+    (ran : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp before set = ok (after, set')) :
     UdpTableAged udp set.udp set'.udp := by
   obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran
   have synced := public_sync_udp_aged storage told
@@ -83,7 +86,7 @@ theorem tell_ip_addrs_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
 
 theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨input, mid, _, _, entered, loop, sweep, _⟩ := (public_poll_run_iff driver tcp udp before after timestamp answer).mp ran
   obtain ⟨_, timed, cfg, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp entered
@@ -113,7 +116,7 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
 
 theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨_, timed, cfg, synced, _, entry, mid, _, _, run⟩ := (standalone_egress_run_iff driver tcp udp).mp ran
   have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
@@ -140,7 +143,7 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
 
 theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
   obtain ⟨_, timed, cfg, _, _, ready, _, run⟩ := ingress_single_run_iff.mp ran
   have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp

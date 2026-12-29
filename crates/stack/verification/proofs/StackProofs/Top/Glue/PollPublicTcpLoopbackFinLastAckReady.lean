@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReleasedPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataSent
@@ -10,6 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -127,7 +130,7 @@ theorem loopback_last_ack_server_inputs_of_native_fin
 
 /-- Apply the readback directly to the actual third released close poll. -/
 theorem LoopbackTcpThirdReleasedPoll.final_ack_server_inputs
-    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (third : LoopbackTcpThirdReleasedPoll ifc ss packet server client extra)
     (ready : LoopbackReverseFinReady server) (invariant : LoopbackLastAckBeforeFin server)

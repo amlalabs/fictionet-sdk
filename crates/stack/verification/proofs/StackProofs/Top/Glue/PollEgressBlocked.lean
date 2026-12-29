@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Library
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
@@ -14,6 +15,8 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -24,8 +27,8 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
 /-- The state with IP's part replaced. -/
-abbrev EgressState.withIp (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
-    (ip : StackEffect.StackIp R MB) : EgressState R MB D TM UM TE UE B G C O U P Rows Addr :=
+abbrev EgressState.withIp (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr)
+    (ip : StackEffect.StackIp R MB) : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr :=
   { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip } } }
 
 /-- The initial lower drain either ends the phase or feeds the scheduler.
@@ -34,18 +37,18 @@ inductive UntilBlockedRun
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) :
-    EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool →
-      EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Prop
+    EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool →
+      EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Prop
   /-- The device was full. IP is not asked when it refused the link's own frame, so the
   reassemblies past their deadline end here. -/
-  | full {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
+  | full {start : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+      {stack : stackOn! lm R MB} {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
       (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
       (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before
         { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } changed .full
-  | ready {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      {stack : Stack R MB} {dev : D} {before after changed : Bool} {ended : EgressEnd}
+  | ready {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+      {stack : stackOn! lm R MB} {dev : D} {before after changed : Bool} {ended : EgressEnd}
       (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after)
       (turns : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
         { start with ifaceState := { start.ifaceState with stack }, dev } after out changed ended) :
@@ -56,16 +59,16 @@ def PhaseRun
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool)
-    (start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (before : Bool)
-    (out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed resume : Bool) : Prop :=
+    (start : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (before : Bool)
+    (out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (changed resume : Bool) : Prop :=
   ∃ mid marked ended, UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid marked ended ∧
     ended.settle tcp udp mid marked = ok ((changed, resume), out)
 
 /-- What the rounds leave true, and the end of a phase keeps, holds after the phase. -/
 @[elab_as_elim]
 theorem PhaseRun.keeps
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
-    {Holds : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
+    {Holds : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (ends : SettleKeeps tcp udp Holds)
     (rounds : ∀ {mid marked ended},
@@ -75,7 +78,7 @@ theorem PhaseRun.keeps
 
 /-- The phase under another driver whose rounds take the same steps. -/
 theorem PhaseRun.under
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume : Bool}
     {other : device.Device D}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
     (rounds : ∀ {mid marked ended},
@@ -86,10 +89,10 @@ theorem PhaseRun.under
   ⟨_, _, _, rounds run, settled⟩
 
 theorem egress_phase_of_run
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
-    iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
+    iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets before = ok ((changed, resume), out.toTuple) := by
   obtain ⟨mid, marked, ended, run, settled⟩ := run
   unfold iface.egress.InterfaceOf.egress_until_blocked
@@ -105,9 +108,9 @@ theorem egress_phase_of_run
       egress_until_blocked_of_run turns settled]
 
 theorem egress_phase_to_run
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed resume : Bool}
-    (returned : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
+    (returned : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets before = ok ((changed, resume), out.toTuple)) :
     PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume := by
   unfold iface.egress.InterfaceOf.egress_until_blocked at returned
@@ -125,7 +128,7 @@ theorem egress_phase_to_run
     cases Library.ok_inj rest
     refine ⟨_, _, .full, .full lower ended, ?_⟩
     simp only [EgressEnd.settle]
-    have face := congrArg (fun face : iface.InterfaceOf R MB => { face with stack := { face.stack with ip } }) frame
+    have face := congrArg (fun face : ifaceOn! lm R MB => { face with stack := { face.stack with ip } }) frame
     dsimp only at face
     rw [face, full, Std.bind_ok]
   | true =>

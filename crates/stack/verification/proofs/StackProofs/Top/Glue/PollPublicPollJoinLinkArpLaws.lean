@@ -11,7 +11,6 @@ Each operation carries the record at the very Link suffix that its law selected.
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackHeadlineJoin (linkApi)
-open StackDriven.Prepare (linkTakes)
 open LinkLayerForm (LinkConfigEv LinkArpRecord LinkPlacesForHeard LinkPlacesHeard)
 
 set_option autoImplicit false
@@ -20,37 +19,37 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p} {T : U64} {takes : Prop}
 
-private abbrev PlainPublicLinkSince (m : PublicModel p) (T : U64) : StackDriven.LinkState → List PollLinkEv → Prop :=
+private abbrev PlainPublicLinkSince (m : PublicModel p) (T : U64) : p.link.State → List PollLinkEv → Prop :=
   LayerTimed (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents
 
-private theorem plainLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
+private theorem plainLink_lawful : Lawful p.link.takes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
     RfcFormIpReading.ipBack (PlainPublicLinkSince m T) _root_.Link.Calls.linkSized
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T) (fun _ _ => False) (evidenceOk none) :=
   StackGlue.Poll.MeetsRfc.lawful_timed (m.base.leftNormalLinkPack m.linkLog).m₁ T _ _
 
-private theorem plainLink_answers : Answers linkTakes RfcFormIpReading.ipBack (PlainPublicLinkSince m T) (fun now => now = T)
+private theorem plainLink_answers : Answers p.link.takes RfcFormIpReading.ipBack (PlainPublicLinkSince m T) (fun now => now = T)
     (evidenceOk none) :=
   StackGlue.Poll.MeetsRfc.answers_timed (m.base.leftNormalLinkPack m.linkLog).m₁ T _ _
 
 /-- Link where a step began at `m`, with its ARP record. `takes` says that the step only receives. -/
 abbrev PublicLinkSince (m : PublicModel p) (T : U64) (takes : Prop) :
-    StackDriven.LinkState → List PollLinkEv → Prop :=
+    p.link.State → List PollLinkEv → Prop :=
   LayerTimed (fun s l h => LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog s l h ∧
     LinkArpAt m.base s l ∧ (takes → LinkPlaced m l)) m.linkRules T m.linkLog m.linkEvents
 
-private theorem PublicLinkSince.plain {s : StackDriven.LinkState} {h : List PollLinkEv}
+private theorem PublicLinkSince.plain {s : p.link.State} {h : List PollLinkEv}
     (live : PublicLinkSince m T takes s h) : PlainPublicLinkSince m T s h := by
   obtain ⟨l, ⟨rel, _⟩, stamped⟩ := live
   exact ⟨l, rel, stamped⟩
 
-private theorem PlainPublicLinkSince.of_bare {s : StackDriven.LinkState} {h : List PollLinkEv}
+private theorem PlainPublicLinkSince.of_bare {s : p.link.State} {h : List PollLinkEv}
     (live : PlainPublicLinkSince m T s h) (bare : m.base.medium ≠ .Ethernet) :
     PublicLinkSince m T takes s h := by
   obtain ⟨l, rel, stamped⟩ := live
   exact ⟨l, ⟨rel, fun eth => (bare eth).elim, fun _ eth => (bare eth).elim⟩, stamped⟩
 
 private theorem PublicBase.link_frame_fits (base : PublicBase p)
-    {s : StackDriven.LinkState} {g : List LinkConfigEv} {h : List PollLinkEv}
+    {s : p.link.State} {g : List LinkConfigEv} {h : List PollLinkEv}
     (eth : base.medium = .Ethernet) (rel : base.link.Rel₁ s g h)
     (frame : fictionet_interface_frames.Wire (Slice U8)) : frame.bytes.length ≤ s.receive_limit.val := by
   rw [base.linkRel, eth] at rel
@@ -62,7 +61,7 @@ private theorem PublicBase.link_frame_fits (base : PublicBase p)
     exact LinkLayerTop.frame_fits_unlimited frame
 
 private theorem PublicLinkSince.append {l es : List LinkConfigEv}
-    {s : StackDriven.LinkState} {h tail : List PollLinkEv}
+    {s : p.link.State} {h tail : List PollLinkEv}
     (clock : Stamped m.linkRules m.linkLog T (m.linkLog ++ l))
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
     (rel : m.base.link.Rel₁ s (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ tail))
@@ -77,11 +76,11 @@ private theorem PublicLinkSince.append {l es : List LinkConfigEv}
     exact ⟨⟨⟨rel, earlier.append normal⟩, left⟩, arp, placed⟩
   · simpa only [List.append_assoc] using clock.trans time
 
-private theorem PublicLinkSince.arrival {s : StackDriven.LinkState} {h : List PollLinkEv}
+private theorem PublicLinkSince.arrival {s : p.link.State} {h : List PollLinkEv}
     (b : fictionet_interface_frames.Wire (Slice U8)) (live : PublicLinkSince m T takes s h) :
-    ∃ a next, linkTakes.arrive s T b = ok (a, next) ∧
+    ∃ a next, p.link.takes.arrive s T b = ok (a, next) ∧
       ((PublicLinkSince m T takes next (h ++ .below b :: answer a) ∧
-        (∀ x, a = .Up x → ∀ why, RfcFormIpReading.ipBack why x → ∃ out, linkTakes.refused next T why = ok out ∧
+        (∀ x, a = .Up x → ∀ why, RfcFormIpReading.ipBack why x → ∃ out, p.link.takes.refused next T why = ok out ∧
           PublicLinkSince m T takes out (h ++ [.below b, .up (.record x), .above (.refusal why)]))) ∨
       (a = .Done ∧ PublicLinkSince m T takes next (h ++ [.offered b]))) := by
   by_cases eth : m.base.medium = .Ethernet
@@ -127,11 +126,11 @@ private theorem PublicLinkSince.arrival {s : StackDriven.LinkState} {h : List Po
       exact ⟨out, refused, kept.of_bare eth⟩
     · exact ⟨a, next, ran, .inr ⟨done, PlainPublicLinkSince.of_bare (LayerTimed.grow clock read at_ time) eth⟩⟩
 
-private theorem PublicLinkSince.pull_record {s : StackDriven.LinkState} {h : List PollLinkEv}
+private theorem PublicLinkSince.pull_record {s : p.link.State} {h : List PollLinkEv}
     (live : PublicLinkSince m T takes s h) :
-    ∃ answer_ next, linkTakes.pull s T = ok (answer_, next) ∧
+    ∃ answer_ next, p.link.takes.pull s T = ok (answer_, next) ∧
       PublicLinkSince m T takes next (h ++ pulled answer_) ∧
-      (∀ x, answer_ = .Up x → ∀ why, RfcFormIpReading.ipBack why x → ∃ out, linkTakes.refused next T why = ok out ∧
+      (∀ x, answer_ = .Up x → ∀ why, RfcFormIpReading.ipBack why x → ∃ out, p.link.takes.refused next T why = ok out ∧
         PublicLinkSince m T takes out (h ++ [.up (.record x), .above (.refusal why)])) := by
   by_cases eth : m.base.medium = .Ethernet
   · obtain ⟨l, ⟨⟨⟨before, normal⟩, left⟩, arp, placed⟩, clock⟩ := live
@@ -160,7 +159,7 @@ private theorem PublicLinkSince.pull_record {s : StackDriven.LinkState} {h : Lis
     exact ⟨out, called, kept.of_bare eth⟩
 
 private theorem PublicLinkSince.grow {l es : List LinkConfigEv}
-    {s : StackDriven.LinkState} {h tail : List PollLinkEv}
+    {s : p.link.State} {h tail : List PollLinkEv}
     (clock : Stamped m.linkRules m.linkLog T (m.linkLog ++ l))
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
     (rel : LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
@@ -171,7 +170,7 @@ private theorem PublicLinkSince.grow {l es : List LinkConfigEv}
   exact PublicLinkSince.append clock earlier rel.1.1 rel.1.2.extract rel.2 time arp False.elim
 
 private theorem PublicLinkSince.grow_two {l es tail : List LinkConfigEv}
-    {s : StackDriven.LinkState} {h suffix : List PollLinkEv}
+    {s : p.link.State} {h suffix : List PollLinkEv}
     (clock : Stamped m.linkRules m.linkLog T (m.linkLog ++ l))
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
     (rel : LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
@@ -190,11 +189,11 @@ private theorem EventTailFrom.last_two {P : LinkConfigEv → Prop} {g es tail : 
   exact fun e member => more.extract e (List.mem_append_right _ member)
 
 /-- A frame taken, whether or not the step takes only that. -/
-private theorem publicLink_arrive {s : StackDriven.LinkState} {h : List PollLinkEv} (now : U64) (time : now = T)
+private theorem publicLink_arrive {s : p.link.State} {h : List PollLinkEv} (now : U64) (time : now = T)
     (b : fictionet_interface_frames.Wire (Slice U8)) (_ : evidenceOk none b) (live : PublicLinkSince m T takes s h) :
-    ∃ a next, linkTakes.arrive s now b = ok (a, next) ∧ Hands (fun _ _ => True) b a ∧
+    ∃ a next, p.link.takes.arrive s now b = ok (a, next) ∧ Hands (fun _ _ => True) b a ∧
       ((∃ ls : List (Told _ _ _), (a ≠ .Held → PublicLinkSince m T takes next (h ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
-          (a = .Held → HeldOn linkTakes RfcFormIpReading.ipBack (PublicLinkSince m T takes) next
+          (a = .Held → HeldOn p.link.takes RfcFormIpReading.ipBack (PublicLinkSince m T takes) next
             (h ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ PublicLinkSince m T takes next (h ++ [.offered b]))) := by
   subst time
@@ -204,22 +203,22 @@ private theorem publicLink_arrive {s : StackDriven.LinkState} {h : List PollLink
     · exact (LinkLayerTop.arrive_ne_held b (held ▸ ran)).elim
   · exact ⟨a, next, ran, by cases a <;> trivial, .inr offered⟩
 
-private theorem publicLink_pull {s : StackDriven.LinkState} {h : List PollLinkEv} (now : U64) (time : now = T)
+private theorem publicLink_pull {s : p.link.State} {h : List PollLinkEv} (now : U64) (time : now = T)
     (live : PublicLinkSince m T takes s h) :
-    ∃ answer_ next, linkTakes.pull s now = ok (answer_, next) ∧ PublicLinkSince m T takes next (h ++ pulled answer_) := by
+    ∃ answer_ next, p.link.takes.pull s now = ok (answer_, next) ∧ PublicLinkSince m T takes next (h ++ pulled answer_) := by
   subst time
   obtain ⟨answer_, next, ran, kept, _⟩ := live.pull_record
   exact ⟨answer_, next, ran, kept⟩
 
 /-- Link in a step that only receives. -/
-theorem publicLink_receiving : Lawful (receiving linkTakes) linkApi.noCalls (_root_.Link.Calls.linkMaxFrameFor m.base.mtu)
+theorem publicLink_receiving : Lawful (receiving p.link.takes) linkApi.noCalls (_root_.Link.Calls.linkMaxFrameFor m.base.mtu)
     (fun _ _ => True) RfcFormIpReading.ipBack (PublicLinkSince m T takes) _root_.Link.Calls.linkSized
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T) (fun _ _ => False) (evidenceOk none)
     (some fun _ => False) :=
   receiving_lawful publicLink_arrive publicLink_pull
 
 /-- Link operations keep the ARP record at the suffix used by the joined call. -/
-theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu)
+theorem publicLink_lawful : Lawful p.link.takes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu)
     (fun _ _ => True) RfcFormIpReading.ipBack (PublicLinkSince m T False) _root_.Link.Calls.linkSized
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T) (fun _ _ => False) (evidenceOk none) where
   arrive := publicLink_arrive
@@ -345,7 +344,7 @@ theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxF
     exact (plainLink_lawful (m := m) (T := T)).wake live.plain
 
 /-- An actual refusal is recorded on the suffix of its own arrival or pull. -/
-theorem publicLink_answers : Answers linkTakes RfcFormIpReading.ipBack (PublicLinkSince m T takes)
+theorem publicLink_answers : Answers p.link.takes RfcFormIpReading.ipBack (PublicLinkSince m T takes)
     (fun now => now = T) (evidenceOk none) where
   refused := by
     rintro s h next now same frame packet why _ live run reason

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.ArriveReads
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.PollNetTraceIpParts
@@ -12,19 +13,20 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_lin
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {U : Type} (up : Upper U)
 
 local notation "Calls" => List (IpCallAt R MB)
-local notation "linkMem" => StackEffect.Tx.linkMem
 
 /-- `Stack.deliver_frame_ip`: an IPv4 packet within the receive limit goes to IP at once. -/
-def bareFrameCalls (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls := do
+def bareFrameCalls (s : stackOn! lm R MB) (u : U) (frame : Slice U8) : Result Calls := do
   let empty ← core.slice.Slice.is_empty frame
   if empty then frameCalls up s u frame
   else do
-    let limit ← Link.impl.receive_limit linkMem s.link
+    let limit ← Link.impl.receive_limit lm.mem s.link
     if Slice.len frame <= limit then do
       let first ← Slice.index_usize frame 0#usize
       let version ← first >>> 4#i32
@@ -57,10 +59,10 @@ def etherHere (address : Array U8 6#usize) (frame : Slice U8) : Result Bool := d
   ok (((kind = 2048#u16) && (group = 0#u8)) && (first = ownFirst) && (last = ownLast))
 
 /-- `Stack.deliver_frame_eth`: such a frame, of an ordinary length, has its payload go to IP at once. -/
-def etherFrameCalls (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls := do
+def etherFrameCalls (s : stackOn! lm R MB) (u : U) (frame : Slice U8) : Result Calls := do
   if Slice.len frame >= MIN_FRAME then
     if Slice.len frame <= ENVELOPE then do
-      let limit ← Link.impl.receive_limit linkMem s.link
+      let limit ← Link.impl.receive_limit lm.mem s.link
       if Slice.len frame <= limit then do
         let here ← etherHere s.link.address frame
         if here then do
@@ -73,21 +75,21 @@ def etherFrameCalls (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls :
   else frameCalls up s u frame
 
 /-- The calls of the receive loop's own branch. -/
-def branchFrameCalls (isIp acquiring : Bool) (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls :=
+def branchFrameCalls (isIp acquiring : Bool) (s : stackOn! lm R MB) (u : U) (frame : Slice U8) : Result Calls :=
   if acquiring then frameCalls up s u frame
   else if isIp then bareFrameCalls up s u frame
   else etherFrameCalls up s u frame
 
 /-- What Link hands up, IP is given. -/
-private theorem frameCalls_up {s : Stack R MB} {u : U} {frame : Slice U8} {link : StackEffect.DrainLink}
+private theorem frameCalls_up {s : stackOn! lm R MB} {u : U} {frame : Slice U8} {link : lm.State}
     {packet : fictionet_interface_packets.ToIp (Slice U8)}
-    (arrives : StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link)) :
+    (arrives : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link)) :
     frameCalls up s u frame = packetCalls up s.ip u s.last_now packet := by
   unfold frameCalls
   rw [arrives]
   simp only [bind_ok, uncurry_apply_pair]
 
-theorem bareFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ip) :
+theorem bareFrameCalls_eq (s : stackOn! lm R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ip) :
     bareFrameCalls up s u frame = frameCalls up s u frame := by
   unfold bareFrameCalls
   cases bytes : frame.val with
@@ -100,7 +102,7 @@ theorem bareFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : 
       simp [core.slice.Slice.is_empty, Slice.length, bytes]
     have byte : Slice.index_usize frame 0#usize = ok first := by
       simp [Slice.index_usize, Slice.getElem?_Usize_eq, bytes]
-    have limit : Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+    have limit : Link.impl.receive_limit lm.mem s.link = ok s.link.receive_limit := rfl
     simp only [nonempty, bind_ok, Bool.false_eq_true, ↓reduceIte, limit]
     by_cases fits : Slice.len frame ≤ s.link.receive_limit
     swap
@@ -130,7 +132,7 @@ private theorem etherHere_reads {address : Array U8 6#usize} {frame : Slice U8} 
   obtain ⟨own, ipv4⟩ := OctetReads.own_ipv4_octets kind first last
   exact ⟨own, unicast, ipv4⟩
 
-theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
+theorem etherFrameCalls_eq (s : stackOn! lm R MB) (u : U) (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
     etherFrameCalls up s u frame = frameCalls up s u frame := by
   unfold etherFrameCalls
   by_cases minimum : frame.len ≥ MIN_FRAME
@@ -139,7 +141,7 @@ theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium :
   by_cases envelope : frame.len ≤ ENVELOPE
   swap
   · simp only [minimum, envelope, ↓reduceIte]
-  have limit : Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+  have limit : Link.impl.receive_limit lm.mem s.link = ok s.link.receive_limit := rfl
   by_cases fits : frame.len ≤ s.link.receive_limit
   swap
   · simp only [minimum, envelope, limit, fits, bind_ok, ↓reduceIte]
@@ -168,7 +170,7 @@ theorem etherFrameCalls_eq (s : Stack R MB) (u : U) (frame : Slice U8) (medium :
     exact (frameCalls_up up arrives).symm
 
 /-- **The branch of the receive loop makes no difference to the calls of IP.** -/
-theorem branchFrameCalls_eq {isIp acquiring : Bool} (s : Stack R MB) (u : U) (frame : Slice U8)
+theorem branchFrameCalls_eq {isIp acquiring : Bool} (s : stackOn! lm R MB) (u : U) (frame : Slice U8)
     (medium : acquiring = false → (isIp = true → s.link.medium = .Ip) ∧ (isIp = false → s.link.medium = .Ethernet)) :
     branchFrameCalls up isIp acquiring s u frame = frameCalls up s u frame := by
   unfold branchFrameCalls

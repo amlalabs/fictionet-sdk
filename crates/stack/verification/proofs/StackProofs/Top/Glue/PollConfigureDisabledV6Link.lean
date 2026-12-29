@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import LinkLayer.Top.Form.DisabledV6.Rel
@@ -16,20 +17,22 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private theorem disabledV6EthConfigRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed}
-    {clock : U64} {link : StackDriven.LinkState} {events : List LinkConfigEv}
+    {clock : U64} {link : lm.State} {events : List LinkConfigEv}
     (request : fictionet_interface_packets.Address4Request)
     (rel : DisabledV6EthConfigRel c₀ link events h₁ ∧ link.now = clock) :
-    ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
+    ∃ next more, Link.address4 lm.mem link request = ok next ∧
       (DisabledV6EthConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
   obtain ⟨next, run, after⟩ := rel.1.address4_step request
   exact ⟨next, _, run, ⟨after, (link_address4_native_frame run).2.1.trans rel.2⟩, rfl⟩
 
 theorem configure_loop0_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t)
+    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t)
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
@@ -39,10 +42,10 @@ theorem configure_loop0_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Cal
 
 theorem configure_loop1_preserves_disabledV6EthConfigRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
@@ -52,7 +55,7 @@ theorem configure_loop1_preserves_disabledV6EthConfigRel {R MB : Usize} {c₀ : 
 
 /-- The withdrawals keep the relation, one request event for each. -/
 theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link out : StackDriven.LinkState}
+    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link out : lm.State}
     {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧ gone = [] ∧
@@ -68,7 +71,7 @@ theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Co
 
 /-- The installs keep the relation, one request event for each, at any clock. -/
 theorem ConfigureInstalls.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize} {link out : StackDriven.LinkState}
+    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize} {link out : lm.State}
     {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧
@@ -85,8 +88,8 @@ theorem ConfigureInstalls.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Confi
 /-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
 theorem configure_loop2_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t)
+    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     unpackLoop3 t = link ∧ DisabledV6EthConfigRel c₀ (unpackLoop3 t) g₁ h₁ := by
   obtain ⟨gone, calls⟩ := configure_loop2_calls run
@@ -96,8 +99,8 @@ theorem configure_loop2_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Cal
 /-- Replay `Stack.configure_loop3`, the installs of the missing addresses. -/
 theorem configure_loop3_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link')
+    {link link' : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link' = link := by
   obtain ⟨added, calls⟩ := configure_loop3_calls run
@@ -107,7 +110,7 @@ theorem configure_loop3_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Cal
 /-- The whole Link half of one accepted configuration, with its IPv6 calls. -/
 theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -138,10 +141,10 @@ theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {R MB : Usiz
 Link-to-IP history `h₁`, `link.now`, Ethernet medium, and `device_mtu < 1280`. -/
 theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hrel : DisabledV6EthConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
       out.link.now = self.link.now ∧ out.link.medium = .Ethernet ∧
@@ -154,7 +157,7 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
   exact ⟨es₁, after, clock, hrb.1, UScalar.eq_of_val_eq (by rw [← hrb.2.2.1, hrb0.2.2.1]), hrb.2.1⟩
 
 /-- The IPv6 address rows of a Link under `DisabledV6EthConfigRel`. -/
-theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
     s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

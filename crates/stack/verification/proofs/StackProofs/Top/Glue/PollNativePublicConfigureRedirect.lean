@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureRedirect
 import StackProofs.Top.Glue.PollNativePublicConfigure
 
@@ -8,6 +9,8 @@ open fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -24,7 +27,7 @@ theorem redirOf_some {host : StackDifftest.StackHost R MB} (r : U32 × U32 × U8
   obtain ⟨_, _, _, _⟩ := r
   simp [IpLayerHost.redirOf, HasNativeRedirect4]
 
-theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R MB}
+theorem NativeStackConfigureStages.captured_redirect_iff {before after : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway router : U32) :
@@ -56,7 +59,7 @@ theorem NativeStackConfigureStages.captured_redirect_iff {before after : Stack R
 /-- The Redirect held before stands after: before and after, at the configuration's clock, the routes give the router in
 whose place it stands, and on the host with the new gateway written it passes the other checks of
 `Host.keep_redirect4`. -/
-def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
+def NativeStackConfigureStages.redirect_survives {before after : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) : Prop :=
@@ -70,7 +73,7 @@ def NativeStackConfigureStages.redirect_survives {before after : Stack R MB}
     Host.routes4_by (ipMem R MB) stages.written before.ip.host.redirect4_router destination before.last_now = ok true ∧
     Host.is_direct4 (ipMem R MB) stages.written source destination = ok false
 
-theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before after : Stack R MB}
+theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before after : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (source destination : U32) (tos : U8) (gateway : U32) :
@@ -83,7 +86,7 @@ theorem NativeStackConfigureStages.returned_redirect_of_original_iff {before aft
 
 /-- Accepted public configuration checks the original active Redirect again.
 An explicit or deferred refusal leaves the effective Redirect untouched. -/
-theorem NativeInterfaceConfigureRun.returned_redirect_iff {before after : iface.InterfaceOf R MB}
+theorem NativeInterfaceConfigureRun.returned_redirect_iff {before after : ifaceOn! lm R MB}
     {requested : iface.Addressing} {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (source destination : U32) (tos : U8) (gateway : U32) :

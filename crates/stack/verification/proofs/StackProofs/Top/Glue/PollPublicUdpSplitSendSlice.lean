@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpSplitSendCommit
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
@@ -12,6 +13,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -36,8 +39,8 @@ theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows A
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
     UdpSendSliceGivesUp udp before handle after := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | invalidHandle refused => exact .invalidHandle refused rfl

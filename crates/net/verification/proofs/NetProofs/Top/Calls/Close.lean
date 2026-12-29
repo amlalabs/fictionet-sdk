@@ -15,7 +15,7 @@ namespace NetCalls
 
 /-- Closing a stream runs the stack's `release_tcp` on its row and nothing else. -/
 theorem close_stream_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
-    fictionet_net.net.Net.close p.tcp p.udp
+    fictionet_net.net.Net.close p.tcp p.udp p.link.mem
         fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesSocket n stream = (do
       let r ← sockets.SocketSet.release_tcp p.tcp p.udp n.sockets stream.h
       ok (gives stream () r.1, { n with sockets := r.2 })) := by
@@ -28,7 +28,7 @@ theorem close_stream_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_ne
 /-- So it is one public `release_tcp`, whose answer the user gets. -/
 theorem close_stream {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream}
     {answer} (minted : stream.h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp
+    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem
       fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesSocket n stream = ok (answer, n')) :
     ∃ given next below, answer = gives stream () given ∧
       Leaves (before := stateOf n dev) (one (.releaseTcp stream.h minted given next below)) (stateOf n' dev) := by
@@ -42,7 +42,7 @@ theorem close_stream {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : 
 
 /-- Closing a UDP socket runs the stack's `remove_udp` on its row and nothing else. -/
 theorem close_udp_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.UdpSocket) :
-    fictionet_net.net.Net.close p.tcp p.udp
+    fictionet_net.net.Net.close p.tcp p.udp p.link.mem
         fictionet_net.net.handles.UdpSocket.Insts.Fictionet_netNetHandlesSocket n socket = (do
       let r ← sockets.SocketSet.remove_udp p.tcp p.udp n.sockets socket.h
       ok (gives socket () r.1, { n with sockets := r.2 })) := by
@@ -55,7 +55,7 @@ theorem close_udp_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.n
 /-- So it is one public `remove_udp`, whose answer the user gets. -/
 theorem close_udp {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {socket : fictionet_net.net.handles.UdpSocket}
     {answer} (minted : socket.h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp
+    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem
       fictionet_net.net.handles.UdpSocket.Insts.Fictionet_netNetHandlesSocket n socket = ok (answer, n')) :
     ∃ given next below, answer = gives socket () given ∧
       Leaves (before := stateOf n dev) (one (.removeUdp socket.h minted given next below)) (stateOf n' dev) := by
@@ -67,7 +67,7 @@ theorem close_udp {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {socket : fic
 
 /-- Closing a socket that looks for an address runs the stack's `remove_udp` on its row and nothing else. -/
 theorem close_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket) :
-    fictionet_net.net.Net.close p.tcp p.udp
+    fictionet_net.net.Net.close p.tcp p.udp p.link.mem
         fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesSocket n socket = (do
       let r ← sockets.SocketSet.remove_udp p.tcp p.udp n.sockets socket.h
       ok (gives socket () r.1, { n with sockets := r.2 })) := by
@@ -80,7 +80,7 @@ theorem close_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet
 /-- So it is one public `remove_udp`, whose answer the user gets. -/
 theorem close_bootstrap {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
     {socket : fictionet_net.net.handles.BootstrapSocket} {answer} (minted : socket.h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp
+    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem
       fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesSocket n socket = ok (answer, n')) :
     ∃ given next below, answer = gives socket () given ∧
       Leaves (before := stateOf n dev) (one (.removeUdp socket.h minted given next below)) (stateOf n' dev) := by
@@ -105,7 +105,7 @@ private theorem synReceived_eq (state : sockets.tcp.State) :
 /-- Closing a listener with no row calls nothing. With a row it reads the row's
 status; a row in SYN-RECEIVED is released, any other removed. -/
 theorem close_listener_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.net.handles.TcpListener) :
-    fictionet_net.net.Net.close p.tcp p.udp
+    fictionet_net.net.Net.close p.tcp p.udp p.link.mem
         fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener =
       (match listener.listening.row with
       | none => ok (.Ok (), n)
@@ -139,7 +139,7 @@ theorem close_listener_eq {p : PublicProfile} (n : NetOf p) (listener : fictione
 /-- Closing a listener with no row changes nothing and is never refused. -/
 theorem close_listener_none {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
     {listener : fictionet_net.net.handles.TcpListener} {answer} (row : listener.listening.row = none)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp
+    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem
       fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener = ok (answer, n')) :
     answer = .Ok () ∧ Leaves (.nil (stateOf n dev)) (stateOf n' dev) := by
   rw [close_listener_eq, row] at ran
@@ -153,7 +153,7 @@ refused the handle, one public call more: `release_tcp` for a row in SYN-RECEIVE
 theorem close_listener_some {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
     {listener : fictionet_net.net.handles.TcpListener} {h : sockets.TcpHandle} {answer}
     (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp
+    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem
       fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener = ok (answer, n')) :
     ∃ status, ∃ read : sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h = ok status, match status with
       | .Err e => answer = gives listener () (.Err e) ∧

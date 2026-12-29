@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf_configure
 import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.PollNativeConfigureOwed
@@ -10,6 +11,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -17,10 +20,10 @@ variable {R MB : Usize}
 /-- Explicit configure and the deferred routes-due stage share the exact
 Stack call. A deferred refusal clears the pending bit, while an explicit
 refusal preserves the original Interface. -/
-structure NativeInterfaceConfigureRun (before after : iface.InterfaceOf R MB)
+structure NativeInterfaceConfigureRun (before after : ifaceOn! lm R MB)
     (requested : iface.Addressing) (deferred accepted : Bool) : Prop where
   native :
-    Stack.configure before.stack requested.v4 requested.n4 requested.v6 requested.n6
+    Stack.configure lm.mem before.stack requested.v4 requested.n4 requested.v6 requested.n6
       requested.routing = ok (accepted, after.stack)
   returned : after =
     if accepted then
@@ -29,8 +32,8 @@ structure NativeInterfaceConfigureRun (before after : iface.InterfaceOf R MB)
     else before
 
 theorem native_interface_configure_of_run
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing} {accepted : Bool}
-    (run : iface.InterfaceOf.configure before requested = ok (accepted, after)) :
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing} {accepted : Bool}
+    (run : iface.InterfaceOf.configure lm.mem before requested = ok (accepted, after)) :
     NativeInterfaceConfigureRun before after requested false accepted := by
   unfold iface.InterfaceOf.configure at run
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
@@ -47,17 +50,17 @@ theorem native_interface_configure_of_run
     exact ⟨configured, rfl⟩
 
 /-- An accepted deferred configure leaves what the explicit one of the same addressing does. -/
-theorem NativeInterfaceConfigureRun.accepted_configure {before after : iface.InterfaceOf R MB}
+theorem NativeInterfaceConfigureRun.accepted_configure {before after : ifaceOn! lm R MB}
     {requested : iface.Addressing} {deferred : Bool}
     (run : NativeInterfaceConfigureRun before after requested deferred true) :
-    iface.InterfaceOf.configure before requested = ok (true, after) := by
+    iface.InterfaceOf.configure lm.mem before requested = ok (true, after) := by
   unfold iface.InterfaceOf.configure
   rw [run.native, Std.bind_ok]
   exact congrArg (fun next => ok (true, next)) run.returned.symm
 
 theorem native_interface_routes_due_of_run
-    {before after : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.routes_due before = ok after) :
+    {before after : ifaceOn! lm R MB}
+    (run : iface.InterfaceOf.routes_due lm.mem before = ok after) :
     ∃ accepted, NativeInterfaceConfigureRun before after before.cx.addressing true accepted := by
   unfold iface.InterfaceOf.routes_due at run
   obtain ⟨⟨accepted, stack⟩, configured, run⟩ := Library.bind_ok_inv run
@@ -72,15 +75,15 @@ theorem native_interface_routes_due_of_run
 /-- A request alone changes the context and pending bit. It leaves the
 previous installed stack in place until an actual successful configure. -/
 theorem native_interface_set_addressing_of_run
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
-    (run : iface.InterfaceOf.set_addressing before requested = ok after) :
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
+    (run : iface.InterfaceOf.set_addressing lm.mem before requested = ok after) :
     after = { before with cx := { before.cx with addressing := requested }, changed := true } :=
   (Library.ok_inj run).symm
 
 /-- An accepted explicit or deferred configure installs the ordered, clipped
 static routes from the exact addressing now recorded in the context. -/
 theorem NativeInterfaceConfigureRun.installed_routes
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing} {deferred : Bool}
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing} {deferred : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred true) :
     after.stack.ip.host.routes4_len.val =
       min after.cx.addressing.routing.routes4_len.val (min 8 after.stack.ip.host.route_limits.1.val) ∧
@@ -92,7 +95,7 @@ theorem NativeInterfaceConfigureRun.installed_routes
       after.cx.addressing.routing.routes6.val.take after.stack.ip.host.routes6_len.val := by
   obtain ⟨stages⟩ := Stack_configure_native_stages step.native
   obtain ⟨v4Len, v6Len, v4Table, v6Table, limits⟩ := stages.returned_static_routes
-  have addressing := congrArg (fun state : iface.InterfaceOf R MB => state.cx.addressing) step.returned
+  have addressing := congrArg (fun state : ifaceOn! lm R MB => state.cx.addressing) step.returned
   change after.cx.addressing = requested at addressing
   rw [addressing, limits]
   exact ⟨v4Len, v6Len, v4Table, v6Table⟩
@@ -101,7 +104,7 @@ theorem NativeInterfaceConfigureRun.installed_routes
 A refused configuration retains the original queue. An accepted configuration
 carries the real IPv4 intermediate list and the returned IPv6 survivors. -/
 theorem NativeInterfaceConfigureRun.owed
-    {Id : Type} {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    {Id : Type} {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
     {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))

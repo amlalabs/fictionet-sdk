@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.ClockBound
@@ -24,6 +25,8 @@ open LinkEffect LinkLayerState
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -35,23 +38,23 @@ local macro "pop2" h:ident : tactic =>
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-private theorem sync_link_due_keeps_ready {s s' : Stack R MB}
-    (h : Stack.sync_link_due s = ok s')
+private theorem sync_link_due_keeps_ready {s s' : stackOn! lm R MB}
+    (h : Stack.sync_link_due lm.mem s = ok s')
     (hl : s.link.now.val ≤ s.last_now.val) (hi : s.ip.host.now.val ≤ s.last_now.val) :
     LowerStackReady s' ∧ s'.last_now = s.last_now := by
   obtain ⟨_, hdue⟩ := sync_link_due_preserves h
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; exact ⟨⟨hdue, hl, hi⟩, rfl⟩)
 
-private theorem ready_turn {s : Stack R MB} {t : layer.Turn} (hr : LowerStackReady s) :
+private theorem ready_turn {s : stackOn! lm R MB} {t : layer.Turn} (hr : LowerStackReady s) :
     LowerStackReady { s with turn := t } :=
   ⟨hr.linkDue, hr.linkClock, hr.ipClock⟩
 
 /-! ## Section 1: Lower-step readiness (`InterfaceOf.lower_step` & `LowerDrain`) -/
 
 /-- `tx.Stack.prepare_link` preserves `LowerStackReady` and `last_now`. -/
-theorem prepare_link_keeps_ready {s mid : Stack R MB} {o : Option tx.LinkPlan}
-    (h : tx.Stack.prepare_link s = ok (o, mid)) (hr : LowerStackReady s) :
+theorem prepare_link_keeps_ready {s mid : stackOn! lm R MB} {o : Option tx.LinkPlan}
+    (h : tx.Stack.prepare_link lm.mem s = ok (o, mid)) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   unfold tx.Stack.prepare_link at h
   obtain ⟨⟨next, l1⟩, hprep, h⟩ := Library.bind_ok_inv h
@@ -64,8 +67,8 @@ theorem prepare_link_keeps_ready {s mid : Stack R MB} {o : Option tx.LinkPlan}
   | some _ => dsimp only at h; split at h <;> (cases (Library.ok_pair_inj h).2; exact ⟨hr1, hn1⟩)
 
 /-- `tx.Stack.prepare_ip` preserves `LowerStackReady` and `last_now`. -/
-theorem prepare_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.IpStep}
-    (h : tx.Stack.prepare_ip s = ok (o, mid)) (hr : LowerStackReady s) :
+theorem prepare_ip_keeps_ready {s mid : stackOn! lm R MB} {o : Option tx.IpStep}
+    (h : tx.Stack.prepare_ip lm.mem s = ok (o, mid)) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   obtain ⟨now, due⟩ := prepare_ip_keeps_due h hr.linkDue
   obtain ⟨link, -⟩ := StackEffect.Tx.prepare_ip_link (P := (·.now.val ≤ s.last_now.val)) h hr.linkClock
@@ -77,8 +80,8 @@ theorem prepare_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.IpStep}
   exact ⟨⟨due, now ▸ link, now ▸ ip⟩, now⟩
 
 /-- `tx.Stack.prepare_lower_ip` preserves `LowerStackReady` and `last_now`. -/
-theorem prepare_lower_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerStep}
-    (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) (hr : LowerStackReady s) :
+theorem prepare_lower_ip_keeps_ready {s mid : stackOn! lm R MB} {o : Option tx.LowerStep}
+    (h : tx.Stack.prepare_lower_ip lm.mem s = ok (o, mid)) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   unfold tx.Stack.prepare_lower_ip at h
   obtain ⟨⟨o1, s1⟩, h1, h⟩ := Library.bind_ok_inv h
@@ -113,8 +116,8 @@ theorem prepare_lower_ip_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerSt
       cases next <;> (cases (Library.ok_pair_inj h).2; exact ⟨hs3r.1, hs3r.2.trans (hn2.trans hn1)⟩)
 
 /-- `tx.Stack.prepare_lower` preserves `LowerStackReady` and `last_now`. -/
-theorem prepare_lower_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerStep}
-    (h : tx.Stack.prepare_lower s = ok (o, mid)) (hr : LowerStackReady s) :
+theorem prepare_lower_keeps_ready {s mid : stackOn! lm R MB} {o : Option tx.LowerStep}
+    (h : tx.Stack.prepare_lower lm.mem s = ok (o, mid)) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   unfold tx.Stack.prepare_lower at h
   obtain ⟨b, -, h⟩ := Library.bind_ok_inv h
@@ -159,8 +162,8 @@ theorem prepare_lower_keeps_ready {s mid : Stack R MB} {o : Option tx.LowerStep}
       exact ⟨⟨hrAdv.linkDue, hrAdv.linkClock, ip_host_path_mtu_clock_le hpmtu hrAdv.ipClock le_rfl⟩, rfl⟩
 
 /-- `tx.Stack.emit_lower` preserves `LowerStackReady` and `last_now`. -/
-theorem emit_lower_keeps_ready {s mid : Stack R MB} {step : tx.LowerStep} {buf out' : Slice U8}
-    (h : tx.Stack.emit_lower s step buf = ok (mid, out')) (hr : LowerStackReady s) :
+theorem emit_lower_keeps_ready {s mid : stackOn! lm R MB} {step : tx.LowerStep} {buf out' : Slice U8}
+    (h : tx.Stack.emit_lower lm.mem s step buf = ok (mid, out')) (hr : LowerStackReady s) :
     LowerStackReady mid ∧ mid.last_now = s.last_now := by
   unfold tx.Stack.emit_lower at h
   cases step with
@@ -201,8 +204,8 @@ theorem emit_lower_keeps_ready {s mid : Stack R MB} {step : tx.LowerStep} {buf o
 /-- Every returned `InterfaceOf.lower_step` preserves `LowerStackReady` and
 `last_now` unconditionally. -/
 theorem lower_step_keeps_ready {driver : device.Device D} {now : time.Instant}
-    {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev))
+    {s next : stackOn! lm R MB} {dev nextDev : D} {ans : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (ans, next, nextDev))
     (hr : LowerStackReady s) :
     LowerStackReady next ∧ next.last_now = s.last_now := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -212,7 +215,7 @@ theorem lower_step_keeps_ready {driver : device.Device D} {now : time.Instant}
   cases plan with
   | none => cases Library.ok_inj step; exact ⟨hr1, hn1⟩
   | some lowerStep =>
-    change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
+    change iface.egress.InterfaceOf.lower_send lm.mem driver mid now dev lowerStep = _ at step
     unfold iface.egress.InterfaceOf.lower_send at step
     pop step
     obtain ⟨⟨lent, _⟩, _, step⟩ := Library.bind_ok_inv step
@@ -229,14 +232,14 @@ theorem lower_step_keeps_ready {driver : device.Device D} {now : time.Instant}
 /-- The state returned by a lower `.Nothing` before the next transport or quiet
 step preserves `LowerStackReady` and `last_now` unconditionally. -/
 theorem lower_step_nothing_ready {driver : device.Device D} {now : time.Instant}
-    {s next : Stack R MB} {dev nextDev : D}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, nextDev))
+    {s next : stackOn! lm R MB} {dev nextDev : D}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Nothing, next, nextDev))
     (hr : LowerStackReady s) :
     LowerStackReady next ∧ next.last_now = s.last_now :=
   lower_step_keeps_ready step hr
 
 /-- Ending the reassemblies at the stack's own clock keeps the stack ready. -/
-theorem LowerStackReady.expire {s : Stack R MB} {ip : StackEffect.StackIp R MB} (ready : LowerStackReady s)
+theorem LowerStackReady.expire {s : stackOn! lm R MB} {ip : StackEffect.StackIp R MB} (ready : LowerStackReady s)
     (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ip s.last_now = ok ip) :
     LowerStackReady { s with ip } :=
   { ready with ipClock := (ip_expire_keeps ended ready.ipClock (Nat.min_le_left ..)).1 }
@@ -244,7 +247,7 @@ theorem LowerStackReady.expire {s : Stack R MB} {ip : StackEffect.StackIp R MB} 
 /-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
 unconditionally. -/
 theorem lower_drain_keeps_ready {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
+    {s out : stackOn! lm R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked)
     (hr : LowerStackReady s) :
     LowerStackReady out ∧ out.last_now = s.last_now := by
@@ -260,8 +263,8 @@ theorem lower_drain_keeps_ready {driver : device.Device D} {now : time.Instant}
 /-- `tx.Stack.prepare_tcp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_tcp_ip_keeps_ready
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
-    (h : tx.Stack.prepare_tcp_ip tcpMem st t = ok (step, st', t')) (hr : LowerStackReady st) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
+    (h : tx.Stack.prepare_tcp_ip lm.mem tcpMem st t = ok (step, st', t')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
@@ -270,12 +273,12 @@ theorem prepare_tcp_ip_keeps_ready
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now asked]; exact hr.ipClock⟩, rfl⟩
 
 /-- The stack stays ready when the link is asked for a next hop, or the lookup is put off. -/
-private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLink} {hop : Option U128}
+private theorem asked_keeps_ready {st asked synced : stackOn! lm R MB} {link : lm.State} {hop : Option U128}
     {now : U64} {request : fictionet_interface_packets.Frame U32}
     (asks : StackEffect.Tx.ask st now request = ok asked)
-    (resolving : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem
+    (resolving : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem
       asked.link request = ok (hop, link))
-    (sync : Stack.sync_link_due { asked with link } = ok synced)
+    (sync : Stack.sync_link_due lm.mem { asked with link } = ok synced)
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady synced ∧ synced.last_now = st.last_now := by
   have clock := StackEffect.Tx.ask_link (P := (·.now.val ≤ st.last_now.val)) asks hr.linkClock
@@ -288,9 +291,9 @@ private theorem asked_keeps_ready {st asked synced : Stack R MB} {link : ArrayLi
 invoked at `now ≤ st.last_now`. -/
 theorem defer_tcp_eth_keeps_ready
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {now : U64} {req : fictionet_interface_packets.Frame U32}
-    (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t'))
+    (h : tx.Stack.defer_tcp_eth lm.mem tcpMem st t now req = ok (st', t'))
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
@@ -301,8 +304,8 @@ theorem defer_tcp_eth_keeps_ready
 /-- `tx.Stack.prepare_tcp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_tcp_eth_keeps_ready
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
-    (h : tx.Stack.prepare_tcp_eth tcpMem st t = ok (step, st', t')) (hr : LowerStackReady st) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
+    (h : tx.Stack.prepare_tcp_eth lm.mem tcpMem st t = ok (step, st', t')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareTcpEth.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
@@ -332,9 +335,9 @@ theorem prepare_tcp_eth_keeps_ready
 /-- `tx.Stack.emit_tcp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_tcp_ip_keeps_ready
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_ip tcpMem st t plan buf = ok (st', t', out')) (hr : LowerStackReady st) :
+    (h : tx.Stack.emit_tcp_ip lm.mem tcpMem st t plan buf = ok (st', t', out')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_ip at h; dsimp only at h
   split at h
@@ -350,9 +353,9 @@ theorem emit_tcp_ip_keeps_ready
 /-- `tx.Stack.emit_tcp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_tcp_eth_keeps_ready
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_eth tcpMem st t plan buf = ok (st', t', out')) (hr : LowerStackReady st) :
+    (h : tx.Stack.emit_tcp_eth lm.mem tcpMem st t plan buf = ok (st', t', out')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_eth at h; dsimp only at h
   split at h
@@ -387,9 +390,9 @@ theorem emit_tcp_eth_keeps_ready
 and `stack.last_now` unconditionally. -/
 theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -429,9 +432,9 @@ claim). -/
 theorem tcp_step_retry_ready (isIp : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set'))
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now :=
@@ -440,8 +443,8 @@ theorem tcp_step_retry_ready (isIp : Bool)
 /-- `tx.Stack.prepare_udp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_udp_ip_keeps_ready
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpIpStep}
-    (h : tx.Stack.prepare_udp_ip udpMem st u = ok (step, st', u')) (hr : LowerStackReady st) :
+    {st st' : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpIpStep}
+    (h : tx.Stack.prepare_udp_ip lm.mem udpMem st u = ok (step, st', u')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
@@ -453,9 +456,9 @@ theorem prepare_udp_ip_keeps_ready
 `last_now` when invoked at `now ≤ st.last_now`. -/
 theorem prepare_udp_unresolved_eth_keeps_ready
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {st st' : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {now : U64} {req : fictionet_interface_packets.Frame U32}
-    (h : tx.Stack.prepare_udp_unresolved_eth udpMem st u now req = ok (st', u'))
+    (h : tx.Stack.prepare_udp_unresolved_eth lm.mem udpMem st u now req = ok (st', u'))
     (hr : LowerStackReady st) (hn : now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run h with
@@ -466,8 +469,8 @@ theorem prepare_udp_unresolved_eth_keeps_ready
 /-- `tx.Stack.prepare_udp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem prepare_udp_eth_keeps_ready
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpEthStep}
-    (h : tx.Stack.prepare_udp_eth udpMem st u = ok (step, st', u')) (hr : LowerStackReady st) :
+    {st st' : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {step : tx.UdpEthStep}
+    (h : tx.Stack.prepare_udp_eth lm.mem udpMem st u = ok (step, st', u')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
@@ -508,9 +511,9 @@ theorem prepare_udp_eth_keeps_ready
 /-- `tx.Stack.emit_udp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_udp_ip_keeps_ready
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {st st' : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_udp_ip udpMem st u plan buf = ok (st', u', out')) (hr : LowerStackReady st) :
+    (h : tx.Stack.emit_udp_ip lm.mem udpMem st u plan buf = ok (st', u', out')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_ip at h; dsimp only at h
   split at h
@@ -524,9 +527,9 @@ theorem emit_udp_ip_keeps_ready
 /-- `tx.Stack.emit_udp_eth` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_udp_eth_keeps_ready
     (udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {st st' : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {st st' : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_udp_eth udpMem st u plan buf = ok (st', u', out')) (hr : LowerStackReady st) :
+    (h : tx.Stack.emit_udp_eth lm.mem udpMem st u plan buf = ok (st', u', out')) (hr : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold tx.Stack.emit_udp_eth at h; dsimp only at h
   split at h
@@ -557,9 +560,9 @@ theorem emit_udp_eth_keeps_ready
 and `stack.last_now` unconditionally. -/
 theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
   unfold iface.egress.InterfaceOf.udp_step at step
@@ -599,9 +602,9 @@ claim). -/
 theorem udp_step_retry_ready (isIp : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set'))
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now :=

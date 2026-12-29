@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
@@ -21,6 +22,8 @@ open fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -187,11 +190,11 @@ private theorem add_tcp_of_loop (ss : AppVecSockets) (h : sockets.TcpHandle)
 /-- Constructive two-row owned `SocketSet` and configured bare-IP loopback
 interface (`192.0.2.1/32`, MTU 1500), followed by two `add_tcp` calls producing
 distinct server (`row = 0`) and client (`row = 1`) handles. -/
-structure BareIpLoopbackTcpPairFixture
+structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  iface0 : iface.InterfaceOf 7172#usize standardMessages
-  iface1 : iface.InterfaceOf 7172#usize standardMessages
+  iface0 : ifaceOn! lm 7172#usize standardMessages
+  iface1 : ifaceOn! lm 7172#usize standardMessages
   closedRow : LoopbackTcpRow
   tcp0 : AppVecTcpHost
   tcp1 : AppVecTcpHost
@@ -203,9 +206,9 @@ structure BareIpLoopbackTcpPairFixture
   client : sockets.TcpHandle
   tag : U64
   ifaceNew :
-    iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
+    iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
@@ -278,7 +281,7 @@ and zero caller setup premises. -/
 theorem bare_ip_loopback_tcp_pair_fixture
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    Nonempty (BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) := by
+    Nonempty (BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
     bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
@@ -448,11 +451,11 @@ private theorem row_u32_three :
 /-- Constructive three-row owned `SocketSet` and configured bare-IP loopback
 interface (`192.0.2.1/32`, MTU 1500), followed by two `add_tcp` calls producing
 distinct server (`row = 0`) and client (`row = 1`) handles. -/
-structure BareIpLoopbackTcpThreeFixture
+structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
-  iface0 : iface.InterfaceOf 7172#usize standardMessages
-  iface1 : iface.InterfaceOf 7172#usize standardMessages
+  iface0 : ifaceOn! lm 7172#usize standardMessages
+  iface1 : ifaceOn! lm 7172#usize standardMessages
   closedRow : LoopbackTcpRow
   tcp0 : AppVecTcpHost
   tcp1 : AppVecTcpHost
@@ -464,9 +467,9 @@ structure BareIpLoopbackTcpThreeFixture
   client : sockets.TcpHandle
   tag : U64
   ifaceNew :
-    iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids
+    iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids
       ⟨[], none⟩ stamp = ok (some iface0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs iface0 bareIpLoopbackCidrs = ok (true, iface1)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem iface0 bareIpLoopbackCidrs = ok (true, iface1)
   addressing : iface1.cx.addressing = bareIpLoopbackAddressing
   deviceMtu : iface1.cx.device_ip_mtu = 1500#u32
   sources4 : iface1.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
@@ -543,7 +546,7 @@ entry remains free after both `add_tcp` calls. -/
 theorem bare_ip_loopback_tcp_three_fixture_with_wake
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    ∃ f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey,
+    ∃ f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey,
       f.closedRow.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
     bare_ip_loopback_interface_configure sources ports ipv4Ids stamp

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollEgressSkipped
@@ -68,7 +69,7 @@ theorem PublicPollAt.tcp_rel {state : p.State} {m : PublicModel p} (at_ : Public
 
 /-- A step of TCP that found nothing: `prepare` offered no segment. -/
 private theorem tcp_step_nothing {a b : p.State}
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
+    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (.Nothing, b.toTuple)) :
     b.ifaceState.stack = a.ifaceState.stack ∧
       (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -184,7 +185,7 @@ private theorem egress_done_covers {before after : p.TcpTable} {active : Bool} {
       exact .inl (Nat.zero_le _)
 
 private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (here : PublicTurnState p isIp s)
     (clock : s.sockets.tcp.now = s.ifaceState.stack.last_now)
     (due : s.sockets.tcp.due_at.val ≤ s.ifaceState.stack.last_now.val) :
@@ -204,7 +205,7 @@ private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State}
 
 omit laws in
 theorem udp_turn_frame {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     s'.sockets.tcp = s.sockets.tcp ∧ s'.ifaceState.stack.last_now = s.ifaceState.stack.last_now := by
   refine ⟨udp_turn_keeps_tcp isIp p.driver p.tcp p.udp run, ?_⟩
@@ -218,7 +219,7 @@ theorem udp_turn_frame {due changed changed' : Bool} {s s' : p.State} {went : if
   exact runs steps
 
 private theorem udp_turn_state {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (here : PublicTurnState p isIp s) :
     PublicTurnState p isIp s' := by
   have runs {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {sent finalSent : Bool} {w : iface.Went}
@@ -237,14 +238,14 @@ that was due, leaves a deadline until which TCP is at rest; when it answered Not
 theorem turn_tcp_rests {s after : p.State} {due waits before marked : Bool} {went : iface.Went}
     (here : PublicTurnState p isIp s) (clock : s.sockets.tcp.now = s.ifaceState.stack.last_now)
     (over : due = true → s.sockets.tcp.due_at.val ≤ s.ifaceState.stack.last_now.val)
-    (run : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, waits) before =
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, waits) before =
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     after.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
       (due = false → after.sockets.tcp = s.sockets.tcp) ∧
       (due = true → TcpDueCovers p after.sockets.tcp after.ifaceState.stack.last_now ∧
         (went = .Nothing → TcpAtRest p after.sockets.tcp after.ifaceState.stack.last_now)) := by
   have udpKeeps {a b : p.State} {d x y : Bool} {w : iface.Went}
-      (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets d x =
+      (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets d x =
         ok (w, b.ifaceState, b.dev, b.sockets, y)) := udp_turn_frame run
   cases due with
   | false =>
@@ -337,7 +338,7 @@ private theorem pull_tcp {s : p.State} {set : p.Sockets} (here : TcpInLoop p tcp
   exact ⟨here.covers, here.idle⟩
 
 omit laws in
-private theorem lower_tcp {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} (here : TcpInLoop p tcpIdle s)
+private theorem lower_tcp {s : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} (here : TcpInLoop p tcpIdle s)
     (clock : stack.last_now = s.ifaceState.stack.last_now) :
     TcpInLoop p tcpIdle ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ :=
   ⟨by show TcpDueCovers p _ stack.last_now; rw [clock]; exact here.covers,

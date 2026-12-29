@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.UdpSourced
@@ -14,6 +15,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private abbrev own : Array U8 4#usize := core.num.U32.to_be_bytes bareIpLoopbackCidr.address
@@ -23,7 +26,7 @@ private theorem own_nonzero : core.num.U32.from_be_bytes own ≠ 0#u32 := by
   decide
 
 /-- A host whose one address is the loopback's answers it for every IPv4 destination. -/
-theorem bare_ip_loopback_picks_own {R MB : Usize} {st : Stack R MB} (one : st.ip.host.v4_len = 1#usize)
+theorem bare_ip_loopback_picks_own {R MB : Usize} {st : stackOn! lm R MB} (one : st.ip.host.v4_len = 1#usize)
     (head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr) (remote : Array U8 4#usize) :
     UdpSourceFor st (.V4 remote) (some (.V4 own)) := by
   obtain ⟨answer, run, chosen⟩ := IpLayerRoutes.select_source4_rfc (Array.to_slice st.ip.host.v4)

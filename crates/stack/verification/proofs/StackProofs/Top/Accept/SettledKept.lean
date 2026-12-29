@@ -104,7 +104,7 @@ theorem settledOf_after_non_poll_of_tells {o : Offsets} {s : Settings} {before a
 /-- `KeepsProgram` for `poll_at`: it leaves the state unchanged and calls no layer. -/
 theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
     (asked : time.Instant) (due : Option time.Instant) (next : p.Iface)
-    (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next)) :
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next)) :
     KeepsProgram o s (PublicCall.pollAt (p := p) (before := before) asked due next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
   have shown := ofRun.shown
@@ -125,7 +125,7 @@ theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
 /-- `KeepsProgram` for `poll_delay`: it leaves the state unchanged and calls no layer. -/
 theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
     (asked : time.Instant) (wait : Option time.Duration) (next : p.Iface)
-    (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next)) :
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next)) :
     KeepsProgram o s (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
   have shown := ofRun.shown

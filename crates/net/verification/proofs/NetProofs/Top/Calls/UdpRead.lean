@@ -35,7 +35,7 @@ calls. `sharedRef` stands for the `&UdpSockets` that `Net::udp` puts in
 `crates/net/src/net/view.rs`). -/
 def udpPeek {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p) (socket : S) :
     Result (core.result.Result (Slice U8 × fictionet_net.net.view.UdpMetadata) sockets.udp.UdpRecvError) := do
-  let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+  let view ← fictionet_net.net.Net.udp p.tcp p.udp p.link.mem bound n socket
   fictionet_net.net.view.Udp.peek p.udp (sharedRef _) view
 
 /-- It runs the stack's `peek` on the socket's row and nothing else. -/
@@ -63,7 +63,7 @@ theorem udp_peek {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handl
 `SocketsOn::sockets`, read through by the translated `Deref` of `SocketsOn`. -/
 theorem udp_mut_peek {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
     {socket : S} {h : sockets.UdpHandle} (names : bound.privateUdpInst.handle socket () = ok h) :
-    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket = ok (view, back) ∧ back view = n ∧
+    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket = ok (view, back) ∧ back view = n ∧
       fictionet_net.net.view.Udp.peek p.udp
           (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _ (mutRef _).derefInst) view =
         udpPeek bound n socket := by
@@ -76,7 +76,7 @@ theorem udp_mut_peek {p : PublicProfile} {S : Type} {bound : fictionet_net.net.h
 /-- `net.udp(socket).peek_options()`, composed as `udpPeek` is. -/
 def udpPeekOptions {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) : Result (core.result.Result (Slice U8) sockets.udp.UdpRecvError) := do
-  let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+  let view ← fictionet_net.net.Net.udp p.tcp p.udp p.link.mem bound n socket
   fictionet_net.net.view.Udp.peek_options p.udp (sharedRef _) view
 
 /-- It runs the stack's `peek_options` on the socket's row and nothing else. -/
@@ -98,7 +98,7 @@ theorem udp_peek_options {p : PublicProfile} {S : Type} {bound : fictionet_net.n
 /-- `net.udp_mut(socket).peek_options()` reads the same, as `udp_mut_peek` says of `peek`. -/
 theorem udp_mut_peek_options {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S}
     (n : NetOf p) {socket : S} {h : sockets.UdpHandle} (names : bound.privateUdpInst.handle socket () = ok h) :
-    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket = ok (view, back) ∧ back view = n ∧
+    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket = ok (view, back) ∧ back view = n ∧
       fictionet_net.net.view.Udp.peek_options p.udp
           (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _ (mutRef _).derefInst) view =
         udpPeekOptions bound n socket := by
@@ -118,7 +118,7 @@ through in `Udp::recv_from_with` (`crates/net/src/net/view.rs`). -/
 def udpRecvFromWith {p : PublicProfile} {S F R : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (call : core.ops.function.FnOnce F (Slice U8 × fictionet_net.net.view.UdpMetadata) R) (n : NetOf p) (socket : S)
     (read : F) : Result (core.result.Result R sockets.udp.UdpRecvError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
   let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from_with p.udp (mutRef _) call view read
   ok (answer, back view)
 
@@ -175,7 +175,7 @@ def udpPeekSlice {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handl
     (socket : S) (out : Slice U8) :
     Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) sockets.udp.UdpRecvError ×
       Slice U8) := do
-  let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+  let view ← fictionet_net.net.Net.udp p.tcp p.udp p.link.mem bound n socket
   fictionet_net.net.view.Udp.peek_slice p.udp (sharedRef _) view out
 
 /-- It runs the stack's `peek_slice` on the socket's row and nothing else; the
@@ -206,7 +206,7 @@ as it was. `mutRef` stands for the `&mut UdpSockets` that `Net::udp_mut` puts in
 `SocketsOn::sockets`, read through by the translated `Deref` of `SocketsOn`. -/
 theorem udp_mut_peek_slice {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
     {socket : S} {h : sockets.UdpHandle} (out : Slice U8) (names : bound.privateUdpInst.handle socket () = ok h) :
-    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket = ok (view, back) ∧ back view = n ∧
+    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket = ok (view, back) ∧ back view = n ∧
       fictionet_net.net.view.Udp.peek_slice p.udp
           (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _ (mutRef _).derefInst) view out =
         udpPeekSlice bound n socket out := by
@@ -225,7 +225,7 @@ def udpRecvFrom {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handle
     (socket : S) (out : Slice U8) :
     Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) sockets.udp.UdpRecvError ×
       NetOf p × Slice U8) := do
-  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
   let (answer, view, filled) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.recv_from p.udp (mutRef _) view out
   ok (answer, back view, filled)
 

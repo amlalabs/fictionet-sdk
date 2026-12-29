@@ -1,21 +1,19 @@
-module
-
-public import FictionetStack.Groups.Stack_is_ip_medium
-import all FictionetStack.Groups.Stack_is_ip_medium
-
-@[expose] public section
+import FictionetStack.Groups.Stack_is_ip_medium
+import StackProofs.Acceptance.OnMemory
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
 variable {R MB : Usize}
 
 /-- Whether the link carries bare IP packets. -/
-theorem is_ip_medium_eq (s : Stack R MB) :
-    Stack.is_ip_medium s = ok (match s.link.medium with | .Ethernet => false | .Ip => true) := by
+theorem is_ip_medium_eq (s : stackOn! lm R MB) :
+    Stack.is_ip_medium lm.mem s = ok (match s.link.medium with | .Ethernet => false | .Ip => true) := by
   unfold Stack.is_ip_medium
   cases s.link.medium <;> rfl
 

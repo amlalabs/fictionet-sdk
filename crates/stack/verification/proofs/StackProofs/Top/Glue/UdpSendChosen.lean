@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Routes.HeldAddress4
 import StackProofs.Top.Glue.UdpEndsNow
 
@@ -12,9 +13,11 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {st : Stack R MB}
+variable {R MB : Usize} {st : stackOn! lm R MB}
 
 /-- The IPv4 source IP answers is an address the host holds, when the count of its addresses fits
 their four places. -/
@@ -33,7 +36,7 @@ theorem UdpSourceFor.held4 {remote : Array U8 4#usize} {source : addresses.Addre
     rw [IpLayerRoutes.holds4_local (ipMem R MB) st.ip.host rfl (by simpa using fits) rfl
       st.ip.host.config ⟨[], []⟩ [] [] a]
     exact congrArg ok ((IpLayerV4.local4_hostOf_iff _ _ _ _ _ _).mpr ⟨cidr, inside, congrArg BitVec.toNat same⟩)
-  have holds : Stack.holds_source st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
+  have holds : Stack.holds_source lm.mem st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
     simp only [Stack.holds_source, lift, Std.bind_ok, UdpLayerRfc.from_to_u32, held, ↓reduceIte]
   unfold udpStackHolds
   simp [nonzero, holds]

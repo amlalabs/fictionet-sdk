@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReplyReoffer
 import StackProofs.Top.Glue.Settles
 import TcpLayer.Top.Wake.OwedRequest
@@ -14,16 +15,16 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {start a b : Stack p.R p.MB} {owed : fictionet_layer_tcp.Owed}
+variable {p : PublicProfile} {start a b : stackOn! p.link p.R p.MB} {owed : fictionet_layer_tcp.Owed}
 
 /-- At `start` the layers below put the reset off. -/
-structure ResetPutOffAt (start : Stack p.R p.MB) (owed : fictionet_layer_tcp.Owed) : Prop where
+structure ResetPutOffAt (start : stackOn! p.link p.R p.MB) (owed : fictionet_layer_tcp.Owed) : Prop where
   lower : ∃ m : PublicModel p, LowerAt m (unlimitedStack start)
   routes : IpRoutesNow start
   waits : ∃ request, TcpTop.OwedRequest owed request ∧ ReplyWaitsBelow start request
 
 /-- The reset was put off, and nothing below ended since; or Link has yet to tell IP what ended, and then TCP hears of it. -/
-def ResetWaits (a : Stack p.R p.MB) (owed : fictionet_layer_tcp.Owed) : Prop :=
+def ResetWaits (a : stackOn! p.link p.R p.MB) (owed : fictionet_layer_tcp.Owed) : Prop :=
   0 < a.link.owed_up_len.val ∨ ∃ start, ResetPutOffAt start owed ∧ Settles start a
 
 theorem ResetWaits.untold (waits : ResetWaits a owed) (untold : Untold a b) : ResetWaits b owed :=

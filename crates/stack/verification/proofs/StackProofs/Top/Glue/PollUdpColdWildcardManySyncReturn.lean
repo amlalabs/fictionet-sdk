@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Top.Glue.SocketSync
 
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -18,7 +21,7 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 /-- The returned socket set, outside its UDP host. -/
 structure SyncSocketsSlowReturn
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : iface.InterfaceOf R MB)
+    (s : ifaceOn! lm R MB)
     (ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop where
   /-- Every field not named here is the one of `ss`. -/
   fields : ss' = { ss with
@@ -53,9 +56,9 @@ private theorem tcp_unblocked_device_mtu
 /-- Any successful `sync_sockets_slow`, with no premise on storage. -/
 theorem sync_sockets_slow_return
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB}
+    {s : ifaceOn! lm R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok ss') :
     SyncSocketsSlowReturn tcp udp s ss ss' := by
   obtain ⟨addrs, checked, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
   have run := sync.unblocked

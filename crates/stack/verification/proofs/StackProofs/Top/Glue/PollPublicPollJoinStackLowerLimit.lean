@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Top.Glue.PollNetTraceReached
 import LinkLayer.Effect.ReceiveLimit.EgressPrepare
@@ -18,6 +19,8 @@ open LinkMarkFree LinkLayerState
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll.LowerLimit
 
 open LinkReceiveLimit
@@ -25,19 +28,19 @@ open LinkReceiveLimit
 variable {R MB : Usize}
 
 /-- The stack `s` with the receive limit `d` on its link. -/
-def limited (d : Usize) (s : Stack R MB) : Stack R MB := { s with link := withLimit d s.link }
+def limited (d : Usize) (s : stackOn! lm R MB) : stackOn! lm R MB := { s with link := withLimit d s.link }
 
-def putFst {α : Type} (d : Usize) (r : Stack R MB × α) : Stack R MB × α := (limited d r.1, r.2)
-def putSnd {α : Type} (d : Usize) (r : α × Stack R MB) : α × Stack R MB := (r.1, limited d r.2)
-def putMid {α β : Type} (d : Usize) (r : α × Stack R MB × β) : α × Stack R MB × β := (r.1, limited d r.2.1, r.2.2)
+def putFst {α : Type} (d : Usize) (r : stackOn! lm R MB × α) : stackOn! lm R MB × α := (limited d r.1, r.2)
+def putSnd {α : Type} (d : Usize) (r : α × stackOn! lm R MB) : α × stackOn! lm R MB := (r.1, limited d r.2)
+def putMid {α β : Type} (d : Usize) (r : α × stackOn! lm R MB × β) : α × stackOn! lm R MB × β := (r.1, limited d r.2.1, r.2.2)
 
-local notation "Mem" => fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+local notation "Mem" => lm.mem
 
 /-- A call that gives the same answer with any limit, compared with its own run. -/
-private theorem same_run {β : Type} {put : Usize → β → β} {call callN : ArrayLink → Result β}
+private theorem same_run {β : Type} {put : Usize → β → β} {call callN : lm.State → Result β}
     (over : ∀ d e answer, put d (put e answer) = put d answer)
-    (free : ∀ (s : ArrayLink) (d : Usize), call (withLimit d s) = (callN (withLimit 0#usize s) >>= fun r => ok (put d r)))
-    (s : ArrayLink) (d : Usize) : call (withLimit d s) = (call s >>= fun r => ok (put d r)) := by
+    (free : ∀ (s : lm.State) (d : Usize), call (withLimit d s) = (callN (withLimit 0#usize s) >>= fun r => ok (put d r)))
+    (s : lm.State) (d : Usize) : call (withLimit d s) = (call s >>= fun r => ok (put d r)) := by
   have own := free s s.receive_limit
   rw [show withLimit s.receive_limit s = s from rfl] at own
   rw [free s d, own]
@@ -47,39 +50,39 @@ section Link
 
 open fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal
 
-theorem prepare_free (s : ArrayLink) (d : Usize) (now : U64) :
+theorem prepare_free (s : lm.State) (d : Usize) (now : U64) :
     prepare Mem (withLimit d s) now = (prepare Mem s now >>= fun r => ok (limitSnd d r)) :=
   same_run (call := fun s => prepare Mem s now) (callN := fun s => prepareN Mem s now) (by intros; rfl)
     (by rintro ⟨⟩ d; exact prepare_limit ..) s d
 
-theorem emit_free (s : ArrayLink) (d : Usize) (now : U64) (out : Slice U8) :
+theorem emit_free (s : lm.State) (d : Usize) (now : U64) (out : Slice U8) :
     emit Mem (withLimit d s) now out = (emit Mem s now out >>= fun r => ok (limitFst d r)) :=
   same_run (call := fun s => emit Mem s now out) (callN := fun s => emitN Mem s now out) (by intros; rfl)
     (by rintro ⟨⟩ d; exact emit_limit ..) s d
 
-theorem header_free (s : ArrayLink) (d : Usize) (request : fictionet_interface_packets.Frame U32) :
+theorem header_free (s : lm.State) (d : Usize) (request : fictionet_interface_packets.Frame U32) :
     header Mem (withLimit d s) request = (header Mem s request >>= fun r => ok (limitSnd d r)) :=
   same_run (call := fun s => header Mem s request) (callN := fun s => headerN Mem s request) (by intros; rfl)
     (by rintro ⟨⟩ d; exact header_limit ..) s d
 
-theorem want_retry_free (s : ArrayLink) (d : Usize) (now : U64) (request : fictionet_interface_packets.Frame U32) :
+theorem want_retry_free (s : lm.State) (d : Usize) (now : U64) (request : fictionet_interface_packets.Frame U32) :
     want_retry Mem (withLimit d s) now request = (want_retry Mem s now request >>= fun r => ok (limitSnd d r)) :=
   same_run (call := fun s => want_retry Mem s now request) (callN := fun s => wantRetryN Mem s now request)
     (by intros; rfl) (by rintro ⟨⟩ d; exact wantRetry_limit ..) s d
 
-theorem wrap_free (s : ArrayLink) (d : Usize) (now : U64) (request : fictionet_interface_packets.Frame U32)
+theorem wrap_free (s : lm.State) (d : Usize) (now : U64) (request : fictionet_interface_packets.Frame U32)
     (out : Slice U8) :
     wrap Mem (withLimit d s) now request out = (wrap Mem s now request out >>= fun r => ok (limitFst d r)) :=
   same_run (call := fun s => wrap Mem s now request out) (callN := fun s => wrapN Mem s now request out)
     (by intros; rfl) (by rintro ⟨⟩ d; exact wrap_limit ..) s d
 
-theorem wake_free (s : ArrayLink) (d : Usize) : wake Mem (withLimit d s) = wake Mem s := wake_same Mem s d
+theorem wake_free (s : lm.State) (d : Usize) : wake Mem (withLimit d s) = wake Mem s := wake_same Mem s d
 
-theorem takes_known_free (s : ArrayLink) (d : Usize) (hop : fictionet_core.addresses.Address) :
+theorem takes_known_free (s : lm.State) (d : Usize) (hop : fictionet_core.addresses.Address) :
     fictionet_layer_link.Link.takes_known Mem (withLimit d s) hop = fictionet_layer_link.Link.takes_known Mem s hop :=
   takes_known_same Mem s d hop
 
-theorem advance_free (s : ArrayLink) (d : Usize) (now : U64) :
+theorem advance_free (s : lm.State) (d : Usize) (now : U64) :
     fictionet_layer_link.Link.advance Mem (withLimit d s) now =
       (fictionet_layer_link.Link.advance Mem s now >>= fun r => ok (withLimit d r)) := by
   rw [LinkEffect.advance_eq, LinkEffect.advance_eq, bind_tc_eq, Std.bind_ok]
@@ -90,20 +93,20 @@ end Link
 /-- Stated on the fields, so that each rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
+    (link : lm.State) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
     (d : Usize) :
-    Stack.sync_link_due (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) =
-      (Stack.sync_link_due (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited d r)) := by
+    Stack.sync_link_due lm.mem (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) =
+      (Stack.sync_link_due lm.mem (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited d r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, withLimit]
 
 theorem puts_off_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : ArrayLink) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
+    (link : lm.State) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups)
     (request : fictionet_interface_packets.Frame U32) (d : Usize) :
-    tx.Stack.puts_off (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) request =
-      (tx.Stack.puts_off (Stack.mk a b c e f g h link ip turn lookups) request >>= fun r => ok (putSnd d r)) := by
+    tx.Stack.puts_off lm.mem (Stack.mk a b c e f g h (withLimit d link) ip turn lookups) request =
+      (tx.Stack.puts_off lm.mem (Stack.mk a b c e f g h link ip turn lookups) request >>= fun r => ok (putSnd d r)) := by
   rw [StackEffect.Tx.puts_off_eq, StackEffect.Tx.puts_off_eq, takes_known_free]
   split
   · simp only [bind_tc_eq, Std.bind_ok]; rfl
@@ -123,23 +126,23 @@ local macro "lower_free" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `
     | (refine bind_congr' (fun _ => ?_); try limit_out [$ls,*])
     | (split <;> (try simp only [*]) <;> try limit_out [$ls,*]))))
 
-theorem prepare_link_free (s : Stack R MB) (d : Usize) :
-    tx.Stack.prepare_link (limited d s) = (tx.Stack.prepare_link s >>= fun r => ok (putSnd d r)) := by
+theorem prepare_link_free (s : stackOn! lm R MB) (d : Usize) :
+    tx.Stack.prepare_link lm.mem (limited d s) = (tx.Stack.prepare_link lm.mem s >>= fun r => ok (putSnd d r)) := by
   unfold tx.Stack.prepare_link
   lower_free [Std.bind_ok]
 
-theorem prepare_ip_free (s : Stack R MB) (d : Usize) :
-    tx.Stack.prepare_ip (limited d s) = (tx.Stack.prepare_ip s >>= fun r => ok (putSnd d r)) := by
+theorem prepare_ip_free (s : stackOn! lm R MB) (d : Usize) :
+    tx.Stack.prepare_ip lm.mem (limited d s) = (tx.Stack.prepare_ip lm.mem s >>= fun r => ok (putSnd d r)) := by
   unfold tx.Stack.prepare_ip
   lower_free [Std.bind_ok]
 
-theorem emit_link_free (s : Stack R MB) (d : Usize) (plan : tx.LinkPlan) (out : Slice U8) :
-    tx.Stack.emit_link (limited d s) plan out = (tx.Stack.emit_link s plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_link_free (s : stackOn! lm R MB) (d : Usize) (plan : tx.LinkPlan) (out : Slice U8) :
+    tx.Stack.emit_link lm.mem (limited d s) plan out = (tx.Stack.emit_link lm.mem s plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_link
   lower_free [Std.bind_ok]
 
-theorem emit_ip_free (s : Stack R MB) (d : Usize) (plan : tx.IpOnlyPlan) (out : Slice U8) :
-    tx.Stack.emit_ip (limited d s) plan out = (tx.Stack.emit_ip s plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_ip_free (s : stackOn! lm R MB) (d : Usize) (plan : tx.IpOnlyPlan) (out : Slice U8) :
+    tx.Stack.emit_ip lm.mem (limited d s) plan out = (tx.Stack.emit_ip lm.mem s plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_ip
   lower_free [Std.bind_ok]
 
@@ -148,8 +151,8 @@ local macro "leaf" : tactic => `(tactic| first
   | (dsimp only; rw [Std.bind_ok]; done)
   | (dsimp only; rw [Std.bind_ok]; rfl))
 
-theorem prepare_lower_ip_free (s : Stack R MB) (d : Usize) :
-    tx.Stack.prepare_lower_ip (limited d s) = (tx.Stack.prepare_lower_ip s >>= fun r => ok (putSnd d r)) := by
+theorem prepare_lower_ip_free (s : stackOn! lm R MB) (d : Usize) :
+    tx.Stack.prepare_lower_ip lm.mem (limited d s) = (tx.Stack.prepare_lower_ip lm.mem s >>= fun r => ok (putSnd d r)) := by
   unfold tx.Stack.prepare_lower_ip
   rw [prepare_ip_free]
   simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
@@ -174,8 +177,8 @@ theorem prepare_lower_ip_free (s : Stack R MB) (d : Usize) :
           limited, wake_free, Std.bind_assoc, Std.uncurry_apply_pair]
         leaf
 
-theorem prepare_lower_link_free (s : Stack R MB) (d : Usize) :
-    tx.Stack.prepare_lower_link (limited d s) = (tx.Stack.prepare_lower_link s >>= fun r => ok (putSnd d r)) := by
+theorem prepare_lower_link_free (s : stackOn! lm R MB) (d : Usize) :
+    tx.Stack.prepare_lower_link lm.mem (limited d s) = (tx.Stack.prepare_lower_link lm.mem s >>= fun r => ok (putSnd d r)) := by
   unfold tx.Stack.prepare_lower_link
   rw [prepare_link_free]
   simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
@@ -184,7 +187,7 @@ theorem prepare_lower_link_free (s : Stack R MB) (d : Usize) :
   cases next with
   | some plan => leaf
   | none =>
-    change (tx.Stack.needs_ip_drain s1 >>= _) = _
+    change (tx.Stack.needs_ip_drain lm.mem s1 >>= _) = _
     dsimp only
     simp only [bind_tc_eq, Std.bind_assoc]
     refine bind_congr' fun drain => ?_
@@ -194,10 +197,10 @@ theorem prepare_lower_link_free (s : Stack R MB) (d : Usize) :
       simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]
       exact bind_congr' fun _ => by leaf
 
-theorem prepare_lower_free (s : Stack R MB) (d : Usize) :
-    tx.Stack.prepare_lower (limited d s) = (tx.Stack.prepare_lower s >>= fun r => ok (putSnd d r)) := by
+theorem prepare_lower_free (s : stackOn! lm R MB) (d : Usize) :
+    tx.Stack.prepare_lower lm.mem (limited d s) = (tx.Stack.prepare_lower lm.mem s >>= fun r => ok (putSnd d r)) := by
   unfold tx.Stack.prepare_lower
-  change (tx.Stack.needs_link_drain s >>= _) = _
+  change (tx.Stack.needs_link_drain lm.mem s >>= _) = _
   simp only [bind_tc_eq, Std.bind_assoc]
   refine bind_congr' fun drainLink => ?_
   cases drainLink with
@@ -205,7 +208,7 @@ theorem prepare_lower_free (s : Stack R MB) (d : Usize) :
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, limited, advance_free, Std.bind_assoc, Std.bind_ok, bind_tc_eq]
     refine bind_congr' fun link => ?_
-    change (tx.Stack.needs_ip_drain { s with link } >>= _) = _
+    change (tx.Stack.needs_ip_drain lm.mem { s with link } >>= _) = _
     simp only [bind_tc_eq]
     refine bind_congr' fun drainIp => ?_
     cases drainIp with
@@ -214,15 +217,15 @@ theorem prepare_lower_free (s : Stack R MB) (d : Usize) :
       simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]
       exact bind_congr' fun _ => by leaf
 
-theorem emit_lower_free (s : Stack R MB) (d : Usize) (step : tx.LowerStep) (out : Slice U8) :
-    tx.Stack.emit_lower (limited d s) step out = (tx.Stack.emit_lower s step out >>= fun r => ok (putFst d r)) := by
+theorem emit_lower_free (s : stackOn! lm R MB) (d : Usize) (step : tx.LowerStep) (out : Slice U8) :
+    tx.Stack.emit_lower lm.mem (limited d s) step out = (tx.Stack.emit_lower lm.mem s step out >>= fun r => ok (putFst d r)) := by
   cases step with
   | Link plan => exact emit_link_free s d plan out
   | Ip plan => exact emit_ip_free s d plan out
 
-theorem lower_step_free {D : Type} (driver : device.Device D) (s : Stack R MB) (d : Usize) (now : time.Instant) (dev : D) :
-    iface.egress.InterfaceOf.lower_step driver (limited d s) now dev =
-      (iface.egress.InterfaceOf.lower_step driver s now dev >>= fun r => ok (putMid d r)) := by
+theorem lower_step_free {D : Type} (driver : device.Device D) (s : stackOn! lm R MB) (d : Usize) (now : time.Instant) (dev : D) :
+    iface.egress.InterfaceOf.lower_step lm.mem driver (limited d s) now dev =
+      (iface.egress.InterfaceOf.lower_step lm.mem driver s now dev >>= fun r => ok (putMid d r)) := by
   unfold iface.egress.InterfaceOf.lower_step
   rw [prepare_lower_free]
   simp only [bind_tc_eq, Std.bind_assoc, Std.bind_ok]
@@ -251,10 +254,10 @@ end StackGlue.Poll.LowerLimit
 namespace StackGlue.Poll
 
 /-- A native lower step, on the stack with no receive limit. The limit stays. -/
-theorem lower_step_unlimited {R MB : Usize} {D : Type} {driver : device.Device D} {s out : Stack R MB}
+theorem lower_step_unlimited {R MB : Usize} {D : Type} {driver : device.Device D} {s out : stackOn! lm R MB}
     {now : time.Instant} {dev dev' : D} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, out, dev')) :
-    iface.egress.InterfaceOf.lower_step driver (unlimitedStack s) now dev = ok (went, unlimitedStack out, dev') ∧
+    (run : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, out, dev')) :
+    iface.egress.InterfaceOf.lower_step lm.mem driver (unlimitedStack s) now dev = ok (went, unlimitedStack out, dev') ∧
       out.link.receive_limit = s.link.receive_limit := by
   have free := LowerLimit.lower_step_free driver s
   constructor

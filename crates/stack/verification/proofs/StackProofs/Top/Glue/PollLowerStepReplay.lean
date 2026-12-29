@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollEntryPrefixArrive
@@ -12,11 +13,12 @@ import FictionetStack
 exactly what is asked, no frame is dropped for its size. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
-open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer ipTakes linkTakes)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer ipTakes)
 open Machines.Calls Machines.Storage
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -39,13 +41,13 @@ theorem deviceTransmitExact_of_exactTxGrant (dev : D) (h : ExactTxGrant driver n
 
 /-- Every `.Now` answer of Link's `header` adds at most `HEADER` (`14`) octets
 (`0` on bare IP, `14` on Ethernet), unconditionally for every `device_mtu`. -/
-theorem link_header_len_le_header {link headed : StackDriven.LinkState}
+theorem link_header_len_le_header {link headed : lm.State}
     {frame : fictionet_interface_packets.Frame U32}
     {offer : layer.Header fictionet_interface_frames.Device}
-    (h : linkTakes.LayerInst.header link frame = ok (.Now offer, headed)) :
+    (h : lm.takes.LayerInst.header link frame = ok (.Now offer, headed)) :
     offer.len.val ≤ HEADER.val := by
-  have read := LinkEffect.header_answer_of_ok linkMem link headed frame (.Now offer) h
-  have run := (LinkEffect.header_effect linkMem link frame (.Now offer)).mp read
+  have read := LinkEffect.header_answer_of_ok lm.mem link headed frame (.Now offer) h
+  have run := (LinkEffect.header_effect lm.mem link frame (.Now offer)).mp read
   cases run with
   | bare _ _ _ => exact Nat.zero_le _
   | v4 _ _ _ hv4 => cases hv4; exact le_rfl
@@ -88,16 +90,16 @@ inductive LowerDeviceOutcome (driver : device.Device D) (now : time.Instant) (de
       LowerDeviceOutcome driver now dev0 .Sent (some bytes) dev1
 
 /-- Unconditionally, `InterfaceOf.lower_step` never returns `Went.Retry`. -/
-theorem lower_step_ne_retry {s out : Stack R MB} {dev deviceOut : D} {answer : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, out, deviceOut)) :
+theorem lower_step_ne_retry {s out : stackOn! lm R MB} {dev deviceOut : D} {answer : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (answer, out, deviceOut)) :
     answer ≠ .Retry := by
   intro hRetry
   subst hRetry
   exact lower_step_not_retry driver now s out dev deviceOut returned
 
 /-- Unconditionally, `InterfaceOf.lower_step` returns `.Nothing`, `.Sent`, or `.Full`. -/
-theorem lower_step_outcomes {s out : Stack R MB} {dev deviceOut : D} {answer : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, out, deviceOut)) :
+theorem lower_step_outcomes {s out : stackOn! lm R MB} {dev deviceOut : D} {answer : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (answer, out, deviceOut)) :
     answer = .Nothing ∨ answer = .Sent ∨ answer = .Full := by
   cases answer with
   | Nothing => exact Or.inl rfl

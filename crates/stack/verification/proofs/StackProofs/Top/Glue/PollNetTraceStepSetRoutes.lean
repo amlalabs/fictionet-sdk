@@ -13,7 +13,7 @@ the addressing the next poll installs, and leaves the stack. -/
 theorem PublicCall.setRoutes_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool} {next : p.Iface}
-      (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
+      (ran : iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)) :
     (PublicCall.setRoutes (p := p) (before := before) routes answer next ran : PublicCall p before
     (before.withIface next)).StepsSaw model :=
   have kept := set_routes_frame ran

@@ -44,9 +44,9 @@ is the one the settings and the device share. -/
 theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p before m)
     (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld before.ifaceState.cx)
     {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
-    (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
+    (none_ : sockets.tcp_calls.active_ends p.link.mem before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
     {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (clock : step.now = before.ifaceState.now.micros.val)
-    (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
+    (addressing : iface.InterfaceOf.addressing p.link.mem before.ifaceState = ok step.addressing) :
     TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err e)) := by
   have shown : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm

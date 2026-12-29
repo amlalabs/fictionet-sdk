@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
 
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
@@ -14,34 +17,34 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : d
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem prepare_link_keeps_medium {s mid : Stack R MB} {plan : Option tx.LinkPlan}
-    (ran : tx.Stack.prepare_link s = ok (plan, mid)) : mid.link.medium = s.link.medium :=
+theorem prepare_link_keeps_medium {s mid : stackOn! lm R MB} {plan : Option tx.LinkPlan}
+    (ran : tx.Stack.prepare_link lm.mem s = ok (plan, mid)) : mid.link.medium = s.link.medium :=
   prepare_link_keeps_link (medium_keeps _).toLinkDrains ran rfl
 
-theorem prepare_lower_keeps_medium {s mid : Stack R MB} {step : Option tx.LowerStep}
-    (ran : tx.Stack.prepare_lower s = ok (step, mid)) : mid.link.medium = s.link.medium :=
+theorem prepare_lower_keeps_medium {s mid : stackOn! lm R MB} {step : Option tx.LowerStep}
+    (ran : tx.Stack.prepare_lower lm.mem s = ok (step, mid)) : mid.link.medium = s.link.medium :=
   prepare_lower_keeps_link (medium_keeps _).toLinkDrains ran rfl
 
-theorem lower_step_keeps_medium {s next : Stack R MB} {dev nextDev : D} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, next, nextDev)) :
+theorem lower_step_keeps_medium {s next : stackOn! lm R MB} {dev nextDev : D} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, next, nextDev)) :
     next.link.medium = s.link.medium :=
   lower_step_keeps_link (medium_keeps _).toLinkDrains step rfl
 
-theorem lower_drain_keeps_medium {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
+theorem lower_drain_keeps_medium {s out : stackOn! lm R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) : out.link.medium = s.link.medium := by
   induction run with
   | idle step | blocked step | retry step => exact lower_step_keeps_medium step
   | sent step _ ih => exact ih.trans (lower_step_keeps_medium step)
 
-theorem tcp_step_keeps_medium {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_keeps_medium {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link.medium = s.stack.link.medium :=
   tcp_step_keeps_link (medium_keeps _).toLinkSendKeeps step rfl
 
-theorem udp_step_keeps_medium {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_keeps_medium {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link.medium = s.stack.link.medium :=
   udp_step_keeps_link (medium_keeps _).toLinkSendKeeps step rfl
 

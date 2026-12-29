@@ -5,7 +5,7 @@ import LayerRfc.Form
 /-! Recover the joined receipts of a returned lower step. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
-open StackDriven.Prepare (chainPrepare ifaceEmit linkTakes ipLayer)
+open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false

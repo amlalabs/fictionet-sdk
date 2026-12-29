@@ -43,12 +43,12 @@ private theorem PublicReached.send_mtu (reached : PublicReached p state m) {hop 
       simp only [medium, configuredLinkLogRelForMedium, six, ↓reduceIte] at held
       exact (LinkLayerTop.mtu6_least held.1 :)
 
-theorem PublicReached.network_most (reached : PublicReached p state m) {lower next : Network p.R p.MB}
+theorem PublicReached.network_most (reached : PublicReached p state m) {lower next : Network p.link p.R p.MB}
     (ip : lower.upper = state.ifaceState.stack.ip)
     (link : lower.lower.device_mtu = state.ifaceState.stack.link.device_mtu)
     (six : lower.lower.nd.link_mtu = state.ifaceState.stack.link.nd.link_mtu)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
-    (run : (networkStill p.R p.MB).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
+    (run : (networkStill p.link p.R p.MB).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
     IpLayerTop.OverMost m.base.ipCfg.mtu.val request most := by
   obtain ⟨_, _, _, _, _, st, at_⟩ : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       state.ifaceState.stack.ip m.ipLog m.ipEvents := by
@@ -56,7 +56,7 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
     · exact staged.ip
     · exact still.ip
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipStill p.R p.MB) (ipStill p.R p.MB).LayerInst
-    StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
+    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
       _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicPollJoinRxJoined
@@ -36,7 +37,7 @@ private theorem bind_ran {α β : Type} {first : Result α} {rest : α → Resul
     (run : first = ok value) (more : rest value = answer) : (first >>= rest) = answer := by
   rw [run, bind_tc_eq, Std.bind_ok]; exact more
 
-private theorem drain_unlimited {U : Type} {upper : Upper U} {now : U64} {link : StackEffect.DrainLink}
+private theorem drain_unlimited {U : Type} {upper : Upper U} {now : U64} {link : p.link.State}
     {ip : StackEffect.DrainIp p.R p.MB} {before : U} {out} (run : StackEffect.DrainRun upper now link ip before out) :
     StackEffect.DrainRun upper now (unboundedReceive link) ip before (unboundedReceive out.1, out.2) ∧
       out.1.receive_limit = link.receive_limit := by
@@ -52,9 +53,9 @@ private theorem drain_unlimited {U : Type} {upper : Upper U} {now : U64} {link :
     exact ⟨.taken same_ told ih.1, ih.2.trans limit⟩
 
 /-- The loop on the stack with no receive limit. -/
-theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : Stack p.R p.MB} {before after : U}
-    (run : Stack.drain_link_up upper start before = ok (out, after)) :
-    Stack.drain_link_up upper (unlimitedStack start) before = ok (unlimitedStack out, after) ∧
+theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : stackOn! p.link p.R p.MB} {before after : U}
+    (run : Stack.drain_link_up p.link.mem upper start before = ok (out, after)) :
+    Stack.drain_link_up p.link.mem upper (unlimitedStack start) before = ok (unlimitedStack out, after) ∧
       out.link.receive_limit = start.link.receive_limit := by
   unfold Stack.drain_link_up at run ⊢
   obtain ⟨⟨link, ip, _⟩, loop, run⟩ := Library.bind_ok_inv run
@@ -71,8 +72,8 @@ theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : Stack 
   split at deadline <;> rename_i less <;> simp only [less, ↓reduceIte] <;> cases Library.ok_inj deadline <;> rfl
 
 /-- The loop writes Link, IP and the deadline, and nothing else of the stack. -/
-private theorem drain_writes {U : Type} {upper : Upper U} {start out : Stack p.R p.MB} {before after : U}
-    (run : Stack.drain_link_up upper start before = ok (out, after)) :
+private theorem drain_writes {U : Type} {upper : Upper U} {start out : stackOn! p.link p.R p.MB} {before after : U}
+    (run : Stack.drain_link_up p.link.mem upper start before = ok (out, after)) :
     out = { start with link := out.link, ip := out.ip, link_due := out.link_due } := by
   unfold Stack.drain_link_up at run
   obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -82,7 +83,7 @@ private theorem drain_writes {U : Type} {upper : Upper U} {start out : Stack p.R
   split at deadline <;> cases Library.ok_inj deadline <;> rfl
 
 /-- Each lookup reported and each resumption leaves the UDP table's entries and rows. -/
-private theorem drain_table {now : U64} {link : StackEffect.DrainLink} {ip : StackEffect.DrainIp p.R p.MB}
+private theorem drain_table {now : U64} {link : p.link.State} {ip : StackEffect.DrainIp p.R p.MB}
     {before : p.Sockets} {out} (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) now link ip before out) :
     UdpTableAged p.udp before.udp out.2.2.udp := by
   induction run with
@@ -95,7 +96,7 @@ private theorem drain_table {now : U64} {link : StackEffect.DrainLink} {ip : Sta
     exact (first.trans (udpSocketUnblocked_aged p.storage.udpLayer told)).trans ih
 
 /-- Every native pull of Link before the transports' reports. -/
-theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained : Stack p.R p.MB}
+theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained : stackOn! p.link p.R p.MB}
     {heard : p.Sockets} (run : PullPhaseNotices p.tcp p.udp before.ifaceState.stack before.sockets drained heard) :
     PublicSyncedStep p PublicReceived before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
   intro m at_ synced
@@ -104,7 +105,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
     | idle => exact .refl _
     | drained _ loop => exact drain_table loop
   have native : drained = before.ifaceState.stack ∧ heard = before.sockets ∨
-      Stack.drain_link_up (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets = ok (drained, heard) := by
+      Stack.drain_link_up p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets = ok (drained, heard) := by
     cases run with
     | idle => exact .inl ⟨rfl, rfl⟩
     | drained _ loop deadline =>
@@ -144,7 +145,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
       synced := synced }
-  have whole (native' : Stack.drain_link_up (socketUpper p.tcp p.udp) start.stack before.sockets =
+  have whole (native' : Stack.drain_link_up p.link.mem (socketUpper p.tcp p.udp) start.stack before.sockets =
       ok (unlimitedStack drained, heard)) :
       PublicPollRan p before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
@@ -164,9 +165,9 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances
     · obtain ⟨sameLink, sameIp, sameTurn, rfl⟩ := drain_link_up_idle_keeps_layers idle nativeFree
       have link : drained.link = before.ifaceState.stack.link := by
-        have fields := congrArg (fun l : StackDriven.LinkState => { l with receive_limit := before.ifaceState.stack.link.receive_limit })
+        have fields := congrArg (fun l : p.link.State => { l with receive_limit := before.ifaceState.stack.link.receive_limit })
           sameLink
-        change ({ drained.link with receive_limit := before.ifaceState.stack.link.receive_limit } : StackDriven.LinkState) =
+        change ({ drained.link with receive_limit := before.ifaceState.stack.link.receive_limit } : p.link.State) =
           before.ifaceState.stack.link at fields
         rw [← limit] at fields; exact fields
       have due : drained.link_due = before.ifaceState.stack.link_due := by

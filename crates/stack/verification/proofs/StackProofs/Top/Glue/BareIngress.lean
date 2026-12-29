@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_ip_refused
 import FictionetStack.Groups.is_error
 import StackProofs.Effect.Tx.LinkIpChain
@@ -18,15 +19,17 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
 variable {R MB : Usize}
 
 /-- The bare-IP entrance returns exactly the same stack and upper state as
 the general arrival, including for empty, oversized and non-IPv4 input. -/
-theorem deliver_frame_ip_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : U)
+theorem deliver_frame_ip_eq {U : Type} (upper : Upper U) (s : stackOn! lm R MB) (u : U)
     (frame : Slice U8) (medium : s.link.medium = .Ip) :
-    Stack.deliver_frame_ip upper s u frame = Stack.deliver_frame upper s u frame := by
+    Stack.deliver_frame_ip lm.mem upper s u frame = Stack.deliver_frame lm.mem upper s u frame := by
   unfold Stack.deliver_frame_ip
   cases bytes : frame.val with
   | nil =>
@@ -38,7 +41,7 @@ theorem deliver_frame_ip_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : U
       simp [core.slice.Slice.is_empty, Slice.length, bytes]
     have byte : Slice.index_usize frame 0#usize = ok first := by
       simp [Slice.index_usize, Slice.getElem?_Usize_eq, bytes]
-    have limit : fictionet_layer_link.Link.impl.receive_limit StackEffect.Tx.linkMem s.link =
+    have limit : fictionet_layer_link.Link.impl.receive_limit lm.mem s.link =
         ok s.link.receive_limit := rfl
     simp only [nonempty, bind_ok, Bool.false_eq_true, ↓reduceIte, limit]
     by_cases fits : Slice.len frame ≤ s.link.receive_limit

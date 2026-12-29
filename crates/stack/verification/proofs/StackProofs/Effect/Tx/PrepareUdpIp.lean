@@ -1,17 +1,15 @@
-module
-
-public import StackProofs.Effect.Tx.TxIpHeader
-public import FictionetStack.Groups.tx_UdpIpStep
-public import Library
-import all FictionetStack.Groups.tx_UdpIpStep
-
-@[expose] public section
+import StackProofs.Effect.Tx.TxIpHeader
+import FictionetStack.Groups.tx_UdpIpStep
+import Library
+import StackProofs.Acceptance.OnMemory
 
 /-! # `prepare_udp_ip`: the next UDP datagram over bare IP -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
@@ -22,35 +20,35 @@ for the datagram and it can be sent (`emit`), or IP must wait for a way to the
 destination: it is asked for one and UDP keeps the datagram (`later`), or the
 datagram can never leave and UDP is told why (`never`). The turn passes to TCP
 when nothing is sent now. -/
-inductive PrepareUdpIp (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : Stack R MB)
+inductive PrepareUdpIp (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm R MB)
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) :
-    tx.UdpIpStep → Stack R MB → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
+    tx.UdpIpStep → stackOn! lm R MB → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
   | idle {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (none, host')) :
       PrepareUdpIp mem s host .None s host'
   | emit {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit header} {total : Usize}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (now : tx.Stack.tx_ip_header s unit.requested = ok (.Now header))
+      (now : tx.Stack.tx_ip_header lm.mem s unit.requested = ok (.Now header))
       (size : header.len + unit.len = ok total) :
       PrepareUdpIp mem s host (.Emit ⟨header.len, total, unit.requested⟩) { s with turn := .Second } host'
   | later {host' kept : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit ip}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (wait : tx.Stack.tx_ip_header s unit.requested = ok .Later)
+      (wait : tx.Stack.tx_ip_header lm.mem s unit.requested = ok .Later)
       (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip s.last_now unit.requested = ok ip)
       (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem host' s.last_now = ok kept) :
       PrepareUdpIp mem s host .Retry { s with ip := ip, turn := .First } kept
   | never {host' told : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit why}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (refused : tx.Stack.tx_ip_header s unit.requested = ok (.Never why))
+      (refused : tx.Stack.tx_ip_header lm.mem s unit.requested = ok (.Never why))
       (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now why = ok told) :
       PrepareUdpIp mem s host .Retry { s with turn := .First } told
 
-variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : Stack R MB}
+variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm R MB}
   {host host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {step : tx.UdpIpStep}
 
 theorem prepare_udp_ip_iff :
-    tx.Stack.prepare_udp_ip mem s host = ok (step, s', host') ↔ PrepareUdpIp mem s host step s' host' := by
+    tx.Stack.prepare_udp_ip lm.mem mem s host = ok (step, s', host') ↔ PrepareUdpIp mem s host step s' host' := by
   unfold tx.Stack.prepare_udp_ip
   simp only [tx_ip_header_turn]
   constructor
@@ -79,20 +77,20 @@ theorem prepare_udp_ip_iff :
     · simp only [offered, refused, unsent, bind_ok, uncurry_apply_pair]
 
 /-- The case that ran. -/
-theorem PrepareUdpIp.of_run (run : tx.Stack.prepare_udp_ip mem s host = ok (step, s', host')) :
+theorem PrepareUdpIp.of_run (run : tx.Stack.prepare_udp_ip lm.mem mem s host = ok (step, s', host')) :
     PrepareUdpIp mem s host step s' host' := prepare_udp_ip_iff.mp run
 
 /-- Each case is what the call answers. -/
 theorem PrepareUdpIp.run (case_ : PrepareUdpIp mem s host step s' host') :
-    tx.Stack.prepare_udp_ip mem s host = ok (step, s', host') := prepare_udp_ip_iff.mpr case_
+    tx.Stack.prepare_udp_ip lm.mem mem s host = ok (step, s', host') := prepare_udp_ip_iff.mpr case_
 
 /-- The call reads the link only for the header, and returns it and the generation as they were:
 a change of them that the header does not see goes through the call. -/
 theorem prepare_udp_ip_link (change : _ → _) (gen)
-    (same : ∀ request, tx.Stack.tx_ip_header { s with link := change s.link, config_gen := gen } request =
-      tx.Stack.tx_ip_header s request) :
-    tx.Stack.prepare_udp_ip mem { s with link := change s.link, config_gen := gen } host =
-      (tx.Stack.prepare_udp_ip mem s host >>= fun r =>
+    (same : ∀ request, tx.Stack.tx_ip_header lm.mem { s with link := change s.link, config_gen := gen } request =
+      tx.Stack.tx_ip_header lm.mem s request) :
+    tx.Stack.prepare_udp_ip lm.mem mem { s with link := change s.link, config_gen := gen } host =
+      (tx.Stack.prepare_udp_ip lm.mem mem s host >>= fun r =>
         ok (r.1, { r.2.1 with link := change r.2.1.link, config_gen := gen }, r.2.2)) := by
   have header := fun request => (tx_ip_header_turn _ .Second request).trans (same request)
   unfold tx.Stack.prepare_udp_ip

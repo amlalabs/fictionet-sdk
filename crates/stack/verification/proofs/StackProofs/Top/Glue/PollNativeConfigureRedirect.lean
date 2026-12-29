@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureOwed
 import StackProofs.Top.Glue.PollNativeConfigureGateway
 
@@ -8,6 +9,8 @@ open fictionet_stack fictionet_layer_ip IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -52,7 +55,7 @@ private theorem keep_redirect4_key_iff {host after : StackDifftest.StackHost R M
 
 /-- The actual returned Stack reinstalls the saved redirect iff all the checks
 of `Host.keep_redirect4` succeed on the host `Ip.set_gateway4` runs it on. -/
-theorem NativeStackConfigureStages.returned_redirect_iff {before out : Stack R MB}
+theorem NativeStackConfigureStages.returned_redirect_iff {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (src dst : U32) (tos : U8) (gateway : U32) :

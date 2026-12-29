@@ -13,7 +13,7 @@ variable {p : PublicProfile} {before : p.State}
 
 theorem keepsProgram_pollIngressSingle {s : Settings} (asked : time.Instant) (answer : iface.PollIngressSingleResult)
     (next : p.State)
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState asked before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState asked before.dev
       before.sockets = ok (answer, next.toTuple)) :
     KeepsProgram codeOffsets s (PublicCall.pollIngressSingle (p := p) (before := before) asked answer next ran) :=
   fun stands saw valid reached ofRun read tells _ clock =>

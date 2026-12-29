@@ -54,7 +54,7 @@ theorem sends_of_trace {dev after : D} {ops : List (GrantFrameOp D)}
 /-- `poll`: it reads all the device has, then writes. -/
 theorem poll_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
     {answer : iface.PollResult}
-    {ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    {ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (calls : (PublicCall.poll (p := p) (before := before) timestamp answer next ran).DeviceCalls events) :
@@ -70,11 +70,11 @@ theorem poll_on_the_device {p : PublicProfile} {before next : p.State} {timestam
 /-- `poll_egress`: it reads nothing, and writes. -/
 theorem poll_egress_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
     {answer : iface.PollResult}
-    {ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (calls : (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).DeviceCalls events) :
-    ∃ (eff : _) (timed : _) (tx : List (DeviceTransmitFrame p.D)) (refused : _), iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
+    ∃ (eff : _) (timed : _) (tx : List (DeviceTransmitFrame p.D)) (refused : _), iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
       events = tx.map .transmitted ∧
       OnTheDevice (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran) eff
         [] refused (tx.map (·.operation.emitted.val)) := by
@@ -86,12 +86,12 @@ theorem poll_egress_on_the_device {p : PublicProfile} {before next : p.State} {t
 /-- `poll_ingress_single`: it reads one frame or none, and writes nothing. -/
 theorem poll_one_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp
+    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (calls : (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls
       events) :
-    ∃ (eff : _) (timed : _) (frame : Option (Slice U8)), iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
+    ∃ (eff : _) (timed : _) (frame : Option (Slice U8)), iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
       events = frame.toList.map .received ∧
       OnTheDevice (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran) eff
         (frame.toList.map (·.val)) [] [] := by

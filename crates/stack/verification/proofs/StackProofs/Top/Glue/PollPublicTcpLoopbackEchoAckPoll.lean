@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
@@ -11,6 +12,8 @@ open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -36,7 +39,7 @@ structure LoopbackTcpEchoDataFrame (pkt : Slice U8) (datagram : FictionetSpec.Ip
 
 /-- The first poll's emitted frame supplies every exact IPv4 data input field. -/
 theorem LoopbackTcpEchoFirstPoll.dataFrame
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {clientSeq serverSeq : U64} {window : U16}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq window) :
@@ -51,15 +54,15 @@ def loopbackEchoAckRows (clientAck : Bool) (receiver peer : LoopbackTcpRow) (ext
 /-- The public data-arrival poll emits a single IPv4 pure ACK and reaches the
 actual rows issued by TCP receive and sent bookkeeping. -/
 structure LoopbackTcpEchoAckPoll
-    (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
     (clientAck : Bool) (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow) (window : U16 := 8186#u16) where
-  ifcAfter : iface.InterfaceOf R0 MB0
+  ifcAfter : ifaceOn! lm R0 MB0
   socketsAfter : AppVecSockets
   frame : Slice U8
   datagram : FictionetSpec.Ip.Ipv4Datagram
   sequence : U32
   acknowledgment : U32
-  poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
@@ -116,7 +119,7 @@ private theorem quiet_third_row (host : AppVecTcpHost) (clientAck : Bool) (recei
 /-- Poll 2 (`clientAck = false`) and poll 4 (`clientAck = true`) share the same
 public receive, quiet pull, selected native ACK write and egress path. -/
 theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
-    (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
     (datagram : FictionetSpec.Ip.Ipv4Datagram) (clientAck : Bool) (hostRx : AppVecTcpHost)
     (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (incoming : LoopbackTcpEchoDataFrame pkt datagram)
@@ -224,7 +227,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       loopbackHdr20IpSend 20#usize 40#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackHdr20IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
-  let ifcAfter : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     ss { tableClocked ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress

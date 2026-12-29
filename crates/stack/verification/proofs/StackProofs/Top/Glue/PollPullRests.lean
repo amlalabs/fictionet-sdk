@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.PlacesKept
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -16,13 +17,15 @@ open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- No test of an address is over at the clock of the stack, and no report that one is assigned waits for IP. -/
-abbrev LinkRests {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop := TestsRest s.stack.last_now False s.stack.link
+abbrev LinkRests {R MB : Usize} (s : ifaceOn! lm R MB) : Prop := TestsRest s.stack.last_now False s.stack.link
 
 /-- No wait of Link's for a neighbor or an address is over at the clock of the stack, and Link has no notice left for IP. -/
-abbrev LinkPulled {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop :=
+abbrev LinkPulled {R MB : Usize} (s : ifaceOn! lm R MB) : Prop :=
   PlacesRest s.stack.last_now s.stack.link ∧ s.stack.link.owed_up_len = 0#usize
 
 theorem link_rests_sends {owed : Prop} : LinkSends fun now link => TestsRest now owed link :=
@@ -31,8 +34,8 @@ theorem link_rests_sends {owed : Prop} : LinkSends fun now link => TestsRest now
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 /-- A pull of Link, from a state a program reaches. -/
-private theorem PublicReached.link_pull_rests (reached : PublicReached p state m) {answer} {link : ArrayLink}
-    (run : linkTakes.pull state.ifaceState.stack.link state.ifaceState.stack.last_now = ok (answer, link)) :
+private theorem PublicReached.link_pull_rests (reached : PublicReached p state m) {answer} {link : p.link.State}
+    (run : p.link.takes.pull state.ifaceState.stack.link state.ifaceState.stack.last_now = ok (answer, link)) :
     PlacesRest state.ifaceState.stack.last_now link := by
   obtain ⟨clock, ⟨behind, early⟩, held⟩ := reached.link_log_held
   have ready := reached.lower.called.ready.1
@@ -57,7 +60,7 @@ private theorem PublicReached.link_pull_rests (reached : PublicReached p state m
 /-- **After the pull phase of a poll** Link is as `LinkPulled` says. -/
 theorem PublicReached.pull_phase_places (reached : PublicReached p state m) {quiet : Bool} {next : p.Iface}
     {set : p.Sockets}
-    (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
     LinkPulled next := by
   obtain ⟨_, _, maintained⟩ := pull_phase_maintained run
   obtain ⟨_, _, _, pulled, link, -, clock⟩ := maintenance_now_pulls maintained
@@ -67,8 +70,8 @@ theorem PublicReached.pull_phase_places (reached : PublicReached p state m) {qui
   · obtain ⟨clock, _, drained⟩ := drain_link_up_drains drained
     rw [clock]
     have rests {l i u r} {now : U64}
-        (run : StackEffect.DrainRun (R := p.R) (MB := p.MB) (socketUpper p.tcp p.udp) now l i u r)
-        (first : ∀ {answer link}, linkTakes.pull l now = ok (answer, link) → PlacesRest now link) :
+        (run : StackEffect.DrainRun (lm := p.link) (R := p.R) (MB := p.MB) (socketUpper p.tcp p.udp) now l i u r)
+        (first : ∀ {answer link}, p.link.takes.pull l now = ok (answer, link) → PlacesRest now link) :
         PlacesRest now r.1 ∧ r.1.owed_up_len = 0#usize := by
       induction run with
       | stop pull => exact ⟨first pull, pulled_empty pull⟩
@@ -78,6 +81,6 @@ theorem PublicReached.pull_phase_places (reached : PublicReached p state m) {qui
     have quiet : Quiet state.ifaceState.stack.link state.ifaceState.stack.last_now := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨⟨empty, by scalar_tac⟩, by scalar_tac⟩
-    exact ⟨reached.link_pull_rests (pull_quiet Mem quiet), empty⟩
+    exact ⟨reached.link_pull_rests (pull_quiet p.link.mem quiet), empty⟩
 
 end StackGlue.Poll

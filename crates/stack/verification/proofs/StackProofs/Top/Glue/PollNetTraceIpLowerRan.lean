@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
@@ -12,16 +13,18 @@ calls in the same order, and each starts from the IP the one before it left. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
 open StackEffect.Tx (ipMem)
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D : Type}
 
-theorem stack_prepare_link_keeps {a b : Stack R MB} {plan : Option tx.LinkPlan}
-    (run : tx.Stack.prepare_link a = ok (plan, b)) : b.ip = a.ip ∧ b.last_now = a.last_now := by
+theorem stack_prepare_link_keeps {a b : stackOn! lm R MB} {plan : Option tx.LinkPlan}
+    (run : tx.Stack.prepare_link lm.mem a = ok (plan, b)) : b.ip = a.ip ∧ b.last_now = a.last_now := by
   unfold tx.Stack.prepare_link at run
   obtain ⟨⟨next, _⟩, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
@@ -33,13 +36,13 @@ theorem stack_prepare_link_keeps {a b : Stack R MB} {plan : Option tx.LinkPlan}
     split at run <;> (cases Library.ok_inj run; exact kept)
 
 /-- The plan of a packet of IP's own is for the message its ring offers. -/
-def LowerPlanOffered (plan : Option tx.LowerStep) (ready : Stack R MB) : Prop :=
+def LowerPlanOffered (plan : Option tx.LowerStep) (ready : stackOn! lm R MB) : Prop :=
   ∀ own, plan = some (.Ip own) → ∃ found, icmp.Icmp.front (ipMem R MB) ready.ip.host.icmp = ok (some found) ∧
     own.total.val = own.link_len.val + found.len.val
 
 /-- `prepare_lower_ip` made the calls of `lowerIpCalls`. -/
-theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
-    (run : tx.Stack.prepare_lower_ip s = ok (plan, ready)) :
+theorem lowerIpCalls_ran {s ready : stackOn! lm R MB} {plan : Option tx.LowerStep}
+    (run : tx.Stack.prepare_lower_ip lm.mem s = ok (plan, ready)) :
     ∃ calls, lowerIpCalls s = ok calls ∧ IpCallsRan calls s.ip ready.ip ∧ LowerPlanOffered plan ready := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨step, waiting⟩, whole, run⟩ := Library.bind_ok_inv run
@@ -58,7 +61,7 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
     exact ⟨_, rfl, .one (.prepare first), fun _ no => by cases no⟩
   | some unit =>
     obtain ⟨⟨sending, headed⟩, header, asked⟩ := Library.bind_ok_inv asked
-    change linkTakes.LayerInst.header s.link unit.requested = _ at header
+    change lm.takes.LayerInst.header s.link unit.requested = _ at header
     simp only [uncurry_apply_pair] at asked
     follow header
     obtain ⟨⟨left_, result⟩, branch, asked⟩ := Library.bind_ok_inv asked
@@ -129,7 +132,7 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
               obtain ⟨wake, woke, chosen⟩ := Library.bind_ok_inv chosen
               obtain ⟨_, when_, chosen⟩ := Library.bind_ok_inv chosen
               cases Library.ok_inj chosen
-              change linkTakes.LayerInst.wake drained.link = _ at woke
+              change lm.takes.LayerInst.wake drained.link = _ at woke
               refine ⟨rfl, ?_⟩
               simp only [Option.isNone_none]
               follow woke
@@ -143,10 +146,10 @@ theorem lowerIpCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
         rw [← from_]; exact .one (.deferredFor written)
 
 /-- IP's turn in `prepare_lower`, or its clock alone. -/
-theorem lowerRestCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
+theorem lowerRestCalls_ran {s ready : stackOn! lm R MB} {plan : Option tx.LowerStep}
     (run : (do
-      let b ← tx.Stack.needs_ip_drain s
-      if b then tx.Stack.prepare_lower_ip s
+      let b ← tx.Stack.needs_ip_drain lm.mem s
+      if b then tx.Stack.prepare_lower_ip lm.mem s
       else
         let h ← Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now
         ok (none, { s with ip := { s.ip with host := h } })) = ok (plan, ready)) :
@@ -164,8 +167,8 @@ theorem lowerRestCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
     exact ⟨_, rfl, .one (.pathMtuClock clock), fun _ no => by cases no⟩
 
 /-- `prepare_lower` made the calls of `lowerPrepareCalls`. -/
-theorem lowerPrepareCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep}
-    (run : tx.Stack.prepare_lower s = ok (plan, ready)) :
+theorem lowerPrepareCalls_ran {s ready : stackOn! lm R MB} {plan : Option tx.LowerStep}
+    (run : tx.Stack.prepare_lower lm.mem s = ok (plan, ready)) :
     ∃ calls, lowerPrepareCalls s = ok calls ∧ IpCallsRan calls s.ip ready.ip ∧ LowerPlanOffered plan ready := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨due, needs, run⟩ := Library.bind_ok_inv run
@@ -192,8 +195,8 @@ theorem lowerPrepareCalls_ran {s ready : Stack R MB} {plan : Option tx.LowerStep
     exact lowerRestCalls_ran (s := { s with link }) run
 
 /-- `emit_lower` made the calls of `lowerEmitCalls`. -/
-theorem lowerEmitCalls_ran {s after : Stack R MB} {step : tx.LowerStep} {out written : Slice U8}
-    (offered : LowerPlanOffered (some step) s) (run : tx.Stack.emit_lower s step out = ok (after, written)) :
+theorem lowerEmitCalls_ran {s after : stackOn! lm R MB} {step : tx.LowerStep} {out written : Slice U8}
+    (offered : LowerPlanOffered (some step) s) (run : tx.Stack.emit_lower lm.mem s step out = ok (after, written)) :
     ∃ calls, lowerEmitCalls s step out = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_lower at run
   unfold lowerEmitCalls
@@ -258,8 +261,8 @@ theorem lowerEmitCalls_ran {s after : Stack R MB} {step : tx.LowerStep} {out wri
 
 /-- **A lower step that returned made exactly the calls listed for it**, each the literal
 call it names, from the IP before the step to the IP after it. -/
-theorem lowerStepCalls_ran {driver : device.Device D} {now : time.Instant} {s after : Stack R MB} {dev dev' : D}
-    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, after, dev')) :
+theorem lowerStepCalls_ran {driver : device.Device D} {now : time.Instant} {s after : stackOn! lm R MB} {dev dev' : D}
+    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, after, dev')) :
     ∃ calls, lowerStepCalls driver now s dev = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold iface.egress.InterfaceOf.lower_step at run
   obtain ⟨⟨plan, ready⟩, prepare, run⟩ := Library.bind_ok_inv run
@@ -271,7 +274,7 @@ theorem lowerStepCalls_ran {driver : device.Device D} {now : time.Instant} {s af
   cases plan with
   | none => cases Library.ok_inj run; exact ⟨_, rfl, ran⟩
   | some step =>
-    change iface.egress.InterfaceOf.lower_send driver ready now dev step = _ at run
+    change iface.egress.InterfaceOf.lower_send lm.mem driver ready now dev step = _ at run
     unfold iface.egress.InterfaceOf.lower_send at run
     obtain ⟨size, sized, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨room, _⟩, asked, run⟩ := Library.bind_ok_inv run

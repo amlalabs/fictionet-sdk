@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryFailedV6
 import StackProofs.Top.Glue.PollEntryTcpReports
 import StackProofs.Top.Glue.PollEgressUdpLive
@@ -16,6 +17,8 @@ open StackDriven.Prepare (transportsTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -29,7 +32,7 @@ checks its sockets' sources, TCP is told the link's MTU, and both may send again
 structure SyncSocketsSlowSteps
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : iface.InterfaceOf R MB) (ss ss' : Socks)
+    (s : ifaceOn! lm R MB) (ss ss' : Socks)
     (addrs' : Addr) (uChecked : UdpState) (tMtu : TcpState) : Prop where
   setAddresses : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs'
   checkSources : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
@@ -47,8 +50,8 @@ structure SyncSocketsSlowSteps
 theorem sync_sockets_slow_factor
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    {s : ifaceOn! lm R MB} {ss ss' : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok ss') :
     ∃ addrs' uChecked tMtu, SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu := by
   obtain ⟨addrs', uChecked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn holder =>

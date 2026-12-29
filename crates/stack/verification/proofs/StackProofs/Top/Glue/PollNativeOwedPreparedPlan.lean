@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -8,9 +9,11 @@ import FictionetStack.Groups.tx_Stack_prepare_lower
 /-! The exact native plan for sending the head of the prepared IP queue. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -18,28 +21,28 @@ variable {R MB : Usize}
 
 /-- The selected plan records the returned IP head and the successful Link header
 read on the actual stack that entered the IP preparation. -/
-structure NativeOwedPreparedPlan (entry staged : Stack R MB) (plan : tx.IpOnlyPlan) : Prop where
+structure NativeOwedPreparedPlan (entry staged : stackOn! lm R MB) (plan : tx.IpOnlyPlan) : Prop where
   headers : ∃ (ipHeader : layer.Header (fictionet_interface_packets.Frame U32))
       (linkHeader : layer.Header fictionet_interface_frames.Device),
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       (ipMem R MB) entry.ip entry.last_now = ok (some ipHeader, staged.ip) ∧
     fictionet_layer_ip.icmp.Icmp.front (ipMem R MB) staged.ip.host.icmp = ok (some ipHeader) ∧
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      linkMem entry.link plan.request = ok (.Now linkHeader, staged.link) ∧
+      lm.mem entry.link plan.request = ok (.Now linkHeader, staged.link) ∧
     plan.request = ipHeader.requested ∧ plan.link_len = linkHeader.len ∧
     plan.total.val - plan.link_len.val = ipHeader.len.val
   linkFits : plan.link_len ≤ plan.total
   ipFits : plan.total ≤ plan.frame_len
   clock : staged.last_now = entry.last_now
 
-private theorem nativeOwedSyncFrame {before after : Stack R MB}
-    (run : Stack.sync_link_due before = ok after) :
+private theorem nativeOwedSyncFrame {before after : stackOn! lm R MB}
+    (run : Stack.sync_link_due lm.mem before = ok after) :
     after.link = before.link ∧ after.ip = before.ip ∧ after.last_now = before.last_now := by
   rw [StackEffect.sync_link_due_eq] at run
   split_ifs at run <;> (cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩)
 
-private theorem nativePrepareIp_plan {entry staged : Stack R MB} {plan : tx.IpOnlyPlan}
-    (run : tx.Stack.prepare_ip entry = ok (some (.Emit plan), staged)) :
+private theorem nativePrepareIp_plan {entry staged : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
+    (run : tx.Stack.prepare_ip lm.mem entry = ok (some (.Emit plan), staged)) :
     NativeOwedPreparedPlan entry staged plan := by
   rw [StackEffect.Tx.prepare_ip_eq] at run
   obtain ⟨⟨unit, writtenIp⟩, ipPrepare, run⟩ := Library.bind_ok_inv run
@@ -101,9 +104,9 @@ private theorem nativePrepareIp_plan {entry staged : Stack R MB} {plan : tx.IpOn
       · change linkHdr.len ≤ total
         scalar_tac
 
-private theorem nativePrepareLowerIp_select {entry staged : Stack R MB} {plan : tx.IpOnlyPlan}
-    (run : tx.Stack.prepare_lower_ip entry = ok (some (.Ip plan), staged)) :
-    tx.Stack.prepare_ip entry = ok (some (.Emit plan), staged) := by
+private theorem nativePrepareLowerIp_select {entry staged : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
+    (run : tx.Stack.prepare_lower_ip lm.mem entry = ok (some (.Ip plan), staged)) :
+    tx.Stack.prepare_ip lm.mem entry = ok (some (.Emit plan), staged) := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨selection, next⟩, prepared, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
@@ -120,8 +123,8 @@ private theorem nativePrepareLowerIp_select {entry staged : Stack R MB} {plan : 
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases selection <;> cases (Library.ok_pair_inj run).1
 
-private theorem nativeOwedIdleLink_keeps_ip {before entry : Stack R MB}
-    (run : tx.Stack.prepare_link before = ok (none, entry)) :
+private theorem nativeOwedIdleLink_keeps_ip {before entry : stackOn! lm R MB}
+    (run : tx.Stack.prepare_link lm.mem before = ok (none, entry)) :
     entry.ip = before.ip ∧ entry.last_now = before.last_now := by
   unfold tx.Stack.prepare_link at run
   obtain ⟨⟨next, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -138,14 +141,14 @@ private theorem nativeOwedIdleLink_keeps_ip {before entry : Stack R MB}
 /-- Identify the real entry to IP preparation. The preceding Link call can
 update Link but keeps the incoming IP state and call clock. -/
 theorem native_prepare_lower_owed_plan_with_entry
-    {before staged : Stack R MB} {plan : tx.IpOnlyPlan}
-    (run : tx.Stack.prepare_lower before = ok (some (.Ip plan), staged)) :
+    {before staged : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
+    (run : tx.Stack.prepare_lower lm.mem before = ok (some (.Ip plan), staged)) :
     ∃ entry, NativeOwedPreparedPlan entry staged plan ∧
       entry.ip = before.ip ∧ entry.last_now = before.last_now ∧
-      tx.Stack.needs_ip_drain entry = ok true ∧
-      ((tx.Stack.needs_link_drain before = ok true ∧ tx.Stack.prepare_link before = ok (none, entry)) ∨
-        (tx.Stack.needs_link_drain before = ok false ∧
-          ∃ link, fictionet_layer_link.Link.advance linkMem before.link before.last_now = ok link ∧
+      tx.Stack.needs_ip_drain lm.mem entry = ok true ∧
+      ((tx.Stack.needs_link_drain lm.mem before = ok true ∧ tx.Stack.prepare_link lm.mem before = ok (none, entry)) ∨
+        (tx.Stack.needs_link_drain lm.mem before = ok false ∧
+          ∃ link, fictionet_layer_link.Link.advance lm.mem before.link before.last_now = ok link ∧
             entry = { before with link := link })) := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨needsLink, linkDecision, run⟩ := Library.bind_ok_inv run
@@ -185,8 +188,8 @@ theorem native_prepare_lower_owed_plan_with_entry
 
 /-- When the actual lower scheduler selects an IP plan, its successful IP
 preparation determines the actual staged FIFO head and Link header. -/
-theorem native_prepare_lower_owed_plan {before staged : Stack R MB} {plan : tx.IpOnlyPlan}
-    (run : tx.Stack.prepare_lower before = ok (some (.Ip plan), staged)) :
+theorem native_prepare_lower_owed_plan {before staged : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
+    (run : tx.Stack.prepare_lower lm.mem before = ok (some (.Ip plan), staged)) :
     ∃ entry, NativeOwedPreparedPlan entry staged plan := by
   obtain ⟨entry, prepared, _⟩ := native_prepare_lower_owed_plan_with_entry run
   exact ⟨entry, prepared⟩

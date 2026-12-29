@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Top.Multicast.MessageOctets
 import Ip.Spec.RouterAlert
@@ -18,6 +19,8 @@ open IpLayerWire (addrOf)
 open IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -41,11 +44,11 @@ def multicastSource4 (ip : StackDriven.IpState R MB) : U32 :=
 def multicastSource6 (ip : StackDriven.IpState R MB) : U128 := linkLocalSource6 (liveAddrs6 ip)
 
 /-- The native call. -/
-def _root_.IpLayerTop.MulticastCall.run (s : Stack R MB) : MulticastCall → Result (Bool × Stack R MB)
-  | .join4 group => Stack.join_group4 s group
-  | .leave4 group => Stack.leave_group4 s group
-  | .join6 group => Stack.join_group6 s group
-  | .leave6 group => Stack.leave_group6 s group
+def _root_.IpLayerTop.MulticastCall.run (s : stackOn! lm R MB) : MulticastCall → Result (Bool × stackOn! lm R MB)
+  | .join4 group => Stack.join_group4 lm.mem s group
+  | .leave4 group => Stack.leave_group4 lm.mem s group
+  | .join6 group => Stack.join_group6 lm.mem s group
+  | .leave6 group => Stack.leave_group6 lm.mem s group
 
 /-- The octets of the call's message. Its source is read from the addresses IP holds. -/
 def _root_.IpLayerTop.MulticastCall.octets (ip : StackDriven.IpState R MB) : MulticastCall → List UInt8
@@ -77,7 +80,7 @@ def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len
 
 /-- The stack `out` is `s` but for IP's two group tables and its control ring. -/
-def MulticastKept (s out : Stack R MB) : Prop :=
+def MulticastKept (s out : stackOn! lm R MB) : Prop :=
   out = { s with ip := { s.ip with host := { s.ip.host with
     groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
     groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
@@ -89,13 +92,13 @@ when `owed` was owed before.
 * `ringFull`: the groups are as the call says, and the ring had no place: it is unchanged, and no
   message exists.
 * `queued`: the call's one message is owed, last. -/
-inductive MulticastReceipt (call : MulticastCall) (s : Stack R MB)
-    (owed : List StackBoundary.Frame) : Bool → Stack R MB → List StackBoundary.Frame → Prop where
+inductive MulticastReceipt (call : MulticastCall) (s : stackOn! lm R MB)
+    (owed : List StackBoundary.Frame) : Bool → stackOn! lm R MB → List StackBoundary.Frame → Prop where
   | refused (groups : call.Groups s.ip s.ip false) : MulticastReceipt call s owed false s owed
-  | ringFull (out : Stack R MB) (groups : call.Groups s.ip out.ip true)
+  | ringFull (out : stackOn! lm R MB) (groups : call.Groups s.ip out.ip true)
       (kept : MulticastKept s out) (full : s.ip.host.icmp.len = s.ip.host.icmp.count)
       (ring : out.ip.host.icmp = s.ip.host.icmp) : MulticastReceipt call s owed true out owed
-  | queued (out : Stack R MB) (groups : call.Groups s.ip out.ip true)
+  | queued (out : stackOn! lm R MB) (groups : call.Groups s.ip out.ip true)
       (kept : MulticastKept s out) (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
       (count_eq : out.ip.host.icmp.count = s.ip.host.icmp.count)
       (size_eq : out.ip.host.icmp.size = s.ip.host.icmp.size) :

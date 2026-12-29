@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.BareNetwork
 import LinkLayer.Effect.Header
 import FictionetStack.Groups.tx_Stack_defer_tcp_eth
@@ -17,10 +18,12 @@ open fictionet_interface_packets (Frame)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-open StackDriven.Prepare (transportsTakes networkTakes ipLayer ipTakes ipLearns linkTakes linkTold)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (transportsTakes networkTakes ipLayer ipTakes ipLearns linkTold)
+open StackEffect.Tx (ipMem)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 
@@ -63,11 +66,11 @@ theorem pair_prepare_tcp_ready (t next : fictionet_layer_tcp.Tcp T B G C O)
     simp only [idle, tcpReady, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, udp_after_preference]
 
 /-- The fast path checks the destination family before accepting a ready IP header. -/
-theorem tx_ip_header_from_ready (s : Stack R MB) (request : IpSend U32 Unit)
+theorem tx_ip_header_from_ready (s : stackOn! lm R MB) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32)) (supported : Bool)
-    (carried : Link.supports_family linkMem s.link request.destination = ok supported)
+    (carried : Link.supports_family lm.mem s.link request.destination = ok supported)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header { s with turn := .First } request =
+    tx.Stack.tx_ip_header lm.mem { s with turn := .First } request =
       ok (if supported then .Now header else .Never .LocalNetwork) := by
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
     (ipMem R MB) s.ip request = _ at ipReady
@@ -79,35 +82,35 @@ theorem tx_ip_header_from_ready (s : Stack R MB) (request : IpSend U32 Unit)
     cases request
     cases options
     rfl
-  unfold tx.Stack.tx_ip_header ipMem linkMem at *
+  unfold tx.Stack.tx_ip_header ipMem at *
   cases supported <;> simp only [carried, bind_ok, ↓reduceIte, sameRequest, read, Bool.false_eq_true]
 
 /-- A ready IP answer on a supported family is the fast path's answer. -/
-theorem tx_ip_header_now (s : Stack R MB) (request : IpSend U32 Unit)
+theorem tx_ip_header_now (s : stackOn! lm R MB) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32))
-    (carried : Link.supports_family linkMem s.link request.destination = ok true)
+    (carried : Link.supports_family lm.mem s.link request.destination = ok true)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header { s with turn := .First } request = ok (.Now header) := by
+    tx.Stack.tx_ip_header lm.mem { s with turn := .First } request = ok (.Now header) := by
   exact tx_ip_header_from_ready s request header true carried ipReady
 
 /-- The ready Ethernet and IP headers determine the joined header and the
 prepared network state while retaining the pending network reservation. -/
-theorem ethernet_network_header (s : Stack R MB)
+theorem ethernet_network_header (s : stackOn! lm R MB)
     (pending : layer.Pending (Frame U32)) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32)) (link ip : _) (offset : Usize)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, ip))
-    (linkReady : linkTakes.LayerInst.header s.link header.requested =
+    (linkReady : lm.takes.LayerInst.header s.link header.requested =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, link))
     (minFits : ¬ MIN_FRAME < HEADER) (ipLeast : HEADER + header.least = ok HEADER)
     (offsetSize : HEADER + header.len = ok offset) :
-    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+    (networkTakes lm R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Now ⟨offset, (), MIN_FRAME⟩, ⟨link, ip, pending⟩) := by
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-    linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
+    lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
   rw [ipReady, bind_ok]
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-    linkMem s.link header.requested = _ at linkReady
+    lm.mem s.link header.requested = _ at linkReady
   simp only [linkReady, ipLeast, offsetSize, minFits, ↓reduceIte, bind_ok, uncurry_apply_pair]
 
 end StackGlue

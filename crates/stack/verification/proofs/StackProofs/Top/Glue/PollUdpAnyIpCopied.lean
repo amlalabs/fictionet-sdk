@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollStackConstructorConfigured
 
@@ -11,12 +12,14 @@ open Aeneas Aeneas.Std Result fictionet_layer_ip fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- The copy has IP's setting at the moment it is made. -/
-theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied before = ok out) :
+theorem stack_copied_any_ip {before out : stackOn! lm R MB} (copied : Stack.copied lm.mem before = ok out) :
     (addressListsOf out.addresses).any_ip = before.ip.host.config.any_ip := by
   unfold Stack.copied at copied
   obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
@@ -32,9 +35,9 @@ theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied bef
   rfl
 
 /-- After a configuration that was taken the stack's copy has IP's setting. -/
-theorem stack_configure_taken_any_ip {before out : Stack R MB}
+theorem stack_configure_taken_any_ip {before out : stackOn! lm R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize}
-    {routing : fictionet_layer_ip.given.Routing} (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    {routing : fictionet_layer_ip.given.Routing} (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
   obtain ⟨stages⟩ := Stack_configure_native_stages returned
   have deadline := stages.deadline
@@ -47,10 +50,10 @@ theorem stack_configure_taken_any_ip {before out : Stack R MB}
 
 /-- A configuration, taken or refused, leaves the stack's copy at IP's setting
 when it was there before. -/
-theorem stack_configure_any_ip {before out : Stack R MB} {accepted : Bool}
+theorem stack_configure_any_ip {before out : stackOn! lm R MB} {accepted : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize}
     {routing : fictionet_layer_ip.given.Routing} (same : (addressListsOf before.addresses).any_ip = before.ip.host.config.any_ip)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (accepted, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (accepted, out)) :
     (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
   cases accepted with
   | false => rw [(stack_configure_return_fields returned).1 rfl]; exact same
@@ -60,8 +63,8 @@ theorem stack_configure_any_ip {before out : Stack R MB} {accepted : Bool}
 theorem iface_new_any_ip {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB}
-    (made : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm R MB}
+    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip := by
   obtain ⟨_, _, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made
   have copied := stack_configure_taken_any_ip configured

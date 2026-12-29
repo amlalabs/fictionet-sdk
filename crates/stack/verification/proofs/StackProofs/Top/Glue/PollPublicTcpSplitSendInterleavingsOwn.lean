@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsReturns
 
@@ -12,6 +13,8 @@ open Machines Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -79,9 +82,9 @@ theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpR
     exact ⟨⟨_, rfl⟩, kept⟩
 
 theorem TcpRoomStands.connect_refused {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan}
-    {table after : TcpSocks} {i i' : iface.InterfaceOf R MB} {remote} {endpoint} {answer}
+    {table after : TcpSocks} {i i' : ifaceOn! lm R MB} {remote} {endpoint} {answer}
     (stands : TcpRoomStands tcp laws loan table)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp table loan.handle i remote endpoint =
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem table loan.handle i remote endpoint =
       ok (answer, after, i')) : answer = .Err .InvalidState ∧ after = table := by
   obtain ⟨conn, read, _, _, sending, _⟩ := stands.row
   unfold sockets.tcp_calls.TcpSockets.connect sockets.tcp.TcpSockets.state_at at ran

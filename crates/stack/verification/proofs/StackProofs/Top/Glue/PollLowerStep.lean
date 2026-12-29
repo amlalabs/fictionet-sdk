@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (linkTakes ipLayer chainPrepare ifaceEmit)
+open StackDriven.Prepare (ipLayer chainPrepare ifaceEmit)
 
 variable {D : Type}
 

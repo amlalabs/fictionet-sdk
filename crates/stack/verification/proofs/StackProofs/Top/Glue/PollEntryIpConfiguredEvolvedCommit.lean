@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollEntryIpCommitNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
@@ -11,6 +12,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -19,7 +22,7 @@ variable {R MB : Usize}
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
 theorem IpEvolvedInv.commit
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

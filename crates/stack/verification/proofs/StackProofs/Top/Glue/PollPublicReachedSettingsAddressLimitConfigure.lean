@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -20,6 +21,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -48,7 +51,7 @@ private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added 
 
 private theorem install4_kept {addrs : Std.Array Cidr4 8#usize} {len kept count count' i : Usize}
     {host host' : StackIpHost R MB} {link link'} {broadcasts broadcasts' : Std.Array U32 4#usize}
-    (ran : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
+    (ran : Stack.configure_loop1 lm.mem addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
     limitsAndSet host' = limitsAndSet host := by
   replace ran := StackEffect.configure_loop1_rounds.mp ran
   induction ran with
@@ -63,8 +66,8 @@ private theorem install_routes_kept {host host' : StackIpHost R MB} {now : U64}
   rfl
 
 /-- `Stack.configure`, accepted or refused, leaves them. -/
-private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     limitsAndSet after.ip.host = limitsAndSet before.ip.host := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]
@@ -93,26 +96,26 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
 /-- `Stack.configure`, accepted or refused, leaves the limits of IP's tables. -/
-theorem stack_configure_keeps_table_limits {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_table_limits {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     tableLimits after.ip.host = tableLimits before.ip.host :=
   congrArg Prod.fst (stack_configure_keeps ran)
 
 /-- `Stack.configure`, accepted or refused, leaves what the program set of IP. -/
-theorem stack_configure_keeps_program_set {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_program_set {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     programSet after.ip.host = programSet before.ip.host :=
   congrArg (·.2.1) (stack_configure_keeps ran)
 
 /-- `Stack.configure`, accepted or refused, leaves the count of IPv4 errors. -/
-theorem stack_configure_keeps_limit4 {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_limit4 {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     after.ip.host.limit4 = before.ip.host.limit4 :=
   congrArg (·.2.2) (stack_configure_keeps ran)
 
 /-- `set_any_ip` writes the setting, and else leaves what `SameFitted` compares. -/
-theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}
-    (ran : Stack.set_any_ip before any_ip = ok after) :
+theorem stack_set_any_ip_six_fit {before after : stackOn! lm R MB} {any_ip : Bool}
+    (ran : Stack.set_any_ip lm.mem before any_ip = ok after) :
     SameFitted { before.ip with host := { before.ip.host with config := { before.ip.host.config with any_ip } } }
       after.ip := by
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
@@ -131,8 +134,8 @@ theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}
 
 /-- IP of a new interface has places for four addresses and eight routes of each family. -/
 theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some made, dev')) :
+    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm R MB}
+    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some made, dev')) :
     tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
   obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp ran

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Lemmas.StackStorageSliceVec
@@ -14,26 +15,28 @@ its evidence. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackIpTold StackIpLessons
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes networkTakes transportsTakes networkTold transportsLearns)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 /-! ## Section 1: Minimal per-layer dependency packs and boundary package -/
 
 /-- What is asked of Link, in the state `link`, at the fixed device IP MTU `deviceMtu`. -/
-structure LinkBundlePack (link : StackDriven.LinkState) (deviceMtu : U32) (E₁ : Type) where
+structure LinkBundlePack (link : lm.State) (deviceMtu : U32) (E₁ : Type) where
   r₁ : Rfc E₁ _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down
-  Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop
+  Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop
   start₁ : Rel₁ link [] []
-  m₁ : MeetsRfc linkTakes StackHeadlineJoin.linkApi r₁ _root_.Link.Calls.linkReading
+  m₁ : MeetsRfc lm.takes StackHeadlineJoin.linkApi r₁ _root_.Link.Calls.linkReading
     (_root_.Link.Calls.linkMaxFrameFor deviceMtu) (fun _ _ => True) RfcFormIpReading.ipBack
     Rel₁ _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu)
   resolving : ∀ {s l h} (rq : fictionet_interface_packets.Frame U32), Rel₁ s l h →
-    ∃ token, linkTakes.LayerInst.resolving_v6 s rq = ok (token, s) ∧
+    ∃ token, lm.takes.LayerInst.resolving_v6 s rq = ok (token, s) ∧
       Rel₁ s l (h ++ token.toList.map fun t => Ev.resolving t.val)
   handsV6 : deviceMtu.val < 1280 →
     HandsOff (fun s h => ∃ l, Rel₁ s l h) (StackTcpHandOff.linkV6Ok deviceMtu)
@@ -43,8 +46,8 @@ fresh `Link.new` state `link0` to `targetMs`. -/
 structure LinkSilentAdvance {E₁ : Type}
     (r₁ : Rfc E₁ _root_.Link.Calls.Below _root_.Link.Calls.Up
       _root_.Link.Calls.Above _root_.Link.Calls.Down)
-    (Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop)
-    (link0 : StackDriven.LinkState) (targetMs : U64) (es : List E₁) : Prop where
+    (Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop)
+    (link0 : lm.State) (targetMs : U64) (es : List E₁) : Prop where
   rel : Rel₁ (LinkEffect.advancedLink link0 targetMs) es []
   below : es.flatMap r₁.below = []
   above : es.flatMap r₁.above = []

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TcpPrepare
 import StackProofs.Top.Glue.TcpBareEmit
@@ -28,10 +29,11 @@ open fictionet_interface_packets (Frame)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (ifaceEmit networkTakes ipLayer linkTakes)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (ifaceEmit networkTakes ipLayer)
 open StackGlue (tcpLayer udpLayer udp_after_preference emit_tcp_ip_eq emit_tcp_eth_eq)
 
 section Steps
@@ -45,13 +47,13 @@ variable (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
 /-- When `prepare_tcp_{ip,eth}` answers `None`, `tcp_step` returns `Nothing`
 with only the idle TCP writeback. -/
 theorem tcp_step_nothing_eq (IS_IP : Bool)
-    (s : iface.InterfaceOf R MB)
+    (s : ifaceOn! lm R MB)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (ts : time.Instant) (dev : D)
     (nextTcp : fictionet_layer_tcp.Tcp TM B Runs Rows Owed)
     (tcpIdle : (tcpLayer tcpMem.fictionet_layer_tcpmemoryMemoryInst).prepare
       set.tcp.host s.stack.last_now = ok (none, nextTcp)) :
-    iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+    iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
       ok (.Nothing, s, dev, { set with tcp := { set.tcp with host := nextTcp } }) := by
   change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host s.stack.last_now = _ at tcpIdle
@@ -73,42 +75,42 @@ inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (ts : time.Instant) (udpMay : Bool) :
-    iface.InterfaceOf R MB → D →
+    ifaceOn! lm R MB → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses → Bool →
-    iface.InterfaceOf R MB → D →
+    ifaceOn! lm R MB → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses → Bool →
     iface.Went → Prop
-  | stop {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+  | stop {s s' : ifaceOn! lm R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent : Bool} {went : iface.Went}
       (notSent : went ≠ .Sent)
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (went, s', dev', set')) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' sent went
-  | sentIdle {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+  | sentIdle {s s' : ifaceOn! lm R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent : Bool} {wake : U64}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
       (nz : wake ≠ 0#u64) (future : wake > set'.tcp.now) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev'
         { set' with tcp := { set'.tcp with due_at := wake } } true .Nothing
-  | sentYieldWake {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+  | sentYieldWake {s s' : ifaceOn! lm R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent : Bool} {wake : U64}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
       (nz : wake ≠ 0#u64) (due : ¬ wake > set'.tcp.now) (yield : udpMay = true) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev'
         { set' with tcp := { set'.tcp with due_at := wake } } true .Sent
-  | sentMoreWake {s mid s' : iface.InterfaceOf R MB} {dev midDev dev' : D}
+  | sentMoreWake {s mid s' : ifaceOn! lm R MB} {dev midDev dev' : D}
       {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent finalSent : Bool} {wake : U64} {went : iface.Went}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok wake)
@@ -117,19 +119,19 @@ inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
         { midSet with tcp := { midSet.tcp with due_at := wake } } true
         s' dev' set' finalSent went) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went
-  | sentYield {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+  | sentYield {s s' : ifaceOn! lm R MB} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent : Bool}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok 0#u64)
       (yield : udpMay = true) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' true .Sent
-  | sentMore {s mid s' : iface.InterfaceOf R MB} {dev midDev dev' : D}
+  | sentMore {s mid s' : ifaceOn! lm R MB} {dev midDev dev' : D}
       {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent finalSent : Bool} {went : iface.Went}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
       (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok 0#u64)
@@ -143,11 +145,11 @@ theorem tcp_turn_loop_of_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
     {ts : time.Instant} {udpMay : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went) :
-    iface.egress.InterfaceOf.tcp_turn_loop IS_IP driver tcpMem udpMem set s ts dev udpMay sent =
+    iface.egress.InterfaceOf.tcp_turn_loop IS_IP lm.mem driver tcpMem udpMem set s ts dev udpMay sent =
       ok (s', dev', set', finalSent, went) := by
   induction run with
   | stop notSent step =>
@@ -186,11 +188,11 @@ theorem tcp_turn_loop_to_run (IS_IP : Bool) (driver : device.Device D)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (ts : time.Instant) (udpMay : Bool) :
     ∀ (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-      (s : iface.InterfaceOf R MB) (dev : D) (sent : Bool) out,
-      iface.egress.InterfaceOf.tcp_turn_loop IS_IP driver tcpMem udpMem set s ts dev udpMay sent = ok out →
+      (s : ifaceOn! lm R MB) (dev : D) (sent : Bool) out,
+      iface.egress.InterfaceOf.tcp_turn_loop IS_IP lm.mem driver tcpMem udpMem set s ts dev udpMay sent = ok out →
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent
         out.1 out.2.1 out.2.2.1 out.2.2.2.1 out.2.2.2.2 := by
-  apply iface.egress.InterfaceOf.tcp_turn_loop.fixpoint_induct (R := R) (MB := MB) IS_IP driver tcpMem udpMem ts udpMay
+  apply iface.egress.InterfaceOf.tcp_turn_loop.fixpoint_induct (R := R) (MB := MB) IS_IP lm.mem driver tcpMem udpMem ts udpMay
     (motive := fun loop => ∀ set s dev sent out, loop set s dev sent = ok out →
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent
         out.1 out.2.1 out.2.2.1 out.2.2.2.1 out.2.2.2.2)
@@ -249,13 +251,13 @@ theorem tcp_turn_of_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
     {ts : time.Instant} {udpMay changed finalSent : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {went : iface.Went} {tcpDone : sockets.tcp.TcpSockets TM TE B Runs Rows Owed}
     (run : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set false s' dev' set' finalSent went)
     (done : sockets.tcp.TcpSockets.egress_done tcpMem set'.tcp
       (finalSent || wentActive went) = ok tcpDone) :
-    iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed =
+    iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set udpMay changed =
       ok (went, s', dev', { set' with tcp := tcpDone }, changed || finalSent) := by
   unfold iface.egress.InterfaceOf.tcp_turn
   rw [tcp_turn_loop_of_run run, bind_ok]
@@ -270,10 +272,10 @@ theorem tcp_turn_to_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
     {ts : time.Instant} {udpMay changed changed' : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set setOut : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed =
+    (returned : iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set udpMay changed =
       ok (went, s', dev', setOut, changed')) :
     ∃ setMid finalSent tcpDone,
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set false s' dev' setMid finalSent went ∧

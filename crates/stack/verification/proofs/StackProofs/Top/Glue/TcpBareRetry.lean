@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.LookupRetry
 import StackProofs.Top.Glue.TcpPrepare
@@ -24,10 +25,11 @@ open fictionet_interface_packets (Frame)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-open StackDriven.Prepare (networkTakes ipLayer ipTakes ipLearns linkTakes linkTold)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (networkTakes ipLayer ipTakes ipLearns linkTold)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
@@ -49,7 +51,7 @@ private theorem header_to_bytes_le {send : IpSend U32 Unit} {len : Usize}
     change bytes.val ≤ len.val + most.val
     omega
 
-private theorem ip_header4_bytes_le (s : Stack R MB) (send : IpSend U32 Unit)
+private theorem ip_header4_bytes_le (s : stackOn! lm R MB) (send : IpSend U32 Unit)
     {dst : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
     (run : fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem R MB) s.ip.host send dst hop =
       ok (.Now header)) :
@@ -65,7 +67,7 @@ private theorem ip_header4_bytes_le (s : Stack R MB) (send : IpSend U32 Unit)
 
 /-- IP's ready packet is bounded by the outgoing family's cached payload limit
 plus the IP header. Path-specific reductions can only lower that bound. -/
-theorem ip_ready_bytes_le (s : Stack R MB) (request : IpSend U32 Unit) (header : layer.Header (Frame U32))
+theorem ip_ready_bytes_le (s : stackOn! lm R MB) (request : IpSend U32 Unit) (header : layer.Header (Frame U32))
     (ready : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
     header.requested.bytes.val ≤ match request.destination with
       | .V4 _ => 20 + s.ip.host.payload_max.1.val
@@ -102,7 +104,7 @@ theorem ip_ready_bytes_le (s : Stack R MB) (request : IpSend U32 Unit) (header :
 
 /-- With the IP payload limit and Link MTU aligned, a supported bare
 next hop adds a zero-length header to an IP-ready packet. -/
-theorem bare_ip_ready_header (s : Stack R MB) (pending : layer.Pending (Frame U32))
+theorem bare_ip_ready_header (s : stackOn! lm R MB) (pending : layer.Pending (Frame U32))
     (request : IpSend U32 Unit) (header : layer.Header (Frame U32))
     (medium : s.link.medium = .Ip)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
@@ -110,24 +112,24 @@ theorem bare_ip_ready_header (s : Stack R MB) (pending : layer.Pending (Frame U3
     (aligned : (match request.destination with
       | .V4 _ => 20 + s.ip.host.payload_max.1.val
       | .V6 _ => 40 + s.ip.host.payload_max.2.val) ≤ (LinkEffect.sendMtu s.link header.requested.next_hop).val) :
-    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+    (networkTakes lm R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Now ⟨header.len, (), header.least⟩, ⟨s.link, s.ip, pending⟩) :=
   bare_network_header s pending request header medium ipReady enabled
     (not_lt.mpr (Nat.le_trans (ip_ready_bytes_le s request header ipReady) aligned))
 
-private theorem network_link_refused (s : Stack R MB) (pending : layer.Pending (Frame U32))
+private theorem network_link_refused (s : stackOn! lm R MB) (pending : layer.Pending (Frame U32))
     (request : IpSend U32 Unit) (header : layer.Header (Frame U32)) (why reported : SendRefusal)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
-    (linkRefused : LinkEffect.HeaderRun linkMem s.link header.requested (.Never why))
+    (linkRefused : LinkEffect.HeaderRun lm.mem s.link header.requested (.Never why))
     (limit : header.len.val ≤ U32.max)
     (converted : tx.transport_refusal why header.len = ok reported) :
-    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+    (networkTakes lm R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Never reported, ⟨s.link, s.ip, pending⟩) := by
   have called := LinkLayerTop.header_refused linkRefused
   have converts := ip_prepared_refusal_eq s.ip why header.len limit
   rw [converted] at converts
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-    linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
+    lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
   rw [ipReady, bind_ok]
   simp only [called, converts, bind_ok, uncurry_apply_pair]
@@ -135,12 +137,12 @@ private theorem network_link_refused (s : Stack R MB) (pending : layer.Pending (
 /-- If IP admits a packet larger than the Link MTU, the bare IP fast path
 returns an emit plan while the joined header refuses it. A comparison
 of reachable sends must establish agreement between the two limits. -/
-theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
+theorem prepare_tcp_bare_over_link_mtu (s : stackOn! lm R MB)
     (t offered : fictionet_layer_tcp.Tcp T B G C O) (pending : layer.Pending (Frame U32))
     (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32))
     (total : Usize) (reported : SendRefusal)
     (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
-    (carried : Link.supports_family linkMem s.link offer.requested.destination = ok true)
+    (carried : Link.supports_family lm.mem s.link offer.requested.destination = ok true)
     (ipReady : (ipLayer R MB).header s.ip offer.requested = ok (.Now header, s.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop)
     (over : header.requested.bytes > LinkEffect.sendMtu s.link header.requested.next_hop)
@@ -148,9 +150,9 @@ theorem prepare_tcp_bare_over_link_mtu (s : Stack R MB)
     (headerBound : header.len.val ≤ U32.max)
     (refusal : tx.transport_refusal (.TooLarge (LinkEffect.sendMtu s.link header.requested.next_hop))
       header.len = ok reported) :
-    tx.Stack.prepare_tcp_ip tcp s t =
+    tx.Stack.prepare_tcp_ip lm.mem tcp s t =
       ok (.Emit ⟨header.len, total, offer.requested⟩, { s with turn := .First }, offered) ∧
-    (networkTakes R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ offer.requested =
+    (networkTakes lm R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ offer.requested =
       ok (.Never reported, ⟨s.link, s.ip, pending⟩) := by
   refine ⟨?_, network_link_refused s pending offer.requested header _ reported
     ipReady (.tooLarge enabled over) headerBound refusal⟩

@@ -24,7 +24,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
   {items : List UdpItem} {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
   {answer : core.result.Result Unit sockets.udp.BindError} {now : p.Sockets}
-  {ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle at_ = ok (answer, now)}
+  {ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle at_ = ok (answer, now)}
 
 /-- What passed at UDP's upper side in a bind on the table `table`. -/
 def UdpBindItems (table : p.UdpTable) (handle : sockets.UdpHandle) (at_ : sockets.ListenEndpoint)
@@ -63,7 +63,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.bind_items
   · exact .inr ⟨slot, row, outcome, final, enters, run,
       read.unique (settings.2.2.2.2.2.2.items.append (.of_ran _ _))⟩
 
-theorem udpBind_calls {ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle at_ =
+theorem udpBind_calls {ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle at_ =
       ok (.Ok (), now)} (saw : (PublicCall.bindUdp handle minted at_ (.Ok ()) now ran).Saw m next seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items) :
     ∃ iface copied, UdpBindTable before iface copied ∧ ∃ (slot : Usize) (row : fictionet_layer_udp.Socket p.U p.P)

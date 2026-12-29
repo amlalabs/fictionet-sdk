@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
@@ -9,6 +10,8 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
 variable {D : Type} {R MB : Usize}
@@ -16,31 +19,31 @@ variable {D : Type} {R MB : Usize}
 /-- Each sent frame continues with the returned stack and device. The final
 step keeps the writeback even when the device lends no frame. -/
 inductive LowerDrain (driver : device.Device D) (now : time.Instant) :
-    Stack R MB → D → Bool → Stack R MB → D → Bool → Bool → Prop
-  | idle {s next : Stack R MB} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step driver s now dev =
+    stackOn! lm R MB → D → Bool → stackOn! lm R MB → D → Bool → Bool → Prop
+  | idle {s next : stackOn! lm R MB} {dev nextDev : D} {changed : Bool}
+      (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev =
         ok (.Nothing, next, nextDev)) :
       LowerDrain driver now s dev changed next nextDev true changed
-  | retry {s next : Stack R MB} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step driver s now dev =
+  | retry {s next : stackOn! lm R MB} {dev nextDev : D} {changed : Bool}
+      (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev =
         ok (.Retry, next, nextDev)) :
       LowerDrain driver now s dev changed next nextDev true changed
-  | blocked {s next : Stack R MB} {dev nextDev : D} {changed : Bool}
-      (step : iface.egress.InterfaceOf.lower_step driver s now dev =
+  | blocked {s next : stackOn! lm R MB} {dev nextDev : D} {changed : Bool}
+      (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev =
         ok (.Full, next, nextDev)) :
       LowerDrain driver now s dev changed next nextDev false changed
-  | sent {s mid next : Stack R MB} {dev midDev nextDev : D} {changed continued finalChanged : Bool}
-      (step : iface.egress.InterfaceOf.lower_step driver s now dev =
+  | sent {s mid next : stackOn! lm R MB} {dev midDev nextDev : D} {changed continued finalChanged : Bool}
+      (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev =
         ok (.Sent, mid, midDev))
       (rest : LowerDrain driver now mid midDev true next nextDev continued finalChanged) :
       LowerDrain driver now s dev changed next nextDev continued finalChanged
 
 private theorem lower_drain_loop_of_run
-    {driver : device.Device D} {now : time.Instant} {s next : Stack R MB}
+    {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm R MB}
     {dev nextDev : D} {changed continued finalChanged : Bool}
     (run : LowerDrain driver now s dev changed next nextDev continued finalChanged)
-    (ifaceState : iface.InterfaceOf R MB) :
-    iface.egress.InterfaceOf.lower_drain_loop driver dev
+    (ifaceState : ifaceOn! lm R MB) :
+    iface.egress.InterfaceOf.lower_drain_loop lm.mem driver dev
       { ifaceState with stack := s } now changed =
       ok (continued, ifaceState.now, ifaceState.cx, ifaceState.changed, next, nextDev, finalChanged) := by
   induction run with
@@ -55,10 +58,10 @@ private theorem lower_drain_loop_of_run
 /-- The translated lower drain executes every step of the finite run in
 order and returns its device, stack and changed bit. -/
 theorem lower_drain_of_run
-    {driver : device.Device D} {now : time.Instant} {ifaceState : iface.InterfaceOf R MB}
-    {next : Stack R MB} {dev nextDev : D} {changed continued finalChanged : Bool}
+    {driver : device.Device D} {now : time.Instant} {ifaceState : ifaceOn! lm R MB}
+    {next : stackOn! lm R MB} {dev nextDev : D} {changed continued finalChanged : Bool}
     (run : LowerDrain driver now ifaceState.stack dev changed next nextDev continued finalChanged) :
-    iface.egress.InterfaceOf.lower_drain driver ifaceState now dev changed =
+    iface.egress.InterfaceOf.lower_drain lm.mem driver ifaceState now dev changed =
       ok (continued, { ifaceState with stack := next }, nextDev, finalChanged) := by
   unfold iface.egress.InterfaceOf.lower_drain
   have loop := lower_drain_loop_of_run run ifaceState
@@ -67,11 +70,11 @@ theorem lower_drain_of_run
   simp only [loop, Std.bind_ok, uncurry_apply_pair]
 
 private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.Instant) :
-    ∀ (dev : D) (s : iface.InterfaceOf R MB) (changed : Bool) out,
-      iface.egress.InterfaceOf.lower_drain_loop driver dev s now changed = ok out →
+    ∀ (dev : D) (s : ifaceOn! lm R MB) (changed : Bool) out,
+      iface.egress.InterfaceOf.lower_drain_loop lm.mem driver dev s now changed = ok out →
       LowerDrain driver now s.stack dev changed out.2.2.2.2.1 out.2.2.2.2.2.1
         out.1 out.2.2.2.2.2.2 := by
-  apply iface.egress.InterfaceOf.lower_drain_loop.fixpoint_induct (R := R) (MB := MB) driver now
+  apply iface.egress.InterfaceOf.lower_drain_loop.fixpoint_induct (R := R) (MB := MB) lm.mem driver now
     (motive := fun loop => ∀ dev s changed out, loop dev s changed = ok out →
       LowerDrain driver now s.stack dev changed out.2.2.2.2.1 out.2.2.2.2.2.1
         out.1 out.2.2.2.2.2.2)
@@ -101,9 +104,9 @@ private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.I
 /-- Every returned lower drain follows a finite sequence of the actual
 lower steps, including the last writeback when the device is full. -/
 theorem lower_drain_to_run
-    {driver : device.Device D} {now : time.Instant} {s out : iface.InterfaceOf R MB}
+    {driver : device.Device D} {now : time.Instant} {s out : ifaceOn! lm R MB}
     {dev nextDev : D} {changed continued finalChanged : Bool}
-    (returned : iface.egress.InterfaceOf.lower_drain driver s now dev changed =
+    (returned : iface.egress.InterfaceOf.lower_drain lm.mem driver s now dev changed =
       ok (continued, out, nextDev, finalChanged)) :
     LowerDrain driver now s.stack dev changed out.stack nextDev continued finalChanged := by
   unfold iface.egress.InterfaceOf.lower_drain at returned

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
@@ -16,19 +17,19 @@ namespace StackGlue.Poll
 /-- From `start` the loop comes to `mid`, the first state where its rounds stopped with nothing more to send, by phases of
 which each sent all that the layers below had. -/
 inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : time.Instant) : Bool → Bool → p.State → p.State → Prop
-  | here {udpEmpty tcpIdle before after marked asked : Bool} {start mid : p.State} {stack : Stack p.R p.MB} {dev : p.D}
+  | here {udpEmpty tcpIdle before after marked asked : Bool} {start mid : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D}
       (lower : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true after)
       (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp
         ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ after mid marked (.quiet asked) true)
       (quiet : StackEffect.goesOn p.udp mid.ifaceState.stack mid.sockets.udp.udp asked = ok false) :
       LoopQuiet p isIp now udpEmpty tcpIdle start mid
-  | later {udpEmpty tcpIdle before after marked noFull reported : Bool} {start next mid : p.State} {stack : Stack p.R p.MB}
+  | later {udpEmpty tcpIdle before after marked noFull reported : Bool} {start next mid : p.State} {stack : stackOn! p.link p.R p.MB}
       {dev : p.D} {ended : EgressEnd} {face : p.Iface} {set : p.Sockets}
       (lower : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true after)
       (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp
         ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ after next marked ended noFull)
       (again : ended.settle p.tcp p.udp next marked = ok ((true, true), next))
-      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp next.ifaceState next.sockets = ok (reported, face, set))
+      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp next.ifaceState next.sockets = ok (reported, face, set))
       (rest : LoopQuiet p isIp now false false ⟨face, next.dev, set⟩ mid) :
       LoopQuiet p isIp now udpEmpty tcpIdle start mid
 
@@ -39,7 +40,7 @@ structure QuietCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (B
   whole : ∀ {tcpIdle : Bool} {s : p.State}, Between tcpIdle s → Between false s
   again : ∀ {quiet : Bool} {s : p.State} {face : p.Iface} {set : p.Sockets},
     PublicLoopState p isIp s → Between false s →
-    iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
+    iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
     Between false ⟨face, s.dev, set⟩
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {Between Turn : Bool → p.State → Prop}
@@ -138,7 +139,7 @@ theorem keeps (laws : PublicPollStepLaws p) (kept : LoopCarries p isIp now Betwe
   | again settled rest => exact (rest.keeps laws kept (here.settle laws settled) (kept.ended carried settled)).imp_right And.left
 
 /-- It keeps what the calls of the sending side keep of Link. -/
-theorem keeps_link {Kept : U64 → LinkLayerState.ArrayLink → Prop} (kept : LinkSends Kept) (run : LoopAfter p isIp now mid out)
+theorem keeps_link {Kept : U64 → p.link.State → Prop} (kept : LinkSends Kept) (run : LoopAfter p isIp now mid out)
     (held : Kept mid.ifaceState.stack.last_now mid.ifaceState.stack.link) :
     Kept out.ifaceState.stack.last_now out.ifaceState.stack.link := by
   have settled {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool} {next : p.State}

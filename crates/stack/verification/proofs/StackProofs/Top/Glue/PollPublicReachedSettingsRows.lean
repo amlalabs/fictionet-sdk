@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
@@ -14,6 +15,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -45,8 +48,8 @@ theorem tcpSockets_live_observations_of_reached
     (entries : Machines.Storage.SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-    {deviceMtu : U32} {s : iface.InterfaceOf R MB} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {control : Control} {joined : Joined R MB TM UM B G C O U P Rows Addr} {log history}
+    {deviceMtu : U32} {s : ifaceOn! lm R MB} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {control : Control} {joined : Joined lm R MB TM UM B G C O U P Rows Addr} {log history}
     (related : RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       s ss control joined)
     (reached : TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst laws config key

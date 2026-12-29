@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.FreshIp
@@ -11,9 +12,11 @@ with `bareIpLoopbackDevice`) and `InterfaceOf.give_ip_addrs` installing `192.0.2
 generation field needed to execute actual `InterfaceOf.poll` egress and ingress. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -39,8 +42,8 @@ theorem borrowed_has_aux_flag_zero : facade.has_aux_flag 0#u64 = ok false := by
   simp only [aux_gen_bit_eq, lift, Std.bind_ok]
   exact congrArg ok (by decide)
 
-private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
-    (hCopied : Stack.copied s = ok next)
+private theorem copied_stack_extra {R MB : Usize} (s next : stackOn! lm R MB)
+    (hCopied : Stack.copied lm.mem s = ok next)
     (hMtu : s.ip.host.config.mtu = 1500#usize)
     (hDevMtu : s.link.device_mtu = 1500#u32) :
     next.sizes = (1480#usize, 1460#usize) ∧
@@ -72,11 +75,11 @@ private theorem copied_stack_extra {R MB : Usize} (s next : Stack R MB)
 
 /-- Complete state readback of the bare-IP loopback interface after public
 `InterfaceOf.new` and `InterfaceOf.give_ip_addrs` installing `192.0.2.1/32`. -/
-structure BareIpLoopbackConfigured (s0 next : iface.InterfaceOf R0 MB0)
+structure BareIpLoopbackConfigured (arenas : lm.Arenas) (s0 next : ifaceOn! lm R0 MB0)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) : Prop where
-  ifaceNew : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ipv4Ids ⟨[], none⟩ stamp =
+  ifaceNew : iface.InterfaceOf.new R0 MB0 lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids ⟨[], none⟩ stamp =
     ok (some s0, ⟨[], none⟩)
-  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs s0 bareIpLoopbackCidrs = ok (true, next)
+  ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem s0 bareIpLoopbackCidrs = ok (true, next)
   nowEq : next.now = stamp
   changedFalse : next.changed = false
   addressingEq : next.cx.addressing = bareIpLoopbackAddressing
@@ -141,7 +144,7 @@ private theorem empty_prefix_arr {α : Type} {n : Usize} (a : Array α n) :
 `InterfaceOf.new` and `InterfaceOf.give_ip_addrs`. -/
 theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
-    ∃ s0 next, BareIpLoopbackConfigured s0 next sources ports ipv4Ids stamp := by
+    ∃ s0 next, BareIpLoopbackConfigured arenas s0 next sources ports ipv4Ids stamp := by
   obtain ⟨s0, make, mtu⟩ := bare_ip_loopback_interface sources ports ipv4Ids stamp
   have f := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s0 make
   obtain ⟨caps, medium, mac, n, arenas, link, limits, ip0, ipCfg, capRead, linkOf, _,
@@ -157,7 +160,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     link_new_initial_fields arenas .Ip mac sources s0.cx.device_ip_mtu link linkNew
   have linkExtra : link.receive_limit = core.num.Usize.MAX ∧ link.owed_len = 0#usize ∧
       link.owed_up_len = 0#usize := by
-    match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
         arenas .Ip mac sources s0.cx.device_ip_mtu (some link) linkNew with
     | .created (fields := lf) .. => exact ⟨lf.receiveLimitEq, lf.owedLenEq, lf.owedUpLenEq⟩
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
@@ -219,7 +222,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
       (by rw [cap4]; decide) (.inl hLinkAdv.2.2.2.2.2.2.2.1) hLinkAdv.2.2.2.2.2.2.2.2.2.1
   let h : StackHost R0 MB0 := { (clocked s0.stack).ip.host with
     v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
-  let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
+  let link1 : lm.State := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
   have firstDefaults : s0.stack.ip.host.default4 = 0#usize ∧ s0.stack.ip.host.default6 = 0#usize := by
     rw [ipEq, configured.outEq]
@@ -254,7 +257,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     · rw [applyConfig.outEq]; exact sixRouter
   let ip6Out : StackEffect.StackIp R0 MB0 := { configuredIp with host := { configuredIp.host with six :=
     { configuredIp.host.six with changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } }
-  let beforeCopy : Stack R0 MB0 := { s0.stack with ip := ip6Out, link := link1 }
+  let beforeCopy : stackOn! lm R0 MB0 := { s0.stack with ip := ip6Out, link := link1 }
   have one : beforeCopy.ip.host.v4_len = 1#usize := by change configuredIp.host.v4_len = _; rw [applyConfig.outEq]; rfl
   have sixEmpty : beforeCopy.ip.host.v6_len = 0#usize := by
     change configuredIp.host.v6_len = _; rw [applyConfig.outEq]; exact has6
@@ -270,11 +273,11 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     (by rw [hCfgIp]; rfl) hLinkDev
   have hDueEq : outStack.link.due = core.num.U64.MAX ∧ outStack.link.arp_due = core.num.U64.MAX := by
     rw [copyLink]; exact ⟨hLinkAdv.2.2.2.2.2.1, rfl⟩
-  let nextStack : Stack R0 MB0 := { outStack with link_due := core.num.U64.MAX }
-  have sync : Stack.sync_link_due outStack = ok nextStack := by
+  let nextStack : stackOn! lm R0 MB0 := { outStack with link_due := core.num.U64.MAX }
+  have sync : Stack.sync_link_due lm.mem outStack = ok nextStack := by
     rw [StackEffect.sync_link_due_eq, hDueEq.1, hDueEq.2]
     simp [nextStack]
-  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 s0.stack.link 0#usize = ok
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 lm.mem v4 n4 s0.stack.link 0#usize = ok
       (s0.stack.link.medium, s0.stack.link.receive_limit, s0.stack.link.device_mtu, s0.stack.link.address,
        s0.stack.link.addresses, s0.stack.link.addresses_len, s0.stack.link.ipv4_broadcasts,
        s0.stack.link.broadcasts_capacity, s0.stack.link.broadcasts_len, s0.stack.link.neighbours,
@@ -286,7 +289,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
        s0.stack.link.last_deferral, s0.stack.link.prior_deferral) := by
     intro v4 n4
     rw [StackEffect.configure_loop0_eq]; simp [hLinkAdv.2.2.2.2.2.2.2.1]
-  have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6 s0.stack.last_now 0#usize link1 0#usize = ok
+  have hc2 : Stack.configure_loop2 lm.mem bareIpLoopbackAddressing.v6 s0.stack.last_now 0#usize link1 0#usize = ok
       (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
        link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
        link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
@@ -300,13 +303,13 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
        link1.owed_up, link1.owed_up_start, link1.owed_up_len, link1.upward_notices, link1.now,
        link1.due, link1.arp_due, link1.deferred, link1.last_deferral, link1.prior_deferral) := by
     rw [StackEffect.configure_loop2_eq]; simp [link1, hLinkAdv.2.2.2.2.2.2.2.2.2.2.2]
-  have hc3 : Stack.configure_loop3 bareIpLoopbackAddressing.v6 s0.stack.last_now 0#usize link1 0#usize =
+  have hc3 : Stack.configure_loop3 lm.mem bareIpLoopbackAddressing.v6 s0.stack.last_now 0#usize link1 0#usize =
       ok link1 := by rw [StackEffect.configure_loop3_eq]; simp
   obtain ⟨v4, addressPrefix, addressValid⟩ := Library.bind_ok_inv (bare_ip_loopback_address_valid R0 MB0)
   have addresses4 : core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by rwa [n4] at addressPrefix
-  have stackCfg : Stack.configure s0.stack bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
+  have stackCfg : Stack.configure lm.mem s0.stack bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4
       bareIpLoopbackAddressing.v6 bareIpLoopbackAddressing.n6 bareIpLoopbackAddressing.routing =
       ok (true, nextStack) := by
     rw [fictionet_stack.Stack.configure, n4, n6, routing]
@@ -329,9 +332,9 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     exact thenOk emptyRoutes (thenOk configuredRun
       (thenOk (set_gateway4_settled unsetCfg (by rw [applyConfig.outEq]; exact quietIcmp) written)
       (thenOk (empty_prefix_arr _) (thenOk ip6 (thenOk copied (thenOk sync rfl))))))
-  let next : iface.InterfaceOf R0 MB0 :=
+  let next : ifaceOn! lm R0 MB0 :=
     { s0 with cx := { s0.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack := nextStack }
-  have ifaceCfg : iface.InterfaceOf.configure s0 bareIpLoopbackAddressing = ok (true, next) := by
+  have ifaceCfg : iface.InterfaceOf.configure lm.mem s0 bareIpLoopbackAddressing = ok (true, next) := by
     unfold iface.InterfaceOf.configure; exact thenOk stackCfg rfl
   obtain ⟨given, setRun⟩ := bare_ip_loopback_set_ip_addrs (StackEffect.iface_new_addresses make).1
     (iface_new_given_routes make) ifaceCfg

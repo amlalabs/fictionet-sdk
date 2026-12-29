@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.PollTcpRowsAgree
 import LinkLayer.Top.Nd.Bridge
@@ -23,14 +24,16 @@ import StackProofs.Top.Driven.Own
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
-open StackEffect.Tx (linkMem ipMem)
-open StackDriven.Prepare (linkTakes ipTakes ipLayer networkTakes)
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes ipLayer networkTakes)
 
 open LinkReceiveLimit (Unlimited)
 
 set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -50,7 +53,7 @@ theorem openResolutionRelWithSettle_of_relatedByRows
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}
-    {pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {log : List TcpLayerTopJoin.TcpSettleEv}
     {h : List TcpLayerTopJoin.LayerEvSettle}
     (rel : RelatedByRows
@@ -62,7 +65,7 @@ theorem openResolutionRelWithSettle_of_relatedByRows
       laws config key cookieKey deviceMtu pt.concrete.sockets.tcp.host log h := by
   have hTcpEq : pt.joined.upper.first =
       { pt.concrete.sockets.tcp.host with rows := pt.joined.upper.first.rows } :=
-    congrArg (fun j : Joined R MB TM UM B G C O U P Rows Addr => j.upper.first) rel.2
+    congrArg (fun j : Joined lm R MB TM UM B G C O U P Rows Addr => j.upper.first) rel.2
   have hRestore :
       { pt.joined.upper.first with rows := pt.concrete.sockets.tcp.host.rows } =
         pt.concrete.sockets.tcp.host := by
@@ -78,7 +81,7 @@ end TcpRowsTransfer
 standard Ethernet (`TopRel`), disabled-IPv6 Ethernet (`DisabledV6EthRel`), and
 bare IP (`BareIpRel`). -/
 def LinkRelShape
-    (Rel₁ : LinkLayerState.ArrayLink → List _root_.Link.Calls.Ev →
+    (Rel₁ : lm.State → List _root_.Link.Calls.Ev →
       List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
         (fictionet_interface_packets.ToIp (Slice U8))
         (fictionet_interface_packets.Frame U32)
@@ -95,7 +98,7 @@ def LinkRelShape
 /-- On a bare-IP link (`s.medium = .Ip`), any `LinkRelShape` relation preserves
 `device_mtu` and `nd.link_mtu` from the initial link state `s₀`. -/
 theorem bareIp_mtu_of_linkRelShape
-    {Rel₁} {s₀ s : LinkLayerState.ArrayLink} {l h}
+    {Rel₁} {s₀ s : lm.State} {l h}
     (shape : LinkRelShape Rel₁) (start : Rel₁ s₀ [] []) (live : Rel₁ s l h)
     (bare : s.medium = .Ip) :
     s.device_mtu = s₀.device_mtu ∧ s.nd.link_mtu = s₀.device_mtu := by
@@ -118,7 +121,7 @@ theorem bareIp_mtu_of_linkRelShape
 with `(_root_.Link.Calls.rfc c).latest l` for its RFC config `c`. -/
 theorem link_now_eq_latest_of_linkRelShape
     {Rel₁} {cLink : _root_.Link.Calls.Config}
-    {s : LinkLayerState.ArrayLink} {l h}
+    {s : lm.State} {l h}
     (hCfg : (Rel₁ = Unlimited (LinkLayerTop.TopRel cLink)) ∨
       (Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel cLink)) ∨
       (Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel cLink)))
@@ -139,7 +142,7 @@ theorem link_now_eq_latest_of_linkRelShape
 /-- Every `LinkRelShape` relation identifies `s.now.val` with the RFC `latest` of
 its underlying `_root_.Link.Calls.Config`. -/
 theorem link_exists_cfg_now_eq_latest
-    {Rel₁} {s : LinkLayerState.ArrayLink} {l h}
+    {Rel₁} {s : lm.State} {l h}
     (shape : LinkRelShape Rel₁) (live : Rel₁ s l h) :
     ∃ c, s.now.val = (_root_.Link.Calls.rfc c).latest l := by
   rcases shape with ⟨c, rfl⟩ | ⟨c, rfl⟩ | ⟨c, rfl⟩
@@ -172,7 +175,7 @@ theorem ipInv_of_ipRelHosts
 on `s₁` and `IpRelHosts` on `s₂`) together with the initial bare-IP MTU match. -/
 theorem ip_fits_link_of_rfc_rels
     {R MB : Usize}
-    {Rel₁} {s₀ s₁ : LinkLayerState.ArrayLink} {l₁ h₁}
+    {Rel₁} {s₀ s₁ : lm.State} {l₁ h₁}
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
@@ -277,15 +280,15 @@ theorem meetsRfc_emit_latest_le
 theorem link_prepare_keeps_clock_le
     {Rel₁} {cLink : _root_.Link.Calls.Config}
     {bound : Nat} {back backUp sized sizedDown}
-    (hm₁ : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc cLink)
+    (hm₁ : MeetsRfc lm.takes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc cLink)
       _root_.Link.Calls.linkReading bound back backUp Rel₁ sized sizedDown)
     (hCfg : (Rel₁ = Unlimited (LinkLayerTop.TopRel cLink)) ∨
       (Rel₁ = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel cLink)) ∨
       (Rel₁ = Unlimited (LinkLayerBareIp.BareIpRel cLink)))
-    {s s' : LinkLayerState.ArrayLink} {l h} {o : Option (layer.Header fictionet_interface_frames.Device)}
+    {s s' : lm.State} {l h} {o : Option (layer.Header fictionet_interface_frames.Device)}
     {tick : U64}
     (live : Rel₁ s l h)
-    (prep : linkTakes.LayerInst.prepare s tick = ok (o, s'))
+    (prep : lm.takes.LayerInst.prepare s tick = ok (o, s'))
     (hClock : s.now.val ≤ callTime tick) :
     ∃ es, Rel₁ s' (l ++ es) h ∧ s'.now.val ≤ callTime tick := by
   have hLat : (_root_.Link.Calls.rfc cLink).latest l ≤ callTime tick := by
@@ -329,7 +332,7 @@ separated sources: scheduler-local `link_due`, scheduler-local clock bounds,
 and RFC-reach bare-IP MTU consistency (`ip_fits_link_of_rfc_rels`). -/
 theorem stackDriven_own_of_parts
     {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (due : StackDueOk pt.concrete.ifaceState.stack)
     (linkClock : pt.concrete.ifaceState.stack.link.now.val ≤
       callTime pt.concrete.ifaceState.stack.last_now)
@@ -343,18 +346,18 @@ theorem stackDriven_own_of_parts
     StackDriven.Own
       (⟨pt.concrete.ifaceState.stack,
         ⟨pt.concrete.sockets.tcp.host, pt.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr) :=
+        StackDriven.State lm R MB TM B G C O UM U P Rows Addr) :=
   ⟨due, linkClock, ipFits, ipClock⟩
 
 /-- Any `StackDriven.Own` on a point supplies `PollLowerLive`'s three stack
 preconditions (`link_due`, `link.now ≤ last_now`, `ip.host.now ≤ last_now`). -/
 theorem lower_preconditions_of_own
     {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {pt : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (own : StackDriven.Own
       (⟨pt.concrete.ifaceState.stack,
         ⟨pt.concrete.sockets.tcp.host, pt.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr)) :
+        StackDriven.State lm R MB TM B G C O UM U P Rows Addr)) :
     StackDueOk pt.concrete.ifaceState.stack ∧
       pt.concrete.ifaceState.stack.link.now.val ≤ pt.concrete.ifaceState.stack.last_now.val ∧
       pt.concrete.ifaceState.stack.ip.host.now.val ≤ pt.concrete.ifaceState.stack.last_now.val :=
@@ -364,7 +367,7 @@ theorem lower_preconditions_of_own
 `StackDueOk` and `last_now`, post-step clock bounds, and bare-IP MTU consistency. -/
 theorem turnStep_keeps_own
     {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {before after : EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr}
+    {before after : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (dueAfter : StackDueOk after.concrete.ifaceState.stack)
     (lastNowEq : after.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
     (linkClockAfter : after.concrete.ifaceState.stack.link.now.val ≤
@@ -379,7 +382,7 @@ theorem turnStep_keeps_own
     StackDriven.Own
       (⟨after.concrete.ifaceState.stack,
         ⟨after.concrete.sockets.tcp.host, after.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr) :=
+        StackDriven.State lm R MB TM B G C O UM U P Rows Addr) :=
   ⟨dueAfter, by rw [lastNowEq]; exact linkClockAfter, ipFitsAfter, by rw [lastNowEq]; exact ipClockAfter⟩
 
 #print axioms openResolutionRelWithSettle_of_relatedByRows

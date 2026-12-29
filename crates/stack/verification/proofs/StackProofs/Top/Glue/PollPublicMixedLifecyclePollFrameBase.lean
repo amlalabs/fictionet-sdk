@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Top.Glue.PollPublicUdpPullsAged
@@ -19,6 +20,8 @@ open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machin
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -49,8 +52,8 @@ theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
 theorem sync_sockets_slow_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    {s : iface.InterfaceOf R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
+    {s : ifaceOn! lm R MB} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   obtain ⟨addresses, uChk, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
@@ -174,8 +177,8 @@ theorem deliver_frame_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {st st' : Stack R MB} {ss after : Socks} {frame}
-    (run : Stack.deliver_frame (socketUpper tcp udp) st ss frame = ok (st', after)) :
+    {st st' : stackOn! lm R MB} {ss after : Socks} {frame}
+    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) st ss frame = ok (st', after)) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   have hErr : ∀ {i i' : StackDriven.IpState R MB} {tick} {b a : Socks},
       error_taken (socketUpper tcp udp) i b tick = ok (i', a) →

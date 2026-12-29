@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.States
 import CoreProofs.Lemmas.RowsAgree
 import FictionetCore.Groups.layer_Either
@@ -14,11 +15,13 @@ set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- Link and IP share the pending reservation for the frame at the device. -/
-abbrev Network (R MB : Usize) :=
-  layer.Chain StackDriven.LinkState (StackDriven.IpState R MB)
+abbrev Network (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
+  layer.Chain lm.State (StackDriven.IpState R MB)
     (IpSend U32 Unit) (Frame U32) SendRefusal
 
 /-- The same TCP/UDP pair used by `StackDriven.Prepare.transportsTakes`. -/
@@ -35,8 +38,8 @@ abbrev TransportPair (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Ty
     layer.NoUnit (IpSend U32 Unit) SendRefusal Unit layer.NoUnit
 
 /-- The actual nested chain used by the existing composition theorems. -/
-abbrev Joined (R MB : Usize) (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
-  layer.Chain (Network R MB)
+abbrev Joined (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
+  layer.Chain (Network lm R MB)
     (TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (layer.Either layer.NoUnit layer.NoUnit) (IpSend U32 Unit) SendRefusal
 
@@ -54,10 +57,10 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 /-- Project the entire native Link, IP, TCP and UDP states to the join. A
 socket entry, deadline cache and device stay with the concrete run and are
 accounted for by the operations that read or update them. -/
-def joinedView (s : iface.InterfaceOf R MB)
+def joinedView (s : ifaceOn! lm R MB)
     (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control) :
-    Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
+    Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
   ⟨⟨s.stack.link, s.stack.ip, control.networkPending⟩,
     ⟨sockets.tcp.host, fictionet_layer_tcp.PROTOCOL, sockets.udp.udp,
       fictionet_layer_udp.PROTOCOL, s.stack.turn, control.holder⟩,
@@ -65,32 +68,32 @@ def joinedView (s : iface.InterfaceOf R MB)
 
 /-- A step matches the complete layer states, protocol numbers, turn and
 the join control from its incoming or outgoing receipts. -/
-def Related (s : iface.InterfaceOf R MB)
+def Related (s : ifaceOn! lm R MB)
     (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (control : Control) (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) :
+    (control : Control) (joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) :
     Prop :=
   joined = joinedView s sockets control
 
 /-- Change the TCP table in a joined view, retaining all other state. -/
-def withTcpRows (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (rows : Rows) : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
+def withTcpRows (joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
+    (rows : Rows) : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses :=
   { joined with upper := { joined.upper with first := { joined.upper.first with rows } } }
 
 /-- The matching state keeps every field of the native view except that
 the joined TCP table may have an observationally equivalent writeback. -/
 def RelatedByRows (rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs))
-    (s : iface.InterfaceOf R MB)
+    (s : ifaceOn! lm R MB)
     (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control)
-    (joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
+    (joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses) : Prop :=
   RowsAgree rowOps sockets.tcp.host.rows joined.upper.first.rows ∧
     joined = withTcpRows (joinedView s sockets control) joined.upper.first.rows
 
 theorem Related.byRows
     {rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs)}
-    {s : iface.InterfaceOf R MB}
+    {s : ifaceOn! lm R MB}
     {sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    {control : Control} {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {control : Control} {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     (related : Related s sockets control joined) :
     RelatedByRows rowOps s sockets control joined := by
   rw [related]
@@ -100,9 +103,9 @@ theorem Related.byRows
 socket set is the original value, and the two table views still agree. -/
 theorem RelatedByRows.writeTcpRows
     {rowOps : layer.Rows Rows (fictionet_layer_tcp.conn.Conn B Runs)}
-    {s : iface.InterfaceOf R MB}
+    {s : ifaceOn! lm R MB}
     {sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    {control : Control} {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {control : Control} {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {rows : Rows}
     (related : RelatedByRows rowOps s sockets control joined)
     (same : RowsAgree rowOps joined.upper.first.rows rows) :
@@ -116,13 +119,13 @@ theorem RelatedByRows.writeTcpRows
 /-- Frame a step by updating the existing joined state with exactly the
 change to the public view. This also applies to a facade-only stutter. -/
 theorem Related.frame
-    {s s' : iface.InterfaceOf R MB}
+    {s s' : ifaceOn! lm R MB}
     {before after : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {control control' : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     (related : Related s before control joined)
-    (update : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses →
-      Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
+    (update : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses →
+      Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (view : update (joinedView s before control) = joinedView s' after control') :
     Related s' after control' (update joined) := by
   exact (congrArg update related).trans view

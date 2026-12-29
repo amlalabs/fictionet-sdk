@@ -33,9 +33,9 @@ private theorem addresses_of_network_of {source remote here there : addresses.Ad
 theorem tcp_connect_status {before after : p.TcpTable} {i i' : p.Iface} {m : PublicModel p}
     {handle : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {found : Usize}
     (left : TcpTableLive p m after)
-    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before handle i remote endpoint = ok (.Ok (), after, i'))
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem before handle i remote endpoint = ok (.Ok (), after, i'))
     (names : sockets.tcp.TcpSockets.row_of p.tcp after handle = ok (.Ok found)) :
-    ∃ source drawn port, sockets.tcp_calls.active_ends i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
+    ∃ source drawn port, sockets.tcp_calls.active_ends p.link.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
       port ≠ 0#u16 ∧ (drawn = false → port = endpoint.port) ∧
       ∃ status, sockets.tcp.TcpSockets.status p.tcp after handle = ok (.Ok status) ∧ status.state = .SynSent ∧
         status.local = some { address := source, port } ∧ status.remote = some remote := by

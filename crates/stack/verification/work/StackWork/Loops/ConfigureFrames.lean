@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.link_layer
@@ -25,6 +26,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackWork.ConfigureFrames
 
@@ -241,7 +244,7 @@ abbrev StackHost (R MB : Usize) :=
 the address limit. -/
 theorem configure_loop1_keeps {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} {len4 kept count i : Usize}
     {host : StackHost R MB} {link rows} {r : StackHost R MB × _}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept rows count i = ok r) (fit : Addresses4Fit host) :
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept rows count i = ok r) (fit : Addresses4Fit host) :
     KeepsLimits host r.1 ∧ Addresses4Fit r.1 := by
   obtain ⟨host', link', rows', count'⟩ := r
   replace run := StackEffect.configure_loop1_rounds.mp run

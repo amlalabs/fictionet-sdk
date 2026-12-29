@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdSetup
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
@@ -21,6 +22,8 @@ open scoped UdpLayerRfc
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -39,16 +42,16 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
   rw [first, Std.bind_ok, rest]
 
 theorem borrow_cold_sync_sockets_slow
-    {s0 iface1 : iface.InterfaceOf R0 MB0}
+    {s0 iface1 : ifaceOn! lm R0 MB0}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp)
+    (cfg : BareIpLoopbackConfigured arenas s0 iface1 sources ports ipv4Ids stamp)
     {s : AppBorrowSockets} {portA portB : U16}
     (hRows : s.udp.udp.rows =
       mkSlice [borrowedBoundRow portA .Unchecked, borrowedBoundRow portB .Unchecked] (by simp))
     (hConfigGen0 : s.config_gen = 0#u64)
     (hDefAt : s.udp.udp.deferred_at = core.num.U64.MAX)
     (hTcpDef : s.tcp.host.deferred_mask = 0#u8) :
-    iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s =
+    iface.InterfaceOf.sync_sockets_slow lm.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 s =
       ok (loopbackTold iface1 s
         (mkSlice [borrowedBoundRow portA .Held, borrowedBoundRow portB .Held] (by simp))
         iface1.stack.config_gen) := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.EmitLower
 import CoreProofs.Lemmas.CountedLength
 import FictionetStack.Groups.tx_IpPlan
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
@@ -41,7 +44,7 @@ IP wrapper, write identical bytes, and advance the turn to UDP. -/
 theorem emit_tcp_ip_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
-    (s : Stack R MB) (t next : fictionet_layer_tcp.Tcp T B G C O)
+    (s : stackOn! lm R MB) (t next : fictionet_layer_tcp.Tcp T B G C O)
     (u : fictionet_layer_udp.Udp X U P D A)
     (holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.IpPlan) (input payload body packet : Slice U8)
@@ -57,11 +60,11 @@ theorem emit_tcp_ip_eq
       { «end» := plan.total } = ok (packet, putPacket))
     (wire : Slice U8)
     (wrapped : (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now plan.request packet = ok (ip, wire))
-    (networkWrap : (networkTakes R MB).LayerInst.wrap ⟨s.link, s.ip, inner⟩ s.last_now plan.request packet =
+    (networkWrap : (networkTakes lm R MB).LayerInst.wrap ⟨s.link, s.ip, inner⟩ s.last_now plan.request packet =
       ok (⟨s.link, ip, inner⟩, wire))
     :
-    tx.Stack.emit_tcp_ip tcp s t plan input = ok ({ s with ip := ip, turn := .Second }, next, putPacket wire) ∧
-    ifaceEmit tcp udp R MB
+    tx.Stack.emit_tcp_ip lm.mem tcp s t plan input = ok ({ s with ip := ip, turn := .Second }, next, putPacket wire) ∧
+    ifaceEmit tcp udp lm R MB
       ⟨⟨s.link, s.ip, inner⟩,
         ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩,
         .Upper plan.hdr_len plan.request plan.total⟩ s.last_now input =
@@ -90,7 +93,7 @@ theorem emit_tcp_ip_eq
       layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
     unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.emit
     change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (StackDriven.Prepare.ipTakes R MB)
-      (StackDriven.Prepare.ipLayer R MB) StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold
+      (StackDriven.Prepare.ipLayer R MB) lm.takes StackDriven.Prepare.linkTold
       (StackDriven.Prepare.ipLearns R MB) ⟨s.link, s.ip, inner⟩ s.last_now plan.request packet = _ at networkWrap
     have noPadding : ¬ plan.total < (putPacket wire).len := by rw [exactGrant]; exact lt_irrefl _
     simp only [part, tcpTurn, emitted, prefixPacket, networkWrap, noPadding, bind_ok,

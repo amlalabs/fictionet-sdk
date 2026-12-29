@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import RfcFormTcpInPlace
 import LayerJoin
 import FictionetLayerLink
@@ -28,6 +29,8 @@ open fictionet_core
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {deviceMtu : Aeneas.Std.U32}
 
@@ -132,37 +135,10 @@ theorem stack_bounds_le_usize_max (deviceMtu : Std.U32) (hmtu : deviceMtu.val â‰
 
 /-! ## Section 2: Layer abbreviations -/
 
-/-- Convenience abbreviation for the concrete `Arrays` link layer state. -/
-abbrev ArrayLink :=
-  fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
-    (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-    (Std.Array fictionet_layer_link.nd.Own 4#usize)
-    (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
-
-/-- Convenience abbreviation for the concrete `Arrays` link arenas. -/
-abbrev ArrayLinkArenas :=
-  fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
-    (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-    (Std.Array fictionet_layer_link.nd.Own 4#usize)
-    (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
-
-/-- Convenience abbreviation for the concrete `Arrays` link memory instance. -/
-abbrev arrayLinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-
-/-- Convenience abbreviation for the link layer's `Takes` instance. -/
-abbrev linkTakes :=
-  fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-    arrayLinkMem
-
 /-- Convenience abbreviation for the link layer's `Api` (matches `LinkLayerNdBridge.link_meets_rfc`). -/
-abbrev linkApi : Api ArrayLink fictionet_interface_packets.LinkCall
+abbrev linkApi : Api lm.State fictionet_interface_packets.LinkCall
     fictionet_interface_packets.LinkAnswer :=
-  { call := fun s now q => fictionet_layer_link.Link.call arrayLinkMem s now q
+  { call := fun s now q => fictionet_layer_link.Link.call lm.mem s now q
     admits := fun _ _ => True }
 
 /-- Convenience abbreviation for the IP layer's `Takes` instance. -/

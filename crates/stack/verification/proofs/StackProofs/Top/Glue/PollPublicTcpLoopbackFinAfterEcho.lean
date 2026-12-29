@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinFieldsReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondReached
@@ -10,6 +11,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -18,7 +21,7 @@ local notation "MB0" => standardMessages
 /-- The two public close polls share the socket set, interface and first FIN
 frame produced by the actual fifth echo. -/
 structure LoopbackTcpEchoFirstTwoClose
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {handle : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     (echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra handle out serverEnd) where
@@ -38,7 +41,7 @@ structure LoopbackTcpEchoFirstTwoClose
 /-- Use the exact drained native server row to take the first FIN and
 produce the real 8185-window ACK in the next public poll. -/
 theorem LoopbackTcpEchoFourthFifth.firstTwoClose
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {handle : sockets.TcpHandle} {out : Slice U8} {serverPort clientPort : U16}
     {serverSeq serverEnd clientNext : U64}

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.IpLessons
 import StackProofs.Lemmas.TcpQuiet
 import StackProofs.Lemmas.TcpHandOff
@@ -26,6 +27,8 @@ open Machines Machines.Calls
 open StackIpLessons StackJoinParts
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackHeadlineJoin
 
@@ -60,7 +63,7 @@ abbrev ipTransportsLearn (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R
 abbrev stackShapeT (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU) :=
-  chainT (ipTransportsT ipMem tcpMem udpMem) linkTakes linkTold (ipTransportsLearn ipMem tcpMem udpMem)
+  chainT (ipTransportsT ipMem tcpMem udpMem) lm.takes linkTold (ipTransportsLearn ipMem tcpMem udpMem)
 
 /-- The interface's shape, `Chain (Chain Link Ip) (Pair Tcp Udp)`. -/
 abbrev ifaceShapeT (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -105,7 +108,7 @@ theorem link_ipTransports_calls
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU) {H : Type}
     {inv : _ → H → Prop} :
-    JoinCalls linkTakes.LayerInst (ipTransportsT ipMem tcpMem udpMem).LayerInst inv :=
+    JoinCalls lm.takes.LayerInst (ipTransportsT ipMem tcpMem udpMem).LayerInst inv :=
   joinCalls_of_want link_want_retry (fun _ _ _ => rfl) (fun _ => rfl)
 
 /-- The retries of the chain of Link and IP below the transports: the

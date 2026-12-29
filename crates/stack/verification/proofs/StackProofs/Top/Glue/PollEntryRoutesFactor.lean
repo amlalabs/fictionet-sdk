@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -12,6 +13,8 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 set_option autoImplicit false
 
 open LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -201,9 +204,9 @@ abbrev StackConfigureSteps := @NativeStackConfigureStages
 /-- The actual native configuration stages together with the link and IP fields,
 turn, and clock preserved across the successful call. -/
 theorem stack_configure_factor {R MB : Usize}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (hcfg : Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
     Nonempty (StackConfigureSteps (clocked self) addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
     LinkConfigStable self.link out.link ∧ IpConfigStable (clocked self).ip out.ip ∧
     out.turn = self.turn ∧ out.last_now = self.last_now := by

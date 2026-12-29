@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.Addresses
 import StackProofs.Effect.ArrayPrefix
 import StackProofs.Top.Glue.PollAppliedHeld
@@ -14,14 +15,16 @@ open fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- No stack refuses to hold no address. -/
-private theorem none_taken {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {v6 : Array Cidr6 8#usize}
+private theorem none_taken {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {v6 : Array Cidr6 8#usize}
     {routing : given.Routing} {accepted : Bool}
-    (ran : Stack.configure before v4 0#usize v6 0#usize routing = ok (accepted, out)) : accepted = true := by
+    (ran : Stack.configure lm.mem before v4 0#usize v6 0#usize routing = ok (accepted, out)) : accepted = true := by
   cases accepted with
   | true => rfl
   | false =>
@@ -38,8 +41,8 @@ private theorem none_taken {before out : Stack R MB} {v4 : Array Cidr4 8#usize} 
 /-- **`InterfaceOf::new`** makes an interface that holds no address. -/
 theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (new : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {now : time.Instant} {s : ifaceOn! lm R MB}
+    (new : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     AppliedHeld s iface.Addressing.NONE := by
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s new
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback

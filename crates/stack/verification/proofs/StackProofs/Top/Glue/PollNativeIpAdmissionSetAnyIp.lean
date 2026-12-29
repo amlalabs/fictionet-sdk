@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import FictionetStack.Groups.Stack_set_any_ip
@@ -12,19 +13,21 @@ open IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- After `set_any_ip` the host reads as before but for the setting, and the ring holds
 exactly the messages that reading keeps, at the later of the stack's and the host's clock. -/
-theorem stack_set_any_ip_admission {Id : Type} {before out : Stack R MB} {anyIp : Bool}
+theorem stack_set_any_ip_admission {Id : Type} {before out : stackOn! lm R MB} {anyIp : Bool}
     (laws : MemLaws (ipMem R MB))
     (fits4 : before.ip.host.v4_len.val ≤ 4) (fits6 : before.ip.host.v6_len.val ≤ 4)
     (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
-    (run : Stack.set_any_ip before anyIp = ok out) :
+    (run : Stack.set_any_ip lm.mem before anyIp = ok out) :
     ipAdmissionView out.ip.host = { ipAdmissionView before.ip.host with
       config := { before.ip.host.config with any_ip := anyIp } } ∧
     out.last_now = before.last_now ∧

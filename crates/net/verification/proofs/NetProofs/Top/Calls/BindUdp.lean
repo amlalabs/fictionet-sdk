@@ -21,7 +21,7 @@ theorem bind_udp_with_eq (p : PublicProfile) {T : Type} (into : core.convert.Int
       onNewUdp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
-          let (answer, ss) ← iface.InterfaceOf.bind_udp p.tcp p.udp n.iface.core n.sockets h named
+          let (answer, ss) ← iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp n.iface.core n.sockets h named
           ok (opened bindRefused { h } answer, withSockets n ss)) := by
   unfold nativeOpens fictionet_net.net.Net.bind_udp_with onNewUdp
   refine congrArg (Std.bind _) (funext fun named => ?_)
@@ -102,7 +102,7 @@ stack calls of one of the cases and nothing else, and they leave the network it 
 theorem bind_udp_with {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {options : sockets.udp.UdpOptions}
     {answer : SocketAnswer BoundSocket BindError}
-    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp into n «local» options = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem into n «local» options = ok (answer, n')) :
     ∃ named, into.into «local» = ok named ∧
       ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev), BindUdpCalls named options (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.bind_udp_with at ran

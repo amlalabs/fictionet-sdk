@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Lemmas.StandardMessages
 
@@ -7,9 +8,11 @@ The readbacks of the freshly built bare-IP loopback stack (MTU 1500, standard
 arenas) that the routed configure uses. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -17,7 +20,7 @@ local notation "R0" => (7172#usize)
 local notation "MB0" => standardMessages
 
 /-- The readbacks of the freshly built bare-IP loopback stack that configure uses. -/
-structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
+structure RoutedFreshStack (s : stackOn! lm R0 MB0) : Prop where
   medium : s.link.medium = .Ip
   deviceMtu : s.link.device_mtu = 1500#u32
   noNotices : s.link.owed_up_len = 0#usize

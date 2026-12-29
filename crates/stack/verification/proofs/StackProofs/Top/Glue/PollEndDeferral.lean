@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 /-- With IPv6 or without. -/
-private theorem configured_deferral {c : _root_.Link.Calls.Config} {mtu : U32} {s : StackDriven.LinkState}
+private theorem configured_deferral {c : _root_.Link.Calls.Config} {mtu : U32} {s : p.link.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkLogRelForMedium c mtu .Ethernet True s l h)
     (offered : FrameOffered s) (none_ : NoAnycast l) (now : U64) :
     DeferralOnRecord (configuredLinkLogRelForMedium c mtu .Ethernet True) c s l h now := by

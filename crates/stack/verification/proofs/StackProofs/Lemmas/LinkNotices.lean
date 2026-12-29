@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Lemmas.BareIp.Def
 
@@ -15,15 +16,17 @@ open fictionet_layer_link
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDifftest
 
 /-- The link's invariant, on Ethernet or on a bare IP link. -/
-def LinkInvOf (s : LinkLayerState.ArrayLink) : Prop :=
+def LinkInvOf (s : lm.State) : Prop :=
   (∃ c q, LinkLayerState.StateInv c s q) ∨ (∃ c q, LinkLayerBareIp.BareIpInv c s q)
 
 /-- Every state the link's invariant holds of keeps the notice limit the
 drain's router retry needs. -/
-theorem upward_notices_le_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s) :
+theorem upward_notices_le_of_inv {s : lm.State} (h : LinkInvOf s) :
     s.upward_notices.val ≤ 32 := by
   rcases h with ⟨_, _, inv⟩ | ⟨_, _, inv⟩
   · have := inv.upward_notices_le; omega
@@ -33,7 +36,7 @@ theorem upward_notices_le_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s
 router in turn at a place of the two-place Default Router List
 (`router_next`; on a bare IP link it stays at zero), as the drain's router
 retry needs. -/
-theorem router_next_lt_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s) :
+theorem router_next_lt_of_inv {s : lm.State} (h : LinkInvOf s) :
     s.nd.router_next.val < 2 := by
   rcases h with ⟨_, _, inv⟩ | ⟨_, _, inv⟩
   · exact inv.router_next.2

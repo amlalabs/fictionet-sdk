@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRankTcpCore
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressState
@@ -19,6 +20,8 @@ open fictionet_core fictionet_stack
 open TcpLayerTopInv (TcpStorageLaws tcpTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -83,20 +86,20 @@ private theorem slice_range_len {buf sub : Slice U8} {a b : Usize} {back : Slice
   change min (b.val - a.val) (buf.length - a.val) = b.val - a.val
   omega
 
-private theorem sync_link_due_last_now {R MB : Usize} {s s' : Stack R MB}
-    (h : Stack.sync_link_due s = ok s') : s'.last_now = s.last_now := by
+private theorem sync_link_due_last_now {R MB : Usize} {s s' : stackOn! lm R MB}
+    (h : Stack.sync_link_due lm.mem s = ok s') : s'.last_now = s.last_now := by
   unfold Stack.sync_link_due at h
   split at h <;> (obtain rfl := Library.ok_inj h; rfl)
 
 private theorem emit_tcp_eth_tail_last_now {R MB : Usize} {TM B G C O : Type}
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {s s' : Stack R MB} {tcp tcp' : fictionet_layer_tcp.Tcp TM B G C O}
+    {s s' : stackOn! lm R MB} {tcp tcp' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out : Slice U8}
     (hLinkLe : fictionet_layer_link.HEADER ≤ plan.hdr_len)
     (hHdrLe : plan.hdr_len ≤ plan.total)
     (hTotLe : plan.total ≤ plan.frame_len)
     (hFrameLe : plan.frame_len ≤ buf.len)
-    (hEmit : tx.Stack.emit_tcp_eth mem s tcp plan buf = ok (s', tcp', out)) :
+    (hEmit : tx.Stack.emit_tcp_eth lm.mem mem s tcp plan buf = ok (s', tcp', out)) :
     ∃ payload body,
       payload.length = plan.total.val - plan.hdr_len.val ∧
       (tcpTakes mem).LayerInst.emit tcp s.last_now payload = ok (tcp', body) ∧
@@ -174,12 +177,12 @@ theorem tcp_step_egressWork
     {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
     {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {went : iface.Went}
     (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
       set.tcp.host)
-    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
       ok (went, s', dev', set')) :
     TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
       set'.tcp.host ∧
@@ -298,9 +301,9 @@ theorem tcp_step_egressWork
 /-- A step of TCP that has nothing to send leaves the stack as it was. -/
 theorem tcp_step_nothing_keeps_stack
     {IS_IP : Bool} {driver : device.Device D} {tcpMem : sockets.TcpMemory TM TE B G C O}
-    {udpMem : sockets.UdpMemory UM UE U P Rows Addr} {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {udpMem : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set = ok (.Nothing, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set = ok (.Nothing, s', dev', set')) :
     s'.stack = s.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases IS_IP with
@@ -330,10 +333,10 @@ theorem udp_step_keeps_tcp
     (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B G C O)
     (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step IS_IP driver tcpMem udpMem s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem driver tcpMem udpMem s ts dev set =
       ok (went, s', dev', set')) :
     set'.tcp = set.tcp :=
   udp_step_tcp_eq IS_IP step
@@ -343,7 +346,7 @@ private theorem udp_turn_run_keeps_tcp
     {tcpMem : sockets.TcpMemory TM TE B G C O}
     {udpMem : sockets.UdpMemory UM UE U P Rows Addr}
     {ts : time.Instant} {tcpDue : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun IS_IP driver tcpMem udpMem ts tcpDue s dev set sent s' dev' set' finalSent went) :
@@ -358,10 +361,10 @@ theorem udp_turn_keeps_tcp
     (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B G C O)
     (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {tcpDue changed changed' : Bool} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem s ts dev set
+    (returned : iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set
       tcpDue changed = ok (went, s', dev', set', changed')) :
     set'.tcp = set.tcp := by
   obtain ⟨_, run, _⟩ := udp_turn_to_run returned

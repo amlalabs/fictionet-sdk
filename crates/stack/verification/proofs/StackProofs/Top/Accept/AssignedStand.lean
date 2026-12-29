@@ -23,7 +23,7 @@ namespace StackAcceptJoin
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)} {a : U128}
 
 /-- The address `a` is assigned at Link. -/
-def LinkAssigned (link : ArrayLink) (a : U128) : Prop := ∃ own ∈ givenOwn link, own.address = a ∧ own.state = .Assigned
+def LinkAssigned (link : p.link.State) (a : U128) : Prop := ∃ own ∈ givenOwn link, own.address = a ∧ own.state = .Assigned
 
 structure AssignedStand (state : p.State) (m : PublicModel p) : Prop where
   told : ∀ a, ¬ AssignedOwed state.ifaceState.stack.link a
@@ -52,7 +52,7 @@ variable {given : p.Iface} {mid : PublicModel p} {taking : List (PublicObservati
 
 /-- Taking a list of addresses marks none: IP takes no report in it. -/
 private theorem marked_before (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
-    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given)) {st st' : IpEvolvedState}
+    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, given)) {st st' : IpEvolvedState}
     (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep m.base.ipCfg) (PublicObservation.ipSteps taking) st')
     {a : List UInt8} (marked : Marked st'.q.six a) : Marked st.q.six a := by
   refine (marked_of_runs runs marked).resolve_right fun told => ?_
@@ -64,7 +64,7 @@ private theorem marked_before (gave : AddressesGiven before.ifaceState cidrs tru
 private theorem spares_marked (stand : AssignedStand before m) (reached : PublicReached p before m)
     (there : PublicReached p (before.withIface given) mid)
     (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
-    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given))
+    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, given))
     (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix mid.ipLog st)
     (marked : Marked st.q.six (natBytes 16 a.val)) : ∀ e ∈ PublicObservation.linkSteps taking, Spares (ip6Of a) e := by
@@ -140,7 +140,7 @@ theorem AssignedStand.carried (stand : AssignedStand before m) (reached : Public
 private theorem AssignedStand.taken (stand : AssignedStand before m) (reached : PublicReached p before m)
     (there : PublicReached p (before.withIface given) mid)
     (gave : AddressesGiven before.ifaceState cidrs true given m mid taking)
-    (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, given))
+    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, given))
     (held : HeldIn given.stack.ip (heldBy given.cx.addressing)) (ethernet : m.base.medium = .Ethernet) :
     AssignedStand (before.withIface given) mid where
   told := reached.given_owes_no_report ethernet stand.told gives

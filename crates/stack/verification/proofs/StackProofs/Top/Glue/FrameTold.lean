@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_deliver_frame
 import IpLayer.Top.RouteEnds
 import StackProofs.Effect.Ingress.RouteTold
@@ -11,18 +12,19 @@ transports are told that they may try again if a route ends by now. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect (RouteTold)
-open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-variable {R MB : Usize} {U V : Type} {above : Upper U} {hosts : Upper V} {s : Stack R MB} {frame : Slice U8} {u told : U}
+variable {R MB : Usize} {U V : Type} {above : Upper U} {hosts : Upper V} {s : stackOn! lm R MB} {frame : Slice U8} {u told : U}
 
 /-- `told` is `u` as the frame's packet finds it: told, when Link hands a packet up, that it may try again if a
 route ends by now. -/
-def FrameTold (above : Upper U) (s : Stack R MB) (frame : Slice U8) (u told : U) : Prop :=
-  ∃ answer link, linkTakes.arrive s.link s.last_now { bytes := frame } = ok (answer, link) ∧
+def FrameTold (above : Upper U) (s : stackOn! lm R MB) (frame : Slice U8) (u told : U) : Prop :=
+  ∃ answer link, lm.takes.arrive s.link s.last_now { bytes := frame } = ok (answer, link) ∧
     match answer with
     | .Up _ => RouteTold above s.ip s.last_now u told
     | _ => told = u
@@ -30,7 +32,7 @@ def FrameTold (above : Upper U) (s : Stack R MB) (frame : Slice U8) (u told : U)
 namespace FrameTold
 
 /-- A delivery that ran told the transports first. -/
-theorem of_run {out : Stack R MB × U} (ran : Stack.deliver_frame above s u frame = ok out) :
+theorem of_run {out : stackOn! lm R MB × U} (ran : Stack.deliver_frame lm.mem above s u frame = ok out) :
     ∃ told, FrameTold above s frame u told := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨answer, _⟩, lower, ran⟩ := Library.bind_ok_inv ran
@@ -44,7 +46,7 @@ theorem of_run {out : Stack R MB × U} (ran : Stack.deliver_frame above s u fram
   | _ => exact ⟨u, _, _, lower, rfl⟩
 
 /-- The transports can be told, when their `unblocked` returns. -/
-theorem of_returns {answer link} (lower : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (answer, link))
+theorem of_returns {answer link} (lower : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (answer, link))
     (returns : ∃ next, above.unblocked u = ok next) : ∃ told, FrameTold above s frame u told := by
   obtain ⟨_, _, read4, _⟩ := StackDriven.ipMem_laws.lawR4 s.ip.host.routes4
   obtain ⟨_, _, read6, _⟩ := StackDriven.ipMem_laws.lawR6 s.ip.host.routes6
@@ -56,7 +58,7 @@ theorem of_returns {answer link} (lower : linkTakes.arrive s.link s.last_now { b
 
 /-- What it says for the answer Link gave. -/
 theorem of_link (first : FrameTold above s frame u told) {answer link}
-    (lower : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (answer, link)) :
+    (lower : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (answer, link)) :
     match (generalizing := false) answer with
     | .Up _ => RouteTold above s.ip s.last_now u told
     | _ => told = u := by

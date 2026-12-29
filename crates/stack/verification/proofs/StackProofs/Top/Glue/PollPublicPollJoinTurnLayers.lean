@@ -31,7 +31,7 @@ abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
+local notation "NetInv" => ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
 local notation "TransportInv" => fun pair h =>
   PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧ FromBelow (TcpHears heard) h
 
@@ -39,14 +39,14 @@ variable {m T}
 
 /-- A retry asks the layers below for no output of their own. -/
 theorem UpperRetry.still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {s after} {tick : U64}
-    (retry : UpperRetry (networkTakes p.R p.MB).LayerInst upper s tick after) :
-    UpperRetry (networkStill p.R p.MB).LayerInst upper s tick after := by
+    (retry : UpperRetry (networkTakes p.link p.R p.MB).LayerInst upper s tick after) :
+    UpperRetry (networkStill p.link p.R p.MB).LayerInst upper s tick after := by
   cases retry with
   | refused prepared header unsent => exact .refused prepared header unsent
   | waited prepared header asks resolving wait deferred =>
     exact .waited prepared header asks resolving wait deferred
 
-theorem turnInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).LayerInst (PublicIpTurn m T) where
+theorem turnInner_calls : JoinCalls p.link.takes.LayerInst (ipStill p.R p.MB).LayerInst (PublicIpTurn m T) where
   want := link_want_retry
   defer := fun deferred ⟨⟨l, rel, st⟩, clock⟩ retry => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.deferredFor retry deferred rel
@@ -57,7 +57,7 @@ theorem turnInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).Layer
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
     exact ⟨v, run, ⟨l, kept, st⟩, clock.of_lower_progress run⟩
 
-theorem turnInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
+theorem turnInner_lookups : JoinResolution p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel, st⟩, clock⟩ =>
@@ -85,20 +85,20 @@ theorem turnIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) RfcFo
 include spec linkMtu cap in
 /-- Link with IP, and the header of a transport's unit. -/
 theorem turnNet_lawful (small : m.base.mtu.val ≤ 65535) :
-    Lawful (networkStill p.R p.MB) (chainApi (ipApi (ipMem p.R p.MB)))
+    Lawful (networkStill p.link p.R p.MB) (chainApi (ipApi (ipMem p.R p.MB)))
     (_root_.Link.Calls.linkMaxFrameFor m.base.mtu + RfcFormIpReading.ipMaxPacketLen) (fun _ _ => True)
     (pairBack TcpProtoSpec.HostCalls.tcpBack) NetInv (fun rq n => n = rq.payload.val)
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T)
-    (ChainInside linkTakes (ipStill p.R p.MB) (fun _ _ => False) (fun _ _ => False)) :=
+    (ChainInside p.link.takes (ipStill p.R p.MB) (fun _ _ => False) (fun _ _ => False)) :=
   chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
-    (JoinLessons.of_stutter (lo := linkTakes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.R p.MB))).toHeldLessons
+    (JoinLessons.of_stutter (lo := p.link.takes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.R p.MB))).toHeldLessons
     turnInner_calls turnInner_lookups
     publicLink_lawful publicLink_answers
     (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.R p.MB) s s' rq hd trivial run)
     ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (publicLink_hands linkMtu)
 
-theorem turnNet_take_failed {s : Network p.R p.MB} {H} (related : NetInv s H) :
-    ∃ token next, (networkStill p.R p.MB).LayerInst.take_failed_v6 s = ok (token, next) ∧
+theorem turnNet_take_failed {s : Network p.link p.R p.MB} {H} (related : NetInv s H) :
+    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.take_failed_v6 s = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.failedUp t.val) :=
   chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
     (fun ⟨⟨l, rel, st⟩, clock⟩ => by
@@ -107,8 +107,8 @@ theorem turnNet_take_failed {s : Network p.R p.MB} {H} (related : NetInv s H) :
     related
 
 include spec in
-theorem turnNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
-    ∃ token next, (networkStill p.R p.MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
+theorem turnNet_resolving {s : Network p.link p.R p.MB} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
+    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
   obtain ⟨so, ehd⟩ : ∃ so, (ipStill p.R p.MB).LayerInst.header s.upper rq = ok (so, s.upper) := by
@@ -119,7 +119,7 @@ theorem turnNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (rel
   | Now inner =>
     obtain ⟨o, er, after⟩ := publicLink_resolving inner.requested r₁
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-      StackEffect.Tx.linkMem s.lower inner.requested = ok (o, s.lower) at er
+      p.link.mem s.lower inner.requested = ok (o, s.lower) at er
     refine ⟨o, { s with lower := s.lower, upper := s.upper }, ?_, _, h₂, after, r₂, ?_⟩
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, er, bind_ok, uncurry_apply_pair]
     cases o with
@@ -146,7 +146,7 @@ theorem turnNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (rel
 variable (udpLaws : PublicUdpLawfulSince p)
 
 include spec udpLaws in
-theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
+theorem turnOuter_lookups : JoinResolution (networkStill p.link p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
   refine JoinResolution.upperFromBelow ?_
   apply JoinResolution.pairUpperResolving

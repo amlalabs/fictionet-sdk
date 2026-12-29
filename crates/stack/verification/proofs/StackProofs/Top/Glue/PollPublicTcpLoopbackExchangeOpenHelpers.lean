@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -21,9 +22,11 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize} {stack : stackOn! lm R MB}
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
@@ -77,7 +80,7 @@ theorem loopback_native_tcp_new_start
 theorem BareIpLoopbackTcpPairFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
+    (fixture : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew
@@ -87,7 +90,7 @@ theorem BareIpLoopbackTcpPairFixture.host_start
 theorem BareIpLoopbackTcpThreeFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (fixture : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
+    (fixture : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]
   obtain ⟨row, created⟩ := fixture.tcpNew
@@ -112,11 +115,11 @@ def ownedTcpListen (ss : AppVecSockets) (h : sockets.TcpHandle)
 
 /-- Public mutable-view wrapper for `TcpSockets.connect`. -/
 def ownedTcpConnect (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (i : iface.InterfaceOf R MB) (remote : addresses.Endpoint) (loc : sockets.ListenEndpoint) :
-    Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.InterfaceOf R MB) := do
+    (i : ifaceOn! lm R MB) (remote : addresses.Endpoint) (loc : sockets.ListenEndpoint) :
+    Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × ifaceOn! lm R MB) := do
   let (tcp, put) ← sockets.SocketSet.tcp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
   let (answer, next, left) ←
-    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory tcp h i remote loc
+    sockets.tcp_calls.TcpSockets.connect vecTcpSocketsMemory lm.mem tcp h i remote loc
   ok (answer, put next, left)
 
 theorem loopback_ipv4_u32 :
@@ -297,7 +300,7 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
   rcases hSlot with rfl | rfl <;> rfl
 
 /-- The address of the loopback network is on its link. -/
-theorem loopback_is_direct4 (s : Stack R MB) (len : s.ip.host.v4_len = 1#usize)
+theorem loopback_is_direct4 (s : stackOn! lm R MB) (len : s.ip.host.v4_len = 1#usize)
     (head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
     fictionet_layer_ip.Host.is_direct4 (StackEffect.Tx.ipMem R MB) s.ip.host bareIpLoopbackCidr.address
       bareIpLoopbackCidr.address = ok true := by
@@ -348,7 +351,7 @@ theorem loopback_active_ends (cx : iface.context.Context)
     (hAddr : cx.addressing = bareIpLoopbackAddressing) (len : stack.ip.host.v4_len = 1#usize)
     (head : stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
-    sockets.tcp_calls.active_ends cx stack ⟨loopbackIpv4Addr, serverPort⟩
+    sockets.tcp_calls.active_ends lm.mem cx stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (loopbackIpv4Addr, false)) := by
   have hDir : iface.context.Context.directed_broadcast cx bareIpLoopbackCidr.address = ok false := by
     unfold iface.context.Context.directed_broadcast
@@ -384,7 +387,7 @@ theorem loopback_active_ends (cx : iface.context.Context)
     simp only [lift, Std.bind_ok, loopback_ipv4_u32]
     unfold bareIpLoopbackCidr; rfl
   rw [hUnspec, Std.bind_ok, ite_eq_right (by decide), hBad, Std.bind_ok]
-  have way : Stack.reaches stack (.V4 loopbackIpv4Octets) (.V4 loopbackIpv4Octets) = ok true := by
+  have way : Stack.reaches lm.mem stack (.V4 loopbackIpv4Octets) (.V4 loopbackIpv4Octets) = ok true := by
     simp only [Stack.reaches, lift, Std.bind_ok, loopback_ipv4_u32, fictionet_layer_ip.Host.reaches4]
     exact thenOk (loopback_is_direct4 stack len head) rfl
   simp [hS, hC, way]

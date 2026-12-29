@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionCounts
@@ -17,6 +18,8 @@ open StackEffect.Tx (ipMem)
 open IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -135,7 +138,7 @@ theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now
 
 /-- The host at which the IPv4 recheck of `configure` ran reads for IPv4 as the
 returned host does: the two differ only in the IPv6 addresses and router. -/
-theorem NativeStackConfigureStages.reading4 {before out : Stack R MB}
+theorem NativeStackConfigureStages.reading4 {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (clock : U64) :
@@ -157,7 +160,7 @@ private def lengths (host : StackDifftest.StackHost R MB) : Usize × Usize := (h
 
 /-- The IPv4 recheck of `configure` runs on a host with at most four IPv4 addresses, with
 the IPv6 addresses it had before, and at the clock it had before. -/
-theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
+theorem NativeStackConfigureStages.recheck4_host {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     stages.gw.kept.v4_len.val ≤ 4 ∧ stages.gw.kept.v6_len = before.ip.host.v6_len ∧
@@ -206,7 +209,7 @@ theorem NativeStackConfigureStages.recheck4_host {before out : Stack R MB}
 returned host's reading keeps at the later of the two clocks, each with its name, its octets
 and its order. The two stages at which the native checks ran are given, each with its own
 equality to the returned reading for its family. -/
-theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
+theorem stack_configure_admission {Id : Type} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem R MB)) (fits6 : before.ip.host.v6_len.val ≤ 4)
     (pending : List (Id × StackBoundary.Frame))

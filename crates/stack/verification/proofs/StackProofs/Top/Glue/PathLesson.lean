@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.TransportDispatch
 import FictionetCore.Groups.layer_teach
 import FictionetStack.Groups.error_taken
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
@@ -44,9 +47,9 @@ private theorem pair_learned_eq (pair : _)
 
 /-- A lesson affects only IP and the transport states. The full joined
 call retains the link, pending request, turn, and holder. -/
-theorem teach_eq (s : Stack R MB)
+theorem teach_eq (s : stackOn! lm R MB)
     (pair : _) (inner : layer.Pending (fictionet_interface_packets.Frame U32)) (now : U64) :
-    layer.teach (transportsLearns tcp udp) (networkTold R MB) ⟨s.link, s.ip, inner⟩ pair now =
+    layer.teach (transportsLearns tcp udp) (networkTold lm R MB) ⟨s.link, s.ip, inner⟩ pair now =
       Std.bind (error_taken (hosts tcp udp)
         s.ip { tcp := pair.first, udp := pair.second } now) (fun (ip, transports) =>
           ok (⟨s.link, ip, inner⟩, { pair with first := transports.tcp, second := transports.udp })) := by
@@ -64,7 +67,7 @@ theorem teach_eq (s : Stack R MB)
 
 /-- With empty lesson fields, looking for a path lesson leaves IP and
 both transports exactly as they were. -/
-theorem error_taken_empty (s : Stack R MB)
+theorem error_taken_empty (s : stackOn! lm R MB)
     (u : StackDriven.Transports T X B G C O U P D A) (now : U64)
     (tcpEmpty : u.tcp.too_big = none) (udpEmpty : u.udp.too_big = none) :
     error_taken (hosts tcp udp) s.ip u now = ok (s.ip, u) := by

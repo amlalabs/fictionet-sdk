@@ -33,7 +33,7 @@ private theorem part_of_interface (reached : PublicReached p state m) (holds : H
 
 /-- The part of the limits for the destination is the interface's, or under `Do` the path's, with the headers off. -/
 private theorem part_of_limits (reached : PublicReached p state m) (holds : HoldsSettings s m)
-    (found : sockets.udp_calls.limits_to state.ifaceState.stack mode remote = ok limits) :
+    (found : sockets.udp_calls.limits_to p.link.mem state.ifaceState.stack mode remote = ok limits) :
     familyPart remote limits = familyPart remote (udpLimits state.ifaceState.stack) ∨
       mode = .Do ∧ ∃ st mtu, Machines.Rfc.Runs (ipStart s) (IpLayerTop.IpNativeRoutedStep s.ip) m.ipLog st ∧
         (∀ from_, mtu = min 65575 (pathTakes s.ip st from_ remote)) ∧ (isV6 remote = true → min s.mtu.val 1280 ≤ mtu) ∧
@@ -76,7 +76,7 @@ theorem fits_of_interface (reached : PublicReached p state m) (holds : HoldsSett
 
 /-- IPv6 is disabled on a link that is narrower than IPv6 requires. -/
 theorem narrow_of_disabled (reached : PublicReached p state m) (holds : HoldsSettings s m)
-    (found : sockets.udp_calls.limits_to state.ifaceState.stack mode remote = ok limits)
+    (found : sockets.udp_calls.limits_to p.link.mem state.ifaceState.stack mode remote = ok limits)
     (off : ¬ familyEnabled remote limits) : isV6 remote = true ∧ s.mtu.val < 1280 := by
   have interface_ := part_of_interface (remote := remote) reached holds
   have part := part_of_limits reached holds found
@@ -97,7 +97,7 @@ theorem narrow_of_disabled (reached : PublicReached p state m) (holds : HoldsSet
 
 /-- A datagram over the limit is more than the interface sends whole, or under `Do` more than the path takes. -/
 theorem large_of_limits (reached : PublicReached p state m) (holds : HoldsSettings s m) (log : r.ipLog = m.ipLog)
-    (found : sockets.udp_calls.limits_to state.ifaceState.stack mode remote = ok limits) {len : Usize}
+    (found : sockets.udp_calls.limits_to p.link.mem state.ifaceState.stack mode remote = ok limits) {len : Usize}
     (enabled : familyEnabled remote limits) (over : len > familyPart remote limits) :
     (s.mtu.val < headers (isV6 remote) + len.val ∨ 65535 < headers (isV6 remote) + len.val) ∨
       mode = .Do ∧ ∀ from_, PathTakesLess s r from_ remote len.val := by

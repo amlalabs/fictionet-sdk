@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Lemmas.StandardMessages
@@ -11,9 +12,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
-structure LoopbackReady (s : iface.InterfaceOf 7172#usize standardMessages) (stamp : time.Instant) : Prop where
+structure LoopbackReady (s : ifaceOn! lm 7172#usize standardMessages) (stamp : time.Instant) : Prop where
   now : s.now = stamp
   unchanged : s.changed = false
   medium : s.stack.link.medium = .Ip
@@ -22,7 +25,7 @@ structure LoopbackReady (s : iface.InterfaceOf 7172#usize standardMessages) (sta
   turn : s.stack.turn = .First
   lower : BareIpLoopbackLowerIdle s.stack
   limit : s.stack.link.receive_limit = core.num.Usize.MAX
-  due : Stack.sync_link_due s.stack = ok s.stack
+  due : Stack.sync_link_due lm.mem s.stack = ok s.stack
   one : s.stack.ip.host.v4_len = 1#usize
   head : s.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr
   loopback : s.stack.ip.host.config.loopback = true
@@ -30,11 +33,11 @@ structure LoopbackReady (s : iface.InterfaceOf 7172#usize standardMessages) (sta
 /-- The constructor and the first addresses make such an interface. -/
 theorem bare_ip_loopback_ready (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
-    ∃ fresh s : iface.InterfaceOf 7172#usize standardMessages,
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+    ∃ fresh s : ifaceOn! lm 7172#usize standardMessages,
+      iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids ⟨[],
           none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
+      iface.InterfaceOf.give_ip_addrs lm.mem fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ s.stack.sizes = (1480#usize, 1460#usize) ∧
       BareIpLoopbackIpv4Ready s.stack.ip.host ∧ LoopbackReady s stamp := by
   obtain ⟨fresh, s, make, gives, _, _, sources, medium, one, head, _, sizes, now, unchanged, generation, _, _, sixCurrent,

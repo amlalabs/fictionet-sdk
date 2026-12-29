@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
@@ -9,13 +10,15 @@ open FictionetSpec.Ip.Host IpLayerTop Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+variable {R MB : Usize} {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
-variable {stack : Stack R MB} {target : U64}
+variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
+variable {stack : stackOn! lm R MB} {target : U64}
 variable {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
 
 /-- Link and IP at the clock of the stack are staged at Link's own clock. -/

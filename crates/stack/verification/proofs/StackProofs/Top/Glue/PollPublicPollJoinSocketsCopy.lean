@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.BindUdp
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
@@ -20,11 +21,11 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 /-- What a step from `before` shows in which UDP alone took the settings of `stack`. -/
-def UdpTookLogged (stack : Stack p.R p.MB) (before : p.State) (m last : PublicModel p) : Prop :=
+def UdpTookLogged (stack : stackOn! p.link p.R p.MB) (before : p.State) (m last : PublicModel p) : Prop :=
   ∃ run log, SlowSyncRun stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max run ∧
     PublicTransportsLogged m last [] [] run log ∧ UdpSilentLog log
 
-theorem PublicPollAt.udpTook (at_ : PublicPollAt p before m) {next : p.UdpTable} {stack : Stack p.R p.MB}
+theorem PublicPollAt.udpTook (at_ : PublicPollAt p before m) {next : p.UdpTable} {stack : stackOn! p.link p.R p.MB}
     (synced : PublicSynced p (before.withUdp next) m ∨
       before.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (aged : UdpTableAged p.udp before.sockets.udp next) (entries : next.entries = before.sockets.udp.entries)
@@ -51,7 +52,7 @@ theorem PublicPollAt.reread (at_ : PublicPollAt p before m) {read : p.Iface}
 /-- The copy alone. -/
 theorem PublicPollAt.copyToUdp (at_ : PublicPollAt p before m) {read : p.Iface}
     (reread : StackEffect.AddressesReread before.ifaceState read) {next : p.UdpTable}
-    (run : iface.InterfaceOf.copy_to_udp p.udp read before.sockets.udp read.stack.sources read.stack.addresses =
+    (run : iface.InterfaceOf.copy_to_udp p.link.mem p.udp read before.sockets.udp read.stack.sources read.stack.addresses =
       ok next) :
     PublicPollRan p before (before.withUdp next) m (PublicNoDevice before (before.withUdp next))
       (fun last => PublicBookStill m last ∧ UdpTookLogged read.stack before m last) := by

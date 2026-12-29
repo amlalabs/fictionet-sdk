@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynEgress
 import IpLayer.Lemmas.V4.Base.Taken
@@ -24,6 +25,8 @@ open StackEffect.StorageSliceVec
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -230,7 +233,7 @@ theorem tcp_loopback_v4_addressed4 (host : StackHost R0 MB0)
 `20 ≤ pkt.length ≤ 1500`): leaves `st` unchanged and hands `segBytes`
 (`pkt.val.drop 20`) to `Tcp.take_with_mtu`. -/
 theorem bare_ip_loopback_deliver_frame_ip_tcp
-    (st : Stack R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+    (st : stackOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
     (d : FictionetSpec.Ip.Ipv4Datagram)
     (arr : Arrived) (t' : AppVecTcpHost)
     (hQuiet : BareIpLoopbackStackQuiet st)
@@ -252,7 +255,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
         .Taken false 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
     Stack.deliver_frame_ip
-        (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
+        lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
         st ss pkt =
       ok (st, { ss with
         tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
@@ -468,7 +471,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     exact ⟨b0, hb0, hNib4 ▸ hNib⟩
   obtain ⟨b0, hIdx0, hShift4⟩ := hByte0
   have hRecvLim : fictionet_layer_link.Link.impl.receive_limit
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      lm.mem
       st.link = ok core.num.Usize.MAX := by
     unfold fictionet_layer_link.Link.impl.receive_limit; rw [hQuiet.linkReceiveLimit]
   unfold Stack.deliver_frame_ip
@@ -487,7 +490,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
   apply thenOk hShift4
   rw [ite_eq_left rfl, hQuiet.lastNow]
   apply thenOk3 hDelIp
-  have hStEta : ({ st with last_now := 0#u64, ip := st.ip } : Stack R0 MB0) = st := by
+  have hStEta : ({ st with last_now := 0#u64, ip := st.ip } : stackOn! lm R0 MB0) = st := by
     have hLN := hQuiet.lastNow; cases st; cases hLN; rfl
   let ss' : AppVecSockets :=
     { ss with
@@ -495,7 +498,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       arrived_changed := true }
   apply thenOk2 (a := st) (b := ss')
     (by change ok ({ st with last_now := 0#u64, ip := st.ip }, ss') = ok (st, ss'); rw [hStEta])
-  have hSync : Stack.sync_link_due st = ok st := by
+  have hSync : Stack.sync_link_due lm.mem st = ok st := by
     unfold Stack.sync_link_due
     rw [hQuiet.linkDueField, hQuiet.linkArpDue, ite_eq_right (lt_irrefl _)]
     congr 1; rw [← hQuiet.linkDue]

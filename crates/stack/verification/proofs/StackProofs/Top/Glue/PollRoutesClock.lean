@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RoutesClock
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEndWakeIp
@@ -12,20 +13,22 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp : Bool}
 
 /-- `IpLayerTop.RoutesAt` at the clock of the stack, which is not the last one. -/
-def IpRoutesNow {R MB : Usize} (s : Stack R MB) : Prop :=
+def IpRoutesNow {R MB : Usize} (s : stackOn! lm R MB) : Prop :=
   s.last_now.val < U64.max ∧ IpLayerTop.RoutesAt (ipMem R MB) s.ip s.last_now
 
-theorem IpRoutesNow.same {R MB : Usize} {s s' : Stack R MB} (at_ : IpRoutesNow s) (clock : s'.last_now = s.last_now)
+theorem IpRoutesNow.same {R MB : Usize} {s s' : stackOn! lm R MB} (at_ : IpRoutesNow s) (clock : s'.last_now = s.last_now)
     (ip : s'.ip = s.ip) : IpRoutesNow s' := by
   unfold IpRoutesNow at *
   rwa [clock, ip]
 
-theorem IpRoutesNow.wrap {R MB : Usize} {s s' : Stack R MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem IpRoutesNow.wrap {R MB : Usize} {s s' : stackOn! lm R MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {out out' : Slice U8} (at_ : IpRoutesNow s) (clock : s'.last_now = s.last_now)
     (run : (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now request out = ok (s'.ip, out')) : IpRoutesNow s' := by
   unfold IpRoutesNow

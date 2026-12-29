@@ -42,7 +42,7 @@ private theorem unblocked_keeps_owed_origin {before after : p.Sockets}
 
 private theorem pull_keeps_owed_origin {before : p.State} {face : p.Iface} {set : p.Sockets} {returned : Bool}
     (early : Machines.callTime before.ifaceState.stack.last_now ≤ t)
-    (ran : iface.InterfaceOf.pull_phase p.tcp p.udp before.ifaceState before.sockets = ok (returned, face, set))
+    (ran : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (returned, face, set))
     (kept : TcpTop.OwedFromPutOff Mem t P before.sockets.tcp.host) : TcpTop.OwedFromPutOff Mem t P set.tcp.host := by
   let laws := p.storage.tcpLayer
   let holds (table : p.TcpTable) := TcpTop.OwedFromPutOff Mem t P table.host

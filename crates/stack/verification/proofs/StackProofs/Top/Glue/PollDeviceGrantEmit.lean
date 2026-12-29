@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import UdpLayer.Top.Returns
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -16,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_stack fictionet_core
 open fictionet_layer_link (HEADER)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -256,19 +259,19 @@ variable {R MB : Usize} {TM UM B G C O U P Rows Addr : Type}
 /-- `tx.Stack.emit_link` on any `buf` with `plan.frame_len ≤ buf.len` agrees with
 running on `grantUsedPrefix buf plan.frame_len enough` and writes back via
 `grantWriteback`. -/
-theorem emit_link_prefix_local {s s' : Stack R MB} {plan : tx.LinkPlan} {buf bytes : Slice U8}
+theorem emit_link_prefix_local {s s' : stackOn! lm R MB} {plan : tx.LinkPlan} {buf bytes : Slice U8}
     (enough : plan.frame_len ≤ buf.len)
-    (returned : tx.Stack.emit_link s plan buf = ok (s', bytes)) :
+    (returned : tx.Stack.emit_link lm.mem s plan buf = ok (s', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.frame_len ∧
-      tx.Stack.emit_link s plan (grantUsedPrefix buf plan.frame_len enough) = ok (s', emitted) ∧
+      tx.Stack.emit_link lm.mem s plan (grantUsedPrefix buf plan.frame_len enough) = ok (s', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.frame_len enough
   have hPreLen : pre.length = plan.frame_len.val := grantUsedPrefix_length buf plan.frame_len enough
   have hPreLenU : pre.len = plan.frame_len := grantUsedPrefix_len buf plan.frame_len enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.frame_len enough).symm
   change ∃ emitted, emitted.len = plan.frame_len ∧
-    tx.Stack.emit_link s plan pre = ok (s', emitted) ∧ bytes = grantWriteback buf emitted
+    tx.Stack.emit_link lm.mem s plan pre = ok (s', emitted) ∧ bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_link at returned ⊢
   by_cases hPlan : plan.len ≤ plan.frame_len
   · simp only [hPlan, enough, hPreLenU, le_refl, decide_true, Bool.and_self, ↓reduceIte] at returned ⊢
@@ -308,19 +311,19 @@ theorem emit_link_prefix_local {s s' : Stack R MB} {plan : tx.LinkPlan} {buf byt
 /-- `tx.Stack.emit_ip` on any `buf` with `plan.frame_len ≤ buf.len` agrees with
 running on `grantUsedPrefix buf plan.frame_len enough` and writes back via
 `grantWriteback`. -/
-theorem emit_ip_prefix_local {s s' : Stack R MB} {plan : tx.IpOnlyPlan} {buf bytes : Slice U8}
+theorem emit_ip_prefix_local {s s' : stackOn! lm R MB} {plan : tx.IpOnlyPlan} {buf bytes : Slice U8}
     (enough : plan.frame_len ≤ buf.len)
-    (returned : tx.Stack.emit_ip s plan buf = ok (s', bytes)) :
+    (returned : tx.Stack.emit_ip lm.mem s plan buf = ok (s', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.frame_len ∧
-      tx.Stack.emit_ip s plan (grantUsedPrefix buf plan.frame_len enough) = ok (s', emitted) ∧
+      tx.Stack.emit_ip lm.mem s plan (grantUsedPrefix buf plan.frame_len enough) = ok (s', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.frame_len enough
   have hPreLen : pre.length = plan.frame_len.val := grantUsedPrefix_length buf plan.frame_len enough
   have hPreLenU : pre.len = plan.frame_len := grantUsedPrefix_len buf plan.frame_len enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.frame_len enough).symm
   change ∃ emitted, emitted.len = plan.frame_len ∧
-    tx.Stack.emit_ip s plan pre = ok (s', emitted) ∧ bytes = grantWriteback buf emitted
+    tx.Stack.emit_ip lm.mem s plan pre = ok (s', emitted) ∧ bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_ip at returned ⊢
   by_cases hPlan : plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len
   · obtain ⟨hLink, hTot⟩ := hPlan
@@ -371,13 +374,13 @@ theorem emit_ip_prefix_local {s s' : Stack R MB} {plan : tx.IpOnlyPlan} {buf byt
 
 /-- `tx.Stack.emit_lower` on any `buf` with `len ≤ buf.len` (where
 `tx.LowerStep.frame_len step = ok len`) is prefix-local on `buf[..len]`. -/
-theorem emit_lower_prefix_local {s s' : Stack R MB} {step : tx.LowerStep} {len : Usize}
+theorem emit_lower_prefix_local {s s' : stackOn! lm R MB} {step : tx.LowerStep} {len : Usize}
     {buf bytes : Slice U8}
     (hLen : tx.LowerStep.frame_len step = ok len) (enough : len ≤ buf.len)
-    (returned : tx.Stack.emit_lower s step buf = ok (s', bytes)) :
+    (returned : tx.Stack.emit_lower lm.mem s step buf = ok (s', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = len ∧
-      tx.Stack.emit_lower s step (grantUsedPrefix buf len enough) = ok (s', emitted) ∧
+      tx.Stack.emit_lower lm.mem s step (grantUsedPrefix buf len enough) = ok (s', emitted) ∧
       bytes = grantWriteback buf emitted := by
   cases step with
   | Link plan =>
@@ -391,13 +394,13 @@ theorem emit_lower_prefix_local {s s' : Stack R MB} {step : tx.LowerStep} {len :
 prefix-local on `buf[..plan.total]`. -/
 theorem emit_tcp_ip_prefix_local
     {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {s s' : Stack R MB} {host host' : fictionet_layer_tcp.Tcp TM B G C O}
+    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf bytes : Slice U8}
     (enough : plan.total ≤ buf.len)
-    (returned : tx.Stack.emit_tcp_ip tcp s host plan buf = ok (s', host', bytes)) :
+    (returned : tx.Stack.emit_tcp_ip lm.mem tcp s host plan buf = ok (s', host', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.total ∧
-      tx.Stack.emit_tcp_ip tcp s host plan (grantUsedPrefix buf plan.total enough) =
+      tx.Stack.emit_tcp_ip lm.mem tcp s host plan (grantUsedPrefix buf plan.total enough) =
         ok (s', host', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.total enough
@@ -405,7 +408,7 @@ theorem emit_tcp_ip_prefix_local
   have hPreLenU : pre.len = plan.total := grantUsedPrefix_len buf plan.total enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.total enough).symm
   change ∃ emitted, emitted.len = plan.total ∧
-    tx.Stack.emit_tcp_ip tcp s host plan pre = ok (s', host', emitted) ∧
+    tx.Stack.emit_tcp_ip lm.mem tcp s host plan pre = ok (s', host', emitted) ∧
     bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_tcp_ip at returned ⊢
   simp only [enough, hPreLenU, le_refl, ↓reduceIte] at returned ⊢
@@ -440,13 +443,13 @@ theorem emit_tcp_ip_prefix_local
 prefix-local on `buf[..plan.frame_len]`. -/
 theorem emit_tcp_eth_prefix_local
     {tcp : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {s s' : Stack R MB} {host host' : fictionet_layer_tcp.Tcp TM B G C O}
+    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf bytes : Slice U8}
     (enough : plan.frame_len ≤ buf.len)
-    (returned : tx.Stack.emit_tcp_eth tcp s host plan buf = ok (s', host', bytes)) :
+    (returned : tx.Stack.emit_tcp_eth lm.mem tcp s host plan buf = ok (s', host', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.frame_len ∧
-      tx.Stack.emit_tcp_eth tcp s host plan (grantUsedPrefix buf plan.frame_len enough) =
+      tx.Stack.emit_tcp_eth lm.mem tcp s host plan (grantUsedPrefix buf plan.frame_len enough) =
         ok (s', host', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.frame_len enough
@@ -454,7 +457,7 @@ theorem emit_tcp_eth_prefix_local
   have hPreLenU : pre.len = plan.frame_len := grantUsedPrefix_len buf plan.frame_len enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.frame_len enough).symm
   change ∃ emitted, emitted.len = plan.frame_len ∧
-    tx.Stack.emit_tcp_eth tcp s host plan pre = ok (s', host', emitted) ∧
+    tx.Stack.emit_tcp_eth lm.mem tcp s host plan pre = ok (s', host', emitted) ∧
     bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_tcp_eth at returned ⊢
   by_cases hPlan : HEADER ≤ plan.hdr_len ∧ plan.hdr_len ≤ plan.total ∧ plan.total ≤ plan.frame_len
@@ -536,13 +539,13 @@ theorem emit_tcp_eth_prefix_local
 prefix-local on `buf[..plan.total]`. -/
 theorem emit_udp_ip_prefix_local
     {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {s s' : Stack R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.IpPlan} {buf bytes : Slice U8}
     (enough : plan.total ≤ buf.len)
-    (returned : tx.Stack.emit_udp_ip udp s host plan buf = ok (s', host', bytes)) :
+    (returned : tx.Stack.emit_udp_ip lm.mem udp s host plan buf = ok (s', host', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.total ∧
-      tx.Stack.emit_udp_ip udp s host plan (grantUsedPrefix buf plan.total enough) =
+      tx.Stack.emit_udp_ip lm.mem udp s host plan (grantUsedPrefix buf plan.total enough) =
         ok (s', host', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.total enough
@@ -550,7 +553,7 @@ theorem emit_udp_ip_prefix_local
   have hPreLenU : pre.len = plan.total := grantUsedPrefix_len buf plan.total enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.total enough).symm
   change ∃ emitted, emitted.len = plan.total ∧
-    tx.Stack.emit_udp_ip udp s host plan pre = ok (s', host', emitted) ∧
+    tx.Stack.emit_udp_ip lm.mem udp s host plan pre = ok (s', host', emitted) ∧
     bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_udp_ip at returned ⊢
   by_cases hHdr : plan.hdr_len ≤ plan.total
@@ -579,13 +582,13 @@ theorem emit_udp_ip_prefix_local
 prefix-local on `buf[..plan.frame_len]`. -/
 theorem emit_udp_eth_prefix_local
     {udp : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {s s' : Stack R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buf bytes : Slice U8}
     (enough : plan.frame_len ≤ buf.len)
-    (returned : tx.Stack.emit_udp_eth udp s host plan buf = ok (s', host', bytes)) :
+    (returned : tx.Stack.emit_udp_eth lm.mem udp s host plan buf = ok (s', host', bytes)) :
     ∃ emitted : Slice U8,
       emitted.len = plan.frame_len ∧
-      tx.Stack.emit_udp_eth udp s host plan (grantUsedPrefix buf plan.frame_len enough) =
+      tx.Stack.emit_udp_eth lm.mem udp s host plan (grantUsedPrefix buf plan.frame_len enough) =
         ok (s', host', emitted) ∧
       bytes = grantWriteback buf emitted := by
   let pre := grantUsedPrefix buf plan.frame_len enough
@@ -593,7 +596,7 @@ theorem emit_udp_eth_prefix_local
   have hPreLenU : pre.len = plan.frame_len := grantUsedPrefix_len buf plan.frame_len enough
   have hBufEq : buf = grantWriteback buf pre := (grantWriteback_usedPrefix buf plan.frame_len enough).symm
   change ∃ emitted, emitted.len = plan.frame_len ∧
-    tx.Stack.emit_udp_eth udp s host plan pre = ok (s', host', emitted) ∧
+    tx.Stack.emit_udp_eth lm.mem udp s host plan pre = ok (s', host', emitted) ∧
     bytes = grantWriteback buf emitted
   unfold tx.Stack.emit_udp_eth at returned ⊢
   by_cases hPlan : HEADER ≤ plan.hdr_len ∧ plan.hdr_len ≤ plan.total ∧ plan.total ≤ plan.frame_len

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Tx.Memory
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_forward_refusal
 import FictionetLayerLink.Groups.arrive_ip
@@ -14,14 +15,11 @@ open fictionet_stack fictionet_core
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDriven.Prepare
 
-open StackEffect.Tx (linkMem ipMem)
-
-/-- The link as a translated `Takes`. -/
-abbrev linkTakes :=
-  fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-    linkMem
+open StackEffect.Tx (ipMem)
 
 /-- IP as a translated `Takes`. -/
 abbrev ipTakes (R MB : Usize) :=
@@ -34,20 +32,20 @@ abbrev ipLayer (R MB : Usize) :=
 
 /-- What the link tells the layer above. -/
 abbrev linkTold :=
-  fictionet_layer_link.Link.Insts.Fictionet_coreLayerToldNoLesson linkMem
+  fictionet_layer_link.Link.Insts.Fictionet_coreLayerToldNoLesson lm.mem
 
 /-- What IP learns from the link. -/
 abbrev ipLearns (R MB : Usize) :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson (ipMem R MB)
 
 /-- Core's `Chain` preparation of IP over the link. -/
-abbrev chainPrepare (R MB : Usize) :=
+abbrev chainPrepare (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
-    (ipTakes R MB) (ipLayer R MB) linkTakes linkTold (ipLearns R MB)
+    (ipTakes R MB) (ipLayer R MB) lm.takes linkTold (ipLearns R MB)
 
 /-- Core's `Chain` wake of IP over the link. -/
-abbrev chainWake (R MB : Usize) :=
+abbrev chainWake (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.wake
-    (ipTakes R MB) (ipLayer R MB) linkTakes linkTold (ipLearns R MB)
+    (ipTakes R MB) (ipLayer R MB) lm.takes linkTold (ipLearns R MB)
 
 end StackDriven.Prepare

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.FrameLength
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Tx.FrameLen
@@ -134,17 +135,17 @@ variable {p : PublicProfile} {start before : p.recording.State} {m₀ m : Public
   {now : time.Instant} {went : iface.Went}
 
 /-- An IP header has at most 40 octets. -/
-private theorem ip_header_short {s : Stack p.R p.MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem ip_header_short {s : stackOn! p.link p.R p.MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    (ran : tx.Stack.tx_ip_header s request = ok (.Now header)) : header.len.val ≤ 40 := by
+    (ran : tx.Stack.tx_ip_header p.link.mem s request = ok (.Now header)) : header.len.val ≤ 40 := by
   obtain ⟨_, headed⟩ := StackGlue.tx_ip_header_now_inv ran
   obtain ⟨_, ready, same⟩ := Library.bind_ok_inv headed
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj same
   exact (IpLayerPads.header_shape _ s.ip request header ready).1
 
-private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
+private theorem lower_step_asked {stack : stackOn! p.link p.R p.MB} {dev : p.recording.D}
     (at_ : ∃ m, LoopPoint p.recording start m₀ read before m ∧ AllAskedFor p.recording start m₀ read before.dev.2)
-    (step : iface.egress.InterfaceOf.lower_step p.recording.driver before.ifaceState.stack now before.dev =
+    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.recording.driver before.ifaceState.stack now before.dev =
       ok (went, stack, dev)) :
     ∃ m, LoopPoint p.recording start m₀ read ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m ∧
       AllAskedFor p.recording start m₀ read dev.2 := by
@@ -162,8 +163,8 @@ private theorem lower_step_asked {stack : Stack p.R p.MB} {dev : p.recording.D}
     have called := cur.reached.lower.called
     obtain ⟨⟨_, _, source⟩, -⟩ :=
       coldWildcardLowerPrepared_of_run ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩ prepared
-    have link {l l' : StackDriven.LinkState} {hd : layer.Header fictionet_interface_frames.Device} {t : U64}
-        (called : LinkCalled .DEFAULT False l) (made : linkTakes.LayerInst.prepare l t = ok (some hd, l')) :
+    have link {l l' : p.link.State} {hd : layer.Header fictionet_interface_frames.Device} {t : U64}
+        (called : LinkCalled .DEFAULT False l) (made : p.link.takes.LayerInst.prepare l t = ok (some hd, l')) :
         AskedFor p.recording start m₀ read hd.len.val := .short (by have := (prepare_length called made).1; omega)
     have asked : AskedFor p.recording start m₀ read
         (match plan with | .Link plan => plan.frame_len | .Ip plan => plan.frame_len).val := by
@@ -221,7 +222,7 @@ private abbrev AtTurn (start : p.recording.State) (m₀ : PublicModel p.recordin
 
 private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.recording.driver p.tcp p.udp before.ifaceState now before.dev
+    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
@@ -271,7 +272,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
 
 private theorem udp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : iface.egress.InterfaceOf.udp_step isIp p.recording.driver p.tcp p.udp before.ifaceState now before.dev
+    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran

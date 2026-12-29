@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.Tested
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
 import LinkLayer.Top.Form.Ethernet.Recover
@@ -15,10 +16,12 @@ open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- At time 0 nothing is late, and past some time the address under test is. -/
-theorem LinkConfigRel.tested_deadline {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem LinkConfigRel.tested_deadline {c₀ : _root_.Link.Calls.Config} {s : p.link.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) (zero : s.now.val = 0)
     (tested : TestsAddress s) :
     (linkConfigRfc c₀).Recoverable l ((linkConfigRfc c₀).latest l) ∧ ∃ t, ¬ (linkConfigRfc c₀).Recoverable l t := by
@@ -34,7 +37,7 @@ theorem LinkConfigRel.tested_deadline {c₀ : _root_.Link.Calls.Config} {s : Sta
 
 /-- The one IPv6 address asked of a Link that holds none is tested. -/
 theorem ConfigureInstalls.tests {c₀ : _root_.Link.Calls.Config} {v6 : Array fictionet_layer_ip.Cidr6 8#usize}
-    {now : U64} {link out : StackDriven.LinkState} {added : List U128} {l : List LinkConfigEv} {h : LinkCrossed}
+    {now : U64} {link out : p.link.State} {added : List U128} {l : List LinkConfigEv} {h : LinkCrossed}
     {cidr : fictionet_layer_ip.Cidr6} (calls : ConfigureInstalls v6 now 1#usize link 0#usize added out)
     (rel : LinkConfigRel c₀ link l h) (clock : now = link.now) (empty : link.nd.own_len = 0#usize)
     (first : Array.index_usize v6 0#usize = ok cidr) (some_ : cidr.address ≠ 0#u128) (away : cidr.address ≠ 1#u128)
@@ -55,7 +58,7 @@ theorem ConfigureInstalls.tests {c₀ : _root_.Link.Calls.Config} {v6 : Array fi
       exact absurd (show _ < (1#usize).val from more) (by rw [value]; decide)
 
 /-- An accepted configuration with one IPv6 address, of an Ethernet Link that holds none. -/
-theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Calls.Config} {before out : Stack R MB}
+theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Calls.Config} {before out : stackOn! lm R MB}
     {v4 : Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize} {v6 : Array fictionet_layer_ip.Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} {l : List LinkConfigEv} {h : LinkCrossed}
     {cidr : fictionet_layer_ip.Cidr6} (stages : NativeStackConfigureStages before v4 n4 v6 1#usize routing out)

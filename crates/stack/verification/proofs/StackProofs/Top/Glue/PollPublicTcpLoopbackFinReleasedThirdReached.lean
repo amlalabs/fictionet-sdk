@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedAck
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReleasedPoll
@@ -10,6 +11,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -18,7 +21,7 @@ local notation "MB0" => standardMessages
 /-- The native client ACK and released table determine the entire third
 public poll and its reverse FIN sent row. -/
 theorem LoopbackReleasedFirstAck.thirdPoll
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}

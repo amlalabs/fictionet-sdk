@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace StackDriven.Prepare
 
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 theorem entire_frame (input output : Slice U8)
     (same : output.length = input.length) :

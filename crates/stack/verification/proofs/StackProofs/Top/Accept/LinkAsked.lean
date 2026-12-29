@@ -44,7 +44,7 @@ theorem request6_of_normal (there : PublicReached p after next) (follows : m.Fol
 theorem _root_.StackGlue.Poll.AddressesGiven.adds {before given : p.Iface} {cidrs : Slice fictionet_core.addresses.Cidr}
     {m mid : PublicModel p} {taking : List (PublicObservation p)}
     (gave : AddressesGiven before cidrs true given m mid taking)
-    (gives : iface.InterfaceOf.give_ip_addrs before cidrs = ok (true, given)) {e : LinkConfigEv}
+    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before cidrs = ok (true, given)) {e : LinkConfigEv}
     (here : e ∈ PublicObservation.linkSteps taking) : ∃ time link ip, e ∈ link ∧
       ConfigurationAdds m.base.linkCfg m.linkLog time before.stack given.stack given.cx.addressing true link ip ∧
       FitsTables before.stack.link given.cx.addressing := by

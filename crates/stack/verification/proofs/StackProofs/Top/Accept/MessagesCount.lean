@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.PacketCounts
 import IpLayer.Top.RefusedCounts
 import LinkLayer.Top.BareArrive
@@ -18,6 +19,8 @@ open StackEffect.Tx (ipMem)
 open StackGlue.Poll
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -176,9 +179,9 @@ private theorem packet_counts {set : sockets.SocketSet TM UM TE B G C O UE U P R
             exact refused_not_echo begins (socket_arrive_refusal_holds tcp udp refuses) reads form other
 
 /-- **A frame that is no fragment** counts at most one error, and an Echo Request none. -/
-theorem frame_counts {s s' : Stack R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+theorem frame_counts {s s' : stackOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (bare : s.link.medium = .Ip) (whole : word frame.val 6 % 16384 = 0)
-    (ran : Stack.deliver_frame (socketUpper tcp udp) s set frame = ok (s', set')) (within : ErrorsWithin s.ip.host.limit4 n) :
+    (ran : Stack.deliver_frame lm.mem (socketUpper tcp udp) s set frame = ok (s', set')) (within : ErrorsWithin s.ip.host.limit4 n) :
     ErrorsWithin s'.ip.host.limit4 n ∨ (ErrorsWithin s'.ip.host.limit4 (n + 1) ∧ notEcho frame.val = true) := by
   obtain ⟨calls, made, ran⟩ := deliver_frame_calls ran
   generalize s'.ip = after at ran ⊢

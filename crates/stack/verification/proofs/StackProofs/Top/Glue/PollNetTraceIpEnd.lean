@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollNetTraceIpOp
 
@@ -9,15 +10,17 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+variable {s out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
 
 /-- The calls on IP that the end of a phase makes. -/
 def EgressEnd.ipCalls (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (ended : EgressEnd) : Result (List (IpCallAt R MB)) := do
+    (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (ended : EgressEnd) : Result (List (IpCallAt R MB)) := do
   let goes ← match ended with
     | .full => ok false
     | .again => ok true
@@ -39,8 +42,8 @@ theorem EgressEnd.ipCalls_told {ended : EgressEnd} {calls : List (IpCallAt R MB)
 theorem EgressEnd.settle_calls {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
     (run : ended.settle tcp udp s marked = ok (answer, out)) :
     ∃ calls, ended.ipCalls udp s = ok calls ∧ IpCallsRan calls s.ifaceState.stack.ip out.ifaceState.stack.ip := by
-  have told {lookups : Lookups} {stack : Stack R MB} {set}
-      (took : Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
+  have told {lookups : Lookups} {stack : stackOn! lm R MB} {set}
+      (took : Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
         { s.ifaceState.stack with lookups } s.sockets = ok (stack, set)) :
       ∃ calls, (do
         let ip ← (StackDriven.ipTakes R MB).LayerInst.unblocked s.ifaceState.stack.ip

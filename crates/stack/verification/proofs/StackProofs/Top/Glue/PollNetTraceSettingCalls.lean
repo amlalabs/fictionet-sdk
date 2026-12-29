@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
@@ -52,7 +53,7 @@ def ipSettingStep (m : PublicModel p) (event : IpNativeRoutedEv) (ip : StackEffe
   next = m.configured m.applied m.linkTarget [] [event] ⟨ip⟩ ∧ seen = configurationSeen [] [event]
 
 /-- The step from `before` in which UDP alone took the settings of `stack`, with nothing past its sides. -/
-abbrev SettingsCopied (stack : Stack p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+abbrev SettingsCopied (stack : stackOn! p.link p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   n.tcpLog = m.tcpLog ∧ PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] ∧
   PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
   SlowSyncRun stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
@@ -84,7 +85,7 @@ def RoutesGiven (before : p.State) (next : p.Iface) (m n : PublicModel p) (seen 
 
 /-- `sync_sockets` from the sockets of `before`, with the interface's stack at `stack`: nothing when they hold its
 generation, else one slow sync. -/
-def SocketsTold (stack : Stack p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+def SocketsTold (stack : stackOn! p.link p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   (facade.needs_config_sync before.sockets.config_gen stack.config_gen = ok false ∧ n = m ∧ seen = []) ∨
   (facade.needs_config_sync before.sockets.config_gen stack.config_gen = ok true ∧ SettingsCopied stack before m n seen)
 
@@ -171,7 +172,7 @@ theorem AddressesGiven.quiet {before next : p.Iface} {cidrs : Slice fictionet_co
   · obtain ⟨_, _, _, _, tcpSteps, tcps, _, udps, _⟩ := configurationSeen_reads (p := p) link ip
     exact .of_nothing rfl tcpSteps tcps udps
 
-theorem SocketsTold.quiet {stack : Stack p.R p.MB} {before : p.State} (told : SocketsTold stack before m a seen) :
+theorem SocketsTold.quiet {stack : stackOn! p.link p.R p.MB} {before : p.State} (told : SocketsTold stack before m a seen) :
     SettingQuiet m a seen ∧ PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] := by
   rcases told with ⟨_, rfl, rfl⟩ | ⟨_, tcpLog, link, ip, tcpSteps, tcps, _, silent⟩
   · exact ⟨.none, rfl, rfl⟩

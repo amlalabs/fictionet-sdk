@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
 import IpLayer.Top.Ready
 import Library
@@ -15,15 +16,17 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
 variable {R MB : Usize}
 
 /-- The layers below the sockets have something to do now: IP owes a message that it can offer at the clock of the
 stack, or Link owes IP a notice. -/
-def owesNow (s : Stack R MB) : Bool := IpEffect.ipReady s.ip s.last_now || decide (s.link.owed_up_len > 0#usize)
+def owesNow (s : stackOn! lm R MB) : Bool := IpEffect.ipReady s.ip s.last_now || decide (s.link.owed_up_len > 0#usize)
 
-theorem owesNow_empty {s : Stack R MB} (empty : s.ip.host.icmp.len = 0#usize) (up : s.link.owed_up_len = 0#usize) :
+theorem owesNow_empty {s : stackOn! lm R MB} (empty : s.ip.host.icmp.len = 0#usize) (up : s.link.owed_up_len = 0#usize) :
     owesNow s = false := by
   simp [owesNow, IpEffect.ipReady_empty (by rw [empty]; rfl), up]
 
@@ -31,7 +34,7 @@ variable {UM UE U P Rows Addr : Type}
 
 /-- The egress goes on at the end of its output: a layer below has something to do now, or UDP was asked for
 a datagram, gave none and still wants a poll now. -/
-def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB) (u : fictionet_layer_udp.Udp UM U P Rows Addr)
+def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm R MB) (u : fictionet_layer_udp.Udp UM U P Rows Addr)
     (asked : Bool) : Result Bool :=
   if owesNow s then ok true
   else if asked then do
@@ -43,7 +46,7 @@ def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB) (u : f
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {u : fictionet_layer_udp.Udp UM U P Rows Addr}
 
 /-- It goes on for one of the two reasons. -/
-theorem goesOn_true {s : Stack R MB} {asked : Bool} (on : goesOn udp s u asked = ok true) :
+theorem goesOn_true {s : stackOn! lm R MB} {asked : Bool} (on : goesOn udp s u asked = ok true) :
     owesNow s = true ∨ asked = true ∧
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u = ok 0#u64 := by
@@ -57,7 +60,7 @@ theorem goesOn_true {s : Stack R MB} {asked : Bool} (on : goesOn udp s u asked =
     · cases Library.ok_inj on
 
 /-- It ends when neither holds. -/
-theorem goesOn_false {s : Stack R MB} {asked : Bool} (off : goesOn udp s u asked = ok false) :
+theorem goesOn_false {s : stackOn! lm R MB} {asked : Bool} (off : goesOn udp s u asked = ok false) :
     owesNow s = false ∧ (asked = true →
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u ≠ ok 0#u64) := by
@@ -69,23 +72,23 @@ theorem goesOn_false {s : Stack R MB} {asked : Bool} (off : goesOn udp s u asked
     simp [now] at off
 
 /-- It ends when the layers below have nothing to do now and UDP's next poll is later. -/
-theorem goesOn_later {s : Stack R MB} {asked : Bool} {wake : U64} (none_ : owesNow s = false)
+theorem goesOn_later {s : stackOn! lm R MB} {asked : Bool} {wake : U64} (none_ : owesNow s = false)
     (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u = ok wake) (later : wake ≠ 0#u64) : goesOn udp s u asked = ok false := by
   unfold goesOn
   cases asked <;> simp [none_, run, later]
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {s s' : iface.InterfaceOf R MB}
+  {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {s s' : ifaceOn! lm R MB}
 
 /-- What IP and the sockets are told when the link took something itself. -/
-abbrev linkTook (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB)
+abbrev linkTook (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm R MB)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :=
-  Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s set
+  Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s set
 
 /-- Resume for work ready now, give put-off lookups their turn, or finish egress. -/
 theorem quiet_eq (asked changed : Bool) :
-    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = (do
+    iface.egress.InterfaceOf.quiet lm.mem tcp udp s set asked changed = (do
       let resume ← goesOn udp s.stack set.udp.udp asked
       if resume then ok ((true, true), s, set)
       else if s.stack.lookups = .PutOff then
@@ -118,19 +121,19 @@ theorem quiet_eq (asked changed : Bool) :
 /-- With nothing to go on for and the lookups' last turn over, the egress ends as it is. -/
 theorem quiet_last {asked : Bool} (last : s.stack.lookups = .Last)
     (idle : goesOn udp s.stack set.udp.udp asked = ok false) (changed : Bool) :
-    iface.egress.InterfaceOf.quiet tcp udp s set asked changed = ok ((changed, false), s, set) := by
+    iface.egress.InterfaceOf.quiet lm.mem tcp udp s set asked changed = ok ((changed, false), s, set) := by
   have same : { s with stack := { s.stack with lookups := .Last } } = s := by rw [← last]
   rw [quiet_eq, idle, Std.bind_ok, same]
   simp [last]
 
 /-- `quiet_last` when UDP was not asked. -/
 theorem quiet_unasked (last : s.stack.lookups = .Last) (owes : owesNow s.stack = false) (changed : Bool) :
-    iface.egress.InterfaceOf.quiet tcp udp s set false changed = ok ((changed, false), s, set) :=
+    iface.egress.InterfaceOf.quiet lm.mem tcp udp s set false changed = ok ((changed, false), s, set) :=
   quiet_last last (by simp [goesOn, owes]) changed
 
 /-- The outcome of a returned quiet call. -/
 theorem quiet_ran {asked changed : Bool} {answer : Bool × Bool}
-    (ran : iface.egress.InterfaceOf.quiet tcp udp s set asked changed = ok (answer, s', set')) :
+    (ran : iface.egress.InterfaceOf.quiet lm.mem tcp udp s set asked changed = ok (answer, s', set')) :
     (goesOn udp s.stack set.udp.udp asked = ok true ∧
       answer = (true, true) ∧ s' = s ∧ set' = set) ∨
     (goesOn udp s.stack set.udp.udp asked = ok false ∧ s.stack.lookups = .PutOff ∧

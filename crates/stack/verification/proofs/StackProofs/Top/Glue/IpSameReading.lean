@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HostView
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEntryIpConfigNative
@@ -17,6 +18,8 @@ open IpLayerTop
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -139,7 +142,7 @@ theorem SameFitted.limit4_eq {ip next : StackDriven.IpState R MB} (same : SameFi
   rfl
 
 /-- The installed routes are those of the applied addressing after a step that keeps the reading. -/
-theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB} {applied : iface.Addressing}
+theorem InstalledRoutesFrom.of_same {before after : ifaceOn! lm R MB} {applied : iface.Addressing}
     (installed : InstalledRoutesFrom before applied) (keep : SameSettled before.stack.ip after.stack.ip) :
     InstalledRoutesFrom after applied := by
   obtain ⟨count4, count6⟩ := keep.routeLens

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Tx.LinkIpChain
@@ -14,6 +15,8 @@ open fictionet_layer_ip fictionet_stack
 open StackDriven (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -111,23 +114,23 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp R MB → StackEffe
   | acquiring {now ip after enabled}
       (run : Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip enabled = ok after) :
       IpNativeCall (.acquiring enabled) now ip after
-  | configure {before after : Stack R MB} {v4 n4 v6 n6 routing accepted}
-      (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after)) :
+  | configure {before after : stackOn! lm R MB} {v4 n4 v6 n6 routing accepted}
+      (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (accepted, after)) :
       IpNativeCall (.configure v4 n4 v6 n6 routing accepted) before.last_now before.ip after.ip
-  | setAnyIp {before after : Stack R MB} {on} (run : Stack.set_any_ip before on = ok after) :
+  | setAnyIp {before after : stackOn! lm R MB} {on} (run : Stack.set_any_ip lm.mem before on = ok after) :
       IpNativeCall (.setAnyIp on) before.last_now before.ip after.ip
-  | setLoopback {before after : Stack R MB} {on} (run : Stack.set_loopback before on = ok after) :
+  | setLoopback {before after : stackOn! lm R MB} {on} (run : Stack.set_loopback lm.mem before on = ok after) :
       IpNativeCall (.setLoopback on) before.last_now before.ip after.ip
-  | setReassembly {before after : Stack R MB} {timeout accepted}
-      (run : Stack.set_reassembly_timeout before timeout = ok (accepted, after)) :
+  | setReassembly {before after : stackOn! lm R MB} {timeout accepted}
+      (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (accepted, after)) :
       IpNativeCall (.setReassembly (StackEffect.millis timeout) accepted) before.last_now before.ip after.ip
-  | join4 {before after : Stack R MB} {group joined} (run : Stack.join_group4 before group = ok (joined, after)) :
+  | join4 {before after : stackOn! lm R MB} {group joined} (run : Stack.join_group4 lm.mem before group = ok (joined, after)) :
       IpNativeCall (.join4 group joined) before.last_now before.ip after.ip
-  | leave4 {before after : Stack R MB} {group left} (run : Stack.leave_group4 before group = ok (left, after)) :
+  | leave4 {before after : stackOn! lm R MB} {group left} (run : Stack.leave_group4 lm.mem before group = ok (left, after)) :
       IpNativeCall (.leave4 group left) before.last_now before.ip after.ip
-  | join6 {before after : Stack R MB} {group joined} (run : Stack.join_group6 before group = ok (joined, after)) :
+  | join6 {before after : stackOn! lm R MB} {group joined} (run : Stack.join_group6 lm.mem before group = ok (joined, after)) :
       IpNativeCall (.join6 group joined) before.last_now before.ip after.ip
-  | leave6 {before after : Stack R MB} {group left} (run : Stack.leave_group6 before group = ok (left, after)) :
+  | leave6 {before after : stackOn! lm R MB} {group left} (run : Stack.leave_group6 lm.mem before group = ok (left, after)) :
       IpNativeCall (.leave6 group left) before.last_now before.ip after.ip
 
 /-- One native call of a run: the operation, the clock it was given, and the IP layer before and

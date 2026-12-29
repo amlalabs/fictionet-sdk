@@ -106,7 +106,7 @@ theorem bindRefused_of_run (stands : StandsWith o s n before m g r) (valid : Add
 
 theorem tellsCall_bindUdp_refused (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64)
     {now : p.Sockets}
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (.Err e, now)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (.Err e, now)) :
     TellsCall o s (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint (.Err e) now ran) := by
   refine tellsCall_udp rfl fun {n m next seen g r items} addressing same stands saw _ _ read => ?_
   obtain ⟨_, _, _, table, bind, rfl, passed⟩ := saw.bind_items read

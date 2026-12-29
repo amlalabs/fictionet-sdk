@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollPublicUdpSplitSendPublic
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
@@ -33,10 +34,12 @@ open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- A public call on the UDP sockets alone, besides `send_room`, `send_written` and the
@@ -44,8 +47,8 @@ reads. `SocketSet.add_udp` and `SocketSet.remove_udp` are `add` and `close`. -/
 inductive NativeUdpRoomTableCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Type where
   | sendSlice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after))
+      {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after))
   | bind (handle : sockets.UdpHandle) (endpoint : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.udp.BindError)
       (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (answer, after))
@@ -82,13 +85,13 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
       (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before.sockets handle = ok (answer, after.sockets))
       (rest : after = { before with sockets := after.sockets })
   | poll (timestamp : time.Instant) (answer : iface.PollResult)
-      (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+      (ran : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple))
   | pollEgress (timestamp : time.Instant) (answer : iface.PollResult)
-      (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp before.ifaceState timestamp before.dev
+      (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
   | pollIngress (timestamp : time.Instant) (answer : iface.PollIngressSingleResult)
-      (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
+      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
   | beside (same_ : after.sockets.udp = before.sockets.udp)
 

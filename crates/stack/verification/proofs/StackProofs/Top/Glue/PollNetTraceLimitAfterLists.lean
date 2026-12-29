@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -19,8 +20,8 @@ variable {p : PublicProfile} {before : p.State}
 
 /-- `setIpAddrs` keeps the receive limit Link holds. -/
 theorem PublicCall.setIpAddrs_limit {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
-    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
-    Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack := by
+    (ran : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, next)) :
+    Stack.receive_limit p.link.mem next.stack = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   rcases set_ip_addrs_made ran with ⟨-, -, same⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, -, -, -, -, taken, same⟩
   · rw [same]
   rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
@@ -31,8 +32,8 @@ theorem PublicCall.setIpAddrs_limit {cidrs : Slice fictionet_core.addresses.Cidr
 
 /-- `setRoutes` keeps the receive limit Link holds. -/
 theorem PublicCall.setRoutes_limit {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool} {next : p.Iface}
-    (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
-    Stack.receive_limit next.stack = Stack.receive_limit before.ifaceState.stack :=
-  congrArg (fun s : Stack p.R p.MB => Stack.receive_limit s) (set_routes_frame ran).1
+    (ran : iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)) :
+    Stack.receive_limit p.link.mem next.stack = Stack.receive_limit p.link.mem before.ifaceState.stack :=
+  congrArg (fun s : stackOn! p.link p.R p.MB => Stack.receive_limit p.link.mem s) (set_routes_frame ran).1
 
 end StackGlue.Poll

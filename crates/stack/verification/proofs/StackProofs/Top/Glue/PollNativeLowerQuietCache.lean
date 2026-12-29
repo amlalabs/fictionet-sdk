@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
 import StackProofs.Top.Glue.PollRankLowerIp
@@ -10,19 +11,21 @@ open Machines
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- With a static route installed IP is at the poll clock, so a header reads the
 routes as they are then; the IPv6 cache is fresh at that clock. -/
-def IpLast6FreshAtPollClock (s : Stack R MB) : Prop :=
+def IpLast6FreshAtPollClock (s : stackOn! lm R MB) : Prop :=
   (HasRoutes s.ip → s.ip.host.now.val = callTime s.last_now) ∧
     IpSendLast6Fresh (triedRoutes6 s.ip) s.ip
 
-private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option tx.IpStep}
+private theorem prepare_ip_last6_fresh {s next : stackOn! lm R MB} {offered : Option tx.IpStep}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
-    (run : tx.Stack.prepare_ip s = ok (offered, next)) :
+    (run : tx.Stack.prepare_ip lm.mem s = ok (offered, next)) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
   obtain ⟨-, now⟩ := StackEffect.Tx.prepare_ip_link (P := fun _ => True) run trivial (fun _ => trivial) fun _ _ => trivial
   obtain ⟨clock, fresh⟩ := StackEffect.Tx.prepare_ip_ip
@@ -34,10 +37,10 @@ private theorem prepare_ip_last6_fresh {s next : Stack R MB} {offered : Option t
       exact kept
   exact ⟨now, now ▸ clock, fresh⟩
 
-private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
+private theorem prepare_lower_ip_last6_fresh {s next : stackOn! lm R MB}
     {offered : Option tx.LowerStep}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
-    (run : tx.Stack.prepare_lower_ip s = ok (offered, next)) :
+    (run : tx.Stack.prepare_lower_ip lm.mem s = ok (offered, next)) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨answer, afterIp⟩, hPrep, run⟩ := Library.bind_ok_inv run
@@ -80,8 +83,8 @@ private theorem prepare_lower_ip_last6_fresh {s next : Stack R MB}
           unfold IpLast6FreshAtPollClock HasRoutes IpSendLast6Fresh triedRoutes6 liveRoutes6 at hFresh ⊢
           rwa [hRetryFields.1, hRetryFields.2, hLinkNow, hLinkIp]
 
-private theorem prepare_lower_skip_last6_fresh {s : Stack R MB} {host : StackIpHost R MB}
-    (hSkip : tx.Stack.needs_ip_drain s = ok false)
+private theorem prepare_lower_skip_last6_fresh {s : stackOn! lm R MB} {host : StackIpHost R MB}
+    (hSkip : tx.Stack.needs_ip_drain lm.mem s = ok false)
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
     (run : Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now = ok host) :
     IpLast6FreshAtPollClock { s with ip := { s.ip with host } } := by
@@ -94,9 +97,9 @@ private theorem prepare_lower_skip_last6_fresh {s : Stack R MB} {host : StackIpH
 
 /-- A quiet native lower prepare leaves the IP cache ready for the transport
 header, including after an IP refusal or deferral followed by a quiet link. -/
-theorem prepare_lower_none_last6_fresh {s next : Stack R MB}
+theorem prepare_lower_none_last6_fresh {s next : stackOn! lm R MB}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
-    (run : tx.Stack.prepare_lower s = ok (none, next)) :
+    (run : tx.Stack.prepare_lower lm.mem s = ok (none, next)) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨drainLink, _, run⟩ := Library.bind_ok_inv run
@@ -135,9 +138,9 @@ theorem prepare_lower_none_last6_fresh {s next : Stack R MB}
 /-- A native lower step returning Nothing hands a fresh IPv6 cache to the
 next transport turn. -/
 theorem lower_step_nothing_last6_fresh {D : Type}
-    {driver : device.Device D} {s next : Stack R MB} {now : time.Instant} {dev dev' : D}
+    {driver : device.Device D} {s next : stackOn! lm R MB} {now : time.Instant} {dev dev' : D}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
-    (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Nothing, next, dev')) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by
   unfold iface.egress.InterfaceOf.lower_step at run
   obtain ⟨⟨offer, after⟩, hPrepare, run⟩ := Library.bind_ok_inv run

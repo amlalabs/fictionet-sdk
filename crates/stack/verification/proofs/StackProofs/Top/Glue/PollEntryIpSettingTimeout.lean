@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Effect.SetReassemblyTimeout
 
@@ -14,6 +15,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -22,7 +25,7 @@ variable {R MB : Usize}
 def withTimeout (s : StackDriven.IpState R MB) (ms : U64) : StackDriven.IpState R MB :=
   { s with host := { s.host with config := { s.host.config with reassembly_timeout_ms := ms } } }
 
-theorem withReassemblyTimeout_ip (stack : Stack R MB) (ms : U64) :
+theorem withReassemblyTimeout_ip (stack : stackOn! lm R MB) (ms : U64) :
     (StackEffect.withReassemblyTimeout stack ms).ip = withTimeout stack.ip ms := rfl
 
 /-- **Frame for a timeout IP takes.** Storing a timeout `reassemblyTimeoutOk` takes changes the
@@ -53,9 +56,9 @@ theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Add
 answer names, and the invariant holds after it for the settings it leaves. -/
 theorem IpNativeEvolvedInv.set_timeout {c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : Stack R MB}
+    {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : stackOn! lm R MB}
     {timeout : time.Duration} {answer : Bool}
-    (ran : Stack.set_reassembly_timeout stack timeout = ok (answer, next))
+    (ran : Stack.set_reassembly_timeout lm.mem stack timeout = ok (answer, next))
     (inv : IpNativeEvolvedInv { st.settings c₀ with gateway4 := gateway4, gateway6 := gateway6 }
       e4 e6 r4 r6 g4 g6 stack.ip st.q) :
     let ms := StackEffect.millis timeout

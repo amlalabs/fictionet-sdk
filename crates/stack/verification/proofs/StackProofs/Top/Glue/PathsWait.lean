@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HeaderNever
 import StackProofs.Top.Glue.PathWaits6
 import StackProofs.Top.Glue.PathsWaitSockets
@@ -21,15 +22,17 @@ time that it has not seen pass: so it is once TCP was asked for its reports at t
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_tcp (Owed)
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 /-- A segment between the addresses `network` waits for the hop it had at `t`: the reset `who`, or a connection's, which has to
 be for an address that IP carries to. -/
-def SegmentWaits {R MB : Usize} (a : Stack R MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def SegmentWaits {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop :=
   match network with
   | .V4 source destination => (who = none → Away4 destination) → PathWaits4 a t source destination tos
@@ -37,21 +40,21 @@ def SegmentWaits {R MB : Usize} (a : Stack R MB) (t : U64) (who : Option Owed) (
 
 /-- `Q` holds of all that TCP put off up to the clock of the stack, at the time it was put off. -/
 def PutOffUpToNow (p : PublicProfile)
-    (Q : Stack p.R p.MB → U64 → Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop :=
+    (Q : stackOn! p.link p.R p.MB → U64 → Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (a : stackOn! p.link p.R p.MB) (ss : p.Sockets) : Prop :=
   ∀ t : U64, t.val ≤ a.last_now.val → SegmentsPutOff p t.val (Q a t) ss
 
 /-- A segment put off at the clock of the stack waits, and a reset is still put off by the layers below. -/
-def MayWait {p : PublicProfile} (a : Stack p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def MayWait {p : PublicProfile} (a : stackOn! p.link p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop := t = a.last_now → SegmentWaits a t who network tos ∧ ∀ owed ∈ who, ResetWaits a owed
 
 /-- And none was put off before. -/
-def WaitsNow {p : PublicProfile} (a : Stack p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def WaitsNow {p : PublicProfile} (a : stackOn! p.link p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop := Machines.callTime a.last_now ≤ t.val ∧ MayWait a t who network tos
 
 abbrev PathsMayWait (p : PublicProfile) := PutOffUpToNow p MayWait
 abbrev PathsWait (p : PublicProfile) := PutOffUpToNow p WaitsNow
 
-variable {p : PublicProfile} {a b : Stack p.R p.MB} {ss : p.Sockets}
+variable {p : PublicProfile} {a b : stackOn! p.link p.R p.MB} {ss : p.Sockets}
 
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
@@ -91,7 +94,7 @@ private theorem SegmentWaits.no_hop {m : PublicModel p} {i : p.Iface} (at_ : Low
 theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : PathsWait p s.ifaceState.stack s.sockets)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : PathsWait p after.ifaceState.stack after.sockets := by
   intro t past
   obtain ⟨m, there, turn⟩ := here

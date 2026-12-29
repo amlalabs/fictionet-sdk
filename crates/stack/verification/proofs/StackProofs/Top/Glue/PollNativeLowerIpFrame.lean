@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
@@ -16,6 +17,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -61,13 +64,13 @@ def DeferralKeeps (medium : fictionet_layer_link.Medium) (P : StackEffect.StackI
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
       (ipMem R MB) s now retry = ok s' → IpKept P s s'
 
-private theorem sync_link_due_preserves_ip {s s' : Stack R MB}
-    (h : Stack.sync_link_due s = ok s') : s'.ip = s.ip := by
+private theorem sync_link_due_preserves_ip {s s' : stackOn! lm R MB}
+    (h : Stack.sync_link_due lm.mem s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; rfl)
 
-private theorem prepare_link_keeps_ip {s mid : Stack R MB} {o : Option tx.LinkPlan}
-    (h : tx.Stack.prepare_link s = ok (o, mid)) : mid.ip = s.ip := by
+private theorem prepare_link_keeps_ip {s mid : stackOn! lm R MB} {o : Option tx.LinkPlan}
+    (h : tx.Stack.prepare_link lm.mem s = ok (o, mid)) : mid.ip = s.ip := by
   unfold tx.Stack.prepare_link at h
   obtain ⟨⟨next, _⟩, -, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
@@ -80,8 +83,8 @@ private theorem prepare_link_keeps_ip {s mid : Stack R MB} {o : Option tx.LinkPl
     dsimp only at h
     split at h <;> (cases (Library.ok_pair_inj h).2; have hEq := sync_link_due_preserves_ip hsync; exact hEq)
 
-private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : Stack R MB} {o : Option tx.IpStep}
-    (h : tx.Stack.prepare_ip s = ok (o, mid)) :
+private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : stackOn! lm R MB} {o : Option tx.IpStep}
+    (h : tx.Stack.prepare_ip lm.mem s = ok (o, mid)) :
     IpKept P s.ip mid.ip ∧ ((∃ retry, o = some (.DrainLink (some retry))) → s.link.medium ≠ .Ip) := by
   refine ⟨StackEffect.Tx.prepare_ip_ip h keep.prepare fun {_ why _} kept unsent =>
     kept.trans (keep.unsent (now := s.last_now) (why := why) unsent), ?_⟩
@@ -89,9 +92,9 @@ private theorem prepare_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : S
   obtain ⟨_, _, later⟩ := StackEffect.Tx.prepare_ip_waits h
   exact LinkLayerTop.header_bare_not_later bare later
 
-private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : Stack R MB} {o : Option tx.LowerStep}
+private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s mid : stackOn! lm R MB} {o : Option tx.LowerStep}
     (deferral : DeferralKeeps s.link.medium P)
-    (h : tx.Stack.prepare_lower_ip s = ok (o, mid)) :
+    (h : tx.Stack.prepare_lower_ip lm.mem s = ok (o, mid)) :
     IpKept P s.ip mid.ip := by
   unfold tx.Stack.prepare_lower_ip at h
   obtain ⟨⟨o1, s1⟩, h1, h⟩ := Library.bind_ok_inv h
@@ -125,11 +128,11 @@ private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s m
       cases next <;> (cases (Library.ok_pair_inj h).2; exact hr1.trans (hs2Ip ▸ hr3))
 
 theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : device.Device D} {now : time.Instant}
-    {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went} (deferral : DeferralKeeps s.link.medium P)
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev)) :
+    {s next : stackOn! lm R MB} {dev nextDev : D} {ans : iface.Went} (deferral : DeferralKeeps s.link.medium P)
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (ans, next, nextDev)) :
     IpKept P s.ip next.ip := by
-  have hPrep : ∀ {a b : Stack R MB} {o : Option tx.LowerStep},
-      DeferralKeeps a.link.medium P → tx.Stack.prepare_lower a = ok (o, b) → IpKept P a.ip b.ip := by
+  have hPrep : ∀ {a b : stackOn! lm R MB} {o : Option tx.LowerStep},
+      DeferralKeeps a.link.medium P → tx.Stack.prepare_lower lm.mem a = ok (o, b) → IpKept P a.ip b.ip := by
     intro a b o deferral hp
     unfold tx.Stack.prepare_lower at hp
     obtain ⟨flag, -, hp⟩ := Library.bind_ok_inv hp
@@ -166,8 +169,8 @@ theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : d
         obtain ⟨_, hpmtu, hp⟩ := Library.bind_ok_inv hp
         cases (Library.ok_pair_inj hp).2
         exact keep.path_mtu_clock hpmtu
-  have hEmit : ∀ {a b : Stack R MB} {st : tx.LowerStep} {buf out' : Slice U8},
-      tx.Stack.emit_lower a st buf = ok (b, out') → IpKept P a.ip b.ip := by
+  have hEmit : ∀ {a b : stackOn! lm R MB} {st : tx.LowerStep} {buf out' : Slice U8},
+      tx.Stack.emit_lower lm.mem a st buf = ok (b, out') → IpKept P a.ip b.ip := by
     intro a b st buf out' he
     unfold tx.Stack.emit_lower at he
     cases st with
@@ -201,7 +204,7 @@ theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : d
   cases plan with
   | none => cases Library.ok_inj step; exact hr1
   | some lowerStep =>
-    change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
+    change iface.egress.InterfaceOf.lower_send lm.mem driver mid now dev lowerStep = _ at step
     unfold iface.egress.InterfaceOf.lower_send at step
     pop step
     obtain ⟨⟨lent, _⟩, _, step⟩ := Library.bind_ok_inv step

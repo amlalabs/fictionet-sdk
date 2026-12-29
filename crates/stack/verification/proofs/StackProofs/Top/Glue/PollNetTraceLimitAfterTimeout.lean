@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Effect.SetReassemblyTimeout
@@ -16,9 +17,9 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State}
 
 /-- `setReassemblyTimeout` keeps the receive limit Link holds. -/
-theorem PublicCall.setReassemblyTimeout_limit {timeout : time.Duration} {answer : Bool} {next : Stack p.R p.MB}
-    (ran : Stack.set_reassembly_timeout before.ifaceState.stack timeout = ok (answer, next)) :
-    Stack.receive_limit next = Stack.receive_limit before.ifaceState.stack := by
+theorem PublicCall.setReassemblyTimeout_limit {timeout : time.Duration} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+    (ran : Stack.set_reassembly_timeout p.link.mem before.ifaceState.stack timeout = ok (answer, next)) :
+    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, same⟩ | ⟨-, -, same⟩
   · rw [same]; rfl
   · rw [same]

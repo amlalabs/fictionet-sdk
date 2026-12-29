@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredRecover
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollLowerStepReplay
@@ -21,6 +22,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -400,7 +403,7 @@ variable {R MB : Usize}
 MTU without requiring frozen `IpInv` or empty static routes. -/
 theorem bare_ip_offer_fits_link_configured
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
     {c e4 e6 r4 r6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s.stack.ip q)
@@ -428,7 +431,7 @@ theorem bare_ip_offer_fits_link_configured
 /-- Bare-IP offer fit directly on `IpConfiguredInv`. -/
 theorem bare_ip_offer_fits_link_of_ipConfiguredInv
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
     {c e4 e6 r4 r6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s.stack.ip q)

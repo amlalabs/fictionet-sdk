@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Effect.Sockets.TcpListen
 import StackProofs.Effect.Sockets.TcpOpen
@@ -28,6 +29,8 @@ connect returns the very same table. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -338,10 +341,10 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
 
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a
 connection returns the same table. -/
-theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
+theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
     {remote : addresses.Endpoint} {local_ : sockets.ListenEndpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote local_ = ok (.Ok (), next, i')) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.connect tcp (tableAtMtu ts mtu) handle i remote local_ = ok (.Ok (), next, i') := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts handle i remote local_ = ok (.Ok (), next, i')) (mtu : U32) :
+    sockets.tcp_calls.TcpSockets.connect tcp lm.mem (tableAtMtu ts mtu) handle i remote local_ = ok (.Ok (), next, i') := by
   unfold sockets.tcp_calls.TcpSockets.connect at run ⊢
   obtain ⟨found, lookup, run⟩ := Library.bind_ok_inv run
   have same_ : sockets.tcp.TcpSockets.row_of tcp (tableAtMtu ts mtu) handle = ok found := lookup

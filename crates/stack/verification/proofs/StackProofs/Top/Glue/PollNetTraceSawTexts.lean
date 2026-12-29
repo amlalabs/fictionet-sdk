@@ -26,7 +26,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {seen : List (PublicObservation p)} {steps : List TcpLayerTopJoin.TcpSettleEv}
 
 private theorem sync_texts (reached : PublicReached p before m) {s : p.Iface} (mtu : s.cx.device_ip_mtu = m.base.mtu)
-    {synced : p.Sockets} (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s before.sockets = ok synced) :
+    {synced : p.Sockets} (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s before.sockets = ok synced) :
     PublicTextStood m before.sockets.tcp.host synced.tcp.host steps := by
   obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
   cases needs with

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import LinkLayer.Top.WantRetry
@@ -8,14 +9,16 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D : Type}
-variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
+variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
@@ -49,16 +52,16 @@ private theorem ip_deferred_for_rel {s held next : StackDriven.IpState R MB} {no
 
 /-- A Link frame: what its preparation promised about writing it. -/
 private def LinkFrameWrites (pack : LinkBundlePack linkBase mtu E) (g : List E) (now : U64)
-    (link : StackDriven.LinkState) (h : List PollLinkEv)
+    (link : lm.State) (h : List PollLinkEv)
     (next : Option (layer.Header fictionet_interface_frames.Device)) : Prop :=
-  ∀ hd, next = some hd → ∀ (body wire : Slice U8) (out : StackDriven.LinkState), body.length = hd.len.val →
-    linkTakes.LayerInst.emit link now body = ok (out, wire) →
+  ∀ hd, next = some hd → ∀ (body wire : Slice U8) (out : lm.State), body.length = hd.len.val →
+    lm.takes.LayerInst.emit link now body = ok (out, wire) →
     Within pack.Rel₁ pack.r₁ g now out (h ++ [.down (.unit () wire.val)]) ∧ wire.length = hd.len.val
 
-private theorem link_prepare_within {g : List E} {now : U64} {link out : StackDriven.LinkState}
+private theorem link_prepare_within {g : List E} {now : U64} {link out : lm.State}
     {h : List PollLinkEv} {next : Option (layer.Header fictionet_interface_frames.Device)}
     (rel : Within pack.Rel₁ pack.r₁ g now link h)
-    (run : linkTakes.LayerInst.prepare link now = ok (next, out)) :
+    (run : lm.takes.LayerInst.prepare link now = ok (next, out)) :
     Within pack.Rel₁ pack.r₁ g now out h ∧ LinkFrameWrites pack g now out h next := by
   obtain ⟨l, rel, stamped⟩ := rel
   obtain ⟨next, out, es, actual, reached, timed, some_, none_⟩ := pack.m₁.prepare now rel
@@ -78,18 +81,18 @@ def ColdWildcardLowerPlanWrites (pack : LinkBundlePack linkBase mtu E)
     (cfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix)
     (ctor : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (ll : List E) (il : List IpNativeRoutedEv) (now : U64) (mid : Stack R MB)
+    (ll : List E) (il : List IpNativeRoutedEv) (now : U64) (mid : stackOn! lm R MB)
     (lh : List PollLinkEv) (ih : List IpEv) : Option tx.LowerStep → Prop
   | none => True
-  | some (.Link plan) => ∀ (body wire : Slice U8) (out : StackDriven.LinkState), body.length = plan.len.val →
-      linkTakes.LayerInst.emit mid.link now body = ok (out, wire) →
+  | some (.Link plan) => ∀ (body wire : Slice U8) (out : lm.State), body.length = plan.len.val →
+      lm.takes.LayerInst.emit mid.link now body = ok (out, wire) →
       Within pack.Rel₁ pack.r₁ ll now out (lh ++ [.down (.unit () wire.val)]) ∧ wire.length = plan.len.val
   | some (.Ip plan) => ∀ (body packet framed wire : Slice U8) (head : List U8)
-      (ip : StackDriven.IpState R MB) (link : StackDriven.LinkState),
+      (ip : StackDriven.IpState R MB) (link : lm.State),
       body.length = plan.total.val - plan.link_len.val → head.length = plan.link_len.val →
       (ipTakes R MB).LayerInst.emit mid.ip now body = ok (ip, packet) →
       framed.val = head ++ packet.val →
-      linkTakes.LayerInst.wrap mid.link now plan.request framed = ok (link, wire) →
+      lm.takes.LayerInst.wrap mid.link now plan.request framed = ok (link, wire) →
       Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipNativeRoutedRfc cfg e4 g4 g6 six)
           il now ip (ih ++ [.down (.unit plan.request packet.val)]) ∧
         Within pack.Rel₁ pack.r₁ ll now link (lh ++ [.above (.unit plan.request packet.val),
@@ -97,7 +100,7 @@ def ColdWildcardLowerPlanWrites (pack : LinkBundlePack linkBase mtu E)
         wire.length = framed.length ∧ wire.val.drop plan.link_len.val = packet.val
 
 /-- IP's plan puts the Link header, the packet and the padding in this order. -/
-theorem ColdWildcardLowerPrepared.ip_plan_ordered {s mid : Stack R MB} {plan : tx.IpOnlyPlan}
+theorem ColdWildcardLowerPrepared.ip_plan_ordered {s mid : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid (some (.Ip plan)) linkCrossed ipCrossed) :
     plan.link_len.val ≤ plan.total.val ∧ plan.total.val ≤ plan.frame_len.val := by
@@ -115,7 +118,7 @@ theorem ColdWildcardLowerPrepared.ip_plan_ordered {s mid : Stack R MB} {plan : t
 
 /-- The two relations after one preparation, and what writing the planned
 frame then gives. -/
-theorem ColdWildcardLowerPrepared.histories {s mid : Stack R MB} {plan : Option tx.LowerStep}
+theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm R MB} {plan : Option tx.LowerStep}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed)
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
@@ -218,7 +221,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : Stack R MB} {plan : Option 
 /-- The two relations on the stack a lower step returned, from the native
 calls it made. -/
 theorem ColdWildcardLowerCrossed.histories {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    {s out : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went linkCrossed ipCrossed frames)
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}

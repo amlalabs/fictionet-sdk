@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.PlacesHeard
 import LinkLayer.Top.ArriveReads
 import StackProofs.Top.Glue.PollLinkSettingsStamped
@@ -22,12 +23,14 @@ open LinkReceiveLimit (unboundedReceive unboundedReceive_refused public_link_rec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem sync_link_due_unlimited {s s' : Stack R MB} (run : Stack.sync_link_due s = ok s') :
-    Stack.sync_link_due (unlimitedStack s) = ok (unlimitedStack s') ∧
+theorem sync_link_due_unlimited {s s' : stackOn! lm R MB} (run : Stack.sync_link_due lm.mem s = ok s') :
+    Stack.sync_link_due lm.mem (unlimitedStack s) = ok (unlimitedStack s') ∧
       s'.link = s.link ∧ s'.ip = s.ip ∧ s'.last_now = s.last_now := by
   rw [StackEffect.sync_link_due_eq] at run ⊢
   by_cases earlier : s.link.due < s.link.arp_due
@@ -39,17 +42,17 @@ theorem sync_link_due_unlimited {s s' : Stack R MB} (run : Stack.sync_link_due s
     exact ⟨ite_eq_right earlier, rfl, rfl, rfl⟩
 
 /-- What a frame over the limit does. -/
-structure OverLimitDelivery {U : Type} (above : Upper U) (s : Stack R MB) (u : U) (s' : Stack R MB) (u' : U) : Prop where
+structure OverLimitDelivery {U : Type} (above : Upper U) (s : stackOn! lm R MB) (u : U) (s' : stackOn! lm R MB) (u' : U) : Prop where
   link : (s.link.medium = .Ip ∧ s'.link = s.link) ∨
     (s.link.medium = .Ethernet ∧ s'.link = LinkEffect.advancedLink s.link (Machines.callNow s.last_now))
   ip : (ipLayer R MB).unblocked s.ip = ok s'.ip
   told : above.unblocked u = ok u'
-  due : Stack.sync_link_due { s with link := s'.link, ip := s'.ip } = ok s'
+  due : Stack.sync_link_due lm.mem { s with link := s'.link, ip := s'.ip } = ok s'
 
-theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u u' : U} {frame : Slice U8}
-    (run : Stack.deliver_frame above s u frame = ok (s', u')) :
+theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem above s u frame = ok (s', u')) :
     (frame.length ≤ s.link.receive_limit.val ∧ s'.link.receive_limit = s.link.receive_limit ∧
-        Stack.deliver_frame above (unlimitedStack s) u frame = ok (unlimitedStack s', u')) ∨
+        Stack.deliver_frame lm.mem above (unlimitedStack s) u frame = ok (unlimitedStack s', u')) ∨
       (s.link.receive_limit.val < frame.length ∧ OverLimitDelivery above s u s' u') := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, arrived, run⟩ := Library.bind_ok_inv run
@@ -73,17 +76,17 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u 
   | fitting fits compared kept =>
     refine .inl ⟨fits, ?_⟩
     have arrivedFree : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        lm.mem
         (unlimitedStack s).link (unlimitedStack s).last_now { bytes := frame } = ok (answer, unboundedReceive link) :=
       compared
     suffices free : mid.link.receive_limit = s.link.receive_limit ∧ (match answer with
-        | .Done => Stack.link_took above { unlimitedStack s with link := unboundedReceive link } u
+        | .Done => Stack.link_took lm.mem above { unlimitedStack s with link := unboundedReceive link } u
         | .Up packet => do
           let (o, i, upper2) ← deliver_ip_packet above s.ip u s.last_now packet
           match o with
           | none => ok ({ unlimitedStack s with link := unboundedReceive link, ip := i }, upper2)
           | some why =>
-            Stack.ip_refused above { unlimitedStack s with link := unboundedReceive link, ip := i } upper2 s.last_now why
+            Stack.ip_refused lm.mem above { unlimitedStack s with link := unboundedReceive link, ip := i } upper2 s.last_now why
         | .Held => do
           let upper2 ← above.unblocked u
           ok ({ unlimitedStack s with link := unboundedReceive link }, upper2)
@@ -128,7 +131,7 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u 
 variable {p : PublicProfile}
 
 /-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
-theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : ArrayLink}
+theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : p.link.State}
     {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
     (now : U64) :
     ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
@@ -152,7 +155,7 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     exact ⟨ticks, time ▸ just.1, next, limit⟩
 
 /-- A later time is a step of Link's history, at the relation of each size of Ethernet. -/
-theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : ArrayLink}
+theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : p.link.State}
     {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
     (now : U64) (within : link.now.val < U64.max) :
     ∃ ticks, OnlyTime ((linkConfigRfc cfg).clock log now) ticks ∧
@@ -184,9 +187,9 @@ theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/
-theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
+theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s s' : stackOn! p.link p.R p.MB} {u u' : U}
     (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
-    {link : StackDriven.LinkState} (from_ : link = (unlimitedStack s).link ∨
+    {link : p.link.State} (from_ : link = (unlimitedStack s).link ∨
       ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧
         target.val ≤ (Machines.callNow s.last_now).val ∧ link = m.base.linkClock.atTarget (unlimitedStack s).link target)
     (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
@@ -195,8 +198,8 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       (m.base.medium = .Ethernet → link.now.val < U64.max → LinkArpRecord m.base.linkCfg link m.linkLog →
         LinkArpRecord m.base.linkCfg (unlimitedStack s').link (m.linkLog ++ es)) ∧
       LinkPlacesHeard m.base.linkCfg m.linkLog es := by
-  have bridge : linkTakes.arrive (unlimitedStack s).link s.last_now { bytes := Slice.new U8 } =
-      linkTakes.arrive link s.last_now { bytes := Slice.new U8 } := by
+  have bridge : p.link.takes.arrive (unlimitedStack s).link s.last_now { bytes := Slice.new U8 } =
+      p.link.takes.arrive link s.last_now { bytes := Slice.new U8 } := by
     rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
     · rfl
     · exact m.base.linkClock.arrive_bridge _ staged reached

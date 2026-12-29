@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LayerLinkAcceptance.InUse.Unwraps
 import StackProofs.Top.Accept.AddressesShown
 import StackProofs.Top.Accept.IntactArrives
@@ -142,8 +143,8 @@ theorem StandsWith.brought (stands : StandsWith o s n before m g r) (finished : 
     (ran : RunStepOf call step) (dialled : d ∈ g.dials) (went : SynOf s.medium g d time seq window)
     (takes : TakesFrom step.addressing d) {frame packet : Slice U8} (up : LinkHands at_.ifaceState.stack frame packet)
     {whole : List U8} (cut : whole <+: packet.val) (intact : Intact d.toFlow whole) (header : octet whole 32 = 0x50)
-    (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next) {stack : Stack p.R p.MB} {set : p.Sockets}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next) {stack : stackOn! p.link p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     ∃ told x, Found next at_.sockets told ∧
       TcpTop.Brought Memory next.base.mtu told.tcp.host set.tcp.host d.toFlow.pair x ∧ x.bytes = segmentOf whole := by
   obtain ⟨_, inside, carries, -⟩ := went
@@ -160,8 +161,8 @@ theorem StandsWith.answer_brought (stands : StandsWith o s n before m g r) (fini
     (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame packet : Slice U8}
     (up : LinkHands at_.ifaceState.stack frame packet) {whole : List U8} (cut : whole <+: packet.val)
     (answers : AnswersSyn d.toFlow seq theirs whole) (here : InPoll before m k at_ next) (synced : PublicSynced p at_ next)
-    {stack : Stack p.R p.MB} {set : p.Sockets}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    {stack : stackOn! p.link p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     ∃ told x, Found next at_.sockets told ∧
       TcpTop.Brought Memory next.base.mtu told.tcp.host set.tcp.host d.toFlow.pair x ∧ x.bytes = segmentOf whole ∧
       (TcpProtoSpec.parseHeader x.bytes).flags = .ofNat 18 ∧ (TcpProtoSpec.parseHeader x.bytes).ack = UInt32.ofNat seq + 1 := by
@@ -178,8 +179,8 @@ theorem StandsWith.answer_taken (stands : StandsWith o s n before m g r) (finish
     (went : SynOf s.medium g d time seq window) (takes : TakesFrom step.addressing d) {frame packet : Slice U8}
     (up : LinkHands at_.ifaceState.stack frame packet) {whole : List U8} (cut : whole <+: packet.val)
     (answers : AnswersSyn d.toFlow seq theirs whole) (here : InPoll before m 0 at_ next) (synced : PublicSynced p at_ next)
-    {stack : Stack p.R p.MB} {set : p.Sockets}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    {stack : stackOn! p.link p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     NameAnswered Memory set.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) (word whole 34) := by
   obtain ⟨_, x, found, brought, bytes, flags, acks⟩ :=
     stands.answer_brought finished ran dialled went takes up cut answers here synced run
@@ -221,8 +222,8 @@ theorem StandsWith.known_came (stands : StandsWith o s n before m g r) (came : A
 theorem StandsWith.known_taken (stands : StandsWith o s n before m g r) (finished : FinishesPoll (shownBy call))
     (ran : RunStepOf call step) (dialled : d ∈ g.dials) (came : AnswerCame s g step d) {frame : Slice U8}
     (read : step.read = [frame.val]) (here : InPoll before m 0 at_ next) (synced : PublicSynced p at_ next)
-    {stack : Stack p.R p.MB} {set : p.Sockets}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
+    {stack : stackOn! p.link p.R p.MB} {set : p.Sockets}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set)) :
     ∃ at_ seq window irs edge, SynOf s.medium g d at_ seq window ∧
       NameAnswered Memory set.tcp.host d.nm irs edge (word (segmentIn false (packetIn s.medium frame.val)) 14) := by
   obtain ⟨_, _, _, _, went, takes, _, _, up, cut, answers, offers⟩ := stands.known_came came read here

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceStationCallStep
@@ -18,13 +19,13 @@ variable {model : PublicModel p}
 
 /-- `setHardwareAddr` keeps the receive limit Link holds. -/
 theorem PublicCall.setHardwareAddr_limit (reached : PublicReached p before model)
-    {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : Stack p.R p.MB}
-    (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
-    Stack.receive_limit next = Stack.receive_limit before.ifaceState.stack := by
+    {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+    (ran : Stack.set_hardware_addr p.link.mem before.ifaceState.stack address = ok (answer, next)) :
+    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack := by
   rcases stack_set_hardware_addr_moves reached ran with ⟨station, -, -, -, -, same, -⟩ | ⟨-, -, same, -⟩
-  · have kept := congrArg (fun s : p.State => Stack.receive_limit s.ifaceState.stack) same
+  · have kept := congrArg (fun s : p.State => Stack.receive_limit p.link.mem s.ifaceState.stack) same
     exact kept
-  · have kept := congrArg (fun s : p.State => Stack.receive_limit s.ifaceState.stack) same
+  · have kept := congrArg (fun s : p.State => Stack.receive_limit p.link.mem s.ifaceState.stack) same
     exact kept
 
 end StackGlue.Poll

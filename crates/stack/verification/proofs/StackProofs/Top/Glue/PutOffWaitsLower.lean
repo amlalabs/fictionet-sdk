@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.LooksUp6
 import LinkLayer.Top.WaitsAfterPrepare
@@ -15,28 +16,28 @@ lookup off, and Link does not hear of the hop before the lookups have their turn
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerTop IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll.PutOffWaits
 
-variable {p : PublicProfile} {b : PublicBase p} {s mid : Stack p.R p.MB} {plan : Option tx.LowerStep}
+variable {p : PublicProfile} {b : PublicBase p} {s mid : stackOn! p.link p.R p.MB} {plan : Option tx.LowerStep}
   {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
 
 /-- A new wait: Link had nothing to do, and IP put its message off to `retry`. Link was asked, or the lookup is put off. -/
-private theorem start {there link headed waiting next : StackDriven.LinkState}
+private theorem start {there link headed waiting next : p.link.State}
     {ip offered after : StackDriven.IpState p.R p.MB} {now : U64}
     {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry} {o} {off : Prop}
-    (related : LinkRelated b there) (idle : linkTakes.LayerInst.prepare there now = ok (none, link))
+    (related : LinkRelated b there) (idle : p.link.takes.LayerInst.prepare there now = ok (none, link))
     (called : LinkCalled .DEFAULT False link) (clock : link.now = now) (low : now.val < U64.max / 2)
     (ready : (ipTakes p.R p.MB).LayerInst.prepare ip now = ok (some unit, offered))
-    (later : linkTakes.LayerInst.header link unit.requested = ok (.Later, headed))
-    (wanted : linkTakes.LayerInst.want_retry headed now unit.requested = ok (some first, waiting) ∨ waiting = headed ∧ off)
-    (again : linkTakes.LayerInst.prepare waiting now = ok (o, next))
+    (later : p.link.takes.LayerInst.header link unit.requested = ok (.Later, headed))
+    (wanted : p.link.takes.LayerInst.want_retry headed now unit.requested = ok (some first, waiting) ∨ waiting = headed ∧ off)
+    (again : p.link.takes.LayerInst.prepare waiting now = ok (o, next))
     (kept : (ipTakes p.R p.MB).LayerInst.deferred_for offered now retry = ok after)
     (chosen : retry = first ∨
-      first = .OnLowerProgress ∧ ∃ wake, linkTakes.LayerInst.wake next = ok wake ∧ retry = .At wake) :
+      first = .OnLowerProgress ∧ ∃ wake, p.link.takes.LayerInst.wake next = ok wake ∧ retry = .At wake) :
     PutOffWaits b.medium next after off := by
   have put {t hop} := deferred_for_put_off (t := t) (hop := hop) StackDriven.ipMem_laws ready kept
   have linkRelated := related.prepare idle
@@ -71,9 +72,9 @@ private theorem start {there link headed waiting next : StackDriven.LinkState}
     · exact .refl _
 
 /-- Preparing the next frame of Link or IP. A lookup is put off before, or then. -/
-private theorem prepared {there : StackDriven.LinkState} {off : Prop} (held : PutOffWaits b.medium s.link s.ip off)
+private theorem prepared {there : p.link.State} {off : Prop} (held : PutOffWaits b.medium s.link s.ip off)
     (related : LinkRelated b there)
-    (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare there s.last_now)
+    (same : p.link.takes.LayerInst.prepare s.link s.last_now = p.link.takes.LayerInst.prepare there s.last_now)
     (called : LinkCalled .DEFAULT False s.link) (clock : s.link.now ≤ s.last_now) (low : s.last_now.val < U64.max / 2)
     (ran : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) :
     PutOffWaits b.medium mid.link mid.ip (off ∨ mid.lookups = .PutOff) := by
@@ -97,23 +98,23 @@ private theorem prepared {there : StackDriven.LinkState} {off : Prop} (held : Pu
     exact UScalar.eq_of_val_eq (by omega)
 
 /-- **A step below the transports keeps the wait**, or puts a lookup off. -/
-theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : Stack p.R p.MB}
+theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.R p.MB}
     {now : time.Instant} {dev dev' : p.D} {went : iface.Went} (held : PutOffHeld m.base.medium i.stack)
     (reached : PublicLowerReached p i m)
-    (run : iface.egress.InterfaceOf.lower_step p.driver i.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     PutOffHeld m.base.medium stack := by
   have stays := (lower_step_lookups_left run).put_off
   obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   obtain ⟨_, related, same⟩ := staged.prepared
-  have free := set_receive_limit_eq StackEffect.Tx.linkMem i.stack.link core.num.Usize.MAX
+  have free := set_receive_limit_eq p.link.mem i.stack.link core.num.Usize.MAX
   have prepared {mid plan linkCrossed ipCrossed}
       (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
       PutOffWaits m.base.medium mid.link mid.ip (i.stack.lookups = .PutOff ∨ mid.lookups = .PutOff) :=
     prepared (s := unlimitedStack i.stack) (held.link (.set_receive_limit free)) related same
       (reached.called.set_receive_limit free) reached.ready.linkClock (stack_time_half reached.maxTime) ran
   suffices PutOffHeld m.base.medium (unlimitedStack stack) from
-    this.link (.set_receive_limit (set_receive_limit_eq StackEffect.Tx.linkMem _ stack.link.receive_limit))
+    this.link (.set_receive_limit (set_receive_limit_eq p.link.mem _ stack.link.receive_limit))
   cases crossed with
   | nothing ran | full ran => exact (prepared ran).mono (·.elim stays id)
   | link ran _ _ _ emitted _ progress _ _ same =>

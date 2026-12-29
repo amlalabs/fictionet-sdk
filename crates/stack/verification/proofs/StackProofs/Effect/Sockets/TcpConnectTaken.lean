@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpConnect
 
 /-! # `TcpSockets::connect`, where it is taken
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpHostCall TcpName)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
@@ -44,11 +47,11 @@ private theorem EphemeralTries.named {tries : U32} {answer} (tried : EphemeralTr
   | more _ _ _ _ _ _ rest => exact rest
 
 /-- A connect that is taken. `drawn`: the stack chose the port. -/
-theorem tcp_connect_taken {i i' : iface.InterfaceOf R MB} {handle : sockets.TcpHandle} {remote : addresses.Endpoint}
+theorem tcp_connect_taken {i i' : ifaceOn! lm R MB} {handle : sockets.TcpHandle} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp a handle i remote endpoint = ok (.Ok (), b, i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem a handle i remote endpoint = ok (.Ok (), b, i')) :
     ∃ slot source drawn port nm mid, sockets.tcp.TcpSockets.row_of tcp a handle = ok (.Ok slot) ∧
-      sockets.tcp_calls.active_ends i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
+      sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
       (drawn = false → port = endpoint.port) ∧
       TcpNamedBy tcp (.OpenActive slot source port remote.address remote.port) nm mid ∧
       sockets.tcp.TcpSockets.finish_open tcp mid slot nm { address := none, port := 0#u16 } = ok b := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Library
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import FictionetStack.Groups.next_config_gen
@@ -12,6 +13,8 @@ taken no copy always takes one. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -51,7 +54,7 @@ theorem next_config_gen_spec (g : U64) :
     exact ⟨_, rfl, ⟨nonzero, has_aux_flag_mask_aux _⟩, add_one_masked_ne g⟩
 
 /-- A copy counts once. -/
-theorem stack_copied_counts {st st' : Stack R MB} (hCopied : Stack.copied st = ok st') :
+theorem stack_copied_counts {st st' : stackOn! lm R MB} (hCopied : Stack.copied lm.mem st = ok st') :
     next_config_gen st.config_gen = ok st'.config_gen := by
   unfold Stack.copied at hCopied
   iterate 7 obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
@@ -59,14 +62,14 @@ theorem stack_copied_counts {st st' : Stack R MB} (hCopied : Stack.copied st = o
   rw [counted, ← Library.ok_inj hCopied]
 
 /-- Every copy changes `config_gen`. -/
-theorem stack_copied_config_gen_changes {u u' : Stack R MB} (copied : Stack.copied u = ok u') :
+theorem stack_copied_config_gen_changes {u u' : stackOn! lm R MB} (copied : Stack.copied lm.mem u = ok u') :
     u'.config_gen ≠ u.config_gen := by
   obtain ⟨_, run, _, changed⟩ := next_config_gen_spec u.config_gen
   rwa [← Library.ok_inj (run.symm.trans (stack_copied_counts copied))]
 
 /-- `Stack.copied` leaves a marked count. -/
-theorem stack_copied_config_gen_marked {st st' : Stack R MB}
-    (hCopied : Stack.copied st = ok st') : StackConfigGenMarked st'.config_gen := by
+theorem stack_copied_config_gen_marked {st st' : stackOn! lm R MB}
+    (hCopied : Stack.copied lm.mem st = ok st') : StackConfigGenMarked st'.config_gen := by
   obtain ⟨_, run, marked, _⟩ := next_config_gen_spec st.config_gen
   rwa [← Library.ok_inj (run.symm.trans (stack_copied_counts hCopied))]
 

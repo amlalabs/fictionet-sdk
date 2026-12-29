@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf
 import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
@@ -21,8 +24,8 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-private theorem emit_tcp_ip_link {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s s' : Stack R MB}
-    {host host' plan out out'} (ran : tx.Stack.emit_tcp_ip mem s host plan out = ok (s', host', out')) :
+private theorem emit_tcp_ip_link {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s s' : stackOn! lm R MB}
+    {host host' plan out out'} (ran : tx.Stack.emit_tcp_ip lm.mem mem s host plan out = ok (s', host', out')) :
     s'.link = s.link := by
   unfold tx.Stack.emit_tcp_ip at ran
   dsimp only at ran
@@ -34,8 +37,8 @@ private theorem emit_tcp_ip_link {mem : fictionet_layer_tcp.memory.Memory TM B G
     · cases Library.ok_inj ran; rfl
   · cases Library.ok_inj ran; rfl
 
-private theorem emit_udp_ip_link {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {s s' : Stack R MB}
-    {host host' plan out out'} (ran : tx.Stack.emit_udp_ip mem s host plan out = ok (s', host', out')) :
+private theorem emit_udp_ip_link {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {s s' : stackOn! lm R MB}
+    {host host' plan out out'} (ran : tx.Stack.emit_udp_ip lm.mem mem s host plan out = ok (s', host', out')) :
     s'.link = s.link := by
   unfold tx.Stack.emit_udp_ip at ran
   dsimp only at ran
@@ -44,9 +47,9 @@ private theorem emit_udp_ip_link {mem : fictionet_layer_udp.memory.Memory UM U P
     cases Library.ok_inj ran; rfl
   · cases Library.ok_inj ran; rfl
 
-theorem tcp_step_bare_link {now : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_bare_link {now : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.tcp_step true driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (ran : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link = s.stack.link := by
   unfold iface.egress.InterfaceOf.tcp_step at ran
   simp only [↓reduceIte] at ran
@@ -62,9 +65,9 @@ theorem tcp_step_bare_link {now : time.Instant} {s s' : iface.InterfaceOf R MB} 
     | refused => cases Library.ok_inj ran; rfl
     | sent _ emitted => cases Library.ok_inj ran; exact emit_tcp_ip_link emitted
 
-theorem udp_step_bare_link {now : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_bare_link {now : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.udp_step true driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (ran : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link = s.stack.link := by
   unfold iface.egress.InterfaceOf.udp_step at ran
   simp only [↓reduceIte] at ran

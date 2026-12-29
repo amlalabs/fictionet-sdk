@@ -11,7 +11,7 @@ namespace NetAccept
 
 /-- Aborting a stream runs the stack's `remove_tcp` on its row and nothing else. -/
 theorem abort_stream_eq {p : PublicProfile} (n : NetOf p) (stream : TcpStream) :
-    fictionet_net.net.Net.abort p.tcp p.udp
+    fictionet_net.net.Net.abort p.tcp p.udp p.link.mem
         fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesTcpSocket n stream = (do
       let r ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets stream.h
       ok (gives stream () r.1, { n with sockets := r.2 })) := by
@@ -23,7 +23,7 @@ theorem abort_stream_eq {p : PublicProfile} (n : NetOf p) (stream : TcpStream) :
 
 /-- Aborting a listener does the same with its row, if it has one, and else nothing. -/
 theorem abort_listener_eq {p : PublicProfile} (n : NetOf p) (listener : TcpListener) :
-    fictionet_net.net.Net.abort p.tcp p.udp
+    fictionet_net.net.Net.abort p.tcp p.udp p.link.mem
         fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket n listener =
       match listener.listening.row with
       | none => ok (.Ok (), n)

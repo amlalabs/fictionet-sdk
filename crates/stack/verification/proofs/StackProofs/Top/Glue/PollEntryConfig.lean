@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReceivePrep
 import IpLayer.Top.Rfc.IpRelCore
 
@@ -9,6 +10,8 @@ open FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -16,13 +19,13 @@ variable {R MB : Usize}
 /-- The IP host enters acquisition only on Ethernet. The step and invariant
 are for the IP state written by the translated stack setter. -/
 theorem set_acquiring4_form
-    {s after : Stack R MB} {active : Bool}
+    {s after : stackOn! lm R MB} {active : Bool}
     {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
     {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {hosts : Whole.Hosts} {log : List Whole.Ev} {q : Whole.State}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
     (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
-    (set : Stack.set_acquiring4 s active = ok after) :
+    (set : Stack.set_acquiring4 lm.mem s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     ∃ q', IpLayerRuns.Runs hosts ipChoices (log ++ [.setAcquiring4 enabled]) q' ∧
       SetAcquiring4Post (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' := by

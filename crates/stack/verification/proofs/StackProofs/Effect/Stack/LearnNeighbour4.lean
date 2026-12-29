@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_learn_neighbour4
 import StackProofs.Effect.Stack.LinkTook
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -14,17 +15,19 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
-variable {R MB : Usize} {U : Type} {above : Upper U} {s s' : Stack R MB} {u u' : U} {address : U32}
+variable {R MB : Usize} {U : Type} {above : Upper U} {s s' : stackOn! lm R MB} {u u' : U} {address : U32}
   {mac : Std.Array U8 6#usize}
 
 /-- A run of `learn_neighbour4`: Link's `learn`, the time Link is next due, IP's `unblocked`, the
 transports' `unblocked`, and no other field. -/
-theorem learn_neighbour4_ran (ran : Stack.learn_neighbour4 above s u address mac = ok (s', u')) :
+theorem learn_neighbour4_ran (ran : Stack.learn_neighbour4 lm.mem above s u address mac = ok (s', u')) :
     ∃ merged link ip,
       fictionet_layer_link.Link.learn
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        lm.mem
         s.link address mac s.last_now .Yes .No = ok (merged, link) ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
         (stackMem R MB) s.ip = ok ip ∧
@@ -39,12 +42,12 @@ theorem learn_neighbour4_ran (ran : Stack.learn_neighbour4 above s u address mac
 /-- The three calls returned: `learn_neighbour4` returns what they left. -/
 theorem learn_neighbour4_of {merged : Bool} {link} {ip : StackIp R MB}
     (learned : fictionet_layer_link.Link.learn
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      lm.mem
       s.link address mac s.last_now .Yes .No = ok (merged, link))
     (told : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
       (stackMem R MB) s.ip = ok ip)
     (heard : above.unblocked u = ok u') :
-    Stack.learn_neighbour4 above s u address mac =
+    Stack.learn_neighbour4 lm.mem above s u address mac =
       ok ({ s with link, ip, link_due := if link.due < link.arp_due then link.due else link.arp_due }, u') := by
   unfold Stack.learn_neighbour4
   simp only [learned, sync_link_due_run, Std.bind_ok]

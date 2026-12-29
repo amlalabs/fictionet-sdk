@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.IfaceChain
 import StackProofs.Effect.Tx.PrepareLower
 import FictionetStack.Groups.Upper
@@ -7,6 +8,8 @@ import FictionetStack.Groups.Upper
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackDriven.Prepare
 
@@ -18,7 +21,7 @@ variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
 /-- Network refusals already use the same units at the Stack boundary. -/
 theorem network_forward_refusal (R MB : Usize) (network : _) (why : _) :
-    (networkTakes R MB).LayerInst.forward_refusal network why = ok why := by
+    (networkTakes lm R MB).LayerInst.forward_refusal network why = ok why := by
   simp [layer.Chain.Insts.Fictionet_coreLayerLayer.forward_refusal, layer.Layer.forward_refusal.default]
 
 end StackDriven.Prepare

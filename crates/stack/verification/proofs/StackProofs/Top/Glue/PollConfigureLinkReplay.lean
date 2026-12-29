@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import LinkLayer.Top.Called
 import LinkLayer.Top.Form.Station
@@ -16,12 +17,13 @@ and none for an address the Link holds already. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open StackEffect.Tx (linkMem)
 open LinkLayerState LinkLayerTop LinkLayerArp
 
 set_option autoImplicit false
 
 open LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -47,10 +49,10 @@ def installs6 (time : Nat) (added : List U128) : List (Nat × StackBoundary.Addr
     linkRequests6 (events.map LinkConfigEv.normal) = [] := by
   simp [linkRequests6]
 
-theorem LinkAddress4Run.replay {link out : StackDriven.LinkState}
-    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+theorem LinkAddress4Run.replay {link out : lm.State}
+    {Rel : lm.State → List LinkConfigEv → Prop}
     (one : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →
-      ∃ next more, Link.address4 linkMem link request = ok next ∧ Rel next (events ++ more) ∧
+      ∃ next more, Link.address4 lm.mem link request = ok next ∧ Rel next (events ++ more) ∧
         linkRequests6 more = [])
     (calls : LinkAddress4Run link out) {events : List LinkConfigEv} (rel : Rel link events) :
     ∃ more, Rel out (events ++ more) ∧ linkRequests6 more = [] := by
@@ -63,9 +65,9 @@ theorem LinkAddress4Run.replay {link out : StackDriven.LinkState}
     exact ⟨first ++ more, by simpa [List.append_assoc] using rel, by simp [request, requests]⟩
 
 theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {time : Nat} {len6 at_ : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+    {link out : lm.State} {gone : List U128} {Rel : lm.State → List LinkConfigEv → Prop}
     (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
-      discovery.Link.request linkMem link now (.Withdraw address) = ok next ∧ Rel next (events ++ more) ∧
+      discovery.Link.request lm.mem link now (.Withdraw address) = ok next ∧ Rel next (events ++ more) ∧
         linkRequests6 more = withdrawals6 time [address])
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) {events : List LinkConfigEv}
     (rel : Rel link events) :
@@ -82,9 +84,9 @@ theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {
     rfl
 
 theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {time : Nat} {len6 j : Usize}
-    {link out : StackDriven.LinkState} {added : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+    {link out : lm.State} {added : List U128} {Rel : lm.State → List LinkConfigEv → Prop}
     (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
-      discovery.Link.request linkMem link now (.Install address false none none) = ok next ∧
+      discovery.Link.request lm.mem link now (.Install address false none none) = ok next ∧
         Rel next (events ++ more) ∧ linkRequests6 more = installs6 time [address])
     (calls : ConfigureInstalls addrs6 now len6 link j added out) {events : List LinkConfigEv}
     (rel : Rel link events) :
@@ -104,20 +106,20 @@ theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {tim
 
 section Keeps
 
-variable {P : StackDriven.LinkState → Prop}
+variable {P : lm.State → Prop}
 
-theorem LinkAddress4Run.keeps {link out : StackDriven.LinkState}
+theorem LinkAddress4Run.keeps {link out : lm.State}
     (one : ∀ {link next} {request : fictionet_interface_packets.Address4Request}, P link →
-      Link.address4 linkMem link request = ok next → P next)
+      Link.address4 lm.mem link request = ok next → P next)
     (calls : LinkAddress4Run link out) (start : P link) : P out := by
   induction calls with
   | done _ => exact start
   | call run _ ih => exact ih (one start run)
 
 theorem ConfigureWithdrawals.keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128}
+    {link out : lm.State} {gone : List U128}
     (one : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, Plain request → P link →
-      discovery.Link.request linkMem link now request = ok next → P next)
+      discovery.Link.request lm.mem link now request = ok next → P next)
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (start : P link) : P out := by
   induction calls with
   | done _ => exact start
@@ -125,24 +127,24 @@ theorem ConfigureWithdrawals.keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {l
   | withdrawn _ _ _ call _ ih => exact ih (one (by rintro _ _ _ _ ⟨⟩) start call)
 
 theorem ConfigureInstalls.keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState} {added : List U128}
+    {link out : lm.State} {added : List U128}
     (one : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, Plain request → P link →
-      discovery.Link.request linkMem link now request = ok next → P next)
+      discovery.Link.request lm.mem link now request = ok next → P next)
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (start : P link) : P out := by
   induction calls with
   | done _ => exact start
   | held _ _ _ _ _ _ ih => exact ih start
   | installed _ _ _ call _ _ ih => exact ih (one (by rintro _ _ _ _ ⟨⟩; rfl) start call)
 
-theorem stack_configure_keeps_link {R MB : Usize} {before out : Stack R MB}
+theorem stack_configure_keeps_link {R MB : Usize} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (address4 : ∀ {link next} {request : fictionet_interface_packets.Address4Request}, P link →
-      Link.address4 linkMem link request = ok next → P next)
+      Link.address4 lm.mem link request = ok next → P next)
     (broadcasts : ∀ {link next} {addresses : Slice U32}, P link →
-      Link.set_ipv4_broadcasts linkMem link addresses = ok next → P next)
+      Link.set_ipv4_broadcasts lm.mem link addresses = ok next → P next)
     (request : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, Plain request → P link →
-      discovery.Link.request linkMem link now request = ok next → P next)
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (start : P before.link) : P out.link := by
+      discovery.Link.request lm.mem link now request = ok next → P next)
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (start : P before.link) : P out.link := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨_, _, calls⟩ := stages.linkCalls
   obtain ⟨_, clear, cleared⟩ := stages.withdraw4
@@ -153,26 +155,26 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : Stack R MB}
 
 end Keeps
 
-theorem stack_configure_linkCalled {R MB : Usize} {before out : Stack R MB}
+theorem stack_configure_linkCalled {R MB : Usize} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (called : LinkCalled .DEFAULT False before.link) :
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (called : LinkCalled .DEFAULT False before.link) :
     LinkCalled .DEFAULT False out.link :=
   stack_configure_keeps_link (fun held ran => held.address4 ran) (fun held ran => held.set_ipv4_broadcasts ran)
     (fun _ held ran => held.request ran) run called
 
 /-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
-theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : Stack R MB}
+theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
-    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop} {time : Nat}
+    {Rel : lm.State → List LinkConfigEv → Prop} {time : Nat}
     (address4 : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →
-      ∃ next more, Link.address4 linkMem link request = ok next ∧ Rel next (events ++ more) ∧
+      ∃ next more, Link.address4 lm.mem link request = ok next ∧ Rel next (events ++ more) ∧
         linkRequests6 more = [])
     (broadcasts : ∀ {link events} (addresses : Slice U32), Rel link events →
-      ∃ next more, Link.set_ipv4_broadcasts linkMem link addresses = ok next ∧ Rel next (events ++ more) ∧
+      ∃ next more, Link.set_ipv4_broadcasts lm.mem link addresses = ok next ∧ Rel next (events ++ more) ∧
         linkRequests6 more = [])
     (withdraw : ∀ {link events} (address : U128), Rel link events → ∃ next more,
-      discovery.Link.request linkMem link before.last_now (.Withdraw address) = ok next ∧
+      discovery.Link.request lm.mem link before.last_now (.Withdraw address) = ok next ∧
         Rel next (events ++ more) ∧ linkRequests6 more = withdrawals6 time [address])
     (calls : stages.LinkCalls gone added) {events : List LinkConfigEv} (rel : Rel before.link events) :
     ∃ more, Rel stages.linkWithdrawn (events ++ more) ∧ linkRequests6 more = withdrawals6 time gone := by

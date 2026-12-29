@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.GivenTime.IpSettings
 import StackProofs.Effect.AddressCount
@@ -16,14 +17,16 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {R MB : Usize}
 
 /-- The loop of `configure` over the IPv4 addresses gives them to the host one by one. -/
 private theorem loop_adds {v4 : Array Cidr4 8#usize} {len kept count count' i : Usize} {host host' : IpHost R MB}
-    {link link' : StackDriven.LinkState} {casts casts' : Array U32 4#usize}
-    (run : Stack.configure_loop1 v4 len host link kept casts count i = ok (host', link', casts', count')) :
+    {link link' : lm.State} {casts casts' : Array U32 4#usize}
+    (run : Stack.configure_loop1 lm.mem v4 len host link kept casts count i = ok (host', link', casts', count')) :
     addEach4 ((v4.val.take len.val).drop i.val) host = ok host' := by
   replace run := StackEffect.configure_loop1_rounds.mp run
   induction run with
@@ -63,13 +66,13 @@ private theorem part_value {v4 : Array Cidr4 8#usize} {limit : Usize} {part : Sl
 theorem shipped_passes : PassesClock shippedSetters where
   anyIp := by
     intro R MB before after on run
-    have run : Stack.set_any_ip before on = ok after := run
+    have run : Stack.set_any_ip lm.mem before on = ok after := run
     rw [StackEffect.set_any_ip_eq] at run
     obtain ⟨ip, handed, copied⟩ := Library.bind_ok_inv run
     rw [handed, (copied_preserves_layers copied).2.1]
   configure := by
     intro R MB before after v4 n4 v6 n6 routing accepted run
-    have run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after) := run
+    have run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (accepted, after) := run
     cases accepted with
     | true =>
       obtain ⟨stages⟩ := Stack_configure_native_stages run

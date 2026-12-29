@@ -26,7 +26,7 @@ namespace StackGlue.Poll
 structure PublicBase (p : PublicProfile) where
   mtu : U32
   medium : fictionet_layer_link.Medium
-  freshLink : StackDriven.LinkState
+  freshLink : p.link.State
   linkCfg : _root_.Link.Calls.Config
   linkMtu : linkCfg.deviceMtu = mtu.val
   /-- A lookup that failed is remembered for three seconds at most. -/
@@ -48,11 +48,11 @@ structure PublicBase (p : PublicProfile) where
 
 /-- What a native configure does to Link before its next call, for the Link relation of
 the medium. -/
-def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.R p.MB b.link.Rel₁ :=
-  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True
+def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.link p.R p.MB b.link.Rel₁ :=
+  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.link p.R p.MB b.linkCfg b.mtu b.medium True
 
 theorem PublicBase.linkClock_stage {p : PublicProfile} (b : PublicBase p) :
-    b.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True).Stage :=
+    b.linkClock.Stage = (configuredLinkStagedClockLaws p.link p.R p.MB b.linkCfg b.mtu b.medium True).Stage :=
   LinkStagedClockLaws.cast_stage _ b.linkRel.symm
 
 /-- How an accepted datagram ended. -/

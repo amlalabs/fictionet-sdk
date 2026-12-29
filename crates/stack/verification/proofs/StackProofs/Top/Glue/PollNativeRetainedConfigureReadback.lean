@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_configure_loop0
 import IpLayer.Effect.Configured
 import Library
@@ -8,6 +9,8 @@ import StackProofs.Lemmas.StackMemory
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -39,7 +42,7 @@ theorem take_redirect4_host_readback {R MB : Usize} {host after}
     exact .inl ⟨Bool.eq_false_of_not_eq_true inactive, rfl, rfl⟩
 
 /-- `take_redirect4_host_readback` on the hosts of two stacks. -/
-theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : Stack R MB}
+theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : stackOn! lm R MB}
     {now : U64} {learned : Option Redirect4}
     (run : Host.take_redirect4 (IpMem R MB) before.ip.host now = ok (learned, after.ip.host)) :
     (before.ip.host.redirect4_set = false ∧ learned = none ∧ after.ip.host = before.ip.host) ∨
@@ -135,14 +138,14 @@ theorem revalidate_owed_host_frame {R MB : Usize} {host after}
   rw [hostEq]
 
 /-- `revalidate_owed_host_frame` on the hosts of two stacks. -/
-theorem native_revalidate_owed_host_frame {R MB : Usize} {before after : Stack R MB}
+theorem native_revalidate_owed_host_frame {R MB : Usize} {before after : stackOn! lm R MB}
     {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed (IpMem R MB) before.ip.host now family = ok after.ip.host) :
     after.ip.host = { before.ip.host with icmp := after.ip.host.icmp } :=
   revalidate_owed_host_frame run
 
 theorem native_revalidated_owed_hop_other_family {R MB : Usize}
-    (stack : Stack R MB) (slot : Usize) (now : U64)
+    (stack : stackOn! lm R MB) (slot : Usize) (now : U64)
     (family : reasm.Version) (old : fictionet_core.addresses.Address)
     (other : match family, old with
       | .V4, .V6 _ | .V6, .V4 _ => True

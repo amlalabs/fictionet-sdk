@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerDrain
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 
@@ -9,21 +10,22 @@ any answer, returns the ordinary relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
-variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
+variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- Only the first call of a preparation reads the Link state it starts from. -/
-theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB} {link : StackDriven.LinkState}
-    (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare link s.last_now)
+theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : stackOn! lm R MB} {link : lm.State}
+    (same : lm.takes.LayerInst.prepare s.link s.last_now = lm.takes.LayerInst.prepare link s.last_now)
     {plan : Option tx.LowerStep} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared { s with link } mid plan linkCrossed ipCrossed) :
     ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed := by
@@ -36,8 +38,8 @@ theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB} {link 
   | deferred linkIdle ipReady later wanted again kept after chosen spares =>
     exact .deferred (same.trans linkIdle) ipReady later wanted again kept after chosen spares
 
-theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link : StackDriven.LinkState}
-    (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare link s.last_now)
+theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : stackOn! lm R MB} {link : lm.State}
+    (same : lm.takes.LayerInst.prepare s.link s.last_now = lm.takes.LayerInst.prepare link s.last_now)
     {dev dev' : D} {went : iface.Went} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now { s with link } out dev dev' went linkCrossed ipCrossed frames) :
@@ -52,28 +54,28 @@ theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link :
     exact .ip (prepared.of_link_prepare_eq same) transmit enough part emitted framedIs wrapped wireLength
       carries written send lookups
 
-theorem lower_step_of_prepare_lower_eq {before : Stack R MB} {link : StackDriven.LinkState} {dev : D}
-    (same : tx.Stack.prepare_lower before = tx.Stack.prepare_lower { before with link }) :
-    iface.egress.InterfaceOf.lower_step driver { before with link } now dev =
-      iface.egress.InterfaceOf.lower_step driver before now dev := by
+theorem lower_step_of_prepare_lower_eq {before : stackOn! lm R MB} {link : lm.State} {dev : D}
+    (same : tx.Stack.prepare_lower lm.mem before = tx.Stack.prepare_lower lm.mem { before with link }) :
+    iface.egress.InterfaceOf.lower_step lm.mem driver { before with link } now dev =
+      iface.egress.InterfaceOf.lower_step lm.mem driver before now dev := by
   unfold iface.egress.InterfaceOf.lower_step
   rw [same]
 
 /-- One returned lower step from the staged Link state. The native calls are
 those on the actual stack, not on the one moved to the target. -/
-theorem coldWildcardStaged_lower_step_of_run {laws : LinkStagedClockLaws R MB pack.Rel₁}
-    {before after : Stack R MB} {dev dev' : D} {went : iface.Went} {target : U64}
+theorem coldWildcardStaged_lower_step_of_run {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
+    {before after : stackOn! lm R MB} {dev dev' : D} {went : iface.Went} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
     (ready : LowerStackReady before)
-    (run : iface.egress.InterfaceOf.lower_step driver before now dev = ok (went, after, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (went, after, dev')) :
     ∃ le lhe ie ihe frames,
       ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames ∧
       ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe := by
   obtain ⟨_, due, arpDue, _⟩ := laws.atTarget_fields staged.link
   have reached : target.val ≤ before.last_now.val :=
     staged.targetTime.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)
-  have moved : iface.egress.InterfaceOf.lower_step driver
+  have moved : iface.egress.InterfaceOf.lower_step lm.mem driver
       { before with link := laws.atTarget before.link target } now dev = ok (went, after, dev') :=
     (lower_step_of_prepare_lower_eq (laws.prepare_lower_bridge staged.link staged.targetTime)).trans run
   obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardMany_lower_step_of_run
@@ -86,8 +88,8 @@ theorem coldWildcardStaged_lower_step_of_run {laws : LinkStagedClockLaws R MB pa
     { returned with }⟩
 
 /-- Every returned lower drain from the staged Link state. -/
-theorem coldWildcardStaged_lower_drain_of_run {laws : LinkStagedClockLaws R MB pack.Rel₁}
-    {before after : Stack R MB} {dev dev' : D} {changed continues marked : Bool} {target : U64}
+theorem coldWildcardStaged_lower_drain_of_run {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
+    {before after : stackOn! lm R MB} {dev dev' : D} {changed continues marked : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
     (ready : LowerStackReady before)

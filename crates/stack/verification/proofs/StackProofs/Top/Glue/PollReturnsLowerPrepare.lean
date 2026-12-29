@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Lemmas.Queue.Front
 import LinkLayer.Top.HeaderLength
 import LinkLayer.Top.WantRetry
@@ -16,31 +17,33 @@ the calls returns from the state the one before it leaves. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
 open LinkLayerTop (LinkCalled)
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
+variable {R MB : Usize} {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
 variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
-private theorem due_returns (s : Stack R MB) : ∃ s', Stack.sync_link_due s = ok s' ∧
+private theorem due_returns (s : stackOn! lm R MB) : ∃ s', Stack.sync_link_due lm.mem s = ok s' ∧
     s' = { s with link_due := s'.link_due } := by
   rw [StackEffect.sync_link_due_eq]
   split <;> exact ⟨_, rfl, rfl⟩
 
 /-- Link's own preparation, with the cached deadline. -/
-theorem prepare_link_returns {s : Stack R MB} {ll lh} (live : pack.Rel₁ s.link ll lh) :
-    ∃ plan mid ll', tx.Stack.prepare_link s = ok (plan, mid) ∧ pack.Rel₁ mid.link ll' lh ∧
+theorem prepare_link_returns {s : stackOn! lm R MB} {ll lh} (live : pack.Rel₁ s.link ll lh) :
+    ∃ plan mid ll', tx.Stack.prepare_link lm.mem s = ok (plan, mid) ∧ pack.Rel₁ mid.link ll' lh ∧
       mid = { s with link := mid.link, link_due := mid.link_due } := by
   obtain ⟨next, link, es, run, live', _⟩ := pack.m₁.prepare s.last_now live
   obtain ⟨mid, due, shape⟩ := due_returns { s with link }
   have linkIs : mid.link = link := by rw [shape]
   have whole : mid = { s with link := mid.link, link_due := mid.link_due } := by rw [linkIs]; exact shape
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    lm.mem
     s.link s.last_now = _ at run
   unfold tx.Stack.prepare_link
   simp only [run, Std.bind_ok, uncurry_apply_pair, due]
@@ -51,8 +54,8 @@ theorem prepare_link_returns {s : Stack R MB} {ll lh} (live : pack.Rel₁ s.link
     split <;> exact ⟨_, mid, _, rfl, by rw [linkIs]; exact live', whole⟩
 
 /-- The header Link puts before a packet is at most the Ethernet header. -/
-private theorem link_header_short {link headed : StackDriven.LinkState} {rq : fictionet_interface_packets.Frame U32}
-    {hd : layer.Header fictionet_interface_frames.Device} (run : linkTakes.LayerInst.header link rq = ok (.Now hd, headed)) :
+private theorem link_header_short {link headed : lm.State} {rq : fictionet_interface_packets.Frame U32}
+    {hd : layer.Header fictionet_interface_frames.Device} (run : lm.takes.LayerInst.header link rq = ok (.Now hd, headed)) :
     hd.len.val ≤ 14 := by
   rw [LinkLayerTop.header_len run]
   cases link.medium <;> decide
@@ -76,10 +79,10 @@ private theorem deferred_for_returns {ip : StackDriven.IpState R MB} {l h} {now 
   cases front <;> exact ⟨_, rfl⟩
 
 /-- IP's packet, with the header Link puts before it, or what Link has instead. -/
-theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih}
+theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! lm R MB} {ll lh il ih}
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
     (clock : s.ip.host.now.val ≤ callTime s.last_now) (called : LinkCalled .DEFAULT False s.link) :
-    ∃ plan mid, tx.Stack.prepare_lower_ip s = ok (plan, mid) := by
+    ∃ plan mid, tx.Stack.prepare_lower_ip lm.mem s = ok (plan, mid) := by
   have spec := ipNativeUnifiedRel_admittedClockSpec (R := R) (MB := MB) cfg e4 g4 g6 six ctor mtu ipMtu
   obtain ⟨unit, ip, es, ipRun, ipNext, _, some_, _⟩ := spec.prepareAt s.last_now ipLive clock
   change StackEffect.Tx.ipPrepare R MB s.ip s.last_now = _ at ipRun
@@ -112,8 +115,8 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
     | Later =>
       obtain ⟨waiting, _, want, waitingLive, _⟩ := pack.m₁.want s.last_now unit.requested headedLive
       obtain ⟨wake, wakes, _⟩ := pack.m₁.wake waitingLive
-      obtain ⟨retry, retries⟩ : ∃ retry, linkTakes.LayerInst.want_retry headed s.last_now unit.requested =
-          ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want StackEffect.Tx.linkMem want wakes⟩
+      obtain ⟨retry, retries⟩ : ∃ retry, lm.takes.LayerInst.want_retry headed s.last_now unit.requested =
+          ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want lm.mem want wakes⟩
       obtain ⟨asked, first, _, asks, askedLive, askedIp⟩ : ∃ asked first lw,
           StackEffect.Tx.askRetry { s with link := headed, ip } unit.requested = ok (asked, some first) ∧
           pack.Rel₁ asked.link lw lh ∧ asked.ip = ip := by
@@ -132,7 +135,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
           last.ip last.last_now r = ok kept := fun r => deferred_for_returns r (lastIp ▸ ipNext)
       obtain ⟨linkWake, linkWakes, _⟩ := pack.m₁.wake lastLive
       change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        lm.mem
         last.link = _ at linkWakes
       simp only [asks, Std.bind_ok, uncurry_apply_pair, due, again]
       cases plan <;> cases first <;> simp only [core.option.Option.is_none, Option.isNone_none, Option.isNone_some,
@@ -143,17 +146,17 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB
         simp only [Std.bind_ok]
         exact ⟨_, _, rfl⟩
 
-private theorem needs_ip_returns (s : Stack R MB) : ∃ b, tx.Stack.needs_ip_drain s = ok b := by
+private theorem needs_ip_returns (s : stackOn! lm R MB) : ∃ b, tx.Stack.needs_ip_drain lm.mem s = ok b := by
   rw [StackEffect.Tx.needs_ip_drain_eq]
   simp only [fictionet_layer_ip.reasm.Reassembly.wake, Std.bind_ok]
   exact ⟨_, rfl⟩
 
 /-- IP is asked, or its clock alone moves. -/
-private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih}
+private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! lm R MB} {ll lh il ih}
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
     (clock : s.ip.host.now.val ≤ callTime s.last_now) (called : LinkCalled .DEFAULT False s.link) {b : Bool}
-    (needs : tx.Stack.needs_ip_drain s = ok b) :
-    ∃ plan mid, (if b then tx.Stack.prepare_lower_ip s else do
+    (needs : tx.Stack.needs_ip_drain lm.mem s = ok b) :
+    ∃ plan mid, (if b then tx.Stack.prepare_lower_ip lm.mem s else do
       let h ← fictionet_layer_ip.Host.path_mtu_clock
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.host s.last_now
@@ -172,12 +175,12 @@ private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : 
     exact ⟨_, _, rfl⟩
 
 /-- **The next lower frame, or none, is chosen** from a Link and an IP at their histories. -/
-theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : Stack R MB} {ll lh il ih} (ready : LowerStackReady s)
+theorem prepare_lower_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! lm R MB} {ll lh il ih} (ready : LowerStackReady s)
     (linkLive : pack.Rel₁ s.link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih)
     (clock : s.ip.host.now.val ≤ callTime s.last_now)
-    (called : ∀ {header link}, linkTakes.LayerInst.prepare s.link s.last_now = ok (header, link) →
-      LinkCalled .DEFAULT False link) : ∃ plan mid, tx.Stack.prepare_lower s = ok (plan, mid) := by
-  obtain ⟨b, first⟩ : ∃ b, tx.Stack.needs_link_drain s = ok b := ⟨_, rfl⟩
+    (called : ∀ {header link}, lm.takes.LayerInst.prepare s.link s.last_now = ok (header, link) →
+      LinkCalled .DEFAULT False link) : ∃ plan mid, tx.Stack.prepare_lower lm.mem s = ok (plan, mid) := by
+  obtain ⟨b, first⟩ : ∃ b, tx.Stack.needs_link_drain lm.mem s = ok b := ⟨_, rfl⟩
   unfold tx.Stack.prepare_lower
   rw [first, Std.bind_ok]
   cases b with

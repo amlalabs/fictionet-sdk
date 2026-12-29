@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.HeadlineJoin
 import StackProofs.Lemmas.StackStorageSliceVec
 
@@ -17,6 +18,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackHeadlineJoin
 
 open scoped TcpLayerTop
@@ -25,7 +28,7 @@ open scoped TcpLayerTop
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
 theorem iface_reach_joined_open_api_borrowed
     (linkCfg : fictionet_layer_link.memory.Config)
-    (linkArenas : ArrayLinkArenas)
+    (linkArenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSources : fictionet_layer_link.Sources)
@@ -57,7 +60,7 @@ theorem iface_reach_joined_open_api_borrowed
       (Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8)))
       UdpAddresses)
     {s₀ s}
-    (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
+    (startLink : fictionet_layer_link.Link.new lm.mem linkCfg linkArenas medium linkAddr
       linkSources deviceMtu = ok (some s₀.lower.lower))
     (startIp : fictionet_layer_ip.Ip.build borrowIpMemory ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
@@ -80,7 +83,7 @@ theorem iface_reach_joined_open_api_borrowed
         linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
-          arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
@@ -127,7 +130,7 @@ theorem iface_reach_joined_open_api_borrowed
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
 theorem stack_reach_joined_open_api_borrowed
     (linkCfg : fictionet_layer_link.memory.Config)
-    (linkArenas : ArrayLinkArenas)
+    (linkArenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSources : fictionet_layer_link.Sources)
@@ -159,7 +162,7 @@ theorem stack_reach_joined_open_api_borrowed
       (Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8)))
       UdpAddresses)
     {s₀ s}
-    (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
+    (startLink : fictionet_layer_link.Link.new lm.mem linkCfg linkArenas medium linkAddr
       linkSources deviceMtu = ok (some s₀.lower))
     (startIp : fictionet_layer_ip.Ip.build borrowIpMemory ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
@@ -182,7 +185,7 @@ theorem stack_reach_joined_open_api_borrowed
         linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
-          arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
@@ -229,7 +232,7 @@ theorem stack_reach_joined_open_api_borrowed
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
 theorem iface_reach_joined_open_api_vec
     (linkCfg : fictionet_layer_link.memory.Config)
-    (linkArenas : ArrayLinkArenas)
+    (linkArenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSources : fictionet_layer_link.Sources)
@@ -261,7 +264,7 @@ theorem iface_reach_joined_open_api_vec
       (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)))
       UdpAddresses)
     {s₀ s}
-    (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
+    (startLink : fictionet_layer_link.Link.new lm.mem linkCfg linkArenas medium linkAddr
       linkSources deviceMtu = ok (some s₀.lower.lower))
     (startIp : fictionet_layer_ip.Ip.build vecIpMemory ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
@@ -284,7 +287,7 @@ theorem iface_reach_joined_open_api_vec
         linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
-          arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
@@ -331,7 +334,7 @@ theorem iface_reach_joined_open_api_vec
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
 theorem stack_reach_joined_open_api_vec
     (linkCfg : fictionet_layer_link.memory.Config)
-    (linkArenas : ArrayLinkArenas)
+    (linkArenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize)
     (linkSources : fictionet_layer_link.Sources)
@@ -363,7 +366,7 @@ theorem stack_reach_joined_open_api_vec
       (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)))
       UdpAddresses)
     {s₀ s}
-    (startLink : fictionet_layer_link.Link.new arrayLinkMem linkCfg linkArenas medium linkAddr
+    (startLink : fictionet_layer_link.Link.new lm.mem linkCfg linkArenas medium linkAddr
       linkSources deviceMtu = ok (some s₀.lower))
     (startIp : fictionet_layer_ip.Ip.build vecIpMemory ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
@@ -386,7 +389,7 @@ theorem stack_reach_joined_open_api_vec
         linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
-          arrayLinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
         deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))

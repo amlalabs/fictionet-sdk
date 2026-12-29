@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Tx.LinkIpChain
 import FictionetStack.Groups.tx_LinkPlan
 import FictionetStack.Groups.tx_Stack_needs_ip_drain
@@ -15,15 +16,17 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_core
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDriven.Prepare
 
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 variable {R MB : Usize}
 
 /-- The fast lower wake is the actual Link/IP chain wake, for every pending header. -/
-theorem lower_wake_chain (s : Stack R MB) (pending : _) :
-    Stack.lower_wake s = chainWake R MB ⟨s.link, s.ip, pending⟩ := by
+theorem lower_wake_chain (s : stackOn! lm R MB) (pending : _) :
+    Stack.lower_wake lm.mem s = chainWake lm R MB ⟨s.link, s.ip, pending⟩ := by
   rfl
 
 end StackDriven.Prepare

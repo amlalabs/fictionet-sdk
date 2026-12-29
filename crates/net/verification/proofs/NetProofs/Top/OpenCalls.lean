@@ -40,17 +40,17 @@ private theorem close_listener_runs (p : PublicProfile) (n : NetOf p) (listener 
 and close are the stack's calls, for every network, whether or not they return. -/
 theorem native_runs_meet : RunsMeet nativeOpens where
   listen p _ into n at_ := by
-    show fictionet_net.net.Net.listen p.tcp p.udp into n at_ = _
+    show fictionet_net.net.Net.listen p.tcp p.udp p.link.mem into n at_ = _
     rw [fictionet_net.net.Net.listen,
       show sockets.tcp.TcpOptions.new = _ from native_options_meet.tcp, Std.bind_ok]
     rfl
   connect p _ _ toRemote toLocal n remote from_ := by
-    show fictionet_net.net.Net.connect p.tcp p.udp toRemote toLocal n remote from_ = _
+    show fictionet_net.net.Net.connect p.tcp p.udp p.link.mem toRemote toLocal n remote from_ = _
     rw [fictionet_net.net.Net.connect,
       show sockets.tcp.TcpOptions.new = _ from native_options_meet.tcp, Std.bind_ok]
     rfl
   bindUdp p _ into n at_ := by
-    show fictionet_net.net.Net.bind_udp p.tcp p.udp into n at_ = _
+    show fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem into n at_ = _
     rw [fictionet_net.net.Net.bind_udp,
       show sockets.udp.UdpOptions.new = _ from native_options_meet.udp, Std.bind_ok]
     rfl

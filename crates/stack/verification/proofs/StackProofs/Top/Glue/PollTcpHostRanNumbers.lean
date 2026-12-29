@@ -18,8 +18,7 @@ list, where no later call changes who holds it. `TcpHostRan.seats`: no call take
 
 open Aeneas Aeneas.Std Result fictionet_core
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (HeldAs ListensEmpty NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept RunsKept SeatsKept
-  TcpSettleCall TcpSettleAnswer LayerEvSettle slotSome_of_read)
+open TcpLayerTopJoin (HeldAs ListensEmpty NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept RunsKept SeatsKept TcpSettleCall TcpSettleAnswer LayerEvSettle slotSome_of_read)
 
 set_option autoImplicit false
 

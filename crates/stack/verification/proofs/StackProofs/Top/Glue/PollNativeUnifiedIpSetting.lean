@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.GroupAtomic4
 import IpLayer.Top.Runs.GroupHop4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
@@ -15,6 +16,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -96,7 +99,7 @@ theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 /-- A native group call is the one event `.group`, whatever it answers, over the whole range
 of link MTUs. -/
 theorem IpNativeUnifiedAt.group_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : Stack R MB} {call : MulticastCall}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB} {call : MulticastCall}
     {answer : Bool} (run : call.run before = ok (answer, out))
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let change := groupCallOf call before out answer
@@ -156,7 +159,7 @@ theorem IpNativeUnifiedAt.group_step
 
 /-- The four group calls on the relation the final trace reads: one event each, and the
 history stays. -/
-theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : Stack R MB}
+theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm R MB}
     {call : MulticastCall} {answer : Bool}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : call.run before = ok (answer, out)) :

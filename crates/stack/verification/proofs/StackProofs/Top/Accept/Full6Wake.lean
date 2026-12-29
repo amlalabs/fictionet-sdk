@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.NeighbourWake
 import LinkLayer.Top.NotCooling
 import StackProofs.Top.Accept.Full6Keeps
@@ -9,11 +10,13 @@ open LinkLayerForm LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 /-- For a nonzero hop, the end of the wait for a cache place bounds Link's wake. -/
 theorem wake_by_full6_release
-    {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {clock : U64} {log : List LinkConfigEv}
+    {c₀ : _root_.Link.Calls.Config} {s : lm.State} {clock : U64} {log : List LinkConfigEv}
     {crossed : LinkCrossed} {cs : LinkConfigState} {config : fictionet_layer_link.memory.Config}
     (rel : LinkClockRelBody c₀ s clock log crossed cs)
     (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
@@ -22,7 +25,7 @@ theorem wake_by_full6_release
     (time : from_ < t)
     (full : Full6 cs.state.nd from_ (ip6Of hop).toList)
     (room : ¬ Full6 cs.state.nd t (ip6Of hop).toList) :
-    ∃ w, linkLayer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
+    ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
   by_contra later
   obtain ⟨a, named, missing, unlisted, others, distinct, eight, held⟩ := full
   obtain rfl : a = ip6Of hop := Vector.toList_inj.mp named

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeUnifiedIpExpire
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 
@@ -13,13 +14,15 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
-variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
+variable {R MB : Usize} {E : Type} {linkBase : lm.State} {mtu : U32}
+variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-variable {stack : Stack R MB} {ip : StackEffect.StackIp R MB} {target : U64}
+variable {stack : stackOn! lm R MB} {ip : StackEffect.StackIp R MB} {target : U64}
 variable {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
 
 theorem ColdWildcardIngressLower.expire

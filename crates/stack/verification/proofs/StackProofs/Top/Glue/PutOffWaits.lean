@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import IpLayer.Top.PutOffKept
 import LinkLayer.Top.LookupsKept
@@ -20,12 +21,14 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {medium : fictionet_layer_link.Medium} {l l' : ArrayLink} {i i' : StackEffect.StackIp R MB}
+variable {R MB : Usize} {medium : fictionet_layer_link.Medium} {l l' : lm.State} {i i' : StackEffect.StackIp R MB}
 
 /-- `off`: a lookup is put off. IP hears of it when the lookups have their turn, and until then Link need not know of the hop. -/
-structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : ArrayLink) (ip : StackEffect.StackIp R MB)
+structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : lm.State) (ip : StackEffect.StackIp R MB)
     (off : Prop := False) : Prop where
   named : ¬ PutOffUnnamed ip
   ethernet : ∀ {t hop}, PutOff ip t hop → medium = .Ethernet
@@ -60,7 +63,7 @@ theorem putOffKeeper {P : StackEffect.StackIp R MB → Prop} (keeps : ∀ {i i'}
   path_mtu_clock _ := keeps (.host _)
 
 /-- `PutOffWaits` on the stack in a poll. -/
-abbrev PutOffHeld (medium : fictionet_layer_link.Medium) (s : Stack R MB) : Prop :=
+abbrev PutOffHeld (medium : fictionet_layer_link.Medium) (s : stackOn! lm R MB) : Prop :=
   PutOffWaits medium s.link s.ip (s.lookups = .PutOff)
 
 namespace PutOffWaits
@@ -116,7 +119,7 @@ theorem timed (held : PutOffWaits medium l i off) (kept : PutOffKept i i')
 
 /-- A notice that Link hands up ends a wait without a time. -/
 theorem notice (held : PutOffWaits medium l i off) {now : U64} {notice answer}
-    (pulled : StackDriven.Prepare.linkTakes.pull l now = ok (.Up notice, l'))
+    (pulled : lm.takes.pull l now = ok (.Up notice, l'))
     (ran : (StackDriven.Prepare.ipTakes R MB).arrive i now notice = ok (answer, i')) : PutOffWaits medium l' i' off :=
   held.timed (.arrive StackDriven.ipMem_laws ran)
     (notice_put_off StackDriven.ipMem_laws (pull_no_packet pulled) ran) (·.pull pulled) (fun {hop _} put waits =>
@@ -133,10 +136,10 @@ theorem linkKeeps : LinkSendKeeps fun _ link => PutOffWaits medium link i off wh
 
 section Upper
 
-variable {V : Type} {upper : Upper V} {a b : Stack R MB} {u u' : V}
+variable {V : Type} {upper : Upper V} {a b : stackOn! lm R MB} {u u' : V}
 
 theorem deliver_frame {octets} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.deliver_frame upper a u octets = ok (b, u')) : PutOffWaits medium b.link b.ip off := by
+    (ran : Stack.deliver_frame lm.mem upper a u octets = ok (b, u')) : PutOffWaits medium b.link b.ip off := by
   obtain ⟨answer, arrived, _, took⟩ := deliver_frame_link ran
   by_cases done : answer = .Done
   · exact .unblocked (took done)
@@ -144,8 +147,8 @@ theorem deliver_frame {octets} (held : PutOffWaits medium a.link a.ip off)
       (.arrive arrived done)
 
 theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.poll_maintenance_now upper a u = ok (changed, b, u')) : PutOffWaits medium b.link b.ip off := by
-  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (R := R) (MB := MB) upper now l i w r →
+    (ran : Stack.poll_maintenance_now lm.mem upper a u = ok (changed, b, u')) : PutOffWaits medium b.link b.ip off := by
+  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) upper now l i w r →
       PutOffWaits medium l i off → PutOffWaits medium r.1 r.2.1 off := by
     intro l i w r now run
     induction run with
@@ -161,7 +164,7 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip off)
   · exact held
 
 theorem set_acquiring4 {active : Bool} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.set_acquiring4 a active = ok b) : PutOffWaits medium b.link b.ip off := by
+    (ran : Stack.set_acquiring4 lm.mem a active = ok b) : PutOffWaits medium b.link b.ip off := by
   rw [acquiring_link ran]
   exact set_acquiring4_keeps_ip_property ipKeeper.toIpQuietKeeper ran held
 

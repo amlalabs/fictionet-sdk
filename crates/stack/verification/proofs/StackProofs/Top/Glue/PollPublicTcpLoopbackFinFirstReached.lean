@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinEchoReadback
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -73,7 +76,7 @@ theorem loopback_echo_client_operative_fin_ready
 /-- Native client close and its first actual FIN poll continue the same socket
 set as the fourth echo poll, client read, and fifth echo poll. -/
 theorem bare_ip_loopback_tcp_first_close_after_echo
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver serverSent serverAcked : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpEchoAckPoll ifc ss pkt true receiver serverSent extra)
     (handle : sockets.TcpHandle) (out : Slice U8)

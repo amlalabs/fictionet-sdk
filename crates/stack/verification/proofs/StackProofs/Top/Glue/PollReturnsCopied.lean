@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.For
 import StackProofs.Top.Glue.PollStandardStackCopy
 
@@ -8,6 +9,8 @@ Every index the copy reads is below the length of the arrays it reads, whatever 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -21,13 +24,13 @@ private theorem write_at {α : Type} {n : Usize} (a : Array α n) (i : Usize) (x
     ∃ b, Array.update a i x = ok b :=
   let ⟨b, run, _⟩ := Library.ok_of_spec (Array.update_spec a i x (by simpa using inside)); ⟨b, run⟩
 
-theorem first_addresses_returns (s : Stack R MB) : ∃ a, Stack.first_addresses s = ok a := by
+theorem first_addresses_returns (s : stackOn! lm R MB) : ∃ a, Stack.first_addresses lm.mem s = ok a := by
   obtain ⟨a, four⟩ := read_at s.ip.host.v4 0#usize (by decide)
   obtain ⟨b, six⟩ := read_at s.ip.host.v6 0#usize (by decide)
   unfold Stack.first_addresses
   split <;> split <;> simp_all
 
-private theorem all_addresses_loop_returns (stack : Stack R MB) (v4 : Array U32 4#usize) (v6 : Array U128 4#usize)
+private theorem all_addresses_loop_returns (stack : stackOn! lm R MB) (v4 : Array U32 4#usize) (v6 : Array U128 4#usize)
     (at_ : Usize) : ∃ r, Stack.all_addresses_loop stack.ip.host v4 v6 at_ = ok r := by
   generalize left : 4 - at_.val = n
   induction n using Nat.strong_induction_on generalizing v4 v6 at_ with
@@ -58,7 +61,7 @@ private theorem all_addresses_loop_returns (stack : Stack R MB) (v4 : Array U32 
     exact ih _ (by omega) _ _ next rfl
   · exact ⟨_, rfl⟩
 
-theorem all_addresses_returns (s : Stack R MB) : ∃ a, Stack.all_addresses s = ok a := by
+theorem all_addresses_returns (s : stackOn! lm R MB) : ∃ a, Stack.all_addresses lm.mem s = ok a := by
   obtain ⟨⟨_, _⟩, run⟩ := all_addresses_loop_returns s (Array.repeat 4#usize 0#u32)
     (Array.repeat 4#usize 0#u128) 0#usize
   unfold Stack.all_addresses fictionet_layer_ip.Ip.any_ip
@@ -66,13 +69,13 @@ theorem all_addresses_returns (s : Stack R MB) : ∃ a, Stack.all_addresses s = 
   rw [run, Std.bind_ok]
   exact ⟨_, bind_ok _ _⟩
 
-theorem stack_copied_returns (s : Stack R MB) : ∃ s', Stack.copied s = ok s' := by
+theorem stack_copied_returns (s : stackOn! lm R MB) : ∃ s', Stack.copied lm.mem s = ok s' := by
   obtain ⟨sources, first⟩ := first_addresses_returns { s with generation := s.ip.host.six.changes }
   obtain ⟨_, all⟩ := all_addresses_returns { s with generation := s.ip.host.six.changes, sources }
   obtain ⟨s', run, _⟩ := stack_copied_of_address_reads s _ _ first all
   exact ⟨s', run⟩
 
-theorem stack_sync6_returns (s : Stack R MB) : ∃ changed s', Stack.sync6 s = ok (changed, s') := by
+theorem stack_sync6_returns (s : stackOn! lm R MB) : ∃ changed s', Stack.sync6 lm.mem s = ok (changed, s') := by
   obtain ⟨copied, run⟩ := stack_copied_returns s
   unfold Stack.sync6
   rw [fictionet_layer_ip.Host.configured6, Std.bind_ok]

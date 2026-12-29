@@ -66,8 +66,8 @@ theorem ProgramOf.frame_udp_records {o : Offsets} {s : Settings} {state state' :
     (same : Program.SameTcp g g') (table : UdpTableOf state'.sockets g' r')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
-    (now : ∃ clock, iface.InterfaceOf.impl.now state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
-    (addrs : ∃ addressing, iface.InterfaceOf.addressing state'.ifaceState = ok addressing ∧
+    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem state'.ifaceState = ok addressing ∧
       g'.addrs = heldBy addressing)
     (given : GivenOf state'.ifaceState g')
     (tcpNow : g'.tcpNow = state'.sockets.tcp.now.val)

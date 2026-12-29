@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceUdpCalls
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
@@ -12,12 +13,14 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem routes_clear {R MB : Usize} {timed configured : iface.InterfaceOf R MB}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok configured) :
+theorem routes_clear {R MB : Usize} {timed configured : ifaceOn! lm R MB}
+    (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok configured) :
     configured.changed = false := by
   cases pending : timed.changed with
   | false =>

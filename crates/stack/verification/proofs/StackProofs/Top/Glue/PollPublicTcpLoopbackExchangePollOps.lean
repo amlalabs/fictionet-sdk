@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollSync
@@ -27,9 +28,11 @@ Reusable operational lemmas for bare-IP loopback polls on `192.0.2.1/32`
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -54,7 +57,7 @@ private theorem u32_max_eq : core.num.U32.MAX = 4294967295#u32 :=
 
 /-- Empty-UDP `sync_sockets_slow` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_sync_sockets_slow_empty_udp
-    (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets)
+    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hMtu : ifc.cx.device_ip_mtu = 1500#u32)
     (hTcpMtu : ss.tcp.host.device_mtu = 1500#u32)
@@ -64,7 +67,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
     (hUdpDef : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (hUdpRows : ss.udp.udp.rows = loopbackUdpArenas.rows) :
     ∃ udpSynced,
-      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpSockMem ifc ss =
+      iface.InterfaceOf.sync_sockets_slow lm.mem vecTcpSocketsMemory udpSockMem ifc ss =
         ok { ss with
           tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true },
           udp := udpSynced,
@@ -87,14 +90,14 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
 /-- Quiet `pull_phase` on a quiet bare-IP loopback interface with zero TCP
 reports and zero UDP sockets. -/
 theorem bare_ip_loopback_pull_phase_quiet
-    (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets)
+    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hTcpReports : ss.tcp.host.reports_owed = false)
     (hUdpErr : ss.udp.udp.send_error = none)
     (hUdpCount : ss.udp.count = 0#usize) :
-    iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
+    iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem ifc ss =
       ok (true, ifc, { ss with udp_quiet := true }) := by
-  have hPullStack : Stack.pull (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
+  have hPullStack : Stack.pull lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
       ifc.stack ss = ok (false, ifc.stack, { ss with udp_quiet := true }) := by
     unfold Stack.pull
     rw [hQuiet.linkOwedUpLen, hQuiet.lastNow, hQuiet.linkDue, u64_max_eq]
@@ -111,7 +114,7 @@ theorem bare_ip_loopback_pull_phase_quiet
             .inl ⟨hUdpErr, waits, by simp⟩⟩, Std.bind_ok]
   unfold iface.InterfaceOf.pull_phase Stack.poll_maintenance_now
   rw [hPullStack, Std.bind_ok]
-  have hSync6 : Stack.sync6 ifc.stack = ok (false, ifc.stack) := by
+  have hSync6 : Stack.sync6 lm.mem ifc.stack = ok (false, ifc.stack) := by
     unfold Stack.sync6 Host.configured6
     rw [Std.bind_ok, hQuiet.ipSixSync, ite_eq_left rfl]
   refine thenOk (a := (false, ifc.stack, { ss with udp_quiet := true }))
@@ -120,17 +123,17 @@ theorem bare_ip_loopback_pull_phase_quiet
 
 /-- Quiet `lower_drain` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_lower_drain_idle
-    (ifc : iface.InterfaceOf R0 MB0) (eff : time.Instant) (dev : BareIpLoopbackState)
+    (ifc : ifaceOn! lm R0 MB0) (eff : time.Instant) (dev : BareIpLoopbackState)
     (changed : Bool) (hQuiet : BareIpLoopbackStackQuiet ifc.stack) :
-    iface.egress.InterfaceOf.lower_drain bareIpLoopbackDevice ifc eff dev changed =
+    iface.egress.InterfaceOf.lower_drain lm.mem bareIpLoopbackDevice ifc eff dev changed =
       ok (true, ifc, dev, changed) := by
-  have hNeedLink : tx.Stack.needs_link_drain ifc.stack = ok false := by
+  have hNeedLink : tx.Stack.needs_link_drain lm.mem ifc.stack = ok false := by
     unfold tx.Stack.needs_link_drain
     rw [hQuiet.linkOwedLen, hQuiet.lastNow, hQuiet.linkDue, u64_max_eq]
     congr 1
-  have hLinkAdv : fictionet_layer_link.Link.advance linkMem ifc.stack.link ifc.stack.last_now = ok ifc.stack.link := by
+  have hLinkAdv : fictionet_layer_link.Link.advance lm.mem ifc.stack.link ifc.stack.last_now = ok ifc.stack.link := by
     rw [LinkEffect.advance_eq, LinkEffect.advancedLink_at (by rw [hQuiet.lastNow]; exact Nat.zero_le _)]
-  have hNeedIp : tx.Stack.needs_ip_drain ifc.stack = ok false := by
+  have hNeedIp : tx.Stack.needs_ip_drain lm.mem ifc.stack = ok false := by
     unfold tx.Stack.needs_ip_drain reasm.Reassembly.wake
     rw [hQuiet.ipIcmpLen, hQuiet.ipRoutes4Len, hQuiet.ipRoutes6Len,
       hQuiet.ipReasmEarliest, hQuiet.ipWantWake, hQuiet.lastNow, u64_max_eq]
@@ -140,13 +143,13 @@ theorem bare_ip_loopback_lower_drain_idle
       ok ifc.stack.ip.host := by
     unfold Host.path_mtu_clock
     rw [hQuiet.ipHasPmtu4, hQuiet.ipHasPmtu6]; rfl
-  have hStep : iface.egress.InterfaceOf.lower_step bareIpLoopbackDevice ifc.stack eff dev =
+  have hStep : iface.egress.InterfaceOf.lower_step lm.mem bareIpLoopbackDevice ifc.stack eff dev =
       ok (.Nothing, ifc.stack, dev) := by
     unfold iface.egress.InterfaceOf.lower_step tx.Stack.prepare_lower
     rw [hNeedLink, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hLinkAdv, Std.bind_ok]
-    have hStackLinkEta : ({ ifc.stack with link := ifc.stack.link } : Stack R0 MB0) = ifc.stack := rfl
+    have hStackLinkEta : ({ ifc.stack with link := ifc.stack.link } : stackOn! lm R0 MB0) = ifc.stack := rfl
     rw [hStackLinkEta, hNeedIp, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hPmtu, Std.bind_ok, Std.bind_ok]; rfl
@@ -155,7 +158,7 @@ theorem bare_ip_loopback_lower_drain_idle
 /-- `tx.Stack.tx_ip_header` succeeds with a 20-byte IPv4 header for any TCP
 request from `192.0.2.1` to `192.0.2.1` of payload at most `1480` bytes. -/
 theorem bare_ip_loopback_tx_ip_header_tcp
-    (s : Stack R0 MB0) (req : fictionet_interface_datagrams.IpSend U32 Unit)
+    (s : stackOn! lm R0 MB0) (req : fictionet_interface_datagrams.IpSend U32 Unit)
     (hQuiet : BareIpLoopbackStackQuiet s)
     (hSrc : req.source = .V4 loopbackIpv4Octets)
     (hDst : req.destination = .V4 loopbackIpv4Octets)
@@ -163,7 +166,7 @@ theorem bare_ip_loopback_tx_ip_header_tcp
     (hLen : req.payload ≤ 1480#u32) :
     ∃ totalBytes : U32,
       (20#u32 + req.payload : Result U32) = ok totalBytes ∧
-      tx.Stack.tx_ip_header s req =
+      tx.Stack.tx_ip_header lm.mem s req =
         ok (.Now
           { len := 20#usize,
             requested := { next_hop := .V4 loopbackIpv4Octets, bytes := totalBytes, tos := req.tos },
@@ -172,7 +175,7 @@ theorem bare_ip_loopback_tx_ip_header_tcp
     (U32.add_spec (x := 20#u32) (y := req.payload) (by scalar_tac))
   refine ⟨tot, hTot, ?_⟩
   unfold tx.Stack.tx_ip_header
-  have hCarr : fictionet_layer_link.Link.supports_family linkMem s.link req.destination =
+  have hCarr : fictionet_layer_link.Link.supports_family lm.mem s.link req.destination =
       ok true := by
     rw [hDst]; rfl
   rw [hCarr, Std.bind_ok]
@@ -251,7 +254,7 @@ theorem bare_ip_loopback_tx_ip_header_tcp
 writes a valid 20-byte IPv4 header preserving the TCP payload and preserves
 `BareIpLoopbackStackQuiet`. -/
 theorem bare_ip_loopback_ip_wrap_tcp
-    (s : Stack R0 MB0) (req : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
+    (s : stackOn! lm R0 MB0) (req : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
     (hQuiet : BareIpLoopbackStackQuiet s)
     (hSrc : req.source = .V4 loopbackIpv4Octets)
     (hDst : req.destination = .V4 loopbackIpv4Octets)

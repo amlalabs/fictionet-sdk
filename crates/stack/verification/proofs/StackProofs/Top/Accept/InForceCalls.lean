@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.Addresses
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.FinalStands
@@ -21,6 +22,8 @@ control receipt is read at the returned state. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAcceptJoin
 
@@ -54,7 +57,7 @@ theorem _root_.StackAccept.CallRan.given6_at_return {o : Offsets} {s : Settings}
   exact inForce_poll_given6 c.there c.holds.medium c.records c.starts.ticks ethernet
 
 /-- The native installed tables equal the requested tables once the pending flag is clear. -/
-private theorem poll_requested_tables {R MB : Usize} {ifaceState : iface.InterfaceOf R MB}
+private theorem poll_requested_tables {R MB : Usize} {ifaceState : ifaceOn! lm R MB}
     {applied : iface.Addressing} (held : AppliedHeld ifaceState applied)
     (installed : InstalledRoutesFrom ifaceState applied)
     (clear : ifaceState.changed = false)

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec
@@ -28,6 +29,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerSix (reportedSix installedSix configure6_answers)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -77,7 +80,7 @@ structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Pr
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
 /-- IP's clock is in none of the bounds. -/
-theorem IpLiveBounds.clocked {before : Stack R MB} {floor : Nat} (bounds : IpLiveBounds before.ip floor) :
+theorem IpLiveBounds.clocked {before : stackOn! lm R MB} {floor : Nat} (bounds : IpLiveBounds before.ip floor) :
     IpLiveBounds (clocked before).ip floor :=
   { bounds with }
 

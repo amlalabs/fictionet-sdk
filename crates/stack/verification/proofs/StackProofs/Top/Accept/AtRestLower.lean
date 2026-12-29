@@ -17,7 +17,7 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {t : Nat}
 
 theorem AtRest.lower_layers (rest : AtRest state t) (reached : PublicReached p state m)
     (table : TcpTableReady p.tcp state.sockets.tcp) :
-    ∃ link ip, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok link ∧
+    ∃ link ip, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok link ∧
       (link.val = U64.max ∨ t < link.val) ∧
       (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok ip ∧
       (ip.val = U64.max ∨ t < ip.val) := by

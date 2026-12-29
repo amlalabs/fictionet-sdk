@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Driven.Counted
 import StackProofs.Effect.Sockets.TcpPullReports
@@ -18,16 +19,18 @@ open LinkDriven
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The stack's copy of IP's addresses is the one IP has now. -/
-def CopyCurrent (s : Stack R MB) : Prop := s.ip.host.six.changes = s.generation
+def CopyCurrent (s : stackOn! lm R MB) : Prop := s.ip.host.six.changes = s.generation
 
 /-- Link's loop leaves fewer notices, or there was none and it changed only Link. -/
-private theorem drain_left {V : Type} {upper : Upper V} {now : U64} {n : Nat} {link : StackEffect.DrainLink}
+private theorem drain_left {V : Type} {upper : Upper V} {now : U64} {n : Nat} {link : lm.State}
     {ip : StackEffect.DrainIp R MB} {u : V} {out} (run : StackEffect.DrainRun upper now link ip u out)
     (counted : NoticesLeft now n link) :
     (∃ fewer < n, NoticesLeft now fewer out.1) ∨
@@ -47,7 +50,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 /-- What a pull phase did when Link had no notice: IP is untouched, and the sockets heard the transports alone. -/
 structure PulledQuiet (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (n : Nat)
-    (start final : Stack R MB) (before after : Socks) : Prop where
+    (start final : stackOn! lm R MB) (before after : Socks) : Prop where
   none_ : start.link.owed_up_len = 0#usize
   left : final.link.owed_up_len = 0#usize
   ip : final.ip = start.ip
@@ -55,8 +58,8 @@ structure PulledQuiet (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
   reports : sockets.upper.SocketSet.pull_transports tcp udp before start.last_now = ok after
 
 /-- **After a pull phase** the copy of IP's addresses is current, and Link has fewer notices left, or it had none. -/
-theorem pull_phase_left {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool} {n : Nat}
-    (run : iface.InterfaceOf.pull_phase tcp udp start before = ok (quiet, final, after))
+theorem pull_phase_left {start final : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool} {n : Nat}
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp start before = ok (quiet, final, after))
     (counted : NoticesLeft start.stack.last_now n start.stack.link) :
     CopyCurrent final.stack ∧ (CopyCurrent start.stack →
       (∃ fewer < n, NoticesLeft start.stack.last_now fewer final.stack.link) ∨
@@ -105,8 +108,8 @@ theorem pull_phase_left {start final : iface.InterfaceOf R MB} {before after : S
         (by rw [link]; exact counted))
 
 /-- A pull phase leaves the turn of the lookups. -/
-theorem pull_phase_keeps_lookups {start final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp start before = ok (quiet, final, after)) :
+theorem pull_phase_keeps_lookups {start final : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp start before = ok (quiet, final, after)) :
     final.stack.lookups = start.stack.lookups := by
   obtain ⟨drained, _, _, _, changed, calls⟩ := pull_phase_calls run
   obtain ⟨_, _, _, _, same, copy⟩ := maintenance_sync_generation calls.copy

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollInstalledRoutes
 import StackProofs.Top.Glue.PollNativePublicConfigure
 
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -14,7 +17,7 @@ variable {R MB : Usize}
 /-- Successful configuration installs the request in either explicit or
 deferred mode. Both forms of refusal retain the prior installed addressing. -/
 theorem NativeInterfaceConfigureRun.advance_installed_routes
-    {before after : iface.InterfaceOf R MB} {applied requested : iface.Addressing}
+    {before after : ifaceOn! lm R MB} {applied requested : iface.Addressing}
     {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (installed : InstalledRoutesFrom before applied) :
@@ -24,7 +27,7 @@ theorem NativeInterfaceConfigureRun.advance_installed_routes
     have same := (stack_configure_native_refused step.native).1
     simpa [InstalledRoutesFrom, InstalledContextRoutes, same] using installed
   | true =>
-    have actual := congrArg (fun state : iface.InterfaceOf R MB => state.cx.addressing) step.returned
+    have actual := congrArg (fun state : ifaceOn! lm R MB => state.cx.addressing) step.returned
     change after.cx.addressing = requested at actual
     change InstalledRoutesFrom after requested
     rw [← actual]
@@ -33,8 +36,8 @@ theorem NativeInterfaceConfigureRun.advance_installed_routes
 /-- An addressing request records the new context and pending flag while
 leaving the last applied addressing's installed route table intact. -/
 theorem native_set_addressing_preserves_installed_routes
-    {before after : iface.InterfaceOf R MB} {applied requested : iface.Addressing}
-    (step : iface.InterfaceOf.set_addressing before requested = ok after)
+    {before after : ifaceOn! lm R MB} {applied requested : iface.Addressing}
+    (step : iface.InterfaceOf.set_addressing lm.mem before requested = ok after)
     (installed : InstalledRoutesFrom before applied) :
     after.cx.addressing = requested ∧ after.changed = true ∧ InstalledRoutesFrom after applied := by
   rw [native_interface_set_addressing_of_run step]

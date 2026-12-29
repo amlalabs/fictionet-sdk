@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoConsume
 import StackProofs.Lemmas.StandardMessages
@@ -9,6 +10,8 @@ open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -225,7 +228,7 @@ theorem loopback_echo_server_reply_fields
 /-- Start the actual server application sequence on the exact reached public ACK
 result. The socket lookup and owned name are carried across the same entry table. -/
 theorem bare_ip_loopback_tcp_echo_server_application_after_ack
-    {ifc : iface.InterfaceOf (7172#usize) standardMessages} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm (7172#usize) standardMessages} {ss : AppVecSockets} {pkt : Slice U8}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {serverPort clientPort : U16} {serverSeq clientSeq : U64}
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)

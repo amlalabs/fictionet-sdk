@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerRelease
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinTerminalReuse
@@ -10,6 +11,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -19,7 +22,7 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 /-- Read the actual normal-close report and finish the fifth public poll.
 The later public allocation consumes exactly the returned settled sockets. -/
 theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver (spare.map Prod.fst))
     (closed : LoopbackTcpRow) (flows : _)
@@ -54,7 +57,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) (spare.map Prod.fst)
         reports_owed := true
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩
         (tableClocked fourth.socketsAfter 0#u64) = ok (true, fourth.ifcAfter, ⟨[], none⟩,
           loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
@@ -127,7 +130,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     leavingState := rfl
     leavingTag := rfl
     oldTagNonzero, generationFits, oldSlot, oldTag, clientNamed, clientSlot, clientTag, spareKept }
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter
+  have prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter
       (tableClocked fourth.socketsAfter 0#u64) =
       ok (true, fourth.ifcAfter, tableClocked fourth.socketsAfter 0#u64) := by
     have hEq : { tableClocked fourth.socketsAfter 0#u64 with udp_quiet := true } =

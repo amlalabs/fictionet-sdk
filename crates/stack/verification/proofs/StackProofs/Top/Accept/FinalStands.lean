@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.AssignedStand
 import StackProofs.Top.Accept.CauseStand
@@ -102,13 +103,13 @@ def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p
   ∃ (dev : p.D) (m : PublicModel p), Stood o s n ⟨iface, dev, sockets⟩ m g r
 
 /-- Whether a reset waits does not read the device. -/
-private theorem resetWaits_on {a : Stack p.R p.MB} {owed : fictionet_layer_tcp.Owed} {D : Type} {driver : device.Device D} :
+private theorem resetWaits_on {a : stackOn! p.link p.R p.MB} {owed : fictionet_layer_tcp.Owed} {D : Type} {driver : device.Device D} :
     ResetWaits (p := p) a owed ↔ ResetWaits (p := p.on driver) a owed :=
   or_congr .rfl <| exists_congr fun _ => and_congr_left fun _ =>
     ⟨fun ⟨⟨m, lower⟩, routes, waits⟩ => ⟨⟨modelOn m driver, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, waits⟩,
       fun ⟨⟨m, lower⟩, routes, waits⟩ => ⟨⟨modelBack m, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, waits⟩⟩
 
-private theorem pathsWait_on {a : Stack p.R p.MB} {ss : p.Sockets} {D : Type} {driver : device.Device D} :
+private theorem pathsWait_on {a : stackOn! p.link p.R p.MB} {ss : p.Sockets} {D : Type} {driver : device.Device D} :
     PathsWait p a ss ↔ PathsWait (p.on driver) a ss :=
   ⟨fun paths t past => (paths t past).weaker fun _ _ _ waits => waits.imp_right fun may now_ =>
       (may now_).imp_right fun below owed is => resetWaits_on.mp (below owed is),

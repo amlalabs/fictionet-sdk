@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_egress_InterfaceOf_full
 import Library
 import StackProofs.Effect.Stack.LastNow
@@ -8,6 +9,8 @@ import StackProofs.Effect.Tx.Lookups
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
@@ -28,12 +31,12 @@ def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- End the lookup turn and notify the layers if any lookup was put off, then run any due TCP work. -/
-theorem full_eq (s : iface.InterfaceOf R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
+theorem full_eq (s : ifaceOn! lm R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (changed : Bool) :
-    iface.egress.InterfaceOf.full tcp udp s set changed = (do
+    iface.egress.InterfaceOf.full lm.mem tcp udp s set changed = (do
       let stopped := { s.stack with lookups := .Last }
       let (stack, set) ← if s.stack.lookups = .PutOff then
-        Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stopped set
+        Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stopped set
         else ok (stopped, set)
       let set ← heldTextWaits tcp stack.last_now set
       ok ((changed, false), { s with stack }, set)) := by

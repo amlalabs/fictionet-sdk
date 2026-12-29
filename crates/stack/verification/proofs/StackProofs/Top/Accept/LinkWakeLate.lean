@@ -51,7 +51,7 @@ theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicRe
     (starts : StartsWithTicks n clock m) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
     (never : state.ifaceState.stack.link.deferred = .Never) {s : Settings} (settings : s.link = m.base.linkCfg)
     {log : List LinkEvent} (logs : log = (m.linkLog.drop n).map linkEventOf) :
-    ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
+    ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ q, Runs (· = LinkHost.first s.link) (LinkStep s.link) log q → ∀ t, NdLate s False q t →
         w.val ≠ U64.max ∧ w.val ≤ t := by
   obtain ⟨w, run, wakes⟩ := reached.link_wake_late (no_anycast_of_reached reached sets) (by rw [never]; rfl)

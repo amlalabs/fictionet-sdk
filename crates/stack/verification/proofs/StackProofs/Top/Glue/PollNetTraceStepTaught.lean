@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
 /-! # Each pair a call teaches Link comes after an event with a time
@@ -9,6 +10,8 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
@@ -17,7 +20,7 @@ theorem TaughtLate.of_quiet {cfg : _root_.Link.Calls.Config} {log : List LinkCon
     (quiet : ∀ e ∈ log, LinkEvQuiet e) : TaughtLate cfg log :=
   .of_none fun _ _ _ there => (quiet _ there).2.1 _ _ _ rfl
 
-theorem LearnShownWithForget.taughtLate {R MB : Usize} {s s' : Stack R MB}
+theorem LearnShownWithForget.taughtLate {R MB : Usize} {s s' : stackOn! lm R MB}
     {medium : fictionet_layer_link.Medium} {address : U32} {mac : Std.Array U8 6#usize} {events : List LinkConfigEv}
     (shown : LearnShownWithForget medium s s' address mac events)
     (cfg : _root_.Link.Calls.Config) : TaughtLate cfg events := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceivePrep
@@ -12,67 +13,69 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-structure PollEgressInput (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
-  state : EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+structure PollEgressInput (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+  state : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
   now : time.Instant
   isIp : Bool
   received : Bool
   udpEmpty : Bool
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 variable (driver : device.Device D)
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 private def receiveAndPull (isIp : Bool) (start : State) (now : time.Instant) : Result Input := do
-  let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
-  let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
+  let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState start.sockets
+  let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false lm.mem driver tcp udp
     state now start.dev sockets
-  let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+  let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp state sockets
   ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩
 
 private def acquisitionBeforeEgress (start : State) (now : time.Instant) : Result Input := do
-  let (_, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap tcp udp start.ifaceState start.sockets
-  let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState sockets
-  let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap tcp udp state sockets
-  let stack ← Stack.set_acquiring4 state.stack active
-  let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames false true driver tcp udp
+  let (_, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp start.ifaceState start.sockets
+  let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState sockets
+  let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp state sockets
+  let stack ← Stack.set_acquiring4 lm.mem state.stack active
+  let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames false true lm.mem driver tcp udp
     { state with stack } now start.dev sockets
-  let stack ← Stack.set_acquiring4 state.stack false
-  let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp { state with stack } sockets
-  let isIp ← Stack.is_ip_medium state.stack
+  let stack ← Stack.set_acquiring4 lm.mem state.stack false
+  let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp { state with stack } sockets
+  let isIp ← Stack.is_ip_medium lm.mem state.stack
   ok ⟨⟨state, dev, sockets⟩, now, isIp, received, false⟩
 
 /-- The public poll's exact clock, configuration, receive and pull path.
 The acquisition branch reads the medium again after its post-RX pull. -/
 def pollBeforeEgress (start : State) (timestamp : time.Instant) : Result Input := do
-  let isIp ← Stack.is_ip_medium start.ifaceState.stack
-  let (now, state, clocked) ← iface.InterfaceOf.advance_clocks tcp udp start.ifaceState timestamp start.sockets
-  let state ← if state.changed then iface.InterfaceOf.routes_due state else ok state
+  let isIp ← Stack.is_ip_medium lm.mem start.ifaceState.stack
+  let (now, state, clocked) ← iface.InterfaceOf.advance_clocks lm.mem tcp udp start.ifaceState timestamp start.sockets
+  let state ← if state.changed then iface.InterfaceOf.routes_due lm.mem state else ok state
   let ready := { start with ifaceState := state, sockets := clocked }
-  let generation ← Stack.impl.config_gen state.stack
+  let generation ← Stack.impl.config_gen lm.mem state.stack
   if clocked.config_gen != generation then
     let bootstrap ← sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp clocked
     if bootstrap then acquisitionBeforeEgress driver tcp udp ready now
     else
-      let sockets ← iface.InterfaceOf.sync_sockets_slow tcp udp state clocked
+      let sockets ← iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp state clocked
       receiveAndPull driver tcp udp isIp { ready with sockets } now
   else receiveAndPull driver tcp udp isIp ready now
 
 def finishPoll (input : Input) :=
-  iface.InterfaceOf.finish_frame_cycle input.isIp driver tcp udp input.state.ifaceState input.now
+  iface.InterfaceOf.finish_frame_cycle input.isIp lm.mem driver tcp udp input.state.ifaceState input.now
     input.state.dev input.state.sockets input.received input.udpEmpty
 
 private theorem acquisition_finish (start : State) (now : time.Instant) :
     Std.bind (acquisitionBeforeEgress driver tcp udp start now) (finishPoll driver tcp udp) =
-      iface.InterfaceOf.acquisition_poll driver tcp udp start.ifaceState now start.dev start.sockets := by
+      iface.InterfaceOf.acquisition_poll lm.mem driver tcp udp start.ifaceState now start.dev start.sockets := by
   unfold acquisitionBeforeEgress finishPoll iface.InterfaceOf.acquisition_poll
   simp [Std.bind_assoc]
   congr 1
@@ -105,11 +108,11 @@ private theorem acquisition_finish (start : State) (now : time.Instant) :
 
 private theorem receive_finish (isIp : Bool) (start : State) (now : time.Instant) :
     Std.bind (receiveAndPull driver tcp udp isIp start now) (finishPoll driver tcp udp) = (do
-      let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState start.sockets
       let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-        driver tcp udp state now start.dev sockets
-      let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
-      iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp state now dev sockets received udpEmpty) := by
+        lm.mem driver tcp udp state now start.dev sockets
+      let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp state sockets
+      iface.InterfaceOf.finish_frame_cycle isIp lm.mem driver tcp udp state now dev sockets received udpEmpty) := by
   unfold receiveAndPull finishPoll
   rw [Std.bind_assoc]
   congr 1
@@ -127,7 +130,7 @@ private theorem receive_finish (isIp : Bool) (start : State) (now : time.Instant
 
 private theorem poll_finish (start : State) (timestamp : time.Instant) :
     Std.bind (pollBeforeEgress driver tcp udp start timestamp) (finishPoll driver tcp udp) =
-      iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets := by
+      iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets := by
   rw [poll_dispatch]
   unfold pollBeforeEgress
   rw [StackEffect.is_ip_medium_eq]
@@ -159,7 +162,7 @@ private theorem poll_finish (start : State) (timestamp : time.Instant) :
 /-- Observe the public result and the full stack, device and typed socket writebacks
 after selecting the queue mode and running egress and its closing sweep. -/
 theorem public_poll_run_iff (start out : State) (timestamp : time.Instant) (answer : iface.PollResult) :
-    iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple) ↔
     ∃ input mid changed swept,
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
@@ -179,7 +182,7 @@ theorem public_poll_run_iff (start out : State) (timestamp : time.Instant) (answ
 
 private theorem received_frames_observed
     {now : time.Instant} {start out : State} {isIp acquiring received : Bool}
-    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp
+    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets = ok (received, out.toTuple)) :
     ∃ frames, RxDeviceTrace driver now start.dev frames out.dev ∧ received = !frames.isEmpty := by
   have run := (receive_frames_loop_iff isIp acquiring driver tcp udp now
@@ -219,49 +222,49 @@ private theorem acquisition_observed {now : time.Instant} {start : State} {input
 
 /-- The native continuation from the exact first synced sockets through the
 public poll's real receive, maintenance and egress-entry transitions. -/
-inductive FirstSyncToEgress (cfg : iface.InterfaceOf R MB) (eff : time.Instant)
+inductive FirstSyncToEgress (cfg : ifaceOn! lm R MB) (eff : time.Instant)
     (dev : D) (synced : Socks) : Input → Prop where
   | regular {isIp beforeRx received quiet : Bool}
-      {beforeRxIface rxIface final : iface.InterfaceOf R MB}
+      {beforeRxIface rxIface final : ifaceOn! lm R MB}
       {rxDev : D} {beforeRxSockets rxSockets finalSockets : Socks}
-      (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg synced =
+      (firstPull : iface.InterfaceOf.pull_phase lm.mem tcp udp cfg synced =
         ok (beforeRx, beforeRxIface, beforeRxSockets))
-      (rx : iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp
+      (rx : iface.ingress.InterfaceOf.receive_frames isIp false lm.mem driver tcp udp
         beforeRxIface eff dev beforeRxSockets = ok (received, rxIface, rxDev, rxSockets))
-      (pull : iface.InterfaceOf.pull_phase tcp udp rxIface rxSockets = ok (quiet, final, finalSockets)) :
+      (pull : iface.InterfaceOf.pull_phase lm.mem tcp udp rxIface rxSockets = ok (quiet, final, finalSockets)) :
       FirstSyncToEgress cfg eff dev synced ⟨⟨final, rxDev, finalSockets⟩, eff, isIp, received, quiet⟩
   | bootstrap {firstActive beforeRx active received afterRx isIp : Bool}
       {firstSockets beforeRxSockets waiting rxSockets finalSockets : Socks}
-      {beforeRxIface rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D}
-      {acquiring cleared : Stack R MB}
+      {beforeRxIface rxIface finalIface : ifaceOn! lm R MB} {rxDev : D}
+      {acquiring cleared : stackOn! lm R MB}
       (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (firstActive, firstSockets))
-      (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg firstSockets = ok (beforeRx, beforeRxIface, beforeRxSockets))
-      (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp beforeRxIface beforeRxSockets = ok (active, waiting))
-      (acquire : Stack.set_acquiring4 beforeRxIface.stack active = ok acquiring)
-      (rx : iface.ingress.InterfaceOf.receive_frames false true driver tcp udp
+      (firstPull : iface.InterfaceOf.pull_phase lm.mem tcp udp cfg firstSockets = ok (beforeRx, beforeRxIface, beforeRxSockets))
+      (prepare : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp beforeRxIface beforeRxSockets = ok (active, waiting))
+      (acquire : Stack.set_acquiring4 lm.mem beforeRxIface.stack active = ok acquiring)
+      (rx : iface.ingress.InterfaceOf.receive_frames false true lm.mem driver tcp udp
         { beforeRxIface with stack := acquiring } eff dev waiting = ok (received, rxIface, rxDev, rxSockets))
-      (clear : Stack.set_acquiring4 rxIface.stack false = ok cleared)
-      (lastPull : iface.InterfaceOf.pull_phase tcp udp { rxIface with stack := cleared } rxSockets =
+      (clear : Stack.set_acquiring4 lm.mem rxIface.stack false = ok cleared)
+      (lastPull : iface.InterfaceOf.pull_phase lm.mem tcp udp { rxIface with stack := cleared } rxSockets =
         ok (afterRx, finalIface, finalSockets))
-      (medium : Stack.is_ip_medium finalIface.stack = ok isIp) :
+      (medium : Stack.is_ip_medium lm.mem finalIface.stack = ok isIp) :
       FirstSyncToEgress cfg eff dev synced ⟨⟨finalIface, rxDev, finalSockets⟩, eff, isIp, received, false⟩
 
 /-- The native configuration decision before the public receive and pull
 path. Bootstrap checks ignore the auxiliary bit, whereas regular sync is
 entered on a literal generation mismatch. -/
-inductive FirstSocketSync (cfg : iface.InterfaceOf R MB) (before : Socks) : Socks → Prop where
+inductive FirstSocketSync (cfg : ifaceOn! lm R MB) (before : Socks) : Socks → Prop where
   | matched (generation : before.config_gen = cfg.stack.config_gen) :
       FirstSocketSync cfg before before
   | regular {after : Socks}
       (generation : before.config_gen ≠ cfg.stack.config_gen)
       (bootstrap : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp before = ok false)
-      (run : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
+      (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp cfg before = ok after) :
       FirstSocketSync cfg before after
   | bootstrap {after : Socks} {needs : Bool}
       (generation : before.config_gen ≠ cfg.stack.config_gen)
       (bootstrap : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp before = ok true)
       (test : facade.needs_config_sync before.config_gen cfg.stack.config_gen = ok needs)
-      (run : (if needs then iface.InterfaceOf.sync_sockets_slow tcp udp cfg before else ok before) = ok after) :
+      (run : (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp cfg before else ok before) = ok after) :
       FirstSocketSync cfg before after
 
 private theorem receiveAndPull_first_sync_to_egress
@@ -283,8 +286,8 @@ theorem pollBeforeEgress_first_socket_phase
     {start : State} {timestamp : time.Instant} {input : Input}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     ∃ tick timed cfg synced,
-      iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (tick, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
+      iface.InterfaceOf.advance_time lm.mem start.ifaceState timestamp = ok (tick, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg ∧
       FirstSocketSync tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) synced ∧
       FirstSyncToEgress driver tcp udp cfg tick start.dev synced input := by
   unfold pollBeforeEgress at run

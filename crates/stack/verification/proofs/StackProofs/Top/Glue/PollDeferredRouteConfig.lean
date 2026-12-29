@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
@@ -21,6 +22,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -31,12 +34,12 @@ local macro "pop2" h:ident : tactic =>
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr
 
-theorem advance_time_fields {before timed : iface.InterfaceOf R MB}
+theorem advance_time_fields {before timed : ifaceOn! lm R MB}
     {timestamp eff : time.Instant}
-    (hAdv : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) :
+    (hAdv : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (eff, timed)) :
     timed.cx = before.cx ∧ timed.changed = before.changed ∧ timed.stack.ip = before.stack.ip := by
   unfold iface.InterfaceOf.advance_time at hAdv
   simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
@@ -61,9 +64,9 @@ private theorem poll_before_egress_route_commit_and_keep
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {start : State} {timestamp : time.Instant} {input : Input}
     (hPre : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    ∃ (effective : time.Instant) (timed cfg : iface.InterfaceOf R MB),
-      iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (effective, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
+    ∃ (effective : time.Instant) (timed cfg : ifaceOn! lm R MB),
+      iface.InterfaceOf.advance_time lm.mem start.ifaceState timestamp = ok (effective, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg ∧
       timed.cx = start.ifaceState.cx ∧
       timed.changed = start.ifaceState.changed ∧
       timed.stack.ip = start.ifaceState.stack.ip ∧
@@ -73,10 +76,10 @@ private theorem poll_before_egress_route_commit_and_keep
       input.state.ifaceState.changed = false := by
   have hRxPull : ∀ {isIp : Bool} {st0 : State} {now0 : time.Instant},
       (do
-        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st0.ifaceState st0.sockets
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp state now0 st0.dev sockets
-        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+          lm.mem driver tcp udp state now0 st0.dev sockets
+        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ now0 isIp received udpEmpty)) = ok input →
       SameSettled st0.ifaceState.stack.ip input.state.ifaceState.stack.ip ∧
         input.state.ifaceState.cx = st0.ifaceState.cx ∧
@@ -143,13 +146,13 @@ private theorem poll_before_egress_route_commit_and_keep
 theorem public_poll_route_commit_and_keep {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (run : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx ∧
     after.ifaceState.changed = false ∧
-    ∃ (effective : time.Instant) (timed cfg : iface.InterfaceOf R MB),
-      iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (effective, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
+    ∃ (effective : time.Instant) (timed cfg : ifaceOn! lm R MB),
+      iface.InterfaceOf.advance_time lm.mem before.ifaceState timestamp = ok (effective, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg ∧
       timed.cx = before.ifaceState.cx ∧
       timed.changed = before.ifaceState.changed ∧
       timed.stack.ip = before.ifaceState.stack.ip ∧
@@ -167,9 +170,9 @@ theorem public_poll_route_commit_and_keep {driver : device.Device D}
 /-- Exact effect of a native `InterfaceOf.set_addressing` call: it records the
 requested `Addressing`, marks `changed = true`, and leaves `stack`, `now`,
 `cx.device_ip_mtu`, and installed routes untouched. -/
-theorem iface_set_addressing_exact {before after : iface.InterfaceOf R MB}
+theorem iface_set_addressing_exact {before after : ifaceOn! lm R MB}
     {addressing : iface.Addressing}
-    (h : iface.InterfaceOf.set_addressing before addressing = ok after) :
+    (h : iface.InterfaceOf.set_addressing lm.mem before addressing = ok after) :
     after = { before with cx := { before.cx with addressing }, changed := true } ∧
     after.cx.addressing = addressing ∧
     after.cx.device_ip_mtu = before.cx.device_ip_mtu ∧
@@ -186,12 +189,12 @@ update inside `InterfaceOf.poll`. Retains the commit-point state `cfg` with full
 `IpNativePostCommit` (including IPv6 address installation fields) and ties
 `after`'s installed route table directly to the accepted request. -/
 structure DeferredPollCommitAccepted
-    (before timed cfg after : iface.InterfaceOf R MB) : Prop where
+    (before timed cfg after : ifaceOn! lm R MB) : Prop where
   wasChanged : before.changed = true
   timedCx : timed.cx = before.cx
   timedIp : timed.stack.ip = before.stack.ip
-  routesDue : iface.InterfaceOf.routes_due timed = ok cfg
-  stackCfg : Stack.configure timed.stack before.cx.addressing.v4 before.cx.addressing.n4
+  routesDue : iface.InterfaceOf.routes_due lm.mem timed = ok cfg
+  stackCfg : Stack.configure lm.mem timed.stack before.cx.addressing.v4 before.cx.addressing.n4
     before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (true, cfg.stack)
   cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
   postCommit : IpNativePostCommit (clocked timed.stack) before.cx.addressing.v6 before.cx.addressing.n6
@@ -216,12 +219,12 @@ structure DeferredPollCommitAccepted
 inside `InterfaceOf.poll`. Keeps both the unchanged installed route table and
 the retained requested context visible with `after.changed = false`. -/
 structure DeferredPollCommitRefused
-    (before timed cfg after : iface.InterfaceOf R MB) : Prop where
+    (before timed cfg after : ifaceOn! lm R MB) : Prop where
   wasChanged : before.changed = true
   timedCx : timed.cx = before.cx
   timedIp : timed.stack.ip = before.stack.ip
-  routesDue : iface.InterfaceOf.routes_due timed = ok cfg
-  stackCfg : Stack.configure timed.stack before.cx.addressing.v4 before.cx.addressing.n4
+  routesDue : iface.InterfaceOf.routes_due lm.mem timed = ok cfg
+  stackCfg : Stack.configure lm.mem timed.stack before.cx.addressing.v4 before.cx.addressing.n4
     before.cx.addressing.v6 before.cx.addressing.n6 before.cx.addressing.routing = ok (false, cfg.stack)
   cfgStackEq : cfg.stack = timed.stack
   cfgEq : cfg = { timed with changed := false, stack := cfg.stack }
@@ -231,12 +234,12 @@ structure DeferredPollCommitRefused
 
 /-- Direct readback for a completed `InterfaceOf.configure` call (`applied = true`)
 retaining full `IpNativePostCommit`, `InstalledContextRoutes`, and capped route counts. -/
-theorem iface_configure_accepted_readback {before after : iface.InterfaceOf R MB}
+theorem iface_configure_accepted_readback {before after : ifaceOn! lm R MB}
     {addressing : iface.Addressing} {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.stack.ip)
     (owed : Owes (ipMem R MB) before.stack.ip.host.icmp frames)
-    (ran : iface.InterfaceOf.configure before addressing = ok (true, after)) :
-    Stack.configure before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
+    (ran : iface.InterfaceOf.configure lm.mem before addressing = ok (true, after)) :
+    Stack.configure lm.mem before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
       addressing.routing = ok (true, after.stack) ∧
     after = { before with cx := { before.cx with addressing }, changed := false, stack := after.stack } ∧
     IpNativePostCommit (clocked before.stack) addressing.v6 addressing.n6 addressing.routing after.stack ∧

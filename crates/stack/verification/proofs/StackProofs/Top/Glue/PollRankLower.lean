@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Effect.Tx.FrameLen
 
@@ -11,6 +12,8 @@ open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- Every `.Sent` step of `InterfaceOf.lower_step` strictly decreases `lowerDrainRank`,
@@ -18,9 +21,9 @@ and leaves IP no more to do. -/
 theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
-    {s next : Stack R MB} {dev nextDev : D}
+    {s next : stackOn! lm R MB} {dev nextDev : D}
     (called : LinkCalled .DEFAULT False s.link) (reached : IpReached s.ip s.last_now)
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Sent, next, nextDev)) :
     lowerDrainRank next < lowerDrainRank s ∧
       ipLeft next ≤ ipLeft s := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -31,7 +34,7 @@ theorem lower_step_sent_rank_lt
     cases Library.ok_inj step
   | some lowerStep =>
     have hPrep := prepare_lower_spec hprep
-    change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
+    change iface.egress.InterfaceOf.lower_send lm.mem driver mid now dev lowerStep = _ at step
     unfold iface.egress.InterfaceOf.lower_send at step
     obtain ⟨len, hflen, step⟩ := Library.bind_ok_inv step
     obtain ⟨⟨lent, back⟩, hlent, step⟩ := Library.bind_ok_inv step
@@ -126,17 +129,17 @@ using well-founded induction on `lowerDrainRank`. -/
 theorem lower_drain_of_step_progress
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
-    {live : Stack R MB → D → Prop}
+    {live : stackOn! lm R MB → D → Prop}
     (ready : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link ∧ IpReached s.ip s.last_now)
     (stepOk : ∀ s dev, live s dev →
       ∃ answer next nextDev,
-        iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, next, nextDev) ∧
+        iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (answer, next, nextDev) ∧
         live next nextDev)
-    {s : Stack R MB} {dev : D} (before : Bool) (initial : live s dev) :
+    {s : stackOn! lm R MB} {dev : D} (before : Bool) (initial : live s dev) :
     ∃ stack dev' continues changed,
       LowerDrain driver now s dev before stack dev' continues changed ∧
       live stack dev' := by
-  have hrec : ∀ (k : Nat) (s : Stack R MB) (dev : D) (before : Bool),
+  have hrec : ∀ (k : Nat) (s : stackOn! lm R MB) (dev : D) (before : Bool),
       lowerDrainRank s = k → live s dev →
       ∃ stack dev' continues changed,
         LowerDrain driver now s dev before stack dev' continues changed ∧ live stack dev' := by
@@ -161,7 +164,7 @@ theorem lower_drain_of_step_progress
 /-- A drain keeps the clock of the stack. -/
 theorem lower_drain_keeps_last_now
     {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev outDev : D} {before cont ch : Bool}
+    {s out : stackOn! lm R MB} {dev outDev : D} {before cont ch : Bool}
     (drain : LowerDrain driver now s dev before out outDev cont ch) :
     out.last_now = s.last_now := by
   induction drain with

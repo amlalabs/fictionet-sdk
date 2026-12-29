@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.LinkLeftOut
 
 /-! # What the link does in a call is on the clock
@@ -9,10 +10,12 @@ open Machines Machines.Calls LinkLayerForm StackGlue.Poll
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {s : Settings} {mtu : Aeneas.Std.U32} {medium : fictionet_layer_link.Medium}
-  {k k' : StackDriven.LinkState} {start l es : List LinkConfigEv} {h h' : List PollLinkEv} {now : Nat} {ahead : Prop}
+  {k k' : lm.State} {start l es : List LinkConfigEv} {h h' : List PollLinkEv} {now : Nat} {ahead : Prop}
 
 /-- The ticks of the start are not later than `now`, so the clock of a call is the same with them and without. -/
 private theorem clock_left_out {W : Type}

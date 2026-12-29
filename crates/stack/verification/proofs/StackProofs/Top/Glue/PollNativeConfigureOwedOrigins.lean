@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureOwedWire
 import StackProofs.Top.Glue.PollNativeConfigureGateway
 
@@ -8,6 +9,8 @@ open IpLayerWire IpLayerQueue IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -62,7 +65,7 @@ theorem nativeOwedSurvivors_lookup {Id : Type} [BEq Id] [LawfulBEq Id]
 /-- A native configure call reads back a queue whose original IDs follow the
 two physical passes. Constancy of the bytes does not affect either lookup. -/
 theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq Id]
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
     {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))

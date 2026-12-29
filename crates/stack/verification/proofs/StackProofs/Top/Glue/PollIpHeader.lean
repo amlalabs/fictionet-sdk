@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.TcpBareRetry
@@ -13,9 +14,11 @@ import IpLayer.Top.NotOwnAnswer6
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ipLayer ipTakes)
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -33,9 +36,9 @@ theorem ip_ready_header_state {ip next : StackDriven.IpState R MB}
 /-- A ready IP header cannot change a supported IPv4 destination into
 an IPv6 next hop. A supported IPv6 destination already enables IPv6. -/
 theorem ip_ready_next_hop_enabled
-    {s : fictionet_stack.Stack R MB} {ip : StackDriven.IpState R MB}
+    {s : stackOn! lm R MB} {ip : StackDriven.IpState R MB}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    (carried : fictionet_layer_link.Link.supports_family linkMem s.link request.destination = ok true)
+    (carried : fictionet_layer_link.Link.supports_family lm.mem s.link request.destination = ok true)
     (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
     ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
   cases family : request.destination with
@@ -44,7 +47,7 @@ theorem ip_ready_next_hop_enabled
     simp [LinkEffect.v6DisabledHop, hop]
   | V6 _ =>
     intro disabled
-    have refused := LinkEffect.unsupported_family linkMem s.link request.destination
+    have refused := LinkEffect.unsupported_family lm.mem s.link request.destination
       ⟨⟨_, family⟩, disabled.2⟩
     cases Library.ok_inj (carried.symm.trans refused)
 
@@ -156,7 +159,7 @@ theorem ip_ready_v6_next_hop
         | lookup _ _ found => cases found with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 theorem ip_ready_next_hop_disabled
-    {s : fictionet_stack.Stack R MB} {ip : StackDriven.IpState R MB}
+    {s : stackOn! lm R MB} {ip : StackDriven.IpState R MB}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (disabled : LinkEffect.v6DisabledHop s.link request.destination)
     (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
@@ -192,7 +195,7 @@ theorem IpPayloadFitsMtu.of_ipInv
 /-- The outgoing payload and the native header fit the Link MTU on bare IP. -/
 theorem bare_ip_offer_fits_link_of_payload_bounds
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (payload : IpPayloadFitsMtu s.stack.ip)
@@ -213,7 +216,7 @@ theorem bare_ip_offer_fits_link_of_payload_bounds
 /-- A full static IP relation supplies the payload bounds for a bare-IP offer. -/
 theorem bare_ip_offer_fits_link
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
     {cfg e4 e6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 s.stack.ip q)

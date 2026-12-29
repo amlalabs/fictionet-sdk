@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
 import StackProofs.Top.Glue.PollNativeLowerFrame
@@ -14,14 +15,15 @@ For both transports on both media: the plan of a step that can write, the octets
 left in the room, and the one call of IP that `wrapCalls` lists for it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 open StackHeadlineJoin (tcpTakes udpTakes)
-open StackEffect.Tx (linkMem)
 open fictionet_layer_link (HEADER MIN_FRAME)
 
 open private open_range open_prefix from StackProofs.Top.Glue.PollNativeLowerFrame
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -38,17 +40,17 @@ private theorem added {a b c : Usize} (sum : a + b = ok c) : c.val = a.val + b.v
   exact whole.2.1
 
 /-- The plan of a packet on bare IP. -/
-structure BarePlan (s : Stack R MB) (plan : tx.IpPlan) (unit : Unit') (head : Head) : Prop where
+structure BarePlan (s : stackOn! lm R MB) (plan : tx.IpPlan) (unit : Unit') (head : Head) : Prop where
   header : (ipTakes R MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip)
   headLen : plan.hdr_len = head.len
   total : plan.total.val = head.len.val + unit.len.val
   request : plan.request = unit.requested
 
 /-- The plan of a packet on Ethernet, with the destination Link resolved. -/
-structure EthernetPlan (s : Stack R MB) (plan : tx.EthPlan) (unit : Unit') (head : Head)
-    (link : StackDriven.LinkState) : Prop where
+structure EthernetPlan (s : stackOn! lm R MB) (plan : tx.EthPlan) (unit : Unit') (head : Head)
+    (link : lm.State) : Prop where
   header : (ipTakes R MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip)
-  resolved : fictionet_layer_link.Link.send_to linkMem s.link head.requested = ok (.Now plan.mac, link)
+  resolved : fictionet_layer_link.Link.send_to lm.mem s.link head.requested = ok (.Now plan.mac, link)
   headLen : plan.hdr_len.val = HEADER.val + head.len.val
   total : plan.total.val = plan.hdr_len.val + unit.len.val
   frame : plan.frame_len.val = max plan.total.val MIN_FRAME.val
@@ -61,27 +63,27 @@ private theorem frame_max {total : Usize} :
   · rename_i short; exact (Nat.max_eq_right (Nat.le_of_lt short)).symm
   · rename_i long; exact (Nat.max_eq_left (Nat.le_of_not_lt long)).symm
 
-theorem tcp_ip_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : Stack R MB}
+theorem tcp_ip_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : stackOn! lm R MB}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan}
-    (run : tx.Stack.prepare_tcp_ip mem s host = ok (.Emit plan, ready, host')) :
+    (run : tx.Stack.prepare_tcp_ip lm.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .First } := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
   | emit offered now size =>
     exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
 
-theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : Stack R MB}
+theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : stackOn! lm R MB}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
-    (run : tx.Stack.prepare_udp_ip mem s host = ok (.Emit plan, ready, host')) :
+    (run : tx.Stack.prepare_udp_ip lm.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .Second } := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
   | emit offered now size =>
     exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
 
-theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : Stack R MB}
+theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : stackOn! lm R MB}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.EthPlan}
-    (run : tx.Stack.prepare_tcp_eth mem s host = ok (.Emit plan, ready, host')) :
+    (run : tx.Stack.prepare_tcp_eth lm.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .First } := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
@@ -89,9 +91,9 @@ theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s read
     exact ⟨unit, head, link, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, sentTo, added first,
       added second, frame_max, rfl, rfl⟩, rfl⟩
 
-theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : Stack R MB}
+theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : stackOn! lm R MB}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.EthPlan}
-    (run : tx.Stack.prepare_udp_eth mem s host = ok (.Emit plan, ready, host')) :
+    (run : tx.Stack.prepare_udp_eth lm.mem mem s host = ok (.Emit plan, ready, host')) :
     ∃ unit head link, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .Second } := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
@@ -102,7 +104,7 @@ theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {
 /-! ## The call that `wrapCalls` lists -/
 
 /-- The call is the one that ran: the same room, the same clock, the same answer. -/
-theorem wrap_calls_one {s : Stack R MB} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem wrap_calls_one {s : stackOn! lm R MB} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {start header total : Usize} {out lent body room written : Slice U8} {after : StackEffect.StackIp R MB}
     (first : start.val ≤ header.val) (second : header.val ≤ total.val) (fits : total.val ≤ out.length)
     (used : lent.val = (out.val.take total.val).drop header.val) (wrote : write lent = ok body)
@@ -133,10 +135,10 @@ theorem wrap_calls_one {s : Stack R MB} {write : UnitWriter} {request : fictione
 /-! ## What `emit` wrote -/
 
 /-- The octets a transport and IP left in a room of at least `total` octets, on bare IP. -/
-theorem emit_udp_ip_written {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s s' : Stack R MB}
+theorem emit_udp_ip_written {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s s' : stackOn! lm R MB}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan} {buf bytes : Slice U8}
     (ordered : plan.hdr_len.val ≤ plan.total.val) (fits : plan.total.val ≤ buf.length)
-    (run : tx.Stack.emit_udp_ip mem s host plan buf = ok (s', host', bytes)) :
+    (run : tx.Stack.emit_udp_ip lm.mem mem s host plan buf = ok (s', host', bytes)) :
     ∃ lent body room written : Slice U8, lent.val = (buf.val.take plan.total.val).drop plan.hdr_len.val ∧
       (udpTakes mem).LayerInst.emit host s.last_now lent = ok (host', body) ∧
       body.length = plan.total.val - plan.hdr_len.val ∧ room.val = buf.val.take plan.hdr_len.val ++ body.val ∧
@@ -171,10 +173,10 @@ theorem emit_udp_ip_written {mem : fictionet_layer_udp.memory.Memory U P Q Rows 
     rw [filled' written writtenLen, now, List.drop_left' headLen]⟩
 
 /-- The same for TCP, which works in the first `total` octets of the room. -/
-theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s s' : Stack R MB}
+theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s s' : stackOn! lm R MB}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan} {buf bytes : Slice U8}
     (ordered : plan.hdr_len.val ≤ plan.total.val) (fits : plan.total.val ≤ buf.length)
-    (run : tx.Stack.emit_tcp_ip mem s host plan buf = ok (s', host', bytes)) :
+    (run : tx.Stack.emit_tcp_ip lm.mem mem s host plan buf = ok (s', host', bytes)) :
     ∃ lent body room written : Slice U8, lent.val = (buf.val.take plan.total.val).drop plan.hdr_len.val ∧
       (tcpTakes mem).LayerInst.emit host s.last_now lent = ok (host', body) ∧
       body.length = plan.total.val - plan.hdr_len.val ∧ room.val = buf.val.take plan.hdr_len.val ++ body.val ∧
@@ -222,7 +224,7 @@ theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} 
 
 section Finish
 
-variable {D : Type} {now : time.Instant} {s s' : Stack R MB} {calls : List (IpCallAt R MB)} {write : GrantFrameOp D}
+variable {D : Type} {now : time.Instant} {s s' : stackOn! lm R MB} {calls : List (IpCallAt R MB)} {write : GrantFrameOp D}
 variable {unit : Unit'} {head : Head} {prepared : Unit' → Prop} {writer : Slice U8 → Slice U8 → Prop}
 variable {lent body room written : Slice U8}
 
@@ -250,7 +252,7 @@ theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit hea
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
   · rw [List.length_take]; omega
 
-theorem EthernetPlan.produced {plan : tx.EthPlan} {link : StackDriven.LinkState}
+theorem EthernetPlan.produced {plan : tx.EthPlan} {link : lm.State}
     (planned : EthernetPlan s plan unit head link) (asked : prepared unit)
     (fits : plan.total.val ≤ write.grantBuf.length)
     (used : lent.val = (write.grantBuf.val.take plan.total.val).drop plan.hdr_len.val) (wrote : writer lent body)

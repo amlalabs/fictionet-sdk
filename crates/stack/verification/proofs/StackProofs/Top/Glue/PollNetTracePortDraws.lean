@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.New
@@ -20,6 +21,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open EntropyProofs
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -63,8 +66,8 @@ private theorem Drawn.draw {cx cx' : iface.context.Context} {draws : Nat} {port 
     omega
   · exact absurd word (moves _)
 
-private theorem configure_ports {R MB : Usize} {before after : iface.InterfaceOf R MB} {addressing answer}
-    (run : iface.InterfaceOf.configure before addressing = ok (answer, after)) : after.cx.ports = before.cx.ports := by
+private theorem configure_ports {R MB : Usize} {before after : ifaceOn! lm R MB} {addressing answer}
+    (run : iface.InterfaceOf.configure lm.mem before addressing = ok (answer, after)) : after.cx.ports = before.cx.ports := by
   unfold iface.InterfaceOf.configure at run
   obtain ⟨⟨done, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases done <;> (cases (Library.ok_pair_inj run).2; rfl)

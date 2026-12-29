@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
@@ -19,6 +20,8 @@ open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section UnifiedIpCoreOps
@@ -26,7 +29,7 @@ section UnifiedIpCoreOps
 variable {R MB : Usize}
 
 /-- IP's clock reaches the time of a call: one event, which ages the learned path MTUs. -/
-theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before : Stack R MB}
+theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before : stackOn! lm R MB}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     ∃ keep4 keep6 q, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (clocked before).ip
       (l ++ [.evolved (.normal (.age (clocked before).ip.host.now.val keep4 keep6))]) h { st with q := q } := by
@@ -52,7 +55,7 @@ Redirect's path alone. -/
 theorem IpNativeUnifiedAt.commit_staged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
@@ -112,11 +115,11 @@ theorem IpNativeUnifiedAt.commit_staged
 theorem ipNativeUnifiedRel_configure_commit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     ∃ keep4 keep6,
       IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor out.ip
         (l ++ (commitEvents before out keep4 keep6).map .evolved) h ∧

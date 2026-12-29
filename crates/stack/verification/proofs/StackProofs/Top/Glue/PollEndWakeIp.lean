@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollEndRest
@@ -20,21 +21,23 @@ open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- `IpLayerTop.WaitsAfter` at the clock of the stack. -/
-def IpWaits {R MB : Usize} (s : Stack R MB) : Prop :=
+def IpWaits {R MB : Usize} (s : stackOn! lm R MB) : Prop :=
   ∃ q, IpLayerTop.WaitsAfter (ipMem R MB) s.ip q s.last_now
 
-theorem IpWaits.wrap {R MB : Usize} {s s' : Stack R MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem IpWaits.wrap {R MB : Usize} {s s' : stackOn! lm R MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {out out' : Slice U8} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
     (run : (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now request out = ok (s'.ip, out')) : IpWaits s' := by
   obtain ⟨q, waits⟩ := waits
   exact ⟨q, clock ▸ waits.wrap run⟩
 
-theorem IpWaits.same {R MB : Usize} {s s' : Stack R MB} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
+theorem IpWaits.same {R MB : Usize} {s s' : stackOn! lm R MB} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
     (ip : s'.ip = s.ip) : IpWaits s' := by
   unfold IpWaits at *
   rwa [clock, ip]
@@ -53,9 +56,9 @@ theorem PublicLoopState.ip_prepared {state : p.State} (here : PublicLoopState p 
   exact ip.routedAt.prepare_waits (by rw [Machines.callNow_val]; omega) run
 
 /-- A step below the transports that had nothing to send. -/
-theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB}
+theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB}
     (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (.Nothing, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (.Nothing, stack, dev')) :
     IpWaits stack := by
   obtain ⟨_, at_, _⟩ := id here
   obtain ⟨⟨_, _, prepared⟩, same⟩ := coldWildcardLowerPrepared_of_run at_.lower.ready (lower_step_nothing_prepared run)

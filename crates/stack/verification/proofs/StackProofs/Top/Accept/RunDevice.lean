@@ -87,13 +87,13 @@ variable {p : PublicProfile}
 /-- **`poll`**: it receives all the device has, then asks and sends. -/
 theorem run_poll_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
     {answer : iface.PollResult}
-    {ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    {ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
     (reached : PublicReached p before m) {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)}
     (order : (PublicCall.poll (p := p) (before := before) timestamp answer next ran).DeviceOrder entries)
     (native : PublicDeviceOrder p.driver before.dev entries calls next.dev) :
-    ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+    ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
       OnTheDevice (PublicCall.poll (p := p) (before := before) timestamp answer next ran) clock
         (readIn calls) (refusedIn calls) (wroteIn calls) := by
   obtain ⟨input, frames, rxEntries, loopEntries, loopCalls, began, trace, rxOrder, loopOrder, asks, times, whole⟩ :=
@@ -112,13 +112,13 @@ theorem run_poll_device {before next : p.State} {m : PublicModel p} {timestamp :
 /-- **`poll_egress`**: it only asks and sends. -/
 theorem run_poll_egress_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
     {answer : iface.PollResult}
-    {ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
     (reached : PublicReached p before m) {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)}
     (order : (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).DeviceOrder entries)
     (native : PublicDeviceOrder p.driver before.dev entries calls next.dev) :
-    ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+    ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
       OnTheDevice (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran) clock
         (readIn calls) (refusedIn calls) (wroteIn calls) := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, entries', calls', run, loopOrder, asks, times,
@@ -133,14 +133,14 @@ theorem run_poll_egress_device {before next : p.State} {m : PublicModel p} {time
 /-- **`poll_ingress_single`**: one receive. -/
 theorem run_poll_one_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
     (reached : PublicReached p before m) {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)}
     (order : (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceOrder
       entries)
     (native : PublicDeviceOrder p.driver before.dev entries calls next.dev) :
-    ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+    ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
       OnTheDevice (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran) clock
         (readIn calls) (refusedIn calls) (wroteIn calls) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, entries', run, one, whole⟩ :=

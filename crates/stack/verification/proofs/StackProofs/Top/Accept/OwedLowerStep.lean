@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Glue.PollEgressBareLower
 import StackProofs.Top.Glue.PollNativeOwedPrepareFull
@@ -13,6 +14,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerWire FictionetSpec.Ip LinkLayerForm StackGlue.Poll
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -51,8 +54,8 @@ private theorem left_mem {f g : StackBoundary.Frame} (first : FirstOwed rest f l
   · exact List.mem_cons_of_mem _ here
   · cases here
 
-theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : Stack R MB} {dev dev' : D} {went : iface.Went}
-    (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, s', dev')) :
+theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+    (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls left, PublicDeviceOrder driver dev entries calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       match went with
       | .Sent => True

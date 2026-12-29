@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Settings
@@ -13,6 +14,8 @@ log set no other. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackAcceptJoin
 
@@ -40,9 +43,9 @@ theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (Pu
 theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB} {medium : fictionet_layer_link.Medium} {mtu : U32}
+    {now : time.Instant} {s : ifaceOn! lm R MB} {medium : fictionet_layer_link.Medium} {mtu : U32}
     {cfg : _root_.Link.Calls.Config}
-    (made : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev'))
+    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev'))
     (given : LinkMadeWith driver address sources dev medium mtu cfg) :
     cfg.station.st.hw = s.stack.link.address.val.map _root_.Link.ofWire := by
   obtain ⟨caps, mac, _, _, capable, linked, _, rfl⟩ := given

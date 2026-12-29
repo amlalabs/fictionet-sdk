@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderReady
 import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Glue.PollIpHeader
@@ -54,7 +55,7 @@ theorem word_be (n : U16) : word (core.num.U16.to_be_bytes n).val 0 = n.val := b
   scalar_tac
 
 /-- The frame that Link made of the packet for `request` carries it. -/
-theorem _root_.StackGlue.Poll.FrameOf.carries {s s' : Stack p.R p.MB} {request : IpSend U32 Unit}
+theorem _root_.StackGlue.Poll.FrameOf.carries {s s' : stackOn! p.link p.R p.MB} {request : IpSend U32 Unit}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} {octets packet frame : List U8}
     (framed : FrameOf s s' head.requested packet (isIpMediumBool s.link.medium) frame)
     (ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.R p.MB) s.ip.host request = ok (.Now head))

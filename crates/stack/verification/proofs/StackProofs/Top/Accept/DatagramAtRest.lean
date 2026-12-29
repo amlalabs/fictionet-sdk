@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RoutesRest
 import LinkLayer.Top.OpenLookup
 import StackProofs.Top.Accept.AtRestLower
@@ -25,7 +26,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {r : Records} {t : U64} {slot : Usize} {x : Nat × Datagram} {others : List (Nat × Datagram)}
 
 /-- Until Link has work and a route ends, the datagram waits for the same next hop. -/
-theorem _root_.StackGlue.Poll.DatagramWaits.later {a : Stack p.R p.MB} {source destination tos}
+theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.R p.MB} {source destination tos}
     (waits : DatagramWaits a a.last_now source destination tos) (ready : LowerStackReady a)
     (upTo : a.last_now.val ≤ t.val) (timer : t.val < a.link.arp_due.val) (routes : RoutesRest (ipMem p.R p.MB) a.ip t) :
     DatagramWaits a t source destination tos := by

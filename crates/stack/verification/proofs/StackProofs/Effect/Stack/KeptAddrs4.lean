@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.kept_addrs4_loop
 import LinkLayer.Top.Address4
 import CoreProofs.Lemmas.Loop.Admissible
@@ -14,15 +15,9 @@ open LinkAddress4 (held4)
 
 set_option autoImplicit false
 
-namespace StackEffect
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- The link as the stack holds it. -/
-private abbrev StackLink :=
-  fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array U32 4#usize)
-    (Array fictionet_layer_link.Neighbour 8#usize) (Array fictionet_layer_link.nd.Own 4#usize)
-    (Array fictionet_layer_link.nd.Neighbour6 8#usize) (Array fictionet_layer_link.nd.Router6 2#usize)
-    (Array fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed 8#usize)
-    (Array fictionet_layer_link.OwedUp 32#usize)
+namespace StackEffect
 
 /-- What a Link that holds `held` holds after it is asked for `address`: four at the most, each once. -/
 def heldWith (held : List U32) (address : U32) : List U32 :=
@@ -61,28 +56,28 @@ theorem asks4_upto (addrs4 : Array Cidr4 8#usize) {n m : Nat} (le : n ≤ m) :
     rw [asks4, asks4, ← List.map_append, ← List.take_add, Nat.add_sub_of_le le]⟩
 
 /-- `kept_addrs4` answers `kept`. -/
-structure KeptAddrs4 (link : StackLink) (addrs4 : Array Cidr4 8#usize) (len kept : Usize) : Prop where
-  run : kept_addrs4 link addrs4 len = ok kept
+structure KeptAddrs4 (link : lm.State) (addrs4 : Array Cidr4 8#usize) (len kept : Usize) : Prop where
+  run : kept_addrs4 lm.mem link addrs4 len = ok kept
   le : kept.val ≤ link.addresses_len.val
   /-- The addresses in front are the ones some of those given leave. -/
   front : ∃ n ≤ len.val, (held4 link).take kept.val = given4 (asks4 addrs4 n)
   /-- They are all of them when Link holds what is given. -/
   all : held4 link = given4 (asks4 addrs4 len.val) → kept = link.addresses_len
 
-private theorem held4_length {link : StackLink} (rows : link.addresses_len.val ≤ 4) :
+private theorem held4_length {link : lm.State} (rows : link.addresses_len.val ≤ 4) :
     (held4 link).length = link.addresses_len.val := by
   rw [held4, List.length_take, show link.addresses.val.length = 4 from link.addresses.property]
   omega
 
-private theorem held4_at {link : StackLink} {j : Nat} (below : j < link.addresses_len.val) :
+private theorem held4_at {link : lm.State} {j : Nat} (below : j < link.addresses_len.val) :
     (held4 link)[j]? = link.addresses.val[j]? := by
   rw [held4, List.getElem?_take_of_lt below]
 
-private theorem kept_addrs4_loop_spec {link : StackLink} (rows : link.addresses_len.val ≤ 4)
+private theorem kept_addrs4_loop_spec {link : lm.State} (rows : link.addresses_len.val ≤ 4)
     (addrs4 : Array Cidr4 8#usize) {len : Usize} (fits : len.val ≤ 8) :
     ∀ (left : Nat) (kept at_ : Usize), len.val - at_.val ≤ left → at_.val ≤ len.val →
       kept.val ≤ link.addresses_len.val → (held4 link).take kept.val = given4 (asks4 addrs4 at_.val) →
-      ∃ out, kept_addrs4_loop link addrs4 len kept at_ = ok out ∧ out.val ≤ link.addresses_len.val ∧
+      ∃ out, kept_addrs4_loop lm.mem link addrs4 len kept at_ = ok out ∧ out.val ≤ link.addresses_len.val ∧
         (∃ n ≤ len.val, (held4 link).take out.val = given4 (asks4 addrs4 n)) ∧
         (held4 link = given4 (asks4 addrs4 len.val) → out = link.addresses_len) := by
   intro left
@@ -161,27 +156,27 @@ private theorem kept_addrs4_loop_spec {link : StackLink} (rows : link.addresses_
         rw [List.length_take, held4_length rows] at size
         omega
 
-theorem kept_addrs4_spec {link : StackLink} (rows : link.addresses_len.val ≤ 4) (addrs4 : Array Cidr4 8#usize)
+theorem kept_addrs4_spec {link : lm.State} (rows : link.addresses_len.val ≤ 4) (addrs4 : Array Cidr4 8#usize)
     {len : Usize} (fits : len.val ≤ 8) : ∃ kept, KeptAddrs4 link addrs4 len kept := by
   obtain ⟨kept, run, le, front, all⟩ := kept_addrs4_loop_spec rows addrs4 fits _ 0#usize 0#usize (Nat.le_refl _)
     (Nat.zero_le _) (Nat.zero_le _) (by simp [asks4, given4])
   exact ⟨kept, run, le, front, all⟩
 
 /-- A Link with no address keeps none. -/
-theorem kept_addrs4_none {link : StackLink} (none : link.addresses_len = 0#usize) (addrs4 : Array Cidr4 8#usize)
-    (len : Usize) : kept_addrs4 link addrs4 len = ok 0#usize := by
+theorem kept_addrs4_none {link : lm.State} (none : link.addresses_len = 0#usize) (addrs4 : Array Cidr4 8#usize)
+    (len : Usize) : kept_addrs4 lm.mem link addrs4 len = ok 0#usize := by
   rw [kept_addrs4, kept_addrs4_loop.eq_1]
   simp [none]
 
 /-- It reads Link's addresses and their count alone. -/
-theorem kept_addrs4_same {link other : StackLink} (table : other.addresses = link.addresses)
+theorem kept_addrs4_same {link other : lm.State} (table : other.addresses = link.addresses)
     (count : other.addresses_len = link.addresses_len) {addrs4 : Array Cidr4 8#usize} {len kept : Usize}
-    (run : kept_addrs4 link addrs4 len = ok kept) : kept_addrs4 other addrs4 len = ok kept := by
-  have loop : ∀ kept at_ out, kept_addrs4_loop link addrs4 len kept at_ = ok out →
-      kept_addrs4_loop other addrs4 len kept at_ = ok out := by
-    refine kept_addrs4_loop.fixpoint_induct link addrs4 len
-      (motive := fun f => ∀ kept at_ out, f kept at_ = ok out → kept_addrs4_loop other addrs4 len kept at_ = ok out)
-      (Loop.answers_admissible2 fun kept at_ out => kept_addrs4_loop other addrs4 len kept at_ = ok out) ?_
+    (run : kept_addrs4 lm.mem link addrs4 len = ok kept) : kept_addrs4 lm.mem other addrs4 len = ok kept := by
+  have loop : ∀ kept at_ out, kept_addrs4_loop lm.mem link addrs4 len kept at_ = ok out →
+      kept_addrs4_loop lm.mem other addrs4 len kept at_ = ok out := by
+    refine kept_addrs4_loop.fixpoint_induct lm.mem link addrs4 len
+      (motive := fun f => ∀ kept at_ out, f kept at_ = ok out → kept_addrs4_loop lm.mem other addrs4 len kept at_ = ok out)
+      (Loop.answers_admissible2 fun kept at_ out => kept_addrs4_loop lm.mem other addrs4 len kept at_ = ok out) ?_
     intro rec ih kept at_ out run
     dsimp only at run
     rw [kept_addrs4_loop.eq_1, count]

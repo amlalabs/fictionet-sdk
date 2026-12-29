@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
 import StackProofs.Top.Glue.PollClosingSweep
@@ -21,6 +22,8 @@ open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section NativePrefix
@@ -28,7 +31,7 @@ section NativePrefix
 variable {R MB : Usize} {TM UM TE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
@@ -89,10 +92,10 @@ private theorem tcp_report_steps_by_rows_local
 /-- Replacing the initial Link state leaves the native drain return intact
 when the first pull has the same result. -/
 theorem drain_link_up_of_first_pull_eq {S : Type} {upper : Upper S}
-    {stack next : Stack R MB} {before after : S} {shifted : StackDriven.LinkState}
+    {stack next : stackOn! lm R MB} {before after : S} {shifted : lm.State}
     (pull : StackEffect.linkPull stack.link stack.last_now = StackEffect.linkPull shifted stack.last_now)
-    (native : Stack.drain_link_up upper stack before = ok (next, after)) :
-    Stack.drain_link_up upper { stack with link := shifted } before = ok (next, after) := by
+    (native : Stack.drain_link_up lm.mem upper stack before = ok (next, after)) :
+    Stack.drain_link_up lm.mem upper { stack with link := shifted } before = ok (next, after) := by
   unfold Stack.drain_link_up at native ⊢
   obtain ⟨⟨link1, ip1, middle1⟩, hLoop, native⟩ := Library.bind_ok_inv native
   obtain ⟨_, hSync, native⟩ := Library.bind_ok_inv native
@@ -114,9 +117,9 @@ theorem drain_link_up_of_first_pull_eq {S : Type} {upper : Upper S}
 
 /-- An idle first pull that leaves Link untouched only updates the due cache. -/
 theorem drain_link_up_idle_keeps_layers {S : Type} {upper : Upper S}
-    {stack next : Stack R MB} {before after : S}
+    {stack next : stackOn! lm R MB} {before after : S}
     (pull : StackEffect.linkPull stack.link stack.last_now = ok (.Nothing, stack.link))
-    (native : Stack.drain_link_up upper stack before = ok (next, after)) :
+    (native : Stack.drain_link_up lm.mem upper stack before = ok (next, after)) :
     next.link = stack.link ∧ next.ip = stack.ip ∧ next.turn = stack.turn ∧ after = before := by
   unfold Stack.drain_link_up at native
   obtain ⟨⟨link, ip, middle⟩, loop, native⟩ := Library.bind_ok_inv native

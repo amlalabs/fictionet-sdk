@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
 import StackProofs.Top.Glue.PollPublicPollJoinState
@@ -14,8 +15,8 @@ asks for it, or refuses. Every one of these calls returns. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
-open StackDriven.Prepare (linkTakes ipTakes ipLayer)
-open StackEffect.Tx (linkMem ipMem)
+open StackDriven.Prepare (ipTakes ipLayer)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
@@ -24,7 +25,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- Link and IP at their histories, ready for a transport's turn. -/
-structure LowerAt (m : PublicModel p) (s : Stack p.R p.MB) : Prop where
+structure LowerAt (m : PublicModel p) (s : stackOn! p.link p.R p.MB) : Prop where
   link : m.base.link.Rel₁ s.link m.linkLog m.linkEvents
   ip : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip m.ipLog m.ipEvents
   clock : s.ip.host.now.val ≤ callTime s.last_now
@@ -33,13 +34,13 @@ theorem PublicTurnReady.lowerAt {before : p.State} (ready : PublicTurnReady p be
     LowerAt m (unlimitedStack before.ifaceState.stack) :=
   ⟨ready.2.link, ready.2.ip, ready.2.clock⟩
 
-theorem LowerAt.medium {s : Stack p.R p.MB} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
+theorem LowerAt.medium {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
   have link := at_.link
   rw [m.base.linkRel] at link
   exact (configuredLinkRelForMedium_media link).1
 
 /-- IP's answer for the unit `rq`. A packet it can carry fits the interface's MTU, and is written. -/
-structure IpCarries (m : PublicModel p) (s : Stack p.R p.MB)
+structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.R p.MB)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (answer : layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
   decides : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) s.ip.host rq = ok answer
@@ -50,7 +51,7 @@ structure IpCarries (m : PublicModel p) (s : Stack p.R p.MB)
     ∃ ip out', (ipTakes p.R p.MB).LayerInst.wrap s.ip s.last_now rq out = ok (ip, out') ∧ out'.length = out.length
   wants : ∃ ip, (ipTakes p.R p.MB).LayerInst.want s.ip s.last_now rq = ok ip
 
-theorem LowerAt.ip_carries {s : Stack p.R p.MB} (at_ : LowerAt m s)
+theorem LowerAt.ip_carries {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, IpCarries m s rq answer := by
   have spec := ipNativeUnifiedRel_admittedClockSpec (R := p.R) (MB := p.MB) m.base.ipCfg [] [] [] publicInitialSix
     m.base.ipStart m.base.mtu m.base.ipMtu
@@ -77,18 +78,18 @@ theorem LowerAt.ip_carries {s : Stack p.R p.MB} (at_ : LowerAt m s)
     exact ⟨ip', out', wrap, length'⟩
 
 /-- Link's answer on Ethernet for IP's packet `rq`. -/
-inductive LinkCarries (now : U64) (link : StackDriven.LinkState) (rq : fictionet_interface_packets.Frame U32) :
-    fictionet_layer_link.SendTo → StackDriven.LinkState → Prop
-  | now {mac next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Now mac, next))
+inductive LinkCarries (now : U64) (link : p.link.State) (rq : fictionet_interface_packets.Frame U32) :
+    fictionet_layer_link.SendTo → p.link.State → Prop
+  | now {mac next} (sends : fictionet_layer_link.Link.send_to p.link.mem link rq = ok (.Now mac, next))
       (wraps : ∀ out : Slice U8, out.length = 14 + rq.bytes.val →
-        ∃ last out', fictionet_layer_link.Link.wrap_resolved linkMem next now rq mac out = ok (last, out') ∧
+        ∃ last out', fictionet_layer_link.Link.wrap_resolved p.link.mem next now rq mac out = ok (last, out') ∧
           out'.length = out.length) : LinkCarries now link rq (.Now mac) next
-  | later {next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Later, next))
-      (wants : ∃ asked, linkTakes.LayerInst.want next now rq = ok asked) : LinkCarries now link rq .Later next
-  | never {why next} (sends : fictionet_layer_link.Link.send_to linkMem link rq = ok (.Never why, next)) :
+  | later {next} (sends : fictionet_layer_link.Link.send_to p.link.mem link rq = ok (.Later, next))
+      (wants : ∃ asked, p.link.takes.LayerInst.want next now rq = ok asked) : LinkCarries now link rq .Later next
+  | never {why next} (sends : fictionet_layer_link.Link.send_to p.link.mem link rq = ok (.Never why, next)) :
       LinkCarries now link rq (.Never why) next
 
-theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
+theorem LowerAt.link_carries {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
     (now : U64) (rq : fictionet_interface_packets.Frame U32) :
     ∃ answer next, LinkCarries now s.link rq answer next := by
   have coherent : LinkLayerArp.LinkCoherent s.link := by
@@ -96,9 +97,9 @@ theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : 
     rw [m.base.linkRel] at link
     exact (configuredLinkRelForMedium_media link).2 medium
   obtain ⟨answer, next, header, live, _, now_, _⟩ := m.base.link.m₁.header rq at_.link
-  have ran : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem s.link rq =
+  have ran : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header p.link.mem s.link rq =
     ok (answer, next) := header
-  have sent := LinkEffect.send_to_of_header linkMem ran
+  have sent := LinkEffect.send_to_of_header p.link.mem ran
   cases answer with
   | Never why => exact ⟨_, _, .never sent⟩
   | Later =>
@@ -115,7 +116,7 @@ theorem LowerAt.link_carries {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : 
     refine ⟨_, _, .now sends fun out length => ?_⟩
     obtain ⟨last, out', _, wrap, length', _⟩ := wraps now out (by change fictionet_layer_link.HEADER.val ≤ _; omega)
       (by change out.length - fictionet_layer_link.HEADER.val = _; omega)
-    exact ⟨last, out', (LinkEffect.wrap_to_destination linkMem ether chosen now out).symm.trans wrap, length'⟩
+    exact ⟨last, out', (LinkEffect.wrap_to_destination p.link.mem ether chosen now out).symm.trans wrap, length'⟩
 
 #print axioms LowerAt.ip_carries
 #print axioms LowerAt.link_carries

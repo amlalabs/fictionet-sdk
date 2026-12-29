@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
@@ -15,9 +16,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {Before Waits : Stack p.R p.MB → p.Sockets → Prop}
+variable {p : PublicProfile} {Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop}
 
-structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack p.R p.MB) (ss : p.Sockets) : Prop where
+structure WaitsStand (Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) (a : stackOn! p.link p.R p.MB) (ss : p.Sockets) : Prop where
   marked : StackConfigGenMarked a.config_gen
   waits : Waits a ss
   inStep : facade.needs_config_sync ss.config_gen a.config_gen = ok false ∨
@@ -25,7 +26,7 @@ structure WaitsStand (Waits : Stack p.R p.MB → p.Sockets → Prop) (a : Stack 
 
 namespace WaitsStand
 
-variable {a b : Stack p.R p.MB} {ss after : p.Sockets} (stands : WaitsStand Waits a ss)
+variable {a b : stackOn! p.link p.R p.MB} {ss after : p.Sockets} (stands : WaitsStand Waits a ss)
 
 include stands
 
@@ -52,7 +53,7 @@ end WaitsStand
 
 /-- `sync_sockets` tells the sockets, or they were in step. -/
 theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss told : p.Sockets}
-    (entered : WaitsEntered Waits s.stack ss) (run : iface.InterfaceOf.sync_sockets p.tcp p.udp s ss = ok told) :
+    (entered : WaitsEntered Waits s.stack ss) (run : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s ss = ok told) :
     WaitsInStep Waits s.stack told := by
   obtain ⟨needs, test, run⟩ := public_sync_sockets_of_run run
   cases needs with
@@ -63,11 +64,11 @@ theorem WaitsCarried.told_all (kept : WaitsCarried p Waits) {s : p.Iface} {ss to
     have ⟨_, waits⟩ := entered.held
     exact ⟨.sync entered.marked run, kept.sync waits run _⟩
 
-theorem WaitsInStep.stand {a : Stack p.R p.MB} {ss : p.Sockets} (held : WaitsInStep Waits a ss) : WaitsStand Waits a ss :=
+theorem WaitsInStep.stand {a : stackOn! p.link p.R p.MB} {ss : p.Sockets} (held : WaitsInStep Waits a ss) : WaitsStand Waits a ss :=
   ⟨held.marked, held.waits, .inl held.has⟩
 
 /-- The sockets are given the time of the stack. -/
-theorem WaitsEntered.clocked (kept : WaitsIntake p Before Waits) {a : Stack p.R p.MB} {ss : p.Sockets} {now micros : U64}
+theorem WaitsEntered.clocked (kept : WaitsIntake p Before Waits) {a : stackOn! p.link p.R p.MB} {ss : p.Sockets} {now micros : U64}
     (entered : WaitsEntered Waits a ss) : WaitsEntered Before a (clockedSockets ss now micros) :=
   have clocked {b} (waits : Waits b ss) := kept.first.clock (now := now) (micros := micros) (kept.before waits)
   ⟨entered.marked, entered.held.imp fun _ => clocked, entered.now_.imp_left clocked⟩
@@ -76,8 +77,8 @@ theorem WaitsEntered.clocked (kept : WaitsIntake p Before Waits) {a : Stack p.R 
 theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
     {timestamp eff : time.Instant} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)
     (later : ∀ t : U64, s.stack.last_now.val < t.val → Before { s.stack with last_now := t } ss)
-    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time p.link.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
     WaitsEntered Before cfg.stack (clockedSockets ss timed.stack.last_now timed.clockMicros) := by
   have frame := iface_advance_time_stack advance
   have count : timed.stack.config_gen = s.stack.config_gen := congrArg (·.config_gen) frame

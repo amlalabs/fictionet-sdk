@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollEgressPhase
@@ -17,9 +18,11 @@ receive): `advance_time` at the current stamp, empty-row `Tcp.prepare` and
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -59,8 +62,8 @@ private theorem loopback_sr28 : bareIpLoopbackCidr.address >>> 28#i32 = ok 12#u3
   rwa [UScalar.eq_of_val_eq (by rw [hvv]; decide : v.val = (12#u32 : U32).val)] at hv
 
 /-- `InterfaceOf.advance_time` at `self.now` is a pure no-op. -/
-theorem borrow_advance_time_same {R MB : Usize} (self : iface.InterfaceOf R MB) :
-    iface.InterfaceOf.advance_time self self.now = ok (self.now, self) := by
+theorem borrow_advance_time_same {R MB : Usize} (self : ifaceOn! lm R MB) :
+    iface.InterfaceOf.advance_time lm.mem self self.now = ok (self.now, self) := by
   unfold iface.InterfaceOf.advance_time
   simp only [StackTime.total_micros_eq]
   simp
@@ -112,7 +115,7 @@ theorem borrow_tcp_wake_empty (h : AppBorrowTcpHost)
 
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`
 may advance via `Link.advance`; every other link and IP field is untouched. -/
-theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Instant)
+theorem borrow_lower_drain_idle {R MB : Usize} (st : stackOn! lm R MB) (now : time.Instant)
     (dev : BareIpLoopbackState) (changed : Bool)
     (hOwed : st.link.owed_len = 0#usize) (hLinkDue : st.link_due = core.num.U64.MAX)
     (hLastLe : st.last_now ≤ facade.MAX_INSTANT_MS)
@@ -122,7 +125,7 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     (hWant : st.ip.host.want_wake = core.num.U64.MAX)
     (hP4 : st.ip.host.has_pmtu4 = false) (hP6 : st.ip.host.has_pmtu6 = false) :
     ∃ link',
-      fictionet_layer_link.Link.advance linkMem st.link st.last_now = ok link' ∧
+      fictionet_layer_link.Link.advance lm.mem st.link st.last_now = ok link' ∧
       (link' = st.link ∨ ∃ t, link' = { st.link with now := t }) ∧
       LowerDrain bareIpLoopbackDevice now st dev changed { st with link := link' } dev true changed := by
   have hLastLtMax : st.last_now < core.num.U64.MAX := by
@@ -130,15 +133,15 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     have h1 : st.last_now.val ≤ 9223372036854775 := hLastLe
     have h2 : core.num.U64.MAX.val = 18446744073709551615 := by decide
     change st.last_now.val < core.num.U64.MAX.val; omega
-  have hNoLink : tx.Stack.needs_link_drain st = ok false := by
+  have hNoLink : tx.Stack.needs_link_drain lm.mem st = ok false := by
     unfold tx.Stack.needs_link_drain
     have hGe : ¬ st.last_now ≥ st.link_due := by
       rw [hLinkDue]; exact not_le_of_gt hLastLtMax
     simp [hOwed, hGe]
   let link' := LinkEffect.advancedLink st.link st.last_now
-  have hAdv : fictionet_layer_link.Link.advance linkMem st.link st.last_now = ok link' := LinkEffect.advance_eq _ _ _
+  have hAdv : fictionet_layer_link.Link.advance lm.mem st.link st.last_now = ok link' := LinkEffect.advance_eq _ _ _
   have hLinkShape : link' = st.link ∨ ∃ u, link' = { st.link with now := u } := .inr ⟨_, rfl⟩
-  have hNoIp : tx.Stack.needs_ip_drain { st with link := link' } = ok false := by
+  have hNoIp : tx.Stack.needs_ip_drain lm.mem { st with link := link' } = ok false := by
     unfold tx.Stack.needs_ip_drain
       fictionet_layer_ip.reasm.Reassembly.wake
     have hNotMax : ¬ core.num.U64.MAX ≤ st.last_now := not_le_of_gt hLastLtMax
@@ -151,7 +154,7 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
       ok st.ip.host := by
     unfold fictionet_layer_ip.Host.path_mtu_clock
     simp [hP4, hP6]
-  have hPrepLower : tx.Stack.prepare_lower st = ok (none, { st with link := link' }) := by
+  have hPrepLower : tx.Stack.prepare_lower lm.mem st = ok (none, { st with link := link' }) := by
     unfold tx.Stack.prepare_lower
     apply thenOk hNoLink
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -159,7 +162,7 @@ theorem borrow_lower_drain_idle {R MB : Usize} (st : Stack R MB) (now : time.Ins
     apply thenOk hNoIp
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact thenOk hPmtu rfl
-  have hStep : iface.egress.InterfaceOf.lower_step bareIpLoopbackDevice st now dev =
+  have hStep : iface.egress.InterfaceOf.lower_step lm.mem bareIpLoopbackDevice st now dev =
       ok (.Nothing, { st with link := link' }, dev) := by
     unfold iface.egress.InterfaceOf.lower_step
     exact thenOk hPrepLower rfl
@@ -218,7 +221,7 @@ theorem borrow_host_is_direct4_loopback {R MB : Usize} (h : StackHost R MB)
 
 /-- `tx.Stack.tx_ip_header` on `192.0.2.1 -> 192.0.2.1` returns `Sending.Now`
 with a 20-byte IPv4 header. -/
-theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : Stack R MB) (payLen : U32)
+theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : stackOn! lm R MB) (payLen : U32)
     (hLen : st.ip.host.v4_len = 1#usize)
     (hHead : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (hHop : st.ip.host.config.hop_limit = 64#u8)
@@ -231,7 +234,7 @@ theorem borrow_tx_ip_header_loopback {R MB : Usize} (st : Stack R MB) (payLen : 
         protocol := PROTOCOL, tos := 0#u8, hop_limit := none, df_mode := .Want,
         options := (), payload := payLen, receiver_limit := none, initializing := false }
     ∃ bytes, 20#u32 + payLen = ok bytes ∧
-      tx.Stack.tx_ip_header { st with turn := .Second } req =
+      tx.Stack.tx_ip_header lm.mem { st with turn := .Second } req =
         ok (.Now {
           len := 20#usize,
           requested := { next_hop := .V4 borrowedBareIpLoopbackOctets, bytes, tos := 0#u8 },
@@ -331,7 +334,7 @@ datagram: `Udp.emit` (`UdpLayerTop.OnlySend.emit`) followed by `Ip.wrap` (`ipv4.
 `Ipv4Write.ipv4_header_write`), emptying row 0's transmit queue and producing
 exact `Ipv4Encodes` and `Udp.Encodes` proofs on the emitted frame. -/
 theorem borrow_emit_udp_ip_loopback
-    {R MB : Usize} (st : Stack R MB) (u : AppBorrowUdpState)
+    {R MB : Usize} (st : stackOn! lm R MB) (u : AppBorrowUdpState)
     (rowA rowB : BorrowRow) (m : Meta) (met : Slice Meta) (pay data buf : Slice U8)
     (portA portB : U16) (payLen : U32) (udpLen total : Usize)
     (hRows : u.rows = mkSlice [rowA, rowB] (by simp))
@@ -367,7 +370,7 @@ theorem borrow_emit_udp_ip_loopback
       let rowA' : BorrowRow := { rowA with tx := qTxEmpty }
       let u' : AppBorrowUdpState :=
         { u with rows := mkSlice [rowA', rowB] (by simp), turn := 1#usize, chosen := core.num.Usize.MAX }
-      tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
+      tx.Stack.emit_udp_ip lm.mem borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
         ok ({ st with ip := ip', turn := .First }, u', pkt) ∧
       qTxEmpty.len = 0#usize ∧
       pkt.length = 28 + data.length ∧
@@ -518,7 +521,7 @@ theorem borrow_emit_udp_ip_loopback
     apply thenOk (a := true) rfl
     apply thenOk hWriteRun
     rfl
-  have hEmitRun : tx.Stack.emit_udp_ip borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
+  have hEmitRun : tx.Stack.emit_udp_ip lm.mem borrowUdpMem { st with turn := .Second } { u with chosen := 0#usize } plan buf =
       ok ({ st with ip := { st.ip with host := hCached }, turn := .First },
           { u with rows := mkSlice [{ rowA with tx := qTxEmpty }, rowB] (by simp),
                    turn := 1#usize, chosen := core.num.Usize.MAX }, pkt0) := by

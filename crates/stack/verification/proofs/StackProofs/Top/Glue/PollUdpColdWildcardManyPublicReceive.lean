@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietHead
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietTracked
@@ -22,11 +23,13 @@ open FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+variable {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
@@ -35,7 +38,7 @@ next frame of this exact native receive loop. -/
 structure ColdWildcardIngressLower (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
-    (stack : Stack R MB) (linkLog : List E) (linkHistory : List PollLinkEv)
+    (stack : stackOn! lm R MB) (linkLog : List E) (linkHistory : List PollLinkEv)
     (ipLog : List IpNativeRoutedEv) (ipHistory : List IpEv) : Prop where
   link : pack.Rel₁ stack.link linkLog linkHistory
   ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor stack.ip ipLog ipHistory

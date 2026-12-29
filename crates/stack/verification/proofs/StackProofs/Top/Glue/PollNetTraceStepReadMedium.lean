@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readMedium_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : fictionet_layer_link.Medium}
-      (ran : iface.settings.InterfaceOf.medium before.ifaceState = ok answer) :
+      (ran : iface.settings.InterfaceOf.medium p.link.mem before.ifaceState = ok answer) :
     (PublicCall.readMedium (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Library
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollEgressState
@@ -14,6 +15,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -32,11 +35,11 @@ TCP has the next turn. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
-    (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
-    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
+    (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
+    (next : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
+    (stop : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
     Result Out := do
-  let tick ← Stack.impl.last_now s.ifaceState.stack
+  let tick ← Stack.impl.last_now lm.mem s.ifaceState.stack
   let due ← if tcpIdle then ok false else
     sockets.tcp.TcpSockets.egress_due tcp { s.sockets.tcp with now := tick } tick
   let (udpState, waits) ← if udpEmpty then ok (s.sockets.udp, false) else do
@@ -47,18 +50,18 @@ def egressRoundBody {Out : Type}
   let ready := { s with sockets := { s.sockets with tcp := { s.sockets.tcp with now := tick }, udp := udpState } }
   if due || waits then
     let (went, ifaceState, dev, socketSet, marked) ← iface.egress.InterfaceOf.turn
-      isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets (due, waits) changed
+      isIp lm.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets (due, waits) changed
     let turned := { ready with ifaceState, dev, sockets := socketSet }
     match went with
     | .Sent => next turned true
     | .Retry =>
       let (lower, stack, nextDev) ← iface.egress.InterfaceOf.lower_step
-        driver turned.ifaceState.stack now turned.dev
+        lm.mem driver turned.ifaceState.stack now turned.dev
       let lowerState := { turned with ifaceState := { turned.ifaceState with stack }, dev := nextDev }
       match lower with
       | .Sent =>
         let (continues, ifaceState, dev, marked) ← iface.egress.InterfaceOf.lower_drain
-          driver lowerState.ifaceState now lowerState.dev true
+          lm.mem driver lowerState.ifaceState now lowerState.dev true
         let drained := { lowerState with ifaceState, dev }
         let sockets ← pullAfterRetry udp drained
         if continues then next { drained with sockets } marked else stop { drained with sockets } marked .full
@@ -75,8 +78,8 @@ def egressRoundBody {Out : Type}
 def egressRound
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
-    Result (EgressAdvance (EgressState R MB D TM UM TE UE B G C O U P Rows Addr)) :=
+    (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
+    Result (EgressAdvance (EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr)) :=
   egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
     (fun state marked => ok (.next state marked)) (fun state marked ended => ok (.stop state marked ended))
 
@@ -86,9 +89,9 @@ depending on its recursive call. -/
 theorem egressRound_bind {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
-    (next : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
-    (stop : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
+    (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
+    (next : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
+    (stop : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Bool → EgressEnd → Result Out) :
     Std.bind (egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed)
       (fun result => match result with
         | .next state marked => next state marked
@@ -134,12 +137,12 @@ recursion for the continuation. A round that stops settles its end. -/
 theorem egress_until_blocked_unroll
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
-    iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
+    (s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
+    iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle lm.mem driver tcp udp
       s.ifaceState now s.dev s.sockets changed =
     egressRoundBody isIp udpEmpty tcpIdle driver now tcp udp s changed
       (fun next marked => iface.egress.InterfaceOf.egress_until_blocked_loop
-        isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
+        isIp udpEmpty tcpIdle lm.mem driver tcp udp next.ifaceState now next.dev next.sockets marked)
       (fun stop marked ended => do
         let (answer, out) ← ended.settle tcp udp stop marked
         ok (answer, out.toTuple)) := by

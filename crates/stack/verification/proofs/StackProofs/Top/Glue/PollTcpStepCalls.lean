@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.DeferUdpEth
@@ -19,6 +20,8 @@ sequence of its layer calls, so a fact each of them keeps is kept by the step. -
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -87,8 +90,8 @@ theorem TcpEgressCalls.after_prepare {now : U64} {a b : fictionet_layer_tcp.Tcp 
   · exact ⟨_, run⟩
 
 theorem prepare_tcp_ip_calls
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
-    (h : tx.Stack.prepare_tcp_ip mem st t = ok (step, st', t')) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
+    (h : tx.Stack.prepare_tcp_ip lm.mem mem st t = ok (step, st', t')) :
     TcpEgressCalls mem st.last_now t false t' (match step with | .Retry => false | _ => true) := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h with
   | idle offered | emit offered _ _ => exact TcpEgressCalls.nil.prepared offered
@@ -96,9 +99,9 @@ theorem prepare_tcp_ip_calls
   | never offered _ unsent => exact (TcpEgressCalls.nil.prepared offered).unsent unsent
 
 theorem defer_tcp_eth_calls
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {now : U64} {req : fictionet_interface_packets.Frame U32}
-    (h : tx.Stack.defer_tcp_eth mem st t now req = ok (st', t')) :
+    (h : tx.Stack.defer_tcp_eth lm.mem mem st t now req = ok (st', t')) :
     TcpEgressCalls mem now t true t' false := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
   | @waits _ _ hop _ _ _ _ _ named _ deferred =>
@@ -107,8 +110,8 @@ theorem defer_tcp_eth_calls
     | some _ => exact (TcpEgressCalls.nil.waiting named).deferred deferred
 
 theorem prepare_tcp_eth_calls
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
-    (h : tx.Stack.prepare_tcp_eth mem st t = ok (step, st', t')) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
+    (h : tx.Stack.prepare_tcp_eth lm.mem mem st t = ok (step, st', t')) :
     TcpEgressCalls mem st.last_now t false t' (match step with | .Retry => false | _ => true) := by
   cases StackEffect.Tx.PrepareTcpEth.of_run h with
   | idle offered | emit offered _ _ _ _ => exact TcpEgressCalls.nil.prepared offered
@@ -119,9 +122,9 @@ theorem prepare_tcp_eth_calls
 
 /-- `emit_tcp_ip` leaves TCP's host, or TCP wrote its segment. -/
 private theorem emit_tcp_ip_host_at
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_ip mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_ip lm.mem mem st t plan buf = ok (st', t', out')) :
     t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
       t st.last_now out = ok (t', written) := by
   unfold tx.Stack.emit_tcp_ip at h; dsimp only at h; split at h
@@ -134,17 +137,17 @@ private theorem emit_tcp_ip_host_at
   · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .inl rfl
 
 theorem emit_tcp_ip_host
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_ip mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_ip lm.mem mem st t plan buf = ok (st', t', out')) :
     t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
       t now out = ok (t', written) :=
   (emit_tcp_ip_host_at h).imp_right fun ⟨out, written, run⟩ => ⟨_, out, written, run⟩
 
 theorem emit_tcp_ip_calls
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_ip mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_ip lm.mem mem st t plan buf = ok (st', t', out')) :
     ∃ ready, TcpEgressCalls mem st.last_now t true t' ready := by
   obtain rfl | ⟨_, _, run⟩ := emit_tcp_ip_host_at h
   · exact ⟨_, .nil⟩
@@ -152,9 +155,9 @@ theorem emit_tcp_ip_calls
 
 /-- `emit_tcp_eth` leaves TCP's host, or TCP wrote its segment. -/
 private theorem emit_tcp_eth_host_at
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_eth mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_eth lm.mem mem st t plan buf = ok (st', t', out')) :
     t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
       t st.last_now out = ok (t', written) := by
   unfold tx.Stack.emit_tcp_eth at h; dsimp only at h; split at h
@@ -167,17 +170,17 @@ private theorem emit_tcp_eth_host_at
   · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .inl rfl
 
 theorem emit_tcp_eth_host
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_eth mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_eth lm.mem mem st t plan buf = ok (st', t', out')) :
     t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
       t now out = ok (t', written) :=
   (emit_tcp_eth_host_at h).imp_right fun ⟨out, written, run⟩ => ⟨_, out, written, run⟩
 
 theorem emit_tcp_eth_calls
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_eth mem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_eth lm.mem mem st t plan buf = ok (st', t', out')) :
     ∃ ready, TcpEgressCalls mem st.last_now t true t' ready := by
   obtain rfl | ⟨_, _, run⟩ := emit_tcp_eth_host_at h
   · exact ⟨_, .nil⟩
@@ -187,9 +190,9 @@ theorem emit_tcp_eth_calls
 theorem send_tcp_ip_calls
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {st st' : Stack R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {st st' : stackOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.IpPlan} {ts : time.Instant} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_tcp_ip driver tcp udp st set plan ts dev =
+    (h : iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp st set plan ts dev =
       ok (sent, st', set', dev')) :
     (∃ ready, TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst st.last_now set.tcp.host true set'.tcp.host ready) ∧
       set'.udp = set.udp := by
@@ -201,9 +204,9 @@ theorem send_tcp_ip_calls
 theorem send_tcp_eth_calls
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {st st' : Stack R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {st st' : stackOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {ts : time.Instant} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_tcp_eth driver tcp udp st set plan ts dev =
+    (h : iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp st set plan ts dev =
       ok (sent, st', set', dev')) :
     (∃ ready, TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst st.last_now set.tcp.host true set'.tcp.host ready) ∧
       set'.udp = set.udp := by
@@ -215,9 +218,9 @@ theorem send_tcp_eth_calls
 theorem tcp_step_calls (isIp : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     (∃ ready, TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst s.stack.last_now set.tcp.host false set'.tcp.host ready) ∧
       set'.udp = set.udp := by

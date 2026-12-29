@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.SidesAnswered
 import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
@@ -31,13 +32,15 @@ open StackIpTold (ipLessonCall ipLessonAnswer)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
 /-- The stack with no receive limit. The Link relation is of the link as it reads a frame
 within the limit; a longer one never reaches its decoder. -/
-abbrev unlimitedStack {R MB : Usize} (s : Stack R MB) : Stack R MB :=
+abbrev unlimitedStack {R MB : Usize} (s : stackOn! lm R MB) : stackOn! lm R MB :=
   { s with link := { s.link with receive_limit := core.num.Usize.MAX } }
 
 /-- The IP layer at `point` is `ip`. -/

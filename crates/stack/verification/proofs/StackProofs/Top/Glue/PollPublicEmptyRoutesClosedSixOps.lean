@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -25,6 +26,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -77,8 +80,8 @@ empty static routes and `n6 = 0`). -/
 theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm R MB}
+    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     EmptySixFitContext s.cx := by
   have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   refine ⟨emptyContextRoutes_of_iface_new ifaceNew, ?_⟩
@@ -92,8 +95,8 @@ unconditionally across the entire native `68..65535` MTU range. -/
 theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm R MB}
+    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.stack.ip.host.six.len = 0#usize ∧
     s.stack.ip.host.address_limits.2 = 4#usize ∧
     SixFitBounds s.stack.ip := by
@@ -129,7 +132,7 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
 and establishes `SixFitBounds out.ip` whenever `addrs6Len ≤ 4` and any nonzero
 `addrs6Len` runs on a `1280 ≤ mtu` interface. -/
 theorem stack_configure_true_six_fit {R MB : Usize}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
@@ -137,7 +140,7 @@ theorem stack_configure_true_six_fit {R MB : Usize}
     (hLim4 : 4 ≤ before.ip.host.address_limits.2.val)
     (hLe4 : addrs6Len.val ≤ 4)
     (hMtu : addrs6Len.val ≠ 0 → 1280 ≤ before.ip.host.config.mtu.val)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     SixFitBounds out.ip ∧ 4 ≤ out.ip.host.address_limits.2.val := by
   obtain ⟨post, _⟩ := stack_configure_native_readback bounds owed returned
   have hLimOut : 4 ≤ out.ip.host.address_limits.2.val := by

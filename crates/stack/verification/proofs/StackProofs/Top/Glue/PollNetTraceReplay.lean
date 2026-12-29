@@ -55,7 +55,7 @@ def PublicCall.DeviceCalls {p : PublicProfile} {before after : p.State} (call : 
       TxGrantTrace p.driver input.now input.state.dev (writes.map DeviceTransmitFrame.operation) next.dev ∧
       events = frames.map .received ++ writes.map .transmitted
   | .pollEgress timestamp _ next _ => ∃ eff timed, ∃ writes : List (DeviceTransmitFrame p.D),
-      iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) ∧
+      iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
       TxGrantTrace p.driver eff before.dev (writes.map DeviceTransmitFrame.operation) next.dev ∧
       events = writes.map .transmitted
   | .pollIngressSingle timestamp answer next _ => ∃ eff timed cfg acquiring active ready frame,

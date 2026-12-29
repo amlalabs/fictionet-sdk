@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpSettingTimeout
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
@@ -14,6 +15,8 @@ open Machines Machines.Calls FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerTop IpLayerReassemble
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -51,9 +54,9 @@ theorem IpNativeUnifiedAt.kept_timeout
 /-- `set_reassembly_timeout` on the relation, for any duration. A timeout IP takes is stored in
 the configuration, the model's setting and the RFC state; a refused one leaves all three. -/
 theorem IpNativeUnifiedAt.timeout_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : Stack R MB}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB}
     {timeout : time.Duration} {answer : Bool}
-    (run : Stack.set_reassembly_timeout before timeout = ok (answer, out))
+    (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (answer, out))
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let ms := StackEffect.millis timeout
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor
@@ -92,10 +95,10 @@ theorem IpNativeUnifiedAt.timeout_step
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq }
 
-theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : Stack R MB}
+theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm R MB}
     {timeout : time.Duration} {answer : Bool}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.set_reassembly_timeout before timeout = ok (answer, out)) :
+    (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (answer, out)) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
       (l ++ [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))])
       (h ++ timeoutCalls (StackEffect.millis timeout) answer) := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicReceive
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
@@ -13,6 +14,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -21,15 +24,15 @@ variable {R MB : Usize}
 exact routed model and API observation at the returned state and keeps the
 clock needed by the subsequent native receive. -/
 theorem coldWildcardIngress_set_acquiring4
-    {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+    {E : Type} {linkBase : lm.State} {mtu : U32}
     {pack : LinkBundlePack linkBase mtu E}
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    {before after : Stack R MB} {active : Bool}
+    {before after : stackOn! lm R MB} {active : Bool}
     (lower : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor before ll lh il ih)
     (valid : StackUdpSourcesValid before)
-    (run : Stack.set_acquiring4 before active = ok after) :
+    (run : Stack.set_acquiring4 lm.mem before active = ok after) :
     let enabled := match before.link.medium with | .Ethernet => active | .Ip => false
     StackUdpSourcesValid after ∧ after.link = before.link ∧ after.last_now = before.last_now ∧
     ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor after ll lh

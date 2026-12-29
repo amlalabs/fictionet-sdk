@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTurns
 import StackProofs.Top.Glue.PollEgressPhase
@@ -11,6 +12,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic => `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -22,14 +25,14 @@ local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryI
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {s s' : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, s', after)) :
+    {s s' : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s before = ok (quiet, s', after)) :
     UdpTableAged udp before.udp after.udp := by
   have drain : ∀ {start ip out tick} {b : Socks},
-      StackEffect.DrainRun (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
+      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
       UdpTableAged udp b.udp out.2.2.udp := by
     intro start ip out tick b run
     induction run with
@@ -40,8 +43,8 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
         | none, h => by cases Library.ok_inj h; exact UdpTableAged.refl _
         | some _, h => udpSocketFailedV6_aged storage entriesLaw h
       exact (first.trans (udpSocketUnblocked_aged storage told)).trans ih
-  have maintain : ∀ {changed} {st : Stack R MB} {mid : Socks},
-      Stack.poll_maintenance_now (socketUpper tcp udp) s.stack before = ok (changed, st, mid) →
+  have maintain : ∀ {changed} {st : stackOn! lm R MB} {mid : Socks},
+      Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) s.stack before = ok (changed, st, mid) →
       UdpTableAged udp before.udp mid.udp := by
     intro changed st mid run
     rw [poll_maintenance_now_eq] at run

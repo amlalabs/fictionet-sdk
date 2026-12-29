@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 
 /-! `Stack::set_any_ip` on the unified native IP relation: the one event `.anyIp`. The
@@ -10,6 +11,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -52,8 +55,8 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
 theorem IpNativeUnifiedAt.any_ip_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : Stack R MB} {on : Bool}
-    (run : Stack.set_any_ip before on = ok out)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB} {on : Bool}
+    (run : Stack.set_any_ip lm.mem before on = ok out)
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let reading := anyIpReadingOf before
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip

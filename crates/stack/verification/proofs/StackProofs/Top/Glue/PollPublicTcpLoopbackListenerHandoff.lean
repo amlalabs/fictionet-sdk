@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicNetAcceptLaws
@@ -12,6 +13,8 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -212,7 +215,7 @@ theorem loopback_add_tcp_full_of_two_named (ss : AppVecSockets)
 branch, preserving the socket set and returning the original live stream.
 The listener is unarmed because both slots are named. -/
 theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
-    (before : AppVecState 7172#usize standardMessages D) (listener : sockets.listener.Listening)
+    (before : AppVecState lm 7172#usize standardMessages D) (listener : sockets.listener.Listening)
     (serverHandle : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (first second : sockets.TcpEntry)
     (hListener : listener.row = some serverHandle) (usable : ListenerUsable listener)
@@ -680,7 +683,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
 /-- Readback of fields retained by the native rearm and the actual fresh
 listener's wake and owed state. -/
 structure LoopbackListenerRearmContinuity {D : Type}
-    (before after : AppVecState 7172#usize standardMessages D) (spare listening : LoopbackTcpRow) : Prop where
+    (before after : AppVecState lm 7172#usize standardMessages D) (spare listening : LoopbackTcpRow) : Prop where
   iface : after.ifaceState = before.ifaceState
   device : after.dev = before.dev
   configGen : after.sockets.config_gen = before.sockets.config_gen
@@ -709,7 +712,7 @@ structure LoopbackListenerRearmContinuity {D : Type}
 `set_options` and `listen` on the free third slot, while handing the
 original established handle to the caller and preserving both live rows. -/
 theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
-    (before : AppVecState 7172#usize standardMessages D) (listener : sockets.listener.Listening)
+    (before : AppVecState lm 7172#usize standardMessages D) (listener : sockets.listener.Listening)
     (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
     (first second : sockets.TcpEntry) (port : U16)
     (hListener : listener.row = some serverHandle) (endpoint : listener.«local» = ⟨none, port⟩)
@@ -729,7 +732,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
     (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
     (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
-    ∃ (after : AppVecState 7172#usize standardMessages D) (fresh : sockets.TcpHandle)
+    ∃ (after : AppVecState lm 7172#usize standardMessages D) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
           ok (.Ok (some serverHandle), after.sockets, { listener with row := some fresh }) ∧

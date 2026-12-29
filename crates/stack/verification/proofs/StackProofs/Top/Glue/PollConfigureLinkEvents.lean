@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollNetTraceModel
@@ -17,6 +18,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_lin
 open LinkLayerForm LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -43,7 +46,7 @@ theorem ConfigureLinkCall.Logs.singleton {places time : Nat} {call : ConfigureLi
 /-- The configuration adds `events` to `prior` at `time`, with every IPv6 request preceded by the
 solicitation deferrals it needs. -/
 def ConfigurationLogged {R MB : Usize} (cfg : _root_.Link.Calls.Config)
-    (prior : List LinkConfigEv) (time : Nat) (before : Stack R MB) (calls : List ConfigureLinkCall)
+    (prior : List LinkConfigEv) (time : Nat) (before : stackOn! lm R MB) (calls : List ConfigureLinkCall)
     (events : List LinkConfigEv) : Prop :=
   ∃ own asked, OnlyTime time own ∧ events = own.map .normal ++ asked.flatten ∧
     List.Forall₂ (ConfigureLinkCall.LogChunk before.link.broadcasts_capacity.val time) calls asked ∧
@@ -72,7 +75,7 @@ theorem ConfigureLinkCall.Logs.settingAt {places time : Nat} {call : ConfigureLi
 section Logged
 
 variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
-  {time : Nat} {before : Stack R MB} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
+  {time : Nat} {before : stackOn! lm R MB} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
 
 /-- A configuration event is a clock event, a put-off solicitation, a removal, or the setting of an actual call. -/
 theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : ConfigurationLogged cfg prior time before calls events)
@@ -119,7 +122,7 @@ theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged cfg prior ti
 end Logged
 
 /-- No call of a configuration changes how many broadcast addresses Link has room for. -/
-theorem ConfigureLinkCall.keeps_places {now : U64} {link next : StackDriven.LinkState} :
+theorem ConfigureLinkCall.keeps_places {now : U64} {link next : p.link.State} :
     ∀ {call : ConfigureLinkCall}, call.run now link = ok next → next.broadcasts_capacity = link.broadcasts_capacity
   | .address4 _, run => congrArg (·.broadcasts_capacity) (LinkAddress4.address4_frame _ run)
   | .broadcasts _, run => congrArg (·.broadcasts_capacity) (LinkLayerTop.set_ipv4_broadcasts_frame run)
@@ -208,10 +211,10 @@ private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {
       exact ⟨by rw [state]; exact ht, by rw [state]; exact ha⟩
 
 /-- A relation that follows each call by a chunk follows the whole course. -/
-theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : p.link.State → List LinkConfigEv → Prop}
     (one : ∀ {link events} (call : ConfigureLinkCall), Rel link events → ∃ next event, call.run now link = ok next ∧
       Rel next (events ++ event) ∧ call.LogChunk places time event)
-    {link out : StackDriven.LinkState} {steps : List (ConfigureLinkCall × StackDriven.LinkState)}
+    {link out : p.link.State} {steps : List (ConfigureLinkCall × p.link.State)}
     (course : ConfigureLinkCourse now link steps out) {events : List LinkConfigEv} (rel : Rel link events) :
     ∃ asked, Rel out (events ++ asked.flatten) ∧
       List.Forall₂ (ConfigureLinkCall.LogChunk places time) (steps.map Prod.fst) asked := by
@@ -226,7 +229,7 @@ theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : StackD
 section One
 
 variable {c₀ : _root_.Link.Calls.Config} {lh : LinkCrossed} {now : U64} {places : Usize}
-  {link : StackDriven.LinkState} {ll events : List LinkConfigEv}
+  {link : p.link.State} {ll events : List LinkConfigEv}
 
 private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall)
     (rel : LinkClockRel c₀ link now (ll ++ events) lh ∧ link.broadcasts_capacity = places ∧
@@ -243,9 +246,9 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
   cases call with
   | address4 request =>
     obtain ⟨next, native, _, after⟩ := rel.address4_step request
-    have rows : ({ next with now := now } : StackDriven.LinkState).neighbours =
-        ({ link with now := now } : StackDriven.LinkState).neighbours :=
-      congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
+    have rows : ({ next with now := now } : p.link.State).neighbours =
+        ({ link with now := now } : p.link.State).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame p.link.mem native)
     refine ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),
@@ -328,9 +331,9 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
   cases call with
   | address4 request =>
     obtain ⟨next, native, after, _⟩ := rel.address4_step request
-    have rows : ({ next with now := now } : StackDriven.LinkState).neighbours =
-        ({ link with now := now } : StackDriven.LinkState).neighbours :=
-      congrArg (·.neighbours) (LinkAddress4.address4_frame Mem native)
+    have rows : ({ next with now := now } : p.link.State).neighbours =
+        ({ link with now := now } : p.link.State).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame p.link.mem native)
     exact ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),
@@ -411,8 +414,8 @@ private theorem bareIp_logs {time : Nat} {clock : U64} (call : ConfigureLinkCall
 end One
 
 /-- The Link calls of a configuration move Link's log by the events they log, on any medium. -/
-theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : Stack p.R p.MB} {target : U64}
-    {ll : List LinkConfigEv} {lh : List PollLinkEv} {steps : List (ConfigureLinkCall × StackDriven.LinkState)}
+theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : stackOn! p.link p.R p.MB} {target : U64}
+    {ll : List LinkConfigEv} {lh : List PollLinkEv} {steps : List (ConfigureLinkCall × p.link.State)}
     (stage : base.linkClock.Stage before.link target ll lh) (on : before.link.medium = base.medium)
     (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
     (course : ConfigureLinkCourse before.last_now before.link steps out.link) :
@@ -424,8 +427,8 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
       (base.medium = .Ethernet → LinkArpRequestsRecorded base.linkCfg { before.link with now := target } ll →
         LinkArpRequestsRecorded base.linkCfg { out.link with now := linkCallClock before } (ll ++ events)) := by
   have castStage : base.linkClock.Stage =
-      (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
-    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
+      (configuredLinkStagedClockLaws p.link p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
+    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.link p.R p.MB base.linkCfg base.mtu base.medium True)
       base.linkRel.symm
   have limit := course.unbounded.2.2
   have clock (ethernet : base.medium = .Ethernet) := base.ethernet_clock ethernet stage early cap

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankUdpFrame
@@ -24,12 +25,14 @@ open StackDriven.Prepare (chainPrepare)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst

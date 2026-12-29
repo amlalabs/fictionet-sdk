@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
 import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
 import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
@@ -12,10 +13,11 @@ each of these Links, and every one keeps the actual limit. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
-open StackEffect.Tx (linkMem)
 open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request unboundedReceive_set_ipv4_broadcasts)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -30,23 +32,23 @@ inductive ConfigureLinkCall where
   | broadcasts (addresses : Slice U32)
   | request (request : fictionet_interface_packets.AddressRequest)
 
-def ConfigureLinkCall.run (now : U64) (link : StackDriven.LinkState) :
-    ConfigureLinkCall → Result StackDriven.LinkState
-  | .address4 asked => Link.address4 linkMem link asked
-  | .broadcasts addresses => Link.set_ipv4_broadcasts linkMem link addresses
-  | .request asked => discovery.Link.request linkMem link now asked
+def ConfigureLinkCall.run (now : U64) (link : lm.State) :
+    ConfigureLinkCall → Result lm.State
+  | .address4 asked => Link.address4 lm.mem link asked
+  | .broadcasts addresses => Link.set_ipv4_broadcasts lm.mem link addresses
+  | .request asked => discovery.Link.request lm.mem link now asked
 
 /-- The calls from the first Link to the last, each with the Link it returned. -/
-inductive ConfigureLinkCourse (now : U64) : StackDriven.LinkState →
-    List (ConfigureLinkCall × StackDriven.LinkState) → StackDriven.LinkState → Prop
-  | done (link : StackDriven.LinkState) : ConfigureLinkCourse now link [] link
-  | call {link next out : StackDriven.LinkState} {call : ConfigureLinkCall}
-      {rest : List (ConfigureLinkCall × StackDriven.LinkState)}
+inductive ConfigureLinkCourse (now : U64) : lm.State →
+    List (ConfigureLinkCall × lm.State) → lm.State → Prop
+  | done (link : lm.State) : ConfigureLinkCourse now link [] link
+  | call {link next out : lm.State} {call : ConfigureLinkCall}
+      {rest : List (ConfigureLinkCall × lm.State)}
       (run : call.run now link = ok next) (more : ConfigureLinkCourse now next rest out) :
       ConfigureLinkCourse now link ((call, next) :: rest) out
 
 /-- One call, on the comparison Link. -/
-theorem ConfigureLinkCall.unbounded {now : U64} {call : ConfigureLinkCall} {before after : StackDriven.LinkState}
+theorem ConfigureLinkCall.unbounded {now : U64} {call : ConfigureLinkCall} {before after : lm.State}
     (run : call.run now before = ok after) :
     call.run now (unboundedReceive before) = ok (unboundedReceive after) ∧
       after.receive_limit = before.receive_limit := by
@@ -58,8 +60,8 @@ theorem ConfigureLinkCall.unbounded {now : U64} {call : ConfigureLinkCall} {befo
 /-- The whole course: the same calls in the same order on the comparison Link, with
 the comparison of the actual Link at each return. Each actual Link has the limit of
 the first. -/
-theorem ConfigureLinkCourse.unbounded {now : U64} {before after : StackDriven.LinkState}
-    {steps : List (ConfigureLinkCall × StackDriven.LinkState)}
+theorem ConfigureLinkCourse.unbounded {now : U64} {before after : lm.State}
+    {steps : List (ConfigureLinkCall × lm.State)}
     (course : ConfigureLinkCourse now before steps after) :
     ConfigureLinkCourse now (unboundedReceive before) (steps.map fun step => (step.1, unboundedReceive step.2))
         (unboundedReceive after) ∧
@@ -75,8 +77,8 @@ theorem ConfigureLinkCourse.unbounded {now : U64} {before after : StackDriven.Li
     · exact same
     · exact (each step here).trans same
 
-theorem ConfigureLinkCourse.append {now : U64} {first middle last : StackDriven.LinkState}
-    {steps more : List (ConfigureLinkCall × StackDriven.LinkState)}
+theorem ConfigureLinkCourse.append {now : U64} {first middle last : lm.State}
+    {steps more : List (ConfigureLinkCall × lm.State)}
     (one : ConfigureLinkCourse now first steps middle) (two : ConfigureLinkCourse now middle more last) :
     ConfigureLinkCourse now first (steps ++ more) last := by
   induction one with

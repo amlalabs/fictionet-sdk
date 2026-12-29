@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollUdpColdWildcardManyIngressLower
@@ -11,13 +12,14 @@ import StackProofs.Top.Glue.PollEntryLinkClockSpec
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop FictionetSpec.Ip.Host Machines Machines.Calls UdpLayerTop
-open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+variable {R MB : Usize} {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 variable {pack : LinkBundlePack linkBase mtu E}
@@ -26,10 +28,10 @@ variable {pack : LinkBundlePack linkBase mtu E}
 records that state and its existing staged relation, with the same reached
 native IP and its actual clock admission. -/
 structure ColdWildcardStagedLower (pack : LinkBundlePack linkBase mtu E)
-    (laws : LinkStagedClockLaws R MB pack.Rel₁)
+    (laws : LinkStagedClockLaws lm R MB pack.Rel₁)
     (cfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
-    (stack : Stack R MB) (target : U64) (ll : List E) (lh : List PollLinkEv)
+    (stack : stackOn! lm R MB) (target : U64) (ll : List E) (lh : List PollLinkEv)
     (il : List IpNativeRoutedEv) (ih : List IpEv) : Prop where
   link : laws.Stage stack.link target ll lh
   targetTime : target.val ≤ (Machines.callNow stack.last_now).val
@@ -40,27 +42,27 @@ structure ColdWildcardStagedLower (pack : LinkBundlePack linkBase mtu E)
 before any subsequent callback. The staged arrival bridge thus preserves
 the entire native delivery, including UDP and the cached deadline. -/
 theorem deliver_frame_eq_of_link_arrive_eq {S : Type} {upper : Upper S}
-    {stack : Stack R MB} {link : StackDriven.LinkState} {sockets : S} {frame : Slice U8}
-    (actual : linkTakes.arrive stack.link stack.last_now {bytes := frame} =
-      linkTakes.arrive link stack.last_now {bytes := frame}) :
-    Stack.deliver_frame upper stack sockets frame =
-      Stack.deliver_frame upper {stack with link} sockets frame := by
+    {stack : stackOn! lm R MB} {link : lm.State} {sockets : S} {frame : Slice U8}
+    (actual : lm.takes.arrive stack.link stack.last_now {bytes := frame} =
+      lm.takes.arrive link stack.last_now {bytes := frame}) :
+    Stack.deliver_frame lm.mem upper stack sockets frame =
+      Stack.deliver_frame lm.mem upper {stack with link} sockets frame := by
   unfold Stack.deliver_frame
-  change (_ : Result (Stack R MB × S)) =
+  change (_ : Result (stackOn! lm R MB × S)) =
     (do
-      let (a, reached) ← linkTakes.arrive link stack.last_now {bytes := frame}
+      let (a, reached) ← lm.takes.arrive link stack.last_now {bytes := frame}
       let (s, out) ← match a with
-        | .Done => Stack.link_took upper {stack with link := reached} sockets
+        | .Done => Stack.link_took lm.mem upper {stack with link := reached} sockets
         | .Up packet => do
           let (refused, ip, sockets') ← deliver_ip_packet upper stack.ip sockets stack.last_now packet
           match refused with
           | none => ok ({stack with link := reached, ip}, sockets')
-          | some why => Stack.ip_refused upper {stack with link := reached, ip} sockets' stack.last_now why
+          | some why => Stack.ip_refused lm.mem upper {stack with link := reached, ip} sockets' stack.last_now why
         | .Held => do
           let out ← upper.unblocked sockets
           ok ({stack with link := reached}, out)
         | .Refused _ => ok ({stack with link := reached}, sockets)
-      let final ← Stack.sync_link_due s
+      let final ← Stack.sync_link_due lm.mem s
       ok (final, out))
   rw [← actual]
   rfl

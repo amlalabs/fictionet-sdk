@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinReportsArrive
 import StackProofs.Top.Glue.PollPublicPollJoinRxDeliver
 import StackProofs.Top.Glue.PollPublicPollJoinRxUntaught
@@ -14,6 +15,8 @@ open StackDriven.Prepare (ipTakes ipLearns networkTakes networkTold transportsTa
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section Empty
@@ -23,20 +26,20 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_la
 
 /-- IP held the packet and has no record of it: the transports, told of a route that ends (`told`), are asked for a
 report and IP lets the packet go, on both sides. -/
-theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
+theorem deliver_ip_held_none_eq (s : stackOn! lm R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) (packet link ip : _)
-    (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
+    (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes R MB).held ip = ok none)
     (first : StackEffect.RouteTold (hosts tcp udp) s.ip s.last_now u told) :
-    Stack.deliver_frame (hosts tcp udp) s u frame =
+    Stack.deliver_frame lm.mem (hosts tcp udp) s u frame =
       StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = _ at linkUp
+    lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     (StackEffect.Tx.ipMem R MB) s.ip s.last_now packet = _ at ipHeld
-  have lower : (networkTakes R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
+  have lower : (networkTakes lm R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
       ok (.Held, ⟨link, ip, inner⟩) := by
     unfold networkTakes
     dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
@@ -44,7 +47,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : StackDriven.Transport
     simp only [linkUp, ipHeld, bind_ok, uncurry_apply_pair, layer.teach, StackDriven.Prepare.ipLearns,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
-  have lowerHeld : (networkTakes R MB).held ⟨link, ip, inner⟩ = ok none := held
+  have lowerHeld : (networkTakes lm R MB).held ⟨link, ip, inner⟩ = ok none := held
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
     (StackEffect.Tx.ipMem R MB) ip = _ at held
   have lesson (ip : StackDriven.IpState R MB) := StackGlue.teach_eq tcp udp { s with link, ip }
@@ -54,7 +57,7 @@ theorem deliver_ip_held_none_eq (s : Stack R MB) (u told : StackDriven.Transport
   rw [linkUp, bind_ok]
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through
   rw [lower, bind_ok]
-  have through : layer.held_through (networkTakes R MB) (networkTold R MB) (transportsTakes tcp udp)
+  have through : layer.held_through (networkTakes lm R MB) (networkTold lm R MB) (transportsTakes tcp udp)
       (transportsLearns tcp udp) ⟨link, ip, inner⟩
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ s.last_now =
       Std.bind (deliver_ip_held (hosts tcp udp) ip told s.last_now)
@@ -77,13 +80,13 @@ local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "Hosts" => hosts PTcp PUdp
 
 /-- Where the joined layers are after a native delivery they made as one arrival. -/
-private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before mid after : p.Sockets} {control : Control}
-    {frame : Slice U8} (ran : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
+private theorem delivered_view {s : p.Iface} {next : stackOn! p.link p.R p.MB} {before mid after : p.Sockets} {control : Control}
+    {frame : Slice U8} (ran : Stack.deliver_frame p.link.mem Hosts s.stack (socketTransports before) frame =
       ok (next, socketTransports after))
-    (same_ : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
+    (same_ : Stack.deliver_frame p.link.mem Hosts s.stack (socketTransports before) frame =
       StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) s.stack.turn control.holder
         control.networkPending control.transportPending frame) :
-    ∃ answer holder, StackGlue.ifaceArrive PTcp PUdp p.R p.MB (joinedView s mid control) s.stack.last_now
+    ∃ answer holder, StackGlue.ifaceArrive PTcp PUdp p.link p.R p.MB (joinedView s mid control) s.stack.last_now
       { bytes := frame } = ok (answer, joinedView { s with stack := next } after { control with holder }) := by
   have joined := same_.symm.trans ran
   unfold StackGlue.joinedDelivery at joined
@@ -106,9 +109,9 @@ private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before mid
 /-- A delivered frame. TCP got a record of it, and something went up for it, only where that marked the sockets. What went up is in the entries. -/
 theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val)
     (cap : T.val < U64.max) (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
-    {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
+    {s : p.Iface} {next : stackOn! p.link p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
     (now : s.stack.last_now = T)
-    (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after))
+    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after))
     (at_ : PublicJoinedSince m host T (PublicAtMost p T) (SocketsMarked after) takes (joinedView s before control) []) :
     ∃ holder H, PublicJoinedSince m host T (PublicAtMost p T) (SocketsMarked after) takes
         (joinedView { s with stack := next } after { control with holder }) H ∧
@@ -121,7 +124,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   replace at_ : PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after) takes
       (joinedView s mid control) [] := first.keeps at_ (publicJoined_told udpLaws at_)
   have hostsFirst := first.read hosts_.unblocked
-  have joined : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
+  have joined : Stack.deliver_frame p.link.mem Hosts s.stack (socketTransports before) frame =
       StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports mid) s.stack.turn control.holder
         control.networkPending control.transportPending frame → ∃ holder H,
       PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after) takes
@@ -183,10 +186,10 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
         obtain ⟨_, due, run⟩ := Library.bind_ok_inv run
         obtain ⟨stacked, hosts⟩ := Library.ok_pair_inj run
         rw [stacked] at due
-        have network : (networkTakes p.R p.MB).arrive ⟨s.stack.link, s.stack.ip, control.networkPending⟩
+        have network : (networkTakes p.link p.R p.MB).arrive ⟨s.stack.link, s.stack.ip, control.networkPending⟩
             s.stack.last_now { bytes := frame } = ok (.Up record, ⟨link, ip, control.networkPending⟩) := by
           change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-            StackEffect.Tx.linkMem s.stack.link s.stack.last_now { bytes := frame } = _ at linkRan
+            p.link.mem s.stack.link s.stack.last_now { bytes := frame } = _ at linkRan
           change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
             (StackEffect.Tx.ipMem p.R p.MB) s.stack.ip s.stack.last_now packet = _ at ipRan
           unfold networkTakes
@@ -206,7 +209,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
           | Refused why =>
             change (do
               let u ← (ipTakes p.R p.MB).refused ip s.stack.last_now why
-              ok (⟨link, u, control.networkPending⟩ : Network p.R p.MB)) = ok low at refused
+              ok (⟨link, u, control.networkPending⟩ : Network p.link p.R p.MB)) = ok low at refused
             change (ipTakes p.R p.MB).refused ip s.stack.last_now why = ok ip' at answered
             rw [answered, Std.bind_ok] at refused
             exact (Library.ok_inj refused).symm

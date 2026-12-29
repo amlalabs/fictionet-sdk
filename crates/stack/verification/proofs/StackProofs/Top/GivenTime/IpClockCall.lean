@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.TcpConnect
@@ -36,7 +37,7 @@ variable {p : PublicProfile}
 
 /-- The clock a poll's first step leaves: the later of the clock and the time given. -/
 private theorem poll_clock {before timed : p.Iface} {m : PublicModel p} (reached : PublicLowerReached p before m)
-    {timestamp eff : time.Instant} (advance : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) :
+    {timestamp eff : time.Instant} (advance : iface.InterfaceOf.advance_time p.link.mem before timestamp = ok (eff, timed)) :
     timed.stack.last_now.val = max before.stack.last_now.val (wholeMillis timestamp) := by
   rw [← microsToMsVal_whole]
   exact ((maintenanceClock_iff.mp ⟨eff, advance⟩).times reached.maxTime reached.timeRead).1
@@ -56,7 +57,7 @@ private theorem no_steps {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (n
   simp [ipCallsOf] at here
 
 /-- A public call that is one call of IP gives it the stack's clock. -/
-private theorem own_step {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {op : IpOp} {before after : Stack p.R p.MB}
+private theorem own_step {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {op : IpOp} {before after : stackOn! p.link p.R p.MB}
     (made : steps = [⟨.own, [stackCall op before after]⟩]) : ∀ one ∈ ipCallsOf steps, one.now.val = before.last_now.val := by
   subst made
   intro one here

@@ -18,7 +18,7 @@ addressing made from it, accepted or refused, with the list kept beside the stac
 theorem PublicReached.addresses_given {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
-    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
+    (ran : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, next)) :
     ∃ after seen, AddressesGiven before.ifaceState cidrs answer next model after seen ∧
       PublicStepValid p before (· = []) (AddressSteps before.ifaceState cidrs answer next) model after seen ∧
       PublicReached p (before.withIface next) after := by
@@ -59,7 +59,7 @@ theorem PublicReached.addresses_given {p : PublicProfile} {before : p.State} {mo
 /-- The interface that took or refused a list is at a public state, before the sockets hear of it. -/
 theorem PublicReached.given {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
-    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
+    (ran : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, next)) :
     ∃ mid, PublicReached p (before.withIface next) mid :=
   let ⟨mid, _, _, _, there⟩ := reached.addresses_given ran
   ⟨mid, there⟩

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureGiven
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
 
@@ -12,10 +13,12 @@ open IpLayerTop LinkLayerForm LinkLayerState
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
-  {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
+  {time : Nat} {before after : stackOn! lm R MB} {requested : iface.Addressing} {accepted : Bool}
   {link : List LinkConfigEv} {ip : List IpNativeRoutedEv}
 
 /-- Every event of a configuration passes time or is what one of its calls logs. -/

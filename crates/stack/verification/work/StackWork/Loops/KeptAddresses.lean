@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStackCounted.kept_addrs4_loop
 import LinkWork.AddressCalls
 
@@ -6,19 +7,13 @@ import LinkWork.AddressCalls
 open Aeneas Aeneas.Std Result Counted
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace fictionet_stack.Counted
 
-/-- The link as the stack holds it. -/
-private abbrev StackLink :=
-  fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array U32 4#usize)
-    (Array fictionet_layer_link.Neighbour 8#usize) (Array fictionet_layer_link.nd.Own 4#usize)
-    (Array fictionet_layer_link.nd.Neighbour6 8#usize) (Array fictionet_layer_link.nd.Router6 2#usize)
-    (Array fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed 8#usize)
-    (Array fictionet_layer_link.OwedUp 32#usize)
-
-theorem kept_addrs4_loop_rounds_le (link : StackLink) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
+theorem kept_addrs4_loop_rounds_le (link : lm.State) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
     (limit kept at_ : Usize) :
-    Bounded (kept_addrs4_loop link addrs4 limit kept at_) ((limit.val - at_.val) * 7) := by
+    Bounded (kept_addrs4_loop lm.mem link addrs4 limit kept at_) ((limit.val - at_.val) * 7) := by
   generalize hk : limit.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing kept at_ with
   | _ k ih =>
@@ -54,8 +49,8 @@ theorem kept_addrs4_loop_rounds_le (link : StackLink) (addrs4 : Array fictionet_
         exact IH kept1
     · exact Bounded.pure_le _ _
 
-theorem kept_addrs4_work (link : StackLink) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (few : limit.val ≤ 8) : Bounded (kept_addrs4 link addrs4 limit) 57 := by
+theorem kept_addrs4_work (link : lm.State) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
+    (few : limit.val ≤ 8) : Bounded (kept_addrs4 lm.mem link addrs4 limit) 57 := by
   unfold kept_addrs4
   apply (Bounded.bind_tick (K := 56))
   exact (kept_addrs4_loop_rounds_le link addrs4 limit 0#usize 0#usize).mono (by

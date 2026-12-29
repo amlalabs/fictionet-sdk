@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Effect.Facade.Clock
 import StackProofs.Top.Glue.ClockedSockets
@@ -32,6 +33,8 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section AdvanceTime
@@ -44,13 +47,13 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 advances `stack.last_now`, and preserves the microsecond/millisecond clock
 invariant. -/
 theorem advance_time_related
-    (self : iface.InterfaceOf R MB) (timestamp : time.Instant)
+    (self : ifaceOn! lm R MB) (timestamp : time.Instant)
     (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     (related : Related self sockets control joined) :
     ∃ eff self',
-      iface.InterfaceOf.advance_time self timestamp = ok (eff, self') ∧
+      iface.InterfaceOf.advance_time lm.mem self timestamp = ok (eff, self') ∧
       self'.now = eff ∧
       self'.changed = self.changed ∧
       self'.cx = self.cx ∧
@@ -80,7 +83,7 @@ theorem advance_time_related
     have hstack :
         (if clamped.ms_advanced
           then do
-            let (_, s1) ← Stack.advance_clock self.stack clamped.ms
+            let (_, s1) ← Stack.advance_clock lm.mem self.stack clamped.ms
             ok s1
           else ok self.stack) =
         ok { self.stack with last_now := clamped.ms } := by
@@ -115,7 +118,7 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-- `Stack.copied` preserves Link, IP, turn, clock, and `link_due`, and clears
 `AUX_GEN_BIT` in `config_gen`. -/
-theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s') :
+theorem copied_preserves_layers {s s' : stackOn! lm R MB} (h : Stack.copied lm.mem s = ok s') :
     s'.link = s.link ∧ s'.ip = s.ip ∧ s'.turn = s.turn ∧
     s'.last_now = s.last_now ∧ s'.link_due = s.link_due ∧ s'.lookups = s.lookups ∧
     facade.has_aux_flag s'.config_gen = ok false := by
@@ -136,11 +139,11 @@ theorem copied_preserves_layers {s s' : Stack R MB} (h : Stack.copied s = ok s')
 `link_due`, and `turn`, and produces a clean `config_gen` whenever it reports
 a change. -/
 theorem sync6_related
-    (self : iface.InterfaceOf R MB)
+    (self : ifaceOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {changed : Bool} {s' : Stack R MB} {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (hsync : Stack.sync6 self.stack = ok (changed, s'))
+    {changed : Bool} {s' : stackOn! lm R MB} {control : Control}
+    {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    (hsync : Stack.sync6 lm.mem self.stack = ok (changed, s'))
     (related : Related self ss control joined) :
     s'.link = self.stack.link ∧ s'.ip = self.stack.ip ∧ s'.turn = self.stack.turn ∧
     s'.last_now = self.stack.last_now ∧ s'.link_due = self.stack.link_due ∧
@@ -162,11 +165,11 @@ theorem sync6_related
 
 /-- Read the stack frame directly from the returned configuration result. -/
 theorem stack_configure_return_fields
-    {before out : Stack R MB} {applied : Bool}
+    {before out : stackOn! lm R MB} {applied : Bool}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {addrs6Len : Usize}
     {routing : fictionet_layer_ip.given.Routing}
-    (hcfg : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
+    (hcfg : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
     (applied = false → out = before) ∧
       (applied = true →
         out.turn = before.turn ∧ out.last_now = before.last_now ∧
@@ -207,14 +210,14 @@ frames `Poll.Related` to the configured `(link, ip)` (pure stutter when
 `applied = false`), and refreshes `link_due` and clean `config_gen` when
 `applied = true`. -/
 theorem routes_due_related
-    (self : iface.InterfaceOf R MB)
+    (self : ifaceOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {applied : Bool} {s' : Stack R MB} {control : Control}
-    {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (hcfg : Stack.configure self.stack self.cx.addressing.v4 self.cx.addressing.n4
+    {applied : Bool} {s' : stackOn! lm R MB} {control : Control}
+    {joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    (hcfg : Stack.configure lm.mem self.stack self.cx.addressing.v4 self.cx.addressing.n4
       self.cx.addressing.v6 self.cx.addressing.n6 self.cx.addressing.routing = ok (applied, s'))
     (related : Related self ss control joined) :
-    iface.InterfaceOf.routes_due self = ok { self with changed := false, stack := s' } ∧
+    iface.InterfaceOf.routes_due lm.mem self = ok { self with changed := false, stack := s' } ∧
     (applied = false → s' = self.stack) ∧
     (applied = true →
       s'.turn = self.stack.turn ∧ s'.last_now = self.stack.last_now ∧
@@ -225,7 +228,7 @@ theorem routes_due_related
        ⟨joined.upper.first, joined.upper.first_number, joined.upper.second,
          joined.upper.second_number, s'.turn, joined.upper.holder⟩,
        joined.pending⟩ := by
-  have hrun : iface.InterfaceOf.routes_due self = ok { self with changed := false, stack := s' } := by
+  have hrun : iface.InterfaceOf.routes_due lm.mem self = ok { self with changed := false, stack := s' } := by
     unfold iface.InterfaceOf.routes_due
     rw [hcfg, Std.bind_ok]
     rfl
@@ -251,31 +254,31 @@ theorem poll_medium_eq
     (IS_IP : Bool) (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (d : D)
+    (self : ifaceOn! lm R MB) (timestamp : time.Instant) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
-    iface.InterfaceOf.poll_medium IS_IP dev tcp udp self timestamp d ss = (do
-      let (eff, self1) ← iface.InterfaceOf.advance_time self timestamp
-      let self2 ← if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1
+    iface.InterfaceOf.poll_medium IS_IP lm.mem dev tcp udp self timestamp d ss = (do
+      let (eff, self1) ← iface.InterfaceOf.advance_time lm.mem self timestamp
+      let self2 ← if self1.changed then iface.InterfaceOf.routes_due lm.mem self1 else ok self1
       if ss.config_gen != self2.stack.config_gen
       then do
         let b ← facade.has_aux_flag ss.config_gen
         if b
-        then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
+        then iface.InterfaceOf.acquisition_poll lm.mem dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
         else do
-          let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2
+          let ss1 ← iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp self2
               (clockedSockets ss self1.stack.last_now self1.clockMicros)
-          let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
+          let (_, self3, ss2) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self2 ss1
           let (received, self4, d1, ss3) ←
-            iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
-          let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
-          iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
+            iface.ingress.InterfaceOf.receive_frames IS_IP false lm.mem dev tcp udp self3 eff d ss2
+          let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self4 ss3
+          iface.InterfaceOf.finish_frame_cycle IS_IP lm.mem dev tcp udp self5 eff d1 ss4 received udp_tx_empty
       else do
-        let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
+        let (_, self3, ss1) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self2
           (clockedSockets ss self1.stack.last_now self1.clockMicros)
         let (received, self4, d1, ss2) ←
-          iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
-        let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
-        iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
+          iface.ingress.InterfaceOf.receive_frames IS_IP false lm.mem dev tcp udp self3 eff d ss1
+        let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self4 ss2
+        iface.InterfaceOf.finish_frame_cycle IS_IP lm.mem dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
   unfold iface.InterfaceOf.poll_medium sockets.upper.SocketSet.has_ipv4_bootstrap
   rw [advance_clocks_eq]
   rw [Std.bind_assoc]
@@ -291,32 +294,32 @@ theorem poll_medium_dispatch
     (IS_IP : Bool) (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self self1 self2 : iface.InterfaceOf R MB)
+    (self self1 self2 : ifaceOn! lm R MB)
     (timestamp eff : time.Instant) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (hadv : iface.InterfaceOf.advance_time self timestamp = ok (eff, self1))
-    (hroutes : (if self1.changed then iface.InterfaceOf.routes_due self1 else ok self1) = ok self2) :
-    iface.InterfaceOf.poll_medium IS_IP dev tcp udp self timestamp d ss =
+    (hadv : iface.InterfaceOf.advance_time lm.mem self timestamp = ok (eff, self1))
+    (hroutes : (if self1.changed then iface.InterfaceOf.routes_due lm.mem self1 else ok self1) = ok self2) :
+    iface.InterfaceOf.poll_medium IS_IP lm.mem dev tcp udp self timestamp d ss =
       (if ss.config_gen != self2.stack.config_gen
        then do
          let b ← facade.has_aux_flag ss.config_gen
          if b
-         then iface.InterfaceOf.acquisition_poll dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
+         then iface.InterfaceOf.acquisition_poll lm.mem dev tcp udp self2 eff d (clockedSockets ss self1.stack.last_now self1.clockMicros)
          else do
-           let ss1 ← iface.InterfaceOf.sync_sockets_slow tcp udp self2
+           let ss1 ← iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp self2
                (clockedSockets ss self1.stack.last_now self1.clockMicros)
-           let (_, self3, ss2) ← iface.InterfaceOf.pull_phase tcp udp self2 ss1
+           let (_, self3, ss2) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self2 ss1
            let (received, self4, d1, ss3) ←
-             iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss2
-           let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase tcp udp self4 ss3
-           iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss4 received udp_tx_empty
+             iface.ingress.InterfaceOf.receive_frames IS_IP false lm.mem dev tcp udp self3 eff d ss2
+           let (udp_tx_empty, self5, ss4) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self4 ss3
+           iface.InterfaceOf.finish_frame_cycle IS_IP lm.mem dev tcp udp self5 eff d1 ss4 received udp_tx_empty
        else do
-         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase tcp udp self2
+         let (_, self3, ss1) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self2
            (clockedSockets ss self1.stack.last_now self1.clockMicros)
          let (received, self4, d1, ss2) ←
-           iface.ingress.InterfaceOf.receive_frames IS_IP false dev tcp udp self3 eff d ss1
-         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase tcp udp self4 ss2
-         iface.InterfaceOf.finish_frame_cycle IS_IP dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
+           iface.ingress.InterfaceOf.receive_frames IS_IP false lm.mem dev tcp udp self3 eff d ss1
+         let (udp_tx_empty, self5, ss3) ← iface.InterfaceOf.pull_phase lm.mem tcp udp self4 ss2
+         iface.InterfaceOf.finish_frame_cycle IS_IP lm.mem dev tcp udp self5 eff d1 ss3 received udp_tx_empty) := by
   rw [poll_medium_eq]
   simp only [hadv, hroutes, Std.bind_ok, uncurry_apply_pair]
 
@@ -326,12 +329,12 @@ theorem poll_dispatch
     (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : iface.InterfaceOf R MB) (timestamp : time.Instant) (d : D)
+    (self : ifaceOn! lm R MB) (timestamp : time.Instant) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
-    iface.InterfaceOf.poll dev tcp udp self timestamp d ss =
+    iface.InterfaceOf.poll lm.mem dev tcp udp self timestamp d ss =
       match self.stack.link.medium with
-      | .Ip => iface.InterfaceOf.poll_medium true dev tcp udp self timestamp d ss
-      | .Ethernet => iface.InterfaceOf.poll_medium false dev tcp udp self timestamp d ss := by
+      | .Ip => iface.InterfaceOf.poll_medium true lm.mem dev tcp udp self timestamp d ss
+      | .Ethernet => iface.InterfaceOf.poll_medium false lm.mem dev tcp udp self timestamp d ss := by
   unfold iface.InterfaceOf.poll
   simp only [StackEffect.is_ip_medium_eq]
   cases self.stack.link.medium <;> simp

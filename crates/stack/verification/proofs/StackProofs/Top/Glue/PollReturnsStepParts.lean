@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.Decide
 import StackProofs.Top.Glue.PollReturnsRoom
 import StackProofs.Top.Glue.PollReturnsUnitSends
@@ -10,20 +11,22 @@ IP's answer as the stack reads it, where a Link without IPv6 turns a ready heade
 the deadline read again; and the lengths of a frame on Ethernet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- The header the stack gets from IP: IP's answer, or a refusal. -/
-theorem IpCarries.stack_header {s : Stack p.R p.MB} {rq answer} (carries : IpCarries m s rq answer) (turn : layer.Turn) :
-    ∃ sending, tx.Stack.tx_ip_header { s with turn } rq = ok sending ∧
+theorem IpCarries.stack_header {s : stackOn! p.link p.R p.MB} {rq answer} (carries : IpCarries m s rq answer) (turn : layer.Turn) :
+    ∃ sending, tx.Stack.tx_ip_header p.link.mem { s with turn } rq = ok sending ∧
       (sending = answer ∨ ∃ why, sending = .Never why) := by
-  obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family linkMem s.link rq.destination = ok b :=
-    ⟨_, LinkEffect.supports_family_eq linkMem s.link rq.destination⟩
+  obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family p.link.mem s.link rq.destination = ok b :=
+    ⟨_, LinkEffect.supports_family_eq p.link.mem s.link rq.destination⟩
   have decides : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) s.ip.host { rq with options := () } = ok answer :=
     carries.decides
   unfold tx.Stack.tx_ip_header
@@ -37,7 +40,7 @@ theorem IpCarries.stack_header {s : Stack p.R p.MB} {rq answer} (carries : IpCar
     | Later => exact ⟨.Later, by simp, .inl rfl⟩
     | Never why => exact ⟨.Never why, by simp, .inl rfl⟩
 
-theorem link_due_returns {R MB : Usize} (s : Stack R MB) : ∃ s', Stack.sync_link_due s = ok s' := by
+theorem link_due_returns {R MB : Usize} (s : stackOn! lm R MB) : ∃ s', Stack.sync_link_due lm.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]
   split <;> exact ⟨_, rfl⟩
 
@@ -53,7 +56,7 @@ structure EthLengths (b : PublicBase p) (header unit : Nat) (first total frame :
   whole : total.val ≤ frame.val
   most : frame.val ≤ _root_.Link.Calls.linkMaxFrameFor b.mtu
 
-theorem LowerAt.mtu_small {s : Stack p.R p.MB} (at_ : LowerAt m s) : m.base.mtu.val ≤ 65535 := by
+theorem LowerAt.mtu_small {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) : m.base.mtu.val ≤ 65535 := by
   obtain ⟨_, _, _, _, _, _, rel⟩ := at_.ip
   have small := rel.inv.cfgOk.mtu_le
   rw [rel.cfgBase] at small

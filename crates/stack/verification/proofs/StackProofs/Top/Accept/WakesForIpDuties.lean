@@ -95,7 +95,7 @@ theorem ip_duty_of_model (logs : r.ipLog = m.ipLog) (settings : s.ip = m.base.ip
 theorem wakeAt_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)
     (table : TcpTableReady p.tcp before.sockets.tcp) (settings : s.ip = m.base.ipCfg)
     {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
     {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
     ∀ t, Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t := by
@@ -113,7 +113,7 @@ theorem wakeAt_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = 
 theorem wakeIn_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)
     (table : TcpTableReady p.tcp before.sockets.tcp) (settings : s.ip = m.base.ipCfg)
     {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
     {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
     ∀ t, Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)

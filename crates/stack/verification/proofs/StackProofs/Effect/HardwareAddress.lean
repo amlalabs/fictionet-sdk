@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack
 import Library
 import LinkLayer.Top.Hardware
@@ -8,19 +9,21 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
 variable {R MB : Usize}
 
 /-- The stack answers the link's address on Ethernet, and none on bare IP. -/
-theorem hardware_addr_eq (s : Stack R MB) :
-    Stack.hardware_addr s = ok (match s.link.medium with | .Ethernet => some s.link.address | .Ip => none) := by
+theorem hardware_addr_eq (s : stackOn! lm R MB) :
+    Stack.hardware_addr lm.mem s = ok (match s.link.medium with | .Ethernet => some s.link.address | .Ip => none) := by
   unfold Stack.hardware_addr
   exact LinkHardware.hardware_addr_spec _ _
 
 /-- A hardware address the setter took is the link's, and the link is an Ethernet. -/
-theorem set_hardware_addr_taken {before after : Stack R MB} {address : Std.Array U8 6#usize}
-    (ran : Stack.set_hardware_addr before (some address) = ok (true, after)) :
+theorem set_hardware_addr_taken {before after : stackOn! lm R MB} {address : Std.Array U8 6#usize}
+    (ran : Stack.set_hardware_addr lm.mem before (some address) = ok (true, after)) :
     after.link.address = address ∧ after.link.medium = .Ethernet := by
   unfold Stack.set_hardware_addr at ran
   rw [LinkHardware.set_hardware_addr_spec, Std.bind_ok] at ran

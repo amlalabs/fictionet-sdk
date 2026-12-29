@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceive
 import StackProofs.Lemmas.StandardMessages
@@ -9,6 +10,8 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -16,7 +19,7 @@ local notation "MB0" => standardMessages
 
 /-- Execute the public ACK poll using the native receive row and its exact ACK fields. -/
 theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq)

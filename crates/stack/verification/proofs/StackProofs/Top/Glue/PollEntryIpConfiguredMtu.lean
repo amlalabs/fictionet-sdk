@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
 open IpLayerQueue IpLayerSend FictionetSpec.Ip.Host
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -41,7 +44,7 @@ theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState R M
 /-- The actual cache refresh establishes both output bounds from the
 configured device MTU and the IPv6 link MTU. -/
 theorem IpConfiguredPostCommit.keeps_ipEgressMtu
-    {mtu : Usize} {before out : Stack R MB}
+    {mtu : Usize} {before out : stackOn! lm R MB}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
     (start : IpEgressMtu mtu before.ip) :

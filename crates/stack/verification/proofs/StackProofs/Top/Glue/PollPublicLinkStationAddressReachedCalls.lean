@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicLinkStationAddressReachedModel
 import LinkLayer.Top.Written
 import LinkLayer.Top.Broadcasts
@@ -10,28 +11,30 @@ open LinkLayerArp LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "native_arrive" =>
-  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive lm.mem
 local notation "native_pull" =>
-  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull lm.mem
 local notation "native_refused" =>
-  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused Mem
-local notation "native_prepare" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem
-local notation "native_emit" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem
-local notation "native_unsent" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem
-local notation "native_deferred" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem
-local notation "native_unblocked" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked Mem
-local notation "native_header" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem
-local notation "native_wrap" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem
-local notation "native_want" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem
-local notation "native_want_retry" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry Mem
+  Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused lm.mem
+local notation "native_prepare" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare lm.mem
+local notation "native_emit" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem
+local notation "native_unsent" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent lm.mem
+local notation "native_deferred" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred lm.mem
+local notation "native_unblocked" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked lm.mem
+local notation "native_header" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem
+local notation "native_wrap" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem
+local notation "native_want" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem
+local notation "native_want_retry" => Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry lm.mem
 
 /-- One call of the Link that returned, and the frame it wrote. A buffer the call left as it was
 holds no new frame. -/
-inductive StationLinkCall (link : ArrayLink) : ArrayLink → List (Slice U8) → Prop
-  | advance {now after} (ran : Link.advance Mem link now = ok after) : StationLinkCall link after []
+inductive StationLinkCall (link : lm.State) : lm.State → List (Slice U8) → Prop
+  | advance {now after} (ran : Link.advance lm.mem link now = ok after) : StationLinkCall link after []
   | arrive {now frame answer after} (ran : native_arrive link now frame = ok (answer, after)) : StationLinkCall link after []
   | pull {now answer after} (ran : native_pull link now = ok (answer, after)) : StationLinkCall link after []
   | refused {now why after} (ran : native_refused link now why = ok after) : StationLinkCall link after []
@@ -42,24 +45,24 @@ inductive StationLinkCall (link : ArrayLink) : ArrayLink → List (Slice U8) →
   | want {now request after} (ran : native_want link now request = ok after) : StationLinkCall link after []
   | want_retry {now request answer after} (ran : native_want_retry link now request = ok (answer, after)) : StationLinkCall link after []
   | header {request answer after} (ran : native_header link request = ok (answer, after)) : StationLinkCall link after []
-  | send_to {request answer after} (ran : Link.send_to Mem link request = ok (answer, after)) : StationLinkCall link after []
-  | call {now request answer after} (ran : Link.call Mem link now request = ok (answer, after)) : StationLinkCall link after []
-  | address4 {request after} (ran : Link.address4 Mem link request = ok after) : StationLinkCall link after []
-  | request {now request after} (ran : discovery.Link.request Mem link now request = ok after) : StationLinkCall link after []
-  | broadcasts {addresses after} (ran : Link.set_ipv4_broadcasts Mem link addresses = ok after) : StationLinkCall link after []
-  | receive_limit {limit after} (ran : Link.set_receive_limit Mem link limit = ok after) : StationLinkCall link after []
+  | send_to {request answer after} (ran : Link.send_to lm.mem link request = ok (answer, after)) : StationLinkCall link after []
+  | call {now request answer after} (ran : Link.call lm.mem link now request = ok (answer, after)) : StationLinkCall link after []
+  | address4 {request after} (ran : Link.address4 lm.mem link request = ok after) : StationLinkCall link after []
+  | request {now request after} (ran : discovery.Link.request lm.mem link now request = ok after) : StationLinkCall link after []
+  | broadcasts {addresses after} (ran : Link.set_ipv4_broadcasts lm.mem link addresses = ok after) : StationLinkCall link after []
+  | receive_limit {limit after} (ran : Link.set_receive_limit lm.mem link limit = ok after) : StationLinkCall link after []
   | learn {address neighbour now insert announced merged after}
-      (ran : Link.learn Mem link address neighbour now insert announced = ok (merged, after)) : StationLinkCall link after []
+      (ran : Link.learn lm.mem link address neighbour now insert announced = ok (merged, after)) : StationLinkCall link after []
   | emit {now before octets after} (ran : native_emit link now before = ok (after, octets)) :
       StationLinkCall link after (if octets.val = before.val then [] else [octets])
   | wrap {now request before octets after} (ran : native_wrap link now request before = ok (after, octets)) :
       StationLinkCall link after (if octets.val = before.val then [] else [octets])
   | wrap_resolved {now request neighbour before octets after}
-      (ran : Link.wrap_resolved Mem link now request neighbour before = ok (after, octets)) :
+      (ran : Link.wrap_resolved lm.mem link now request neighbour before = ok (after, octets)) :
       StationLinkCall link after (if octets.val = before.val then [] else [octets])
 
 /-- No call changes the settings or turns the clock back. -/
-theorem StationLinkCall.later {link after : ArrayLink} {written : List (Slice U8)}
+theorem StationLinkCall.later {link after : lm.State} {written : List (Slice U8)}
     (ran : StationLinkCall link after written) : StationLater link after := by
   cases ran with
   | advance ran => exact .advance ran
@@ -85,7 +88,7 @@ theorem StationLinkCall.later {link after : ArrayLink} {written : List (Slice U8
   | wrap_resolved ran => exact .wrap_resolved ran
 
 /-- Every frame a call writes has the address set now. -/
-theorem StationLinkCall.source {link after : ArrayLink} {written : List (Slice U8)}
+theorem StationLinkCall.source {link after : lm.State} {written : List (Slice U8)}
     (ran : StationLinkCall link after written) :
     ∀ octets ∈ written, frameSource octets = link.address.val := by
   have one : ∀ {before octets : Slice U8}, octets = before ∨ frameSource octets = link.address.val →
@@ -104,7 +107,7 @@ theorem StationLinkCall.source {link after : ArrayLink} {written : List (Slice U
 
 /-- Any call keeps the setting. A frame it writes has the address set now. -/
 theorem StationAddressReached.call {changes : List StationAddressChange} {frames : List StationFrame}
-    {link after : ArrayLink} {written : List (Slice U8)} (reached : StationAddressReached changes frames link)
+    {link after : lm.State} {written : List (Slice U8)} (reached : StationAddressReached changes frames link)
     (ran : StationLinkCall link after written) :
     StationAddressReached changes (frames ++ written.map fun octets => ⟨changes.length - 1, octets⟩) after := by
   have wrote : ∀ (octets : List (Slice U8)) (seen : List StationFrame),

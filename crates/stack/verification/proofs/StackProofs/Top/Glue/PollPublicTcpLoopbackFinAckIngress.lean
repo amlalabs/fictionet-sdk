@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -190,7 +193,7 @@ theorem loopback_native_take_first_fin_ack (host : AppVecTcpHost) (server client
 /-- Public ingress consumes the exact ACK from close poll two on the
 native caller's socket set, including the case with accepted-server release. -/
 theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
     (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (closed : AppVecSockets) (queued : LoopbackTcpRow) (clientPort serverPort : U16)
@@ -223,7 +226,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
         rows := loopbackTcpRowsOf queued out extra
         reports_owed := closed.tcp.host.reports_owed || out.reports.pending
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost) := by
   have bound : (second.frame.val.drop 20).length ≤ Usize.max :=

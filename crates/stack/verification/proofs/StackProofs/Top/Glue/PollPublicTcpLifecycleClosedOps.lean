@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
@@ -24,6 +25,8 @@ open UdpLayerTop UdpLayerSim
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -87,10 +90,10 @@ theorem socketSet_release_tcp_keeps_udp
 
 /-- `TcpSockets.connect` preserves both `device_ip_mtu` and `addressing`. -/
 theorem tcpSockets_connect_keeps_addressing_and_mtu
-    {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
+    {ts ts' : TcpSocks} {i i' : ifaceOn! lm R MB}
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote ep = ok (res, ts', i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote ep = ok (res, ts', i')) :
     i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.addressing = i.cx.addressing :=
   have moved := StackEffect.tcpSockets_connect_frame run
   ⟨congrArg (·.cx.device_ip_mtu) moved, congrArg (·.cx.addressing) moved⟩

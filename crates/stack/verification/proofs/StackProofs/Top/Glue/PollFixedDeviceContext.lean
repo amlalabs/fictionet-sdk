@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollInterfaceApart
@@ -8,19 +9,21 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem pull_phase_keeps_context {before after : iface.InterfaceOf R MB}
+theorem pull_phase_keeps_context {before after : ifaceOn! lm R MB}
     {sockets written : Sockets} {empty : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp before sockets = ok (empty, after, written)) :
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp before sockets = ok (empty, after, written)) :
     after.cx = before.cx :=
   congrArg (·.1) (pull_phase_keeps_apart run)
 
@@ -31,10 +34,10 @@ theorem poll_before_egress_settles {start : State} {timestamp : time.Instant} {i
     input.state.ifaceState.cx = start.ifaceState.cx ∧ input.state.ifaceState.changed = false := by
   have receivePull : ∀ {isIp : Bool} {ready : State} {tick : time.Instant},
       (do
-        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp ready.ifaceState ready.sockets
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp ready.ifaceState ready.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
-          driver tcp udp state tick ready.dev sockets
-        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+          lm.mem driver tcp udp state tick ready.dev sockets
+        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp state sockets
         ok (PollEgressInput.mk ⟨state, dev, sockets⟩ tick isIp received udpEmpty)) = ok input →
       apart input.state.ifaceState = apart ready.ifaceState := by
     intro _ _ _ run
@@ -95,7 +98,7 @@ theorem egress_loop_run_keeps_context {before after : State} {isIp udpEmpty prio
 
 /-- A poll leaves no setting to apply, and keeps what was asked for. -/
 theorem public_poll_settles {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (run : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = false := by
   obtain ⟨input, mid, _, _, entered, loop, _, _, final, _⟩ :=
@@ -107,7 +110,7 @@ theorem public_poll_settles {before after : State} {timestamp : time.Instant} {a
 
 /-- A complete native poll continues to use the context from its input. -/
 theorem public_poll_keeps_context {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (run : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx :=
   (public_poll_settles run).1

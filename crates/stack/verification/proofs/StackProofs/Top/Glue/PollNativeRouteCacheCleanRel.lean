@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
@@ -26,6 +27,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -455,8 +458,8 @@ the empty log `l = []` and empty history `h = []`. -/
 theorem ipNativeCleanRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
+    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
@@ -532,9 +535,9 @@ theorem IpNativeCleanRel.v6_transport_from_below
 theorem IpNativeCleanRel.stack_copied_udpSourcesValid
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (returned : Stack.copied before = ok out) :
+    (returned : Stack.copied lm.mem before = ok out) :
     StackUdpSourcesValid out :=
   rel.toEvolvedRel.stack_copied_udpSourcesValid returned
 

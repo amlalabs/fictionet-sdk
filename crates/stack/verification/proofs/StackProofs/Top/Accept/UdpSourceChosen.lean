@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.SourceHeldNow
 import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.UdpSourced
@@ -13,6 +14,8 @@ open StackAcceptJoin IpLayerWire
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -44,7 +47,7 @@ private theorem source_six (reached : PublicReached p state m) (dst : U128) :
     exact none_ is_ e among
 
 /-- It is of the destination's family. -/
-theorem family_of_picked {R MB : Usize} {st : Stack R MB} (picked : UdpSourceFor st remote (some source)) :
+theorem family_of_picked {R MB : Usize} {st : stackOn! lm R MB} (picked : UdpSourceFor st remote (some source)) :
     isV6 source = isV6 remote := by
   cases remote <;>
   · obtain ⟨_, -, is_⟩ := picked

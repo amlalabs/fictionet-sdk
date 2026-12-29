@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.ArpReads
 import LinkLayer.Top.Form.BareIp.Learn
 import LinkLayer.Top.Form.Setters.LearnStep
@@ -15,25 +16,27 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {U : Type} {above : Upper U} {u u' : U}
 
-variable {R MB : Usize} {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
+variable {R MB : Usize} {before after : stackOn! lm R MB} {address : U32} {mac : Std.Array U8 6#usize}
   {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
 
 /-- The call is `Link::learn` at the stack's clock, for a pair the program gives. -/
-theorem stack_learn_neighbour4_call {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
-    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    ∃ merged, Link.learn Mem before.link address mac before.last_now .Yes .No = ok (merged, after.link) := by
+theorem stack_learn_neighbour4_call {before after : stackOn! lm R MB} {address : U32} {mac : Std.Array U8 6#usize}
+    (ran : Stack.learn_neighbour4 lm.mem above before u address mac = ok (after, u')) :
+    ∃ merged, Link.learn lm.mem before.link address mac before.last_now .Yes .No = ok (merged, after.link) := by
   obtain ⟨merged, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact ⟨merged, learned⟩
 
 /-- Read the literal teaching and its lost pairs from the native stack call. -/
-theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ahead : ArrayLink → U64 → List LinkConfigEv → LinkCrossed → Prop}
+theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop}
     (rel : Ahead before.link before.last_now l h)
     (step : LearnStepWithForget (c₀ := c₀) Ahead before.link before.last_now l h address mac)
-    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    (ran : Stack.learn_neighbour4 lm.mem above before u address mac = ok (after, u')) :
     ∃ events, (after.link = before.link ∧ events = [] ∨
         after.link ≠ before.link ∧ ∃ forgot : List _root_.Link.Calls.Ev,
           events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
@@ -52,7 +55,7 @@ theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ah
 
 /-- Bare IP: whatever the call wrote, the same history. -/
 theorem stack_learn_neighbour4_bareIp {ahead : Prop} (rel : BareIpLogRel ahead c₀ before.link l h)
-    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    (ran : Stack.learn_neighbour4 lm.mem above before u address mac = ok (after, u')) :
     after.link.now = before.link.now ∧ BareIpLogRel ahead c₀ after.link l h := by
   obtain ⟨merged, link, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨same, _, _, after⟩ := rel.learn_step learned

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderDestination4
 import StackProofs.Top.Accept.StationsLink
 import StackProofs.Top.Accept.StationsTransport
@@ -16,10 +17,12 @@ open StackGlue.Poll IpLayerHost
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 /-- IP and Link have the addresses `held` and the routes `routes`. -/
-structure HasSettings {R MB : Usize} (stack : Stack R MB) (held : List (Nat × Nat)) (routes : List given.GivenRoute) :
+structure HasSettings {R MB : Usize} (stack : stackOn! lm R MB) (held : List (Nat × Nat)) (routes : List given.GivenRoute) :
     Prop where
   held : held = netsOf (liveAddrs4 stack.ip)
   sizes : ∀ e ∈ liveAddrs4 stack.ip, e.«prefix».val ≤ 32

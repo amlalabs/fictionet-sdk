@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollNativeLowerFrame
 
@@ -6,6 +7,8 @@ import StackProofs.Top.Glue.PollNativeLowerFrame
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -20,7 +23,7 @@ macro "follow " h:ident : tactic => `(tactic|
     | (have raw := $h; dsimp only at raw ⊢; rw [raw]; clear raw)
    try simp only [bind_ok, uncurry_apply_pair]))
 
-theorem stack_sync_link_due_keeps {a b : Stack R MB} (run : Stack.sync_link_due a = ok b) :
+theorem stack_sync_link_due_keeps {a b : stackOn! lm R MB} (run : Stack.sync_link_due lm.mem a = ok b) :
     b.ip = a.ip ∧ b.last_now = a.last_now := by
   rw [StackEffect.sync_link_due_eq] at run
   split at run <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)

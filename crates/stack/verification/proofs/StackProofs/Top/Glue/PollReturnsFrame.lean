@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollReturnsDeliver
@@ -9,10 +10,12 @@ Within the receive limit it goes the way of the joined layers. Past it, Link dro
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 open LinkReceiveLimit (public_receive_fitting_of_run)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -109,9 +112,9 @@ private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now)
       obtain ⟨u', taught, same⟩ := back.error_taken taught
       exact ⟨u', by simp only [kind, own, answered, ↓reduceIte, taught, Std.bind_ok, Std.uncurry_apply_pair], same⟩
 
-private theorem UpperBack.deliver_frame {s s' : Stack R MB} (back : UpperBack above hosts f s.last_now) {u : U} {v : V}
-    {frame : Slice U8} (run : Stack.deliver_frame hosts s (f u) frame = ok (s', v)) :
-    ∃ u', Stack.deliver_frame above s u frame = ok (s', u') := by
+private theorem UpperBack.deliver_frame {s s' : stackOn! lm R MB} (back : UpperBack above hosts f s.last_now) {u : U} {v : V}
+    {frame : Slice U8} (run : Stack.deliver_frame lm.mem hosts s (f u) frame = ok (s', v)) :
+    ∃ u', Stack.deliver_frame lm.mem above s u frame = ok (s', u') := by
   unfold Stack.deliver_frame at run ⊢
   obtain ⟨⟨answer, link⟩, arrived, run⟩ := Library.bind_ok_inv run
   rw [arrived, Std.bind_ok]
@@ -183,24 +186,24 @@ private theorem sockets_back (s : p.Iface) (control : Control) :
     exact ⟨u', own, rfl⟩
 
 /-- Past the limit Link drops the frame, on Ethernet after its clock has moved. -/
-private theorem long_frame_dropped {link : StackDriven.LinkState} {now : U64} {frame : Slice U8}
-    (long : link.receive_limit.val < frame.length) : ∃ out, linkTakes.arrive link now { bytes := frame } = ok (.Done, out) := by
+private theorem long_frame_dropped {link : p.link.State} {now : U64} {frame : Slice U8}
+    (long : link.receive_limit.val < frame.length) : ∃ out, p.link.takes.arrive link now { bytes := frame } = ok (.Done, out) := by
   have over : Slice.len frame > link.receive_limit := long
   have time := Machines.call_time_eq now
   cases medium : link.medium with
-  | Ip => exact ⟨_, (LinkEffect.arrive_effect StackEffect.Tx.linkMem link now { bytes := frame } _).mpr (.overLimitIp time medium over)⟩
+  | Ip => exact ⟨_, (LinkEffect.arrive_effect p.link.mem link now { bytes := frame } _).mpr (.overLimitIp time medium over)⟩
   | Ethernet =>
-    exact ⟨_, (LinkEffect.arrive_effect StackEffect.Tx.linkMem link now { bytes := frame } _).mpr
+    exact ⟨_, (LinkEffect.arrive_effect p.link.mem link now { bytes := frame } _).mpr
       (.overLimitEth time medium (LinkEffect.advance_eq ..) over)⟩
 
-private theorem due_again (s : Stack p.R p.MB) : ∃ s', Stack.sync_link_due s = ok s' := by
+private theorem due_again (s : stackOn! p.link p.R p.MB) : ∃ s', Stack.sync_link_due p.link.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
 
 /-- A delivery without a limit is one within the limit. -/
-private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : Stack p.R p.MB} {u u' : U} {frame : Slice U8}
+private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stackOn! p.link p.R p.MB} {u u' : U} {frame : Slice U8}
     (fits : frame.length ≤ s.link.receive_limit.val) (fitting : FittingArrivalReturns)
-    (free : Stack.deliver_frame above (unlimitedStack s) u frame = ok (next, u')) :
-    ∃ out, Stack.deliver_frame above s u frame = ok (out, u') := by
+    (free : Stack.deliver_frame p.link.mem above (unlimitedStack s) u frame = ok (next, u')) :
+    ∃ out, Stack.deliver_frame p.link.mem above s u frame = ok (out, u') := by
   unfold Stack.deliver_frame at free ⊢
   obtain ⟨⟨answer, link⟩, arrived, free⟩ := Library.bind_ok_inv free
   obtain ⟨own, ownRan⟩ := fitting fits arrived
@@ -208,7 +211,7 @@ private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : Stac
   obtain ⟨_, same⟩ := Library.ok_pair_inj (again.symm.trans arrived)
   subst same
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    p.link.mem
     s.link s.last_now { bytes := frame } = _ at ownRan
   rw [ownRan, Std.bind_ok]
   obtain ⟨⟨mid, last⟩, went, free⟩ := Library.bind_ok_inv free
@@ -245,8 +248,8 @@ private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : Stac
       obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
       cases Library.ok_inj went
       have back : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          own s.last_now why = _ := (LinkReceiveLimit.refused_kept StackEffect.Tx.linkMem _ _ refused).1 own.receive_limit
+          p.link.mem
+          own s.last_now why = _ := (LinkReceiveLimit.refused_kept p.link.mem _ _ refused).1 own.receive_limit
       simp only [back, told, Std.bind_ok]
       exact ⟨_, rfl⟩
 
@@ -255,7 +258,7 @@ variable {before : p.State} {m : PublicModel p}
 /-- **A frame is delivered from every reached state inside a poll.** -/
 theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m) (synced : PublicSynced p before m)
     (fitting : FittingArrivalReturns) (frame : Slice U8) : ∃ stack set,
-      Stack.deliver_frame (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) := by
+      Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) := by
   by_cases fits : frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   · obtain ⟨cap, _, callTime_⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
     have ceiling : PublicAtMost p before.ifaceState.stack.last_now before.ifaceState.stack.ip [] := by
@@ -282,7 +285,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
       p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ _ frame
       (first.read (socket_hosts_read p.storage.udpEntries start initControl).unblocked) native
     obtain ⟨set, whole⟩ := (sockets_back start initControl).deliver_frame hosts
-    have free : ∃ next, Stack.deliver_frame (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets
+    have free : ∃ next, Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets
         frame = ok (next, set) := by
       rcases from_ with rfl | ⟨target, staged, reach, rfl⟩
       · exact ⟨_, whole⟩
@@ -298,7 +301,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
     obtain ⟨stack, due⟩ := due_again { before.ifaceState.stack with link, ip }
     refine ⟨stack, set, ?_⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      p.link.mem
       before.ifaceState.stack.link before.ifaceState.stack.last_now { bytes := frame } = _ at dropped
     unfold Stack.deliver_frame Stack.link_took
     simp only [dropped, Std.bind_ok, Std.uncurry_apply_pair]

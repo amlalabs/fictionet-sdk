@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Lemmas.Wire
 import IpLayer.Top.Runs.Addresses
 import IpLayer.Top.SourceHeld
@@ -16,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop IpLayerSend StackAcceptJoin
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -57,12 +60,12 @@ theorem heldIn_rules {R MB : Usize} {ip : StackDriven.IpState R MB} {held : Bool
     exact List.mem_map_of_mem here
 
 /-- What a configuration logs is what it left IP with. -/
-theorem HeldIn.commit {R MB : Usize} {before out : Stack R MB} {held : Bool → List (Nat × Nat)}
+theorem HeldIn.commit {R MB : Usize} {before out : stackOn! lm R MB} {held : Bool → List (Nat × Nat)}
     (at_ : HeldIn out.ip held) : RulesHeldIn held (commitOf before out).addrs4 (commitOf before out).six :=
   (heldIn_rules rfl (configuredOf_cidrs _)).1 at_
 
 /-- IP has only addresses of the addressing it was configured with. -/
-theorem HeldIn.installed {before after : iface.InterfaceOf p.R p.MB} {a : iface.Addressing}
+theorem HeldIn.installed {before after : ifaceOn! p.link p.R p.MB} {a : iface.Addressing}
     (installed : PublicAddressingInstalled before after a) : HeldIn after.stack.ip (heldBy a) where
   fours c here := by
     rw [installed.installed4] at here

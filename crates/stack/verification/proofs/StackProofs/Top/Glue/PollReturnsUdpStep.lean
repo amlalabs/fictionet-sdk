@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called.TakesKnown
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts
@@ -15,7 +16,7 @@ back as long as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls StackHeadlineJoin
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
@@ -32,22 +33,22 @@ private def UdpPrepares (u : UdpState) (now : U64) : Prop :=
   ∃ unit next, (udpOf p).prepare u now = ok (unit, next) ∧ ∀ some_, unit = some some_ → UnitSends (udpOf p) next now some_
 
 /-- A datagram planned on bare IP: what its write goes by. -/
-private structure IpPlanned (m : PublicModel p) (s s' : Stack p.R p.MB) (u : UdpState) (plan : tx.IpPlan) : Prop where
+private structure IpPlanned (m : PublicModel p) (s s' : stackOn! p.link p.R p.MB) (u : UdpState) (plan : tx.IpPlan) : Prop where
   ip : s'.ip = s.ip
   now : s'.last_now = s.last_now
   planned : ∃ unit hd, UnitSends (udpOf p) u s.last_now unit ∧ IpCarries m s unit.requested (.Now hd) ∧
     plan.request = unit.requested ∧ plan.hdr_len = hd.len ∧ plan.total.val = hd.len.val + unit.len.val
 
-private theorem IpPlanned.most {s s' : Stack p.R p.MB} {u : UdpState} {plan : tx.IpPlan} (planned : IpPlanned m s s' u plan) :
+private theorem IpPlanned.most {s s' : stackOn! p.link p.R p.MB} {u : UdpState} {plan : tx.IpPlan} (planned : IpPlanned m s s' u plan) :
     plan.total.val ≤ m.base.mtu.val := by
   obtain ⟨_, _, unit, hd, sends, carries, _, _, total⟩ := planned
   obtain ⟨_, bytes, fits⟩ := carries.short hd rfl
   have := sends.size
   omega
 
-private theorem prepare_udp_ip_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) {u : UdpState}
+private theorem prepare_udp_ip_returns {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) {u : UdpState}
     (prepares : UdpPrepares u s.last_now) :
-    ∃ step s' u', tx.Stack.prepare_udp_ip UdpMem s u = ok (step, s', u') ∧
+    ∃ step s' u', tx.Stack.prepare_udp_ip p.link.mem UdpMem s u = ok (step, s', u') ∧
       ∀ plan, step = .Emit plan → IpPlanned m s s' u' plan := by
   obtain ⟨unit, next, run, some_⟩ := prepares
   cases unit with
@@ -77,9 +78,9 @@ private theorem prepare_udp_ip_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) 
       obtain ⟨u', refuses⟩ := sends.unsent why
       exact ⟨_, _, _, (StackEffect.Tx.PrepareUdpIp.never run header refuses).run, nofun⟩
 
-private theorem emit_udp_ip_returns {s s' : Stack p.R p.MB} {u : UdpState} {plan : tx.IpPlan}
+private theorem emit_udp_ip_returns {s s' : stackOn! p.link p.R p.MB} {u : UdpState} {plan : tx.IpPlan}
     (planned : IpPlanned m s s' u plan) (out : Slice U8) (room : plan.total.val ≤ out.length) :
-    ∃ after u' out', tx.Stack.emit_udp_ip UdpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
+    ∃ after u' out', tx.Stack.emit_udp_ip p.link.mem UdpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
   obtain ⟨ip, now, unit, hd, sends, carries, request, hdr, total⟩ := planned
   have size : (Slice.len out).val = out.length := Slice.len_val out
   have first : plan.hdr_len ≤ plan.total := by change plan.hdr_len.val ≤ plan.total.val; rw [hdr]; omega
@@ -99,7 +100,7 @@ private theorem emit_udp_ip_returns {s s' : Stack p.R p.MB} {u : UdpState} {plan
   exact ⟨_, _, _, rfl, (window1.put wrapped).trans (window.put written)⟩
 
 /-- A datagram planned on Ethernet. -/
-private structure EthPlanned (m : PublicModel p) (s s' : Stack p.R p.MB) (u : UdpState) (plan : tx.EthPlan) : Prop where
+private structure EthPlanned (m : PublicModel p) (s s' : stackOn! p.link p.R p.MB) (u : UdpState) (plan : tx.EthPlan) : Prop where
   ip : s'.ip = s.ip
   now : s'.last_now = s.last_now
   planned : ∃ unit hd, UnitSends (udpOf p) u s.last_now unit ∧ IpCarries m s unit.requested (.Now hd) ∧
@@ -107,9 +108,9 @@ private structure EthPlanned (m : PublicModel p) (s s' : Stack p.R p.MB) (u : Ud
     LinkCarries s.last_now s.link hd.requested (.Now plan.mac) s'.link ∧
     EthLengths m.base hd.len.val unit.len.val plan.hdr_len plan.total plan.frame_len
 
-private theorem unresolved_returns {s : Stack p.R p.MB} {u : UdpState} {now : U64}
+private theorem unresolved_returns {s : stackOn! p.link p.R p.MB} {u : UdpState} {now : U64}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (sends : UnitSends (udpOf p) u now unit)
-    {rq : fictionet_interface_packets.Frame U32} {asked : Stack p.R p.MB}
+    {rq : fictionet_interface_packets.Frame U32} {asked : stackOn! p.link p.R p.MB}
     (asks : StackEffect.Tx.ask s now rq = ok asked)
     (named : ∀ a, rq.next_hop = .V6 a → ∃ a, unit.requested.destination = .V6 a) :
     ∃ after u', StackEffect.Tx.DeferUdpEth UdpMem s u now rq after u' := by
@@ -124,9 +125,9 @@ private theorem unresolved_returns {s : Stack p.R p.MB} {u : UdpState} {now : U6
     obtain ⟨marked, u', marks, defers⟩ := sends.waiting hop some_ (named a six)
     exact ⟨_, _, .waits asks resolving marks dues defers⟩
 
-private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
+private theorem prepare_udp_eth_returns {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
     (called : LinkLayerTop.LinkCalled .DEFAULT False s.link) {u : UdpState} (prepares : UdpPrepares u s.last_now) :
-    ∃ step s' u', tx.Stack.prepare_udp_eth UdpMem s u = ok (step, s', u') ∧
+    ∃ step s' u', tx.Stack.prepare_udp_eth p.link.mem UdpMem s u = ok (step, s', u') ∧
       ∀ plan, step = .Emit plan → EthPlanned m s s' u' plan := by
   obtain ⟨unit, next, run, some_⟩ := prepares
   cases unit with
@@ -176,9 +177,9 @@ private theorem prepare_udp_eth_returns {s : Stack p.R p.MB} (at_ : LowerAt m s)
         · rename_i less; exact low less
         · rename_i more; exact high more
 
-private theorem emit_udp_eth_returns {s s' : Stack p.R p.MB} {u : UdpState} {plan : tx.EthPlan}
+private theorem emit_udp_eth_returns {s s' : stackOn! p.link p.R p.MB} {u : UdpState} {plan : tx.EthPlan}
     (planned : EthPlanned m s s' u plan) (out : Slice U8) (room : plan.frame_len.val ≤ out.length) :
-    ∃ after u' out', tx.Stack.emit_udp_eth UdpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
+    ∃ after u' out', tx.Stack.emit_udp_eth p.link.mem UdpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
   obtain ⟨ip, now, unit, hd, sends, carries, request, linkRequest, link_, lengths⟩ := planned
   obtain ⟨start, length, whole, _⟩ := lengths
   have fourteen : fictionet_layer_link.HEADER.val = 14 := by simp [fictionet_layer_link.HEADER]
@@ -228,10 +229,10 @@ private theorem emit_udp_eth_returns {s s' : Stack p.R p.MB} {u : UdpState} {pla
 
 variable {Holds : p.D → Prop} {most : Nat}
 
-private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {s s' : Stack p.R p.MB} {ss : p.Sockets}
+private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {s s' : stackOn! p.link p.R p.MB} {ss : p.Sockets}
     {plan : tx.IpPlan} (planned : IpPlanned m s s' ss.udp.udp plan) (fits : plan.total.val ≤ most) (now : time.Instant)
     {dev : p.D} (holds : Holds dev) :
-    ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_ip p.driver p.tcp p.udp s' ss plan now dev =
+    ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_ip p.link.mem p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
   obtain ⟨room, back, lends, none_, some_⟩ := device.lends holds now fits
   cases room with
@@ -242,10 +243,10 @@ private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {
     obtain ⟨dev', sends, holds'⟩ := gives out long
     exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpIp.sent lends emits sends).run, holds'⟩
 
-private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) {s s' : Stack p.R p.MB} {ss : p.Sockets}
+private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) {s s' : stackOn! p.link p.R p.MB} {ss : p.Sockets}
     {plan : tx.EthPlan} (planned : EthPlanned m s s' ss.udp.udp plan) (fits : plan.frame_len.val ≤ most) (now : time.Instant)
     {dev : p.D} (holds : Holds dev) :
-    ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_eth p.driver p.tcp p.udp s' ss plan now dev =
+    ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_eth p.link.mem p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
   obtain ⟨room, back, lends, none_, some_⟩ := device.lends holds now fits
   cases room with
@@ -262,7 +263,7 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
     (called : LinkLayerTop.LinkCalled .DEFAULT False i.stack.link)
     (prepares : UdpPrepares ss.udp.udp i.stack.last_now) (now : time.Instant)
     (holds : Holds dev) :
-    ∃ r, iface.egress.InterfaceOf.udp_step (isIpMediumBool i.stack.link.medium) p.driver p.tcp p.udp i now dev ss = ok r ∧
+    ∃ r, iface.egress.InterfaceOf.udp_step (isIpMediumBool i.stack.link.medium) p.link.mem p.driver p.tcp p.udp i now dev ss = ok r ∧
       Holds r.2.2.1 := by
   have medium := at_.medium
   unfold iface.egress.InterfaceOf.udp_step
@@ -311,11 +312,11 @@ theorem udp_step_returns (p : PublicProfile) : UdpStepReturns p := fun {Holds be
   let free : p.Iface := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack }
   obtain ⟨⟨went, i, dev, ss⟩, run, holds'⟩ := unlimited_step_returns device (i := free) (ss := before.sockets)
     ready.lowerAt
-    (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq StackEffect.Tx.linkMem _ _))
+    (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _))
     (reached.udp_prepares before.ifaceState.stack.last_now) now holds
   have own := TurnLimit.udp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets
-  rw [show iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.driver p.tcp p.udp free
+  rw [show iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp free
     now before.dev before.sockets = _ from run, bind_tc_eq, Std.bind_ok] at own
   exact ⟨went, ⟨{ i with stack := TurnLimit.limited (before.ifaceState.stack.link.receive_limit,
     before.ifaceState.stack.config_gen) i.stack }, dev, ss⟩, own, holds'⟩

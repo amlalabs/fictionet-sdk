@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.ProgramSetKept
@@ -131,7 +132,7 @@ private theorem leave_refused {α : Type} {reportable : Prop} {group : α} {old 
 theorem group_refused {s : Settings} {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (mtu : before.ifaceState.stack.ip.host.config.mtu.val = s.mtu.val) {groups : List (Bool × Nat)}
     (held : GroupsHeld before.ifaceState.stack.ip groups) (sound : GroupsSound before.ifaceState.stack.ip groups)
-    {call : MulticastCall} {answer : Bool} {out : Stack p.R p.MB}
+    {call : MulticastCall} {answer : Bool} {out : stackOn! p.link p.R p.MB}
     (ran : call.run before.ifaceState.stack = ok (answer, out)) : answer = false ↔ GroupRefused s groups call := by
   obtain ⟨tables, -, -⟩ := group_call_tables reached ran
   have in4 (group : U32) : (false, group.val) ∈ groups ↔ group ∈ liveGroups4 before.ifaceState.stack.ip :=
@@ -176,7 +177,7 @@ theorem group_refused {s : Settings} {before : p.State} {m : PublicModel p} (rea
 private theorem GroupsSound.group {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {groups : List (Bool × Nat)} (held : GroupsHeld before.ifaceState.stack.ip groups)
     (sound : GroupsSound before.ifaceState.stack.ip groups) {call : MulticastCall}
-    {answer : Bool} {out : Stack p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
+    {answer : Bool} {out : stackOn! p.link p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
     GroupsSound out.ip (groupsAfter groups (.group call answer)) := by
   obtain ⟨tables, -, -⟩ := group_call_tables reached ran
   have filtered (x : Bool × Nat) : (groups.filter (· ≠ x)).Nodup := sound.once.filter _

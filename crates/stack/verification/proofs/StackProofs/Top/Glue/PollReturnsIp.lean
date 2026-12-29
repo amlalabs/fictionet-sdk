@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.MaxSizes6
 import StackProofs.Effect.UdpMaxSizes
@@ -18,6 +19,8 @@ open fictionet_layer_ip (Cidr4 Cidr6)
 open IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -45,8 +48,8 @@ theorem IpNativeUnifiedRel.tablesRead {c₀ : fictionet_layer_ip.Config} {e4₀ 
   exact ⟨whole.nativeBounds.toLiveBounds, ⟨_, whole.owed⟩, by rw [whole.cfgEq]; exact whole.pmax.payload4,
     ⟨entries4, view4⟩, ⟨entries6, view6⟩, by rw [whole.pmax.payload6]; exact Nat.min_le_right _ _⟩
 
-theorem stack_set_any_ip_returns {s : Stack R MB} (reads : IpTablesRead s.ip) (on : Bool) :
-    ∃ next, Stack.set_any_ip s on = ok next := by
+theorem stack_set_any_ip_returns {s : stackOn! lm R MB} (reads : IpTablesRead s.ip) (on : Bool) :
+    ∃ next, Stack.set_any_ip lm.mem s on = ok next := by
   obtain ⟨frames, owed⟩ := reads.owed
   have bounds := reads.bounds
   let host : StackDifftest.StackHost R MB :=
@@ -75,15 +78,15 @@ theorem PublicReached.sourceFor_returns (reached : PublicReached p before m) (re
 
 theorem PublicReached.setAnyIp_returns (reached : PublicReached p before m) (set : AddressesSet p) (on : Bool) :
     (PublicAsk.setAnyIp on : PublicAsk p).Returns before := by
-  change ∃ next told, iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
+  change ∃ next told, iface.InterfaceOf.set_any_ip p.link.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
   obtain ⟨stack, sets⟩ := stack_set_any_ip_returns reached.ipRead on
   obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set { before.ifaceState with stack }
   unfold iface.InterfaceOf.set_any_ip
   rw [sets, Std.bind_ok, syncs, Std.bind_ok]
   exact ⟨_, _, rfl⟩
 
-private theorem max_sizes_returns {R MB : Usize} {s : Stack R MB} (reads : IpTablesRead s.ip)
-    (source remote : addresses.Address) (tos : U8) : ∃ sizes, Stack.udp_max_sizes s source remote tos = ok sizes := by
+private theorem max_sizes_returns {R MB : Usize} {s : stackOn! lm R MB} (reads : IpTablesRead s.ip)
+    (source remote : addresses.Address) (tos : U8) : ∃ sizes, Stack.udp_max_sizes lm.mem s source remote tos = ok sizes := by
   cases remote with
   | V4 octets =>
     obtain ⟨entries, view⟩ := reads.paths4

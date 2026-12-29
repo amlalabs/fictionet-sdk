@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf_ip_addrs
 import FictionetStack.Groups.iface_InterfaceOf_routes
 import FictionetStack.Groups.iface_context_Context_draw_port
@@ -17,31 +18,33 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
-variable {R MB : Usize} {on on' : iface.InterfaceOf R MB}
+variable {R MB : Usize} {on on' : ifaceOn! lm R MB}
 
 /-- `InterfaceOf::ip_addrs` reads the given addresses alone. -/
 theorem interface_ip_addrs_of_given (same : on'.cx.given_addrs = on.cx.given_addrs) :
-    iface.InterfaceOf.ip_addrs on' = iface.InterfaceOf.ip_addrs on := by
+    iface.InterfaceOf.ip_addrs lm.mem on' = iface.InterfaceOf.ip_addrs lm.mem on := by
   unfold iface.InterfaceOf.ip_addrs
   rw [same]
 
 /-- `InterfaceOf::routes` reads the given routes alone. -/
 theorem interface_routes_of_given (same : on'.cx.given_routes = on.cx.given_routes) :
-    iface.InterfaceOf.routes on' = iface.InterfaceOf.routes on := by
+    iface.InterfaceOf.routes lm.mem on' = iface.InterfaceOf.routes lm.mem on := by
   unfold iface.InterfaceOf.routes
   rw [same]
 
 /-- `InterfaceOf::ip_addrs` answers the given addresses the context holds. -/
-theorem interface_ip_addrs_reads (on : iface.InterfaceOf R MB) :
-    ∃ s, iface.InterfaceOf.ip_addrs on = ok s ∧ s.val = on.cx.given_addrs.list := by
+theorem interface_ip_addrs_reads (on : ifaceOn! lm R MB) :
+    ∃ s, iface.InterfaceOf.ip_addrs lm.mem on = ok s ∧ s.val = on.cx.given_addrs.list := by
   unfold iface.InterfaceOf.ip_addrs
   exact IpGiven.given_addrs_as_slice on.cx.given_addrs
 
 /-- `InterfaceOf::routes` answers the given routes the context holds. -/
-theorem interface_routes_reads (on : iface.InterfaceOf R MB) :
-    ∃ s, iface.InterfaceOf.routes on = ok s ∧ s.val = on.cx.given_routes.list := by
+theorem interface_routes_reads (on : ifaceOn! lm R MB) :
+    ∃ s, iface.InterfaceOf.routes lm.mem on = ok s ∧ s.val = on.cx.given_routes.list := by
   unfold iface.InterfaceOf.routes
   exact IpGiven.given_routes_as_slice on.cx.given_routes
 
@@ -61,14 +64,14 @@ theorem given_routes_of_taken {routes : Slice fictionet_layer_ip.given.GivenRout
   exact ⟨held, valid⟩
 
 /-- `Stack::has_group4` reads IP alone. -/
-theorem has_group4_of_host {s s' : Stack R MB} (same : s'.ip.host = s.ip.host) (group : U32) :
-    Stack.has_group4 s' group = Stack.has_group4 s group := by
+theorem has_group4_of_host {s s' : stackOn! lm R MB} (same : s'.ip.host = s.ip.host) (group : U32) :
+    Stack.has_group4 lm.mem s' group = Stack.has_group4 lm.mem s group := by
   unfold Stack.has_group4
   rw [same]
 
 /-- `Stack::has_group6` reads IP alone. -/
-theorem has_group6_of_host {s s' : Stack R MB} (same : s'.ip.host = s.ip.host) (group : U128) :
-    Stack.has_group6 s' group = Stack.has_group6 s group := by
+theorem has_group6_of_host {s s' : stackOn! lm R MB} (same : s'.ip.host = s.ip.host) (group : U128) :
+    Stack.has_group6 lm.mem s' group = Stack.has_group6 lm.mem s group := by
   unfold Stack.has_group6
   rw [same]
 

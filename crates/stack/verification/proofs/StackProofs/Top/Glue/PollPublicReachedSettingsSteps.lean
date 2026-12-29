@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
@@ -15,6 +16,8 @@ open Machines.Storage
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -27,9 +30,9 @@ inductive TcpSocketsStep (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpSo
   | listen {after handle endpoint answer}
       (ran : sockets.tcp_calls.TcpSockets.listen tcp before handle endpoint = ok (answer, after)) :
       TcpSocketsStep tcp before after
-  | connect {R MB : Usize} {after handle} {i i' : iface.InterfaceOf R MB}
+  | connect {R MB : Usize} {after handle} {i i' : ifaceOn! lm R MB}
       {peer endpoint answer}
-      (ran : sockets.tcp_calls.TcpSockets.connect tcp before handle i peer endpoint = ok (answer, after, i')) :
+      (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem before handle i peer endpoint = ok (answer, after, i')) :
       TcpSocketsStep tcp before after
   | set_options {after handle options answer}
       (ran : sockets.tcp.TcpSockets.set_options tcp before handle options = ok (answer, after)) :
@@ -86,25 +89,25 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   /-- The neighbour call: the transports are told that they may send. -/
   | unblocked {after : Socks} (ran : (socketUpper tcp udp).unblocked before = ok after) :
       SocketSetStep tcp udp before after
-  | sync_sockets {R MB : Usize} {s : iface.InterfaceOf R MB} {after : Socks}
-      (ran : iface.InterfaceOf.sync_sockets tcp udp s before = ok after) : SocketSetStep tcp udp before after
-  | poll {R MB : Usize} {D : Type} {driver : device.Device D} {s : iface.InterfaceOf R MB} {dev : D}
+  | sync_sockets {R MB : Usize} {s : ifaceOn! lm R MB} {after : Socks}
+      (ran : iface.InterfaceOf.sync_sockets lm.mem tcp udp s before = ok after) : SocketSetStep tcp udp before after
+  | poll {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollResult}
-      {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.InterfaceOf.poll driver tcp udp s timestamp dev before = ok (answer, out.toTuple)) :
+      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.InterfaceOf.poll lm.mem driver tcp udp s timestamp dev before = ok (answer, out.toTuple)) :
       SocketSetStep tcp udp before out.sockets
-  | poll_ingress_single {R MB : Usize} {D : Type} {driver : device.Device D} {s : iface.InterfaceOf R MB} {dev : D}
+  | poll_ingress_single {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-      {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp s timestamp dev before =
+      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
-  | poll_egress {R MB : Usize} {D : Type} {driver : device.Device D} {s : iface.InterfaceOf R MB} {dev : D}
+  | poll_egress {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollResult}
-      {out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.egress.InterfaceOf.poll_egress driver tcp udp s timestamp dev before =
+      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
-  | tell_ip_addrs {R MB : Usize} {s next : iface.InterfaceOf R MB} {after : Socks}
-      (ran : iface.InterfaceOf.tell_ip_addrs tcp udp s before = ok (next, after)) :
+  | tell_ip_addrs {R MB : Usize} {s next : ifaceOn! lm R MB} {after : Socks}
+      (ran : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp s before = ok (next, after)) :
       SocketSetStep tcp udp before after
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

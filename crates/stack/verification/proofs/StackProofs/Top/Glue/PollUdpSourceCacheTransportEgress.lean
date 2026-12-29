@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -14,6 +15,8 @@ import StackProofs.Top.Glue.PollTurnDispatch
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -32,24 +35,24 @@ variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
-private theorem ask_send_kept {s asked : Stack R MB} {now : U64} {request : fictionet_interface_packets.Frame U32}
+private theorem ask_send_kept {s asked : stackOn! lm R MB} {now : U64} {request : fictionet_interface_packets.Frame U32}
     (ran : StackEffect.Tx.ask s now request = ok asked) : SendKept s asked :=
   ⟨by rw [StackEffect.Tx.ask_frame ran]; exact ⟨rfl, rfl, rfl, rfl⟩, StackEffect.Tx.ask_keeps_now ran⟩
 
 private theorem prepare_tcp_ip_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.TcpIpStep}
-    (returned : tx.Stack.prepare_tcp_ip mem before transport = ok (plan, out, updated)) :
+    (returned : tx.Stack.prepare_tcp_ip lm.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareTcpIp.of_run returned with
   | idle | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem prepare_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.TcpEthStep}
-    (returned : tx.Stack.prepare_tcp_eth mem before transport = ok (plan, out, updated)) :
+    (returned : tx.Stack.prepare_tcp_eth lm.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareTcpEth.of_run returned with
   | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
@@ -59,9 +62,9 @@ private theorem prepare_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memo
     exact (sync_link_due_send_kept sync).trans asked
 
 private theorem emit_tcp_ip_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buffer written : Slice U8}
-    (returned : tx.Stack.emit_tcp_ip mem before transport plan buffer = ok (out, updated, written)) :
+    (returned : tx.Stack.emit_tcp_ip lm.mem mem before transport plan buffer = ok (out, updated, written)) :
     SendKept before out := by
   unfold tx.Stack.emit_tcp_ip at returned
   dsimp only at returned
@@ -80,9 +83,9 @@ private theorem emit_tcp_ip_send_kept (mem : fictionet_layer_tcp.memory.Memory T
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem emit_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {before out : Stack R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buffer written : Slice U8}
-    (returned : tx.Stack.emit_tcp_eth mem before transport plan buffer = ok (out, updated, written)) :
+    (returned : tx.Stack.emit_tcp_eth lm.mem mem before transport plan buffer = ok (out, updated, written)) :
     SendKept before out := by
   unfold tx.Stack.emit_tcp_eth at returned
   dsimp only at returned
@@ -117,8 +120,8 @@ private theorem emit_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memory 
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 theorem tcp_step_send_kept {isIp : Bool} {now : time.Instant}
-    {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp before now dev ss =
+    {before out : ifaceOn! lm R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : SendKept before.stack out.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at returned
   cases isIp with
@@ -154,17 +157,17 @@ theorem tcp_step_send_kept {isIp : Bool} {now : time.Instant}
         split at returned <;> cases Library.ok_inj returned <;> exact next.trans prior
 
 private theorem prepare_udp_ip_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.UdpIpStep}
-    (returned : tx.Stack.prepare_udp_ip mem before transport = ok (plan, out, updated)) :
+    (returned : tx.Stack.prepare_udp_ip lm.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareUdpIp.of_run returned with
   | idle | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem prepare_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.UdpEthStep}
-    (returned : tx.Stack.prepare_udp_eth mem before transport = ok (plan, out, updated)) :
+    (returned : tx.Stack.prepare_udp_eth lm.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareUdpEth.of_run returned with
   | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
@@ -174,9 +177,9 @@ private theorem prepare_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memo
     exact (sync_link_due_send_kept sync).trans asked
 
 private theorem emit_udp_ip_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.IpPlan} {buffer written : Slice U8}
-    (returned : tx.Stack.emit_udp_ip mem before transport plan buffer = ok (out, updated, written)) :
+    (returned : tx.Stack.emit_udp_ip lm.mem mem before transport plan buffer = ok (out, updated, written)) :
     SendKept before out := by
   unfold tx.Stack.emit_udp_ip at returned
   dsimp only at returned
@@ -190,9 +193,9 @@ private theorem emit_udp_ip_send_kept (mem : fictionet_layer_udp.memory.Memory U
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem emit_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before out : Stack R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before out : stackOn! lm R MB} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buffer written : Slice U8}
-    (returned : tx.Stack.emit_udp_eth mem before transport plan buffer = ok (out, updated, written)) :
+    (returned : tx.Stack.emit_udp_eth lm.mem mem before transport plan buffer = ok (out, updated, written)) :
     SendKept before out := by
   unfold tx.Stack.emit_udp_eth at returned
   dsimp only at returned
@@ -226,8 +229,8 @@ private theorem emit_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memory 
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 theorem udp_step_send_kept {isIp : Bool} {now : time.Instant}
-    {before out : iface.InterfaceOf R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp before now dev ss =
+    {before out : ifaceOn! lm R MB} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : SendKept before.stack out.stack := by
   unfold iface.egress.InterfaceOf.udp_step at returned
   cases isIp with

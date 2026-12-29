@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.IpUp
 
 /-! # Arrival through IP's held packet path -/
@@ -7,9 +8,11 @@ open fictionet_stack fictionet_core
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-open StackDriven.Prepare (linkTakes ipTakes ipLearns transportsTakes transportsLearns networkTakes networkTold)
+open StackDriven.Prepare (ipTakes ipLearns transportsTakes transportsLearns networkTakes networkTold)
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
@@ -30,14 +33,14 @@ private theorem pair_release_eq (pair : _) (now : U64) :
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerHoldsTuple.release, bind_ok]
 
 private theorem held_record_join
-    (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
+    (s : stackOn! lm R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (record answer pair : _)
     (held : (ipTakes R MB).held s.ip = ok (some record))
     (arrived : (transportsTakes tcp udp).arrive
       ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
       s.last_now record = ok (answer, pair)) :
-    layer.held_through (networkTakes R MB) (networkTold R MB)
+    layer.held_through (networkTakes lm R MB) (networkTold lm R MB)
       (transportsTakes tcp udp) (transportsLearns tcp udp)
       ⟨s.link, s.ip, inner⟩
       ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
@@ -47,7 +50,7 @@ private theorem held_record_join
   have upperRun := transport_arrive_eq tcp udp u turn holder s.last_now record
   rw [arrived, bind_ok, uncurry_apply_pair] at upperRun
   change hosts.arrive tcp udp u s.last_now record = _ at upperRun
-  have lowerHeld : (networkTakes R MB).held ⟨s.link, s.ip, inner⟩ = ok (some record) := held
+  have lowerHeld : (networkTakes lm R MB).held ⟨s.link, s.ip, inner⟩ = ok (some record) := held
   have release := pair_release_eq tcp udp pair s.last_now
   dsimp only [transportsTakes, layer.Pair.Insts.Fictionet_coreLayerHoldsEither,
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither] at release
@@ -69,24 +72,24 @@ private theorem held_record_join
 the transports of a route that ends (`told`), release IP's held packet with
 the same refusal, then apply any path lesson. They return
 identical layer states and the same cached Link deadline. -/
-theorem deliver_ip_held_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
+theorem deliver_ip_held_eq (s : stackOn! lm R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit))
     (frame : Slice U8) (packet record link ip answer pair : _)
-    (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
+    (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes R MB).held ip = ok (some record))
     (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
     (arrived : (transportsTakes tcp udp).arrive
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
       s.last_now record = ok (answer, pair)) :
-    Stack.deliver_frame (glueUpper tcp udp) s u frame =
+    Stack.deliver_frame lm.mem (glueUpper tcp udp) s u frame =
       joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = _ at linkUp
+    lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     (StackEffect.Tx.ipMem R MB) s.ip s.last_now packet = _ at ipHeld
-  have lower : (networkTakes R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
+  have lower : (networkTakes lm R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
       ok (.Held, ⟨link, ip, inner⟩) := by
     unfold networkTakes
     dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 import StackProofs.Top.Glue.PollReceiveLoopRefine
@@ -12,6 +13,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic => `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -23,7 +26,7 @@ local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryI
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- One packet handed to IP, and what IP hands the sockets. -/
 private theorem ip_packet_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -79,14 +82,14 @@ private theorem ip_packet_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
 
 /-- The end both short paths share: IP takes the packet, and a refusal is told below. -/
 private theorem short_path_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {ip : StackDriven.IpState R MB} {tick packet} {stack : StackDriven.IpState R MB → Stack R MB}
-    {before after : Socks} {final : Stack R MB}
+    {ip : StackDriven.IpState R MB} {tick packet} {stack : StackDriven.IpState R MB → stackOn! lm R MB}
+    {before after : Socks} {final : stackOn! lm R MB}
     (run : (do
       let (o, i, upper1) ← deliver_ip_packet (socketUpper tcp udp) ip before tick packet
       let (self1, upper2) ← match o with
         | none => ok (stack i, upper1)
-        | some why => Stack.ip_refused (socketUpper tcp udp) (stack i) upper1 tick why
-      let self2 ← Stack.sync_link_due self1
+        | some why => Stack.ip_refused lm.mem (socketUpper tcp udp) (stack i) upper1 tick why
+      let self2 ← Stack.sync_link_due lm.mem self1
       ok (self2, upper2)) = ok (final, after)) : UdpTableAged udp before.udp after.udp := by
   obtain ⟨⟨o, _, mid⟩, delivered, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _⟩, told, run⟩ := Library.bind_ok_inv run
@@ -102,17 +105,17 @@ private theorem short_path_aged (storage : UdpStorageLaws (memOf udp)) (entriesL
     exact first.trans (udpSocketUnblocked_aged storage unblocked)
 
 theorem udpDeliverFrame_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {st st' : Stack R MB} {before after : Socks} {frame : Slice U8}
-    (run : Stack.deliver_frame (socketUpper tcp udp) st before frame = ok (st', after)) :
+    {st st' : stackOn! lm R MB} {before after : Socks} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) st before frame = ok (st', after)) :
     UdpTableAged udp before.udp after.udp :=
   udpReceiveUpper_aged storage entriesLaw (deliver_frame_upper_run run)
 
 private theorem deliver_branch_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {isIp acquiring : Bool} {st st' : Stack R MB} {before after : Socks} {frame : Slice U8}
+    {isIp acquiring : Bool} {st st' : stackOn! lm R MB} {before after : Socks} {frame : Slice U8}
     (run : deliverForBranch isIp acquiring tcp udp st before frame = ok (st', after)) :
     UdpTableAged udp before.udp after.udp := by
-  have slow : ∀ {st st' : Stack R MB} {after : Socks},
-      Stack.deliver_frame_slow (socketUpper tcp udp) st before frame = ok (st', after) →
+  have slow : ∀ {st st' : stackOn! lm R MB} {after : Socks},
+      Stack.deliver_frame_slow lm.mem (socketUpper tcp udp) st before frame = ok (st', after) →
       UdpTableAged udp before.udp after.udp := fun run => udpDeliverFrame_aged storage entriesLaw run
   unfold deliverForBranch at run
   cases acquiring with
@@ -153,11 +156,11 @@ private theorem deliver_branch_aged (storage : UdpStorageLaws (memOf udp)) (entr
 
 /-- Every frame a poll receives. -/
 theorem udpReceiveFrames_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {isIp acquiring : Bool} {driver : device.Device D} {s next : iface.InterfaceOf R MB} {tick : time.Instant}
+    {isIp acquiring : Bool} {driver : device.Device D} {s next : ifaceOn! lm R MB} {tick : time.Instant}
     {d d' : D} {before after : Socks} {received : Bool}
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) : UdpTableAged udp before.udp after.udp := by
-  have loop : ∀ {s0 : iface.InterfaceOf R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
+  have loop : ∀ {s0 : ifaceOn! lm R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
       ReceiveLoopRun isIp acquiring driver tcp udp tick s0 d0 b0 rec0 res → UdpTableAged udp b0.udp res.2.2.2.udp := by
     intro s0 d0 b0 rec0 res run
     induction run with

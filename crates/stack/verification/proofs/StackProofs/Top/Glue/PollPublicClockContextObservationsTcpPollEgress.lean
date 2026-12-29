@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestTimers
 import TcpLayer.Top.Join.TimersRun
@@ -22,6 +23,8 @@ open Machines.Storage
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section
@@ -29,28 +32,28 @@ section
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- A step of egress keeps the TCP sockets as a poll at the stack's clock does, and that clock. -/
-structure EgressTcpPolled (tcp : sockets.TcpMemory TM TE B G C O) (before : iface.InterfaceOf R MB) (socks : Socks)
-    (after : iface.InterfaceOf R MB) (out : Socks) : Prop where
+structure EgressTcpPolled (tcp : sockets.TcpMemory TM TE B G C O) (before : ifaceOn! lm R MB) (socks : Socks)
+    (after : ifaceOn! lm R MB) (out : Socks) : Prop where
   clock : after.stack.last_now = before.stack.last_now
   tcp : before.stack.last_now ≤ facade.MAX_INSTANT_MS → TcpSocketsPolled tcp before.stack.last_now socks.tcp out.tcp
 
-theorem EgressTcpPolled.trans {a b c : iface.InterfaceOf R MB} {x y z : Socks}
+theorem EgressTcpPolled.trans {a b c : ifaceOn! lm R MB} {x y z : Socks}
     (first : EgressTcpPolled tcp a x b y) (second : EgressTcpPolled tcp b y c z) : EgressTcpPolled tcp a x c z :=
   ⟨second.clock.trans first.clock, fun bound =>
     (first.tcp bound).trans (first.clock ▸ second.tcp (by rw [first.clock]; exact bound))⟩
 
-theorem EgressTcpPolled.of_tcp {a b : iface.InterfaceOf R MB} {x y : Socks}
+theorem EgressTcpPolled.of_tcp {a b : ifaceOn! lm R MB} {x y : Socks}
     (clock : b.stack.last_now = a.stack.last_now) (same : y.tcp = x.tcp) : EgressTcpPolled tcp a x b y :=
   ⟨clock, fun _ => .of_eq same⟩
 
 /-- A change of the TCP marks and times alone. A new time is the stack's. -/
-theorem EgressTcpPolled.marks {a : iface.InterfaceOf R MB} {x y : Socks}
+theorem EgressTcpPolled.marks {a : ifaceOn! lm R MB} {x y : Socks}
     (host : y.tcp.host = x.tcp.host) (count : y.tcp.count = x.tcp.count) (entries : y.tcp.entries = x.tcp.entries)
     (pending : y.tcp.pending = x.tcp.pending)
     (clock : x.tcp.now = a.stack.last_now → y.tcp.now = a.stack.last_now)
@@ -61,12 +64,12 @@ theorem EgressTcpPolled.marks {a : iface.InterfaceOf R MB} {x y : Socks}
 /-- The sockets as the end of the turn of TCP marks them. -/
 private abbrev touched (ss : Socks) : Socks := { ss with tcp := { ss.tcp with touched := true } }
 
-private theorem EgressTcpPolled.trans_touched {a b c : iface.InterfaceOf R MB} {x y z : Socks}
+private theorem EgressTcpPolled.trans_touched {a b c : ifaceOn! lm R MB} {x y z : Socks}
     (first : EgressTcpPolled tcp a x b (touched y)) (second : EgressTcpPolled tcp b y c (touched z)) :
     EgressTcpPolled tcp a x c (touched z) :=
   first.trans ⟨second.clock, fun bound => (second.tcp bound).of_touched⟩
 
-private theorem lower_drain_polled {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
+private theorem lower_drain_polled {s out : stackOn! lm R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) : out.last_now = s.last_now :=
   lower_drain_keeps_last_now run
 
@@ -74,9 +77,9 @@ variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 include tcpRows
 
-private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+private theorem tcp_step_polled {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     EgressTcpPolled tcp s set s' (touched set') := by
   refine ⟨(tcp_step_keeps_udp isIp driver tcp udp step).2, fun bound => ?_⟩
   have low := stack_time_low bound
@@ -134,7 +137,7 @@ private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {d
       | refused _ | sent _ _ _ =>
         split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl, rfl⟩)
 
-private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp now udpMay s dev set sent s' dev' set' finalSent went) :
     EgressTcpPolled tcp s set s' (touched set') := by
@@ -148,7 +151,7 @@ private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : iface.Interface
       (EgressTcpPolled.trans (by exact .marks rfl rfl rfl rfl id id) ih)
 
 omit tcpRows in
-private theorem udp_turn_run_polled {isIp tcpDue : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem udp_turn_run_polled {isIp tcpDue : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp now tcpDue s dev set sent s' dev' set' finalSent went) :
     EgressTcpPolled tcp s set s' set' := by
@@ -158,9 +161,9 @@ private theorem udp_turn_run_polled {isIp tcpDue : Bool} {s s' : iface.Interface
   | sentMore step _ _ ih =>
     exact (EgressTcpPolled.of_tcp (udp_step_keeps_clock step) (udp_step_keeps_tcp isIp driver tcp udp step)).trans ih
 
-private theorem tcp_turn_polled {isIp udpMay changed changed' : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem tcp_turn_polled {isIp udpMay changed changed' : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s now dev set udpMay changed =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s now dev set udpMay changed =
       ok (went, s', dev', set', changed')) : EgressTcpPolled tcp s set s' set' := by
   obtain ⟨setMid, _, tcpDone, turns, done, rfl, -⟩ := tcp_turn_to_run run
   refine (tcp_turn_run_polled tcpRows turns).trans ?_
@@ -170,9 +173,9 @@ private theorem tcp_turn_polled {isIp udpMay changed changed' : Bool} {s s' : if
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
     cases Library.ok_inj done; exact .marks rfl rfl rfl rfl id id
 
-theorem turn_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem turn_polled {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s now dev set (tcpDue, udpMay) changed =
+    (run : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) : EgressTcpPolled tcp s set s' set' := by
   unfold iface.egress.InterfaceOf.turn at run
   obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run

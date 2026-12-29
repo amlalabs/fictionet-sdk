@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
@@ -10,11 +11,13 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P' Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P' Rows Addr
 
 theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : Bool}
     {driver : device.Device D} {now : time.Instant}

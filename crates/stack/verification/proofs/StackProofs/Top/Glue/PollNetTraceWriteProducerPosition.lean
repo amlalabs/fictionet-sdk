@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPoll
 
 /-! # The producer of a frame, read by position
@@ -55,7 +56,7 @@ private theorem writing_true {R MB : Usize} {calls : List (IpCallAt R MB)} {call
   exact (List.mem_filter.mp here).2
 
 /-- The leaf reads the calls of its step only through those that write. -/
-private theorem LowerProduced.only {D : Type} {s s' : Stack p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
+private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
     {went : iface.Went} {device : List (PublicDeviceCall D)} {call : IpCallAt p.R p.MB}
     (made : LowerProduced s s' now calls went device) (one : ipCallsWriting calls = [call]) :
     LowerProduced s s' now [call] went device := by
@@ -67,7 +68,7 @@ private theorem LowerProduced.only {D : Type} {s s' : Stack p.R p.MB} {calls : L
   | ip prepared wrote used fits ran behind wrapped header carries extent frame =>
     exact .ip prepared (by rw [same, ← one]; exact wrote) used fits ran behind wrapped header carries extent frame
 
-private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : Stack p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
+private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : stackOn! p.link p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
     {prepared : _ → Prop} {writer : _ → _ → Prop} {went : iface.Went} {device : List (PublicDeviceCall D)}
     {call : IpCallAt p.R p.MB} (made : TurnProduced isIp s s' now calls prepared writer went device)
     (one : ipCallsWriting calls = [call]) : TurnProduced isIp s s' now [call] prepared writer went device := by

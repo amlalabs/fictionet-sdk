@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import IpLayer.Top.Given.Lists
 import StackProofs.Top.GivenTime.IpClock
@@ -17,6 +18,8 @@ list the right times, and one of their settings hands IP another. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -87,7 +90,7 @@ theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
 
 /-- A new network given a route owes it to the next poll. -/
 private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : PublicNetStart p fresh) {answer : Bool}
-    {next : p.Iface} (ran : iface.InterfaceOf.set_routes fresh.ifaceState oneRoute = ok (answer, next)) :
+    {next : p.Iface} (ran : iface.InterfaceOf.set_routes p.link.mem fresh.ifaceState oneRoute = ok (answer, next)) :
     next.changed = true := by
   obtain ⟨list, listed, _, holds⟩ := (IpGiven.given_routes_of_spec oneRoute).2
     (by simp [oneRoute, Slice.length]) (by simp [oneRoute, defaultRoute, IpGiven.RefusedGateway]; decide)
@@ -105,8 +108,8 @@ private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : Public
     exact absurd unrouted (by decide)
 
 /-- Its time leaves what a poll owes. -/
-private theorem advance_time_owes {R MB : Usize} {s timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
-    (ran : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed)) : timed.changed = s.changed := by
+private theorem advance_time_owes {R MB : Usize} {s timed : ifaceOn! lm R MB} {timestamp eff : time.Instant}
+    (ran : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed)) : timed.changed = s.changed := by
   unfold iface.InterfaceOf.advance_time at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

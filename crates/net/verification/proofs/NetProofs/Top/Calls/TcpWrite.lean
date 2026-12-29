@@ -31,7 +31,7 @@ user's line composes the two calls. `mutRef` stands for the `&mut TcpSockets` th
 (`self.table.send_room(..)`, `crates/net/src/net/view.rs`). -/
 def tcpReserve {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
     Result (core.result.Result (Slice U8) sockets.tcp.SendError × (Slice U8 → NetOf p)) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
   let (answer, room_back) ← fictionet_net.net.view.TcpTcpCalls.reserve p.tcp (mutRef _) view
   ok (answer, fun written => back (room_back (loanReturned answer written)))
 
@@ -69,7 +69,7 @@ theorem tcp_reserve {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fict
 `Tcp::commit` (`self.table.send_written(..)`). -/
 def tcpCommit {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (count : Usize) :
     Result (core.result.Result Unit sockets.tcp.SendError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
   let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.commit p.tcp (mutRef _) view count
   ok (answer, back view)
 
@@ -102,7 +102,7 @@ theorem tcp_commit {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fi
 `Tcp::send` (`self.table.send_slice(..)`, `crates/net/src/net/view.rs`). -/
 def tcpSend {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (data : Slice U8) :
     Result (core.result.Result Usize sockets.tcp.SendError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
   let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.send p.tcp (mutRef _) view data
   ok (answer, back view)
 

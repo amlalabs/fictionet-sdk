@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckReached
 import StackProofs.Lemmas.StandardMessages
 
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -32,7 +35,7 @@ structure LoopbackEchoServerFinBeforeAck (row : LoopbackTcpRow) : Prop where
 /-- Carry the ordinary server fields through the exact receive, consume and
 third native send, and bound the resulting positions using the handshake. -/
 theorem loopback_echo_third_sent_server_fin_fields
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
+    {firstIfc thirdIfc : ifaceOn! lm 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {clientHandle : sockets.TcpHandle} {packet : Slice U8}
     {host : AppVecTcpHost} {base client clientAcked : LoopbackTcpRow}
     {extra : Option LoopbackTcpRow} {serverPort clientPort : U16}
@@ -105,14 +108,14 @@ theorem loopback_echo_third_sent_server_fin_fields
 theorem bare_ip_loopback_third_echo_server_fin_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
     {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
     {p3 : BareIpLoopbackPoll3AckOutcome p2}
     (p4 : BareIpLoopbackTcpEstablishedOutcome p3)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
+    {firstIfc thirdIfc : ifaceOn! lm 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client
@@ -131,7 +134,7 @@ retained in the third physical slot. -/
 theorem bare_ip_loopback_three_third_echo_server_fin_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
@@ -139,7 +142,7 @@ theorem bare_ip_loopback_three_third_echo_server_fin_fields
     {p3 : BareIpLoopbackThreePoll3Outcome p2}
     (p4 : BareIpLoopbackThreeTcpEstablishedOutcome p3)
     (timers : LoopbackFinalAckServerTimers p4.server serverPort clientPort)
-    {firstIfc thirdIfc : iface.InterfaceOf 7172#usize standardMessages}
+    {firstIfc thirdIfc : ifaceOn! lm 7172#usize standardMessages}
     {firstSockets thirdSockets : AppVecSockets} {packet : Slice U8}
     {host : AppVecTcpHost} {client clientAcked spare : LoopbackTcpRow}
     (first : LoopbackTcpEchoFirstPoll firstIfc firstSockets f.client

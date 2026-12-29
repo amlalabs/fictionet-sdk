@@ -19,11 +19,11 @@ variable {p : PublicProfile}
 
 /-- The clock of the interface is no part of IP. -/
 private theorem advance_ip {s timed : p.Iface} {timestamp eff : time.Instant}
-    (run : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed)) : timed.stack.ip = s.stack.ip := by
+    (run : iface.InterfaceOf.advance_time p.link.mem s timestamp = ok (eff, timed)) : timed.stack.ip = s.stack.ip := by
   rw [iface_advance_time_stack run]
 
 theorem poll_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ steps, PollSteps p start timestamp steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
@@ -39,15 +39,15 @@ theorem poll_steps {start out : p.State} {timestamp : time.Instant} {answer : if
 /-- The test, the sync and the read of the bootstrap are the native `prepare_sockets_bootstrap`. -/
 theorem prepared_of_parts {cfg : p.Iface} {before synced first : p.Sockets} {needs active : Bool}
     (test : facade.needs_config_sync before.config_gen cfg.stack.config_gen = ok needs)
-    (sync : (if needs then iface.InterfaceOf.sync_sockets_slow p.tcp p.udp cfg before else ok before) = ok synced)
+    (sync : (if needs then iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp cfg before else ok before) = ok synced)
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp synced = ok (active, first)) :
-    iface.InterfaceOf.prepare_sockets_bootstrap p.tcp p.udp cfg before = ok (active, first) := by
+    iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp cfg before = ok (active, first) := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap
   rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok]
   exact ((congrArg (Std.bind · _) sync).trans (bind_ok _ _)).trans refresh
 
 theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ steps, PollEgressSteps p start timestamp steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
@@ -99,7 +99,7 @@ private theorem single_frame_steps {acquiring active : Bool} {eff : time.Instant
       simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using whole
 
 theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ steps, PollIngressSingleSteps p start timestamp steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip out.ifaceState.stack.ip := by
@@ -125,7 +125,7 @@ theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instan
   exact (ran₁.steps ran₂).steps ran₃
 
 theorem tell_ip_addrs_steps {start out : p.Iface} {ss ss' : p.Sockets}
-    (run : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp start ss = ok (out, ss')) :
+    (run : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp start ss = ok (out, ss')) :
     ∃ steps, TellSteps p start ss steps ∧ IpCallsRan (ipCallsOf steps) start.stack.ip out.stack.ip := by
   obtain ⟨synced, _, told, pull⟩ := tell_ip_addrs_ran run
   obtain ⟨_, made, ran⟩ := pull_phase_steps pull

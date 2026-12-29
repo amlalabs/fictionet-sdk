@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.SocketDispatch
@@ -16,6 +17,8 @@ open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkT
 set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -157,9 +160,9 @@ and neither TCP nor UDP ever holds an arrival. -/
 theorem iface_arrive_ne_held
     (tcpM : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpM : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {joined joined' : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {joined joined' : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64} {frame : fictionet_interface_frames.Wire (Slice U8)} {answer : _}
-    (h : StackGlue.ifaceArrive tcpM udpM R MB joined now frame = ok (answer, joined')) :
+    (h : StackGlue.ifaceArrive tcpM udpM lm R MB joined now frame = ok (answer, joined')) :
     answer ≠ .Held := by
   unfold StackGlue.ifaceArrive at h
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes] at h
@@ -218,7 +221,7 @@ theorem upward_protocol_total
 theorem socket_dispatch_of_entries
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s : iface.InterfaceOf R MB}
+    {s : ifaceOn! lm R MB}
     {ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {control : Control}
     (udpEntriesLaw : Machines.Storage.SliceLawful

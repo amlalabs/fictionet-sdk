@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthPoll
 import StackProofs.Top.Glue.PollPublicTcpApplicationOps
 import StackProofs.Lemmas.StandardMessages
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -74,7 +77,7 @@ structure LoopbackTcpEchoClientApplication (ss : AppVecSockets) (hClient : socke
 fourth public poll, using the true receive window and preserving the server
 and optional listener. -/
 theorem bare_ip_loopback_tcp_echo_client_application_after_ack
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver server : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpEchoAckPoll ifc ss pkt true receiver server extra)
     (hClient : sockets.TcpHandle) (out : Slice U8) (outFits : 6 ≤ out.length)

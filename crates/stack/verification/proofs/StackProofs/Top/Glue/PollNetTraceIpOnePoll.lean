@@ -34,7 +34,7 @@ theorem EntrySockets.one {cfg : p.Iface} {before first first' : p.Sockets} {f f'
     | acquiring _ _ prepare' => exact ⟨rfl, (Library.ok_pair_inj (prepare.symm.trans prepare')).2⟩
 
 theorem ReceiveSteps.one {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {f : Bool}
-    {input input' : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {input input' : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : ReceiveSteps p cfg eff dev first f input a)
     (y : ReceiveSteps p cfg eff dev first f input' b) : input = input' ∧ a = b := by
   cases x with

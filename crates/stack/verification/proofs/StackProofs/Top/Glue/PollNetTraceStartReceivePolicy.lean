@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.PollEgressState
@@ -11,19 +12,21 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 /-- Construction starts with the default receive limit and coherent clocks on either medium. -/
 theorem initial_iface_receive_policy {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    {now : time.Instant} {fresh : ifaceOn! lm R MB}
     (initial : InitialIfaceFacts driver address sources ipv4Ids dev now fresh dev') :
     fresh.stack.link.receive_limit = core.num.Usize.MAX ∧ LowerStackReady fresh.stack := by
   obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, advanced,
     _, _, _, _, _, _, _, _, _, ipClock⟩ := initial.readback
   have ⟨receiveLimit, linkClock⟩ : link.receive_limit = core.num.Usize.MAX ∧ link.now = 0#u64 := by
-    match LinkEffect.link_new_to_run StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium linkAddr sources fresh.cx.device_ip_mtu (some link) newLink with
     | .created (fields := fields) .. => exact ⟨fields.receiveLimitEq, fields.nowEq⟩
   refine ⟨?_, initial.ifaceInvariants.linkDue, ?_, ?_⟩
@@ -41,7 +44,7 @@ theorem initial_iface_receive_policy {R MB : Usize} {D : Type}
 theorem initial_iface_no_arp_request {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    {now : time.Instant} {fresh : ifaceOn! lm R MB}
     (initial : InitialIfaceFacts driver address sources ipv4Ids dev now fresh dev') :
     ∀ row ∈ fresh.stack.link.neighbours.val, row.asked = .Never := by
   obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
@@ -53,12 +56,12 @@ theorem initial_iface_no_arp_request {R MB : Usize} {D : Type}
 /-- Link's clock starts at the interface's. -/
 theorem link_now_of_made {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    {now : time.Instant} {fresh : ifaceOn! lm R MB}
     (initial : InitialIfaceFacts driver address sources ipv4Ids dev now fresh dev') :
     fresh.stack.link.now.val = fresh.stack.last_now.val := by
   obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
   have linkClock : link.now = 0#u64 := by
-    match LinkEffect.link_new_to_run StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium linkAddr sources fresh.cx.device_ip_mtu (some link) newLink with
     | .created (fields := fields) .. => exact fields.nowEq
   have few : fresh.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := initial.ifaceInvariants.lastNowLeMax
@@ -76,11 +79,11 @@ restoring the constructor's default limit in the comparison interface. -/
 theorem new_iface_with_receive_policy {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {fresh : iface.InterfaceOf R MB}
-    {limited : Stack R MB} {limit : Usize}
-    (newIface : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now =
+    {dev dev' : D} {now : time.Instant} {fresh : ifaceOn! lm R MB}
+    {limited : stackOn! lm R MB} {limit : Usize}
+    (newIface : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now =
       ok (some fresh, dev'))
-    (setLimit : Stack.set_receive_limit fresh.stack limit = ok limited) :
+    (setLimit : Stack.set_receive_limit lm.mem fresh.stack limit = ok limited) :
     let actual := { fresh with stack := limited }
     actual.stack.link.receive_limit = limit ∧
       withReceiveLimit actual core.num.Usize.MAX = fresh ∧

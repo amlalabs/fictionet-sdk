@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Top.Accept.MessagesFrame
 import StackProofs.Top.Accept.TcpReads
@@ -10,7 +11,7 @@ import StackProofs.Top.Glue.FrameTold
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost IpLayerTop
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 open StackHeadlineJoin (tcpTakes)
 open TcpLayerTopJoin (tcpReadingWithSettle)
 open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -20,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {s s' : Stack p.R p.MB} {set mid set' : p.Sockets} {frame packet : Slice U8}
+variable {p : PublicProfile} {s s' : stackOn! p.link p.R p.MB} {set mid set' : p.Sockets} {frame packet : Slice U8}
 
 /-- The sockets give a datagram for TCP to TCP, which refuses none. -/
 private theorem socket_gives {now : U64} {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {why}
@@ -40,11 +41,11 @@ private theorem socket_gives {now : U64} {dg : fictionet_interface_datagrams.Dat
 /-- What the stack does with a frame whose datagram IP hands up for TCP. -/
 private theorem deliver_gives {link ip} {b : fictionet_interface_packets.ToIp (Slice U8)}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up b, link))
+    (linkUp : p.link.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up b, link))
     (ipUp : (ipTakes p.R p.MB).arrive s.ip s.last_now b =
       ok (.Up (.Upward (.Transport fictionet_layer_tcp.PROTOCOL dg)), ip))
     (first : FrameTold (socketUpper p.tcp p.udp) s frame set mid)
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
     ∃ a, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).arrive mid.tcp.host s.last_now
       (.Upward (.Transport fictionet_layer_tcp.PROTOCOL dg)) = ok (a, set'.tcp.host) := by
   unfold Stack.deliver_frame at run
@@ -72,7 +73,7 @@ theorem frame_to_tcp {state : p.State} {m : PublicModel p} (reached : PublicReac
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) packet.val)
     (tcp : octet packet.val 9 = 6)
     (first : FrameTold (socketUpper p.tcp p.udp) state.ifaceState.stack frame state.sockets mid)
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (s', set')) :
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (s', set')) :
     ∃ b a, ∃ x : TcpProtoSpec.SegmentIn, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).arrive
         mid.tcp.host state.ifaceState.stack.last_now b = ok (a, set'.tcp.host) ∧
       (∀ mtu, tcpArrivalEvidence mtu b) ∧

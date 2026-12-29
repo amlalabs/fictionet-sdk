@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Iface.AddressingSame
 import Library
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackEffect
 
 variable {R MB : Usize}
@@ -16,8 +19,8 @@ variable {R MB : Usize}
 theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ran : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {now : time.Instant} {s : ifaceOn! lm R MB}
+    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
       s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl, _⟩ := iface_new_some_iff.mp ran
@@ -25,9 +28,9 @@ theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Opt
 
 /-- `configure` writes the addressing it was given when the stack accepts it, and only that; when the
 stack refuses, the context stays. -/
-theorem iface_configure_context {s next : iface.InterfaceOf R MB} {addressing : iface.Addressing} {answer : Bool}
-    (ran : iface.InterfaceOf.configure s addressing = ok (answer, next)) :
-    ∃ stack, Stack.configure s.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6 addressing.routing =
+theorem iface_configure_context {s next : ifaceOn! lm R MB} {addressing : iface.Addressing} {answer : Bool}
+    (ran : iface.InterfaceOf.configure lm.mem s addressing = ok (answer, next)) :
+    ∃ stack, Stack.configure lm.mem s.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6 addressing.routing =
         ok (answer, stack) ∧ next.cx = if answer then { s.cx with addressing } else s.cx := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨installed, stack⟩, configured, ran⟩ := Library.bind_ok_inv ran
@@ -36,9 +39,9 @@ theorem iface_configure_context {s next : iface.InterfaceOf R MB} {addressing : 
 
 /-- `set_routes` refuses the list and keeps the interface, or holds the routes and the addressing made again from them
 and the addresses given. The next poll has an addressing to apply when one waited already or this one is another. -/
-theorem iface_set_routes_made {s next : iface.InterfaceOf R MB}
+theorem iface_set_routes_made {s next : ifaceOn! lm R MB}
     {routes : Slice fictionet_layer_ip.given.GivenRoute} {answer : Bool}
-    (ran : iface.InterfaceOf.set_routes s routes = ok (answer, next)) :
+    (ran : iface.InterfaceOf.set_routes lm.mem s routes = ok (answer, next)) :
     (answer = false ∧ fictionet_layer_ip.given.GivenRoutes.of routes = ok none ∧ next = s) ∨
       answer = true ∧ ∃ list v4 n4 v6 n6 routing changed,
       fictionet_layer_ip.given.GivenRoutes.of routes = ok (some list) ∧
@@ -78,9 +81,9 @@ theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}
 
 /-- `poll_at` gives the interface back as it was. -/
 theorem poll_at_keeps_iface {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm R MB} {timestamp : time.Instant}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer : Option time.Instant}
-    (ran : iface.InterfaceOf.poll_at tcp udp s timestamp ss = ok (answer, next)) : next = s := by
+    (ran : iface.InterfaceOf.poll_at lm.mem tcp udp s timestamp ss = ok (answer, next)) : next = s := by
   unfold iface.InterfaceOf.poll_at at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -97,9 +100,9 @@ theorem poll_at_keeps_iface {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : so
 
 /-- `poll_delay` gives the interface back as it was. -/
 theorem poll_delay_keeps_iface {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm R MB} {timestamp : time.Instant}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer : Option time.Duration}
-    (ran : iface.InterfaceOf.poll_delay tcp udp s timestamp ss = ok (answer, next)) : next = s := by
+    (ran : iface.InterfaceOf.poll_delay lm.mem tcp udp s timestamp ss = ok (answer, next)) : next = s := by
   unfold iface.InterfaceOf.poll_delay at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

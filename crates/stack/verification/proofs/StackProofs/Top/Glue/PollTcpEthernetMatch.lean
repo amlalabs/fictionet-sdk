@@ -1,20 +1,23 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTransportMatch
 import StackProofs.Top.Glue.TcpEthernetEmit
 
 /-! Read an Ethernet TCP emit back into its joined reservation. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
-open StackDriven.Prepare (ifaceEmit ipLayer linkTakes)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (ifaceEmit ipLayer)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -42,7 +45,7 @@ header equals the resolved Link write on the prefix. In IPv6, the
 native return supplies the resolved Link write directly. -/
 theorem tcp_ethernet_emit_to_joined
     {staged : Point} {plan : tx.EthPlan} {input bytes : Slice U8}
-    {stack : Stack R MB} {host : fictionet_layer_tcp.Tcp TM B G C O}
+    {stack : stackOn! lm R MB} {host : fictionet_layer_tcp.Tcp TM B G C O}
     {headerLen least : Usize}
     (related : staged.related)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
@@ -50,18 +53,18 @@ theorem tcp_ethernet_emit_to_joined
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ethernet)
     (ipHeader : (ipLayer R MB).header staged.concrete.ifaceState.stack.ip plan.ip_request =
       ok (.Now ⟨headerLen, plan.link_request, least⟩, staged.concrete.ifaceState.stack.ip))
-    (linkHeader : linkTakes.LayerInst.header staged.concrete.ifaceState.stack.link plan.link_request =
+    (linkHeader : lm.takes.LayerInst.header staged.concrete.ifaceState.stack.link plan.link_request =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, staged.concrete.ifaceState.stack.link))
-    (chosen : Link.destination_for_send linkMem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
+    (chosen : Link.destination_for_send lm.mem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
       ok (some plan.mac, staged.concrete.ifaceState.stack.link))
     (wrapLen : ∀ {packet wire ip}, packet.length + HEADER.val = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.ip_request packet = ok (ip, wire) → wire.length = packet.length)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
     (frameFits : plan.total ≤ plan.frame_len) (exactLen : input.len = plan.frame_len)
-    (returned : tx.Stack.emit_tcp_eth Tcp staged.concrete.ifaceState.stack
+    (returned : tx.Stack.emit_tcp_eth lm.mem Tcp staged.concrete.ifaceState.stack
       staged.concrete.sockets.tcp.host plan input = ok (stack, host, bytes)) :
-    ∃ joined, ifaceEmit Tcp Udp R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
+    ∃ joined, ifaceEmit Tcp Udp lm R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }
@@ -85,7 +88,7 @@ theorem tcp_ethernet_emit_to_joined
       ∃ packet putFrame,
         core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
           (putIp ipWire) { «end» := plan.total } = ok (packet, putFrame) ∧
-        ∃ link frame, Link.wrap_resolved linkMem staged.concrete.ifaceState.stack.link
+        ∃ link frame, Link.wrap_resolved lm.mem staged.concrete.ifaceState.stack.link
           staged.concrete.ifaceState.stack.last_now plan.link_request plan.mac packet = ok (link, frame) := by
     cases hop : plan.link_request.next_hop with
     | V4 address =>
@@ -101,7 +104,7 @@ theorem tcp_ethernet_emit_to_joined
         exact head
       obtain ⟨frame, write, _⟩ := Library.ok_of_spec
         (LinkStationSend.write_header_spec packet plan.mac staged.concrete.ifaceState.stack.link.address IPV4 headerRoom)
-      refine ⟨packet, putFrame, packetPrefix, staged.concrete.ifaceState.stack.link, frame, LinkEffect.wrap_resolved_of_run linkMem ?_⟩
+      refine ⟨packet, putFrame, packetPrefix, staged.concrete.ifaceState.stack.link, frame, LinkEffect.wrap_resolved_of_run lm.mem ?_⟩
       exact .v4 medium hop (by rw [hop]; rfl) write
     | V6 address =>
       obtain ⟨⟨_, _⟩, wrapped, _⟩ := Library.bind_ok_inv ran

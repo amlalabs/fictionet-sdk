@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStackCounted.Stack_configure_loop0
 import LinkLayer.Inv.State.Memory
 import StackWork.Loops.AddressScan
@@ -13,23 +14,25 @@ open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace fictionet_stack.Counted
 
 /-- Withdrawing the held IPv4 addresses `addrs` leaves out, from `at_`. -/
 theorem Stack.configure_loop0_work
-    (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize) (link : ArrayLink) (at_ : Usize)
-    (valid : ArrayLink → Prop) (requestWork : Nat)
-    (withdrawCost : ∀ (link : ArrayLink) (address : U32), valid link → Bounded
-      (fictionet_layer_link.Counted.Link.address4 Mem link
+    (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize) (link : lm.State) (at_ : Usize)
+    (valid : lm.State → Prop) (requestWork : Nat)
+    (withdrawCost : ∀ (link : lm.State) (address : U32), valid link → Bounded
+      (fictionet_layer_link.Counted.Link.address4 lm.mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)) requestWork)
-    (decreases : ∀ (link : ArrayLink) (at_ : Usize) (address : U32)
-      (next : ArrayLink) (c : Nat), valid link →
+    (decreases : ∀ (link : lm.State) (at_ : Usize) (address : U32)
+      (next : lm.State) (c : Nat), valid link →
       at_.val < link.addresses_len.val →
       Array.index_usize link.addresses at_ = ok address →
-      (fictionet_layer_link.Counted.Link.address4 Mem link
+      (fictionet_layer_link.Counted.Link.address4 lm.mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
       valid next ∧ next.addresses_len.val < link.addresses_len.val) (holds : valid link) :
-    Bounded (Stack.configure_loop0 addrs limit link at_)
+    Bounded (Stack.configure_loop0 lm.mem addrs limit link at_)
       ((link.addresses_len.val - at_.val) * (3 + limit.val + requestWork)) := by
   generalize hk : link.addresses_len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with
@@ -77,19 +80,19 @@ theorem Stack.configure_loop0_work
 /-- Withdrawing the held IPv6 addresses `addrs` leaves out, from `at_`. -/
 theorem Stack.configure_loop2_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
-    (limit : Usize) (link : ArrayLink) (at_ : Usize)
-    (valid : ArrayLink → Prop) (requestWork : Nat)
-    (withdrawCost : ∀ (link : ArrayLink) (address : U128), valid link → Bounded
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link now
+    (limit : Usize) (link : lm.State) (at_ : Usize)
+    (valid : lm.State → Prop) (requestWork : Nat)
+    (withdrawCost : ∀ (link : lm.State) (address : U128), valid link → Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now
         (fictionet_interface_packets.AddressRequest.Withdraw address)) requestWork)
-    (decreases : ∀ (link : ArrayLink) (at_ : Usize) (own : fictionet_layer_link.nd.Own)
-      (next : ArrayLink) (c : Nat), valid link →
+    (decreases : ∀ (link : lm.State) (at_ : Usize) (own : fictionet_layer_link.nd.Own)
+      (next : lm.State) (c : Nat), valid link →
       at_.val < link.nd.own_len.val →
       Array.index_usize link.nd.own at_ = ok own →
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link now
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now
         (fictionet_interface_packets.AddressRequest.Withdraw own.address)).run = ok (next, c) →
       valid next ∧ next.nd.own_len.val < link.nd.own_len.val) (holds : valid link) :
-    Bounded (Stack.configure_loop2 addrs now limit link at_)
+    Bounded (Stack.configure_loop2 lm.mem addrs now limit link at_)
       ((link.nd.own_len.val - at_.val) * (3 + limit.val + requestWork)) := by
   generalize hk : link.nd.own_len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with
@@ -139,18 +142,18 @@ address's place and requests an installation only when it has none, so
 `requestWork` is asked only of links without the address. -/
 theorem Stack.configure_loop3_valid_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
-    (limit : Usize) (link : ArrayLink) (at_ : Usize)
-    (valid : ArrayLink → Prop) (requestWork : Nat)
-    (requestCost : ∀ (link : ArrayLink) (address : U128), valid link →
-      fictionet_layer_link.nd.Nd.own_place Mem link.nd address = ok link.nd.own_len → Bounded
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link now
+    (limit : Usize) (link : lm.State) (at_ : Usize)
+    (valid : lm.State → Prop) (requestWork : Nat)
+    (requestCost : ∀ (link : lm.State) (address : U128), valid link →
+      fictionet_layer_link.nd.Nd.own_place lm.mem link.nd address = ok link.nd.own_len → Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now
         (fictionet_interface_packets.AddressRequest.Install address false none none)) requestWork)
-    (preserves : ∀ (link : ArrayLink) (address : U128) (next : ArrayLink) (c : Nat),
+    (preserves : ∀ (link : lm.State) (address : U128) (next : lm.State) (c : Nat),
       valid link →
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link now
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now
         (.Install address false none none)).run = ok (next, c) → valid next)
     (holds : valid link) :
-    Bounded (Stack.configure_loop3 addrs now limit link at_)
+    Bounded (Stack.configure_loop3 lm.mem addrs now limit link at_)
       ((limit.val - at_.val) * (9 + requestWork)) := by
   generalize hk : limit.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with
@@ -160,7 +163,7 @@ theorem Stack.configure_loop3_valid_work
     bound_ite
     · rename_i hlt
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ limit (by scalar_tac)
-      have IH : ∀ link, valid link → Bounded (Stack.configure_loop3 addrs now limit link nxt)
+      have IH : ∀ link, valid link → Bounded (Stack.configure_loop3 lm.mem addrs now limit link nxt)
           ((limit.val - nxt.val) * (9 + requestWork)) :=
         fun link held => ih _ (by scalar_tac) link nxt held rfl
       clear ih
@@ -174,7 +177,7 @@ theorem Stack.configure_loop3_valid_work
         (fictionet_layer_link.Counted.nd.Nd.own_place_configured_work link.nd cidr.address)
       intro place c0 placeRun
       have placeNative :=
-        (fictionet_layer_link.Counted.nd.Nd.own_place.erase Mem link.nd cidr.address place).mpr
+        (fictionet_layer_link.Counted.nd.Nd.own_place.erase lm.mem link.nd cidr.address place).mpr
           ⟨c0, placeRun⟩
       apply Bounded.bind_dep (K₁ := requestWork)
       · apply Bounded.ite_same
@@ -199,11 +202,11 @@ theorem Stack.configure_loop3_valid_work
 
 theorem Stack.configure_loop3_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
-    (limit : Usize) (link : ArrayLink) (at_ : Usize) (requestWork : Nat)
-    (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link now
+    (limit : Usize) (link : lm.State) (at_ : Usize) (requestWork : Nat)
+    (requestCost : ∀ (link : lm.State) (address : U128), Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now
         (fictionet_interface_packets.AddressRequest.Install address false none none)) requestWork) :
-    Bounded (Stack.configure_loop3 addrs now limit link at_)
+    Bounded (Stack.configure_loop3 lm.mem addrs now limit link at_)
       ((limit.val - at_.val) * (9 + requestWork)) :=
   Stack.configure_loop3_valid_work addrs now limit link at_ (fun _ => True) requestWork
     (fun link address _ _ => requestCost link address) (fun _ _ _ _ _ _ => True.intro) True.intro

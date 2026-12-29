@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackToldReceive
 import StackProofs.Top.Glue.PollStandardOwnedUdpReceive
 import StackProofs.Lemmas.StandardMessages
@@ -13,6 +14,8 @@ open FictionetSpec.Ip
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
@@ -22,24 +25,24 @@ theorem bare_ip_loopback_owned_exchange
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) (portA portB : U16) (nonzeroA : portA ≠ 0#u16)
     (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB) (data : Slice U8) (fits : data.length ≤ 1452) (mtu : U32) :
-    ∃ (fresh s next : iface.InterfaceOf 7172#usize standardMessages)
+    ∃ (fresh s next : ifaceOn! lm 7172#usize standardMessages)
       (ss s₁ s₂ s₃ s₄ told queued emitted delivered : AppVecSockets) (a b : sockets.UdpHandle)
       (rowA rowB sender receiver : Row) (m m' : Meta) (met met' : Slice Meta) (pay pay' frame : Slice U8)
       (packet : Ipv4Datagram),
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+      iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids ⟨[],
           none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
-      iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, s) ∧
+      iface.InterfaceOf.give_ip_addrs lm.mem fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
       data.length ≤ (udpLimits s.stack).1.val ∧ LoopbackReady s stamp ∧ LoopbackReady next stamp ∧
       StandardOwnedSocketStart id tcpKey udpKey mtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       LoopbackSent s s₄ told queued a b portA portB data rowA rowB m met pay ∧
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧
       LoopbackFrame portA portB data frame packet ∧ LoopbackEmitted s queued emitted rowA sender rowB ∧
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
         ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
   obtain ⟨fresh, s, make, gives, source, sizes, ip, ready⟩ := bare_ip_loopback_ready sources ports ipv4Ids stamp
@@ -59,7 +62,7 @@ theorem bare_ip_loopback_owned_exchange
     bindB, sent, first, wire, went, second, got⟩
 
 /-- Before the polls neither socket has anything to read. -/
-theorem LoopbackSent.early {R MB : Usize} {s : iface.InterfaceOf R MB} {bound told queued : AppVecSockets}
+theorem LoopbackSent.early {R MB : Usize} {s : ifaceOn! lm R MB} {bound told queued : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} {data : Slice U8} {rowA rowB : Row} {m : Meta} {met : Slice Meta}
     {pay : Slice U8} (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay) (out : Slice U8) :
     ownedUdpRecv queued a out = ok (.Err .WouldBlock, queued, out) ∧
@@ -85,10 +88,10 @@ theorem bare_ip_loopback_owned_udp_exchange
     (differentPorts : portA ≠ portB)
     (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
     (initialTcpMtu : U32 := 1500#u32) :
-    ∃ (fresh configured polled : iface.InterfaceOf 7172#usize standardMessages)
+    ∃ (fresh configured polled : ifaceOn! lm 7172#usize standardMessages)
       (ss one two firstBound bothBound told queued sent received : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8),
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids ⟨[],
+      iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids ⟨[],
           none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
@@ -98,17 +101,17 @@ theorem bare_ip_loopback_owned_udp_exchange
       a ≠ b ∧
       ownedUdpBind two a portA = ok (.Ok (), firstBound) ∧
       ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧
-      iface.InterfaceOf.set_ip_addrs vecTcpSocketsMemory udpMemory fresh bareIpLoopbackCidrs bothBound =
+      iface.InterfaceOf.set_ip_addrs lm.mem vecTcpSocketsMemory udpMemory fresh bareIpLoopbackCidrs bothBound =
         ok (true, configured, told) ∧
-      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+      (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
         UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
         ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       configured.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor configured.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
       sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory polled stamp ⟨[frame], none⟩ sent =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory polled stamp ⟨[frame], none⟩ sent =
         ok (.SocketStateChanged, polled, ⟨[], none⟩, received) ∧
       (∀ output, ownedUdpRecv queued a output = ok (.Err .WouldBlock, queued, output) ∧
         ownedUdpRecv queued b output = ok (.Err .WouldBlock, queued, output)) ∧

@@ -132,7 +132,7 @@ theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m 
 /-- The step of `setIpAddrs`: what the interface did with the list, and, when it took it, what the sockets and IP heard. -/
 theorem PublicCall.Saw.addresses {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {next : p.Iface}
     {told : p.Sockets} {ran} (saw : (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran).Saw m a seen) :
-    ∃ given mid taking telling, iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (answer, given) ∧
+    ∃ given mid taking telling, iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, given) ∧
       AddressesGiven before.ifaceState cidrs answer given m mid taking ∧ seen = taking ++ telling ∧
       ((answer = false ∧ next = given ∧ told = before.sockets ∧ a = mid ∧ telling = []) ∨
         (answer = true ∧ PublicTold (before.withIface given) ((before.withIface next).withSockets told) mid a telling)) := by

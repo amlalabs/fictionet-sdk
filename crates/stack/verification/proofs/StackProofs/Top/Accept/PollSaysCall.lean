@@ -29,7 +29,7 @@ private theorem receive_none_iff {acquiring active : Bool} {eff : time.Instant} 
 
 /-- `poll_ingress_single` answers `None` exactly when its step read no frame. -/
 theorem pollOne_none_iff {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp
+    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, after.toTuple)}
     (reached : PublicReached p before m) {step : Step}
     (shown : StepOf (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer after ran) step) :

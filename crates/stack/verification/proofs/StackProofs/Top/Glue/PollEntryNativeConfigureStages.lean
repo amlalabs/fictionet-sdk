@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_configure_loop0
 import IpLayer.Top.SetNow
 import StackProofs.Effect.Tx.Memory
@@ -6,16 +7,13 @@ import Library
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-private abbrev ConfigureLink :=
-  Link memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize) (Array nd.Own 4#usize)
-    (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize) (Array nd.Dest6 8#usize)
-    (Array Owed 8#usize) (Array OwedUp 32#usize)
+namespace StackGlue.Poll
 
 private abbrev ConfigureHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -25,11 +23,9 @@ private abbrev ConfigureHost (R MB : Usize) :=
 def unpackConfigureKept4
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
       (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
-        (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
-        (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize)) ×
+      U64 × U64 × (lm.NdState) ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
-      Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
+      Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9, i10,
      a5, i11, i12, i13, i14, i15, i16, w, w1, w2) =>
@@ -51,7 +47,7 @@ def unpackConfigureWithdrawals
       (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
       Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize ×
       (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
-      Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
+      Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,
      a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
@@ -73,7 +69,7 @@ variable {R MB : Usize}
 
 /-- The stack once IP's clock has reached the stack's own time (`Host.set_now`): the first hops cached until then
 are gone, and nothing else changes. An accepted `configure` begins with it. -/
-abbrev clocked (s : Stack R MB) : Stack R MB :=
+abbrev clocked (s : stackOn! lm R MB) : stackOn! lm R MB :=
   { s with ip := { s.ip with host := { s.ip.host with
       now := if Machines.callNow s.last_now > s.ip.host.now then Machines.callNow s.last_now else s.ip.host.now
       last4 := if s.ip.host.last4_until ≤ s.last_now then (0#u32, none) else s.ip.host.last4
@@ -81,15 +77,15 @@ abbrev clocked (s : Stack R MB) : Stack R MB :=
       last6 := if s.ip.host.last6_until ≤ s.last_now then (0#u128, 0#u128, none) else s.ip.host.last6
       last6_until := if s.ip.host.last6_until ≤ s.last_now then core.num.U64.MAX else s.ip.host.last6_until } } }
 
-theorem clocked_now (s : Stack R MB) :
+theorem clocked_now (s : stackOn! lm R MB) :
     (clocked s).ip.host.now.val = max s.ip.host.now.val (Machines.callNow s.last_now).val :=
   IpLayerHost.set_now_now_val (ipMem R MB) _ _ _ (IpLayerHost.set_now_route_cache_eq _ _ _)
 
 /-- The actual native configuration stages from a stack whose IP clock is not behind, and the values passed between
 them. The IPv6 withdrawal and installation are two distinct native calls. -/
-structure NativeStackConfigureStages (before : Stack R MB)
+structure NativeStackConfigureStages (before : stackOn! lm R MB)
     (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
-    (routing : fictionet_layer_ip.given.Routing) (out : Stack R MB) where
+    (routing : fictionet_layer_ip.given.Routing) (out : stackOn! lm R MB) where
   reached : (Machines.callNow before.last_now).val ≤ before.ip.host.now.val
   len4 : Usize
   len6 : Usize
@@ -97,22 +93,22 @@ structure NativeStackConfigureStages (before : Stack R MB)
   valid6 : Slice Cidr6
   redirect : Option Redirect4
   hostTaken : ConfigureHost R MB
-  linkKept4 : ConfigureLink
+  linkKept4 : lm.State
   kept : Usize
   hostV4 : ConfigureHost R MB
-  linkV4 : ConfigureLink
+  linkV4 : lm.State
   broadcasts : Array U32 4#usize
   broadcastCount : Usize
   broadcastSlice : Slice U32
   sameBroadcasts : Bool
-  withBroadcasts : ConfigureLink
-  linkWithdrawn : ConfigureLink
-  linkInstalled : ConfigureLink
+  withBroadcasts : lm.State
+  linkWithdrawn : lm.State
+  linkInstalled : lm.State
   routed : ConfigureHost R MB
   configured : StackEffect.StackIp R MB
   gatewaySet : StackEffect.StackIp R MB
   configuredV6 : StackEffect.StackIp R MB
-  copied : Stack R MB
+  copied : stackOn! lm R MB
   length4 : address_count n4 = ok len4
   length6 : address_count n6 = ok len6
   prefix4 : core.array.Array.index (core.ops.index.IndexSlice
@@ -121,30 +117,30 @@ structure NativeStackConfigureStages (before : Stack R MB)
     (core.slice.index.SliceIndexRangeToUsizeSlice Cidr6)) v6 { «end» := len6 } = ok valid6
   valid : Ip.addrs_valid (ipMem R MB) valid4 valid6 = ok true
   takeRedirect : Host.take_redirect4 (ipMem R MB) before.ip.host before.last_now = ok (redirect, hostTaken)
-  withdraw4 : ∃ native, Stack.configure_loop0 v4 len4 before.link 0#usize = ok native ∧
+  withdraw4 : ∃ native, Stack.configure_loop0 lm.mem v4 len4 before.link 0#usize = ok native ∧
     linkKept4 = unpackConfigureKept4 native
-  keeps4 : kept_addrs4 linkKept4 v4 len4 = ok kept
-  address4 : Stack.configure_loop1 v4 len4 { hostTaken with v4_len := 0#usize }
+  keeps4 : kept_addrs4 lm.mem linkKept4 v4 len4 = ok kept
+  address4 : Stack.configure_loop1 lm.mem v4 len4 { hostTaken with v4_len := 0#usize }
     linkKept4 kept (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (hostV4, linkV4, broadcasts, broadcastCount)
   broadcastPrefix : core.array.Array.index (core.ops.index.IndexSlice
     (core.slice.index.SliceIndexRangeToUsizeSlice U32)) broadcasts { «end» := broadcastCount } = ok broadcastSlice
-  asksBroadcasts : Link.has_ipv4_broadcasts linkMem linkV4 broadcastSlice = ok sameBroadcasts
-  setBroadcasts : (if sameBroadcasts then ok linkV4 else Link.set_ipv4_broadcasts linkMem linkV4 broadcastSlice) =
+  asksBroadcasts : Link.has_ipv4_broadcasts lm.mem linkV4 broadcastSlice = ok sameBroadcasts
+  setBroadcasts : (if sameBroadcasts then ok linkV4 else Link.set_ipv4_broadcasts lm.mem linkV4 broadcastSlice) =
     ok withBroadcasts
-  withdraw6 : ∃ native, Stack.configure_loop2 v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
+  withdraw6 : ∃ native, Stack.configure_loop2 lm.mem v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
     linkWithdrawn = unpackConfigureWithdrawals native
-  install6 : Stack.configure_loop3 v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
+  install6 : Stack.configure_loop3 lm.mem v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
   routes : install_routes hostV4 before.last_now routing = ok routed
   configureIp : Ip.configured (ipMem R MB) { before.ip with host := routed } = ok configured
   setGateway : Ip.set_gateway4 (ipMem R MB) configured before.last_now routing.gateway4 redirect = ok gatewaySet
   configure6 : Ip.configure6 (ipMem R MB) gatewaySet before.last_now valid6 routing.gateway6 = ok configuredV6
-  copy : Stack.copied { before with link := linkInstalled, ip := configuredV6 } = ok copied
-  deadline : Stack.sync_link_due copied = ok out
+  copy : Stack.copied lm.mem { before with link := linkInstalled, ip := configuredV6 } = ok copied
+  deadline : Stack.sync_link_due lm.mem copied = ok out
 
 /-- The accepted native call moves IP's clock and then produces the ordered stages. -/
-theorem Stack_configure_native_stages {before out : Stack R MB}
+theorem Stack_configure_native_stages {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
+    (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) :
     Nonempty (NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing out) := by
   unfold Stack.configure at ran
   obtain ⟨len4, length4, ran⟩ := Library.bind_ok_inv ran
@@ -188,11 +184,11 @@ theorem Stack_configure_native_stages {before out : Stack R MB}
       install6, routes, configureIp, setGateway, configure6, copy, deadline }⟩
 
 /-- The Link after the broadcasts is the one before them, which held them, or the one that took them. -/
-theorem NativeStackConfigureStages.from_broadcasts {before out : Stack R MB}
+theorem NativeStackConfigureStages.from_broadcasts {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) {P : ConfigureLink → Prop}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) {P : lm.State → Prop}
     (same : P stages.linkV4)
-    (set : ∀ next, Link.set_ipv4_broadcasts linkMem stages.linkV4 stages.broadcastSlice = ok next → P next) :
+    (set : ∀ next, Link.set_ipv4_broadcasts lm.mem stages.linkV4 stages.broadcastSlice = ok next → P next) :
     P stages.withBroadcasts := by
   have ran := stages.setBroadcasts
   split at ran
@@ -201,9 +197,9 @@ theorem NativeStackConfigureStages.from_broadcasts {before out : Stack R MB}
 
 /-- A native refusal did not enter the configuration stages: it counted the two lists, took the
 addresses asked for, and IP answered that a host may not hold them. -/
-theorem stack_configure_native_refused {before out : Stack R MB}
+theorem stack_configure_native_refused {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before v4 n4 v6 n6 routing = ok (false, out)) :
+    (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (false, out)) :
     out = before ∧
     ∃ len4 len6 valid4 valid6, address_count n4 = ok len4 ∧ address_count n6 = ok len6 ∧
       core.array.Array.index (core.ops.index.IndexSlice
@@ -227,9 +223,9 @@ theorem stack_configure_native_refused {before out : Stack R MB}
     exact False.elim (by cases (Library.ok_pair_inj ran).1)
 
 /-- A native refusal is IP's: it does not take the addresses. -/
-theorem stack_configure_refused_addresses {before out : Stack R MB}
+theorem stack_configure_refused_addresses {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before v4 n4 v6 n6 routing = ok (false, out)) :
+    (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (false, out)) :
     ∃ len4 len6 asked4 asked6, address_count n4 = ok len4 ∧ address_count n6 = ok len6 ∧
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) v4 { «end» := len4 } = ok asked4 ∧
@@ -251,7 +247,7 @@ theorem stack_configure_refused_addresses {before out : Stack R MB}
 
 /-- The final cache and deadline calls retain the actual installed layers
 and the input clock and lower turn. -/
-theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
+theorem NativeStackConfigureStages.returned_layers {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.link = stages.linkInstalled ∧ out.ip = stages.configuredV6 ∧

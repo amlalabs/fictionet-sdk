@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 
 /-! The constructor-selected Link relation fixes the medium. -/
@@ -14,6 +15,8 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
@@ -23,7 +26,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 /-- The constructor-selected relation fixes Link's medium and supplies Ethernet coherence. -/
 theorem configuredLinkRelForMedium_media
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
-    {link : StackDriven.LinkState} {log : List LinkConfigEv} {history : List PollLinkEv} {ahead : Prop}
+    {link : lm.State} {log : List LinkConfigEv} {history : List PollLinkEv} {ahead : Prop}
     (related : configuredLinkLogRelForMedium cfg deviceMtu medium ahead link log history) :
     link.medium = medium ∧ (link.medium = .Ethernet → LinkLayerArp.LinkCoherent link) := by
   cases medium with

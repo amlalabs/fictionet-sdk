@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.EgressRan
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.SettledPollDue
@@ -23,7 +24,7 @@ namespace StackAccept
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {start mid : p.State}
 
-private theorem rests {Rest : Stack p.R p.MB → Prop} (kept : RestKept p isIp now Rest)
+private theorem rests {Rest : stackOn! p.link p.R p.MB → Prop} (kept : RestKept p isIp now Rest)
     (quiet : LoopQuiet p isIp now udpEmpty tcpIdle start mid) (here : PublicLoopState p isIp start) :
     StackEffect.owesNow mid.ifaceState.stack = false ∧ Rest mid.ifaceState.stack :=
   have laws := public_poll_step_laws p
@@ -32,7 +33,7 @@ private theorem rests {Rest : Stack p.R p.MB → Prop} (kept : RestKept p isIp n
   ended.rests kept
 
 /-- The sending side does not move the clock of the stack, and Link learns no link address in it. -/
-private theorem learns {clock : U64} {a : LinkLayerState.ArrayLink} : LinkSends fun now link => now = clock ∧ NoneLearned a link where
+private theorem learns {clock : U64} {a : p.link.State} : LinkSends fun now link => now = clock ∧ NoneLearned a link where
   want before ran := ⟨before.1, before.2.trans (LookupsKept.want ran).learns⟩
   send_to before ran := ⟨before.1, before.2.trans (LookupsKept.send_to ran).learns⟩
   wrap_resolved before ran := ⟨before.1, before.2.trans (LookupsKept.wrap_resolved ran).learns⟩
@@ -63,7 +64,7 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
     rows.models.quiet_parts listed none_ (fun step here => (egress.along step here).1) lowerFirst lookups
   have ⟨kind, here⟩ := begins.public_ reached
   -- What the calls between two polls left true comes to `begun`, and so to `mid`.
-  have waits {Before Waits : Stack p.R p.MB → p.Sockets → Prop} (kept : WaitsKept p Before Waits)
+  have waits {Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop} (kept : WaitsKept p Before Waits)
       (stands : WaitsStand Waits before.ifaceState.stack before.sockets)
       (later : ∀ t : U64, before.ifaceState.stack.last_now.val < t.val →
         Before { before.ifaceState.stack with last_now := t } before.sockets) :

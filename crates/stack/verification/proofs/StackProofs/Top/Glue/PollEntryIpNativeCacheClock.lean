@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
@@ -13,6 +14,8 @@ open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -79,8 +82,8 @@ theorem HasRoutes.of_routes6 {s : StackDriven.IpState R MB} (live : triedRoutes6
 
 /-- The native lower fast path can skip IP preparation only when there are
 no live IPv6 routes. Its route-cache freshness condition is then vacuous. -/
-theorem no_routes_of_skip_prepare (s : Stack R MB)
-    (hSkip : tx.Stack.needs_ip_drain s = ok false) : ¬ HasRoutes s.ip := by
+theorem no_routes_of_skip_prepare (s : stackOn! lm R MB)
+    (hSkip : tx.Stack.needs_ip_drain lm.mem s = ok false) : ¬ HasRoutes s.ip := by
   rw [StackEffect.Tx.needs_ip_drain_eq] at hSkip
   obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
   simp only [Result.ok.injEq, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hSkip
@@ -93,10 +96,10 @@ theorem no_routes_of_skip_prepare (s : Stack R MB)
 /-- The full IP prepare represented by the lower fast path offers no
 frame and returns a state with no static route. This covers the PMTU
 clock update even if it advances an unsettled host clock. -/
-theorem ipNative_prepare_skip_last6Fresh {s : Stack R MB}
+theorem ipNative_prepare_skip_last6Fresh {s : stackOn! lm R MB}
     {next : StackDriven.IpState R MB}
     {header : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (hSkip : tx.Stack.needs_ip_drain s = ok false)
+    (hSkip : tx.Stack.needs_ip_drain lm.mem s = ok false)
     (hClock : s.ip.host.now.val ≤ s.last_now.val)
     (hPrepare : (ipLayer R MB).prepare s.ip s.last_now = ok (header, next)) :
     header = none ∧ ¬ HasRoutes next ∧ IpSendLast6Fresh (triedRoutes6 next) next := by

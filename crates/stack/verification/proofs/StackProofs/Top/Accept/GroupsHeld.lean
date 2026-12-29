@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Program
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
@@ -105,7 +106,7 @@ theorem GroupsHeld.start {initial : p.State} {start : PublicNetStart p initial} 
 
 /-- What a group call does to IP's two tables at a reached state. -/
 theorem group_call_tables {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {call : MulticastCall} {answer : Bool} {out : Stack p.R p.MB}
+    {call : MulticastCall} {answer : Bool} {out : stackOn! p.link p.R p.MB}
     (ran : call.run before.ifaceState.stack = ok (answer, out)) :
     call.Tables before.ifaceState.stack.ip.host.config.mtu (liveGroups4 before.ifaceState.stack.ip)
         (liveGroups6 before.ifaceState.stack.ip) answer (liveGroups4 out.ip) (liveGroups6 out.ip) ∧
@@ -122,7 +123,7 @@ theorem group_call_tables {before : p.State} {m : PublicModel p} (reached : Publ
 /-- **After a group call**, whatever it answers. -/
 theorem GroupsHeld.group {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {groups : List (Bool × Nat)} (held : GroupsHeld before.ifaceState.stack.ip groups) {call : MulticastCall}
-    {answer : Bool} {out : Stack p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
+    {answer : Bool} {out : stackOn! p.link p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
     GroupsHeld out.ip (groupsAfter groups (.group call answer)) := by
   obtain ⟨tables, room4, room6⟩ := group_call_tables reached ran
   have one4 (a b : U32) : a.val = b.val ↔ a = b := ⟨UScalar.eq_of_val_eq, congrArg _⟩

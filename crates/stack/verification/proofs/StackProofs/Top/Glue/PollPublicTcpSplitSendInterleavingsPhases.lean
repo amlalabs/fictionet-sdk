@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPull
 import StackProofs.Top.Glue.PollUdpTcpFrame
@@ -18,12 +19,14 @@ open TcpLayerTopInv (TcpStorageLaws)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -171,8 +174,8 @@ theorem deliver_ip_packet_marks {i i' : StackDriven.IpState R MB} {tick p answer
     exact heldBack delivered
   | Refused => cases (Prod.mk.inj (Library.ok_pair_inj run).2).2; exact .refl _
 
-private theorem ip_refused_marks {st out : Stack R MB} {mid after : Socks} {now why}
-    (run : Stack.ip_refused (socketUpper tcp udp) st mid now why = ok (out, after)) :
+private theorem ip_refused_marks {st out : stackOn! lm R MB} {mid after : Socks} {now why}
+    (run : Stack.ip_refused lm.mem (socketUpper tcp udp) st mid now why = ok (out, after)) :
     TcpRoomMarksSame mid.tcp after.tcp := by
   unfold Stack.ip_refused at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -180,8 +183,8 @@ private theorem ip_refused_marks {st out : Stack R MB} {mid after : Socks} {now 
   cases (Library.ok_pair_inj run).2
   exact socketSet_unblocked_marks told
 
-theorem deliver_frame_marks {st st' : Stack R MB} {before after : Socks} {frame}
-    (run : Stack.deliver_frame (socketUpper tcp udp) st before frame = ok (st', after)) :
+theorem deliver_frame_marks {st st' : stackOn! lm R MB} {before after : Socks} {frame}
+    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) st before frame = ok (st', after)) :
     TcpRoomMarksSame before.tcp after.tcp := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -207,8 +210,8 @@ theorem deliver_frame_marks {st st' : Stack R MB} {before after : Socks} {frame}
     exact socketSet_unblocked_marks told
   | Refused => cases (Library.ok_pair_inj step).2; exact .refl _
 
-theorem deliver_frame_ip_marks {st st' : Stack R MB} {before after : Socks} {frame}
-    (run : Stack.deliver_frame_ip (socketUpper tcp udp) st before frame = ok (st', after)) :
+theorem deliver_frame_ip_marks {st st' : stackOn! lm R MB} {before after : Socks} {frame}
+    (run : Stack.deliver_frame_ip lm.mem (socketUpper tcp udp) st before frame = ok (st', after)) :
     TcpRoomMarksSame before.tcp after.tcp := by
   unfold Stack.deliver_frame_ip Stack.deliver_frame_slow at run
   obtain ⟨empty, _, run⟩ := Library.bind_ok_inv run
@@ -236,8 +239,8 @@ theorem deliver_frame_ip_marks {st st' : Stack R MB} {before after : Socks} {fra
     · rw [ite_eq_right fits] at run
       exact deliver_frame_marks run
 
-theorem deliver_frame_eth_marks {st st' : Stack R MB} {before after : Socks} {frame}
-    (run : Stack.deliver_frame_eth (socketUpper tcp udp) st before frame = ok (st', after)) :
+theorem deliver_frame_eth_marks {st st' : stackOn! lm R MB} {before after : Socks} {frame}
+    (run : Stack.deliver_frame_eth lm.mem (socketUpper tcp udp) st before frame = ok (st', after)) :
     TcpRoomMarksSame before.tcp after.tcp := by
   unfold Stack.deliver_frame_eth Stack.deliver_frame_slow at run
   dsimp only at run
@@ -264,11 +267,11 @@ theorem deliver_frame_eth_marks {st st' : Stack R MB} {before after : Socks} {fr
     · exact deliver_frame_marks run
   · exact deliver_frame_marks run
 
-theorem receive_frames_marks {isIp acquiring : Bool} {s next : iface.InterfaceOf R MB} {tick : time.Instant}
+theorem receive_frames_marks {isIp acquiring : Bool} {s next : ifaceOn! lm R MB} {tick : time.Instant}
     {d d' : D} {before after : Socks} {received : Bool}
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp s tick d before =
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) : TcpRoomMarksSame before.tcp after.tcp := by
-  have loop : ∀ {s0 : iface.InterfaceOf R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
+  have loop : ∀ {s0 : ifaceOn! lm R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
       ReceiveLoopRun isIp acquiring driver tcp udp tick s0 d0 b0 rec0 res →
       TcpRoomMarksSame b0.tcp res.2.2.2.tcp := by
     intro s0 d0 b0 rec0 res walk
@@ -287,9 +290,9 @@ theorem receive_frames_marks {isIp acquiring : Bool} {s next : iface.InterfaceOf
 
 /-! ### Frames sent -/
 
-theorem tcp_step_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set = ok (went, s', dev', set')) :
     TcpRoomMarksSame set.tcp set'.tcp := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
@@ -331,11 +334,11 @@ theorem tcp_step_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.
       split at step <;>
         (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨_, _, _, rfl⟩ := step; exact first)
 
-theorem turn_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s ts dev set (tcpDue, udpMay) changed =
+    (run : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) : TcpRoomMarksSame set.tcp set'.tcp := by
-  have tcpRun : ∀ {udpMay' : Bool} {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D} {set0 set1 : Socks}
+  have tcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D} {set0 set1 : Socks}
       {sent0 sent1 : Bool} {w : iface.Went},
       TcpTurnRun isIp driver tcp udp ts udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       TcpRoomMarksSame set0.tcp set1.tcp := by
@@ -347,9 +350,9 @@ theorem turn_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.Inst
     | sentMoreWake step _ _ _ _ _ ih =>
       refine (tcp_step_marks step).trans (TcpRoomMarksSame.trans ?_ ih)
       exact ⟨rfl, rfl, rfl, id⟩
-  have tcpTurn : ∀ {udpMay' changed0 changed1 : Bool} {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D}
+  have tcpTurn : ∀ {udpMay' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
       {set0 set1 : Socks} {w : iface.Went},
-      iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s0 ts dev0 set0 udpMay' changed0 =
+      iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s0 ts dev0 set0 udpMay' changed0 =
         ok (w, s1, dev1, set1, changed1) → TcpRoomMarksSame set0.tcp set1.tcp := by
     intro _ _ _ _ _ _ _ _ _ _ turned
     obtain ⟨_, _, _, walk, done, rfl, _⟩ := tcp_turn_to_run turned
@@ -360,16 +363,16 @@ theorem turn_marks {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.Inst
     · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
       obtain rfl := Library.ok_inj done
       exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  have udpRun : ∀ {tcpDue' : Bool} {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D} {set0 set1 : Socks}
+  have udpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D} {set0 set1 : Socks}
       {sent0 sent1 : Bool} {w : iface.Went},
       UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w → set1.tcp = set0.tcp := by
     intro _ _ _ _ _ _ _ _ _ _ walk
     induction walk with
     | stop _ step | sentYield step _ => exact udp_step_tcp_eq _ step
     | sentMore step _ _ ih => exact ih.trans (udp_step_tcp_eq _ step)
-  have udpTurn : ∀ {tcpDue' changed0 changed1 : Bool} {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D}
+  have udpTurn : ∀ {tcpDue' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
       {set0 set1 : Socks} {w : iface.Went},
-      iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s0 ts dev0 set0 tcpDue' changed0 =
+      iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s0 ts dev0 set0 tcpDue' changed0 =
         ok (w, s1, dev1, set1, changed1) → TcpRoomMarksSame set0.tcp set1.tcp := by
     intro _ _ _ _ _ _ _ _ _ _ turned
     obtain ⟨_, walk, _⟩ := udp_turn_to_run turned

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpRetryOperations
 import StackProofs.Top.Glue.PollLinkDeviceFramesSend
 
@@ -11,11 +12,12 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (ipLayer linkTakes)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (ipLayer)
 open StackGlue (udpLayer)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -35,7 +37,7 @@ def TransportRetryAnswer.owes : TransportRetryAnswer → Option SendRefusal
 
 /-- The native answer to the SEND `rq` from the stack `s`, the stack `s'` it left,
 and what crossed Link and IP, in order. Only the fields named in `stack` differ. -/
-inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U32 Unit) :
+inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm R MB) (rq : IpSend U32 Unit) :
     TransportRetryAnswer → List PollLinkEv → List IpEv → Prop
   /-- IP has to wait. It recorded its wake. -/
   | ipWait
@@ -52,7 +54,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
   is asked only about the family, so its history stays. -/
   | bareDisabled {hd : layer.Header (Frame U32)} (bare : isIp = true)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
-      (family : fictionet_layer_link.Link.supports_family linkMem s.link rq.destination = ok false)
+      (family : fictionet_layer_link.Link.supports_family lm.mem s.link rq.destination = ok false)
       (stack : s' = { s with turn := s'.turn }) :
       TransportRetryCrossed isIp s s' rq (.never .LocalNetwork) []
         [.above (.request rq), .down (.request hd.requested), .unsent .LocalNetwork,
@@ -61,9 +63,9 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
   one, and named the IPv6 lookup if there is one. -/
   | linkWait {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
-      (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
-      (want : linkTakes.LayerInst.want s.link s.last_now hd.requested = ok s'.link)
-      (resolving : linkTakes.LayerInst.resolving_v6 s'.link hd.requested = ok (token, s'.link))
+      (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
+      (want : lm.takes.LayerInst.want s.link s.last_now hd.requested = ok s'.link)
+      (resolving : lm.takes.LayerInst.resolving_v6 s'.link hd.requested = ok (token, s'.link))
       (stack : s' = { s with
         link := s'.link, turn := s'.turn,
         link_due := if s'.link.due < s'.link.arp_due then s'.link.due else s'.link.arp_due }) :
@@ -73,18 +75,18 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
   names an already-running IPv6 lookup if there is one. -/
   | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
-      (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
-      (resolving : linkTakes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
+      (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
+      (resolving : lm.takes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
       (stack : s' = { s with
         turn := s'.turn, lookups := .PutOff,
         link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due })
-      (nextPass : tx.Stack.lookups_next s' = ok (true, { s' with lookups := .Now })) :
+      (nextPass : tx.Stack.lookups_next lm.mem s' = ok (true, { s' with lookups := .Now })) :
       TransportRetryCrossed isIp s s' rq (.later token) (token.toList.map fun t => .resolving t.val) []
   /-- Link refused the frame to the next hop IP chose. `why` is Link's reason and
   `told` is what the transport hears. -/
   | linkRefused {hd : layer.Header (Frame U32)} {why told : SendRefusal} (ethernet : isIp = false)
       (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
-      (linkHeader : linkTakes.LayerInst.header s.link hd.requested = ok (.Never why, s.link))
+      (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Never why, s.link))
       (translated : tx.transport_refusal why hd.len = ok told)
       (stack : s' = { s with turn := s'.turn }) :
       TransportRetryCrossed isIp s s' rq (.never told)
@@ -92,7 +94,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : Stack R MB) (rq : IpSend U
         [.above (.request rq), .down (.request hd.requested), .unsent why, .up (.never told)]
 
 /-- No Link history item of a step that sent nothing is a device frame. -/
-theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : Stack R MB} {rq : IpSend U32 Unit}
+theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm R MB} {rq : IpSend U32 Unit}
     {answer : TransportRetryAnswer} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed) :
     linkDeviceFrames linkCrossed = [] := by
@@ -102,7 +104,7 @@ theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : Stack R MB}
 
 /-- The lookup the transport waits for is the one in Link's IPv6 neighbour table
 for the next hop IP chose for this SEND. -/
-theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : Stack R MB} {rq : IpSend U32 Unit}
+theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn! lm R MB} {rq : IpSend U32 Unit}
     {hop : U128} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq (.later (some hop)) linkCrossed ipCrossed) :
     isIp = false ∧ linkCrossed = [.resolving hop.val] ∧ ipCrossed = [] ∧

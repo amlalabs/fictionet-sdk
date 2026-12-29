@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReceiveOpen
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinTakeCommon
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFirstPoll
@@ -16,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -305,7 +308,7 @@ theorem loopback_native_take_reverse_fin
 /-- The exact third public close frame enters the original client and
 returns its native TimeWait row at the fourth poll's ingress. -/
 theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
-    (ifc : iface.InterfaceOf R0 MB0) (sockets : AppVecSockets) (packet : Slice U8)
+    (ifc : ifaceOn! lm R0 MB0) (sockets : AppVecSockets) (packet : Slice U8)
     (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32) {window : U16}
     (server sentServer client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
@@ -343,7 +346,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
       after.incarnation.send.fin = client.incarnation.send.fin ∧
       after.incarnation.send.iss = client.incarnation.send.iss ∧
       let nativeHost := loopbackReverseFinHost sockets.tcp.host sentServer client after extra
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         ifc loopbackZeroInstant ⟨[packet], none⟩ (tableClocked sockets 0#u64) =
           ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets nativeHost) := by
   have bound : (packet.val.drop 20).length ≤ Usize.max :=

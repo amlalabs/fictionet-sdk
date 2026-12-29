@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.StackMemory
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.CountedBound
@@ -13,6 +14,8 @@ open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace fictionet_stack.Counted
 
 private abbrev ipMem (RA MB : Usize) :=
@@ -20,26 +23,26 @@ private abbrev ipMem (RA MB : Usize) :=
 
 private abbrev prepare (RA MB : Usize) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem RA MB)
 private abbrev unsent (RA MB : Usize) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem RA MB)
-private abbrev header := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem
-private abbrev wantRetry := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry Mem
+private abbrev header := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem
+private abbrev wantRetry := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry lm.mem
 
-private theorem puts_off_work {R MB : Usize} (self : Stack R MB)
+private theorem puts_off_work {R MB : Usize} (self : stackOn! lm R MB)
     (request : fictionet_interface_packets.Frame U32) (K : Nat)
-    (knownCost : Bounded (fictionet_layer_link.Counted.Link.takes_known Mem self.link request.next_hop) K) :
-    Bounded (tx.Stack.puts_off self request) (1 + K) := by
+    (knownCost : Bounded (fictionet_layer_link.Counted.Link.takes_known lm.mem self.link request.next_hop) K) :
+    Bounded (tx.Stack.puts_off lm.mem self request) (1 + K) := by
   unfold tx.Stack.puts_off
   apply Bounded.bind_tick
   cases self.lookups <;> bound_walk <;> omega
 
-theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
+theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : stackOn! lm RA MB)
     (P H K W U : Nat)
     (prepareCost : Bounded (prepare RA MB self.ip self.last_now) P)
     (headerCost : ∀ request, Bounded (header self.link request) H)
-    (knownCost : ∀ link hop, Bounded (fictionet_layer_link.Counted.Link.takes_known Mem link hop) K)
+    (knownCost : ∀ link hop, Bounded (fictionet_layer_link.Counted.Link.takes_known lm.mem link hop) K)
     (wantCost : ∀ link request, Bounded (wantRetry link self.last_now request) W)
     (unsentCost : ∀ (ip : StackEffect.StackIp RA MB) why,
       Bounded (unsent RA MB ip self.last_now why) U) :
-    Bounded (tx.Stack.prepare_ip self)
+    Bounded (tx.Stack.prepare_ip lm.mem self)
       (1 + (P + (H + (max (1 + K + W) U + Stack.sync_link_due.cost)))) := by
   unfold tx.Stack.prepare_ip
   apply Bounded.bind_tick

@@ -14,8 +14,7 @@ Covers every refusal and invalid-commit path of `TcpSockets.send_room` and
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
 open UdpLayerTop (UdpPullHistoryItem)
-open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn
-  OpenResolutionRelWithSettle)
+open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn OpenResolutionRelWithSettle)
 open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 open TcpLayerTopDataRing (free_runs_write_spec)
 open TcpLayerTopDataSendRoom (send_room_write_spec)

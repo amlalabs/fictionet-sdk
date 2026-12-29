@@ -44,7 +44,7 @@ private theorem phase_row {s out : p.State} {before changed resume : Bool} {step
     (∃ mid, LoopQuiet p isIp now udpEmpty tcpIdle s mid ∧ LookupsRow mid steps ∧ ∃ marked asked,
         (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok ((changed, resume), out)) ∨
       resume = true ∧ ∀ {reported face set mid},
-        iface.InterfaceOf.pull_phase p.tcp p.udp out.ifaceState out.sockets = ok (reported, face, set) →
+        iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp out.ifaceState out.sockets = ok (reported, face, set) →
         LoopQuiet p isIp now false false ⟨face, out.dev, set⟩ mid → LoopQuiet p isIp now udpEmpty tcpIdle s mid := by
   obtain ⟨_, _, ended, _, _, _, _, run, -, -, -, rfl⟩ := made
   cases phase with
@@ -64,7 +64,7 @@ private theorem phase_row {s out : p.State} {before changed resume : Bool} {step
 private theorem resume_row {s out : p.State} {noFull : Bool} {steps : Steps}
     (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp s out noFull) (none : noFull = true)
     (made : ResumeSteps p isIp now s steps) : ∃ reported face set mid,
-      iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (reported, face, set) ∧
+      iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (reported, face, set) ∧
       LoopQuiet p isIp now false false ⟨face, s.dev, set⟩ mid ∧ LookupsRow mid steps ∧ LoopAfter p isIp now mid out := by
   induction run generalizing steps with
   | stop pulled phase =>

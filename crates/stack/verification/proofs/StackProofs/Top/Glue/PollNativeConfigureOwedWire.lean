@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativePublicConfigure
 import StackProofs.Top.Glue.PollNativeConfigureGateway
 
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std fictionet_core fictionet_stack IpLayerWire IpLayerQueue I
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -40,7 +43,7 @@ theorem nativeOwedSurvivors_wire_sublist {Id : Type}
 /-- The actual returned ring preserves the wire bytes, TOS and relative
 order of all surviving occurrences after either configuration mode. -/
 theorem NativeInterfaceConfigureRun.owed_wire_order {Id : Type}
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
     {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))

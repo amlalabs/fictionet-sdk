@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
@@ -12,11 +13,13 @@ open UdpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- What UDP logs in one slow sync with `stack`, from the sizes `z4` and `z6`: the new sources and
 addresses at the old sizes, the same at the stack's sizes, then the sources the check leaves. -/
-def SlowSyncRun {R MB : Usize} (stack : Stack R MB) (z4 z6 : Usize) (run : List RetainedUdpEvent) : Prop :=
+def SlowSyncRun {R MB : Usize} (stack : stackOn! lm R MB) (z4 z6 : Usize) (run : List RetainedUdpEvent) : Prop :=
   run = [.refresh (udpSyncTold stack z4 z6), .configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2)),
     .refresh (udpSyncLive stack)]
 

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.Tx.Memory
@@ -16,6 +17,8 @@ open fictionet_stack fictionet_layer_ip IpLayerWire
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -130,7 +133,7 @@ theorem native_hold6_fits {host after : StackDifftest.StackHost R MB} {deprecate
 theorem native_configure_loop1_fits {addresses : Array Cidr4 8#usize} {len kept count count' i : Usize}
     {host host' : StackDifftest.StackHost R MB} {link link'}
     {broadcasts broadcasts' : Array U32 4#usize} (fits : host.v4_len.val ≤ 4)
-    (run : Stack.configure_loop1 addresses len host link kept broadcasts count i =
+    (run : Stack.configure_loop1 lm.mem addresses len host link kept broadcasts count i =
       ok (host', link', broadcasts', count')) :
     host'.v4_len.val ≤ 4 ∧ host'.v6_len = host.v6_len := by
   replace run := StackEffect.configure_loop1_rounds.mp run

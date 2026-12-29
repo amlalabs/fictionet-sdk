@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Lemmas.LimitsValid
@@ -18,9 +19,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerBuild IpLayerLimitsValid
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -386,8 +389,8 @@ Ethernet, and Bare IP):
 theorem ip_native_evolved_inv_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
+    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
@@ -410,7 +413,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       _, _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
   have hMtuBounds : 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 := by
-    match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (mtuMin := hLo) (mtuLe := hHi) .. => exact ⟨hLo, hHi⟩
   have hMtu68 : 68 ≤ mtu.val := by omega

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import TcpLayer.Top.Calls.Unblocked
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.Unblocked
@@ -19,10 +20,12 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM TE B G C O UM UE U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : iface.InterfaceOf R MB}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm R MB}
   {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
 /-- TCP's table after the word of an interface whose device MTU is `mtu`, with nothing deferred. -/
@@ -30,7 +33,7 @@ abbrev toldTable (ts : sockets.tcp.TcpSockets TM TE B G C O) (mtu : U32) : socke
   { ts with host := { ts.host with device_mtu := mtu }, due_at := 0#u64, input := true, touched := true }
 
 /-- A sync writes TCP's table by TCP's own `unblocked`, and what it writes elsewhere does not hang on that table. -/
-theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told) :
+theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok told) :
     ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
         tcp.fictionet_layer_tcpmemoryMemoryInst { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } = ok host ∧
       told.tcp = { ss.tcp with host, due_at := 0#u64, input := true, touched := true } ∧
@@ -38,7 +41,7 @@ theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = o
       ∀ {ts : sockets.tcp.TcpSockets TM TE B G C O} {host},
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
           tcp.fictionet_layer_tcpmemoryMemoryInst { ts.host with device_mtu := s.cx.device_ip_mtu } = ok host →
-        iface.InterfaceOf.sync_sockets_slow tcp udp s { ss with tcp := ts } =
+        iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s { ss with tcp := ts } =
           ok { told with tcp := { ts with host, due_at := 0#u64, input := true, touched := true } } := by
   obtain ⟨addrs, checked, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
   obtain ⟨host, _, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
@@ -56,20 +59,20 @@ theorem tcp_unblocked_idle {host : fictionet_layer_tcp.Tcp TM B G C O} (cold : h
   simp [cold]
 
 /-- The same sync, with another table of TCP's that has nothing deferred. -/
-theorem sync_other_table (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told)
+theorem sync_other_table (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok told)
     {ts : sockets.tcp.TcpSockets TM TE B G C O} (cold : ts.host.deferred_mask = 0#u8) :
-    iface.InterfaceOf.sync_sockets_slow tcp udp s { ss with tcp := ts } =
+    iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s { ss with tcp := ts } =
       ok { told with tcp := toldTable ts s.cx.device_ip_mtu } := by
   obtain ⟨_, -, -, -, other⟩ := sync_writes sync
   exact other (tcp_unblocked_idle cold)
 
 /-- `set_ip_addrs` that takes the list does not read the clock of TCP's table. -/
 theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_core.addresses.Cidr}
-    (ran : iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told)) (now : U64) :
-    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs { ss with tcp := { ss.tcp with now } } = ok (true, next, told) := by
+    (ran : iface.InterfaceOf.set_ip_addrs lm.mem tcp udp s cidrs ss = ok (true, next, told)) (now : U64) :
+    iface.InterfaceOf.set_ip_addrs lm.mem tcp udp s cidrs { ss with tcp := { ss.tcp with now } } = ok (true, next, told) := by
   obtain ⟨given, gives, tells⟩ := StackEffect.set_ip_addrs_taken ran
   rw [tell_ip_addrs_eq] at tells
-  have again : iface.InterfaceOf.tell_ip_addrs tcp udp given { ss with tcp := { ss.tcp with now } } = ok (next, told) :=
+  have again : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp given { ss with tcp := { ss.tcp with now } } = ok (next, told) :=
     (tell_ip_addrs_eq ..).trans tells
   unfold iface.InterfaceOf.set_ip_addrs
   simp [gives, again]
@@ -77,9 +80,9 @@ theorem set_ip_addrs_other_clock {cidrs : Slice fictionet_core.addresses.Cidr}
 /-- What `set_ip_addrs` does to sockets that were told nothing: TCP's clocks, the sync, and a pull that leaves the
 interface `s`, which has the addresses already. -/
 def TellsFirst (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : iface.InterfaceOf R MB) (ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop :=
-  ∃ synced quiet, iface.InterfaceOf.sync_sockets_slow tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
-      ok synced ∧ iface.InterfaceOf.pull_phase tcp udp s synced = ok (quiet, s, told)
+    (s : ifaceOn! lm R MB) (ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop :=
+  ∃ synced quiet, iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
+      ok synced ∧ iface.InterfaceOf.pull_phase lm.mem tcp udp s synced = ok (quiet, s, told)
 
 /-- The sizes UDP had before are not read. -/
 theorem TellsFirst.sized (tells : TellsFirst tcp udp s ss told) (sizes : Usize × Usize) :
@@ -89,12 +92,12 @@ theorem TellsFirst.sized (tells : TellsFirst tcp udp s ss told) (sizes : Usize �
 
 /-- The first addresses a socket set is told of. -/
 theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}
-    (gives : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next)) (fresh : ss.config_gen = 0#u64)
+    (gives : iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (true, next)) (fresh : ss.config_gen = 0#u64)
     (marked : StackConfigGenMarked next.stack.config_gen) (tells : TellsFirst tcp udp next ss told) :
-    iface.InterfaceOf.set_ip_addrs tcp udp s cidrs ss = ok (true, next, told) := by
+    iface.InterfaceOf.set_ip_addrs lm.mem tcp udp s cidrs ss = ok (true, next, told) := by
   obtain ⟨synced, quiet, sync, pull⟩ := tells
   have changed : next.stack.config_gen.val ≠ 0 := fun zero => marked.1 (UScalar.eq_of_val_eq zero)
-  have syncs : iface.InterfaceOf.sync_sockets tcp udp next
+  have syncs : iface.InterfaceOf.sync_sockets lm.mem tcp udp next
       (clockedSockets ss next.stack.last_now next.clockMicros) = ok synced := by
     unfold iface.InterfaceOf.sync_sockets facade.needs_config_sync
     simp [fresh, aux_gen_bit_ok, lift, StackEffect.config_gen_eq, changed, sync]
@@ -103,7 +106,7 @@ theorem set_ip_addrs_first {cidrs : Slice fictionet_core.addresses.Cidr}
 
 /-- The first sync leaves the set with the interface's generation, and leaves TCP's clock. -/
 theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
-    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok told) :
+    (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok told) :
     told.config_gen = s.stack.config_gen ∧ told.tcp.now = ss.tcp.now ∧
       told.tcp.host.micros = ss.tcp.host.micros := by
   obtain ⟨_, _, acquiring, generation, parts⟩ := sync_sockets_slow_iff.1 sync
@@ -119,9 +122,9 @@ theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfig
 /-- A poll of sockets that were told nothing is the poll of the set that its sync makes. -/
 theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (clock : s.now = now) (unchanged : s.changed = false)
     (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
-    (sync : iface.InterfaceOf.sync_sockets_slow tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
+    (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
         ok told) :
-    iface.InterfaceOf.poll dev tcp udp s now d ss = iface.InterfaceOf.poll dev tcp udp s now d told := by
+    iface.InterfaceOf.poll lm.mem dev tcp udp s now d ss = iface.InterfaceOf.poll lm.mem dev tcp udp s now d told := by
   have still := advance_time_still clock
   obtain ⟨current, clocked, fine⟩ :=
       first_sync_current (ss := clockedSockets ss s.stack.last_now s.clockMicros) fresh marked sync
@@ -129,9 +132,9 @@ theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (cl
     rw [fresh]
     simp [facade.has_aux_flag, aux_gen_bit_ok, lift]
   have apart : (ss.config_gen != s.stack.config_gen) = true := bne_iff_ne.mpr (fresh ▸ Ne.symm marked.1)
-  have routes : (if s.changed then iface.InterfaceOf.routes_due s else ok s) = ok s := by simp [unchanged]
-  have medium (ip : Bool) : iface.InterfaceOf.poll_medium ip dev tcp udp s now d ss =
-      iface.InterfaceOf.poll_medium ip dev tcp udp s now d told := by
+  have routes : (if s.changed then iface.InterfaceOf.routes_due lm.mem s else ok s) = ok s := by simp [unchanged]
+  have medium (ip : Bool) : iface.InterfaceOf.poll_medium ip lm.mem dev tcp udp s now d ss =
+      iface.InterfaceOf.poll_medium ip lm.mem dev tcp udp s now d told := by
     rw [poll_medium_dispatch ip dev tcp udp s s s now now d ss still routes,
       poll_medium_dispatch ip dev tcp udp s s s now now d told still routes]
     simp only [apart, ↓reduceIte, bootOff, Std.bind_ok, Bool.false_eq_true, sync, current,

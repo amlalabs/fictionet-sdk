@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfiguredStageFields
 import StackProofs.Top.Glue.PollEntryIpKeptRedirect
@@ -18,6 +19,8 @@ open Machines Machines.Calls
 open IpLayerSix (reportedSix installedSix configure6_answers)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -59,10 +62,10 @@ private theorem array_take_slice_spec {α : Type} {arr : Array α 8#usize} {len 
 private theorem configure_loop1_native_aux_and_v4_ok
     {floor : Nat}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host) (hb : IpLiveBounds ip floor)
     (hV4Ok : ∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) :
@@ -95,7 +98,7 @@ private theorem configure_loop1_native_aux_and_v4_ok
 /-- The messages owed after a native configuration, of those owed before: the IPv4 recheck
 on the host with the new addresses and routes and the Redirect put back or not, then the
 IPv6 recheck on the host with its IPv6 addresses installed. -/
-noncomputable def NativeStackConfigureStages.rechecked {before out : Stack R MB}
+noncomputable def NativeStackConfigureStages.rechecked {before out : stackOn! lm R MB}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (frames : List StackBoundary.Frame) : List StackBoundary.Frame :=
@@ -107,8 +110,8 @@ noncomputable def NativeStackConfigureStages.rechecked {before out : Stack R MB}
 /-- The fields of `out.ip` after
 `Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)`. -/
 structure IpConfiguredPostCommit
-    (before : Stack R MB) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
-    (routing : fictionet_layer_ip.given.Routing) (out : Stack R MB) (floor : Nat := 576) : Prop where
+    (before : stackOn! lm R MB) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
+    (routing : fictionet_layer_ip.given.Routing) (out : stackOn! lm R MB) (floor : Nat := 576) : Prop where
   aux : IpConfigAuxPreserved before.ip out.ip
   bounds : IpLiveBounds out.ip floor
   configEq : out.ip.host.config =
@@ -172,7 +175,7 @@ private theorem configure6_counts_change {ip after : StackDriven.IpState R MB} {
   exact ⟨post.changes, congrArg (fun state : StackDriven.IpState R MB => state.host.last6_until) post.frame⟩
 
 private theorem stack_configure_post_commit_native_with_events
-    {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
@@ -463,7 +466,7 @@ private theorem stack_configure_post_commit_native_with_events
       exact congrArg (fun mtu => min (mtu - 40) 65535)
         (((hAuxT.trans hAux0).trans hAux1).trans hAuxR).hostMtu6Eq }, ?_⟩
   rw [nowV] at how6
-  have clock : ({ before with ip := ipK } : Stack R MB).ip.host.now = before.ip.host.now := nowK
+  have clock : ({ before with ip := ipK } : stackOn! lm R MB).ip.host.now = before.ip.host.now := nowK
   simp only [NativeStackConfigureStages.rechecked]
   rw [← nowK] at how6 ⊢
   exact how6
@@ -472,7 +475,7 @@ private theorem stack_configure_post_commit_native_with_events
 `IpConfiguredPostCommit`, and of the messages owed before those the two native rechecks of
 this same run keep. -/
 theorem stack_configure_post_commit_native
-    {floor : Nat} {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)

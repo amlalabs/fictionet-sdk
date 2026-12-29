@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollRefusedLoopRun
@@ -56,15 +57,15 @@ theorem PublicPollAt.clock_early {state : p.State} {m : PublicModel p} (at_ : Pu
   omega
 
 /-- One step below the transports. -/
-theorem PublicLoopState.lower_step {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB}
+theorem PublicLoopState.lower_step {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB}
     {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev')) :
     PublicLoopState p isIp ⟨{ s with stack }, dev', set⟩ := by
   obtain ⟨m, at_, synced, medium⟩ := here
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run m at_
   exact ⟨next, there, by unfold PublicSynced at *; rw [follows.base]; exact synced, by rw [follows.base]; exact medium⟩
 
-theorem PublicLoopState.lower_drain {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+theorem PublicLoopState.lower_drain {s : p.Iface} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) :
     PublicLoopState p isIp ⟨{ s with stack := stack' }, dev', set⟩ := by
@@ -82,7 +83,7 @@ theorem PublicLoopState.expire {s : p.State} {ip : StackEffect.StackIp p.R p.MB}
   exact ⟨next, there, by unfold PublicSynced at *; rw [follows.base]; exact synced, by rw [follows.base]; exact medium⟩
 
 /-- A drain that goes on leaves the state ready for a turn. -/
-theorem PublicLoopState.drained {start : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool}
+theorem PublicLoopState.drained {start : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} {marked changed : Bool}
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
     (here : PublicLoopState p isIp start) :
     PublicTurnState p isIp ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ := by
@@ -102,7 +103,7 @@ theorem PublicLoopState.pull {start : p.State} {set : p.Sockets} (here : PublicL
 /-- The pull phase before a phase that is taken again. -/
 theorem PublicLoopState.pull_phase {start : p.State} {quiet : Bool} {face : p.Iface} {set : p.Sockets}
     (here : PublicLoopState p isIp start)
-    (run : iface.InterfaceOf.pull_phase p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set)) :
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp start.ifaceState start.sockets = ok (quiet, face, set)) :
     PublicLoopState p isIp ⟨face, start.dev, set⟩ := by
   obtain ⟨m, at_, synced, medium⟩ := here
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, after, _⟩ := laws.pullPhase run m at_ synced
@@ -148,7 +149,7 @@ theorem PublicTurnState.reads {s : p.State} {set : p.Sockets} {due waits : Bool}
 
 /-- One step of TCP. -/
 theorem PublicTurnState.tcp_step {s after : p.State} {went : iface.Went} (here : PublicTurnState p isIp s)
-    (run : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (run : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : PublicTurnState p isIp after := by
   obtain ⟨m, at_, turn⟩ := here
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
@@ -157,7 +158,7 @@ theorem PublicTurnState.tcp_step {s after : p.State} {went : iface.Went} (here :
 
 /-- One step of UDP. -/
 theorem PublicTurnState.udp_step {s after : p.State} {went : iface.Went} (here : PublicTurnState p isIp s)
-    (run : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (run : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : PublicTurnState p isIp after := by
   obtain ⟨m, at_, turn⟩ := here
   obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready⟩, _⟩ :=
@@ -167,7 +168,7 @@ theorem PublicTurnState.udp_step {s after : p.State} {went : iface.Went} (here :
 /-- One turn of the transports. -/
 theorem PublicTurnState.turn {start after : p.State} {due may changed marked : Bool} {went : iface.Went}
     (here : PublicTurnState p isIp start)
-    (run : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
       (due, may) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     PublicTurnState p isIp after := by
   obtain ⟨m, at_, turn⟩ := here
@@ -214,11 +215,11 @@ theorem PublicTurnState.stop {s out : p.State} {before changed noFull : Bool} {e
 
 /-- What a step below the transports keeps, a drain of them keeps. -/
 theorem LowerDrain.keeps {Between : p.State → Prop}
-    (lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went},
+    (lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB} {went : iface.Went},
       PublicLoopState p isIp ⟨s, dev, set⟩ → Between ⟨s, dev, set⟩ →
-      iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') →
+      iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev') →
       Between ⟨{ s with stack }, dev', set⟩)
-    {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+    {s : p.Iface} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) (carried : Between ⟨{ s with stack }, dev, set⟩) :
     Between ⟨{ s with stack := stack' }, dev', set⟩ := by
@@ -241,11 +242,11 @@ omit laws in
 where a turn of the transports starts. -/
 structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant)
     (Between Turn : p.State → Prop) : Prop where
-  lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB} {went : iface.Went},
+  lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB} {went : iface.Went},
     PublicLoopState p isIp ⟨s, dev, set⟩ → Between ⟨s, dev, set⟩ →
-    iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev') →
+    iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev') →
     Between ⟨{ s with stack }, dev', set⟩
-  drained : ∀ {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool},
+  drained : ∀ {s : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} {marked changed : Bool},
     PublicLoopState p isIp s → Between s →
     LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed →
     Turn ⟨{ s.ifaceState with stack }, dev, s.sockets⟩
@@ -256,7 +257,7 @@ structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : tim
   turn : ∀ {s after : p.State} {set : p.Sockets} {due waits before marked : Bool} {went : iface.Went},
     PublicTurnState p isIp { s with sockets := set } → Turn s →
     egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set) →
-    iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
+    iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
       ok (went, after.ifaceState, after.dev, after.sockets, marked) →
     Between after ∧ (went = .Sent → Turn after)
   expire : ∀ {s : p.State} {ip : StackEffect.StackIp p.R p.MB}, Between s →
@@ -276,7 +277,7 @@ structure LoopCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Be
     ended.settle p.tcp p.udp s marked = ok (answer, out) → Between false out
   again : ∀ {quiet : Bool} {s : p.State} {face : p.Iface} {set : p.Sockets},
     PublicLoopState p isIp s → Between false s →
-    iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
+    iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
     Between false ⟨face, s.dev, set⟩
 
 omit laws in
@@ -317,7 +318,7 @@ theorem QuietRound.cases {Turn : p.State → Prop} {mid : p.State} (ended : Quie
       egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (due, waits, set) ∧
       (waits = true → udpLayerWake p.udp mid.sockets ≠ ok 0#u64) ∧
       ((due || waits) = false ∧ mid = { s with sockets := set } ∨ ∃ before marked,
-        iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
+        iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev set (due, waits) before =
           ok (.Nothing, mid.ifaceState, mid.dev, mid.sockets, marked)) := by
   obtain ⟨s, before, marked, asked, public_, carried, round, goes⟩ := ended
   obtain ⟨owes, wake⟩ := StackEffect.goesOn_false goes
@@ -395,11 +396,11 @@ theorem rounds_kept {s out : p.State} {before changed noFull : Bool} {ended : Eg
 private theorem phase_ends {start out : p.State} {before changed resume noFull : Bool}
     (phase : EgressPhaseAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before out changed resume noFull)
     (here : PublicLoopState p isIp start)
-    (expired : ∀ {stack : Stack p.R p.MB} {ip dev marked},
+    (expired : ∀ {stack : stackOn! p.link p.R p.MB} {ip dev marked},
       LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev false marked →
       fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) stack.ip stack.last_now = ok ip →
       Between ⟨{ start.ifaceState with stack := { stack with ip } }, dev, start.sockets⟩)
-    (drained : ∀ {stack : Stack p.R p.MB} {dev after},
+    (drained : ∀ {stack : stackOn! p.link p.R p.MB} {dev after},
       LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true after →
       Turn ⟨{ start.ifaceState with stack }, dev, start.sockets⟩) :
     PublicLoopState p isIp out ∧
@@ -541,7 +542,7 @@ theorem EgressLoopAnswered.settles {start out : p.State} {before changed noFull 
       fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
         s.ifaceState.stack.last_now = ok ip →
       Settled (s.withStack { s.ifaceState.stack with ip }))
-    (drained : ∀ {s : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool}, PublicLoopState p isIp s →
+    (drained : ∀ {s : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} {marked changed : Bool}, PublicLoopState p isIp s →
       LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed →
       Settled ⟨{ s.ifaceState with stack }, dev, s.sockets⟩) :
     PublicLoopState p isIp out ∧ Settled out :=

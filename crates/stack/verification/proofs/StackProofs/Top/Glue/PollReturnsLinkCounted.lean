@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 private theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-    {s t : StackDriven.LinkState} {l h} {ahead : Prop} (called : LinkCalled .DEFAULT False s)
+    {s t : p.link.State} {l h} {ahead : Prop} (called : LinkCalled .DEFAULT False s)
     (rel : configuredLinkLogRelForMedium cfg mtu medium ahead t l h) (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s := by
   unfold configuredLinkLogRelForMedium at rel

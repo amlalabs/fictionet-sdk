@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesLeft
 import StackProofs.Top.Accept.MessagesUpper
@@ -19,16 +20,18 @@ open StackGlue.Poll
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
-variable {p : PublicProfile} {m : PublicModel p} {s s' : Stack p.R p.MB} {set set' : p.Sockets} {frame : Slice U8}
+variable {p : PublicProfile} {m : PublicModel p} {s s' : stackOn! p.link p.R p.MB} {set set' : p.Sockets} {frame : Slice U8}
   {told : List PublicUdpHistoryItem} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {most : Nat} {owed : List StackBoundary.Frame}
 
 /-- Link hands up the IPv4 packet that came in the frame. -/
-def LinkHands {R MB : Usize} (stack : Stack R MB) (frame packet : Slice U8) : Prop :=
-  ∃ link, StackDriven.Prepare.linkTakes.arrive stack.link stack.last_now { bytes := frame } =
+def LinkHands {R MB : Usize} (stack : stackOn! lm R MB) (frame packet : Slice U8) : Prop :=
+  ∃ link, lm.takes.arrive stack.link stack.last_now { bytes := frame } =
     ok (.Up (.Packet (.Ipv4 packet .Unicast)), link)
 
 /-- A link on bare IP hands up a plain packet that is no longer than its receive limit. -/
@@ -67,7 +70,7 @@ theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e
     (is : PlainEcho (netsOf e4) most frame.val ∨
       ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val ∧
         ErrorsWithin s.ip.host.limit4 9)
-    (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
+    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
     ∃ owed', Left s.ip s'.ip s.last_now frame.val owed owed' := by
   obtain ⟨calls, made, went⟩ := deliver_frame_calls ran
   obtain ⟨_, up⟩ := link_hands_plain bare fits (by rcases is with echo | none_ <;> [exact echo.1.1; exact none_.1.1.1])

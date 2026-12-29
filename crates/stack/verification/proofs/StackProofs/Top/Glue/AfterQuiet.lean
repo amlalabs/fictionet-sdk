@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.UnreachableRedirect4
 import LinkLayer.Top.CalledTables
 import StackProofs.Top.Glue.PollNetTraceLinkStage
@@ -12,16 +13,17 @@ goes on waiting (`QuietAt.after_quiet`). The sending side is walked once, for Li
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerForm LinkLayerTop LinkLayerState
-open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {start : ArrayLink}
+variable {p : PublicProfile} {start : p.link.State}
 
 /-- What Link hands up to IP is that an IPv6 address is unreachable, which changes no routing. -/
-private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} {link link' : ArrayLink}
+private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} {link link' : lm.State}
     {ip ip' : StackEffect.StackIp R MB} {u u' : V}
     (run : StackEffect.DrainRun upper now link ip u (link', ip', u')) (kept : LinkSettled now start link) :
     routing ip'.host = routing ip.host := by
@@ -37,7 +39,7 @@ private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} 
     cases answer <;> cases Library.ok_inj done
     exact ((next kept same).trans (take_failed_v6_routing read)).trans (arrive_unreachable6_routing arrived)
 
-variable {mid : Stack p.R p.MB}
+variable {mid : stackOn! p.link p.R p.MB}
 
 /-- What each part of a phase does. A fact that reads `Settles mid` at every step is walked beside it. -/
 theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s _ => Settles mid s where

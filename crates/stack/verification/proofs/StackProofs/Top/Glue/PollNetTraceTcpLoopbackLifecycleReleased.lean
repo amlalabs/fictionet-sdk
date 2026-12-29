@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleEcho
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleSwept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
@@ -16,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll.TcpLoopback
 
@@ -56,7 +59,7 @@ private theorem no_free_row {ss : AppVecSockets} {server client : LoopbackTcpRow
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj view)
     rfl
 
-variable {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
+variable {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {packet : Slice U8}
   {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
   {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
   {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent (spare.map Prod.fst) client out serverEnd}

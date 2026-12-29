@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf_configure
 
 /-! Exact static routes for the last applied addressing, independently of the pending request. -/
@@ -5,6 +6,8 @@ import FictionetStack.Groups.iface_InterfaceOf_configure
 open Aeneas Aeneas.Std fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -17,7 +20,7 @@ def effectiveRouteCount (reqLen limit : Usize) : Nat :=
 
 /-- Exact alignment between the interface context's configured routing table
 and the live static IPv4/IPv6 route tables installed on `s.stack.ip`. -/
-def InstalledContextRoutes (s : iface.InterfaceOf R MB) : Prop :=
+def InstalledContextRoutes (s : ifaceOn! lm R MB) : Prop :=
   s.stack.ip.host.routes4_len.val =
     effectiveRouteCount s.cx.addressing.routing.routes4_len s.stack.ip.host.route_limits.1 ∧
   s.stack.ip.host.routes6_len.val =
@@ -29,15 +32,15 @@ def InstalledContextRoutes (s : iface.InterfaceOf R MB) : Prop :=
 
 /-- The live route table has the entries and effective lengths of the last
 applied addressing. The interface context may already contain another request. -/
-def InstalledRoutesFrom (s : iface.InterfaceOf R MB) (applied : iface.Addressing) : Prop :=
+def InstalledRoutesFrom (s : ifaceOn! lm R MB) (applied : iface.Addressing) : Prop :=
   InstalledContextRoutes { s with cx := { s.cx with addressing := applied } }
 
-theorem InstalledRoutesFrom.of_context {s : iface.InterfaceOf R MB}
+theorem InstalledRoutesFrom.of_context {s : ifaceOn! lm R MB}
     (h : InstalledContextRoutes s) : InstalledRoutesFrom s s.cx.addressing := by
   simpa [InstalledRoutesFrom] using h
 
 /-- At full capacity, the installed rows are the requested prefixes. -/
-theorem InstalledContextRoutes.requested {s : iface.InterfaceOf R MB}
+theorem InstalledContextRoutes.requested {s : ifaceOn! lm R MB}
     (installed : InstalledContextRoutes s) (limits : s.stack.ip.host.route_limits = (8#usize, 8#usize)) :
     s.stack.ip.host.routes4.val.take s.stack.ip.host.routes4_len.val =
       s.cx.addressing.routing.routes4.val.take s.cx.addressing.routing.routes4_len.val ∧

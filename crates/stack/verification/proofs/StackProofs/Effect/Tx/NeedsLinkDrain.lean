@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Wake
@@ -46,6 +47,8 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDifftest
 
 variable {R MB : Usize}
@@ -55,27 +58,27 @@ variable {R MB : Usize}
     `arp_due`, or ready owed frames) and any expired RFC 4861 §7.2.2
     `Link.Nd.Host.NsSpacing` retransmission deadline makes
     `tx.Stack.needs_link_drain` return `ok true` — over every host config. -/
-theorem needs_link_drain_complete_rfc (s : Stack R MB)
+theorem needs_link_drain_complete_rfc (s : stackOn! lm R MB)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hnow : s.link.now.val < U64.max) :
     (∀ w,
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        lm.mem
         s.link = ok w →
       w.val ≤ s.last_now.val →
-      tx.Stack.needs_link_drain s = ok true) ∧
+      tx.Stack.needs_link_drain lm.mem s = ok true) ∧
     (∀ lastSent,
       s.link.due.val = lastSent + s.link.nd.retrans_ms.val →
       Link.Nd.Host.NsSpacing s.link.nd.retrans_ms.val [lastSent, s.last_now.val] →
-      tx.Stack.needs_link_drain s = ok true) := by
+      tx.Stack.needs_link_drain lm.mem s = ok true) := by
   constructor
   · intro w hwake hdue
     have owes : s.link.owed_len > 0#usize ∨ s.last_now ≥ s.link_due := by
       by_contra none_
       obtain ⟨owed, early⟩ := not_or.mp none_
       have early : ¬ s.link_due.val ≤ s.last_now.val := early
-      obtain ⟨_, run, after⟩ := LinkLayerTop.wake_later LinkLayerState.Mem (s := s.link) (t := s.last_now.val)
+      obtain ⟨_, run, after⟩ := LinkLayerTop.wake_later lm.mem (s := s.link) (t := s.last_now.val)
         (by scalar_tac) hup (by omega) (by omega) (.inr hnow)
       cases Library.ok_inj (run.symm.trans hwake)
       omega
@@ -97,23 +100,23 @@ theorem needs_link_drain_complete_rfc (s : Stack R MB)
     whether a frame is owed or `link_due` has come at `last_now`, and an
     expired RFC 4861 §7.2.2 `Link.Nd.Host.NsSpacing` retransmission deadline
     makes it return `ok true`, as without a deferral. -/
-theorem needs_link_drain_complete_rfc_deferred (s : Stack R MB)
+theorem needs_link_drain_complete_rfc_deferred (s : stackOn! lm R MB)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hdeferred : s.link.deferred = .At s.link.now) :
     (∃ w, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          lm.mem
           s.link = ok w ∧
         ((s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.link.now.val) →
           w.val = min (s.link.now.val + 1) (U64.max - 1)) ∧
         (¬ (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.link.now.val) →
           w.val = s.link_due.val) ∧
-        (tx.Stack.needs_link_drain s = ok true ↔
+        (tx.Stack.needs_link_drain lm.mem s = ok true ↔
           (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.last_now.val))) ∧
     (∀ lastSent,
       s.link.due.val = lastSent + s.link.nd.retrans_ms.val →
       Link.Nd.Host.NsSpacing s.link.nd.retrans_ms.val [lastSent, s.last_now.val] →
-      tx.Stack.needs_link_drain s = ok true) := by
+      tx.Stack.needs_link_drain lm.mem s = ok true) := by
   refine ⟨?_, ?_⟩
   swap
   · intro lastSent hdue hsp
@@ -125,8 +128,8 @@ theorem needs_link_drain_complete_rfc_deferred (s : Stack R MB)
       omega
     unfold tx.Stack.needs_link_drain
     simp [hge]
-  · obtain ⟨w, hw, run⟩ := LinkEffect.wake_effect fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.link
-    have hdrain : tx.Stack.needs_link_drain s = ok true ↔
+  · obtain ⟨w, hw, run⟩ := LinkEffect.wake_effect lm.mem s.link
+    have hdrain : tx.Stack.needs_link_drain lm.mem s = ok true ↔
         (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.last_now.val) := by
       unfold tx.Stack.needs_link_drain
       simp only [Result.ok.injEq, Bool.or_eq_true, decide_eq_true_eq]
@@ -168,8 +171,8 @@ namespace StackEffect.Tx
 
 variable {R MB : Usize}
 
-theorem needs_link_drain_eq (self : Stack R MB) :
-    tx.Stack.needs_link_drain self = (do
+theorem needs_link_drain_eq (self : stackOn! lm R MB) :
+    tx.Stack.needs_link_drain lm.mem self = (do
   ok ((self.link.owed_len > 0#usize) || (self.last_now >= self.link_due))
   ) := by
   rfl

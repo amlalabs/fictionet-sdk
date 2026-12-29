@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.Setters.WithStationAddress
 import LinkLayer.Top.StationAddress
 import LinkLayer.Top.StationKept
@@ -19,6 +20,8 @@ set_option autoImplicit false
 
 open LinkLayerForm LinkLayerTop
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 /-- The source address of an Ethernet frame. -/
 def frameSource (octets : Slice U8) : List U8 := (octets.val.drop 6).take 6
@@ -35,20 +38,20 @@ structure StationFrame where
 
 /-- The Link after the settings `changes`, having written `frames`. -/
 structure StationAddressReached (changes : List StationAddressChange) (frames : List StationFrame)
-    (link : ArrayLink) : Prop where
+    (link : lm.State) : Prop where
   current : ∃ earlier last, changes = earlier ++ [last] ∧ link.address = last.address ∧
     last.at_.val ≤ link.now.val
   written : ∀ frame ∈ frames, ∃ change, changes[frame.setting]? = some change ∧
     frameSource frame.octets = change.address.val
 
 /-- The constructor's setting. -/
-theorem stationAddressReached_start (link : ArrayLink) :
+theorem stationAddressReached_start (link : lm.State) :
     StationAddressReached [⟨link.now, link.address⟩] [] link where
   current := ⟨[], _, rfl, rfl, Nat.le_refl _⟩
   written := fun _ none_ => by cases none_
 
 namespace StationAddressReached
-variable {changes : List StationAddressChange} {frames : List StationFrame} {link next : ArrayLink}
+variable {changes : List StationAddressChange} {frames : List StationFrame} {link next : lm.State}
 /-- The setter adds one setting, made at the Link's clock. The frames written before keep theirs. -/
 theorem set (reached : StationAddressReached changes frames link) (address : Std.Array U8 6#usize) :
     StationAddressReached (changes ++ [⟨link.now, address⟩]) frames (withStationAddress link address) where

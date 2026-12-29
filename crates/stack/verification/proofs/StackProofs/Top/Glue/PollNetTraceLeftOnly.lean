@@ -32,15 +32,15 @@ abbrev LinkLeftOnly (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Ca
 /-- Normal-tail Link relation together with `LinkLeftOnly`. -/
 abbrev LinkLeftNormalFrom (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down)
-    (Rel : ArrayLink → List LinkConfigEv → List PollLinkEv → Prop) (l₀ : List LinkConfigEv) :
-    ArrayLink → List LinkConfigEv → List PollLinkEv → Prop :=
+    (Rel : p.link.State → List LinkConfigEv → List PollLinkEv → Prop) (l₀ : List LinkConfigEv) :
+    p.link.State → List LinkConfigEv → List PollLinkEv → Prop :=
   fun s l h => LinkNormalFrom Rel l₀ s l h ∧ LinkLeftOnly r l h
 
 /-- Normal-tail `MeetsRfc` with `LinkLeftOnly` for every Link medium. -/
 theorem configuredLinkRelForMedium_leftNormal_meets_rfc
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (hmtu : cfg.deviceMtu = deviceMtu.val)
     (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) (ahead : Prop := False) :
-    MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
+    MeetsRfc p.link.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (LinkLeftNormalFrom (linkConfigRfc cfg) (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)

@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readRoutes_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : Slice fictionet_layer_ip.given.GivenRoute}
-      (ran : iface.InterfaceOf.routes before.ifaceState = ok answer) :
+      (ran : iface.InterfaceOf.routes p.link.mem before.ifaceState = ok answer) :
     (PublicCall.readRoutes (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 

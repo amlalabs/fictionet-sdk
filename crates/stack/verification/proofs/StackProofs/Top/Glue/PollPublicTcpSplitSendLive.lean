@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReach
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
@@ -16,12 +17,14 @@ open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst

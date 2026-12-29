@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStackCounted.next_config_gen
 import FictionetStackCounted.Stack_all_addresses_loop
 import CoreProofs.Lemmas.CountedBound
@@ -7,6 +8,8 @@ import CoreProofs.Lemmas.Loop.For
 
 open Aeneas Aeneas.Std Result Counted
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
@@ -37,8 +40,8 @@ theorem Stack.all_addresses_loop_rounds_le {R MB : Usize} (host : AddressHost R 
       bound_done
     · bound_done
 
-theorem Stack.all_addresses_work {R MB : Usize} (self : Stack R MB) :
-    Bounded (Stack.all_addresses self) 6 := by
+theorem Stack.all_addresses_work {R MB : Usize} (self : stackOn! lm R MB) :
+    Bounded (Stack.all_addresses lm.mem self) 6 := by
   unfold Stack.all_addresses fictionet_layer_ip.Counted.Ip.any_ip
   have loop := Stack.all_addresses_loop_rounds_le self.ip.host
     (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) 0#usize

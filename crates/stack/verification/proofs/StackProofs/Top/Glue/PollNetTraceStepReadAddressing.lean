@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readAddressing_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : iface.Addressing}
-      (ran : iface.InterfaceOf.addressing before.ifaceState = ok answer) :
+      (ran : iface.InterfaceOf.addressing p.link.mem before.ifaceState = ok answer) :
     (PublicCall.readAddressing (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 

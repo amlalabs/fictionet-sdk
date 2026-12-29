@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpControl
 import StackProofs.Top.Glue.PollEntryPrefixArrive
 import StackProofs.Top.Glue.PollEntryMedium
@@ -14,6 +15,8 @@ open IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip.Host Machines Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -53,8 +56,8 @@ theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoice
 
 /-- A setter keeps the full relation, including the constructor's
 restriction on the starting host. The control input leaves time unchanged. -/
-theorem set {s after : Stack R MB} {active : Bool}
-    (live : AtIp s.ip log calls q) (write : Stack.set_acquiring4 s active = ok after) :
+theorem set {s after : stackOn! lm R MB} {active : Bool}
+    (live : AtIp s.ip log calls q) (write : Stack.set_acquiring4 lm.mem s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     AtIp after.ip (log ++ [.setAcquiring4 enabled])
       (calls ++ [.above (.call (.acquiring enabled))]) { q with acquiring4 := enabled } := by

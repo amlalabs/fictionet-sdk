@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import AddressOctets
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 import StackProofs.Top.Glue.UdpSourced
@@ -12,6 +13,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -266,7 +269,7 @@ host chose for it at the call. `sources` are those of the host at `c`. -/
 theorem udpSendEnds_of_run
     {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
     {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
-    {R MB : Std.Usize} {st : Stack R MB}
+    {R MB : Std.Usize} {st : stackOn! lm R MB}
     {c : Cfg} {row : Socket U P} (checks : UdpRowChecksTrue c row) {to_ : sockets.udp.UdpTo} {size : Usize}
     {limits : Usize × Usize} {sources : U32 × U128} (own : sources = (c.s4, c.s6)) {loc : addresses.Address} {sc : SourceCheck}
     (ends : udpEndsFrom refM mutM refP mutP st row to_ size limits sources = ok (.Ok (loc, sc))) :

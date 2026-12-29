@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.TransportDispatch
 import StackProofs.Top.Glue.PathLesson
 import FictionetStack.Groups.Stack_ip_refused
@@ -17,10 +18,11 @@ open fictionet_stack fictionet_core
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-open StackDriven.Prepare (linkTakes linkTold ipTakes ipLayer ipLearns
-  transportsTakes transportsLearns networkTakes networkTold)
+open StackDriven.Prepare (linkTold ipTakes ipLayer ipLearns transportsTakes transportsLearns networkTakes networkTold)
 
 variable {R MB : Usize}
 variable {T B G C O X U P D A : Type}
@@ -28,24 +30,24 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
 /-- The arrival of the exact nesting used by the headline join. -/
-abbrev ifaceArrive (R MB : Usize) :=
+abbrev ifaceArrive (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
   layer.Chain.Insts.Fictionet_coreLayerTakes.arrive
     (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
-    (networkTakes R MB) (networkTold R MB) (transportsLearns tcp udp)
+    (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns tcp udp)
 
 private abbrev glueUpper := hosts tcp udp
 
 /-- The full join evaluated at the glue boundary, with the same layer
 states and the glue's own deadline and configuration fields. -/
-def joinedDelivery (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P D A)
+def joinedDelivery (s : stackOn! lm R MB) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) :
-    Result (Stack R MB × StackDriven.Transports T X B G C O U P D A) := do
-  let (_, next) ← ifaceArrive tcp udp R MB
+    Result (stackOn! lm R MB × StackDriven.Transports T X B G C O U P D A) := do
+  let (_, next) ← ifaceArrive tcp udp lm R MB
     ⟨⟨s.link, s.ip, inner⟩,
       ⟨u.tcp, fictionet_layer_tcp.PROTOCOL, u.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩,
       outer⟩ s.last_now { bytes := frame }
-  let stack ← Stack.sync_link_due { s with link := next.lower.lower, ip := next.lower.upper }
+  let stack ← Stack.sync_link_due lm.mem { s with link := next.lower.lower, ip := next.lower.upper }
   ok (stack, { tcp := next.upper.first, udp := next.upper.second })
 
 
@@ -53,11 +55,11 @@ def joinedDelivery (s : Stack R MB) (u : StackDriven.Transports T X B G C O U P 
 has told them of a route that ends (`told`), and apply any refusal and path
 lesson. The ordinary data path requires empty lesson
 fields, since the glue skips reading them on a non-error record. -/
-theorem deliver_ip_up_eq (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A)
+theorem deliver_ip_up_eq (s : stackOn! lm R MB) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
     (packet record : _) (link ip answer pair : _) (isError : Bool)
-    (linkUp : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
+    (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipUp : (ipTakes R MB).arrive s.ip s.last_now packet = ok (.Up record, ip))
     (error : is_error record = ok isError)
     (first : StackEffect.RouteTold (glueUpper tcp udp) s.ip s.last_now u told)
@@ -65,15 +67,15 @@ theorem deliver_ip_up_eq (s : Stack R MB) (u told : StackDriven.Transports T X B
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩
       s.last_now record = ok (answer, pair))
     (quiet : isError = false → pair.first.too_big = none ∧ pair.second.too_big = none) :
-    Stack.deliver_frame (glueUpper tcp udp) s u frame =
+    Stack.deliver_frame lm.mem (glueUpper tcp udp) s u frame =
       joinedDelivery tcp udp s told turn holder inner outer frame := by
   have linkRun :
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-        StackEffect.Tx.linkMem s.link s.last_now { bytes := frame } = ok (.Up packet, link) := linkUp
+        lm.mem s.link s.last_now { bytes := frame } = ok (.Up packet, link) := linkUp
   have ipRun :
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         (StackEffect.Tx.ipMem R MB) s.ip s.last_now packet = ok (.Up record, ip) := ipUp
-  have lower : (networkTakes R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
+  have lower : (networkTakes lm R MB).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
       ok (.Up record, ⟨link, ip, inner⟩) := by
     unfold networkTakes
     dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]

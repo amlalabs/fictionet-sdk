@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckWire
 import StackProofs.Lemmas.StandardMessages
@@ -10,6 +11,8 @@ open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing TcpEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -18,10 +21,10 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- Actual reply egress, with the exact first-window segment and the unchanged
 client row returned by the native advancing ACK. -/
-structure LoopbackTcpEchoThirdPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+structure LoopbackTcpEchoThirdPoll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
     (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (serverPort clientPort : U16) (serverSeq clientSeq : U64) where
-  ifcAfter : iface.InterfaceOf R0 MB0
+  ifcAfter : ifaceOn! lm R0 MB0
   socketsAfter : AppVecSockets
   frame : Slice U8
   datagram : FictionetSpec.Ip.Ipv4Datagram
@@ -30,7 +33,7 @@ structure LoopbackTcpEchoThirdPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
   tx : ring.Ring (alloc.vec.Vec U8)
   sent : LoopbackTcpRow
   endSeq : U64
-  poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
   readback : LoopbackTcpEchoPollReadback ifc ifcAfter ss socketsAfter hostRx
@@ -90,7 +93,7 @@ private theorem quiet_extra_row (host : AppVecTcpHost) (server client : Loopback
 client's reached advancing ACK take then leads the actual third public poll
 through the native reply transmit and a quiet scan at the same clock. -/
 theorem bare_ip_loopback_tcp_echo_third_poll_from_take
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {serverReceive clientSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (prev : LoopbackTcpEchoAckPoll ifc ss pkt false serverReceive clientSent extra)
     (hAccepted : sockets.TcpHandle) (scratch : Slice U8)
@@ -225,7 +228,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
       loopbackData26IpSend 26#usize 46#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       prev.quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
-  let ifcAfter : iface.InterfaceOf R0 MB0 := { prev.ifcAfter with stack := { prev.ifcAfter.stack with ip := ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm R0 MB0 := { prev.ifcAfter with stack := { prev.ifcAfter.stack with ip := ip, turn := .Second } }
   have config : apps.consumed.config_gen = prev.ifcAfter.stack.config_gen := by
     rw [apps.consumedState]
     exact prev.readback.socketConfig.trans (synced.trans prev.readback.stackConfig.symm)

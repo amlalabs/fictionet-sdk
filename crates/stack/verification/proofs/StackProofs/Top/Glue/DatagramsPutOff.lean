@@ -83,7 +83,7 @@ theorem failed_v6 (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {now : U64} {h
 
 /-- The sockets take the interface's latest configuration. -/
 theorem sync (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {s : p.Iface}
-    (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok after) : DatagramsPutOff p t' Q' after.udp := by
+    (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok after) : DatagramsPutOff p t' Q' after.udp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨_, _, -, tells, rfl⟩ := StackEffect.socket_unblocked_ran sync.unblocked
   refine told (us := { ss.udp with udp := _ }) (check_sources_timed (rowsOk p) ?_ sync.checks) tells

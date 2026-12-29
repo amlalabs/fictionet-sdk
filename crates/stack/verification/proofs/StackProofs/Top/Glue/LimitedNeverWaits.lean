@@ -7,7 +7,7 @@ IP sends it to that address itself, from any source, and Link asks nobody for th
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
@@ -19,7 +19,7 @@ variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {request : fictio
 theorem waits_not_limited (at_ : LowerAt m (unlimitedStack i.stack)) {answer ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) (takes : ∀ why, answer ≠ .Never why)
     (waits : ∀ ready, answer = .Now ready →
-      ∃ headed, linkTakes.LayerInst.header i.stack.link ready.requested = ok (.Later, headed)) :
+      ∃ headed, p.link.takes.LayerInst.header i.stack.link ready.requested = ok (.Later, headed)) :
     request.destination ≠ .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by
   intro to_
   obtain ⟨_, carries⟩ := at_.ip_carries request

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpTransport
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Top.Glue.PollNetTraceIpRoom
@@ -13,6 +14,8 @@ open StackHeadlineJoin (tcpTakes udpTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O P Q Rows Addr : Type}
@@ -21,7 +24,7 @@ local notation "openRange" => core.slice.index.Slice.index_mut (core.slice.index
 local notation "openTo" => core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
 
 /-- The one call of IP of a write that fits its room. -/
-private theorem wrap_ran {s : Stack R MB} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem wrap_ran {s : stackOn! lm R MB} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {start header total : Usize} {out body wrote packet written : Slice U8} {back put : Slice U8 → Slice U8}
     {after : StackEffect.StackIp R MB}
     (opened : openRange out { start := header, «end» := total } = ok (body, back)) (writes : write body = ok wrote)
@@ -49,9 +52,9 @@ private theorem udp_writes {udp : sockets.UdpMemory UM UE P Q Rows Addr} {host n
   unfold udpWriter
   follow run
 
-theorem emit_udp_ip_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s after : Stack R MB}
+theorem emit_udp_ip_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s after : stackOn! lm R MB}
     {host next : fictionet_layer_udp.Udp UM P Q Rows Addr} {plan : tx.IpPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (run : tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ calls, bareEmitCalls s (udpWriter udp host s.last_now) plan (some out) = ok calls ∧
       IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_udp_ip at run
@@ -72,9 +75,9 @@ theorem emit_udp_ip_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s after
     cases Library.ok_inj run
     exact ⟨[], rfl, .none _⟩
 
-theorem emit_udp_eth_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s after : Stack R MB}
+theorem emit_udp_eth_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s after : stackOn! lm R MB}
     {host next : fictionet_layer_udp.Udp UM P Q Rows Addr} {plan : tx.EthPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (run : tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ calls, etherEmitCalls s (udpWriter udp host s.last_now) plan (some out) = ok calls ∧
       IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_udp_eth at run
@@ -108,9 +111,9 @@ theorem emit_udp_eth_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s afte
     cases Library.ok_inj run
     exact ⟨[], rfl, .none _⟩
 
-theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : Stack R MB}
+theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : stackOn! lm R MB}
     {host next : fictionet_layer_tcp.Tcp TM B G C O} {plan : tx.IpPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (run : tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ room calls, prefixRoom plan.total (some out) = ok room ∧
       bareEmitCalls s (tcpWriter tcp host s.last_now) plan room = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_tcp_ip at run
@@ -168,9 +171,9 @@ theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : Sta
     cases Library.ok_inj run
     exact ⟨none, [], rfl, rfl, .none _⟩
 
-theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : Stack R MB}
+theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : stackOn! lm R MB}
     {host next : fictionet_layer_tcp.Tcp TM B G C O} {plan : tx.EthPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (run : tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ room calls, prefixRoom plan.frame_len (some out) = ok room ∧
       etherEmitCalls s (tcpWriter tcp host s.last_now) plan room = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_tcp_eth at run

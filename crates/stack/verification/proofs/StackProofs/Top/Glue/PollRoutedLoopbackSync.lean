@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
@@ -24,6 +25,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -42,7 +45,7 @@ def routedCheckedRow (x : RoutedUdpRow) : RoutedUdpRow := { x with address := no
 unbound, empty UDP rows: the UDP source, addresses, sizes and checked rows are
 installed, the TCP host takes the device MTU, and the generation is copied
 with the bootstrap bit clear. -/
-theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (x : RoutedUdpRow)
+theorem routed_sync_rows (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (x : RoutedUdpRow)
     (hSources : ifc.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
     (hSizes : ifc.stack.sizes = (1480#usize, 1460#usize))
     (hTcpDef : ss.tcp.host.deferred_mask = 0#u8)
@@ -50,7 +53,7 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
     (hUdpDef : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (hRows : ss.udp.udp.rows.slice.val = [x, x]) (hxAddr : x.address = none) (hxTx : x.tx.len = 0#usize) :
     ∃ (rows : alloc.vec.Vec RoutedUdpRow) (gen : U64),
-      iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpSockMem ifc ss =
+      iface.InterfaceOf.sync_sockets_slow lm.mem vecTcpSocketsMemory udpSockMem ifc ss =
         ok { ss with
           tcp := { ss.tcp with
             host := { ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu }

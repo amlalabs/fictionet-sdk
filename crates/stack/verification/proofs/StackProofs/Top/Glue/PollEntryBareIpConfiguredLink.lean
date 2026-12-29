@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
@@ -23,6 +24,8 @@ open LinkReceiveLimit (Unlimited meets_unlimited)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-! ## The routes, inside the four joined layers -/
@@ -34,7 +37,7 @@ variable {L₂ U Ab' Ab'' Rq₂ Rq₃ Ur₂ Ur₃ Q₂ A₂ Q₃ A₃ KL₂ KNet
     fictionet_interface_packets.Taken Ur₂ Rq₂ (fictionet_interface_packets.Frame U32)
     fictionet_interface_datagrams.SendRefusal KL₂}
   {netTakes : layer.Takes
-    (layer.Chain StackDriven.LinkState L₂ Rq₂ (fictionet_interface_packets.Frame U32)
+    (layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal)
     (fictionet_interface_frames.Wire (Slice U8)) Ab' fictionet_interface_frames.Device
     Ur₂ Rq₂ fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal KNet}
@@ -48,16 +51,16 @@ variable {L₂ U Ab' Ab'' Rq₂ Rq₃ Ur₂ Ur₃ Q₂ A₂ Q₃ A₃ KL₂ KNet
   {ci : Q₂ → Bool} {ai : A₂ → Bool}
 
 theorem chain_inner_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
-    {net : layer.Chain StackDriven.LinkState L₂ Rq₂ (fictionet_interface_packets.Frame U32)
+    {net : layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
-    {link' : StackDriven.LinkState} {lc : LinkRoutesCall}
+    {link' : lm.State} {lc : LinkRoutesCall}
     {H_inner : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab' Rq₂ Ur₂
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₂ A₂
       fictionet_interface_datagrams.SendRefusal)}
-    (inv : ChainInv StackDriven.Prepare.linkTakes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂
+    (inv : ChainInv lm.takes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂
       net H_inner)
     (hrun : applyLinkRoutesCall net.lower lc = ok link') :
-    ChainInv StackDriven.Prepare.linkTakes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂
+    ChainInv lm.takes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂
       { net with lower := link' } H_inner := by
   refine chain_inner_link_routes_step inv ?_
   rintro h₁ ⟨g₁, hrel⟩
@@ -66,18 +69,18 @@ theorem chain_inner_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨g₁ ++ es₁, hrel'⟩
 
 theorem unlessoned_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
-    {net : layer.Chain StackDriven.LinkState L₂ Rq₂ (fictionet_interface_packets.Frame U32)
+    {net : layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
-    {link' : StackDriven.LinkState} {lc : LinkRoutesCall}
+    {link' : lm.State} {lc : LinkRoutesCall}
     {H_u : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab' Rq₂ Ur₂
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₂ A₂
       fictionet_interface_datagrams.SendRefusal)}
     (inv : Unlessoned ci ai
-      (ChainInv StackDriven.Prepare.linkTakes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂)
+      (ChainInv lm.takes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂)
       net H_u)
     (hrun : applyLinkRoutesCall net.lower lc = ok link') :
     Unlessoned ci ai
-      (ChainInv StackDriven.Prepare.linkTakes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂)
+      (ChainInv lm.takes up (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂)
       { net with lower := link' } H_u := by
   refine unlessoned_link_routes_step inv ?_
   rintro h₁ ⟨g₁, hrel⟩
@@ -87,20 +90,20 @@ theorem unlessoned_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
 
 theorem chain_outer_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
     {state : layer.Chain
-      (layer.Chain StackDriven.LinkState L₂ Rq₂ (fictionet_interface_packets.Frame U32)
+      (layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal)
       U Rq₃ Rq₂ fictionet_interface_datagrams.SendRefusal}
-    {link' : StackDriven.LinkState} {lc : LinkRoutesCall}
+    {link' : lm.State} {lc : LinkRoutesCall}
     {H_outer : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab'' Rq₃ Ur₃
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₃ A₃
       fictionet_interface_datagrams.SendRefusal)}
     (inv : ChainInv netTakes transTakes
-      (Unlessoned ci ai (ChainInv StackDriven.Prepare.linkTakes up
+      (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
       upperInv state H_outer)
     (hrun : applyLinkRoutesCall state.lower.lower lc = ok link') :
     ChainInv netTakes transTakes
-      (Unlessoned ci ai (ChainInv StackDriven.Prepare.linkTakes up
+      (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
       upperInv { state with lower := { state.lower with lower := link' } } H_outer := by
   refine chain_outer_link_routes_step inv ?_
@@ -112,22 +115,22 @@ theorem chain_outer_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
 
 theorem chain_outer_stack_configure_bareIp_link_step {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {state : layer.Chain
-      (layer.Chain StackDriven.LinkState L₂ Rq₂ (fictionet_interface_packets.Frame U32)
+      (layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal)
       U Rq₃ Rq₂ fictionet_interface_datagrams.SendRefusal}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab'' Rq₃ Ur₃
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₃ A₃
       fictionet_interface_datagrams.SendRefusal)}
     (hLinkEq : state.lower.lower = self.link)
     (inv : ChainInv netTakes transTakes
-      (Unlessoned ci ai (ChainInv StackDriven.Prepare.linkTakes up
+      (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
       upperInv state H_outer)
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     ChainInv netTakes transTakes
-      (Unlessoned ci ai (ChainInv StackDriven.Prepare.linkTakes up
+      (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
       upperInv { state with lower := { state.lower with lower := out.link } } H_outer := by
   refine chain_outer_link_routes_step inv ?_
@@ -184,7 +187,7 @@ theorem bareIpConfig_joinResolution_of_ip
       {l : List E₂} {h : List PollIpEv} {now : Nat} (token : U128),
       Rel₂ s l (h ++ [.deferred now]) → Rel₂ s l (h ++ [.waiting token.val, .deferred now])) :
     JoinResolution
-      (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple Mem)
+      (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple lm.mem)
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h)
       (fun s h => ∃ l, Rel₂ s l h)
@@ -213,7 +216,7 @@ theorem bareIpConfig_link_ip_resolution
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)
     (okTime : U64 → Prop) :
     JoinResolution
-      (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple Mem)
+      (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple lm.mem)
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h)
       (fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h)
@@ -226,7 +229,7 @@ theorem bareIpConfig_link_ip_resolution
 using BOTH outgoing Link MTUs (`device_mtu` and `nd.link_mtu`). -/
 theorem bareIpConfig_ip_fits_link
     {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
-    {s₀ s₁ : StackDriven.LinkState} {l₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    {s₀ s₁ : lm.State} {l₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Form.Stays
 import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedCommit
@@ -23,6 +24,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -180,7 +183,7 @@ delivery, and the clock and the live reassemblies as they were. It holds after a
 theorem IpEvolvedAt.commit_staged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CallTime
 import LayerJoin.ChainIngress
 import StackProofs.Effect.Tx.Memory
@@ -14,6 +15,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -35,8 +38,8 @@ theorem IpExpireStep.ended {R MB : Usize} {E V : Type}
   exact ⟨_, after⟩
 
 /-- A stack that is ready ends the overdue reassemblies at its own clock, and stays ready. -/
-def StackReadyExpires {R MB : Usize} (stackReady : Stack R MB → Prop) : Prop :=
-  ∀ {stack : Stack R MB} {ip : StackEffect.StackIp R MB}, stackReady stack →
+def StackReadyExpires {R MB : Usize} (stackReady : stackOn! lm R MB → Prop) : Prop :=
+  ∀ {stack : stackOn! lm R MB} {ip : StackEffect.StackIp R MB}, stackReady stack →
     fictionet_layer_ip.Ip.expire (ipMem R MB) stack.ip stack.last_now = ok ip →
     stack.ip.host.now.val ≤ callTime stack.last_now ∧ stackReady { stack with ip }
 

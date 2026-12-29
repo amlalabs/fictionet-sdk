@@ -39,7 +39,7 @@ theorem ReachedInConnects.after_routed {limit : Nat} (reached : ReachedInConnect
 theorem Reached.routed_returns (reached : Reached n) (set : AddressesSet p) : ∃ asked, routed n = ok asked := by
   obtain ⟨_, _, live, _⟩ := reached.live
   obtain ⟨_, _, applied⟩ := live.applyRoutes_returns set
-  have applied : iface.InterfaceOf.apply_routes p.tcp p.udp n.iface.core n.sockets = _ := applied
+  have applied : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp n.iface.core n.sockets = _ := applied
   exact ⟨_, by rw [routed, applied, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
 /-- The rows are in use as they were, so a row free then was free before. -/

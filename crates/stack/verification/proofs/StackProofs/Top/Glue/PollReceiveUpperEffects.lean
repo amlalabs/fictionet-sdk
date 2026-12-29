@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
@@ -5,6 +6,8 @@ import StackProofs.Top.Glue.PollReceiveLoopFrame
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -104,8 +107,8 @@ theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} {now : U
 
 /-- Factor the actual native frame return, including held delivery, the
 optional path lesson, and notification of unblocked transports. -/
-theorem deliver_frame_upper_run {start out : Stack R MB} {before after : S} {frame : Slice U8}
-    (run : Stack.deliver_frame upper start before frame = ok (out, after)) :
+theorem deliver_frame_upper_run {start out : stackOn! lm R MB} {before after : S} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem upper start before frame = ok (out, after)) :
     ReceiveUpperRun upper before after := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨arrival, link⟩, _, run⟩ := Library.bind_ok_inv run

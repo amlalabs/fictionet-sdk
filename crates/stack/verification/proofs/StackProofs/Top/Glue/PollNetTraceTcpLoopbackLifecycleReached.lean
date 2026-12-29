@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleStart
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleReleased
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRearmed
@@ -16,6 +17,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll.TcpLoopback
 
@@ -108,7 +111,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
 
 /-- The rearm as native calls, from the accept that made it: the LISTEN was taken where the entry of the fresh row has
 a connection after it. -/
-private theorem rearm_of_accept {before after : AppVecState 7172#usize standardMessages BareIpLoopbackState}
+private theorem rearm_of_accept {before after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState}
     {server fresh : sockets.TcpHandle} {listener next : sockets.listener.Listening} (port : U16)
     (endpoint : listener.«local» = ⟨none, port⟩) (options : listener.options = listenerOptions)
     (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets

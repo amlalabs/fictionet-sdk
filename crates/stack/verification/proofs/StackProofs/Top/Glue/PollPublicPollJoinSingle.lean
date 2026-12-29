@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
@@ -16,8 +17,8 @@ variable {p : PublicProfile} (laws : PublicPollStepLaws p)
 include laws
 
 /-- The switch that lets IP take an IPv4 address, made on the acquiring path only. -/
-theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : Stack p.R p.MB}
-    (run : (if acquiring then Stack.set_acquiring4 state.ifaceState.stack active else ok state.ifaceState.stack) =
+theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : stackOn! p.link p.R p.MB}
+    (run : (if acquiring then Stack.set_acquiring4 p.link.mem state.ifaceState.stack active else ok state.ifaceState.stack) =
       ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m
       (· = if acquiring then [acquiringStep p active state.ifaceState.stack next] else [])
@@ -33,7 +34,7 @@ that a frame was read and no socket changed tells that the transports heard noth
 theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     {next : p.State}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .PacketProcessed) p before next model
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :

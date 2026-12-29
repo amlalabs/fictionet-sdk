@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Effect.Iface.Addresses
@@ -20,16 +21,18 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
-private theorem prelude_keeps_context {before timed cfg : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
-    (advance : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+private theorem prelude_keeps_context {before timed cfg : ifaceOn! lm R MB} {timestamp eff : time.Instant}
+    (advance : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg) :
     cfg.cx = before.cx := by
   have kept := advance_time_keeps_context advance
   split at routes
@@ -38,7 +41,7 @@ private theorem prelude_keeps_context {before timed cfg : iface.InterfaceOf R MB
 
 /-- `poll_egress` keeps the context. -/
 theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress p.link.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
   obtain ⟨_, _, _, _, _, entry, mid, _, _, native⟩ := (standalone_egress_run_iff driver tcp udp).mp run
   have entered : entry.ifaceState.cx = start.ifaceState.cx := by
@@ -51,7 +54,7 @@ theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.I
 /-- `poll_ingress_single` keeps the context. -/
 theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
   obtain ⟨_, _, _, _, _, ready, _, native⟩ := ingress_single_run_iff.mp run
   have entered : ready.ifaceState.cx = start.ifaceState.cx := by
@@ -64,18 +67,18 @@ theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp 
   | frame _ _ _ _ _ _ pull _ _ => have kept := pull_phase_keeps_context pull; exact kept
 
 /-- What the sockets and IP hear of new addresses leaves the context. -/
-theorem tell_ip_addrs_keeps_context {before after : iface.InterfaceOf R MB}
+theorem tell_ip_addrs_keeps_context {before after : ifaceOn! lm R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.tell_ip_addrs tcp udp before ss = ok (after, ss')) :
+    (run : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp before ss = ok (after, ss')) :
     after.cx = before.cx := by
   obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
   exact pull_phase_keeps_context pull
 
 /-- The context after `set_ip_addrs` is the one the interface has when it took or refused the list. -/
-theorem set_ip_addrs_context {before after : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+theorem set_ip_addrs_context {before after : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
     {answer : Bool} {ss told : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (run : iface.InterfaceOf.set_ip_addrs tcp udp before cidrs ss = ok (answer, after, told)) :
-    ∃ given, iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, given) ∧ after.cx = given.cx := by
+    (run : iface.InterfaceOf.set_ip_addrs lm.mem tcp udp before cidrs ss = ok (answer, after, told)) :
+    ∃ given, iface.InterfaceOf.give_ip_addrs lm.mem before cidrs = ok (answer, given) ∧ after.cx = given.cx := by
   obtain ⟨given, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran run
   · exact ⟨_, gives, rfl⟩
   · exact ⟨_, gives, tell_ip_addrs_keeps_context tells⟩

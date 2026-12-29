@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Stack.SetReceiveLimit
@@ -24,7 +25,7 @@ namespace StackAccept
 variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p}
 
 /-- A new net: the sockets have taken no configuration. -/
-theorem _root_.StackGlue.Poll.WaitsStand.start {Waits : Stack p.R p.MB → p.Sockets → Prop} (start : PublicNetStart p before)
+theorem _root_.StackGlue.Poll.WaitsStand.start {Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop} (start : PublicNetStart p before)
     (waits : Waits before.ifaceState.stack before.sockets) : WaitsStand Waits before.ifaceState.stack before.sockets where
   marked := by
     rw [start.iface]

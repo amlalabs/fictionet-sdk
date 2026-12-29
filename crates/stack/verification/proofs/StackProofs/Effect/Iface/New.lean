@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf_new
 import Library
 
@@ -6,6 +7,8 @@ import Library
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackEffect
 
@@ -16,14 +19,14 @@ and the stack is made on that link. The interface holds that stack with the devi
 time given, with no address, and the device is as it was. -/
 theorem iface_new_some_iff {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB} :
-    iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev') ↔
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB} :
+    iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev') ↔
       ∃ caps medium mac mtu most used clock stack looped stream,
         driver.capabilities dev = ok caps ∧ iface.link_of caps address = ok (some (medium, mac, mtu)) ∧
         arena_mtu R MB = ok most ∧ (if mtu < most then ok mtu else ok most) = ok used ∧
         iface.instant_to_ms now = ok clock ∧
-        Stack.new R MB medium mac used sources ipv4Ids clock = ok (some stack) ∧
-        Stack.set_loopback stack caps.loopback = ok looped ∧ ports.into_stream = ok stream ∧
+        Stack.new R MB lm.mem arenas medium mac used sources ipv4Ids clock = ok (some stack) ∧
+        Stack.set_loopback lm.mem stack caps.loopback = ok looped ∧ ports.into_stream = ok stream ∧
         s = { now, changed := false, stack := looped
               cx := { addressing := iface.Addressing.NONE, device_ip_mtu := UScalar.cast .U32 used, ports := stream
                       given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE

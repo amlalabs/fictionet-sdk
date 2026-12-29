@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack
 import CoreProofs.Lemmas.Loop.For
 import IpLayer.Lemmas.Host.IsDirect4Loop
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -115,14 +118,14 @@ theorem directed_broadcast_eq (cx : iface.context.Context) (remote : U32) :
       List.take_of_length_le (by omega), List.take_of_length_le (by omega)]; rfl
 
 /-- The three reads at one state. -/
-structure PublicContextReads {R MB : Usize} (s : iface.InterfaceOf R MB) : Prop where
+structure PublicContextReads {R MB : Usize} (s : ifaceOn! lm R MB) : Prop where
   now : iface.InterfaceOf.now s = s.now
-  addressing : iface.InterfaceOf.addressing s = ok s.cx.addressing
+  addressing : iface.InterfaceOf.addressing lm.mem s = ok s.cx.addressing
   broadcast : ∀ remote, iface.context.Context.directed_broadcast s.cx remote =
     ok ((requested4 s.cx.addressing).any (broadcastOf4 remote))
 
 /-- The reads hold at every interface state. -/
-theorem public_context_reads {R MB : Usize} (s : iface.InterfaceOf R MB) : PublicContextReads s where
+theorem public_context_reads {R MB : Usize} (s : ifaceOn! lm R MB) : PublicContextReads s where
   now := rfl
   addressing := rfl
   broadcast := directed_broadcast_eq s.cx

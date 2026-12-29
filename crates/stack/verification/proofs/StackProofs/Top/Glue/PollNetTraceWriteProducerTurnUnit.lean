@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPosition
 import StackProofs.Top.Glue.PollNetTraceWriteProducerCalls
@@ -33,7 +34,7 @@ def TurnAsks (p : PublicProfile) (turn : layer.Turn) (before : p.State)
       before.ifaceState.stack.last_now = ok (some unit, host)
 
 /-- A frame on either medium: the link's octets, the packet, and zeros. -/
-theorem FrameOf.parts {s s' : Stack p.R p.MB} {request : _} {packet frame : List U8} {bare : Bool}
+theorem FrameOf.parts {s s' : stackOn! p.link p.R p.MB} {request : _} {packet frame : List U8} {bare : Bool}
     (made : FrameOf s s' request packet bare frame) : ∃ front zeros, front.length = linkRoom bare ∧
       frame = front ++ packet ++ List.replicate zeros 0#u8 := by
   cases made with
@@ -55,7 +56,7 @@ private theorem stretch {front front' body packet : List U8} {zeros zeros' heade
   · rfl
 
 /-- One turn that wrote: the listed unit is the one cut from its frame. -/
-private theorem produced_unit {isIp : Bool} {s s' : Stack p.R p.MB} {now : time.Instant}
+private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.R p.MB} {now : time.Instant}
     {calls : List (IpCallAt p.R p.MB)} {prepared : _ → Prop} {writer : Slice U8 → Slice U8 → Prop}
     {device : List (PublicDeviceCall p.D)} (made : TurnProduced isIp s s' now calls prepared writer .Sent device)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -151,13 +152,13 @@ theorem turn_unsent_units {turn : layer.Turn} {isIp : Bool} {now : time.Instant}
   rw [← ipCallsUnits_writing, quiet]; rfl
 
 /-- The header the two lower layers announce together is Link's and IP's, one after the other. -/
-theorem network_header_length {lower prepared : Network p.R p.MB}
+theorem network_header_length {lower prepared : Network p.link p.R p.MB}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {outer : layer.Header fictionet_interface_frames.Device}
-    (run : (StackDriven.Prepare.networkTakes p.R p.MB).LayerInst.header lower request = ok (.Now outer, prepared)) :
+    (run : (StackDriven.Prepare.networkTakes p.link p.R p.MB).LayerInst.header lower request = ok (.Now outer, prepared)) :
     ∃ head, (ipTakes p.R p.MB).LayerInst.header lower.upper request = ok (.Now head, lower.upper) ∧
       outer.len.val = linkRoom (isIpMediumBool lower.lower.medium) + head.len.val := by
   change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes p.R p.MB) (StackDriven.Prepare.ipLayer p.R p.MB)
-    StackDriven.Prepare.linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
+    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
       _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run

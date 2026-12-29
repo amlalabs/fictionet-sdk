@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.ArriveRedirect4
 import IpLayer.Top.Held4
 import IpLayer.Top.ReasmKept
@@ -23,6 +24,8 @@ open StackEffect.Tx (ipMem)
 open StackGlue.Poll
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -77,7 +80,7 @@ theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (R := R) (MB := M
   release ran := .step (.inl (congrArg Prod.snd (release_held4 ran))) fun _ => release_slots4 StackDriven.ipMem_laws ran
 
 /-- A configuration may end the Redirect in force, and brings none. -/
-private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp R MB (Brought read) := by
+private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp lm R MB (Brought read) := by
   intro before after _ _ _ _ _ applied ran
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact id
@@ -91,9 +94,9 @@ private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp R M
       exact .inl ((redirOf_some r).mpr there).symm
 
 /-- A frame that is no fragment opens no reassembly, and a Redirect that it brings is its own. -/
-private theorem frame_brought {s s' : Stack R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {frame : Slice U8}
+private theorem frame_brought {s s' : stackOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {frame : Slice U8}
     (bare : s.link.medium = .Ip) (whole : word frame.val 6 % 16384 = 0)
-    (ran : Stack.deliver_frame (socketUpper tcp udp) s set frame = ok (s', set')) (held : Brought read s.ip) :
+    (ran : Stack.deliver_frame lm.mem (socketUpper tcp udp) s set frame = ok (s', set')) (held : Brought read s.ip) :
     Brought (read ++ [frame.val]) s'.ip := by
   refine deliver_frame_keeps_ip_property (brought_quiet _) _ (fun {packet _ _ _} up arrives => ?_) ran
     ⟨fun r is => (held.redirect r is).imp fun _ => And.imp_left (List.mem_append_left _), held.slots⟩
@@ -131,7 +134,7 @@ def FramesTell (read : List (List U8)) (ip : StackEffect.StackIp R MB) : Prop :=
   (∀ f ∈ read, word f 6 % 16384 = 0) → ErrorsWithin ip.host.limit4 (read.filter notEcho).length ∧ Brought read ip ∧ NoWait ip
 
 /-- A configuration tells nothing else of IP. -/
-theorem frames_tell_configure (read : List (List U8)) : ConfigureKeepsIp R MB (FramesTell read) :=
+theorem frames_tell_configure (read : List (List U8)) : ConfigureKeepsIp lm R MB (FramesTell read) :=
   fun _ _ _ _ _ _ _ _ ran held whole =>
     ⟨by rw [stack_configure_keeps_limit4 ran]; exact (held whole).1, brought_configure read _ _ _ _ _ _ _ _ ran (held whole).2.1,
       configure_no_wait _ _ _ _ _ _ _ _ ran (held whole).2.2⟩

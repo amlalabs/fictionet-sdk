@@ -55,7 +55,7 @@ private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.Stat
     ∃ set, pullAfterRetry p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
       egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s := by
   unfold pullAfterRetry
-  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
+  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first p.link.mem s.ifaceState.stack = ok first := by
     simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
   rw [order, Std.bind_ok]
   cases first with
@@ -237,7 +237,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
     · split <;> (simp only [bind_tc_ok, Std.bind_ok]; exact ⟨_, _, rfl⟩)
   | full =>
     obtain ⟨stack, set, took, live⟩ : ∃ stack set, (if s.ifaceState.stack.lookups = .PutOff then
-        Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+        Stack.link_took p.link.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
           { s.ifaceState.stack with lookups := .Last } s.sockets
         else ok ({ s.ifaceState.stack with lookups := .Last }, s.sockets)) = ok (stack, set) ∧
         InEgress b Holds tick ⟨{ s.ifaceState with stack }, s.dev, set⟩ := by
@@ -326,7 +326,7 @@ that asks for one more leaves less to do. -/
 private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost)
     (premises : PollPremises p) (now : time.Instant) {s : p.State} (live : InEgress b Holds tick s) :
     ∃ quiet face set out changed resume,
-      iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) ∧
+      iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) ∧
       PhaseRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) false false ⟨face, s.dev, set⟩ true out changed
         resume ∧
       (InEgress b Holds tick out ∧ CopyCurrent out.ifaceState.stack) ∧
@@ -399,7 +399,7 @@ private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p
 /-- **The egress loop returns**, and leaves a live state. -/
 theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost)
     (premises : PollPremises p) (now : time.Instant) (udpEmpty before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ changed out,
-      iface.egress.InterfaceOf.egress_loop (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev
+      iface.egress.InterfaceOf.egress_loop (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev
         s.sockets before udpEmpty = ok (changed, EgressState.toTuple out) ∧ InEgress b Holds tick out := by
   obtain ⟨idle, choice⟩ : ∃ idle, EgressQueueChoice p.tcp s udpEmpty idle := by
     cases udpEmpty with

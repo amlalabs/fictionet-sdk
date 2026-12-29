@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -21,11 +22,11 @@ Reuses `PollEntryLinkConfiguredMeets` and `PollEntryLinkClockSpec` /
 2. Fused next-Link-crossing recovery receipts upgrading `PollEntryLinkClockSpec`
    to full configured Link `MeetsRfc` postconditions (`At`, `OnTime`, `Hands`, `refused`,
    `emit`, `unsent`, `deferred`, `¬ Due`, `Finished`):
-   - `linkClockRel_arrive_recovers_meets` (`linkTakes.arrive`)
-   - `linkClockRel_pull_recovers_meets` (`linkTakes.pull`, preserving the fast
+   - `linkClockRel_arrive_recovers_meets` (`lm.takes.arrive`)
+   - `linkClockRel_pull_recovers_meets` (`lm.takes.pull`, preserving the fast
      pull branch that leaves `LinkClockRel` intact for `prepare_lower`, while
      recovering full `LinkConfigRel` on the slow path)
-   - `linkClockRel_prepare_recovers_meets` (`linkLayer.prepare`)
+   - `linkClockRel_prepare_recovers_meets` (`lm.layer.prepare`)
    - `linkClockRel_prepare_link_recovers` and `linkClockRel_prepare_lower_entry_recovers`
      (actual active `needs_link_drain = true` and quiet `needs_link_drain = false`
      branches of `tx.Stack.prepare_lower`)
@@ -41,6 +42,8 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-! ## Section 1: Exact `.request6` chronology receipt for `Stack.configure` -/
@@ -48,10 +51,10 @@ namespace StackGlue.Poll
 /-- Exact native Link chronology witness produced by `Stack.configure ... = ok (true, out)`
 starting from `LinkConfigRel c₀ self.link g₁ h₁` under only `CombinedLinkMonotonicGuard`. -/
 structure LinkConfigureChronology {R MB : Usize}
-    (c₀ : _root_.Link.Calls.Config) (self : Stack R MB)
+    (c₀ : _root_.Link.Calls.Config) (self : stackOn! lm R MB)
     (addrs4 : Array Cidr4 8#usize) (addrs4Len : Usize)
     (addrs6 : Array Cidr6 8#usize) (addrs6Len : Usize) (routing : fictionet_layer_ip.given.Routing)
-    (out : Stack R MB) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed)
+    (out : stackOn! lm R MB) (g₁ : List LinkConfigEv) (h₁ : LinkCrossed)
     (es₁ : List LinkConfigEv) (targetClock : U64) : Prop where
   target_eq : targetClock = if addrs6Len = 0#usize then self.link.now else self.last_now
   steps : Nonempty (StackConfigureSteps (clocked self) addrs4 addrs4Len addrs6 addrs6Len routing out)
@@ -72,10 +75,10 @@ structure LinkConfigureChronology {R MB : Usize}
 (without any `clockAligned` assumption). -/
 theorem stack_configure_link_chronology {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : CombinedLinkMonotonicGuard self addrs6Len)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     let targetClock : U64 := if addrs6Len = 0#usize then self.link.now else self.last_now
@@ -110,31 +113,31 @@ theorem stack_configure_link_chronology {R MB : Usize}
 /-- Link/IP prepare agrees with the target-clock view once its first
 Link prepare reads a clock at or beyond the staged target. -/
 theorem chain_prepare_eq_at_link_target
-    {R MB : Usize} (network : Network R MB) {targetClock now : U64}
+    {R MB : Usize} (network : Network lm R MB) {targetClock now : U64}
     (clock : network.lower.now.val ≤ targetClock.val)
     (reached : targetClock.val ≤ (Machines.callNow now).val) :
-    StackDriven.Prepare.chainPrepare R MB network now =
-      StackDriven.Prepare.chainPrepare R MB
+    StackDriven.Prepare.chainPrepare lm R MB network now =
+      StackDriven.Prepare.chainPrepare lm R MB
         { network with lower := { network.lower with now := targetClock } } now := by
   have linkEq := ReachedClock.prepare (s := network.lower) clock reached
   unfold StackDriven.Prepare.chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
-  change StackDriven.Prepare.linkTakes.LayerInst.prepare network.lower now =
-    StackDriven.Prepare.linkTakes.LayerInst.prepare { network.lower with now := targetClock } now at linkEq
+  change lm.takes.LayerInst.prepare network.lower now =
+    lm.takes.LayerInst.prepare { network.lower with now := targetClock } now at linkEq
   rw [linkEq]
 
 /-- The native lower prepare agrees with preparation at the staged Link
 clock. Both branches replace the input Link state before continuing into IP. -/
 theorem stack_prepare_lower_eq_at_link_target
-    {R MB : Usize} (s : Stack R MB) {targetClock : U64}
+    {R MB : Usize} (s : stackOn! lm R MB) {targetClock : U64}
     (clock : s.link.now.val ≤ targetClock.val)
     (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
-    tx.Stack.prepare_lower s =
-      tx.Stack.prepare_lower { s with link := { s.link with now := targetClock } } := by
+    tx.Stack.prepare_lower lm.mem s =
+      tx.Stack.prepare_lower lm.mem { s with link := { s.link with now := targetClock } } := by
   have prepareEq := ReachedClock.prepare (s := s.link) clock reached
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s.link s.last_now =
+      lm.mem s.link s.last_now =
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem { s.link with now := targetClock } s.last_now at prepareEq
+      lm.mem { s.link with now := targetClock } s.last_now at prepareEq
   have advanceEq := ReachedClock.advance (s := s.link) clock reached
   unfold tx.Stack.prepare_lower tx.Stack.needs_link_drain tx.Stack.prepare_lower_link tx.Stack.prepare_link
   simp only [prepareEq, advanceEq]
@@ -142,36 +145,36 @@ theorem stack_prepare_lower_eq_at_link_target
 /-- Exact native low-level transmit replay is insensitive to the pre-prepare
 Link clock when both clocks are reached by this prepare. -/
 theorem lower_step_eq_at_link_target
-    {R MB : Usize} {D : Type} (driver : device.Device D) (s : Stack R MB)
+    {R MB : Usize} {D : Type} (driver : device.Device D) (s : stackOn! lm R MB)
     (timestamp : time.Instant) (dev : D) {targetClock : U64}
     (clock : s.link.now.val ≤ targetClock.val)
     (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
-    iface.egress.InterfaceOf.lower_step driver s timestamp dev =
-      iface.egress.InterfaceOf.lower_step driver
+    iface.egress.InterfaceOf.lower_step lm.mem driver s timestamp dev =
+      iface.egress.InterfaceOf.lower_step lm.mem driver
         { s with link := { s.link with now := targetClock } } timestamp dev := by
   unfold iface.egress.InterfaceOf.lower_step
   rw [stack_prepare_lower_eq_at_link_target s clock reached]
 
 /-! ## Section 3: Fused next-Link-crossing recovery receipts (full configured `MeetsRfc`) -/
 
-/-- **Fused Operation A (`receive_frames` / `linkTakes.arrive`):** at any
-`pollNow` with `targetClock ≤ callNow pollNow`, native `linkTakes.arrive`
+/-- **Fused Operation A (`receive_frames` / `lm.takes.arrive`):** at any
+`pollNow` with `targetClock ≤ callNow pollNow`, native `lm.takes.arrive`
 recovers full `LinkConfigRel` with all configured `MeetsRfc.arrive` postconditions. -/
 theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
+    {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
     (below : fictionet_interface_frames.Wire (Slice U8)) (fits : below.bytes.length ≤ s.receive_limit.val) :
-    ∃ a s', linkTakes.arrive s pollNow below = ok (a, s') ∧
+    ∃ a s', lm.takes.arrive s pollNow below = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => True) below a ∧
       ((∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l pollNow) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) ∧
-        (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
+        (a = .Held → Machines.Calls.HeldThen lm.takes (linkConfigRfc c₀)
           (fun _ _ => True) (LinkConfigRel c₀) s' (l ++ es) (h ++ [.below below]) pollNow) ∧
-        ∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' pollNow why = ok s'' ∧
+        ∀ x, a = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' pollNow why = ok s'' ∧
           LinkConfigRel c₀ s'' (l ++ es ++ es')
             (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) pollNow) es' ∧
@@ -179,7 +182,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock (l ++ es) pollNow)
             ((linkConfigRfc c₀).clock (l ++ es) pollNow)) ∨
        (a = .Done ∧
-        (Machines.Calls.OwesPrepare linkTakes s pollNow ∨ Machines.Calls.HeldBack linkTakes s pollNow) ∧
+        (Machines.Calls.OwesPrepare lm.takes s pollNow ∨ Machines.Calls.HeldBack lm.takes s pollNow) ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l pollNow) es ∧
@@ -199,15 +202,15 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
     rcases howes with ⟨hd, s1, hp⟩ | ⟨s1, hunb, hd, s2, hp⟩
     · left; exact ⟨hd, s1, (ReachedClock.prepare body.clock_le hreach).trans hp⟩
     · right
-      have hunb_t := LinkEffect.unblocked_eq Mem { s with now := targetClock }
+      have hunb_t := LinkEffect.unblocked_eq lm.mem { s with now := targetClock }
       cases Library.ok_inj (hunb.symm.trans hunb_t)
-      have hEq_def : ({ { s with now := targetClock } with deferred := .Never } : StackDriven.LinkState) =
+      have hEq_def : ({ { s with now := targetClock } with deferred := .Never } : lm.State) =
           { { s with deferred := .Never } with now := targetClock } := rfl
       rw [hEq_def] at hp
-      exact ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq Mem s, hd, s2,
+      exact ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq lm.mem s, hd, s2,
         (ReachedClock.prepare (s := { s with deferred := .Never }) body.clock_le hreach).trans hp⟩
 
-/-- **Fused Operation B (`pull_phase` / `linkTakes.pull`):** at any `pollNow`
+/-- **Fused Operation B (`pull_phase` / `lm.takes.pull`):** at any `pollNow`
 with `targetClock ≤ callNow pollNow`:
 - on the fast path (`owed_up_len = 0 ∧ pollNow < due ∧ pollNow < arp_due`),
   returns `(.Nothing, s)` untouched and preserves `LinkClockRel` verbatim
@@ -217,11 +220,11 @@ with `targetClock ≤ callNow pollNow`:
   `LinkConfigRel` with all configured `MeetsRfc.pull` postconditions and
   strict `pullsLeft` drop on `.Up`. -/
 theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
+    {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val) :
-    ∃ p s' es, linkTakes.pull s pollNow = ok (p, s') ∧
+    ∃ p s' es, lm.takes.pull s pollNow = ok (p, s') ∧
       (p = .Nothing ∨ ∃ x, p = .Up x) ∧
       ((s.owed_up_len = 0#usize ∧ pollNow < s.due ∧ pollNow < s.arp_due ∧
           p = .Nothing ∧ s' = s ∧ es = [] ∧ LinkClockRel c₀ s targetClock l h) ∨
@@ -231,7 +234,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) ∧
           (∀ x, p = .Up x → pullsLeft pollNow s' < pullsLeft pollNow s) ∧
-          (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' pollNow why = ok s'' ∧
+          (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', lm.takes.refused s' pollNow why = ok s'' ∧
             LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) pollNow) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
@@ -239,7 +242,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
               ((linkConfigRfc c₀).clock (l ++ es) pollNow)))) := by
   obtain ⟨cs, body⟩ := rel
   by_cases hfast : s.owed_up_len = 0#usize ∧ pollNow < s.due ∧ pollNow < s.arp_due
-  · exact ⟨.Nothing, s, [], LinkEffect.pull_fast Mem s pollNow hfast.1 hfast.2.1 hfast.2.2,
+  · exact ⟨.Nothing, s, [], LinkEffect.pull_fast lm.mem s pollNow hfast.1 hfast.2.1 hfast.2.2,
       Or.inl rfl, Or.inl ⟨hfast.1, hfast.2.1, hfast.2.2, rfl, rfl, rfl, cs, body⟩⟩
   · have hbusy : ¬ LinkEffect.Quiet s pollNow := fun q => by
       simp only [LinkEffect.Quiet, Bool.and_eq_true, decide_eq_true_eq] at q
@@ -261,17 +264,17 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
     · exact absurd ⟨h1, h2, h3⟩ hfast
     · exact hlow
 
-/-- **Fused Operation C (`linkLayer.prepare`):** at any `pollNow` with
-`targetClock ≤ callNow pollNow`, native `linkLayer.prepare` unconditionally
+/-- **Fused Operation C (`lm.layer.prepare`):** at any `pollNow` with
+`targetClock ≤ callNow pollNow`, native `lm.layer.prepare` unconditionally
 advances `s'.now = Machines.callNow pollNow` and recovers full `LinkConfigRel`
 with all configured `MeetsRfc.prepare` postconditions (`emit`, `unsent`,
 `deferred`, `OnTime (t + 1) t`, `¬ Due`, `Finished`). -/
 theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
+    {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val) :
-    ∃ o s' es, linkLayer.prepare s pollNow = ok (o, s') ∧
+    ∃ o s' es, lm.layer.prepare s pollNow = ok (o, s') ∧
       s'.now = Machines.callNow pollNow ∧
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l pollNow) es ∧
@@ -281,20 +284,20 @@ theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
-          ∃ s'' out' es', linkLayer.emit s' pollNow out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+          ∃ s'' out' es', lm.layer.emit s' pollNow out = ok (s'', out') ∧ out'.length = hd.len.val ∧
             LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) pollNow) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) pollNow)
               ((linkConfigRfc c₀).clock (l ++ es) pollNow)) ∧
         (∀ f : fictionet_interface_datagrams.SendRefusal,
-          ∃ s'' es', linkLayer.unsent s' pollNow f = ok s'' ∧
+          ∃ s'' es', lm.layer.unsent s' pollNow f = ok s'' ∧
             LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) pollNow) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) pollNow)
               ((linkConfigRfc c₀).clock (l ++ es) pollNow)) ∧
-        (∃ s'' es', linkLayer.deferred s' pollNow = ok s'' ∧
+        (∃ s'' es', lm.layer.deferred s' pollNow = ok s'' ∧
           Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' (l ++ es) es' h
             hd.requested pollNow ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) pollNow) es' ∧
@@ -304,17 +307,17 @@ theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
       (o = none →
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l pollNow + 1) ((linkConfigRfc c₀).clock l pollNow) ∧
-        ((∃ s'', linkTakes.pull s' pollNow = ok (.Nothing, s'')) →
-          (∀ w : U64, linkLayer.wake s' = ok w → (linkConfigRfc c₀).clock l pollNow < w.val →
+        ((∃ s'', lm.takes.pull s' pollNow = ok (.Nothing, s'')) →
+          (∀ w : U64, lm.layer.wake s' = ok w → (linkConfigRfc c₀).clock l pollNow < w.val →
             ¬ (linkConfigRfc c₀).Due (l ++ es) ((linkConfigRfc c₀).clock l pollNow)) ∧
-          ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
+          ∀ w : U64, lm.layer.wake s' = ok w → w.val = U64.max →
             (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
             (linkConfigRfc c₀).Finished (l ++ es))) := by
   obtain ⟨cs, body⟩ := rel
   have hprepEq := ReachedClock.prepare body.clock_le hreach
   obtain ⟨o, s', es, hprep, hrel', hat, hsome, hnone, -⟩ :=
     linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps pollNow ⟨cs, body.at_target⟩
-  have hprep_s : linkLayer.prepare s pollNow = ok (o, s') := hprepEq.trans hprep
+  have hprep_s : lm.layer.prepare s pollNow = ok (o, s') := hprepEq.trans hprep
   obtain ⟨-, hnow', -⟩ := LinkClockRel.prepare_recovers_stateInv body hreach hprep_s
   refine ⟨o, s', es, hprep_s, hnow', hrel', hat, fun hd given => ?_, hnone⟩
   obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := hsome hd given
@@ -330,12 +333,12 @@ theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
 with `self1.link.now = Machines.callNow self.last_now` and `self1.ip = self.ip`. -/
 theorem linkClockRel_prepare_link_recovers {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self : Stack R MB} {targetClock : U64}
+    {self : stackOn! lm R MB} {targetClock : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ self.link targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow self.last_now).val) :
     ∃ o self1 es,
-      tx.Stack.prepare_link self = ok (o, self1) ∧
+      tx.Stack.prepare_link lm.mem self = ok (o, self1) ∧
       self1.link.now = Machines.callNow self.last_now ∧
       self1.ip = self.ip ∧ self1.last_now = self.last_now ∧ self1.turn = self.turn ∧
       self1.link_due.val = min self1.link.due.val self1.link.arp_due.val ∧
@@ -346,12 +349,12 @@ theorem linkClockRel_prepare_link_recovers {R MB : Usize}
     linkClockRel_prepare_recovers_meets rel hreach
   have hprep' :
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-        Mem self.link self.last_now = ok (o0, link1) := hprep
+        lm.mem self.link self.last_now = ok (o0, link1) := hprep
   have hsync_eq := StackEffect.sync_link_due_eq { self with link := link1 }
-  let self1 : Stack R MB :=
+  let self1 : stackOn! lm R MB :=
     if link1.due < link1.arp_due then { self with link := link1, link_due := link1.due }
     else { self with link := link1, link_due := link1.arp_due }
-  have hsync : Stack.sync_link_due { self with link := link1 } = ok self1 := by
+  have hsync : Stack.sync_link_due lm.mem { self with link := link1 } = ok self1 := by
     rw [hsync_eq]; dsimp only [self1]; split <;> rfl
   have hDueEq : self1.link_due.val = min self1.link.due.val self1.link.arp_due.val := by
     dsimp only [self1]
@@ -383,44 +386,44 @@ theorem linkClockRel_prepare_link_recovers {R MB : Usize}
 /-- Exact active-or-quiet entry equation for `tx.Stack.prepare_lower self`:
 whether `needs_link_drain = ok true` (calling `tx.Stack.prepare_link`) OR
 `needs_link_drain = ok false` (calling `Link.advance` directly, matching
-`linkLayer.prepare = ok (none, advancedLink)` when `link_due` is cached),
+`lm.layer.prepare = ok (none, advancedLink)` when `link_due` is cached),
 native `tx.Stack.prepare_lower` unconditionally advances `link.now` to
 `Machines.callNow self.last_now` and recovers full `LinkConfigRel` before any
 IP preparation, `header`, `wake`, or transport egress step! -/
 theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self : Stack R MB} {targetClock : U64}
+    {self : stackOn! lm R MB} {targetClock : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ self.link targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow self.last_now).val)
     (hDue : self.link_due.val = min self.link.due.val self.link.arp_due.val) :
-    (tx.Stack.needs_link_drain self = ok true ∧
+    (tx.Stack.needs_link_drain lm.mem self = ok true ∧
       ∃ o self1 es,
-        tx.Stack.prepare_link self = ok (o, self1) ∧
+        tx.Stack.prepare_link lm.mem self = ok (o, self1) ∧
         self1.link.now = Machines.callNow self.last_now ∧
         self1.ip = self.ip ∧ self1.last_now = self.last_now ∧
         LinkConfigRel c₀ self1.link (l ++ es) h ∧
         self1.link.receive_limit = self.link.receive_limit ∧
-        tx.Stack.prepare_lower self =
+        tx.Stack.prepare_lower lm.mem self =
           match o with
           | none => do
-              let b ← tx.Stack.needs_ip_drain self1
-              if b then tx.Stack.prepare_lower_ip self1
+              let b ← tx.Stack.needs_ip_drain lm.mem self1
+              if b then tx.Stack.prepare_lower_ip lm.mem self1
               else
                 let h' ← fictionet_layer_ip.Host.path_mtu_clock (StackEffect.Tx.ipMem R MB)
                   self1.ip.host self1.last_now
                 ok (none, { self1 with ip := { self1.ip with host := h' } })
           | some plan => ok (some (tx.LowerStep.Link plan), self1)) ∨
-    (tx.Stack.needs_link_drain self = ok false ∧
-      ∃ (link1 : StackDriven.LinkState) (es : List _root_.Link.Calls.Ev),
-        Link.advance StackEffect.Tx.linkMem self.link self.last_now = ok link1 ∧
-        linkLayer.prepare self.link self.last_now = ok (none, link1) ∧
+    (tx.Stack.needs_link_drain lm.mem self = ok false ∧
+      ∃ (link1 : lm.State) (es : List _root_.Link.Calls.Ev),
+        Link.advance lm.mem self.link self.last_now = ok link1 ∧
+        lm.layer.prepare self.link self.last_now = ok (none, link1) ∧
         link1.now = Machines.callNow self.last_now ∧
         LinkConfigRel c₀ link1 (l ++ es.map LinkConfigEv.normal) h ∧
         link1.receive_limit = self.link.receive_limit ∧
-        tx.Stack.prepare_lower self = do
-          let b1 ← tx.Stack.needs_ip_drain { self with link := link1 }
-          if b1 then tx.Stack.prepare_lower_ip { self with link := link1 }
+        tx.Stack.prepare_lower lm.mem self = do
+          let b1 ← tx.Stack.needs_ip_drain lm.mem { self with link := link1 }
+          if b1 then tx.Stack.prepare_lower_ip lm.mem { self with link := link1 }
           else
             let h' ← fictionet_layer_ip.Host.path_mtu_clock (StackEffect.Tx.ipMem R MB)
               self.ip.host self.last_now
@@ -428,7 +431,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
   cases hneed : (self.link.owed_len > 0#usize) || (self.last_now >= self.link_due) with
   | true =>
     left
-    have hnd : tx.Stack.needs_link_drain self = ok true := by
+    have hnd : tx.Stack.needs_link_drain lm.mem self = ok true := by
       unfold tx.Stack.needs_link_drain; rw [hneed]
     obtain ⟨o, self1, es, hpl, hnow1, hip1, hln1, -, -, hrel1, -, hLimit⟩ :=
       linkClockRel_prepare_link_recovers rel hreach
@@ -439,7 +442,7 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
     rw [hpl, Std.bind_ok]; rfl
   | false =>
     right
-    have hnd : tx.Stack.needs_link_drain self = ok false := by
+    have hnd : tx.Stack.needs_link_drain lm.mem self = ok false := by
       unfold tx.Stack.needs_link_drain; rw [hneed]
     obtain ⟨cs, body⟩ := rel
     have hclkLe : self.link.now.val ≤ self.last_now.val := by
@@ -447,28 +450,28 @@ theorem linkClockRel_prepare_lower_entry_recovers {R MB : Usize}
       have h2 := Machines.callNow_val self.last_now
       omega
     obtain ⟨link1, es, hadv, hnow1, -, hrel1⟩ := LinkClockRel.recover_by_advance ⟨cs, body⟩ hreach
-    have hprepNone : linkLayer.prepare self.link self.last_now = ok (none, link1) := by
+    have hprepNone : lm.layer.prepare self.link self.last_now = ok (none, link1) := by
       have h1 := StackDriven.Prepare.link_prepare_when_stack_skips self hnd hDue hclkLe
-      have h2 := LinkEffect.advance_eq StackEffect.Tx.linkMem self.link self.last_now
+      have h2 := LinkEffect.advance_eq lm.mem self.link self.last_now
       rw [hadv, ok.injEq] at h2
       simpa [← h2] using h1
     refine ⟨hnd, link1, es, hadv, hprepNone, hnow1, hrel1, advance_keeps_receive_limit hadv, ?_⟩
     unfold tx.Stack.prepare_lower
     rw [hnd, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
     have hadv' :
-        fictionet_layer_link.Link.advance StackEffect.Tx.linkMem self.link self.last_now = ok link1 :=
+        fictionet_layer_link.Link.advance lm.mem self.link self.last_now = ok link1 :=
       hadv
-    change fictionet_layer_link.Link.advance StackEffect.Tx.linkMem self.link self.last_now >>= _ = _
+    change fictionet_layer_link.Link.advance lm.mem self.link self.last_now >>= _ = _
     simp only [hadv', bind_tc_ok]
 
-/-- Advancing `linkLayer.want` at `targetClock ≤ callNow pollNow` recovers full `LinkConfigRel`. -/
+/-- Advancing `lm.layer.want` at `targetClock ≤ callNow pollNow` recovers full `LinkConfigRel`. -/
 theorem linkClockRel_want_recovers_meets {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
+    {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
     (rq : fictionet_interface_packets.Frame U32) :
-    ∃ s' es, linkLayer.want s pollNow rq = ok s' ∧
+    ∃ s' es, lm.layer.want s pollNow rq = ok s' ∧
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l pollNow) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
@@ -481,7 +484,7 @@ theorem linkClockRel_want_recovers_meets {c₀ : _root_.Link.Calls.Config}
 
 /-- Advancing `linkApi.call` at `targetClock ≤ callNow pollNow` recovers full `LinkConfigRel`. -/
 theorem linkClockRel_call_recovers_meets {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock pollNow : U64}
+    {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (hreach : targetClock.val ≤ (Machines.callNow pollNow).val)
@@ -497,15 +500,15 @@ theorem linkClockRel_call_recovers_meets {c₀ : _root_.Link.Calls.Config}
     linkConfigRel_call_spec pollNow call trivial ⟨cs, body.at_target⟩
   exact ⟨x, s', es, hEq.trans hc, hrel', hat, hon⟩
 
-/-- Non-advancing `linkLayer.unblocked` preserves `LinkClockRel` verbatim while lagging. -/
+/-- Non-advancing `lm.layer.unblocked` preserves `LinkClockRel` verbatim while lagging. -/
 theorem linkClockRel_unblocked_keeps {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock : U64}
+    {s : lm.State} {targetClock : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h) :
-    ∃ s', linkLayer.unblocked s = ok s' ∧ LinkClockRel c₀ s' targetClock l h := by
+    ∃ s', lm.layer.unblocked s = ok s' ∧ LinkClockRel c₀ s' targetClock l h := by
   obtain ⟨cs, body⟩ := rel
-  refine ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq Mem s, cs, body.clock_le, ?_⟩
-  have hTarget : ({ { s with deferred := .Never } with now := targetClock } : StackDriven.LinkState) =
+  refine ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq lm.mem s, cs, body.clock_le, ?_⟩
+  have hTarget : ({ { s with deferred := .Never } with now := targetClock } : lm.State) =
       { { s with now := targetClock } with deferred := .Never } := rfl
   rw [hTarget]
   exact { body.at_target with
@@ -513,12 +516,12 @@ theorem linkClockRel_unblocked_keeps {c₀ : _root_.Link.Calls.Config}
 
 /-- Non-advancing `Link.resolving_v6` preserves `LinkClockRel` verbatim while lagging. -/
 theorem linkClockRel_resolving_v6_keeps {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {targetClock : U64}
+    {s : lm.State} {targetClock : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : LinkClockRel c₀ s targetClock l h)
     (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
-      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s request =
         ok (token, s) ∧
       LinkClockRel c₀ s targetClock l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request

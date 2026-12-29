@@ -77,7 +77,7 @@ private theorem row_count (table : alloc.vec.Vec LoopbackTcpRow) :
 theorem BareIpLoopbackTcpPairFixture.closed_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.closedRow.reports = conn.Reports.EMPTY := by
   obtain ⟨_, native⟩ := f.tcpNew
   have rows : f.tcp0.rows = loopbackTwoTcpRows f.closedRow f.closedRow := by
@@ -93,7 +93,7 @@ theorem BareIpLoopbackTcpPairFixture.closed_reports
 theorem BareIpLoopbackTcpThreeFixture.closed_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.closedRow.reports = conn.Reports.EMPTY := by
   obtain ⟨_, native⟩ := f.tcpNew
   have rows : f.tcp0.rows = loopbackThreeTcpRows f.closedRow f.closedRow f.closedRow := by

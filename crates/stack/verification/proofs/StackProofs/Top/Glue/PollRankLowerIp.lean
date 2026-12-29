@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import IpLayer.Top.Routed.Work
@@ -19,15 +20,17 @@ open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-! ## Combined lower-drain rank -/
 
 /-- What IP has left to do: the reassemblies that can end and the owed messages. -/
-noncomputable abbrev ipLeft {R MB : Usize} (s : Stack R MB) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip
+noncomputable abbrev ipLeft {R MB : Usize} (s : stackOn! lm R MB) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip
 
 /-- What Link and IP have left to send at the clock of the stack. -/
-noncomputable def lowerDrainRank {R MB : Usize} (s : Stack R MB) : Nat := ipLeft s + framesLeft s.last_now s.link
+noncomputable def lowerDrainRank {R MB : Usize} (s : stackOn! lm R MB) : Nat := ipLeft s + framesLeft s.last_now s.link
 
 /-- IP and the rules agree, and IP's clock is not ahead of a call at `now`. -/
 def IpReached {R MB : Usize} (ip : StackDriven.IpState R MB) (now : U64) : Prop :=
@@ -67,12 +70,12 @@ theorem ip_lower_progress_burst_eq {R MB : Usize}
 
 /-- What `tx.Stack.prepare_lower` leaves when it has something to send. A frame of Link was prepared on a link `asked`
 that the calls of a lower step lead to. -/
-inductive LowerPrepared {R MB : Usize} (s mid : Stack R MB) : tx.LowerStep → Prop
-  | link {plan : tx.LinkPlan} {asked : ArrayLink} {header : layer.Header fictionet_interface_frames.Device}
+inductive LowerPrepared {R MB : Usize} (s mid : stackOn! lm R MB) : tx.LowerStep → Prop
+  | link {plan : tx.LinkPlan} {asked : lm.State} {header : layer.Header fictionet_interface_frames.Device}
       (clock : mid.last_now = s.last_now)
-      (kept : ∀ {Kept : U64 → ArrayLink → Prop}, LinkDrains Kept → Kept s.last_now s.link → Kept s.last_now asked)
+      (kept : ∀ {Kept : U64 → lm.State → Prop}, LinkDrains Kept → Kept s.last_now s.link → Kept s.last_now asked)
       (ip : IpReached s.ip s.last_now → ipLeft mid ≤ ipLeft s)
-      (prepared : linkLayer.prepare asked s.last_now = ok (some header, mid.link))
+      (prepared : lm.layer.prepare asked s.last_now = ok (some header, mid.link))
       (len : plan.len = header.len) (fits : plan.len ≤ plan.frame_len) :
       LowerPrepared s mid (.Link plan)
   | ip {plan : tx.IpOnlyPlan} {header : layer.Header (fictionet_interface_packets.Frame U32)}
@@ -83,9 +86,9 @@ inductive LowerPrepared {R MB : Usize} (s mid : Stack R MB) : tx.LowerStep → P
       (fits : plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len) :
       LowerPrepared s mid (.Ip plan)
 
-theorem prepare_link_spec {R MB : Usize} {s mid : Stack R MB} {o : Option tx.LinkPlan}
-    (ran : tx.Stack.prepare_link s = ok (o, mid)) :
-    mid.last_now = s.last_now ∧ mid.ip = s.ip ∧ ∃ offered, linkLayer.prepare s.link s.last_now = ok (offered, mid.link) ∧
+theorem prepare_link_spec {R MB : Usize} {s mid : stackOn! lm R MB} {o : Option tx.LinkPlan}
+    (ran : tx.Stack.prepare_link lm.mem s = ok (o, mid)) :
+    mid.last_now = s.last_now ∧ mid.ip = s.ip ∧ ∃ offered, lm.layer.prepare s.link s.last_now = ok (offered, mid.link) ∧
       ∀ plan, o = some plan → ∃ header, offered = some header ∧ plan.len = header.len ∧ plan.len ≤ plan.frame_len := by
   unfold tx.Stack.prepare_link at ran
   obtain ⟨⟨next, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
@@ -103,8 +106,8 @@ theorem prepare_link_spec {R MB : Usize} {s mid : Stack R MB} {o : Option tx.Lin
     · exact ⟨header, rfl, rfl, le_refl _⟩
 
 theorem prepare_lower_ip_spec {R MB : Usize}
-    {s mid : Stack R MB} {step : tx.LowerStep}
-    (h : tx.Stack.prepare_lower_ip s = ok (some step, mid)) :
+    {s mid : stackOn! lm R MB} {step : tx.LowerStep}
+    (h : tx.Stack.prepare_lower_ip lm.mem s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower_ip at h
   obtain ⟨⟨o, s1⟩, hpip, h⟩ := Library.bind_ok_inv h
@@ -154,7 +157,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         obtain ⟨⟨asked, retry⟩, hwr, hbranch⟩ := Library.bind_ok_inv hbranch
         simp only [Std.uncurry_apply_pair] at hbranch
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hbranch
-        obtain ⟨hAskKept, hAskIp, hAskNow⟩ : (∀ {Kept : U64 → ArrayLink → Prop}, LinkDrains Kept →
+        obtain ⟨hAskKept, hAskIp, hAskNow⟩ : (∀ {Kept : U64 → lm.State → Prop}, LinkDrains Kept →
             Kept s.last_now s.link → Kept s.last_now asked.link) ∧ asked.ip = ip1 ∧ asked.last_now = s.last_now := by
           rcases StackEffect.Tx.askRetry_ran hwr with ⟨_, want, rfl⟩ | ⟨rfl, _⟩
           · exact ⟨fun K ready => K.want_retry (K.header ready hhdr) want, rfl, rfl⟩
@@ -209,8 +212,8 @@ theorem prepare_lower_ip_spec {R MB : Usize}
             hplen hpbounds
 
 theorem prepare_lower_spec {R MB : Usize}
-    {s mid : Stack R MB} {step : tx.LowerStep}
-    (h : tx.Stack.prepare_lower s = ok (some step, mid)) :
+    {s mid : stackOn! lm R MB} {step : tx.LowerStep}
+    (h : tx.Stack.prepare_lower lm.mem s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower at h
   obtain ⟨b, -, h⟩ := Library.bind_ok_inv h

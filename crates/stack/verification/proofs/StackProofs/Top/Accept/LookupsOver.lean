@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
@@ -33,13 +34,15 @@ open IpLayerTop (MulticastCall)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 section Loop
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+  {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
 
 /-- After a phase that nothing follows the lookups come last. -/
 private theorem settled {ended : EgressEnd} {marked changed : Bool}
@@ -81,8 +84,8 @@ end Loop
 
 variable {p : PublicProfile} {before after : p.State}
 
-private theorem configured {R MB : Usize} {a b : Stack R MB} {v4 n4 v6 n6 routing applied}
-    (ran : Stack.configure a v4 n4 v6 n6 routing = ok (applied, b)) : b.lookups = a.lookups := by
+private theorem configured {R MB : Usize} {a b : stackOn! lm R MB} {v4 n4 v6 n6 routing applied}
+    (ran : Stack.configure lm.mem a v4 n4 v6 n6 routing = ok (applied, b)) : b.lookups = a.lookups := by
   unfold Stack.configure at ran
   iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨valid, _, ran⟩ := Library.bind_ok_inv ran
@@ -101,8 +104,8 @@ private theorem configured {R MB : Usize} {a b : Stack R MB} {v4 n4 v6 n6 routin
       exact (copied_preserves_layers copied).2.2.2.2.2.1
 
 private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
-    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time p.link.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
     cfg.stack.lookups = s.stack.lookups := by
   refine Eq.trans ?_ (congrArg (·.lookups) (iface_advance_time_stack advance))
   split at routes
@@ -113,7 +116,7 @@ private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
   · cases Library.ok_inj routes; rfl
 
 private theorem pulled {s s' : p.Iface} {ss ss' : p.Sockets} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase p.tcp p.udp s ss = ok (quiet, s', ss')) : s'.stack.lookups = s.stack.lookups := by
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s ss = ok (quiet, s', ss')) : s'.stack.lookups = s.stack.lookups := by
   obtain ⟨noticed, _, _, _, _, calls⟩ := pull_phase_calls run
   have copy := calls.copy
   rw [calls.returned]
@@ -148,8 +151,8 @@ theorem lookups_over_intake (p : PublicProfile) :
 
 /-- The clock and the routes are set. -/
 theorem lookups_over_entered (over : before.ifaceState.stack.lookups = .Last) {timed cfg : p.Iface} {timestamp eff : time.Instant}
-    (advance : iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
     cfg.stack.lookups = .Last := (entered advance routes).trans over
 
 /-- **Every public call** leaves the lookups last. -/
@@ -159,7 +162,7 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
   cases sets : call.setsStack with
   | false => rw [PublicCall.leaves_stack sets]; exact over
   | true =>
-  have group {call : MulticastCall} {answer : Bool} {next : Stack p.R p.MB}
+  have group {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
       (ran : call.run before.ifaceState.stack = ok (answer, next)) : next.lookups = .Last := by
     have same := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at same

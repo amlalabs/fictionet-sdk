@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpRefusalTold
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
@@ -13,17 +14,19 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {timestamp : time.Instant} {answer : iface.PollResult}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-variable {before after : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+variable {before after : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
 
 /-- Preparing the sockets that acquire an address notes no refusal. -/
-private theorem prepare_bootstrap_told {s : iface.InterfaceOf R MB} {active : Bool}
+private theorem prepare_bootstrap_told {s : ifaceOn! lm R MB} {active : Bool}
     {first last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s first = ok (active, last))
+    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s first = ok (active, last))
     (told : first.udp.udp.send_error = none) : last.udp.udp.send_error = none := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at prepare
   obtain ⟨_, _, prepare⟩ := Library.bind_ok_inv prepare
@@ -35,7 +38,7 @@ private theorem prepare_bootstrap_told {s : iface.InterfaceOf R MB} {active : Bo
   | true => exact (sync_sockets_slow_keeps_send_error synced).trans told
 
 /-- The egress loop of `poll` starts with none. -/
-theorem poll_before_egress_told {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+theorem poll_before_egress_told {input : PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (run : pollBeforeEgress driver tcp udp before timestamp = ok input) : input.state.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, _, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp run
   cases rest with
@@ -43,7 +46,7 @@ theorem poll_before_egress_told {input : PollEgressInput R MB D TM UM TE UE B G 
   | bootstrap _ _ _ _ _ _ pull _ => exact pull_phase_told pull
 
 /-- So does that of `poll_egress`. -/
-theorem StandaloneEgressEntry.told {cfg final : iface.InterfaceOf R MB}
+theorem StandaloneEgressEntry.told {cfg final : ifaceOn! lm R MB}
     {first synced last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (entered : StandaloneEgressEntry tcp udp cfg first synced final last) : last.udp.udp.send_error = none := by
   cases entered with
@@ -51,7 +54,7 @@ theorem StandaloneEgressEntry.told {cfg final : iface.InterfaceOf R MB}
   | acquiring _ _ _ _ _ pull prepare => exact prepare_bootstrap_told prepare (pull_phase_told pull)
 
 theorem poll_told
-    (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (run : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, prepared, loop, sweep, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp run
@@ -59,14 +62,14 @@ theorem poll_told
   exact egress_loop_told loop (poll_before_egress_told prepared)
 
 theorem poll_egress_told
-    (run : iface.egress.InterfaceOf.poll_egress driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, _, _, _, _, calls⟩ := (standalone_egress_run_iff driver tcp udp).mp run
   rw [udpEndEgress_same calls.sweep]
   exact egress_loop_told calls.loop calls.entered.told
 
 theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp before.ifaceState timestamp before.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, ready, _, calls⟩ := ingress_single_run_iff.mp run
   cases calls.receive with

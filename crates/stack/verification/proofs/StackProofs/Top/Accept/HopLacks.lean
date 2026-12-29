@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.AssignedAsks
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.RecordHop
@@ -15,10 +16,12 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 /-- Link has no link address for the neighbor `a`, and the host has an IPv6 address to send to it from. -/
-def HopLacks {R MB : Usize} (stack : Stack R MB) (a : _root_.Link.Nd.Ip6) : Prop :=
+def HopLacks {R MB : Usize} (stack : stackOn! lm R MB) (a : _root_.Link.Nd.Ip6) : Prop :=
   ∃ view source hop, IpReads (ipMem R MB) stack.ip view ∧ view.holds6 source = true ∧ bytes16 hop = a.toList ∧
     Unresolved6 stack.link hop
 

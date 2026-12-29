@@ -1,20 +1,23 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTransportMatch
 import StackProofs.Top.Glue.UdpEthernetEmit
 
 /-! Read an Ethernet UDP emit back into its joined reservation. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
-open StackDriven.Prepare (ifaceEmit ipLayer linkTakes)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (ifaceEmit ipLayer)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -52,7 +55,7 @@ Link writes the same resolved destination and the native padding fills
 the same suffix, with the IPv6 deadline carried into the returned stack. -/
 theorem udp_ethernet_emit_to_joined
     {staged : Point} {plan : tx.EthPlan} {input bytes : Slice U8}
-    {stack : Stack R MB} {host : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {stack : stackOn! lm R MB} {host : fictionet_layer_udp.Udp UM U P Rows Addr}
     {headerLen least : Usize}
     (related : staged.related)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
@@ -60,18 +63,18 @@ theorem udp_ethernet_emit_to_joined
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ethernet)
     (ipHeader : (ipLayer R MB).header staged.concrete.ifaceState.stack.ip plan.ip_request =
       ok (.Now ⟨headerLen, plan.link_request, least⟩, staged.concrete.ifaceState.stack.ip))
-    (linkHeader : linkTakes.LayerInst.header staged.concrete.ifaceState.stack.link plan.link_request =
+    (linkHeader : lm.takes.LayerInst.header staged.concrete.ifaceState.stack.link plan.link_request =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, staged.concrete.ifaceState.stack.link))
-    (chosen : Link.destination_for_send linkMem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
+    (chosen : Link.destination_for_send lm.mem staged.concrete.ifaceState.stack.link plan.link_request.next_hop =
       ok (some plan.mac, staged.concrete.ifaceState.stack.link))
     (wrapLen : ∀ {packet wire ip}, packet.length + HEADER.val = plan.total.val →
       (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.ip_request packet = ok (ip, wire) → wire.length = packet.length)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
     (frameFits : plan.total ≤ plan.frame_len) (exactLen : input.len = plan.frame_len)
-    (returned : tx.Stack.emit_udp_eth Udp staged.concrete.ifaceState.stack
+    (returned : tx.Stack.emit_udp_eth lm.mem Udp staged.concrete.ifaceState.stack
       staged.concrete.sockets.udp.udp plan input = ok (stack, host, bytes)) :
-    ∃ joined, ifaceEmit Tcp Udp R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
+    ∃ joined, ifaceEmit Tcp Udp lm R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with udp := { staged.concrete.sockets.udp with udp := host } }

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import LinkLayer.Top.Address6
 
@@ -9,11 +10,12 @@ the kept ones. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
 open LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -92,14 +94,14 @@ theorem contains_addr6_asked {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {addr
   simp [asked6]
 
 private theorem ConfigureWithdrawals.heldOwn_from {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128}
+    {link out : lm.State} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out)
     (small : link.nd.own_len.val ≤ 4) (distinct : ((LinkAddress6.held6 link).map nd.Own.address).Nodup)
     (passed : ∀ own ∈ (LinkAddress6.held6 link).take at_.val, own.address ∈ asked6 addrs6 len6) :
     LinkAddress6.held6 out = (LinkAddress6.held6 link).filter (fun own => decide (own.address ∈ asked6 addrs6 len6)) ∧
       gone = ((LinkAddress6.held6 link).filter (fun own => decide (own.address ∉ asked6 addrs6 len6))).map nd.Own.address ∧
       out.nd.own_len.val ≤ 4 := by
-  have split_at : ∀ {link : StackDriven.LinkState} {at_ : Usize} {own : nd.Own}, at_ < link.nd.own_len →
+  have split_at : ∀ {link : lm.State} {at_ : Usize} {own : nd.Own}, at_ < link.nd.own_len →
       Array.index_usize link.nd.own at_ = ok own →
       LinkAddress6.held6 link = (LinkAddress6.held6 link).take at_.val ++ own :: (LinkAddress6.held6 link).drop (at_.val + 1) ∧
         ((LinkAddress6.held6 link).take at_.val).length = at_.val := by
@@ -174,7 +176,7 @@ private theorem ConfigureWithdrawals.heldOwn_from {addrs6 : Array Cidr6 8#usize}
 
 /-- What `configure_loop2` leaves and withdraws. -/
 theorem ConfigureWithdrawals.heldOwn_eq {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128}
+    {link out : lm.State} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link 0#usize gone out)
     (small : link.nd.own_len.val ≤ 4) (distinct : ((LinkAddress6.held6 link).map nd.Own.address).Nodup) :
     LinkAddress6.held6 out = (LinkAddress6.held6 link).filter (fun own => decide (own.address ∈ asked6 addrs6 len6)) ∧
@@ -184,7 +186,7 @@ theorem ConfigureWithdrawals.heldOwn_eq {addrs6 : Array Cidr6 8#usize} {now : U6
 
 /-- What `configure_loop3` keeps and installs. -/
 theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState} {added : List U128}
+    {link out : lm.State} {added : List U128}
     (calls : ConfigureInstalls addrs6 now len6 link j added out)
     (small : link.nd.own_len.val ≤ 4) (distinct : ((LinkAddress6.held6 link).map nd.Own.address).Nodup) :
     LinkAddress6.held6 link <+: LinkAddress6.held6 out ∧
@@ -211,7 +213,7 @@ theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U
     · obtain ⟨wanted, absent⟩ := new address mem
       exact ⟨wanted, fun held => absent ((made.before.map _).subset held)⟩
 
-variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
   {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
 

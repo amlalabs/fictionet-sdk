@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinRxIp
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerHistory
@@ -10,7 +11,7 @@ handed down is the same as in `ColdWildcardLowerCrossed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
@@ -33,7 +34,7 @@ private theorem PublicIpWent.quiet {T : U64} {l es : List IpNativeRoutedEv} {h m
   ⟨es, there, stamped, by rw [ipOwed_quiet here.1 there.1 none_, none_]; rfl⟩
 
 /-- A preparation, and then the packet IP writes if the plan is one of IP's. -/
-theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : Stack p.R p.MB}
+theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stackOn! p.link p.R p.MB}
     {plan : Option tx.LowerStep} {lhe : List PollLinkEv} {ihe : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : PublicIpRel m s.ip l h) (clock : s.ip.host.now.val ≤ callTime s.last_now) :
@@ -81,7 +82,7 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : Stack
       (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl, rfl, fun _ none_ => (link _ _ none_).elim⟩
 
 /-- IP after the whole step: what it handed down, and its log. -/
-theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : Stack p.R p.MB} {now : time.Instant}
+theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : stackOn! p.link p.R p.MB} {now : time.Instant}
     {dev dev' : p.D} {went : iface.Went} {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed p.driver now s out dev dev' went lhe ihe frames) {l : List IpNativeRoutedEv}
     {h : List IpEv} (rel : PublicIpRel m s.ip l h) (clock : s.ip.host.now.val ≤ callTime s.last_now) :

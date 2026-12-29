@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollClosingSweep
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls Machines.Storage
-open StackDriven.Prepare (linkTakes ipTakes ipLayer networkTakes networkTold transportsTakes transportsLearns)
+open StackDriven.Prepare (ipTakes ipLayer networkTakes networkTold transportsTakes transportsLearns)
 open StackEffect.Tx (ipMem)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open StackHeadlineJoin (ipUpRouted ipUpRouted_total tcpTakes udpTakes)

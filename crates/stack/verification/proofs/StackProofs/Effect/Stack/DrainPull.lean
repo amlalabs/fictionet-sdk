@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Upper
 import FictionetStack.Groups.Stack_poll_maintenance_now
 import FictionetStack.Groups.deliver_link_up_notice
@@ -35,21 +36,23 @@ set_option autoImplicit false
 /-! # The link pulls of `drain_link_up`: steps of its loop, the ARP scan, and the
 measure that falls with each notice handed up -/
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDifftest
 
 variable {R MB : Usize}
 
 theorem drain_link_up_loop_true {U : Type} (UpperInst : Upper U)
-    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64) :
-    Stack.drain_link_up_loop UpperInst l ip upper now true = ok (l, ip, upper) := by
+    (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64) :
+    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now true = ok (l, ip, upper) := by
   rw [StackEffect.drain_link_up_loop_eq]
   simp
 
 theorem drain_link_up_loop_step_nothing {U : Type} (UpperInst : Upper U)
-    (l l1 : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
+    (l l1 : lm.State) (ip : StackIp R MB) (upper : U) (now : U64)
     (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      LinkLayerState.Mem l now = ok (.Nothing, l1)) :
-    Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l1, ip, upper) := by
+      lm.mem l now = ok (.Nothing, l1)) :
+    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l1, ip, upper) := by
   rw [StackEffect.drain_link_up_loop_eq]
   simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_ok]
   exact drain_link_up_loop_true UpperInst l1 ip upper now
@@ -62,10 +65,10 @@ link's clock and runs the ARP failure scan, so the link comes back changed
 `arp_due = 0`, `last_now = 5`; after `drain_link_up` the link clock went from
 0 to 5). -/
 theorem drain_link_up_empty_before_due {U : Type} (UpperInst : Upper U)
-    (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
+    (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) (harp : now.val < l.arp_due.val) :
-    Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l, ip, upper) :=
-  drain_link_up_loop_step_nothing UpperInst l l ip upper now (LinkEffect.pull_fast LinkLayerState.Mem l now hzero hnow harp)
+    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l, ip, upper) :=
+  drain_link_up_loop_step_nothing UpperInst l l ip upper now (LinkEffect.pull_fast lm.mem l now hzero hnow harp)
 
 /-- Read and clear the IP slot written by a notice. -/
 theorem read_notice_failure (delivered : StackIp R MB) :
@@ -97,11 +100,11 @@ theorem dispatch_notice {U : Type} (UpperInst : Upper U)
 /-- What the drain has left to hand up: the notices owed up, the ARP
 resolutions that will fail into notices, and the router report a pop may
 retry (`untoldRouter`). Each pull that hands a notice up lowers it by one. -/
-def pendingLinkDrain (s : LinkLayerState.ArrayLink) : Nat :=
+def pendingLinkDrain (s : lm.State) : Nat :=
   s.owed_up_len.val + LinkLayerState.pendingArpCount s + untoldRouter s
 
 open fictionet_layer_link LinkLayerState in
-theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayLink} {failed : List U32}
+theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : lm.State} {failed : List U32}
     (scan : ArpFailureScan now start s final failed) :
     final = { s with neighbours := final.neighbours, owed_up := final.owed_up, owed_up_len := final.owed_up_len } ∧
       s.owed_up_len.val ≤ final.owed_up_len.val ∧ pendingLinkDrain final = pendingLinkDrain s := by
@@ -127,9 +130,9 @@ theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayLink} {fa
     conv_lhs => rw [frame, step.fields]
 
 open fictionet_layer_link LinkLayerState in
-theorem read_arp_before_drain (s : ArrayLink) (start : s.owed_up_start.val < 32) :
+theorem read_arp_before_drain (s : lm.State) (start : s.owed_up_start.val < 32) :
     ∃ next,
-      (if s.now ≥ s.arp_due then Link.fail_due_arp Mem s s.now else ok s) = ok next ∧
+      (if s.now ≥ s.arp_due then Link.fail_due_arp lm.mem s s.now else ok s) = ok next ∧
       next = { s with neighbours := next.neighbours, owed_up := next.owed_up, owed_up_len := next.owed_up_len } ∧
       s.owed_up_len.val ≤ next.owed_up_len.val ∧ pendingLinkDrain next = pendingLinkDrain s := by
   by_cases due : s.now ≥ s.arp_due
@@ -164,10 +167,10 @@ section Slow
 open fictionet_layer_link LinkLayerState
 
 /-- The link's clock after `advance now`. -/
-def clockAfter (l : ArrayLink) (now : U64) : U64 :=
+def clockAfter (l : lm.State) (now : U64) : U64 :=
   if callNow now > l.now then callNow now else l.now
 
-theorem clockAfter_val (l : ArrayLink) (now : U64) :
+theorem clockAfter_val (l : lm.State) (now : U64) :
     (clockAfter l now).val = max l.now.val (min now.val (U64.max - 1)) :=
   advance_now_val l now
 
@@ -182,21 +185,21 @@ next.owed_up_len } ∧ … ∧ next.owed_up_len.val = k`: the retry changes the 
 (native test `a_full_notice_queue_does_not_hide_router_expiry`). The ring's order and the
 measure's fall are added; the premise that a full ring's limit fits the 32 places is new:
 without it the retry writes past the 32-place ring and the pull fails. -/
-theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
+theorem pull_slow (l : lm.State) (now : U64) (scanned : lm.State)
     (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
     (ndQuiet : (clockAfter l now).val < l.due.val)
     (scan : (if clockAfter l now ≥ l.arp_due
-        then Link.fail_due_arp Mem { l with now := clockAfter l now } (clockAfter l now)
+        then Link.fail_due_arp lm.mem { l with now := clockAfter l now } (clockAfter l now)
         else ok { l with now := clockAfter l now }) = ok scanned) :
     (scanned.owed_up_len = 0#usize →
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        Mem l now = ok (.Nothing, scanned)) ∧
+        lm.mem l now = ok (.Nothing, scanned)) ∧
     (∀ k, scanned.owed_up_len.val = k + 1 → scanned.owed_up_start.val < 32 →
       (scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) →
       scanned.nd.router_next.val < 2 →
       ∃ next,
         Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-          Mem l now = ok (.Up (queuedNotice (scanned.owed_up.val.getD scanned.owed_up_start.val default)), next) ∧
+          lm.mem l now = ok (.Up (queuedNotice (scanned.owed_up.val.getD scanned.owed_up_start.val default)), next) ∧
         next = { scanned with
           nd := { scanned.nd with router_told := next.nd.router_told }, owed_up := next.owed_up,
           owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
@@ -212,9 +215,9 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     have hv : l.due.val ≤ (if callNow now > l.now then callNow now else l.now).val := h
     omega
   have busy : ¬ LinkEffect.Quiet l now := by simpa [LinkEffect.Quiet, and_assoc] using slow
-  have passes : LinkEffect.Swept Mem l now (LinkEffect.advancedLink l now) scanned := ⟨ite_eq_right notNdDue, scan⟩
+  have passes : LinkEffect.Swept lm.mem l now (LinkEffect.advancedLink l now) scanned := ⟨ite_eq_right notNdDue, scan⟩
   constructor
-  · exact fun zero => (LinkEffect.pull_busy Mem busy).trans (LinkEffect.pull_owed_none Mem passes zero)
+  · exact fun zero => (LinkEffect.pull_busy lm.mem busy).trans (LinkEffect.pull_owed_none lm.mem passes zero)
   · intro k count start fits place
     have entries : scanned.owed_up.val.length = 32 := scanned.owed_up.property
     obtain ⟨item, head, value⟩ := ok_of_spec (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
@@ -237,8 +240,8 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     have nextLt : nextStart.val < 32 := by rw [advanceVal]; exact Nat.mod_lt _ (by decide)
     obtain ⟨next, retry, frame, -, len2, untold, ring2⟩ :=
       retry_spec scanned scanned.now nextStart nextLength shorter nextLt fits place
-    have form := (LinkEffect.pull_busy Mem busy).trans
-      (LinkEffect.pull_owed_first Mem passes rfl head (up_capacity_spec _) advance shorter)
+    have form := (LinkEffect.pull_busy lm.mem busy).trans
+      (LinkEffect.pull_owed_first lm.mem passes rfl head (up_capacity_spec _) advance shorter)
     have startEq : next.owed_up_start = nextStart := by rw [frame]
     refine ⟨next, by rw [form, retry, Std.bind_ok], by rw [startEq]; exact frame, by rw [startEq, advanceVal],
       by rw [len2]; omega, untold, ?_⟩
@@ -259,11 +262,11 @@ owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
-    ∀ (n : Nat) (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
+    ∀ (n : Nat) (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
       l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
-      ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
+      ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
@@ -285,9 +288,9 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
       have ndQuiet : (clockAfter l now).val < l.due.val := by omega
       have still : ¬ (callNow now > clockAfter l now) := not_callNow_gt (by omega)
       obtain ⟨scanned, scan, frame, _, balance⟩ :=
-        read_arp_before_drain ({ l with now := clockAfter l now } : ArrayLink) hstart
+        read_arp_before_drain ({ l with now := clockAfter l now } : lm.State) hstart
       have pulls := pull_slow l now scanned slow ndQuiet scan
-      have fields : ∀ x : ArrayLink,
+      have fields : ∀ x : lm.State,
           x = { scanned with
             nd := { scanned.nd with router_told := x.nd.router_told }, owed_up := x.owed_up,
             owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →

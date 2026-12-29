@@ -23,7 +23,7 @@ open StackGlue.Poll
 
 theorem keepsProgram_setIpAddrs {p : PublicProfile} {before : p.State} {s : Settings}
     (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface) (nextSockets : p.Sockets)
-    (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets =
+    (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp before.ifaceState cidrs before.sockets =
       ok (answer, next, nextSockets)) :
     KeepsProgram codeOffsets s (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next nextSockets ran) := by
   cases answer with

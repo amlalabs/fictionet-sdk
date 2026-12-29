@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_lower_wake
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -5,16 +6,18 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
 variable {R MB : Usize}
 
-theorem lower_wake_eq (self : Stack R MB) :
-    Stack.lower_wake self = (
+theorem lower_wake_eq (self : stackOn! lm R MB) :
+    Stack.lower_wake lm.mem self = (
   do
     let a ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        lm.mem
         self.link
     let b ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake

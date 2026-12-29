@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackWork.Loops.ConfigureRequests
 import LinkWork.AddressSixCalls
 
@@ -7,9 +8,11 @@ open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace fictionet_stack.Counted
 
-private def configured (link : ArrayLink) : Prop :=
+private def configured (link : lm.State) : Prop :=
   link.owed_start.val < 8 ∧ link.owed_len.val ≤ 8 ∧ link.nd.own_len.val ≤ 4
 
 private noncomputable def withdrawWork : Nat :=
@@ -18,10 +21,10 @@ private noncomputable def withdrawWork : Nat :=
 
 theorem Stack.configure_ipv6_withdraw_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
-    (limit : Usize) (link : ArrayLink) (at_ : Usize)
+    (limit : Usize) (link : lm.State) (at_ : Usize)
     (start : link.owed_start.val < 8) (len : link.owed_len.val ≤ 8)
     (own : link.nd.own_len.val ≤ 4) :
-    Bounded (Stack.configure_loop2 addrs now limit link at_)
+    Bounded (Stack.configure_loop2 lm.mem addrs now limit link at_)
       ((link.nd.own_len.val - at_.val) * (3 + limit.val + withdrawWork)) := by
   apply Stack.configure_loop2_work addrs now limit link at_ configured withdrawWork
     ?_ ?_ ⟨start, len, own⟩

@@ -35,7 +35,7 @@ structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p
 
 /-- After the clock of the interface moved, IP routes by what the program gave, at that time. -/
 private theorem Rested.answering (rest : Rested g most start m) {timestamp eff : time.Instant} {timed : p.Iface}
-    {next : PublicModel p} (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
+    {next : PublicModel p} (advance : iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed))
     (lower : PublicLowerReached p timed next) :
     timed.stack.link.owed_up_len = 0#usize ∧ Answering g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most
       (g.got.map (·.2)) [] timed.stack start.sockets := by
@@ -67,8 +67,8 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
 
 /-- The first steps of a poll that sends: the clock, the settings and the sync of the sockets. -/
 theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets}
-    (advance : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg)
+    (advance : iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg)
     (sync : FirstSocketSync p.tcp p.udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
         synced) :
     ∃ next, AnsweringAt g eff.micros.val (heldBy start.ifaceState.cx.addressing false) most (g.got.map (·.2)) []

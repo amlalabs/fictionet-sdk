@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollFixedDeviceContext
 import StackProofs.Top.Glue.PollNetTraceIpSteps
 
@@ -46,7 +47,7 @@ end TurnsAlong
 theorem NoTurns.append (first : NoTurns a) (second : NoTurns b) : NoTurns (a ++ b) :=
   List.forall_mem_append.mpr ⟨first, second⟩
 
-theorem PullSteps.no_turns {s : Stack p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) :
+theorem PullSteps.no_turns {s : stackOn! p.link p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) :
     NoTurns steps := by
   obtain ⟨_, -, rfl⟩ := made
   simp [NoTurns]
@@ -82,7 +83,7 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 
 /-! ## The egress loop -/
 
-private theorem PullSteps.along {s : Stack p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) (face : p.Iface) :
+private theorem PullSteps.along {s : stackOn! p.link p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) (face : p.Iface) :
     TurnsAlong face steps := by
   obtain ⟨_, -, rfl⟩ := made
   simp [TurnsAlong]
@@ -184,7 +185,7 @@ structure TurnStarts (after : p.Iface) (turn : p.TransportTurn) : Prop where
   settled : after.changed = false
 
 private theorem PollSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by
   obtain ⟨_, _, _, _, _, input, _, _, _, -, -, -, entered, routes, receive, egress, rfl⟩ := made
@@ -198,7 +199,7 @@ private theorem PollSteps.starts {before after : p.State} {timestamp : time.Inst
     (public_poll_settles ran).2⟩
 
 private theorem PollEgressSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollEgressSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by
   obtain ⟨_, _, cfg, _, _, ⟨entry, _, _⟩, _, _, _, _, out, _, _, _, _, _, run, -, routes, pull, egress, rfl⟩ := made

@@ -24,11 +24,11 @@ theorem PublicReached.link_by_medium {p : PublicProfile} {state : p.State} {m : 
     (∃ s h, BareIpLogRel True m.base.linkCfg s m.linkLog h) ∨
       (∃ s h, DisabledV6EthConfigRel m.base.linkCfg s m.linkLog h) ∨
       ∃ clock h, LinkClockRel m.base.linkCfg (unlimitedStack state.ifaceState.stack).link clock m.linkLog h := by
-  have staged : ∃ clock h, (configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).Stage
+  have staged : ∃ clock h, (configuredLinkStagedClockLaws p.link p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).Stage
       (unlimitedStack state.ifaceState.stack).link clock m.linkLog h := by
     rcases reached.lower.lower with staged | aligned
     · have stage := staged.link
-      change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
+      change ((configuredLinkStagedClockLaws p.link p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
         m.base.linkRel.symm).Stage _ _ _ _ at stage
       rw [LinkStagedClockLaws.cast_stage] at stage
       exact ⟨_, _, stage⟩
@@ -49,7 +49,7 @@ theorem PublicReached.link_by_medium {p : PublicProfile} {state : p.State} {m : 
 theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) (none_ : NoAnycast m.linkLog)
     (free : LinkEffect.deferredAt state.ifaceState.stack.link.deferred state.ifaceState.stack.link.now = false) :
-    ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
+    ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ t, ¬ Ahead m.base.linkCfg m.linkLog (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd bare.ahead late⟩
@@ -60,7 +60,7 @@ theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : 
 theorem PublicReached.link_wake_by_solicitation {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m)
     (free : LinkEffect.deferredAt state.ifaceState.stack.link.deferred state.ifaceState.stack.link.now = false) :
-    ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
+    ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ t, Unsolicited m.base.linkCfg m.linkLog t → w.val ≠ U64.max ∧ w.val ≤ t := by
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd late bare.not_unsolicited⟩

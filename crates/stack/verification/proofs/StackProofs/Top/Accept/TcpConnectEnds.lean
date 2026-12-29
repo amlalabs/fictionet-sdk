@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Tells
 import FictionetStack.Groups.sockets_tcp_ConnectError
 import FictionetStack.Groups.sockets_tcp_next_ephemeral
@@ -15,9 +16,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize} {stack : stackOn! lm R MB}
 
 open StackGlue.Poll
 
@@ -70,7 +73,7 @@ theorem next_ephemeral_ne_zero {port next : U16}
     omega
 
 /-- There is a way between two addresses of one family alone. -/
-theorem family_of_reaches {source remote : addresses.Address} (way : Stack.reaches stack source remote = ok true) :
+theorem family_of_reaches {source remote : addresses.Address} (way : Stack.reaches lm.mem stack source remote = ok true) :
     isV6 source = isV6 remote := by
   unfold Stack.reaches at way
   cases source <;> cases remote <;> first | rfl | cases Library.ok_inj way
@@ -79,10 +82,10 @@ theorem family_of_reaches {source remote : addresses.Address} (way : Stack.reach
 the remote; and the port is to be drawn where none was asked for. -/
 theorem active_ends_chosen {cx : iface.context.Context} {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     {source : addresses.Address} {drawn : Bool}
-    (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn))) :
+    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
     (match from_.address with
       | some a => source = a
-      | none => Stack.source_for stack remote.address = ok (some source)) ∧
+      | none => Stack.source_for lm.mem stack remote.address = ok (some source)) ∧
       isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
   repeat' first
@@ -95,8 +98,8 @@ it is to be drawn. `holds`: the interface shows the source the stack chooses. -/
 theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool}
     {slot : Usize} {port : U16}
-    (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn)))
-    (holds : Stack.source_for stack remote.address = ok (some source) → HoldsNow cx.addressing source)
+    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn)))
+    (holds : Stack.source_for lm.mem stack remote.address = ok (some source) → HoldsNow cx.addressing source)
     (chosen : drawn = true → port ≠ 0#u16) (fixed : drawn = false → port = from_.port) :
     ConnectsTo cx.addressing remote from_ (.OpenActive slot source port remote.address remote.port) := by
   obtain ⟨address, family, rfl⟩ := active_ends_chosen run

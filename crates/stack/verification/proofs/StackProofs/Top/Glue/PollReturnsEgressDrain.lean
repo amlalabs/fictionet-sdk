@@ -44,7 +44,7 @@ theorem InEgress.ready {s : p.State} (live : InEgress b Holds tick s) :
 /-- One step of Link and IP. -/
 theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) {s : p.State}
     (live : InEgress b Holds tick s) : ∃ went stack dev,
-      iface.egress.InterfaceOf.lower_step p.driver s.ifaceState.stack now s.dev = ok (went, stack, dev) ∧
+      iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.ifaceState.stack now s.dev = ok (went, stack, dev) ∧
       InEgress b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ := by
   obtain ⟨m, base, reached, synced, holds, clock⟩ := live
   obtain ⟨went, stack, dev, run, kept⟩ := reached.lower_step_returns (base ▸ sends) holds now

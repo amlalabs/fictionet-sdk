@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackWork.Loops.ConfiguredWithdraw
 import StackWork.Loops.KeptAddresses
 import LinkWork.BroadcastsHeld
@@ -17,6 +18,8 @@ import IpWork.AddrsValid
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
@@ -99,7 +102,7 @@ theorem set_gateway4_cost {RA MB : Usize} (ip0 ip : StackEffect.StackIp RA MB) (
   intro h2
   exact Bounded.pure _
 
-theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
+theorem Stack.configure_work {RA MB : Usize} (self : stackOn! lm RA MB)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
     (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (V T B R Q I T₂ K F C : Nat)
@@ -108,12 +111,12 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (takeCost : ∀ host, StackWork.ConfigureFrames.KeepsCounts self.ip.host host → Bounded
       (fictionet_layer_ip.Counted.Host.take_redirect4 (ipMem RA MB) host self.last_now) T)
     (broadcastCost : ∀ link rows, Bounded
-      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
-    (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link self.last_now
+      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts lm.mem link rows) B)
+    (requestCost : ∀ (link : lm.State) (address : U128), Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link self.last_now
         (.Install address false none none)) R)
     (withdrawCost : ∀ link limit, limit.val ≤ 8 →
-      Bounded (Stack.configure_loop2 addrs6 self.last_now limit link 0#usize) Q)
+      Bounded (Stack.configure_loop2 lm.mem addrs6 self.last_now limit link 0#usize) Q)
     (configuredCost : ∀ ip, Bounded (fictionet_layer_ip.Counted.Ip.configured (ipMem RA MB) ip) I)
     (takeAgainCost : ∀ host, Reads4 self.ip host → Bounded
       (fictionet_layer_ip.Counted.Host.take_redirect4 (ipMem RA MB) host self.last_now) T₂)
@@ -126,7 +129,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
       (Slice.len addresses).val ≤ 8 → Bounded
         (fictionet_layer_ip.Counted.Ip.configure6 (ipMem RA MB) ip self.last_now addresses
           routing.gateway6) C) :
-    Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
+    Bounded (Stack.configure lm.mem self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (V + (fictionet_layer_ip.Counted.Host.set_now.cost + (T + (self.link.addresses_len.val *
           (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) +
@@ -146,12 +149,12 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
         (11 + fictionet_layer_link.Counted.Link.withdraw4Work self.link.owed_len.val) from
       Nat.mul_le_mul_left _ (by omega))
   have second : ∀ (host : AddressHost RA MB) link kept broadcasts count, Bounded
-      (Stack.configure_loop1 addrs4 count4 host link kept broadcasts count 0#usize)
+      (Stack.configure_loop1 lm.mem addrs4 count4 host link kept broadcasts count 0#usize)
         (8 * ipv4RoundWork) := by
     intro host link kept broadcasts count
     apply (Stack.configure_loop1_fixed_work addrs4 count4 host link kept broadcasts count 0#usize).mono
     exact Nat.mul_le_mul (by omega) (by unfold ipv4RoundWork; omega)
-  have fourth : ∀ link, Bounded (Stack.configure_loop3 addrs6 self.last_now count6 link 0#usize)
+  have fourth : ∀ link, Bounded (Stack.configure_loop3 lm.mem addrs6 self.last_now count6 link 0#usize)
       (8 * (9 + R)) := by
     intro link
     apply (Stack.configure_loop3_work addrs6 self.last_now count6 link 0#usize R requestCost).mono
@@ -271,7 +274,7 @@ theorem configured_ip_work {RA MB : Usize} (ip : StackEffect.StackIp RA MB) :
 /-- The work of `configure`'s IPv6 recheck: one round per queued message, over
 at most IP's IPv6 address limit and its IPv6 route limit, moving messages of
 at most `N` octets. -/
-noncomputable def configureRevalidateWork {RA MB : Usize} (self : Stack RA MB) (N : Nat) : Nat :=
+noncomputable def configureRevalidateWork {RA MB : Usize} (self : stackOn! lm RA MB) (N : Nat) : Nat :=
   3 + self.ip.host.icmp.len.val *
     fictionet_layer_ip.Counted.revalidateRoundCost
       (1 + fictionet_layer_ip.Counted.revalidateHopCost6 self.ip.host.address_limits.2.val
@@ -279,26 +282,26 @@ noncomputable def configureRevalidateWork {RA MB : Usize} (self : Stack RA MB) (
 
 /-- The work of `configure`'s IPv4 recheck, over at most IP's IPv4 address
 limit and its IPv4 route limit. -/
-noncomputable def configureRevalidate4Work {RA MB : Usize} (self : Stack RA MB) (N : Nat) : Nat :=
+noncomputable def configureRevalidate4Work {RA MB : Usize} (self : stackOn! lm RA MB) (N : Nat) : Nat :=
   3 + self.ip.host.icmp.len.val *
     fictionet_layer_ip.Counted.revalidateRoundCost
       (1 + fictionet_layer_ip.Counted.revalidateHopCost4 self.ip.host.address_limits.1.val
         self.ip.host.route_limits.1.val N) N
 
-theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
+theorem Stack.configure_fixed_work {RA MB : Usize} (self : stackOn! lm RA MB)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
     (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (B R Q N : Nat)
     (broadcastCost : ∀ link rows, Bounded
-      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
-    (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
-      (fictionet_layer_link.Counted.discovery.Link.request Mem link self.last_now
+      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts lm.mem link rows) B)
+    (requestCost : ∀ (link : lm.State) (address : U128), Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request lm.mem link self.last_now
         (.Install address false none none)) R)
     (withdrawCost : ∀ link limit, limit.val ≤ 8 →
-      Bounded (Stack.configure_loop2 addrs6 self.last_now limit link 0#usize) Q)
+      Bounded (Stack.configure_loop2 lm.mem addrs6 self.last_now limit link 0#usize) Q)
     (hCap : ∀ q bytes, (ipMem RA MB).coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
-    Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
+    Bounded (Stack.configure lm.mem self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (153 + (fictionet_layer_ip.Counted.Host.set_now.cost + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val
             self.ip.host.routes4_len.val +

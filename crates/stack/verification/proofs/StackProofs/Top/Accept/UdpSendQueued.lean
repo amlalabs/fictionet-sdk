@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.UdpSendRefused
 
 /-! # A datagram a UDP send queued is the one the program asked for
@@ -11,6 +12,8 @@ open UdpLayerRfc (toAddress)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 open StackGlue.Poll
@@ -19,10 +22,10 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
   {m : PublicModel p} {handle : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket p.U p.P}
   {to_ : sockets.udp.UdpTo} {len : Usize} {loc : addresses.Address} {check : SourceCheck}
 
-private theorem source_held {R MB : Usize} {st : Stack R MB} (holds : udpStackHolds st loc = true) :
-    (toAddress loc).zero = false ∧ Stack.holds_source st loc = ok true := by
+private theorem source_held {R MB : Usize} {st : stackOn! lm R MB} (holds : udpStackHolds st loc = true) :
+    (toAddress loc).zero = false ∧ Stack.holds_source lm.mem st loc = ok true := by
   unfold udpStackHolds at holds
-  cases run : Stack.holds_source st loc using Result.cases <;> simp_all
+  cases run : Stack.holds_source lm.mem st loc using Result.cases <;> simp_all
 
 /-- The source the text asks for is the one the call or the socket names, unless the send leaves it to the host. -/
 private theorem asksSource_eq (family : ∀ a, to_.local = some a → isV6 a = isV6 to_.remote.address)

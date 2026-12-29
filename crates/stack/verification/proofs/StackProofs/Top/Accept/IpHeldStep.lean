@@ -25,7 +25,7 @@ variable {p : PublicProfile}
 already, IP had only those before (`held`). -/
 theorem set_ip_addrs_held {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {cidrs : Slice fictionet_core.addresses.Cidr} {next : p.Iface}
-    (ran : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, next))
+    (ran : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, next))
     (held : InterfaceHolds before.ifaceState next.cx.addressing →
       HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) :
     HeldIn next.stack.ip (heldBy next.cx.addressing) := by

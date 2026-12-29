@@ -15,8 +15,8 @@ namespace NetCalls
 
 /-- `Net::poll` runs the stack's poll and nothing else. -/
 theorem poll_eq {p : PublicProfile} (n : NetOf p) (now : time.Instant) (dev : p.D) :
-    fictionet_net.net.Net.poll p.tcp p.udp p.driver n now dev = (do
-      let r ← iface.InterfaceOf.poll p.driver p.tcp p.udp n.iface.core now dev n.sockets
+    fictionet_net.net.Net.poll p.tcp p.udp p.link.mem p.driver n now dev = (do
+      let r ← iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
       ok (r.1, { iface := { core := r.2.1 }, sockets := r.2.2.2 }, r.2.2.1)) := by
   simp only [fictionet_net.net.Net.poll, fictionet_net.iface.InterfaceOf.poll, Std.bind_assoc]
   congr 1
@@ -25,7 +25,7 @@ theorem poll_eq {p : PublicProfile} (n : NetOf p) (now : time.Instant) (dev : p.
 
 /-- `Net::poll` is the stack's poll, and gives the user its answer. -/
 theorem poll {p : PublicProfile} {n n' : NetOf p} {now : time.Instant} {dev dev' : p.D} {answer : iface.PollResult}
-    (ran : fictionet_net.net.Net.poll p.tcp p.udp p.driver n now dev = ok (answer, n', dev')) :
+    (ran : fictionet_net.net.Net.poll p.tcp p.udp p.link.mem p.driver n now dev = ok (answer, n', dev')) :
     ∃ next below, Leaves (before := stateOf n dev) (one (.poll now answer next below)) (stateOf n' dev') := by
   rw [poll_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
@@ -35,8 +35,8 @@ theorem poll {p : PublicProfile} {n n' : NetOf p} {now : time.Instant} {dev dev'
 
 /-- `Net::poll_at` runs the stack's `poll_at` and nothing else. -/
 theorem poll_at_eq {p : PublicProfile} (n : NetOf p) (now : time.Instant) :
-    fictionet_net.net.Net.poll_at p.tcp p.udp n now = (do
-      let r ← iface.InterfaceOf.poll_at p.tcp p.udp n.iface.core now n.sockets
+    fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem n now = (do
+      let r ← iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp n.iface.core now n.sockets
       ok (r.1, { n with iface := { core := r.2 } })) := by
   simp only [fictionet_net.net.Net.poll_at, fictionet_net.iface.InterfaceOf.poll_at, Std.bind_assoc]
   congr 1
@@ -45,7 +45,7 @@ theorem poll_at_eq {p : PublicProfile} (n : NetOf p) (now : time.Instant) :
 
 /-- `Net::poll_at` is the stack's `poll_at`, and gives the user its answer. -/
 theorem poll_at {p : PublicProfile} {n n' : NetOf p} {now : time.Instant} {dev : p.D} {answer : Option time.Instant}
-    (ran : fictionet_net.net.Net.poll_at p.tcp p.udp n now = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem n now = ok (answer, n')) :
     ∃ next below, Leaves (before := stateOf n dev) (one (.pollAt now answer next below)) (stateOf n' dev) := by
   rw [poll_at_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckPredicted
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFourthPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
@@ -12,6 +13,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -141,7 +144,7 @@ theorem loopback_native_take_final_fin_ack_with_row_frame (host : AppVecTcpHost)
 /-- Take the exact final ACK emitted by the native TimeWait client and
 write the released server's Closed row awaiting its real Normal report. -/
 theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
     (serverPort clientPort : U16)
@@ -169,7 +172,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
         rows := loopbackTcpRowsOf after (loopbackPureAckSentRow receiver) extra
         reports_owed := true
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
           ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter hostAfter) := by
   have bound : (fourth.frame.val.drop 20).length ≤ Usize.max :=

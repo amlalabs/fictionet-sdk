@@ -20,7 +20,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
-    {list : StackEffect.StorageSliceVec.UdpAddresses} (all : Stack.all_addresses state.ifaceState.stack = ok list)
+    {list : StackEffect.StorageSliceVec.UdpAddresses} (all : Stack.all_addresses p.link.mem state.ifaceState.stack = ok list)
     {c : Cfg} (four : c.addrs.v4 = list.v4.to_slice) (six : c.addrs.v6 = list.v6.to_slice)
     {a : addresses.Address} (here : HoldsNow state.ifaceState.cx.addressing a)
     (has : IpHas state.ifaceState.stack.ip a) : toAddress a ∈ hostAddressesOf c := by

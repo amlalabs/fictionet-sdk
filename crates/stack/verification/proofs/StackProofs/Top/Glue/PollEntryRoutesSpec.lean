@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReach
 import UdpLayer.Top.Join.ReportPullReadback
 import StackProofs.Top.Glue.PollEntryRoutesFactor
@@ -20,6 +21,8 @@ open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -49,11 +52,11 @@ inductive RoutesCall where
   | ip (call : IpRoutesCall)
 
 /-- Execute one atomic Link-layer configuration command. -/
-def applyLinkRoutesCall (link : StackDriven.LinkState) :
-    LinkRoutesCall → Result StackDriven.LinkState
-  | .address4 rq => Link.address4 StackEffect.Tx.linkMem link rq
-  | .setIpv4Broadcasts bs => Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link bs
-  | .request6 now rq => discovery.Link.request StackEffect.Tx.linkMem link now rq
+def applyLinkRoutesCall (link : lm.State) :
+    LinkRoutesCall → Result lm.State
+  | .address4 rq => Link.address4 lm.mem link rq
+  | .setIpv4Broadcasts bs => Link.set_ipv4_broadcasts lm.mem link bs
+  | .request6 now rq => discovery.Link.request lm.mem link now rq
 
 /-- IP's clock has reached the time at which a call installs routes, so the call leaves the clock alone. -/
 def IpRoutesCall.Reached {R MB : Usize} (ip : StackDriven.IpState R MB) : IpRoutesCall → Prop
@@ -133,7 +136,7 @@ section StackApi
 
 variable {R MB : Usize} {TM UM B G C O U P Rows Addr : Type}
 
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
 
 /-- Wrap any joined-stack API with the native Link/IP route & address
 configuration commands. -/
@@ -143,7 +146,7 @@ abbrev chainRoutesApi {Q A : Type} (api : Api Layers Q A) :
 
 theorem chainRoutesApi.call_link
     {Q A : Type} {api : Api Layers Q A} {state : Layers}
-    {link' : StackDriven.LinkState} {now : U64} {lc : LinkRoutesCall}
+    {link' : lm.State} {now : U64} {lc : LinkRoutesCall}
     (write : applyLinkRoutesCall state.lower.lower lc = ok link') :
     (chainRoutesApi api).call state now (.inr (.inl lc)) =
       ok (.inr (), { state with lower := { state.lower with lower := link' } }) :=
@@ -199,13 +202,13 @@ theorem Reach.withRoutesCallsOf
 /-- Lift any joined-stack `Reach` / `PollReach` trace into `chainRoutesApi`. -/
 theorem Reach.withRoutesCalls
     {R MB : Usize} {TM UM B G C O U P Rows Addr Bl Ab' Rd Rf Ur' Q A K : Type}
-    {chain : layer.Takes (StackGlue.Poll.Joined R MB TM UM B G C O U P Rows Addr)
+    {chain : layer.Takes (StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr)
       Bl Ab' Rf Ur' (layer.Either layer.NoUnit layer.NoUnit) Rd
       fictionet_interface_datagrams.SendRefusal K}
-    {api : Api (StackGlue.Poll.Joined R MB TM UM B G C O U P Rows Addr) Q A}
+    {api : Api (StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr) Q A}
     {backUp : Ur' → Ab' → Prop}
     {sized : layer.Either layer.NoUnit layer.NoUnit → Nat → Prop}
-    {initial final : StackGlue.Poll.Joined R MB TM UM B G C O U P Rows Addr}
+    {initial final : StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr}
     (run : Reach chain api backUp initial sized final) :
     Reach chain (StackGlue.Poll.chainRoutesApi api) backUp initial sized final :=
   run.withRoutesCallsOf

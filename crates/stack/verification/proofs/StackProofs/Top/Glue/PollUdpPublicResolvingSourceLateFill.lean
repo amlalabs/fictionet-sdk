@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFilled
 
@@ -12,6 +13,8 @@ open UdpQueue Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {UM UE U P Rows Addr : Type}
@@ -22,7 +25,7 @@ local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryI
 theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after)
+    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after)
     (length : ∀ first, answer = .Ok first → written.length = first.length) :
     UdpFilled (memOf udp) before.udp after.udp := by
   have same_ : ∀ q : Queue U P, UdpTxFilled (memOf udp) q q := fun q =>

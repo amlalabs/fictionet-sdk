@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Resolving
 import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -24,6 +25,8 @@ open LinkLayerState LinkLayerTop LinkEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -32,19 +35,19 @@ local macro "pop" h:ident : tactic =>
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-variable {R MB : Usize} {first : Prop} {Kept Asked : U64 → ArrayLink → Prop}
+variable {R MB : Usize} {first : Prop} {Kept Asked : U64 → lm.State → Prop}
 
-theorem sync_link_due_keeps_link {a b : Stack R MB} (ran : Stack.sync_link_due a = ok b) (ready : Kept a.last_now a.link) :
+theorem sync_link_due_keeps_link {a b : stackOn! lm R MB} (ran : Stack.sync_link_due lm.mem a = ok b) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   obtain ⟨link, _, clock⟩ := StackEffect.sync_link_due_frame ran
   rw [link, clock]
   exact ready
 
-private theorem asked_link (K : LinkSendLeads first Kept Asked) {a asked b : Stack R MB} {request answer link}
+private theorem asked_link (K : LinkSendLeads first Kept Asked) {a asked b : stackOn! lm R MB} {request answer link}
     (asks : StackEffect.Tx.ask a a.last_now request = ok asked) (turn : first → a.lookups ≠ .Now)
-    (told : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem asked.link request =
+    (told : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem asked.link request =
       ok (answer, link))
-    (due : Stack.sync_link_due { asked with link } = ok b) (ready : Kept a.last_now a.link) :
+    (due : Stack.sync_link_due lm.mem { asked with link } = ok b) (ready : Kept a.last_now a.link) :
     Asked b.last_now b.link := by
   refine sync_link_due_keeps_link due ?_
   change Asked asked.last_now link
@@ -52,7 +55,7 @@ private theorem asked_link (K : LinkSendLeads first Kept Asked) {a asked b : Sta
   exact StackEffect.Tx.ask_link asks (K.none ready) fun _ unknown => K.want ready (unknown ∘ turn)
 
 theorem prepare_link_keeps_link (K : LinkDrains Kept)
-    {a b : Stack R MB} {plan} (ran : tx.Stack.prepare_link a = ok (plan, b))
+    {a b : stackOn! lm R MB} {plan} (ran : tx.Stack.prepare_link lm.mem a = ok (plan, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_link at ran
   obtain ⟨⟨next, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
@@ -63,14 +66,14 @@ theorem prepare_link_keeps_link (K : LinkDrains Kept)
   | none => cases (Library.ok_pair_inj ran).2; exact kept
   | some _ => dsimp only at ran; split at ran <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
-private theorem prepare_ip (K : LinkDrains Kept) {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip a = ok (step, b))
+private theorem prepare_ip (K : LinkDrains Kept) {a b : stackOn! lm R MB} {step} (ran : tx.Stack.prepare_ip lm.mem a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   obtain ⟨kept, clock⟩ := StackEffect.Tx.prepare_ip_link (P := Kept a.last_now) ran ready (K.header ready) K.want_retry
   rw [clock]
   exact kept
 
 private theorem prepare_lower_ip (K : LinkDrains Kept)
-    {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower_ip a = ok (step, b))
+    {a b : stackOn! lm R MB} {step} (ran : tx.Stack.prepare_lower_ip lm.mem a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_lower_ip at ran
   obtain ⟨⟨o, s1⟩, ip, ran⟩ := Library.bind_ok_inv ran
@@ -107,7 +110,7 @@ private theorem prepare_lower_ip (K : LinkDrains Kept)
       cases next <;> (cases (Library.ok_pair_inj ran).2; exact third)
 
 theorem prepare_lower_keeps_link (K : LinkDrains Kept)
-    {a b : Stack R MB} {step} (ran : tx.Stack.prepare_lower a = ok (step, b))
+    {a b : stackOn! lm R MB} {step} (ran : tx.Stack.prepare_lower lm.mem a = ok (step, b))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.prepare_lower at ran
   obtain ⟨drain, _, ran⟩ := Library.bind_ok_inv ran
@@ -135,7 +138,7 @@ theorem prepare_lower_keeps_link (K : LinkDrains Kept)
     · pop ran; cases (Library.ok_pair_inj ran).2; exact first
 
 theorem emit_lower_keeps_link (K : LinkDrains Kept)
-    {a b : Stack R MB} {step out out'} (ran : tx.Stack.emit_lower a step out = ok (b, out'))
+    {a b : stackOn! lm R MB} {step out out'} (ran : tx.Stack.emit_lower lm.mem a step out = ok (b, out'))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   unfold tx.Stack.emit_lower at ran
   cases step with
@@ -164,8 +167,8 @@ theorem emit_lower_keeps_link (K : LinkDrains Kept)
       exact sync_link_due_keeps_link due (K.wrap ready wrapped)
     · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : Stack R MB} {driver : device.Device D} {now : time.Instant} {dev dev' : D} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver a now dev = ok (went, b, dev')) (ready : Kept a.last_now a.link) :
+theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : stackOn! lm R MB} {driver : device.Device D} {now : time.Instant} {dev dev' : D} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver a now dev = ok (went, b, dev')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, _⟩, prepared, step⟩ := Library.bind_ok_inv step
@@ -191,13 +194,13 @@ theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : Stack R MB
 private theorem clock_keeps (tick : U64) : LinkDrains fun now _ => now = tick :=
   ⟨fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same⟩
 
-theorem prepare_lower_keeps_last_now {s mid : Stack R MB} {step : Option tx.LowerStep}
-    (ran : tx.Stack.prepare_lower s = ok (step, mid)) : mid.last_now = s.last_now :=
+theorem prepare_lower_keeps_last_now {s mid : stackOn! lm R MB} {step : Option tx.LowerStep}
+    (ran : tx.Stack.prepare_lower lm.mem s = ok (step, mid)) : mid.last_now = s.last_now :=
   prepare_lower_keeps_link (clock_keeps _) ran rfl
 
-theorem lower_step_keeps_last_now {D : Type} {driver : device.Device D} {now : time.Instant} {s next : Stack R MB}
+theorem lower_step_keeps_last_now {D : Type} {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm R MB}
     {dev nextDev : D} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, next, nextDev)) :
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, next, nextDev)) :
     next.last_now = s.last_now :=
   lower_step_keeps_link (clock_keeps _) step rfl
 
@@ -205,14 +208,14 @@ section Tcp
 
 variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
 
-theorem prepare_tcp_ip_keeps_link {a b : Stack R MB} {host host' step}
-    (ran : tx.Stack.prepare_tcp_ip mem a host = ok (step, b, host')) (ready : Kept a.last_now a.link) :
+theorem prepare_tcp_ip_keeps_link {a b : stackOn! lm R MB} {host host' step}
+    (ran : tx.Stack.prepare_tcp_ip lm.mem mem a host = ok (step, b, host')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareTcpIp.of_run ran <;> exact ready
 
 /-- Where it has a frame to emit, no lookup was made. -/
-theorem prepare_tcp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : Stack R MB} {host host' step}
-    (turn : first → a.lookups ≠ .Now) (ran : tx.Stack.prepare_tcp_eth mem a host = ok (step, b, host'))
+theorem prepare_tcp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : stackOn! lm R MB} {host host' step}
+    (turn : first → a.lookups ≠ .Now) (ran : tx.Stack.prepare_tcp_eth lm.mem mem a host = ok (step, b, host'))
     (ready : Kept a.last_now a.link) :
     Asked b.last_now b.link ∧ ∀ plan, step = .Emit plan → Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareTcpEth.of_run ran with
@@ -228,8 +231,8 @@ theorem prepare_tcp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : S
     have sent : Kept a.last_now l := K.send_to ready sent
     exact ⟨K.none sent, nofun⟩
 
-theorem emit_tcp_ip_keeps_link {a b : Stack R MB} {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_ip mem a host plan out = ok (b, host', out')) (ready : Kept a.last_now a.link) :
+theorem emit_tcp_ip_keeps_link {a b : stackOn! lm R MB} {host host' plan out out'}
+    (ran : tx.Stack.emit_tcp_ip lm.mem mem a host plan out = ok (b, host', out')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold tx.Stack.emit_tcp_ip at ran
   dsimp only at ran
@@ -241,8 +244,8 @@ theorem emit_tcp_ip_keeps_link {a b : Stack R MB} {host host' plan out out'}
     · cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_tcp_eth_keeps_link (K : LinkSendLeads first Kept Asked) {a b : Stack R MB} {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_eth mem a host plan out = ok (b, host', out')) (ready : Kept a.last_now a.link) :
+theorem emit_tcp_eth_keeps_link (K : LinkSendLeads first Kept Asked) {a b : stackOn! lm R MB} {host host' plan out out'}
+    (ran : tx.Stack.emit_tcp_eth lm.mem mem a host plan out = ok (b, host', out')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold tx.Stack.emit_tcp_eth at ran
   dsimp only at ran
@@ -271,14 +274,14 @@ section Udp
 
 variable {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
 
-theorem prepare_udp_ip_keeps_link {a b : Stack R MB} {layer layer' step}
-    (ran : tx.Stack.prepare_udp_ip mem a layer = ok (step, b, layer')) (ready : Kept a.last_now a.link) :
+theorem prepare_udp_ip_keeps_link {a b : stackOn! lm R MB} {layer layer' step}
+    (ran : tx.Stack.prepare_udp_ip lm.mem mem a layer = ok (step, b, layer')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareUdpIp.of_run ran <;> exact ready
 
 /-- Where it has a frame to emit, no lookup was made. -/
-theorem prepare_udp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : Stack R MB} {layer layer' step}
-    (turn : first → a.lookups ≠ .Now) (ran : tx.Stack.prepare_udp_eth mem a layer = ok (step, b, layer'))
+theorem prepare_udp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : stackOn! lm R MB} {layer layer' step}
+    (turn : first → a.lookups ≠ .Now) (ran : tx.Stack.prepare_udp_eth lm.mem mem a layer = ok (step, b, layer'))
     (ready : Kept a.last_now a.link) :
     Asked b.last_now b.link ∧ ∀ plan, step = .Emit plan → Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareUdpEth.of_run ran with
@@ -294,8 +297,8 @@ theorem prepare_udp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : S
     have sent : Kept a.last_now l := K.send_to ready sent
     exact ⟨K.none sent, nofun⟩
 
-theorem emit_udp_ip_keeps_link {a b : Stack R MB} {layer layer' plan out out'}
-    (ran : tx.Stack.emit_udp_ip mem a layer plan out = ok (b, layer', out')) (ready : Kept a.last_now a.link) :
+theorem emit_udp_ip_keeps_link {a b : stackOn! lm R MB} {layer layer' plan out out'}
+    (ran : tx.Stack.emit_udp_ip lm.mem mem a layer plan out = ok (b, layer', out')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold tx.Stack.emit_udp_ip at ran
   dsimp only at ran
@@ -304,8 +307,8 @@ theorem emit_udp_ip_keeps_link {a b : Stack R MB} {layer layer' plan out out'}
     cases (Library.ok_pair_inj ran).1; exact ready
   · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem emit_udp_eth_keeps_link (K : LinkSendLeads first Kept Asked) {a b : Stack R MB} {layer layer' plan out out'}
-    (ran : tx.Stack.emit_udp_eth mem a layer plan out = ok (b, layer', out')) (ready : Kept a.last_now a.link) :
+theorem emit_udp_eth_keeps_link (K : LinkSendLeads first Kept Asked) {a b : stackOn! lm R MB} {layer layer' plan out out'}
+    (ran : tx.Stack.emit_udp_eth lm.mem mem a layer plan out = ok (b, layer', out')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold tx.Stack.emit_udp_eth at ran
   dsimp only at ran
@@ -335,10 +338,10 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (turn : first → s.stack.lookups ≠ .Now)
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : Kept s.stack.last_now s.stack.link) : Asked s'.stack.last_now s'.stack.link := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
@@ -376,10 +379,10 @@ theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
 
 theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (turn : first → s.stack.lookups ≠ .Now)
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : Kept s.stack.last_now s.stack.link) : Asked s'.stack.last_now s'.stack.link := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
@@ -417,14 +420,14 @@ theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none second)
 
 theorem tcp_step_keeps_link (K : LinkSendKeeps Kept)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     Kept s.stack.last_now s.stack.link → Kept s'.stack.last_now s'.stack.link :=
   tcp_step_leads_link K.leads nofun step
 
 theorem udp_step_keeps_link (K : LinkSendKeeps Kept)
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     Kept s.stack.last_now s.stack.link → Kept s'.stack.last_now s'.stack.link :=
   udp_step_leads_link K.leads nofun step
 

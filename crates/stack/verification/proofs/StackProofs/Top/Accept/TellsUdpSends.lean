@@ -107,7 +107,7 @@ private theorem draft_of_reserved (stands : StandsWith o s n before m g r) (mint
 theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) (sizes : SizesHeld s before)
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp before.sockets.udp before.ifaceState handle data to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem before.sockets.udp before.ifaceState handle data to_ =
       ok (answer, now)) :
     TellsCall o s (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by
   rw [StackEffect.udp_view_send_slice] at ran
@@ -150,7 +150,7 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
-    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp before.sockets.udp before.ifaceState handle len to_ =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp p.link.mem before.sockets.udp before.ifaceState handle len to_ =
       ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     TellsCall o s
@@ -197,7 +197,7 @@ private theorem written_moved (stands : StandsWith o s n before m g r) (minted :
 
 theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.UdpHandle)
     (minted : handle.tag ≠ 0#u64) (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp before.sockets.udp before.ifaceState handle =
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp p.link.mem before.sockets.udp before.ifaceState handle =
       ok (answer, now)) :
     TellsCall o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
   rw [StackEffect.udp_view_send_written] at ran

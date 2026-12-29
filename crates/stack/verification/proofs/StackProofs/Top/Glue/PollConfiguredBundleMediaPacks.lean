@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Glue.PollIpStaticExpire
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
@@ -19,7 +20,7 @@ import LinkLayer.Top.ReceiveLimit
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackEffect.StorageSliceVec
-open StackEffect.Tx (linkMem ipMem)
+open StackEffect.Tx (ipMem)
 
 open LinkReceiveLimit (Unlimited meets_unlimited)
 
@@ -27,25 +28,27 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 /-- Evolving IPv6-capable Ethernet Link pack (`LinkConfigRel c₀`) and its
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/
 theorem linkConfigBundlePack_of_new_ticks
     (config : fictionet_layer_link.memory.Config)
-    (arenas : ArrayLinkArenas)
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (sources : fictionet_layer_link.Sources)
-    (deviceMtu : U32) (link0 : StackDriven.LinkState)
+    (deviceMtu : U32) (link0 : lm.State)
     (hEth : medium = .Ethernet) (h1280 : 1280 ≤ deviceMtu.val)
-    (hNew : fictionet_layer_link.Link.new linkMem config arenas medium address sources deviceMtu =
+    (hNew : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu =
       ok (some link0)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu LinkConfigEv),
       pack.r₁ = linkConfigRfc c₀ ∧
@@ -55,7 +58,7 @@ theorem linkConfigBundlePack_of_new_ticks
   obtain ⟨_, hstart, hmeets⟩ :=
     linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
   have hnow0 : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run linkMem config arenas medium address sources deviceMtu
+    match LinkEffect.link_new_to_run lm.mem config arenas medium address sources deviceMtu
         (some link0) hNew with
     | .created (fields := f) .. => exact f.nowEq
   refine ⟨
@@ -84,19 +87,19 @@ theorem linkConfigBundlePack_of_new_ticks
 
 theorem linkConfigBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
-    (arenas : ArrayLinkArenas)
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (sources : fictionet_layer_link.Sources)
-    (deviceMtu : U32) (link0 : StackDriven.LinkState)
+    (deviceMtu : U32) (link0 : lm.State)
     (hEth : medium = .Ethernet) (h1280 : 1280 ≤ deviceMtu.val)
-    (hNew : fictionet_layer_link.Link.new linkMem config arenas medium address sources deviceMtu =
+    (hNew : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu =
       ok (some link0)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu LinkConfigEv),
       pack.r₁ = linkConfigRfc c₀ ∧
@@ -113,19 +116,19 @@ theorem linkConfigBundlePack_of_new
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/
 theorem disabledV6LinkBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
-    (arenas : ArrayLinkArenas)
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (sources : fictionet_layer_link.Sources)
-    (deviceMtu : U32) (link0 : StackDriven.LinkState)
+    (deviceMtu : U32) (link0 : lm.State)
     (hEth : medium = .Ethernet) (hlt : deviceMtu.val < 1280)
-    (hNew : fictionet_layer_link.Link.new linkMem config arenas medium address sources deviceMtu =
+    (hNew : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu =
       ok (some link0)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd false
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu _root_.Link.Calls.Ev),
       pack.r₁ = _root_.Link.Calls.rfc c₀ ∧
@@ -136,7 +139,7 @@ theorem disabledV6LinkBundlePack_of_new
   intro c₀
   have hrouters : max 2
       (_root_.Link.Calls.linkRouterPlaces
-        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
     change max 2 (max 2 arenas.routers6.to_slice.val.length) = 2
     simp [Std.Array.val_to_slice, arenas.routers6.property]
   have hstart := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources
@@ -147,7 +150,7 @@ theorem disabledV6LinkBundlePack_of_new
   have hdown : _root_.Link.Calls.linkSizedDownFor deviceMtu =
       (fun (_ : fictionet_interface_frames.Device) (n : Nat) =>
         n ≤ max 60 (14 + c₀.station.deviceMtu)) := rfl
-  have hmeets : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
+  have hmeets : MeetsRfc lm.takes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c₀))
@@ -178,19 +181,19 @@ theorem disabledV6LinkBundlePack_of_new
 `Link.advance` receipt directly from `Link.new`. -/
 theorem bareIpLinkBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
-    (arenas : ArrayLinkArenas)
+    (arenas : lm.Arenas)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize)
     (sources : fictionet_layer_link.Sources)
-    (deviceMtu : U32) (link0 : StackDriven.LinkState)
+    (deviceMtu : U32) (link0 : lm.State)
     (hIp : medium = .Ip)
-    (hNew : fictionet_layer_link.Link.new linkMem config arenas medium address sources deviceMtu =
+    (hNew : fictionet_layer_link.Link.new lm.mem config arenas medium address sources deviceMtu =
       ok (some link0)) :
     let c₀ := _root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       deviceMtu
     ∃ (pack : LinkBundlePack link0 deviceMtu _root_.Link.Calls.Ev),
       pack.r₁ = _root_.Link.Calls.rfc c₀ ∧
@@ -201,14 +204,14 @@ theorem bareIpLinkBundlePack_of_new
   intro c₀
   have hstart := LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu link0
     (_root_.Link.Calls.linkRouterPlaces
-      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) hNew
+      lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) hNew
   have hlimit := LinkLayerTop.new_receive_limit hNew
   have hmeetsRaw := meets_unlimited (LinkLayerBareIp.bare_ip_meets_rfc c₀)
   have hbound : max 60 (14 + c₀.station.deviceMtu) = _root_.Link.Calls.linkMaxFrameFor deviceMtu := rfl
   have hdown : _root_.Link.Calls.linkSizedDownFor deviceMtu =
       (fun (_ : fictionet_interface_frames.Device) (n : Nat) =>
         n ≤ max 60 (14 + c₀.station.deviceMtu)) := rfl
-  have hmeets : MeetsRfc linkTakes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
+  have hmeets : MeetsRfc lm.takes StackHeadlineJoin.linkApi (_root_.Link.Calls.rfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (Unlimited (LinkLayerBareIp.BareIpRel c₀))
@@ -240,8 +243,8 @@ via `StackDriven.ipMem_laws` and preserving `six.changes = 1#u64`. -/
 theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev'))
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
+    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val) :
     ∃ (mtu : Usize) (loopback : Bool) (g4 : List U32) (g6 : List U128)
       (pack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev),

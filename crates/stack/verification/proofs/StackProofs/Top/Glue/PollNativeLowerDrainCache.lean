@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_stack Machines
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {D : Type} {R MB : Usize}
@@ -16,7 +19,7 @@ variable {D : Type} {R MB : Usize}
 route cache at the poll clock, after any frames emitted by lower layers. -/
 theorem lower_drain_run_continues_last6_fresh
     {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev outDev : D} {changed continues marked : Bool}
+    {s out : stackOn! lm R MB} {dev outDev : D} {changed continues marked : Bool}
     (run : LowerDrain driver now s dev changed out outDev continues marked)
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max)
     (continuesRun : continues = true) :
@@ -39,8 +42,8 @@ theorem lower_drain_run_continues_last6_fresh
 interface state, without changing the poll clock. -/
 theorem lower_drain_continues_last6_fresh
     {driver : device.Device D} {now : time.Instant}
-    {s out : iface.InterfaceOf R MB} {dev outDev : D} {changed marked : Bool}
-    (run : iface.egress.InterfaceOf.lower_drain driver s now dev changed =
+    {s out : ifaceOn! lm R MB} {dev outDev : D} {changed marked : Bool}
+    (run : iface.egress.InterfaceOf.lower_drain lm.mem driver s now dev changed =
       ok (true, out, outDev, marked))
     (ready : LowerStackReady s.stack) (clockBound : s.stack.last_now.val < U64.max) :
     out.stack.last_now = s.stack.last_now ∧ IpLast6FreshAtPollClock out.stack :=

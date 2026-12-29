@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollReportMarksEgress
@@ -51,8 +52,8 @@ variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpId
 
 include laws
 
-private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : Stack p.R p.MB}
-    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (went, stack, dev'))
+private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB}
+    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev'))
     {m : PublicModel p} (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (here : PublicInLoop p isIp ⟨s, dev, set⟩ m) :
     ∃ calls, lowerStepCalls p.driver now s.stack dev = ok calls ∧
       PublicSent p now ⟨s, dev, set⟩ ⟨{ s with stack }, dev', set⟩ m (· = [lowerStep p ⟨s, dev, set⟩ stack calls])
@@ -73,7 +74,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
   rw [ipCallsOf_one]
   exact sent.1 _ (lowerStepCalls_sent made)
 
-private theorem lower_drain_sent {s : p.Iface} {stack stack' : Stack p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     {m : PublicModel p} (at_ : PublicPollAt p ⟨{ s with stack }, dev, set⟩ m)
     (here : PublicInLoop p isIp ⟨{ s with stack }, dev, set⟩ m) :
@@ -91,7 +92,7 @@ private theorem lower_drain_sent {s : p.Iface} {stack stack' : Stack p.R p.MB} {
     exact .sent step made then_
 
 /-- A drain that goes on is ready for a turn. -/
-private theorem lower_drain_ready {start : p.State} {stack : Stack p.R p.MB} {dev : p.D} {marked changed : Bool}
+private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} {marked changed : Bool}
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent p now start ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ m
@@ -101,7 +102,7 @@ private theorem lower_drain_ready {start : p.State} {stack : Stack p.R p.MB} {de
     fun _ _ after here => ⟨here.synced, laws.drainReady at_.lower.ready at_.lower.maxTime run after, here.medium⟩
 
 private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
-    (clock : Stack.impl.last_now start.ifaceState.stack = ok tick)
+    (clock : Stack.impl.last_now p.link.mem start.ifaceState.stack = ok tick)
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all p.udp start.sockets.udp tick = ok (handed, next)) {m : PublicModel p}
     (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) {e : PublicModel p → Prop}
     (keeps : ∀ next', next'.base = m.base → PublicPollAt p (start.withUdp next) next' →
@@ -325,7 +326,7 @@ private theorem resume_sent {start out : p.State} (run : ResumeRun p.driver now 
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := True) p now start out m (ResumeSteps p isIp now start) (PublicInLoop p isIp out) := by
   have pulled_sent {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : Bool}
-      (pulled : iface.InterfaceOf.pull_phase p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
+      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
       {m : PublicModel p} (at_ : PublicPollAt p s m) (here : PublicInLoop p isIp s m) :
       PublicSent p now s ⟨face, s.dev, set⟩ m (PullSteps p s.ifaceState.stack s.sockets)
         (PublicInLoop p isIp ⟨face, s.dev, set⟩) :=

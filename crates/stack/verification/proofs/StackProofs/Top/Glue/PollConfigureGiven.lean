@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HostAddresses
 import LinkLayer.Top.Address4
 import LinkLayer.Top.Address6
@@ -21,30 +22,31 @@ accepted configuration makes it so (`gives`). It sets the broadcasts only where 
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open StackEffect.Tx (linkMem)
 open LinkLayerForm LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The addresses of the IPv6 rows Link holds. -/
-def heldAddrs6 (link : StackDriven.LinkState) : List U128 := (LinkAddress6.held6 link).map nd.Own.address
+def heldAddrs6 (link : lm.State) : List U128 := (LinkAddress6.held6 link).map nd.Own.address
 
 /-- Link holds the IPv4 addresses of `a`, each once, and the broadcasts of their networks, both in order, and the IPv6
 addresses of `a` and no other. -/
-structure LinkGiven (link : StackDriven.LinkState) (a : iface.Addressing) : Prop where
+structure LinkGiven (link : lm.State) (a : iface.Addressing) : Prop where
   addrs4 : LinkAddress4.held4 link = ((requested4 a).map Cidr4.address).eraseDups
   broadcasts : (link.ipv4_broadcasts.val.take link.broadcasts_len.val).map (·.bv) = directedOf (requested4 a)
   addrs6 : ∀ x, x ∈ heldAddrs6 link ↔ x ∈ (requested6 a).map Cidr6.address
 
-theorem LinkGiven.distinct {link : StackDriven.LinkState} {a : iface.Addressing} (given : LinkGiven link a) :
+theorem LinkGiven.distinct {link : lm.State} {a : iface.Addressing} (given : LinkGiven link a) :
     (LinkAddress4.held4 link).Nodup :=
   given.addrs4 ▸ eraseDups_nodup _ _ le_rfl
 
 /-- What a configuration finds in a stack that calls lead to: four places for each kind of address, and the messages
 IP owes. -/
-structure TablesReady {R MB : Usize} (s : Stack R MB) : Prop where
+structure TablesReady {R MB : Usize} (s : stackOn! lm R MB) : Prop where
   called : LinkCalled .DEFAULT False s.link
   rows : s.link.addresses_len.val ≤ 4
   distinct : (LinkAddress4.held4 s.link).Nodup
@@ -54,22 +56,22 @@ structure TablesReady {R MB : Usize} (s : Stack R MB) : Prop where
   four : room4 s.ip = 4
   owed : ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.ip.host.icmp frames
 
-theorem TablesReady.clocked {R MB : Usize} {s : Stack R MB} (ready : TablesReady s) : TablesReady (clocked s) :=
+theorem TablesReady.clocked {R MB : Usize} {s : stackOn! lm R MB} (ready : TablesReady s) : TablesReady (clocked s) :=
   { ready with bounds := ready.bounds.clocked }
 
 /-- The tables have a place for each address of `a`, and Link carries IPv6 when it has one. -/
-structure FitsTables (link : StackDriven.LinkState) (a : iface.Addressing) : Prop where
+structure FitsTables (link : lm.State) (a : iface.Addressing) : Prop where
   four : a.n4.val ≤ 4
   six : a.n6.val ≤ 4
   on : 0 < a.n6.val → 1280 ≤ link.device_mtu.val
 
 section Installs
 
-variable {link next : StackDriven.LinkState}
+variable {link next : lm.State}
 
 /-- `own_place` answers the length of the table exactly for an address Link does not hold. -/
 private theorem own_place_missing (called : LinkCalled .DEFAULT False link) {address : U128} {slot : Usize}
-    (place : nd.Nd.own_place linkMem link.nd address = ok slot) :
+    (place : nd.Nd.own_place lm.mem link.nd address = ok slot) :
     slot = link.nd.own_len ↔ address ∉ heldAddrs6 link := by
   have missing := LinkAddress6.own_place_missing_iff (address := address) called.own_len
   rw [← ok.injEq, ← place]
@@ -79,7 +81,7 @@ private theorem own_place_missing (called : LinkCalled .DEFAULT False link) {add
 private theorem request_install_held (called : LinkCalled .DEFAULT False link) {now : U64} {address : U128}
     (on : 1280 ≤ link.device_mtu.val) (usable : 1 < address.val ∧ address.val / 2 ^ 120 ≠ 0xff)
     (absent : address ∉ heldAddrs6 link) (room : (LinkAddress6.held6 link).length < 4)
-    (ran : discovery.Link.request linkMem link now (.Install address false none none) = ok next) :
+    (ran : discovery.Link.request lm.mem link now (.Install address false none none) = ok next) :
     heldAddrs6 next = heldAddrs6 link ++ [address] := by
   have length : (LinkAddress6.held6 link).length = link.nd.own_len.val :=
     (List.length_take ..).trans (Nat.min_eq_left (called.own_len.trans_eq link.nd.own.property.symm))
@@ -89,7 +91,7 @@ private theorem request_install_held (called : LinkCalled .DEFAULT False link) {
 
 /-- The installs of a configuration leave Link with every address asked for, and no other. -/
 private theorem ConfigureInstalls.holds {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {out : StackDriven.LinkState} {added : List U128} (calls : ConfigureInstalls addrs6 now len6 link j added out)
+    {out : lm.State} {added : List U128} (calls : ConfigureInstalls addrs6 now len6 link j added out)
     (called : LinkCalled .DEFAULT False link) (few : (asked6 addrs6 len6).length ≤ 4)
     (good : ∀ x ∈ asked6 addrs6 len6, 1280 ≤ link.device_mtu.val ∧ 1 < x.val ∧ x.val / 2 ^ 120 ≠ 0xff)
     (within : heldAddrs6 link ⊆ asked6 addrs6 len6)
@@ -128,7 +130,7 @@ private theorem ConfigureInstalls.holds {addrs6 : Array Cidr6 8#usize} {now : U6
 
 end Installs
 
-variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
+variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
   {n6 : Usize} {routing : given.Routing}
 
 theorem NativeStackConfigureStages.asked6_eq
@@ -157,11 +159,11 @@ private theorem NativeStackConfigureStages.after_address4
       stages.linkV4.device_mtu = before.link.device_mtu := by
   obtain ⟨_, clear, cleared⟩ := stages.withdraw4
   have clears : LinkAddress4Run before.link stages.linkKept4 := cleared ▸ configure_loop0_calls clear
-  let Left := fun link : StackDriven.LinkState => LinkCalled .DEFAULT False link ∧
+  let Left := fun link : lm.State => LinkCalled .DEFAULT False link ∧
     link.ipv4_broadcasts = before.link.ipv4_broadcasts ∧ link.broadcasts_len = before.link.broadcasts_len ∧
     link.broadcasts_capacity = before.link.broadcasts_capacity ∧ link.device_mtu = before.link.device_mtu
-  have one : ∀ {link next : StackDriven.LinkState} {request : fictionet_interface_packets.Address4Request},
-      Left link → Link.address4 linkMem link request = ok next → Left next :=
+  have one : ∀ {link next : lm.State} {request : fictionet_interface_packets.Address4Request},
+      Left link → Link.address4 lm.mem link request = ok next → Left next :=
     fun left ran => ⟨left.1.address4 ran, by rw [LinkAddress4.address4_frame _ ran]; exact left.2⟩
   exact (configure_loop1_calls stages.address4).keeps one (clears.keeps one ⟨called, rfl, rfl, rfl, rfl⟩)
 
@@ -242,7 +244,7 @@ theorem NativeStackConfigureStages.gives (stages : NativeStackConfigureStages be
   obtain ⟨_, _, calls⟩ := stages.linkCalls
   obtain ⟨called, mtu, list⟩ := stages.after_broadcasts ready.called ready.places
   have one : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, LinkLayerTop.Plain request →
-      LinkRequest6Keeps stages.withBroadcasts link → discovery.Link.request linkMem link now request = ok next →
+      LinkRequest6Keeps stages.withBroadcasts link → discovery.Link.request lm.mem link now request = ok next →
       LinkRequest6Keeps stages.withBroadcasts next := fun _ kept ran => kept.trans (request6_keeps ran)
   have kept := calls.installs.keeps one (calls.withdrawals.keeps one (.refl _))
   obtain ⟨called', mtu'⟩ := calls.withdrawals.keeps
@@ -280,7 +282,7 @@ theorem NativeStackConfigureStages.broadcasts_new (stages : NativeStackConfigure
   exact ⟨ready.held, injective.list_map ((stages.broadcasts_asked ready fits).trans same.symm)⟩
 
 /-- A configuration leaves Link's MTU alone. -/
-theorem stack_configure_device_mtu (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out))
+theorem stack_configure_device_mtu (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out))
     (called : LinkCalled .DEFAULT False before.link) : out.link.device_mtu = before.link.device_mtu :=
   (stack_configure_keeps_link (P := fun link => LinkCalled .DEFAULT False link ∧ link.device_mtu = before.link.device_mtu)
     (fun left ran => ⟨left.1.address4 ran, by rw [LinkAddress4.address4_frame _ ran]; exact left.2⟩)

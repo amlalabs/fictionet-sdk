@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
@@ -18,6 +19,8 @@ open UdpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section Rows
@@ -33,9 +36,9 @@ local notation "RowsInst" => udp.fictionet_layer_udpmemoryMemoryInst.fictionet_c
 /-- The last of a list of facts. -/
 local macro "last_fact" h:ident : tactic => `(tactic| repeat replace $h:ident := And.right $h)
 
-private theorem emit_udp_ip_rows (law : RowsLawful RowsInst) {s s' : Stack R MB}
+private theorem emit_udp_ip_rows (law : RowsLawful RowsInst) {s s' : stackOn! lm R MB}
     {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {plan : tx.IpPlan} {room out : Slice U8}
-    (run : tx.Stack.emit_udp_ip Udp s u plan room = ok (s', u', out)) : UdpRowsTxEmptyMonotone Udp u u' := by
+    (run : tx.Stack.emit_udp_ip lm.mem Udp s u plan room = ok (s', u', out)) : UdpRowsTxEmptyMonotone Udp u u' := by
   unfold tx.Stack.emit_udp_ip at run
   dsimp only at run
   split at run
@@ -47,9 +50,9 @@ private theorem emit_udp_ip_rows (law : RowsLawful RowsInst) {s s' : Stack R MB}
     exact (emit_aged law emit).rows.txMonotone law
   · cases Library.ok_inj run; exact .refl _
 
-private theorem emit_udp_eth_rows (law : RowsLawful RowsInst) {s s' : Stack R MB}
+private theorem emit_udp_eth_rows (law : RowsLawful RowsInst) {s s' : stackOn! lm R MB}
     {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {plan : tx.EthPlan} {room out : Slice U8}
-    (run : tx.Stack.emit_udp_eth Udp s u plan room = ok (s', u', out)) : UdpRowsTxEmptyMonotone Udp u u' := by
+    (run : tx.Stack.emit_udp_eth lm.mem Udp s u plan room = ok (s', u', out)) : UdpRowsTxEmptyMonotone Udp u u' := by
   unfold tx.Stack.emit_udp_eth at run
   dsimp only at run
   split at run
@@ -72,11 +75,11 @@ private theorem emit_udp_eth_rows (law : RowsLawful RowsInst) {s s' : Stack R MB
 
 /-- A UDP step writes the UDP layer alone, keeps the count of its rows, and leaves an
 empty send queue empty. -/
-theorem udp_step_rows {isIp : Bool} {went : iface.Went} {s s' : iface.InterfaceOf R MB} {now : time.Instant}
+theorem udp_step_rows {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm R MB} {now : time.Instant}
     {dev dev' : D} {set set' : Sockets} (law : RowsLawful RowsInst)
     (headerBound : isIp = false → ∀ request (header : layer.Header (fictionet_interface_packets.Frame U32)),
       (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip) → header.len.val ≤ U32.max)
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     set' = { set with udp := { set.udp with udp := set'.udp.udp } } ∧
       UdpRowsTxEmptyMonotone Udp set.udp.udp set'.udp.udp := by
   cases went with

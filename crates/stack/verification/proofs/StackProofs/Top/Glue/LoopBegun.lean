@@ -19,7 +19,7 @@ variable {p : PublicProfile} {before : p.State} {timestamp : time.Instant}
 /-- From `before`, a poll at `timestamp` comes to the start of its egress loop. -/
 inductive LoopBegun (p : PublicProfile) (before : p.State) (timestamp : time.Instant) :
     (isIp udpEmpty received : Bool) → time.Instant → p.State → Prop
-  | poll {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+  | poll {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
       (entry : pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input) :
       LoopBegun p before timestamp input.isIp input.udpEmpty input.received input.now input.state
   | egress {eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {start mid out : p.State}

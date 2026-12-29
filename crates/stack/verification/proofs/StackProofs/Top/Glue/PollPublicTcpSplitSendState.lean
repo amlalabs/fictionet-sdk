@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
@@ -12,6 +13,8 @@ to be sent. Any other call may come between them, and the second may never come.
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -142,7 +145,7 @@ end TcpSplitSend
 section PublicState
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 /-- One public `send_room` or one public `send_written`, with its arguments, its

@@ -31,7 +31,7 @@ theorem run_device {before after : p.State} (call : PublicCall p before after) {
     (reached : PublicReached p before m) {entries : List (PublicDeviceEntry p.D)}
     {calls : List (PublicDeviceCall p.D)} (order : call.DeviceOrder entries)
     (native : PublicDeviceOrder p.driver before.dev entries calls after.dev) :
-    ∃ clock, iface.InterfaceOf.impl.now after.ifaceState = ok clock ∧
+    ∃ clock, iface.InterfaceOf.impl.now p.link.mem after.ifaceState = ok clock ∧
       OnTheDevice call clock (readIn calls) (refusedIn calls) (wroteIn calls) := by
   cases call with
   | poll _ _ _ ran => exact run_poll_device reached order native

@@ -14,7 +14,6 @@ open fictionet_interface_datagrams
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open FictionetSpec.Ip.Host IpLayerTop
-open StackDriven.Prepare (linkTakes)
 
 set_option autoImplicit false
 

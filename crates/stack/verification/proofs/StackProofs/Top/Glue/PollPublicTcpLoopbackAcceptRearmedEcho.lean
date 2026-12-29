@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
 import StackProofs.Lemmas.StandardMessages
@@ -6,6 +7,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -19,9 +22,9 @@ variable {serverPort clientPort : U16}
 /-- Apply native listener rearm and send the first echo request on the same
 established pair, with the fresh native listener remaining in slot 2. -/
 theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -179,9 +182,9 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
 
 /-- Native receipt of the first six bytes on the rearmed server. -/
 theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
-    (handshake : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

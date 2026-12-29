@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Effect.Ingress.RouteTold
@@ -14,9 +15,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams fictionet_interface_packets fictionet_interface_frames
 open Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -79,17 +82,17 @@ inductive IpPacketCrossed (ip : StackDriven.IpState R MB) (before : S) (now : U6
 
 /-- The native branch `Stack.deliver_frame` took at Link, with what crossed
 Link's boundaries and IP's. Link never answers `Held`. -/
-inductive LinkFrameCrossed (start : Stack R MB) (before : S) (frame : Slice U8) :
+inductive LinkFrameCrossed (start : stackOn! lm R MB) (before : S) (frame : Slice U8) :
     List PollLinkEv → List IpEv → Prop where
-  | taken {link} (arrived : linkTakes.arrive start.link start.last_now { bytes := frame } = ok (.Done, link)) :
+  | taken {link} (arrived : lm.takes.arrive start.link start.last_now { bytes := frame } = ok (.Done, link)) :
       LinkFrameCrossed start before frame [.below { bytes := frame }] []
-  | untaken {link} (arrived : linkTakes.arrive start.link start.last_now { bytes := frame } = ok (.Done, link)) :
+  | untaken {link} (arrived : lm.takes.arrive start.link start.last_now { bytes := frame } = ok (.Done, link)) :
       LinkFrameCrossed start before frame [.offered { bytes := frame }] []
   | refused {link why}
-      (arrived : linkTakes.arrive start.link start.last_now { bytes := frame } = ok (.Refused why, link)) :
+      (arrived : lm.takes.arrive start.link start.last_now { bytes := frame } = ok (.Refused why, link)) :
       LinkFrameCrossed start before frame [.below { bytes := frame }, .down (.refusal why)] []
   | up {link packet refusal ipEvents}
-      (arrived : linkTakes.arrive start.link start.last_now { bytes := frame } = ok (.Up packet, link))
+      (arrived : lm.takes.arrive start.link start.last_now { bytes := frame } = ok (.Up packet, link))
       (crossed : IpPacketCrossed upper start.ip before start.last_now packet refusal ipEvents) :
       LinkFrameCrossed start before frame
         (.below { bytes := frame } :: .up (.record packet) ::
@@ -98,11 +101,11 @@ inductive LinkFrameCrossed (start : Stack R MB) (before : S) (frame : Slice U8) 
 /-- The lower state one native frame returns: Link's and IP's relations on the
 reached `final.link` and `final.ip`, over the logs and histories they had with
 `linkEvents`, `linkCrossed`, `ipEvents` and `ipCrossed` appended. -/
-structure IngressLowerReturn {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+structure IngressLowerReturn {E : Type} {linkBase : lm.State} {mtu : U32}
     (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
-    (start final : Stack R MB) (before : S) (frame : Slice U8)
+    (start final : stackOn! lm R MB) (before : S) (frame : Slice U8)
     (linkLog : List E) (linkHistory : List PollLinkEv)
     (ipLog : List IpNativeRoutedEv) (ipHistory : List IpEv)
     (linkEvents : List E) (linkCrossed : List PollLinkEv)
@@ -118,7 +121,7 @@ structure IngressLowerReturn {E : Type} {linkBase : StackDriven.LinkState} {mtu 
     (callTime start.last_now) (callTime start.last_now)
   lastNow : final.last_now = start.last_now
   clock : final.ip.host.now.val ≤ callTime final.last_now
-  settled : Stack.sync_link_due { start with link := final.link, ip := final.ip } = ok final
+  settled : Stack.sync_link_due lm.mem { start with link := final.link, ip := final.ip } = ok final
 
 end Crossed
 

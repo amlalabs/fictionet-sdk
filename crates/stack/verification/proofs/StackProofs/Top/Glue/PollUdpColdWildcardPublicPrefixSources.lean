@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
@@ -17,14 +18,16 @@ open IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- Advancing the interface clock changes only the stack's clock field. -/
 theorem iface_advance_time_stack
-    {s s1 : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
-    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, s1)) :
+    {s s1 : ifaceOn! lm R MB} {timestamp eff : time.Instant}
+    (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, s1)) :
     s1.stack = { s.stack with last_now := s1.stack.last_now } := by
   unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
     time.Instant.from_micros at advance
@@ -57,13 +60,13 @@ IP relation and leaves valid cached UDP sources. -/
 theorem IpNativeUnifiedRel.stack_configure_sources
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {applied : Bool}
+    {before out : stackOn! lm R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip log history)
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
     StackUdpSourcesValid out ∧
       ∃ events, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (log ++ events) history := by
   cases applied with
@@ -81,12 +84,12 @@ unified IP relation and reach a stack with valid cached UDP sources. -/
 theorem IpNativeUnifiedRel.first_poll_sources
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s s1 s2 : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
+    {s s1 s2 : ifaceOn! lm R MB} {timestamp eff : time.Instant}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip log history)
     (valid : StackUdpSourcesValid s.stack)
-    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, s1))
-    (routes : (if s1.changed then iface.InterfaceOf.routes_due s1 else ok s1) = ok s2) :
+    (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, s1))
+    (routes : (if s1.changed then iface.InterfaceOf.routes_due lm.mem s1 else ok s1) = ok s2) :
     StackUdpSourcesValid s2.stack ∧
       ∃ events, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s2.stack.ip (log ++ events) history := by
   have timed := iface_advance_time_stack advance
@@ -111,12 +114,12 @@ the first poll reads. -/
 theorem IpNativeUnifiedRel.iface_configure_first_poll_ready
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s out : iface.InterfaceOf R MB} {addressing : iface.Addressing} {applied : Bool}
+    {s out : ifaceOn! lm R MB} {addressing : iface.Addressing} {applied : Bool}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip log history)
     (valid : StackUdpSourcesValid s.stack)
     (marked : StackConfigGenMarked s.stack.config_gen)
-    (returned : iface.InterfaceOf.configure s addressing = ok (applied, out)) :
+    (returned : iface.InterfaceOf.configure lm.mem s addressing = ok (applied, out)) :
     StackConfigGenMarked out.stack.config_gen ∧ StackUdpSourcesValid out.stack ∧
       ∃ events, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.stack.ip (log ++ events) history := by
   refine ⟨iface_configure_preserves_config_gen_marked marked returned, ?_⟩
@@ -134,8 +137,8 @@ reads. -/
 theorem ipNativeUnifiedRel_first_poll_ready_of_new {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (new : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
+    (new : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen ∧ StackUdpSourcesValid s.stack ∧
       ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := by
   obtain ⟨_, _, _, _, _, _, _, _, ip⟩ :=

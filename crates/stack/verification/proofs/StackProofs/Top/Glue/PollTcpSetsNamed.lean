@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 import StackProofs.Top.Glue.PollReturnsTcpTable
@@ -18,6 +19,8 @@ open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -154,9 +157,9 @@ theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle
       (before c mem).imp_right (.imp_left fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩))
       later (gave e here) read' (wrote e here) inUse rfl
 
-theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {i i' : iface.InterfaceOf R MB}
+theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {i i' : ifaceOn! lm R MB}
     {remote endpoint answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle i remote endpoint = ok (answer, two, i'))
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem one handle i remote endpoint = ok (answer, two, i'))
     (named : tcpConnectCalls tcp one handle i.cx i.stack remote endpoint = ok calls) : SetsKept tcp calls two := by
   cases answer with
   | Err _ =>

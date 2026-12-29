@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpRetryLive
@@ -31,11 +32,13 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_lin
 open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
 open Machines Machines.Calls Machines.Storage
-open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTakes linkTold networkTakes)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTold networkTakes)
+open StackEffect.Tx (ipMem)
 open StackGlue (udpLayer)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -54,14 +57,14 @@ read-only `resolving_v6` token, conditional UDP `waiting_for_v6`, UDP `deferred`
 and cached `link_due` synchronization with `turn := .First`. -/
 theorem udp_unresolved_eth_operations
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {stack next : Stack R MB} {offered after : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {stack next : stackOn! lm R MB} {offered after : fictionet_layer_udp.Udp UM U P Rows Addr}
     {tick : U64} {frame : Frame U32}
-    (returned : tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst
+    (returned : tx.Stack.prepare_udp_unresolved_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst
       stack offered tick frame = ok (next, after)) :
-    ∃ (asked : Stack R MB) (token : Option U128)
+    ∃ (asked : stackOn! lm R MB) (token : Option U128)
       (marked : fictionet_layer_udp.Udp UM U P Rows Addr),
       StackEffect.Tx.ask stack tick frame = ok asked ∧
-      linkTakes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
+      lm.takes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
       (match (generalizing := false) token with
         | none => ok offered
         | some hop => (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).waiting_for_v6 offered hop) =
@@ -74,7 +77,7 @@ theorem udp_unresolved_eth_operations
     obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (hRead.symm.trans hResolving))
     subst ans
     subst sameLink
-    have sameAsked : ({ asked with link := asked.link } : Stack R MB) = asked := by cases asked; rfl
+    have sameAsked : ({ asked with link := asked.link } : stackOn! lm R MB) = asked := by cases asked; rfl
     rw [sameAsked] at hSync
     have hSyncEq : synced = { asked with
         link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
@@ -84,8 +87,8 @@ theorem udp_unresolved_eth_operations
     subst hSyncEq
     exact ⟨asked, token, marked, asks, hRead, hMark, hDef, rfl⟩
 
-private theorem tx_ip_header_later_inv {s : Stack R MB} {req : IpSend U32 Unit}
-    (h : tx.Stack.tx_ip_header s req = ok .Later) :
+private theorem tx_ip_header_later_inv {s : stackOn! lm R MB} {req : IpSend U32 Unit}
+    (h : tx.Stack.tx_ip_header lm.mem s req = ok .Later) :
     (ipLayer R MB).header s.ip req = ok (.Later, s.ip) := by
   unfold tx.Stack.tx_ip_header at h
   obtain ⟨carried, _, h⟩ := Library.bind_ok_inv h
@@ -109,11 +112,11 @@ private theorem tx_ip_header_later_inv {s : Stack R MB} {req : IpSend U32 Unit}
   rw [hUnit] at hHdr
   simp only [hHdr, bind_ok]
 
-private theorem tx_ip_header_never_inv {s : Stack R MB} {req : IpSend U32 Unit} {why : SendRefusal}
-    (h : tx.Stack.tx_ip_header s req = ok (.Never why)) :
+private theorem tx_ip_header_never_inv {s : stackOn! lm R MB} {req : IpSend U32 Unit} {why : SendRefusal}
+    (h : tx.Stack.tx_ip_header lm.mem s req = ok (.Never why)) :
     (ipLayer R MB).header s.ip req = ok (.Never why, s.ip) ∨
     (why = .LocalNetwork ∧
-      Link.supports_family linkMem s.link req.destination = ok false ∧
+      Link.supports_family lm.mem s.link req.destination = ok false ∧
       LinkEffect.v6DisabledHop s.link req.destination ∧
       ∃ ipHdr,
         (ipLayer R MB).header s.ip req = ok (.Now ipHdr, s.ip) ∧
@@ -142,7 +145,7 @@ private theorem tx_ip_header_never_inv {s : Stack R MB} {req : IpSend U32 Unit} 
       cases h
       have hDstDis : LinkEffect.v6DisabledHop s.link req.destination :=
         Classical.byContradiction fun hEn => by
-          have hT := LinkEffect.supported_family linkMem s.link req.destination hEn
+          have hT := LinkEffect.supported_family lm.mem s.link req.destination hEn
           cases Library.ok_inj (hFam.symm.trans hT)
       have hHopDis := ip_ready_next_hop_disabled (s := s) hDstDis hIp
       exact Or.inr ⟨rfl, hFam, hDstDis, ipHdr, hIp, hHopDis⟩
@@ -161,7 +164,7 @@ lower prepare or global quiet premise. -/
 inductive UdpRetryOps
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool) (s s' : iface.InterfaceOf R MB) (ts : time.Instant) (dev dev' : D)
+    (isIp : Bool) (s s' : ifaceOn! lm R MB) (ts : time.Instant) (dev dev' : D)
     (set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr) : Prop where
   | ipWait
       (unit : layer.Header (IpSend U32 Unit))
@@ -191,10 +194,10 @@ inductive UdpRetryOps
       (offered afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr) (ipHdr : layer.Header (Frame U32))
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
-      (unsupported : Link.supports_family linkMem s.stack.link unit.requested.destination = ok false)
+      (unsupported : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok false)
       (dstDisabled : LinkEffect.v6DisabledHop s.stack.link unit.requested.destination)
       (hopDisabled : LinkEffect.v6DisabledHop s.stack.link ipHdr.requested.next_hop)
-      (fastHeader : tx.Stack.tx_ip_header { s.stack with turn := layer.Turn.Second } unit.requested = ok (.Never .LocalNetwork))
+      (fastHeader : tx.Stack.tx_ip_header lm.mem { s.stack with turn := layer.Turn.Second } unit.requested = ok (.Never .LocalNetwork))
       (udpUnsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now .LocalNetwork = ok afterUdp)
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
@@ -204,14 +207,14 @@ inductive UdpRetryOps
   | ethLinkWait
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
       (offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr)
-      (ipHdr : layer.Header (Frame U32)) (linkWaiting : StackDriven.LinkState) (token : Option U128)
+      (ipHdr : layer.Header (Frame U32)) (linkWaiting : lm.State) (token : Option U128)
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
-      (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkPrepHdr : Link.prepare_header linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkHeader : linkTakes.LayerInst.header s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkWant : linkTakes.LayerInst.want s.stack.link s.stack.last_now ipHdr.requested = ok linkWaiting)
-      (resolving : linkTakes.LayerInst.resolving_v6 linkWaiting ipHdr.requested = ok (token, linkWaiting))
+      (sendTo : Link.send_to lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (linkPrepHdr : Link.prepare_header lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (linkHeader : lm.takes.LayerInst.header s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (linkWant : lm.takes.LayerInst.want s.stack.link s.stack.last_now ipHdr.requested = ok linkWaiting)
+      (resolving : lm.takes.LayerInst.resolving_v6 linkWaiting ipHdr.requested = ok (token, linkWaiting))
       (waitV6 : (match (generalizing := false) token with
         | none => ok offered
         | some hop => (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
@@ -229,10 +232,10 @@ inductive UdpRetryOps
       (ipHdr : layer.Header (Frame U32)) (token : Option U128)
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
-      (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkPrepHdr : Link.prepare_header linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (linkHeader : linkTakes.LayerInst.header s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
-      (resolving : linkTakes.LayerInst.resolving_v6 s.stack.link ipHdr.requested = ok (token, s.stack.link))
+      (sendTo : Link.send_to lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (linkPrepHdr : Link.prepare_header lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (linkHeader : lm.takes.LayerInst.header s.stack.link ipHdr.requested = ok (.Later, s.stack.link))
+      (resolving : lm.takes.LayerInst.resolving_v6 s.stack.link ipHdr.requested = ok (token, s.stack.link))
       (waitV6 : (match (generalizing := false) token with
         | none => ok offered
         | some hop => (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).waiting_for_v6 offered hop) = ok marked)
@@ -240,7 +243,7 @@ inductive UdpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (stateWrite : s' = { s with stack := (lookupWaitState { s.stack with turn := .Second, lookups := .PutOff } layer.Turn.First) })
-      (nextPass : tx.Stack.lookups_next s'.stack = ok (true, { s'.stack with lookups := .Now }))
+      (nextPass : tx.Stack.lookups_next lm.mem s'.stack = ok (true, { s'.stack with lookups := .Now }))
       (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethLinkRefused
@@ -249,9 +252,9 @@ inductive UdpRetryOps
       (ipHdr : layer.Header (Frame U32)) (why sr : SendRefusal)
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
       (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now ipHdr, s.stack.ip))
-      (sendTo : Link.send_to linkMem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
-      (linkPrepHdr : Link.prepare_header linkMem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
-      (linkHeader : linkTakes.LayerInst.header s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
+      (sendTo : Link.send_to lm.mem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
+      (linkPrepHdr : Link.prepare_header lm.mem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
+      (linkHeader : lm.takes.LayerInst.header s.stack.link ipHdr.requested = ok (.Never why, s.stack.link))
       (refusalConv : tx.transport_refusal why ipHdr.len = ok sr)
       (udpUnsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now sr = ok afterUdp)
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
@@ -266,9 +269,9 @@ theorem udp_ip_step_retry_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step true driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
     UdpRetryOps driver tcp udp true s s' ts dev dev' set set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
@@ -322,9 +325,9 @@ theorem udp_eth_step_retry_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step false driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step false lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
     UdpRetryOps driver tcp udp false s s' ts dev dev' set set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
@@ -413,9 +416,9 @@ theorem udp_step_retry_operations
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
     UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set' := by
   cases isIp with
@@ -429,17 +432,17 @@ each UDP `.Retry` branch on `⟨s.stack.link, s.stack.ip, netPending⟩`, preser
 any retained `netPending` with zero extra lower prepare or global quiet premise. -/
 inductive UdpRetryNetworkOps
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s s' : iface.InterfaceOf R MB)
+    (s s' : ifaceOn! lm R MB)
     (set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr)
     (netPending : layer.Pending (Frame U32)) : Prop
   | deferred {unit : layer.Header (IpSend U32 Unit)}
       {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
       (udpPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
-      (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      (netHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))
-      (netWant : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested =
+      (netWant : (networkTakes lm R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested =
         ok ⟨s'.stack.link, s'.stack.ip, netPending⟩)
-      (netResolving : (networkTakes R MB).LayerInst.resolving_v6 ⟨s'.stack.link, s'.stack.ip, netPending⟩ unit.requested =
+      (netResolving : (networkTakes lm R MB).LayerInst.resolving_v6 ⟨s'.stack.link, s'.stack.ip, netPending⟩ unit.requested =
         ok (token, ⟨s'.stack.link, s'.stack.ip, netPending⟩))
       (recorded : (match (generalizing := false) token with
         | none => ok offered
@@ -451,9 +454,9 @@ inductive UdpRetryNetworkOps
   | putOff {unit : layer.Header (IpSend U32 Unit)}
       {offered marked afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {token : Option U128}
       (udpPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
-      (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      (netHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩))
-      (netResolving : (networkTakes R MB).LayerInst.resolving_v6 ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      (netResolving : (networkTakes lm R MB).LayerInst.resolving_v6 ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (token, ⟨s.stack.link, s.stack.ip, netPending⟩))
       (recorded : (match (generalizing := false) token with
         | none => ok offered
@@ -461,13 +464,13 @@ inductive UdpRetryNetworkOps
       (udpDefer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).deferred marked s.stack.last_now = ok afterUdp)
       (linkEq : s'.stack.link = s.stack.link) (ipEq : s'.stack.ip = s.stack.ip)
       (turnEq : s'.stack.turn = layer.Turn.First)
-      (nextPass : tx.Stack.lookups_next s'.stack = ok (true, { s'.stack with lookups := .Now }))
+      (nextPass : tx.Stack.lookups_next lm.mem s'.stack = ok (true, { s'.stack with lookups := .Now }))
       (socketsEq : set' = { set with udp := { set.udp with udp := afterUdp } }) :
       UdpRetryNetworkOps udp s s' set set' netPending
   | refused {unit : layer.Header (IpSend U32 Unit)}
       {offered afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr} {reported : SendRefusal}
       (udpPrep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
-      (netHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      (netHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never reported, ⟨s.stack.link, s.stack.ip, netPending⟩))
       (udpUnsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now reported = ok afterUdp)
       (linkEq : s'.stack.link = s.stack.link) (ipEq : s'.stack.ip = s.stack.ip)
@@ -481,7 +484,7 @@ inductive UdpRetryNetworkOps
 theorem udp_retry_network_operations
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (ops : UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set')
     (netPending : layer.Pending (Frame U32))
@@ -491,14 +494,14 @@ theorem udp_retry_network_operations
   cases ops with
   | ipWait unit _ _ ipWaiting udpOffer ipHeader ipWant udpDeferred _ _ _ stateWrite socketsWrite =>
     subst stateWrite
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
     have hIpWant : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
         (ipMem R MB) s.stack.ip s.stack.last_now unit.requested = ok ipWaiting := ipWant
-    have hNetWant : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
+    have hNetWant : (networkTakes lm R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
         s.stack.last_now unit.requested = ok ⟨s.stack.link, ipWaiting, netPending⟩ := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
@@ -507,7 +510,7 @@ theorem udp_retry_network_operations
       (network_ip_wait_has_no_resolution ipHeader ipWant) rfl udpDeferred rfl socketsWrite
   | ipRefused unit _ _ why udpOffer ipHeader udpUnsent _ _ _ stateWrite socketsWrite =>
     subst stateWrite
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never why, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
@@ -515,10 +518,10 @@ theorem udp_retry_network_operations
     exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite
   | bareDisabled _ unit _ _ ipHdr udpOffer ipHeader _ _ hopDisabled _ udpUnsent _ _ _ stateWrite socketsWrite =>
     subst stateWrite
-    have hLinkHdr := LinkLayerTop.header_refused (mem := linkMem) (.disabledV6 hopDisabled)
+    have hLinkHdr := LinkLayerTop.header_refused (mem := lm.mem) (.disabledV6 hopDisabled)
     have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
         (ipMem R MB) s.stack.ip .LocalNetwork ipHdr.len = ok .LocalNetwork := rfl
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never .LocalNetwork, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
@@ -527,22 +530,22 @@ theorem udp_retry_network_operations
   | ethLinkWait _ unit _ _ _ ipHdr linkWaiting token udpOffer ipHeader _ _ linkHeader linkWant resolving waitV6 udpDeferred _ _ _ stateWrite socketsWrite =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
+        lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
     have hLinkWant : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-        linkMem s.stack.link s.stack.last_now ipHdr.requested = ok linkWaiting := linkWant
+        lm.mem s.stack.link s.stack.last_now ipHdr.requested = ok linkWaiting := linkWant
     have hRes : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-        linkMem linkWaiting ipHdr.requested = ok (token, linkWaiting) := resolving
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+        lm.mem linkWaiting ipHdr.requested = ok (token, linkWaiting) := resolving
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hLinkHdr, bind_ok]
-    have hNetWant : (networkTakes R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
+    have hNetWant : (networkTakes lm R MB).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
         s.stack.last_now unit.requested = ok ⟨linkWaiting, s.stack.ip, netPending⟩ := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hLinkWant, bind_ok]
-    have hNetRes : (networkTakes R MB).LayerInst.resolving_v6 ⟨linkWaiting, s.stack.ip, netPending⟩
+    have hNetRes : (networkTakes lm R MB).LayerInst.resolving_v6 ⟨linkWaiting, s.stack.ip, netPending⟩
         unit.requested = ok (token, ⟨linkWaiting, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
@@ -551,15 +554,15 @@ theorem udp_retry_network_operations
   | ethLookupPutOff _ unit _ _ _ ipHdr token udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite nextPass socketsWrite =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        linkMem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
+        lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
     have hRes : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-        linkMem s.stack.link ipHdr.requested = ok (token, s.stack.link) := resolving
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+        lm.mem s.stack.link ipHdr.requested = ok (token, s.stack.link) := resolving
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hLinkHdr, bind_ok]
-    have hNetRes : (networkTakes R MB).LayerInst.resolving_v6 ⟨s.stack.link, s.stack.ip, netPending⟩
+    have hNetRes : (networkTakes lm R MB).LayerInst.resolving_v6 ⟨s.stack.link, s.stack.ip, netPending⟩
         unit.requested = ok (token, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
@@ -568,11 +571,11 @@ theorem udp_retry_network_operations
   | ethLinkRefused hIsIp unit _ _ ipHdr why sr udpOffer ipHeader _ _ linkHeader refusalConv udpUnsent _ _ _ stateWrite socketsWrite =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        linkMem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link) := linkHeader
+        lm.mem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link) := linkHeader
     have hFwd := StackGlue.ip_prepared_refusal_eq s.stack.ip why ipHdr.len
       (ipHeaderBound hIsIp unit.requested ipHdr ipHeader)
     rw [refusalConv] at hFwd
-    have hNetHdr : (networkTakes R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    have hNetHdr : (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never sr, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
@@ -586,9 +589,9 @@ theorem udp_retry_network_operations
 theorem udp_step_retry_frame_and_handoff_state
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
     TransportRetryNetworkWrite s.stack s'.stack ∧ dev' = dev ∧
     TxDeviceTrace driver ts dev [] dev' ∧ s' = { s with stack := s'.stack } ∧

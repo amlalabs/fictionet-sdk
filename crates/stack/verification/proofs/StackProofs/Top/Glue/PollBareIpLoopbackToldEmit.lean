@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import StackProofs.Top.Glue.PollBareIpLoopbackReady
@@ -16,6 +17,8 @@ open FictionetSpec.Ip
 open scoped UdpLayerRfc
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -36,7 +39,7 @@ structure LoopbackFrame (portA portB : U16) (data frame : Slice U8) (packet : Ip
   udp : Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩ packet.payload
 
 /-- `emitted` is the set `queued` after its one datagram went out. -/
-structure LoopbackEmitted {R MB : Usize} (s : iface.InterfaceOf R MB) (queued emitted : AppVecSockets)
+structure LoopbackEmitted {R MB : Usize} (s : ifaceOn! lm R MB) (queued emitted : AppVecSockets)
     (rowA sender rowB : Row) : Prop where
   tcp : emitted.tcp = { queued.tcp with
     now := s.stack.last_now, host := { queued.tcp.host with micros := s.clockMicros }
@@ -48,23 +51,23 @@ structure LoopbackEmitted {R MB : Usize} (s : iface.InterfaceOf R MB) (queued em
   row : sender = { rowA with tx := sender.tx }
   drained : sender.tx.len = 0#usize
 
-private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : StackEffect.StackIp R MB)
-    (turn : layer.Turn) (fixed : Stack.sync_link_due s = ok s) :
-    Stack.sync_link_due { s with ip, turn } = ok { s with ip, turn } := by
+private theorem sync_link_due_after_ip {R MB : Usize} (s : stackOn! lm R MB) (ip : StackEffect.StackIp R MB)
+    (turn : layer.Turn) (fixed : Stack.sync_link_due lm.mem s = ok s) :
+    Stack.sync_link_due lm.mem { s with ip, turn } = ok { s with ip, turn } := by
   rw [StackEffect.sync_link_due_eq] at fixed ⊢
   by_cases early : s.link.due < s.link.arp_due
   all_goals
     simp only [early, ↓reduceIte] at fixed ⊢
-    exact congrArg (fun st : Stack R MB => ok { st with ip, turn }) (Result.ok_injective fixed)
+    exact congrArg (fun st : stackOn! lm R MB => ok { st with ip, turn }) (Result.ok_injective fixed)
 
-theorem bare_ip_loopback_told_emit {s : iface.InterfaceOf 7172#usize standardMessages} {stamp : time.Instant}
+theorem bare_ip_loopback_told_emit {s : ifaceOn! lm 7172#usize standardMessages} {stamp : time.Instant}
     (ready : LoopbackReady s stamp) (ip : BareIpLoopbackIpv4Ready s.stack.ip.host) {bound told queued : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} {data : Slice U8} {rowA rowB : Row} {m : Meta} {met : Slice Meta}
     {pay : Slice U8} (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay)
     (fits : data.length ≤ 1452) :
-    ∃ (next : iface.InterfaceOf 7172#usize standardMessages) (emitted : AppVecSockets) (sender : Row) (frame : Slice U8)
+    ∃ (next : ifaceOn! lm 7172#usize standardMessages) (emitted : AppVecSockets) (sender : Row) (frame : Slice U8)
       (packet : Ipv4Datagram),
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧
       LoopbackReady next stamp ∧ next.stack.config_gen = s.stack.config_gen ∧ next.stack.last_now = s.stack.last_now ∧
       LoopbackFrame portA portB data frame packet ∧ LoopbackEmitted s queued emitted rowA sender rowB := by

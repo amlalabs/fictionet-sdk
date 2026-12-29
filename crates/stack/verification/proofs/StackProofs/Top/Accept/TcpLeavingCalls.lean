@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.SocketViewCalls
@@ -25,6 +26,8 @@ open StackGlue.Poll StackEffect.Kept
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -69,8 +72,8 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.call (kept : TcpLeavingKept tcp one
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans slot.choose_spec.2.2))
     exact ⟨old, held, reads.state.symm.trans over.1, (reads.reset quiet).symm.trans over.2⟩
 
-theorem connect_touched {R MB : Usize} {i i' : iface.InterfaceOf R MB} {remote endpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle i remote endpoint = ok (.Ok (), two, i')) :
+theorem connect_touched {R MB : Usize} {i i' : ifaceOn! lm R MB} {remote endpoint}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem one handle i remote endpoint = ok (.Ok (), two, i')) :
     two.touched = true := by
   generalize said : core.result.Result.Ok () = answer at run
   cases StackEffect.tcpSockets_connect_ran run with

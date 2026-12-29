@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpTurnLiveOutcome
 import StackProofs.Top.Glue.PollTcpFallbackPrep
 import StackProofs.Top.Glue.PollReach
@@ -15,6 +16,8 @@ open Machines.Calls Machines.Storage
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
@@ -27,15 +30,15 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 /-! ## Section 1: Idle `tcp_step` inversion -/
 
 private theorem prepare_tcp_ip_none_inv
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
-    (h : tx.Stack.prepare_tcp_ip Tcp st t = ok (.None, st', t')) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    (h : tx.Stack.prepare_tcp_ip lm.mem Tcp st t = ok (.None, st', t')) :
     st' = st ∧ (tcpLayer Tcp).prepare t st.last_now = ok (none, t') := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h with
   | idle offered => exact ⟨rfl, offered⟩
 
 private theorem prepare_tcp_eth_none_inv
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
-    (h : tx.Stack.prepare_tcp_eth Tcp st t = ok (.None, st', t')) :
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    (h : tx.Stack.prepare_tcp_eth lm.mem Tcp st t = ok (.None, st', t')) :
     st' = st ∧ (tcpLayer Tcp).prepare t st.last_now = ok (none, t') := by
   cases StackEffect.Tx.PrepareTcpEth.of_run h with
   | idle hPrep => exact ⟨rfl, hPrep⟩
@@ -44,8 +47,8 @@ private theorem prepare_tcp_eth_none_inv
 Ethernet), the interface state and device are unchanged and the socket set
 records the exact idle `Tcp.prepare` writeback. -/
 theorem tcp_step_nothing_inv {isIp : Bool}
-    {s s1 : iface.InterfaceOf R MB} {dev dev1 : D} {set set1 : Sockets}
-    (ran : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set =
+    {s s1 : ifaceOn! lm R MB} {dev dev1 : D} {set set1 : Sockets}
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set =
       ok (.Nothing, s1, dev1, set1)) :
     s1 = s ∧ dev1 = dev ∧
     ∃ idleTcp,

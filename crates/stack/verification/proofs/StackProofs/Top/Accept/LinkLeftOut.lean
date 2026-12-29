@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Accept.LinkDuties
 
@@ -11,10 +12,12 @@ open Machines Machines.Rfc Machines.Calls LinkLayerForm StackGlue.Poll
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {c : _root_.Link.Calls.Config} {s : Settings} {mtu : Aeneas.Std.U32} {medium : fictionet_layer_link.Medium}
-  {k : StackDriven.LinkState} {start l : List LinkConfigEv} {h : List PollLinkEv} {t : Nat}
+  {k : lm.State} {start l : List LinkConfigEv} {h : List PollLinkEv} {t : Nat}
   {ahead : Prop}
 
 private theorem side_left_out {A : Type} (side : LinkConfigEv → List A) (silent : ∀ t, side (.normal (.tick t)) = [])
@@ -96,7 +99,7 @@ theorem deadline_left_out (rel : configuredLinkLogRelForMedium s.link mtu medium
   · exact on (linkDuties_duties s) due
 
 /-- A call of the link that keeps the whole log in time keeps the one without the ticks in time. -/
-theorem onTime_left_out {W : Type} {k' : StackDriven.LinkState} {es : List LinkConfigEv} {h' : List PollLinkEv} {t' : Nat}
+theorem onTime_left_out {W : Type} {k' : lm.State} {es : List LinkConfigEv} {h' : List PollLinkEv} {t' : Nat}
     {duties : Machines.Rfc LinkEvent _root_.Link.Calls.Below _root_.Link.Calls.Up W _root_.Link.Calls.Down}
     (of_ : Duties c duties) (before : configuredLinkLogRelForMedium c mtu medium ahead k (start ++ l) h) (quiet : NoAddressCall h)
     (after : configuredLinkLogRelForMedium c mtu medium ahead k' (start ++ l ++ es) h') (quiet' : NoAddressCall h')

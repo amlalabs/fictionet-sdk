@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeTransportSentEmission
 import StackProofs.Top.Glue.PollDeviceGrantEmit
 
@@ -16,18 +17,20 @@ open fictionet_layer_link (HEADER MIN_FRAME)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "NetworkOps" => StackDriven.Prepare.networkTakes R MB
+local notation "NetworkOps" => StackDriven.Prepare.networkTakes lm R MB
 local notation "TransportOps" => StackDriven.Prepare.transportsTakes
   tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -38,10 +41,10 @@ theorem bare_udp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+        StackDriven.State lm R MB TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.udp_step true driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -117,7 +120,7 @@ theorem ethernet_udp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.udp_step false driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.udp_step false lm.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -141,7 +144,7 @@ theorem ethernet_udp_sent_exact
     rw [packetSize] at added
     exact added.2.1
   have linkReady := LinkLayerArp.ethernet_send_to_prepared medium sentTo
-  have firstHeader := (LinkEffect.send_to_header_now StackEffect.Tx.linkMem s.link link header.requested
+  have firstHeader := (LinkEffect.send_to_header_now lm.mem s.link link header.requested
     HEADER MIN_FRAME mac linkReady).2
   obtain ⟨linkHeader, chosen, stagedMedium⟩ := LinkLayerArp.ethernet_header_destination coherent medium linkReady
   let frameLen := if total < MIN_FRAME then MIN_FRAME else total
@@ -220,10 +223,10 @@ theorem bare_tcp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State R MB TM B G C O UM U P Rows Addr))
+        StackDriven.State lm R MB TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.tcp_step true driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -302,7 +305,7 @@ theorem ethernet_tcp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.tcp_step false driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.tcp_step false lm.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -327,7 +330,7 @@ theorem ethernet_tcp_sent_exact
     exact added.2.1
   obtain ⟨_, ipHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
   have linkReady := LinkLayerArp.ethernet_send_to_prepared medium sentTo
-  have firstHeader := (LinkEffect.send_to_header_now StackEffect.Tx.linkMem s.link link header.requested
+  have firstHeader := (LinkEffect.send_to_header_now lm.mem s.link link header.requested
     HEADER MIN_FRAME mac linkReady).2
   obtain ⟨linkHeader, chosen, stagedMedium⟩ := LinkLayerArp.ethernet_header_destination coherent medium linkReady
   let frameLen := if total < MIN_FRAME then MIN_FRAME else total

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollClosingSweep
 import TcpLayer.Top.Join.ReportPullReadback
@@ -24,6 +25,8 @@ open StackEffect.Tx (ipMem)
 open LinkLayerForm
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -64,14 +67,14 @@ to the same byte value. -/
 theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀')) :
+    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : ifaceOn! lm R MB}
+    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀')) :
     s₀.stack.link.device_mtu.val = s₀.stack.ip.host.config.mtu.val := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev₀ dev₀' now₀ s₀ hNew
   obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, _, _, _,
       _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, _, _, _, _, hIpCfgEq, _⟩ := f.readback
   have hLink0Mtu : link0.device_mtu = s₀.cx.device_ip_mtu := by
-    match LinkEffect.link_new_to_run StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium linkAddr linkSources s₀.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (fields := lf) .. => exact lf.deviceMtuEq
   have hLinkMtu : s₀.stack.link.device_mtu = link0.device_mtu := by
@@ -85,13 +88,13 @@ theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
 theorem configured_bareIpFits_of_iface_new {R MB : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : iface.InterfaceOf R MB}
-    {Rel₁ : StackDriven.LinkState → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
+    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : ifaceOn! lm R MB}
+    {Rel₁ : lm.State → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
     {ipHosts : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {link : StackDriven.LinkState} {l₁ h₁} {ip : StackDriven.IpState R MB} {l₂ h₂}
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
+    {link : lm.State} {l₁ h₁} {ip : StackDriven.IpState R MB} {l₂ h₂}
+    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀'))
     (shape : LinkRelShape Rel₁)
     (start₁ : Rel₁ s₀.stack.link [] [])
     (start₂ : IpLayerTop.IpRelHosts (ipMem R MB) ipHosts ipCfg e4 g4 g6 ct s₀.stack.ip [] [])
@@ -107,7 +110,7 @@ theorem configured_bareIpFits_of_iface_new {R MB : Usize} {D : Type}
 
 /-- Evolving Ethernet `LinkConfigRel` always implies `LinkLayerArp.LinkCoherent`. -/
 theorem linkCoherent_of_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
+    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
     (live : LinkConfigRel c₀ s l h) :
     LinkLayerArp.LinkCoherent s := by
   obtain ⟨_, body⟩ := live
@@ -145,8 +148,8 @@ theorem medium_of_isIpMediumBool {m : fictionet_layer_link.Medium} {isIp : Bool}
     exact ⟨(fun _ => rfl), (fun hc => by cases hc), rfl⟩
 
 theorem routes_due_keeps_medium {R MB : Usize}
-    {s s' : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.routes_due s = ok s') :
+    {s s' : ifaceOn! lm R MB}
+    (run : iface.InterfaceOf.routes_due lm.mem s = ok s') :
     s'.stack.link.medium = s.stack.link.medium := by
   unfold iface.InterfaceOf.routes_due at run
   obtain ⟨⟨applied, st'⟩, hcfg, run⟩ := Library.bind_ok_inv run
@@ -158,8 +161,8 @@ theorem routes_due_keeps_medium {R MB : Usize}
     exact (stack_configure_factor hcfg).2.1.1
 
 theorem set_acquiring4_keeps_medium {R MB : Usize}
-    {st st' : Stack R MB} {active : Bool}
-    (run : Stack.set_acquiring4 st active = ok st') :
+    {st st' : stackOn! lm R MB} {active : Bool}
+    (run : Stack.set_acquiring4 lm.mem st active = ok st') :
     st'.link.medium = st.link.medium := by
   unfold Stack.set_acquiring4 at run
   cases hm : st.link.medium with
@@ -177,9 +180,9 @@ theorem set_acquiring4_keeps_medium {R MB : Usize}
 theorem pull_phase_keeps_medium {R MB : Usize}
     {TM UM TE UE B G C O U P Rows Addr : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB}
+    {s s' : ifaceOn! lm R MB}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {b : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (b, s', ss')) :
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (b, s', ss')) :
     s'.stack.link.medium = s.stack.link.medium := by
   have hrun := run
   unfold iface.InterfaceOf.pull_phase at hrun
@@ -212,16 +215,16 @@ private theorem receive_frames_keeps_medium {R MB : Usize}
     {IS_IP ACQUIRING : Bool}
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {now : time.Instant} {d d' : D}
+    {s s' : ifaceOn! lm R MB} {now : time.Instant} {d d' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {received : Bool}
-    (run : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING driver tcp udp s now d ss =
+    (run : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING lm.mem driver tcp udp s now d ss =
       ok (received, s', d', ss'))
     (hMatch : ACQUIRING = false → IS_IP = isIpMediumBool s.stack.link.medium) :
     s'.stack.link.medium = s.stack.link.medium := by
   unfold iface.ingress.InterfaceOf.receive_frames at run
   have hLoop := (receive_frames_loop_iff IS_IP ACQUIRING driver tcp udp now s d ss false
     (received, s', d', ss')).1 run
-  have hInd : ∀ {s0 : iface.InterfaceOf R MB} {d0 ss0 r0 res},
+  have hInd : ∀ {s0 : ifaceOn! lm R MB} {d0 ss0 r0 res},
       ReceiveLoopRun (R := R) (MB := MB) IS_IP ACQUIRING driver tcp udp now s0 d0 ss0 r0 res →
       (ACQUIRING = false → IS_IP = isIpMediumBool s0.stack.link.medium) →
       res.2.1.stack.link.medium = s0.stack.link.medium := by
@@ -232,7 +235,7 @@ private theorem receive_frames_keeps_medium {R MB : Usize}
       rfl
     | @step s1 st1 _ _ _ ss1 ss2 _ frame _ _ delivered _ tail ih =>
       intro hM
-      have hDel : Stack.deliver_frame (socketUpper tcp udp) s1.stack ss1 frame = ok (st1, ss2) := by
+      have hDel : Stack.deliver_frame lm.mem (socketUpper tcp udp) s1.stack ss1 frame = ok (st1, ss2) := by
         rw [← deliver_branch_eq IS_IP ACQUIRING tcp udp s1.stack ss1 frame (fun hAcq => by
           obtain ⟨hIp, hEth, _⟩ := medium_of_isIpMediumBool (hM hAcq)
           exact ⟨hIp, hEth⟩)]
@@ -248,9 +251,9 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {timestamp : time.Instant}
-    {input : PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr}
+    {input : PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧
     input.isIp = isIpMediumBool start.ifaceState.stack.link.medium ∧
@@ -280,10 +283,10 @@ theorem pollBeforeEgress_medium_and_isIp {R MB : Usize}
   obtain ⟨gen, _, run⟩ := Library.bind_ok_inv run
   have hRecvPull : ∀ {ss0},
       (do
-        let (_, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp st2 ss0
+        let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp st2 ss0
         let (received, state, dev, sockets) ←
-          iface.ingress.InterfaceOf.receive_frames isIp false driver tcp udp state now start.dev sockets
-        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase tcp udp state sockets
+          iface.ingress.InterfaceOf.receive_frames isIp false lm.mem driver tcp udp state now start.dev sockets
+        let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem tcp udp state sockets
         ok ⟨⟨state, dev, sockets⟩, now, isIp, received, udpEmpty⟩) = ok input →
       input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧
       input.isIp = isIpMediumBool start.ifaceState.stack.link.medium := by

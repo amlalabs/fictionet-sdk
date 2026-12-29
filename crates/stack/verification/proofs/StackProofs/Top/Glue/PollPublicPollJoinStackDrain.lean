@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.Wrap
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.LowerDrain
@@ -16,6 +17,8 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section LinkClock
@@ -23,18 +26,18 @@ section LinkClock
 variable {R MB : Usize}
 
 /-- Link is at least at the time of the stack's calls. -/
-def LinkAtCall (s : Stack R MB) : Prop := (Machines.callNow s.last_now).val ≤ s.link.now.val
+def LinkAtCall (s : stackOn! lm R MB) : Prop := (Machines.callNow s.last_now).val ≤ s.link.now.val
 
-private theorem prepare_link_at_call {s mid : Stack R MB} {o : Option tx.LinkPlan}
-    (run : tx.Stack.prepare_link s = ok (o, mid)) : LinkAtCall mid ∧ mid.last_now = s.last_now := by
+private theorem prepare_link_at_call {s mid : stackOn! lm R MB} {o : Option tx.LinkPlan}
+    (run : tx.Stack.prepare_link lm.mem s = ok (o, mid)) : LinkAtCall mid ∧ mid.last_now = s.last_now := by
   obtain ⟨clock, _, _, prepared, _⟩ := prepare_link_spec run
   refine ⟨?_, clock⟩
   unfold LinkAtCall
   rw [clock, Machines.callNow_val]
   exact LinkLayerTop.prepare_now_ge prepared
 
-private theorem prepare_lower_ip_at_call {s next : Stack R MB} (caught : LinkAtCall s)
-    (run : tx.Stack.prepare_lower_ip s = ok (none, next)) : LinkAtCall next := by
+private theorem prepare_lower_ip_at_call {s next : stackOn! lm R MB} (caught : LinkAtCall s)
+    (run : tx.Stack.prepare_lower_ip lm.mem s = ok (none, next)) : LinkAtCall next := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨answer, afterIp⟩, prep, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -84,8 +87,8 @@ private theorem prepare_lower_ip_at_call {s next : Stack R MB} (caught : LinkAtC
       | some _ => cases (Library.ok_pair_inj run).1
 
 /-- A preparation that offers nothing brought Link to the time of the call. -/
-theorem prepare_lower_none_at_call {s next : Stack R MB}
-    (run : tx.Stack.prepare_lower s = ok (none, next)) : LinkAtCall next := by
+theorem prepare_lower_none_at_call {s next : stackOn! lm R MB}
+    (run : tx.Stack.prepare_lower lm.mem s = ok (none, next)) : LinkAtCall next := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨drainLink, _, run⟩ := Library.bind_ok_inv run
   cases drainLink with
@@ -123,10 +126,10 @@ theorem prepare_lower_none_at_call {s next : Stack R MB}
       exact now
 
 /-- The last step of a drain that goes on. -/
-theorem _root_.StackGlue.LowerDrain.last_step {D : Type} {driver : device.Device D} {now : time.Instant} {s next : Stack R MB}
+theorem _root_.StackGlue.LowerDrain.last_step {D : Type} {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm R MB}
     {dev nextDev : D} {marked changed : Bool} (run : LowerDrain driver now s dev marked next nextDev true changed)
     (ready : LowerStackReady s) : ∃ mid midDev, LowerStackReady mid ∧ mid.last_now = s.last_now ∧
-      iface.egress.InterfaceOf.lower_step driver mid now midDev = ok (.Nothing, next, nextDev) := by
+      iface.egress.InterfaceOf.lower_step lm.mem driver mid now midDev = ok (.Nothing, next, nextDev) := by
   generalize going : true = continued at run
   induction run with
   | idle step => exact ⟨_, _, ready, rfl, step⟩
@@ -141,7 +144,7 @@ end LinkClock
 
 variable {p : PublicProfile}
 
-theorem public_drain_ready_law (p : PublicProfile) {before : p.State} {now : time.Instant} {stack : Stack p.R p.MB}
+theorem public_drain_ready_law (p : PublicProfile) {before : p.State} {now : time.Instant} {stack : stackOn! p.link p.R p.MB}
     {dev : p.D} {marked changed : Bool} {m : PublicModel p}
     (run : LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed)
     (ready : LowerStackReady before.ifaceState.stack)

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -16,6 +17,8 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -23,25 +26,25 @@ variable {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
 
 section TcpFrame
 
-private theorem sync_link_due_last_now_frame {st st' : Stack R MB}
-    (h : Stack.sync_link_due st = ok st') :
+private theorem sync_link_due_last_now_frame {st st' : stackOn! lm R MB}
+    (h : Stack.sync_link_due lm.mem st = ok st') :
     st'.last_now = st.last_now := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> obtain rfl := Library.ok_inj h <;> rfl
 
 theorem prepare_tcp_ip_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpIpStep}
-    (h : tx.Stack.prepare_tcp_ip tcpMem st t = ok (step, st', t')) :
+    (h : tx.Stack.prepare_tcp_ip lm.mem tcpMem st t = ok (step, st', t')) :
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h <;> rfl
 
 private theorem defer_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {now : U64} {req : fictionet_interface_packets.Frame U32}
-    (h : tx.Stack.defer_tcp_eth tcpMem st t now req = ok (st', t')) :
+    (h : tx.Stack.defer_tcp_eth lm.mem tcpMem st t now req = ok (st', t')) :
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.DeferTcpEth.of_run h with
   | waits hask _ _ hsync _ =>
@@ -49,9 +52,9 @@ private theorem defer_tcp_eth_last_now
 
 theorem prepare_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {step : tx.TcpEthStep}
-    (h : tx.Stack.prepare_tcp_eth tcpMem st t = ok (step, st', t')) :
+    (h : tx.Stack.prepare_tcp_eth lm.mem tcpMem st t = ok (step, st', t')) :
     st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareTcpEth.of_run h with
   | idle _ | emit _ _ _ _ _ | refused _ _ _ _ _ | later _ _ _ _ | never _ _ _ => rfl
@@ -59,9 +62,9 @@ theorem prepare_tcp_eth_last_now
 
 private theorem emit_tcp_ip_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_ip tcpMem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_ip lm.mem tcpMem st t plan buf = ok (st', t', out')) :
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_ip at h
   dsimp only [] at h
@@ -88,9 +91,9 @@ private theorem emit_tcp_ip_last_now
 
 private theorem emit_tcp_eth_last_now
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    {st st' : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
+    {st st' : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
-    (h : tx.Stack.emit_tcp_eth tcpMem st t plan buf = ok (st', t', out')) :
+    (h : tx.Stack.emit_tcp_eth lm.mem tcpMem st t plan buf = ok (st', t', out')) :
     st'.last_now = st.last_now := by
   unfold tx.Stack.emit_tcp_eth at h
   dsimp only [] at h
@@ -157,10 +160,10 @@ theorem tcp_step_schedule_frame
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     (set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now) ∧
       set'.tcp.now = set.tcp.now ∧ set'.tcp.due_at = set.tcp.due_at := by
@@ -227,10 +230,10 @@ theorem tcp_step_frames
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     (set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now) ∧ set'.tcp.now = set.tcp.now := by
   obtain ⟨kept, clock, _⟩ := tcp_step_schedule_frame IS_IP driver tcp udp step
@@ -243,10 +246,10 @@ theorem tcp_step_keeps_udp
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now :=
   (tcp_step_frames IS_IP driver tcp udp step).1
@@ -257,7 +260,7 @@ private theorem tcp_turn_run_keeps_udp
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {ts : time.Instant} {udpMay : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun IS_IP driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went) :
@@ -287,10 +290,10 @@ theorem tcp_turn_keeps_udp
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {udpMay changed changed' : Bool} {went : iface.Went}
-    (turn : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcp udp s ts dev set udpMay changed =
+    (turn : iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcp udp s ts dev set udpMay changed =
       ok (went, s', dev', set', changed')) :
     set'.udp = set.udp ∧ s'.stack.last_now = s.stack.last_now := by
   obtain ⟨setMid, finalSent, tcpDone, run, _, rfl, _⟩ := tcp_turn_to_run turn

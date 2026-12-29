@@ -52,7 +52,7 @@ theorem made_is_start {p : PublicProfile} {A : Type} {acquire : Bool}
     {on : fictionet_net.iface.InterfaceOf p.R p.MB} {keys : fictionet_net.iface.build.SetKeys}
     {cfg : sockets.layout.SocketConfig}
     {memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr} {set}
-    (interfaced : fictionet_net.net.builder.Builder.interface p.driver b device now = ok (.Ok (on, keys), dev))
+    (interfaced : fictionet_net.net.builder.Builder.interface p.link.mem p.driver b device now = ok (.Ok (on, keys), dev))
     (setMade : fictionet_net.iface.build.set_of p.tcp p.udp cfg memory keys = ok (some set)) :
     ∃ start : PublicNetStart p (stateOf { iface := on, sockets := set } dev),
       Asked b cfg memory device now start := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinIpLogRead
 import StackProofs.Top.Glue.PollPublicPollJoinTimed
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
@@ -18,6 +19,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -41,8 +44,8 @@ end Still
 abbrev ipStill (R MB : Usize) := stillTakes (StackDriven.Prepare.ipTakes R MB)
 
 /-- Link with that IP. -/
-abbrev networkStill (R MB : Usize) :=
-  layer.Chain.Insts.Fictionet_coreLayerTakes (ipStill R MB) (ipStill R MB).LayerInst StackDriven.Prepare.linkTakes
+abbrev networkStill (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
+  layer.Chain.Insts.Fictionet_coreLayerTakes (ipStill R MB) (ipStill R MB).LayerInst lm.takes
     StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
 
 /-- What passed is one datagram from above and its packet, or has no packet handed down. -/

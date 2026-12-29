@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 theorem PublicCall.poll_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-      (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+      (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, next.toTuple)) :
     (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw model :=
   let ⟨after, seen, valid, there, kept, timed, rests⟩ := PublicCall.poll_shows reached ran

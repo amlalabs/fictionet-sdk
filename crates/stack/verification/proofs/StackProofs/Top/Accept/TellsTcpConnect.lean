@@ -23,7 +23,7 @@ variable {p : PublicProfile} {before : p.State} {s : Settings}
 theorem tellsCall_connect (held : AddressesHeld before.ifaceState.cx) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx : p.Iface)
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     TellsCall codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ answer next cx ran) := by

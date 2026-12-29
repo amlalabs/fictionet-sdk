@@ -37,7 +37,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
 private theorem synced_unowed {s : p.Iface} {set synced : p.Sockets} (unowed : set.udp.udp.send_error = none)
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok synced) : synced.udp.udp.send_error = none := by
+    (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s set = ok synced) : synced.udp.udp.send_error = none := by
   obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false => cases Library.ok_inj slow; exact unowed

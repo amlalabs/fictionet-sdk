@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRefusedLoop
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRead
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
@@ -13,6 +14,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -20,12 +23,12 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- The native `poll`, with its egress loop by what its steps answered: the device refused none of the
 calls of the loop exactly when no step of it answered Full. -/
 theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (limit : Usize) :
     ∃ input mid changed swept noFull frames rxEntries loopEntries loopCalls,
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
@@ -40,7 +43,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
         (frames.map (.received input.now limit) ++ [.nothing input.now]) input.state.dev ∧
       PublicDeviceOrder driver input.state.dev loopEntries loopCalls out.dev ∧
       PublicDeviceCall.AsksOnly loopCalls ∧ (∀ call ∈ loopCalls, call.now = input.now) ∧
-      iface.InterfaceOf.poll (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
+      iface.InterfaceOf.poll lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
         start.sockets = ok (answer, (out.recorded (rxEntries ++ loopEntries)).toTuple) := by
   obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
@@ -63,7 +66,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
 loop starts from, and then the calls of the loop, each an ask for room at the time of the
 poll, up to the device returned. -/
 theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (limit : Usize) :
     ∃ input frames rxEntries loopEntries loopCalls,
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
@@ -72,14 +75,14 @@ theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface
         (frames.map (.received input.now limit) ++ [.nothing input.now]) input.state.dev ∧
       PublicDeviceOrder driver input.state.dev loopEntries loopCalls out.dev ∧
       PublicDeviceCall.AsksOnly loopCalls ∧ (∀ call ∈ loopCalls, call.now = input.now) ∧
-      iface.InterfaceOf.poll (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
+      iface.InterfaceOf.poll lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
         start.sockets = ok (answer, (out.recorded (rxEntries ++ loopEntries)).toTuple) :=
   let ⟨input, _, _, _, _, frames, rx, sent, calls, prepared, _, _, _, _, _, _, rest⟩ := poll_answered returned limit
   ⟨input, frames, rx, sent, calls, prepared, rest⟩
 
 /-- The native `poll_egress`, with its egress loop by what its steps answered. -/
 theorem poll_egress_answered {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev
+    (returned : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept noFull entries calls,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
@@ -88,7 +91,7 @@ theorem poll_egress_answered {start out : State} {timestamp : time.Instant} {ans
       (PublicDeviceCall.NoneRefused calls ↔ noFull = true) ∧
       PublicDeviceOrder driver start.dev entries calls out.dev ∧
       PublicDeviceCall.AsksOnly calls ∧ (∀ call ∈ calls, call.now = eff) ∧
-      iface.egress.InterfaceOf.poll_egress (recordingDevice driver) tcp udp start.ifaceState timestamp
+      iface.egress.InterfaceOf.poll_egress lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp
         (start.dev, []) start.sockets = ok (answer, (out.recorded entries).toTuple) := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, run⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 returned
@@ -107,14 +110,14 @@ theorem poll_egress_answered {start out : State} {timestamp : time.Instant} {ans
 
 /-- The native `poll_egress`: every call is an ask for room at the time of the poll. -/
 theorem poll_egress_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev
+    (returned : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept entries calls,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
         out ∧
       PublicDeviceOrder driver start.dev entries calls out.dev ∧
       PublicDeviceCall.AsksOnly calls ∧ (∀ call ∈ calls, call.now = eff) ∧
-      iface.egress.InterfaceOf.poll_egress (recordingDevice driver) tcp udp start.ifaceState timestamp
+      iface.egress.InterfaceOf.poll_egress lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp
         (start.dev, []) start.sockets = ok (answer, (out.recorded entries).toTuple) :=
   let ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, _, entries, calls, run, _, _, rest⟩ :=
     poll_egress_answered returned
@@ -124,13 +127,13 @@ theorem poll_egress_asks {start out : State} {timestamp : time.Instant} {answer 
 its `IngressSingleRun`, released, or of none. It asks for no room. -/
 theorem poll_ingress_single_asks {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (returned : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
+    (returned : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (limit : Usize) :
     ∃ eff timed cfg acquiring active ready frame entries,
       IngressSingleRun driver tcp udp timestamp start eff timed cfg acquiring active ready frame answer out ∧
       PublicDeviceOrder driver start.dev entries
         (frame.elim [.nothing eff] fun frame => [.received eff limit frame]) out.dev ∧
-      iface.ingress.InterfaceOf.poll_ingress_single (recordingDevice driver) tcp udp start.ifaceState timestamp
+      iface.ingress.InterfaceOf.poll_ingress_single lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp
         (start.dev, []) start.sockets = ok (answer, (out.recorded entries).toTuple) := by
   obtain ⟨_, whole, _, _, _, all⟩ := poll_ingress_single_recorded returned
   have again := all []

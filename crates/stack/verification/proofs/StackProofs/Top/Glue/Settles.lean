@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.CalledTables
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.PollPublicLinkPrepared
@@ -10,23 +11,24 @@ picked. Whatever the stack does without telling the transports keeps it (`Untold
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerTop
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
 
 /-- What is the same in `s` as in `start`. -/
-structure Settles (start s : Stack R MB) : Prop where
+structure Settles (start s : stackOn! lm R MB) : Prop where
   link : LinkSettled s.last_now start.link s.link
   hops : HopsKept start.ip s.ip
   /-- So are the tests of the host's own addresses, and the default routers. -/
   six : s.ip.host.six = start.ip.host.six
   clock : s.last_now = start.last_now
 
-theorem Untold.settles {start a b : Stack R MB} (untold : Untold a b) (held : Settles start a) : Settles start b where
+theorem Untold.settles {start a b : stackOn! lm R MB} (untold : Untold a b) (held : Settles start a) : Settles start b where
   link := untold.settled held.link
   hops := held.hops.trans untold.ip
   six := untold.six.trans held.six
@@ -54,14 +56,14 @@ theorem Settles.start (lower : PublicLowerReached p i m)
   | Ip => exact .of_bare (lower.bare_link medium).quiet medium lower.called room reached none_.idle owes
   | Ethernet => exact .of_start (reached_ethernet lower none_.1 medium) lower.called.ready.1 room reached none_.idle owes
 
-variable {start a : Stack R MB}
+variable {start a : stackOn! lm R MB}
 
 /-- What waited for a lookup waits. -/
 theorem Settles.later (held : Settles start a) : StaysLater start.link a.link := held.link.stays_later
 
 /-- Link carries the families it carried. -/
 theorem Settles.family (held : Settles start a) (address : addresses.Address) :
-    fictionet_layer_link.Link.supports_family linkMem a.link address = fictionet_layer_link.Link.supports_family linkMem start.link address :=
+    fictionet_layer_link.Link.supports_family p.link.mem a.link address = fictionet_layer_link.Link.supports_family p.link.mem start.link address :=
   held.link.supports_family address
 
 #print axioms Untold.settles

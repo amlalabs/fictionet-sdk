@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Discovery.SendingQuiet
@@ -14,12 +15,11 @@ for Ethernet IPv6 `Stale → Delay` at `U64.max - 1`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link
-open StackDriven.Prepare (linkTakes)
-open StackEffect.Tx (linkMem)
-open LinkEffect (LinkQuietFields apply6_update_no_actions_quiet link_sending6_preserves_quiet_fields
-  resolve_owed_na_eq_self_of_empty)
+open LinkEffect (LinkQuietFields apply6_update_no_actions_quiet link_sending6_preserves_quiet_fields resolve_owed_na_eq_self_of_empty)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -38,9 +38,9 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 `stack.link_due`, and `stack.last_now` completely unchanged. -/
 theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step true driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.link = s.stack.link ∧
       s'.stack.link_due = s.stack.link_due ∧
@@ -78,17 +78,17 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
 followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
 theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step false driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step false lm.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧
-    ∃ (plan : tx.EthPlan) (l1 : StackDriven.LinkState),
-      Link.send_to linkMem s.stack.link plan.link_request = ok (.Now plan.mac, l1) ∧
+    ∃ (plan : tx.EthPlan) (l1 : lm.State),
+      Link.send_to lm.mem s.stack.link plan.link_request = ok (.Now plan.mac, l1) ∧
       ((s'.stack.link = l1 ∧ s'.stack.link_due = s.stack.link_due) ∨
         ∃ (a : Std.Array U8 16#usize) (buf out' : Slice U8),
           plan.link_request.next_hop = .V6 a ∧
-          Link.wrap_resolved linkMem l1 s.stack.last_now plan.link_request plan.mac buf =
+          Link.wrap_resolved lm.mem l1 s.stack.last_now plan.link_request plan.mac buf =
             ok (s'.stack.link, out') ∧
           s'.stack.link_due.val = min s'.stack.link.due.val s'.stack.link.arp_due.val) := by
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -99,7 +99,7 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
   | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; cases step.1
   | Emit plan =>
     have hst1 : st1.last_now = s.stack.last_now ∧ st1.link_due = s.stack.link_due ∧
-        Link.send_to linkMem s.stack.link plan.link_request = ok (.Now plan.mac, st1.link) := by
+        Link.send_to lm.mem s.stack.link plan.link_request = ok (.Now plan.mac, st1.link) := by
       cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
       | emit _ _ hto _ _ => exact ⟨rfl, rfl, hto⟩
     obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
@@ -140,7 +140,7 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
             split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
           cases (Library.ok_pair_inj haddr).1
           refine ⟨hend.2.2.trans (hs2Fields.2.trans hst1.1), plan, st1.link, hst1.2.2, Or.inr ?_⟩
-          have hwrap' : Link.wrap_resolved linkMem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st2.link, out2) := by
+          have hwrap' : Link.wrap_resolved lm.mem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st2.link, out2) := by
             rw [hend.1, hs2Fields.1, ← hst1.1]; exact hwrap
           exact ⟨a, s4, out2, hnh, hwrap', by rw [hend.2.1, hend.1]; exact hdue⟩
       · cases (Library.ok_pair_inj hemit).1

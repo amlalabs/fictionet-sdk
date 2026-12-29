@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -16,6 +17,8 @@ open fictionet_interface_datagrams_with_ports
 open UdpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -96,7 +99,7 @@ theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : Rows
     let ⟨_, now⟩ := added.some_ i row read
     ⟨_, now, rfl, rfl⟩) added.none_
 
-theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {len : Usize}
+theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
@@ -105,7 +108,7 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
-theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
@@ -116,9 +119,9 @@ theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack
   | queued _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem udpSockets_send_slice_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS} {data : Slice U8} {to_ : sockets.udp.UdpTo}
+    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases answer with
   | Ok _ =>

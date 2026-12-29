@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 import StackProofs.Top.Glue.PollNetTraceLinkStationModelReads
 import LinkLayer.Top.Form.Setters.StationAddress
@@ -14,9 +15,11 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : StackDriven.LinkState}
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : lm.State}
   {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
 /-- At the Link's clock, with IPv6 and without. -/
@@ -34,9 +37,9 @@ theorem configuredLinkRel_set_address (rel : configuredLinkRelForMedium cfg mtu 
 
 /-- With the Link's clock behind the stack's. The target clock stays. -/
 theorem configuredLinkStage_set_address
-    (staged : (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage link target l h)
+    (staged : (configuredLinkStagedClockLaws lm R MB cfg mtu .Ethernet).Stage link target l h)
     (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
-    (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage (withStationAddress link address) target
+    (configuredLinkStagedClockLaws lm R MB cfg mtu .Ethernet).Stage (withStationAddress link address) target
       (l ++ [setAddressEv address individual]) h := by
   by_cases ipv6 : 1280 ≤ mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at staged ⊢
@@ -53,7 +56,7 @@ theorem configuredLinkRel_address_at (rel : configuredLinkRelForMedium cfg mtu .
   · exact DisabledV6EthConfigRel.address_at rel.1
 
 theorem configuredLinkStage_address_at
-    (staged : (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage link target l h) :
+    (staged : (configuredLinkStagedClockLaws lm R MB cfg mtu .Ethernet).Stage link target l h) :
     LinkAddressAt cfg l link := by
   by_cases ipv6 : 1280 ≤ mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at staged

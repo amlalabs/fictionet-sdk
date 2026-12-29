@@ -48,7 +48,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
     (owes : ∀ {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p},
       TurnStarts after.ifaceState turn → part <+: seen → m.Follows part at_ →
       PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_ →
-      ∀ {plan ready}, tx.Stack.prepare_lower turn.iface.stack = ok (some (.Ip plan), ready) →
+      ∀ {plan ready}, tx.Stack.prepare_lower p.link.mem turn.iface.stack = ok (some (.Ip plan), ready) →
         IpLayerTop.NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)))
     {frame : List U8} (wrote : frame ∈ step.wrote) (ipv4 : word frame 12 = 0x0800)
     (own : long frame 26 ∈ (heldBy step.addressing false).map Prod.fst) : RightStation g step frame := by

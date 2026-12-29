@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.TcpMarkInput
@@ -51,6 +52,8 @@ functions, walked by `table_run`. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Kept
 
@@ -257,8 +260,8 @@ macro_rules
   | `(tactic| table_same) => `(tactic| exact TableKept.host ‹_› fun _ _ idle => idle.set_device_mtu ‹_›)
 
 /-- `connect`. -/
-theorem connect_leaves {R MB : Usize} {x1} {x2 : iface.InterfaceOf R MB} {x3 x4} (kept : TableKept tcp N s) :
-    Answers (sockets.tcp_calls.TcpSockets.connect tcp s x1 x2 x3 x4) (fun r => TableKept tcp N r.2.1) := by
+theorem connect_leaves {R MB : Usize} {x1} {x2 : ifaceOn! lm R MB} {x3 x4} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp_calls.TcpSockets.connect tcp lm.mem s x1 x2 x3 x4) (fun r => TableKept tcp N r.2.1) := by
   unfold sockets.tcp_calls.TcpSockets.connect
   table_run tcp N
 

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollNativeIpAdmissionKept
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
@@ -12,6 +13,8 @@ open Machines.Calls FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
@@ -20,7 +23,7 @@ variable {p : PublicProfile}
 answers. -/
 theorem ipNativeUnified_group_kept {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv}
-    {h : List IpEv} {before out : Stack R MB} {call : MulticastCall} {answer : Bool}
+    {h : List IpEv} {before out : stackOn! lm R MB} {call : MulticastCall} {answer : Bool}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (ran : call.run before = ok (answer, out)) :
     MulticastKept before out := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := live
@@ -30,7 +33,7 @@ theorem ipNativeUnified_group_kept {R MB : Usize} {c₀ : fictionet_layer_ip.Con
 
 /-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
-    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp} (ran : call.run before.stack = ok (answer, out))
+    {out : stackOn! p.link p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp} (ran : call.run before.stack = ok (answer, out))
     (native : IpNativeCall op before.stack.last_now before.stack.ip out.ip) :
     ∃ owed, IpCallsRan [⟨op, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
@@ -58,7 +61,7 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
 
 /-- The call shows one event of IP, the group call with its answer, and nothing else. -/
 theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp}
+    {out : stackOn! p.link p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp}
     (ran : call.run before.ifaceState.stack = ok (answer, out))
     (native : IpNativeCall op before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])

@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readIpAddrs_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : Slice fictionet_core.addresses.Cidr}
-      (ran : iface.InterfaceOf.ip_addrs before.ifaceState = ok answer) :
+      (ran : iface.InterfaceOf.ip_addrs p.link.mem before.ifaceState = ok answer) :
     (PublicCall.readIpAddrs (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 

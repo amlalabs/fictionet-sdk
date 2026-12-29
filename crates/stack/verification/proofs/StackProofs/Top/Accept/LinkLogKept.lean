@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.LinkLog
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 
@@ -12,10 +13,12 @@ open Machines Machines.Rfc Machines.Calls LinkLayerForm StackGlue.Poll
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {c : _root_.Link.Calls.Config} {mtu : Aeneas.Std.U32} {medium : fictionet_layer_link.Medium}
-  {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : List PollLinkEv} {t : Nat} {ahead : Prop}
+  {s : lm.State} {l : List LinkConfigEv} {h : List PollLinkEv} {t : Nat} {ahead : Prop}
 
 /-- No call of the link's API that gives or takes an address crossed. -/
 def NoAddressCall (h : List PollLinkEv) : Prop :=

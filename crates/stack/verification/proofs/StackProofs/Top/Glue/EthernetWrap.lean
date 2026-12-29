@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.IfaceChain
 import FictionetStack.Groups.tx_Stack_emit_udp_eth
 import LinkLayer.Inv.State.Memory
@@ -12,14 +13,15 @@ open fictionet_core fictionet_layer_link fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
-open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTakes linkTold networkTakes)
-open StackEffect.Tx (linkMem)
+open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTold networkTakes)
 
 /-- The joined wrapper writes the same IP slice and uses the prepared MAC
 when Link still resolves the request to that MAC without updating its state. -/
-theorem ethernet_network_wrap_eq {R MB : Usize} (s : Stack R MB)
+theorem ethernet_network_wrap_eq {R MB : Usize} (s : stackOn! lm R MB)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
     (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
@@ -27,27 +29,27 @@ theorem ethernet_network_wrap_eq {R MB : Usize} (s : Stack R MB)
     (put : Slice U8 → Slice U8)
     (medium : s.link.medium = .Ethernet)
     (ipHeader : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
-    (linkHeader : linkTakes.LayerInst.header s.link header.requested =
+    (linkHeader : lm.takes.LayerInst.header s.link header.requested =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, s.link))
-    (chosen : Link.destination_for_send linkMem s.link header.requested.next_hop = ok (some mac, s.link))
+    (chosen : Link.destination_for_send lm.mem s.link header.requested.next_hop = ok (some mac, s.link))
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       input { start := HEADER } = ok (packet, put))
     (ipWrap : (ipLayer R MB).wrap s.ip s.last_now request packet = ok (ip, wire)) :
-    (networkTakes R MB).LayerInst.wrap ⟨s.link, s.ip, pending⟩ s.last_now request input =
+    (networkTakes lm R MB).LayerInst.wrap ⟨s.link, s.ip, pending⟩ s.last_now request input =
       (do
-        let (link, bytes) ← Link.wrap_resolved linkMem s.link s.last_now header.requested mac (put wire)
+        let (link, bytes) ← Link.wrap_resolved lm.mem s.link s.last_now header.requested mac (put wire)
         ok (⟨link, ip, pending⟩, bytes)) := by
   change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes R MB) (ipLayer R MB)
-    linkTakes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ s.last_now request input = _
+    lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ s.last_now request input = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.wrap layer.wrap_through
   rw [ipHeader, bind_ok]
   simp only [uncurry_apply_pair]
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-    linkMem s.link header.requested = _ at linkHeader
+    lm.mem s.link header.requested = _ at linkHeader
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     (StackEffect.Tx.ipMem R MB) s.ip s.last_now request packet = _ at ipWrap
   simp only [linkHeader, bind_ok, uncurry_apply_pair, part, ipWrap]
-  rw [LinkEffect.wrap_to_destination linkMem medium chosen]
+  rw [LinkEffect.wrap_to_destination lm.mem medium chosen]
   rw [Std.bind_assoc]
   congr 1
   funext ⟨link, bytes⟩
@@ -74,12 +76,12 @@ private theorem written_header_length {packet frame : Slice U8}
 
 /-- A resolved Link wrap preserves the length of the borrowed frame. -/
 theorem resolved_frame_length
-    {link next : LinkLayerState.ArrayLink} {tick : U64}
+    {link next : lm.State} {tick : U64}
     {request : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
     {packet frame : Slice U8} (room : 14 ≤ packet.length)
-    (run : Link.wrap_resolved linkMem link tick request mac packet = ok (next, frame)) :
+    (run : Link.wrap_resolved lm.mem link tick request mac packet = ok (next, frame)) :
     frame.length = packet.length := by
-  cases LinkEffect.wrap_resolved_to_run linkMem run with
+  cases LinkEffect.wrap_resolved_to_run lm.mem run with
   | bare => rfl
   | v4 _ _ _ write => exact written_header_length room write
   | v6 _ _ _ _ write => exact written_header_length room write

@@ -15,7 +15,6 @@ The relation, clock, and ARP rows belong to the same suffix selected by the nati
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (linkTakes)
 open StackHeadlineJoin (linkApi)
 open LinkLayerForm (LinkConfigEv LinkArpRecord)
 
@@ -25,16 +24,16 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-def LinkArpAt (base : PublicBase p) (s : StackDriven.LinkState) (l : List LinkConfigEv) : Prop :=
+def LinkArpAt (base : PublicBase p) (s : p.link.State) (l : List LinkConfigEv) : Prop :=
   base.medium = .Ethernet → s.now.val < U64.max ∧ LinkArpRecord base.linkCfg s l
 
 /-- Read the actual preparation from Link Top at the same two logs used by the lower step. -/
-theorem PublicBase.prepare_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.prepare_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {offer : Option (layer.Header fictionet_interface_frames.Device)}
     {l es : List LinkConfigEv} {h : List PollLinkEv}
     (ethernet : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h) (returned : base.link.Rel₁ after (l ++ es) h)
-    (ordinary : ∀ e ∈ es, LinkEvNormal e) (run : linkTakes.LayerInst.prepare before now = ok (offer, after))
+    (ordinary : ∀ e ∈ es, LinkEvNormal e) (run : p.link.takes.LayerInst.prepare before now = ok (offer, after))
     (within : after.now.val < U64.max)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
@@ -50,7 +49,7 @@ theorem PublicBase.prepare_arp_record (base : PublicBase p) {before after : Stac
 /-- A Link call's stamped suffix keeps the reached Ethernet clock below the
 native end-of-time value. -/
 theorem PublicBase.arp_clock_lt_of_stamped (base : PublicBase p)
-    {before after : StackDriven.LinkState} {l out : List LinkConfigEv} {h tail : List PollLinkEv} {now : U64}
+    {before after : p.link.State} {l out : List LinkConfigEv} {h tail : List PollLinkEv} {now : U64}
     (ethernet : base.medium = .Ethernet) (prior : base.link.Rel₁ before l h)
     (returned : base.link.Rel₁ after out tail) (early : before.now.val < U64.max)
     (stamped : Stamped base.link.r₁ l now out) : after.now.val < U64.max := by
@@ -66,7 +65,7 @@ theorem PublicBase.arp_clock_lt_of_stamped (base : PublicBase p)
   rw [← configuredLinkRel_latest returned, IpLayerTop.latest_append, clock]
   exact Nat.max_lt.mpr ⟨early, lt_of_le_of_lt timed (Nat.max_lt.mpr ⟨capped, early⟩)⟩
 
-theorem LinkArpAt.step (base : PublicBase p) {s next : StackDriven.LinkState}
+theorem LinkArpAt.step (base : PublicBase p) {s next : p.link.State}
     {g l : List LinkConfigEv} {h k : List PollLinkEv} {now : U64}
     (before : LinkArpAt base s g) (prior : base.link.Rel₁ s g h)
     (after : base.link.Rel₁ next l k) (time : Stamped base.link.r₁ g now l)
@@ -77,10 +76,10 @@ theorem LinkArpAt.step (base : PublicBase p) {s next : StackDriven.LinkState}
 /-- A header reads the rows and only writes the lookup hint. Its refusal
 append, when selected, is part of the same returned relation. -/
 theorem PublicBase.header_arp_record (base : PublicBase p)
-    {before after : StackDriven.LinkState} {l es : List LinkConfigEv} {h tail : List PollLinkEv}
+    {before after : p.link.State} {l es : List LinkConfigEv} {h tail : List PollLinkEv}
     {request : fictionet_interface_packets.Frame U32} {answer}
     (prior : base.link.Rel₁ before l h) (returned : base.link.Rel₁ after (l ++ es) (h ++ tail))
-    (run : linkTakes.LayerInst.header before request = ok (answer, after))
+    (run : p.link.takes.LayerInst.header before request = ok (answer, after))
     (ordinary : ∀ e ∈ es, LinkEvNormal e) (noFrame : ∀ frame, .below frame ∉ tail)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
@@ -90,12 +89,12 @@ theorem PublicBase.header_arp_record (base : PublicBase p)
   exact LinkLayerForm.header_arp_record run kept keptAfter ordinary noFrame record
 
 /-- The ARP receipt of the Link-owned frame actually written to the device. -/
-theorem PublicBase.emit_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.emit_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {buffer wire : Slice U8} {l es : List LinkConfigEv} {h : List PollLinkEv}
     (eth : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h)
     (returned : base.link.Rel₁ after (l ++ es) (h ++ [.down (.unit () wire.val)]))
-    (normal : ∀ e ∈ es, LinkEvNormal e) (run : linkTakes.LayerInst.emit before now buffer = ok (after, wire))
+    (normal : ∀ e ∈ es, LinkEvNormal e) (run : p.link.takes.LayerInst.emit before now buffer = ok (after, wire))
     (within : after.now.val < U64.max) (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
   rw [base.linkRel, eth] at prior returned
@@ -108,13 +107,13 @@ theorem PublicBase.emit_arp_record (base : PublicBase p) {before after : StackDr
     exact prior.1.emit_arp_record returned.1 normal run within record
 
 /-- The ARP receipt of the transport frame that Link actually wrapped. -/
-theorem PublicBase.wrap_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.wrap_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {buffer wire : Slice U8} {l es : List LinkConfigEv} {h : List PollLinkEv}
     {request : fictionet_interface_packets.Frame U32} {body padded : List U8}
     (eth : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h)
     (returned : base.link.Rel₁ after (l ++ es) (h ++ [.above (.unit request body), .down (.unit () padded)]))
-    (normal : ∀ e ∈ es, LinkEvNormal e) (run : linkTakes.LayerInst.wrap before now request buffer = ok (after, wire))
+    (normal : ∀ e ∈ es, LinkEvNormal e) (run : p.link.takes.LayerInst.wrap before now request buffer = ok (after, wire))
     (within : after.now.val < U64.max) (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
   rw [base.linkRel, eth] at prior returned
@@ -128,10 +127,10 @@ theorem PublicBase.wrap_arp_record (base : PublicBase p) {before after : StackDr
 
 /-- What the selected preparation proves about the later write of its own frame. -/
 def ArpLinkWrites (base : PublicBase p) (l : List LinkConfigEv) (now : U64)
-    (before : StackDriven.LinkState) (h : List PollLinkEv)
+    (before : p.link.State) (h : List PollLinkEv)
     (offer : Option (layer.Header fictionet_interface_frames.Device)) : Prop :=
-  ∀ hd, offer = some hd → ∀ buffer wire : Slice U8, ∀ after : StackDriven.LinkState, buffer.length = hd.len.val →
-    linkTakes.LayerInst.emit before now buffer = ok (after, wire) →
+  ∀ hd, offer = some hd → ∀ buffer wire : Slice U8, ∀ after : p.link.State, buffer.length = hd.len.val →
+    p.link.takes.LayerInst.emit before now buffer = ok (after, wire) →
     base.medium = .Ethernet → before.now.val < U64.max →
     LinkLayerForm.LinkArpRecord base.linkCfg before l →
     ∃ es, base.link.Rel₁ after (l ++ es) (h ++ [.down (.unit () wire.val)]) ∧
@@ -140,11 +139,11 @@ def ArpLinkWrites (base : PublicBase p) (l : List LinkConfigEv) (now : U64)
 
 /-- The actual Link preparation supplies the stamped history and its ARP
 facts together. The same selected suffix is used for both. -/
-theorem PublicBase.prepare_with_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.prepare_with_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {offer : Option (layer.Header fictionet_interface_frames.Device)}
     {l : List LinkConfigEv} {h : List PollLinkEv}
     (prior : base.link.Rel₁ before l h)
-    (run : linkTakes.LayerInst.prepare before now = ok (offer, after))
+    (run : p.link.takes.LayerInst.prepare before now = ok (offer, after))
     (bounded : before.now.val < U64.max) :
     ∃ es, base.link.Rel₁ after (l ++ es) h ∧ Stamped base.link.r₁ l now (l ++ es) ∧
       (∀ e ∈ es, LinkEvNormal e) ∧
@@ -181,11 +180,11 @@ theorem PublicBase.prepare_with_arp_record (base : PublicBase p) {before after :
 /-- Reuse the literal retry lookup and its returned Link log. Resolving the
 next hop can displace a pair, so its Top receipt supplies both ARP facts. -/
 theorem PublicBase.want_arp_record (base : PublicBase p)
-    {before after : StackDriven.LinkState} {now : U64}
+    {before after : p.link.State} {now : U64}
     {request : fictionet_interface_packets.Frame U32} {l : List LinkConfigEv} {h : List PollLinkEv}
     (ethernet : base.medium = .Ethernet)
     (beforeRfc : base.link.Rel₁ before l h) (bounded : before.now.val < U64.max)
-    (run : linkTakes.LayerInst.want before now request = ok after)
+    (run : p.link.takes.LayerInst.want before now request = ok after)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     ∃ es, base.link.Rel₁ after (l ++ es) h ∧ Stamped base.link.r₁ l now (l ++ es) ∧
       (∀ e ∈ es, LinkEvNormal e) ∧ LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
@@ -213,24 +212,24 @@ theorem PublicBase.want_arp_record (base : PublicBase p)
       ⟨pairs record.1, stamps record.2⟩⟩
 
 theorem PublicBase.want_retry_arp_record (base : PublicBase p)
-    {before after : StackDriven.LinkState} {now : U64} {retry : layer.Retry}
+    {before after : p.link.State} {now : U64} {retry : layer.Retry}
     {request : fictionet_interface_packets.Frame U32} {l : List LinkConfigEv} {h : List PollLinkEv}
     (ethernet : base.medium = .Ethernet)
     (beforeRfc : base.link.Rel₁ before l h) (bounded : before.now.val < U64.max)
-    (run : linkTakes.LayerInst.want_retry before now request = ok (some retry, after))
+    (run : p.link.takes.LayerInst.want_retry before now request = ok (some retry, after))
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     ∃ es, base.link.Rel₁ after (l ++ es) h ∧ Stamped base.link.r₁ l now (l ++ es) ∧
       (∀ e ∈ es, LinkEvNormal e) ∧ LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) :=
   base.want_arp_record ethernet beforeRfc bounded (LinkLayerTop.want_of_want_retry _ run) record
 
 /-- The actual unsent branch keeps the record on the selected Link suffix. -/
-theorem PublicBase.unsent_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.unsent_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
     {l es : List LinkConfigEv} {h tail : List PollLinkEv}
     (eth : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h) (returned : base.link.Rel₁ after (l ++ es) (h ++ tail))
     (ordinary : ∀ e ∈ es, LinkEvNormal e) (noFrame : ∀ frame, .below frame ∉ tail)
-    (run : linkTakes.LayerInst.unsent before now why = ok after)
+    (run : p.link.takes.LayerInst.unsent before now why = ok after)
     (within : after.now.val < U64.max)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
@@ -246,13 +245,13 @@ theorem PublicBase.unsent_arp_record (base : PublicBase p) {before after : Stack
       ordinary noFrame run within record
 
 /-- The actual deferred branch keeps the record on the selected Link suffix. -/
-theorem PublicBase.deferred_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.deferred_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64}
     {l es : List LinkConfigEv} {h tail : List PollLinkEv}
     (eth : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h) (returned : base.link.Rel₁ after (l ++ es) (h ++ tail))
     (ordinary : ∀ e ∈ es, LinkEvNormal e) (noFrame : ∀ frame, .below frame ∉ tail)
-    (run : linkTakes.LayerInst.deferred before now = ok after)
+    (run : p.link.takes.LayerInst.deferred before now = ok after)
     (within : after.now.val < U64.max)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) := by
@@ -268,7 +267,7 @@ theorem PublicBase.deferred_arp_record (base : PublicBase p) {before after : Sta
       ordinary noFrame run within record
 
 /-- An actual upper call keeps the reached ARP record on its returned log. -/
-theorem PublicBase.call_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.call_arp_record (base : PublicBase p) {before after : p.link.State}
     {now : U64} {request : fictionet_interface_packets.LinkCall} {answer_ : fictionet_interface_packets.LinkAnswer}
     {l es : List LinkConfigEv} {h : List PollLinkEv} (eth : base.medium = .Ethernet)
     (prior : base.link.Rel₁ before l h)
@@ -288,20 +287,20 @@ theorem PublicBase.call_arp_record (base : PublicBase p) {before after : StackDr
 /-- The actual Ethernet receive, its optional upper refusal, and both ARP
 facts on the exact Link log of each returned state. With IPv6 on, it gives a place away
 only for a neighbor its message names. -/
-theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : StackDriven.LinkState}
+theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : p.link.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} {now : U64}
     {frame : fictionet_interface_frames.Wire (Slice U8)}
     {answer_ : layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
     (eth : base.medium = .Ethernet) (prior : base.link.Rel₁ before l h)
     (fits : frame.bytes.length ≤ before.receive_limit.val) (early : before.now.val < U64.max)
-    (ran : StackDriven.Prepare.linkTakes.arrive before now frame = ok (answer_, after))
+    (ran : p.link.takes.arrive before now frame = ok (answer_, after))
     (notHeld : answer_ ≠ .Held) (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
     (∃ es, base.link.Rel₁ after (l ++ es) (h ++ .below frame :: answer answer_) ∧
       Stamped base.link.r₁ l now (l ++ es) ∧ (∀ ev ∈ es, LinkEvNormal ev) ∧
       LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
       (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
       (∀ packet, answer_ = .Up packet → ∀ why, ∃ next tail,
-        StackDriven.Prepare.linkTakes.refused after now why = ok next ∧
+        p.link.takes.refused after now why = ok next ∧
         base.link.Rel₁ next (l ++ es ++ tail) (h ++ .below frame :: answer answer_ ++ [.above (.refusal why)]) ∧
         Stamped base.link.r₁ l now (l ++ es ++ tail) ∧ (∀ ev ∈ tail, LinkEvNormal ev) ∧
         LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail) ∧
@@ -383,16 +382,16 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : Stack
 
 /-- Pull true notices in the order Link hands them up, and keep the ARP
 record even when the upper layer refuses the selected notice. -/
-theorem PublicBase.pull_arp_record (base : PublicBase p) {before : StackDriven.LinkState}
+theorem PublicBase.pull_arp_record (base : PublicBase p) {before : p.link.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} (now : U64)
     (eth : base.medium = .Ethernet) (prior : base.link.Rel₁ before l h) (early : before.now.val < U64.max)
     (record : LinkLayerForm.LinkArpRecord base.linkCfg before l) :
-    ∃ answer_ after es, linkTakes.pull before now = ok (answer_, after) ∧
+    ∃ answer_ after es, p.link.takes.pull before now = ok (answer_, after) ∧
       base.link.Rel₁ after (l ++ es) (h ++ pulled answer_) ∧ Stamped base.link.r₁ l now (l ++ es) ∧
       (∀ ev ∈ es, LinkEvNormal ev) ∧ LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
       (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
       (∀ packet, answer_ = .Up packet → ∀ why, ∃ next tail,
-        linkTakes.refused after now why = ok next ∧
+        p.link.takes.refused after now why = ok next ∧
         base.link.Rel₁ next (l ++ es ++ tail) (h ++ [.up (.record packet), .above (.refusal why)]) ∧
         Stamped base.link.r₁ l now (l ++ es ++ tail) ∧ (∀ ev ∈ tail, LinkEvNormal ev) ∧
         LinkLayerForm.LinkArpRecord base.linkCfg next (l ++ es ++ tail) ∧

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
@@ -11,9 +12,11 @@ what it needs for that and keeps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls StackEffect
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -86,11 +89,11 @@ private theorem ip_takes_notice {ip : StackDriven.IpState R MB} {mtu : U32} {now
 
 /-- **The loop returns** from a Link at its history and an IP at its own. -/
 theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : UpperTold upper K)
-    {linkBase : StackDriven.LinkState} {mtu : U32} {E : Type} {pack : LinkBundlePack linkBase mtu E}
+    {linkBase : lm.State} {mtu : U32} {E : Type} {pack : LinkBundlePack linkBase mtu E}
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h) (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val) {now : U64} (left : StackDriven.LinkState → Nat)
-    (lowers : ∀ {s s' l h x}, pack.Rel₁ s l h → linkTakes.pull s now = ok (.Up x, s') → left s' < left s)
-    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB} {u : U} {ll lh il ih}
+    (ipMtu : cfg.mtu.val = mtu.val) {now : U64} (left : lm.State → Nat)
+    (lowers : ∀ {s s' l h x}, pack.Rel₁ s l h → lm.takes.pull s now = ok (.Up x, s') → left s' < left s)
+    {link : lm.State} {ip : StackDriven.IpState R MB} {u : U} {ll lh il ih}
     (linkLive : pack.Rel₁ link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip il ih)
     (clock : ip.host.now.val ≤ callTime now) (told : K u) :
     ∃ last final u', DrainRun upper now link ip u (last, final, u') ∧ K u' ∧ (∃ l h, pack.Rel₁ last l h) ∧
@@ -105,7 +108,7 @@ theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : Upp
   | Up x =>
     have fits := hands _ _ x ⟨ll ++ es, reached⟩ (by simp [Machines.Calls.pulled])
     obtain ⟨taken, failure, read, _, _, done, gave, named, ipNext, bound⟩ := ip_takes_notice ipLive ipMtu clock
-      (LinkEffect.pull_up_notice StackEffect.Tx.linkMem link now pull) fits
+      (LinkEffect.pull_up_notice lm.mem link now pull) fits
     obtain ⟨u₁, handed, keep₁⟩ : ∃ u₁, (match (generalizing := false) failure with
         | none => ok u
         | some resolution => upper.failed_v6 u now resolution) = ok u₁ ∧ K u₁ := by

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Constants
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -20,6 +21,8 @@ open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -45,8 +48,8 @@ structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) wher
 /-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
 theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (made : iface.InterfaceOf.new R MB driver address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
+    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
       IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
       ∀ q, ipStart q → q.ring = 4 := by
@@ -112,7 +115,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     have read := congrArg Stack.ip fresh
     exact read
   have mediumEq : state.ifaceState.stack.link.medium = start.fresh.stack.link.medium := by
-    have read := congrArg (fun s : Stack p.R p.MB => s.link.medium) fresh
+    have read := congrArg (fun s : stackOn! p.link p.R p.MB => s.link.medium) fresh
     exact read
   have valid := iface_new_udpSourcesValid start.ifaceNew
   obtain ⟨caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew

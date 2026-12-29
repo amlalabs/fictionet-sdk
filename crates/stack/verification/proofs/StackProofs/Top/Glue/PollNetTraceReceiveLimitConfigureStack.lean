@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
 
@@ -15,16 +16,18 @@ open LinkReceiveLimit (unboundedReceive unboundedReceive_set_ipv4_broadcasts)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-def unboundedStack (stack : Stack R MB) : Stack R MB :=
+def unboundedStack (stack : stackOn! lm R MB) : stackOn! lm R MB :=
   { stack with link := unboundedReceive stack.link }
 
 /-- The stack's copy of the IP addresses and sizes reads no receive limit. -/
-private theorem copied_unbounded (stack : Stack R MB) :
-    Stack.copied (unboundedStack stack) = (Stack.copied stack >>= fun out => ok (unboundedStack out)) := by
+private theorem copied_unbounded (stack : stackOn! lm R MB) :
+    Stack.copied lm.mem (unboundedStack stack) = (Stack.copied lm.mem stack >>= fun out => ok (unboundedStack out)) := by
   unfold Stack.copied
   simp only [Std.bind_assoc, bind_tc_eq]
   refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun ⟨v4, v6⟩ => ?_
@@ -33,15 +36,15 @@ private theorem copied_unbounded (stack : Stack R MB) :
   repeat refine LinkMarkFree.bind_congr' fun _ => ?_
   rfl
 
-private theorem sync_link_due_unbounded (stack : Stack R MB) :
-    Stack.sync_link_due (unboundedStack stack) = (Stack.sync_link_due stack >>= fun out => ok (unboundedStack out)) := by
+private theorem sync_link_due_unbounded (stack : stackOn! lm R MB) :
+    Stack.sync_link_due lm.mem (unboundedStack stack) = (Stack.sync_link_due lm.mem stack >>= fun out => ok (unboundedStack out)) := by
   unfold Stack.sync_link_due
   simp only [show (unboundedStack stack).link.due = stack.link.due from rfl,
     show (unboundedStack stack).link.arp_due = stack.link.arp_due from rfl]
   split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
 
 /-- The IPv4 addresses that stay in front of Link, as many as Link holds or fewer. -/
-theorem NativeStackConfigureStages.keeps {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem NativeStackConfigureStages.keeps {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after)
     (rows : before.link.addresses_len.val ≤ 4) :
@@ -56,7 +59,7 @@ theorem NativeStackConfigureStages.keeps {before after : Stack R MB} {v4 : Array
 
 /-- The Link calls of an accepted configuration, in order: IPv4 addresses are withdrawn and installed, the broadcasts
 are set where Link does not hold them, the IPv6 addresses left out are withdrawn, and the new ones are installed. -/
-def NativeStackConfigureStages.linkCallList {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+def NativeStackConfigureStages.linkCallList {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
     (gone added : List U128) : List ConfigureLinkCall :=
@@ -68,7 +71,7 @@ def NativeStackConfigureStages.linkCallList {before after : Stack R MB} {v4 : Ar
 
 /-- Which IPv4 addresses an accepted configuration withdraws, `gone4`, and installs, `added4`: the ones left out, and,
 once and in the order asked, each one asked for that is not in front of Link in its order. -/
-structure NativeStackConfigureStages.Calls4 {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+structure NativeStackConfigureStages.Calls4 {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32) : Prop where
   out : ∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize
@@ -77,7 +80,7 @@ structure NativeStackConfigureStages.Calls4 {before after : Stack R MB} {v4 : Ar
     address ∉ (held4 stages.linkKept4).take stages.kept.val
 
 /-- `calls` are the Link calls an accepted configuration made. -/
-def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
+def ConfigureLinkCallsOf (before after : stackOn! lm R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
     (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
     (calls : List ConfigureLinkCall) : Prop :=
   ∃ (stages : NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
@@ -85,7 +88,7 @@ def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) 
       calls = stages.linkCallList gone4 added4 gone added
 
 /-- An accepted configuration asks Link for no anycast address. -/
-theorem ConfigureLinkCallsOf.no_anycast {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem ConfigureLinkCallsOf.no_anycast {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {calls : List ConfigureLinkCall}
     (made : ConfigureLinkCallsOf before after v4 n4 v6 n6 routing calls) {address : U128} {anycast : Bool}
     {preferred valid : Option U32} (asks : .request (.Install address anycast preferred valid) ∈ calls) :
@@ -95,7 +98,7 @@ theorem ConfigureLinkCallsOf.no_anycast {before after : Stack R MB} {v4 : Array 
   grind
 
 /-- Every Link call of an accepted configuration, from the Link before it to the returned one. -/
-theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem NativeStackConfigureStages.linkCourse {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
     (calls : stages.LinkCalls gone added) :
@@ -122,9 +125,9 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
 
 /-- An accepted configuration on the actual stack and on the comparison one: one list
 of calls, with the comparison of the actual Link at each return. -/
-theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem stack_configure_unbounded_course {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, after)) :
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, after)) :
     ∃ steps, ConfigureLinkCourse before.last_now before.link steps after.link ∧
       ConfigureLinkCourse before.last_now (unboundedReceive before.link)
         (steps.map fun step => (step.1, unboundedReceive step.2)) (unboundedReceive after.link) ∧
@@ -136,10 +139,10 @@ theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array
   exact ⟨steps, course, same, each⟩
 
 /-- Accepted or refused. -/
-theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem stack_configure_unbounded {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after)) :
-    Stack.configure (unboundedStack before) v4 n4 v6 n6 routing = ok (accepted, unboundedStack after) ∧
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (accepted, after)) :
+    Stack.configure lm.mem (unboundedStack before) v4 n4 v6 n6 routing = ok (accepted, unboundedStack after) ∧
       after.link.receive_limit = before.link.receive_limit := by
   have native := run
   unfold Stack.configure at run ⊢
@@ -177,10 +180,10 @@ theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     obtain ⟨clear', limit0⟩ := loop0_row withdraw4
     obtain ⟨address4', limit1⟩ := configure_loop1_unbounded address4
-    have asksBroadcasts' : Link.has_ipv4_broadcasts StackEffect.Tx.linkMem (unboundedReceive linkV4) broadcastSlice =
+    have asksBroadcasts' : Link.has_ipv4_broadcasts lm.mem (unboundedReceive linkV4) broadcastSlice =
         ok sameBroadcasts := asksBroadcasts
     have set' : (if sameBroadcasts then ok (unboundedReceive linkV4)
-        else Link.set_ipv4_broadcasts StackEffect.Tx.linkMem (unboundedReceive linkV4) broadcastSlice) =
+        else Link.set_ipv4_broadcasts lm.mem (unboundedReceive linkV4) broadcastSlice) =
           ok (unboundedReceive withBroadcasts) := by
       by_cases same : sameBroadcasts = true
       · rw [ite_eq_left same] at setBroadcasts ⊢

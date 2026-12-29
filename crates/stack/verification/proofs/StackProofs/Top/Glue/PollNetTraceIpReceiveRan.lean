@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollNetTraceIpFast
 
@@ -10,12 +11,14 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {U : Type} {up : Upper U} {ip ip' : StackEffect.StackIp R MB} {u u' : U} {now : U64}
 
 /-- Link's deadline is no part of IP. -/
-theorem sync_link_due_ip {s s' : Stack R MB} (run : Stack.sync_link_due s = ok s') : s'.ip = s.ip := by
+theorem sync_link_due_ip {s s' : stackOn! lm R MB} (run : Stack.sync_link_due lm.mem s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at run
   split at run <;> exact (Library.ok_inj run) ▸ rfl
 
@@ -108,8 +111,8 @@ theorem deliver_ip_packet_calls {packet : fictionet_interface_packets.ToIp (Slic
       exact ⟨_, rfl, .call (.arrive arrives) (refused.trans ran)⟩
 
 /-- **A delivered frame makes the calls listed for it.** -/
-theorem deliver_frame_calls {s s' : Stack R MB} {frame : Slice U8}
-    (run : Stack.deliver_frame up s u frame = ok (s', u')) :
+theorem deliver_frame_calls {s s' : stackOn! lm R MB} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem up s u frame = ok (s', u')) :
     ∃ calls, frameCalls up s u frame = ok calls ∧ IpCallsRan calls s.ip s'.ip := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, arrives, run⟩ := Library.bind_ok_inv run
@@ -120,7 +123,7 @@ theorem deliver_frame_calls {s s' : Stack R MB} {frame : Slice U8}
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
   rw [sync_link_due_ip synced]
   unfold frameCalls
-  rw [show StackDriven.Prepare.linkTakes.arrive s.link s.last_now { bytes := frame } = ok (answer, link) from arrives]
+  rw [show lm.takes.arrive s.link s.last_now { bytes := frame } = ok (answer, link) from arrives]
   simp only [bind_ok, uncurry_apply_pair]
   cases answer with
   | Done =>
@@ -153,14 +156,14 @@ theorem deliver_frame_calls {s s' : Stack R MB} {frame : Slice U8}
     exact ⟨calls, made, kept ▸ ran⟩
 
 /-- The same for the loop's own branch, on its medium. -/
-theorem deliver_branch_calls {p : PublicProfile} {isIp acquiring : Bool} {s s' : Stack p.R p.MB} {set set' : p.Sockets}
+theorem deliver_branch_calls {p : PublicProfile} {isIp acquiring : Bool} {s s' : stackOn! p.link p.R p.MB} {set set' : p.Sockets}
     {frame : Slice U8}
     (medium : acquiring = false → (isIp = true → s.link.medium = .Ip) ∧ (isIp = false → s.link.medium = .Ethernet))
     (run : deliverForBranch isIp acquiring p.tcp p.udp s set frame = ok (s', set')) :
     ∃ calls, frameCalls (socketUpper p.tcp p.udp) s set frame = ok calls ∧ IpCallsRan calls s.ip s'.ip :=
   deliver_frame_calls ((deliver_branch_eq isIp acquiring p.tcp p.udp s set frame medium).symm.trans run)
 
-theorem drain_calls {link : StackEffect.DrainLink} {out : StackEffect.DrainLink × StackEffect.StackIp R MB × U}
+theorem drain_calls {link : lm.State} {out : lm.State × StackEffect.StackIp R MB × U}
     (run : StackEffect.DrainRun up now link ip u out) :
     ∃ calls, DrainCalls up now link ip u calls ∧ IpCallsRan calls ip out.2.1 := by
   induction run with
@@ -179,7 +182,7 @@ theorem drain_calls {link : StackEffect.DrainLink} {out : StackEffect.DrainLink 
     exact ⟨_, .notice pull arrives read handed told made, .call (.arrive arrives) (.call (.takeFailed6 read) ran)⟩
 
 /-- **A pull makes the calls listed for it.** -/
-theorem stack_pull_calls {s s' : Stack R MB} {linked : Bool} (run : Stack.pull up s u = ok (linked, s', u')) :
+theorem stack_pull_calls {s s' : stackOn! lm R MB} {linked : Bool} (run : Stack.pull lm.mem up s u = ok (linked, s', u')) :
     ∃ calls, PullCalls up s u calls ∧ IpCallsRan calls s.ip s'.ip := by
   unfold Stack.pull at run
   obtain ⟨⟨mid, _⟩, drained, run⟩ := Library.bind_ok_inv run

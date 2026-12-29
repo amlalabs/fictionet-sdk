@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.PolledRecords
 import StackProofs.Top.Glue.PollTcpRowsRuns
@@ -105,8 +106,8 @@ theorem StandsWith.text_shown (stands : StandsWith codeOffsets s n before m g r)
     (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
     (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window)
     (answered : NameAnswered Memory at_.sockets.tcp.host d.nm (2 ^ 32 + theirs) (2 ^ 32 + theirs + 1 + window) offered)
-    {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D} {model : PublicModel p}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set))
+    {stack : stackOn! p.link p.R p.MB} {set : p.Sockets} {dev : p.D} {model : PublicModel p}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) at_.ifaceState.stack at_.sockets frame = ok (stack, set))
     (rest : PollFrames before m after (k + 1) ⟨{ at_.ifaceState with stack }, dev, set⟩ model []) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm d.handle) (frame.val.drop 40) ∧
       ∀ nm, g.nm d.handle = some nm →

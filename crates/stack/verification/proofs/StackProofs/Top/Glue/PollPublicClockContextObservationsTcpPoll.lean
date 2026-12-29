@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestPrepare
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
@@ -25,6 +26,8 @@ open TcpLayerTopJoin (RunsKept)
 open TcpTop (OverBack)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -124,8 +127,8 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
   exact .of_host rfl rfl rfl (.of_unblocked · cleared) id (fun idle => idle.unblocked tcpRows cleared)
     fun _ same => nomatch same
 
-theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
+theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm R MB} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
@@ -134,8 +137,8 @@ theorem sync_sockets_slow_tcp_polled {s : iface.InterfaceOf R MB} {ss after : So
     (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans
       (unblocked_cold_tcp_polled tcpRows sync.unblocked)
 
-theorem prepare_sockets_bootstrap_tcp_polled {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
+theorem prepare_sockets_bootstrap_tcp_polled {s : ifaceOn! lm R MB} {ss next : Socks} {active : Bool}
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s ss = ok (active, next)) :
     TcpSocketsPolled tcp reads ss.tcp next.tcp := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
   simp only [StackEffect.config_gen_eq] at ran

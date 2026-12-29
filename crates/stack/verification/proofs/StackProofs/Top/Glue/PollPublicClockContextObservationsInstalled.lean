@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4
@@ -14,20 +15,22 @@ open fictionet_layer_ip IpLayerHost
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
-theorem stack_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem stack_configure_installs4 {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} (bounds : IpNativeLiveBounds before.ip)
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
   native_configure_installs4 bounds.toLiveBounds ran
 
 /-- An accepted `configure`: the reads answer the new list at once, and IP holds
 every requested IPv6 address and the first requested IPv4 addresses it has room for. -/
-structure PublicAddressingInstalled (before after : iface.InterfaceOf R MB) (a : iface.Addressing) : Prop where
+structure PublicAddressingInstalled (before after : ifaceOn! lm R MB) (a : iface.Addressing) : Prop where
   addressing : after.cx.addressing = a
   deviceMtu : after.cx.device_ip_mtu = before.cx.device_ip_mtu
   now : after.now = before.now
@@ -37,10 +40,10 @@ structure PublicAddressingInstalled (before after : iface.InterfaceOf R MB) (a :
   routes : InstalledContextRoutes after
   room : room4 after.stack.ip = room4 before.stack.ip
 
-theorem public_configure_accepted {before after : iface.InterfaceOf R MB} {a : iface.Addressing}
+theorem public_configure_accepted {before after : ifaceOn! lm R MB} {a : iface.Addressing}
     {frames : List StackBoundary.Frame} (bounds : IpNativeLiveBounds before.stack.ip)
     (owed : IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) before.stack.ip.host.icmp frames)
-    (ran : iface.InterfaceOf.configure before a = ok (true, after)) : PublicAddressingInstalled before after a := by
+    (ran : iface.InterfaceOf.configure lm.mem before a = ok (true, after)) : PublicAddressingInstalled before after a := by
   obtain ⟨stackRan, afterEq, post, routes, _⟩ := iface_configure_accepted_readback bounds owed ran
   refine ⟨by rw [afterEq], by rw [afterEq], by rw [afterEq], by rw [afterEq],
     stack_configure_installs4 bounds stackRan, ?_, routes, by unfold room4; rw [post.aux.addressLimitsEq]⟩
@@ -52,13 +55,13 @@ theorem public_configure_accepted {before after : iface.InterfaceOf R MB} {a : i
   · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
 
 /-- A refused `configure` changes no read and nothing IP holds. -/
-theorem public_configure_refused {before after : iface.InterfaceOf R MB} {a : iface.Addressing}
-    (ran : iface.InterfaceOf.configure before a = ok (false, after)) : after = before :=
+theorem public_configure_refused {before after : ifaceOn! lm R MB} {a : iface.Addressing}
+    (ran : iface.InterfaceOf.configure lm.mem before a = ok (false, after)) : after = before :=
   iface_configure_false_eq ran
 
 /-- `set_addressing` changes what the reads answer and leaves what IP holds for the next poll. -/
-theorem public_set_addressing_reads {before after : iface.InterfaceOf R MB} {a : iface.Addressing}
-    (ran : iface.InterfaceOf.set_addressing before a = ok after) :
+theorem public_set_addressing_reads {before after : ifaceOn! lm R MB} {a : iface.Addressing}
+    (ran : iface.InterfaceOf.set_addressing lm.mem before a = ok after) :
     after.cx.addressing = a ∧ after.cx.device_ip_mtu = before.cx.device_ip_mtu ∧ after.now = before.now ∧
       after.stack = before.stack ∧ after.changed = true := by
   obtain ⟨_, addressing, mtu, changed, stack, now, _⟩ := iface_set_addressing_exact ran

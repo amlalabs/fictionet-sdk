@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollRowsWriteBack
 import StackProofs.Top.Glue.PollStandardOwnedUdpBind
@@ -8,6 +9,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -94,29 +97,29 @@ private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : R
     (handle : sockets.udp.UdpSockets.row_of udpMemory s h = ok (.Ok 0#usize))
     (entryRead : s.entries.slice.val[0]? = some entry)
     (rowRead : s.udp.rows.slice.val[0]? = some row)
-    {RS MS : Std.Usize} (i : iface.InterfaceOf RS MS) {asked : Option addresses.Address} {check : SourceCheck}
+    {RS MS : Std.Usize} (i : ifaceOn! lm RS MS) {asked : Option addresses.Address} {check : SourceCheck}
     (ends : UdpEndsNow udpMemory s i.stack 0#usize entry.df_mode ⟨⟨.V4 ip, toPort⟩, asked⟩ data.len
       (.Ok (.V4 src, check)))
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx (.V4 src)
       (.V4 ip) toPort (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data =
       ok (true, q')) :
-    sockets.udp_calls.UdpSockets.send_slice udpMemory s i h data ⟨⟨.V4 ip, toPort⟩, asked⟩ =
+    sockets.udp_calls.UdpSockets.send_slice udpMemory lm.mem s i h data ⟨⟨.V4 ip, toPort⟩, asked⟩ =
       ok (.Ok (), afterSend s row entry q') :=
   udpSockets_send_slice_of_push (es := s.entries.slice) (entriesBack := alloc.vec.Vec.mk) handle rfl entryRead
     ends (mutable_row s row rowRead) push
 
 /-- Call public `send_slice` through the owned socket set's mutable UDP view. -/
-def ownedUdpSend (ss : AppVecSockets) {RS MS : Std.Usize} (i : iface.InterfaceOf RS MS) (h : sockets.UdpHandle) (data : Slice U8)
+def ownedUdpSend (ss : AppVecSockets) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) : Result (core.result.Result Unit sockets.udp.UdpSendError × AppVecSockets) := do
   let (udp, put) ← sockets.SocketSet.udp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
-  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (vecUdpSocketsMemory .Off) udp i h data dest
+  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (vecUdpSocketsMemory .Off) lm.mem udp i h data dest
   ok (answer, put next)
 
 /-- The send of the UDP table that `ownedUdpSend` ran, and the set with that table. -/
 theorem ownedUdpSend_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
     (ran : ownedUdpSend s i h data to_ = ok (answer, s')) :
-    ∃ next, sockets.udp_calls.UdpSockets.send_slice udpMemory s.udp i h data to_ = ok (answer, next) ∧
+    ∃ next, sockets.udp_calls.UdpSockets.send_slice udpMemory lm.mem s.udp i h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
   unfold ownedUdpSend at ran
   rw [StackEffect.socket_set_udp_mut_eq, Std.bind_ok] at ran
@@ -126,8 +129,8 @@ theorem ownedUdpSend_run {s s' : AppVecSockets} {h : sockets.UdpHandle} {data : 
 
 private theorem send_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) (next : OwnedUdp)
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (run : sockets.udp_calls.UdpSockets.send_slice udpMemory ss.udp i h data dest = ok (.Ok (), next)) :
+    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    (run : sockets.udp_calls.UdpSockets.send_slice udpMemory lm.mem ss.udp i h data dest = ok (.Ok (), next)) :
     ownedUdpSend ss i h data dest = ok (.Ok (), { ss with udp := next }) := by
   unfold ownedUdpSend
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
@@ -148,7 +151,7 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
     (given : (if core.num.U32.from_be_bytes src = ss.udp.udp.source4 then rowA.checked4 else .Unchecked) = check)
     (judged : check ≠ .Unspecified) :
     ∃ (next : AppVecSockets) (q : TxQueue) (m : Meta) (met : Slice Meta) (pay payloadRun : Slice U8),
-      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+      (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
         UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits i.stack).1.val →
         ownedUdpSend ss i a data ⟨⟨.V4 ip, toPort⟩, none⟩ = ok (.Ok (), next)) ∧
       next = { ss with udp := { ss.udp with udp := { ss.udp.udp with rows := next.udp.udp.rows } } } ∧

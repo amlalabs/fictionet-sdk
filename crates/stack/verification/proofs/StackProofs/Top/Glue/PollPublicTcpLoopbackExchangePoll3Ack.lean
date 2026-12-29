@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import StackProofs.Lemmas.StandardMessages
@@ -16,6 +17,8 @@ open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -57,7 +60,7 @@ prepare, emit, and post-ACK quiet check at `now = 0`. -/
 structure BareIpLoopbackAckTxOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -112,7 +115,7 @@ and post-ACK quiet check for client `row 1` at `now = 0`. -/
 theorem bare_ip_loopback_tcp_ack_tx
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -286,7 +289,7 @@ bare ACK egress into `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll3AckOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -297,12 +300,12 @@ structure BareIpLoopbackPoll3AckOutcome
   adv : Bool
   srvEdgeVal : srvEdge64.val = p2.synAckTx.srvNext64.val + 8192
   ackTx : BareIpLoopbackAckTxOutcome p2 clientEstab srvEdge64 adv
-  iface3 : iface.InterfaceOf R0 MB0
+  iface3 : ifaceOn! lm R0 MB0
   ackFrame : Slice U8
   ss3 : AppVecSockets
   ipDatagram : FictionetSpec.Ip.Ipv4Datagram
   poll3 :
-    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p2.iface2 loopbackZeroInstant ⟨[p2.synAckFrame], none⟩ p2.ss2 =
       ok (.SocketStateChanged, iface3, ⟨[ackFrame], none⟩, ss3)
   quiet3 : BareIpLoopbackStackQuiet iface3.stack
@@ -351,7 +354,7 @@ exact 40-byte IPv4+TCP bare ACK frame. -/
 theorem bare_ip_loopback_tcp_poll3_ack
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {hPortsNe : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -429,7 +432,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     ackTx.prepareQuiet
   obtain ⟨ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress
-  let iface3 : iface.InterfaceOf R0 MB0 :=
+  let iface3 : ifaceOn! lm R0 MB0 :=
     { p2.iface2 with stack := { p2.iface2.stack with ip := ip3, turn := .Second } }
   let ss3 : AppVecSockets :=
     { ssRx with
@@ -438,10 +441,10 @@ theorem bare_ip_loopback_tcp_poll3_ack
       tcp := { ssRx.tcp with
         host := ackTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }
-  have hPoll3 : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  have hPoll3 : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p2.iface2 loopbackZeroInstant ⟨[p2.synAckFrame], none⟩ p2.ss2 =
       ok (.SocketStateChanged, iface3, ⟨[ackFrame], none⟩, ss3) := by
-    have hAdv : iface.InterfaceOf.advance_time p2.iface2 loopbackZeroInstant =
+    have hAdv : iface.InterfaceOf.advance_time lm.mem p2.iface2 loopbackZeroInstant =
         ok (loopbackZeroInstant, p2.iface2) := by
       unfold iface.InterfaceOf.advance_time
       rw [p2.iface2Now]

@@ -44,12 +44,12 @@ theorem PublicAsk.readAddressing_returns : (PublicAsk.readAddressing : PublicAsk
 
 /-- The lists kept read back on every list (IP's I3). -/
 theorem PublicAsk.readIpAddrs_returns : (PublicAsk.readIpAddrs : PublicAsk p).Returns before := by
-  change ∃ answer, iface.InterfaceOf.ip_addrs before.ifaceState = ok answer
+  change ∃ answer, iface.InterfaceOf.ip_addrs p.link.mem before.ifaceState = ok answer
   unfold iface.InterfaceOf.ip_addrs
   exact (IpGiven.given_addrs_as_slice _).imp fun _ read => read.1
 
 theorem PublicAsk.readRoutes_returns : (PublicAsk.readRoutes : PublicAsk p).Returns before := by
-  change ∃ answer, iface.InterfaceOf.routes before.ifaceState = ok answer
+  change ∃ answer, iface.InterfaceOf.routes p.link.mem before.ifaceState = ok answer
   unfold iface.InterfaceOf.routes
   exact (IpGiven.given_routes_as_slice _).imp fun _ read => read.1
 
@@ -60,7 +60,7 @@ theorem PublicAsk.readHardwareAddr_returns : (PublicAsk.readHardwareAddr : Publi
 list (IP's I2, I5, I6). -/
 theorem PublicAsk.setRoutes_returns (routes : Slice fictionet_layer_ip.given.GivenRoute) :
     (PublicAsk.setRoutes routes : PublicAsk p).Returns before := by
-  change ∃ answer next, iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
+  change ∃ answer next, iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)
   obtain ⟨made, listed⟩ : ∃ made, fictionet_layer_ip.given.GivenRoutes.of routes = ok made := by
     obtain ⟨refused, taken⟩ := IpGiven.given_routes_of_spec routes
     by_cases why : 8 < routes.length ∨ ∃ r ∈ routes.val, IpGiven.RefusedGateway r.via_router

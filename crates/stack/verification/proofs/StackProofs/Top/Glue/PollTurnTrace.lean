@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 
@@ -13,9 +14,11 @@ open fictionet_interface_packets (Frame)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-open StackDriven.Prepare (ifaceEmit ipLayer linkTakes networkTakes)
+open StackDriven.Prepare (ifaceEmit ipLayer networkTakes)
 open StackGlue (tcpLayer udpLayer)
 
 section TurnTraces
@@ -32,14 +35,14 @@ structure FrameOp (D : Type) where
   devOut : D
 
 /-- Network writes on a transport retry before the shared lower prepare. -/
-inductive TransportRetryNetworkWrite (before after : Stack R MB) : Prop
+inductive TransportRetryNetworkWrite (before after : stackOn! lm R MB) : Prop
   | unchanged (link : after.link = before.link) (ip : after.ip = before.ip)
   | ipWant (request : IpSend U32 Unit)
       (link : after.link = before.link)
       (run : (ipLayer R MB).want before.ip before.last_now request = ok after.ip)
   | linkWant (request : Frame U32)
       (ip : after.ip = before.ip)
-      (run : linkTakes.LayerInst.want before.link before.last_now request = ok after.link)
+      (run : lm.takes.LayerInst.want before.link before.last_now request = ok after.link)
 
 end TurnTraces
 

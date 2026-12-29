@@ -15,7 +15,7 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {timestamp :
 
 /-- Where `poll` enters its egress loop. -/
 theorem PublicReached.poll_entry_clock (reached : PublicReached p before m)
-    {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (run : pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input) :
     input.state.sockets.tcp.now = input.state.ifaceState.stack.last_now :=
   (poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries reached.lower.maxTime

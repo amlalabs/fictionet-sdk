@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsCore
 
 /-! # Types of the two standard storage forms
@@ -12,6 +13,8 @@ open StackEffect.StorageSliceVec
 open UdpLayerTop UdpLayerSim
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -83,8 +86,8 @@ abbrev AppVecSockets :=
       (alloc.vec.Vec U8))) UdpAddresses
 
 /-- Owned `Vec<T>` egress state. -/
-abbrev AppVecState (R MB : Usize) (D : Type) :=
-  EgressState R MB D Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec sockets.UdpEntry)
+abbrev AppVecState (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (D : Type) :=
+  EgressState lm R MB D Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec sockets.UdpEntry)
     (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
     (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))

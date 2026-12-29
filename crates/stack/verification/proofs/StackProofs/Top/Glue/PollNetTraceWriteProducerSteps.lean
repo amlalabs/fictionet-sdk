@@ -27,7 +27,7 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.R p.M
   | tcp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
       (medium : isIp = isIpMediumBool state.stack.link.medium)
-      (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp state now dev set =
+      (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp state now dev set =
         ok (went, state', dev', set'))
       (order : PublicStepOrder p.driver now isIp dev went entries device dev')
       (made : TurnProduced isIp state.stack state'.stack now calls
@@ -39,7 +39,7 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.R p.M
   | udp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
       (medium : isIp = isIpMediumBool state.stack.link.medium)
-      (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp state now dev set =
+      (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp state now dev set =
         ok (went, state', dev', set'))
       (order : PublicStepOrder p.driver now isIp dev went entries device dev')
       (made : TurnProduced isIp state.stack state'.stack now calls
@@ -64,7 +64,7 @@ inductive StepProduced (now : time.Instant) : IpStepMade p.R p.MB p.TransportTur
         [.received now limit frame] next
   | lower {calls : List (IpCallAt p.R p.MB)} {turn : p.TransportTurn} {dev dev' : p.D} {went : iface.Went}
       {entries : Entries} {device : DeviceCalls}
-      (ran : iface.egress.InterfaceOf.lower_step p.driver turn.iface.stack now dev = ok (went, turn.nextIface.stack, dev'))
+      (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.driver turn.iface.stack now dev = ok (went, turn.nextIface.stack, dev'))
       (order : PublicStepOrder p.driver now false dev went entries device dev')
       (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went device) :
       StepProduced now ⟨.lower turn, calls⟩ dev entries device dev'

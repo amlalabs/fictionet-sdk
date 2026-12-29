@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -14,6 +15,8 @@ open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -42,7 +45,7 @@ private theorem configure_add4_address_frame {before after : StackDifftest.Stack
 theorem configure_loop1_address_frame {addrs : Array Cidr4 8#usize} {len kept count count' i : Usize}
     {host host' : StackDifftest.StackHost R MB} {link link'}
     {broadcasts broadcasts' : Array U32 4#usize}
-    (run : Stack.configure_loop1 addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
+    (run : Stack.configure_loop1 lm.mem addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
     host' = { host with
       v4 := host'.v4, v4_len := host'.v4_len, last4 := host'.last4, last4_until := host'.last4_until } := by
   replace run := StackEffect.configure_loop1_rounds.mp run
@@ -50,7 +53,7 @@ theorem configure_loop1_address_frame {addrs : Array Cidr4 8#usize} {len kept co
   | done _ => rfl
   | round _ _ _ _ add _ _ _ _ _ _ ih => exact ih.trans (by rw [configure_add4_address_frame add])
 
-theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack R MB}
+theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (gw : SetGateway4Stages stages.configured before.last_now routing.gateway4 stages.redirect
@@ -88,7 +91,7 @@ private def configurePathMtu (host : StackDifftest.StackHost R MB) :=
 /-- Installing new addresses and routes does not clear learned path MTUs.
 The actual returned stack preserves both tables, occupancy flags, geometry
 and the host clock at which those entries are interpreted. -/
-theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
+theorem NativeStackConfigureStages.keeps_learned_mtu {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.ip.host.pmtu4 = before.ip.host.pmtu4 ∧ out.ip.host.has_pmtu4 = before.ip.host.has_pmtu4 ∧
@@ -140,7 +143,7 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
 private def nativeStaticRouteFields (host : StackDifftest.StackHost R MB) :=
   (host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits)
 
-theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R MB}
+theorem NativeStackConfigureStages.returned_static_routes {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     out.ip.host.routes4_len.val = min routing.routes4_len.val (min 8 before.ip.host.route_limits.1.val) ∧
@@ -198,13 +201,13 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R 
 /-- A successful Stack.configure rechecks the original owed messages through
 IPv4 and then IPv6 on the same actual return. The ring retains the original IDs
 in the surviving FIFO order. -/
-theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : Stack R MB}
+theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem R MB))
     (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
-    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) :
     ∃ (stages : NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing out)
       (survivors : List (Id × StackBoundary.Frame)),
       let afterV4 := nativeOwedSurvivors

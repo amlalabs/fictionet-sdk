@@ -83,7 +83,7 @@ theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (
 
 /-- A sync leaves the entries of the sockets. -/
 private theorem sameEntries_synced {face : p.Iface} {set synced : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp face set = ok synced) : SameEntries set synced := by
+    (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp face set = ok synced) : SameEntries set synced := by
   obtain ⟨needs, _, slow⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false => cases Library.ok_inj slow; exact .refl _
@@ -98,52 +98,52 @@ private theorem sameEntries_synced {face : p.Iface} {set synced : p.Sockets}
         queues := (public_sync_udp_aged p.storage.udpLayer ran).rows }
 
 theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
-    (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
+    (ran : iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) :=
   keeps_setting (.setRoutes routes answer next ran) rfl (.refl _)
 
 theorem keepsProgram_applyRoutes (next : p.Iface) (told : p.Sockets) (waits : before.ifaceState.changed = true)
-    (ran : iface.InterfaceOf.apply_routes p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
     KeepsProgram o s (PublicCall.applyRoutes (p := p) (before := before) next told waits ran) :=
   keeps_setting (.applyRoutes next told waits ran) rfl (sameEntries_synced (StackEffect.apply_routes_ran waits ran).2)
 
 theorem keepsProgram_setAnyIp (on : Bool) (next : p.Iface) (told : p.Sockets)
-    (ran : iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.set_any_ip p.link.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
     KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next told ran) :=
   keeps_setting (.setAnyIp on next told ran) rfl (sameEntries_synced (StackEffect.set_any_ip_ran ran).2.2)
 
 theorem keepsProgram_joinGroup4 (group : U32) (answer : Bool) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.join_group4 before.ifaceState group = ok (answer, next)) :
+    (ran : iface.settings.InterfaceOf.join_group4 p.link.mem before.ifaceState group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran) :=
   keeps_setting (.joinGroup4 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_joinGroup6 (group : U128) (answer : Bool) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.join_group6 before.ifaceState group = ok (answer, next)) :
+    (ran : iface.settings.InterfaceOf.join_group6 p.link.mem before.ifaceState group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.joinGroup6 (p := p) (before := before) group answer next ran) :=
   keeps_setting (.joinGroup6 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_leaveGroup4 (group : U32) (answer : Bool) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.leave_group4 before.ifaceState group = ok (answer, next)) :
+    (ran : iface.settings.InterfaceOf.leave_group4 p.link.mem before.ifaceState group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran) :=
   keeps_setting (.leaveGroup4 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_leaveGroup6 (group : U128) (answer : Bool) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.leave_group6 before.ifaceState group = ok (answer, next)) :
+    (ran : iface.settings.InterfaceOf.leave_group6 p.link.mem before.ifaceState group = ok (answer, next)) :
     KeepsProgram o s (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) :=
   keeps_setting (.leaveGroup6 group answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.set_reassembly_timeout before.ifaceState timeout = ok (answer, next)) :
+    (ran : iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem before.ifaceState timeout = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) :=
   keeps_setting (.setReassemblyTimeout timeout answer next ran) rfl (.refl _)
 
 theorem keepsProgram_setReceiveLimit (limit : Usize) (next : p.Iface)
-    (ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next) :
+    (ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem before.ifaceState limit = ok next) :
     KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) :=
   keeps_setting (.setReceiveLimit limit next ran) rfl (.refl _)
 
 theorem keepsProgram_setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool)
-    (next : p.Iface) (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
+    (next : p.Iface) (ran : iface.settings.InterfaceOf.set_hardware_addr p.link.mem before.ifaceState address = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran) :=
   keeps_setting (.setHardwareAddr address answer next ran) rfl (.refl _)
 
@@ -161,7 +161,7 @@ private theorem sameEntries_unblocked {set told : p.Sockets}
       queues := (udpSocketUnblocked_aged p.storage.udpLayer run).rows }
 
 theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize) (next : p.Iface)
-    (told : p.Sockets) (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp
+    (told : p.Sockets) (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp
       before.ifaceState before.sockets address link = ok (next, told)) :
     KeepsProgram o s (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran) :=
   keeps_setting (.learnNeighbour4 address link next told ran) rfl

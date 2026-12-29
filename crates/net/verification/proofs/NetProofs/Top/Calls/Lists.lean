@@ -14,7 +14,7 @@ variable {p : PublicProfile} {n : NetOf p} {dev : p.D}
 
 /-- `Net::ip_addrs` is one `ip_addrs` of the stack, and the user reads the
 stack's own list. -/
-theorem ip_addrs {shown : Slice addresses.Cidr} (ran : fictionet_net.net.Net.ip_addrs p.tcp p.udp n = ok shown) :
+theorem ip_addrs {shown : Slice addresses.Cidr} (ran : fictionet_net.net.Net.ip_addrs p.tcp p.udp p.link.mem n = ok shown) :
     ∃ below, Leaves (before := stateOf n dev) (one (.readIpAddrs shown below)) (stateOf n dev) :=
   ⟨ran, rfl⟩
 
@@ -41,7 +41,7 @@ private theorem routes_pushed (list : fictionet_net.iface.types.RouteList) (entr
 
 /-- `Net::routes` is one `routes` of the stack. Read as a slice, as a user
 reads it, the list holds every one of the stack's routes, in order. -/
-theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net.net.Net.routes p.tcp p.udp n = ok list) :
+theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net.net.Net.routes p.tcp p.udp p.link.mem n = ok list) :
     ∃ given shown below, Leaves (before := stateOf n dev) (one (.readRoutes given below)) (stateOf n dev) ∧
       fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref list = ok shown ∧
       shown.val = given.val.map shownRoute := by

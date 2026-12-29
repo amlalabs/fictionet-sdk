@@ -56,7 +56,7 @@ sockets are told that they may send, as after an ARP packet Link took. -/
 theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
-      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp
+      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp
         before.ifaceState before.sockets address link = ok (next, told)) :
     let call : PublicCall p before ((before.withIface next).withSockets told) :=
       .learnNeighbour4 address link next told ran
@@ -111,7 +111,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
           next.link = before.ifaceState.stack.link := by
         refine ⟨fun same => ?_, fun same => by rw [same]⟩
         have rows := congrArg
-          (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint, l.arp_due)) same
+          (fun l : p.link.State => (l.neighbours, l.neighbours_used, l.neighbour_hint, l.arp_due)) same
         simp only [unboundedReceive, Prod.mk.injEq] at rows
         rw [frame, rows.1, rows.2.1, rows.2.2.1, rows.2.2.2]
       exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
@@ -192,7 +192,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
 theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
-    (ran : iface.settings.InterfaceOf.learn_neighbour4 p.tcp p.udp
+    (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp
       before.ifaceState before.sockets address link = ok (next, told)) :
     (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by

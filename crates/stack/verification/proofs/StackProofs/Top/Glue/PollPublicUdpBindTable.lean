@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before : p.State} {read : p.Iface} {copied : p.Udp
 /-- `copied` is UDP's table with the settings of `read`, the interface with IP's addresses read again. -/
 def UdpBindTable (before : p.State) (read : p.Iface) (copied : p.UdpTable) : Prop :=
   StackEffect.AddressesReread before.ifaceState read ∧
-    iface.InterfaceOf.copy_to_udp p.udp read before.sockets.udp read.stack.sources read.stack.addresses = ok copied
+    iface.InterfaceOf.copy_to_udp p.link.mem p.udp read before.sockets.udp read.stack.sources read.stack.addresses = ok copied
 
 /-- There is one such table. -/
 theorem UdpBindTable.unique {read' : p.Iface} {copied' : p.UdpTable} (one : UdpBindTable before read copied)
@@ -53,7 +53,7 @@ theorem UdpBindTable.reads (table : UdpBindTable before read copied) :
 
 /-- A public bind is a bind on that table, and leaves the rest of the sockets. -/
 theorem public_bind_of_run
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
     ∃ read copied table, UdpBindTable before read copied ∧
       sockets.udp_calls.UdpSockets.bind p.udp copied handle endpoint = ok (answer, table) ∧
       next = { before.sockets with udp := table } :=
@@ -62,12 +62,12 @@ theorem public_bind_of_run
 
 /-- A bind of a UDP socket leaves TCP. -/
 theorem public_bind_tcp
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
     next.tcp = before.sockets.tcp := by
   obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; rfl
 
 theorem public_bind_steady
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
     UdpTableSteady p.udp before.sockets.udp next.udp := by
   obtain ⟨_, _, _, table, bound, rfl⟩ := public_bind_of_run ran
   exact table.aged.steady.trans (udpSockets_bind_steady p.storage.udpLayer bound)

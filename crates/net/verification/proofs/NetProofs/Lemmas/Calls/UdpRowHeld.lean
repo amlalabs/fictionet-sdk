@@ -194,7 +194,7 @@ theorem UdpRowHeld.set_options {p : PublicProfile} {before table kept : p.UdpTab
 /-- A bind, taken or refused, writes no entry. -/
 theorem udp_bind_entries {p : PublicProfile} {state : p.State} {after : p.Sockets} {h : sockets.UdpHandle}
     {endpoint answer}
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (answer, after)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (answer, after)) :
     after.udp.entries = state.sockets.udp.entries := by
   obtain ⟨_, _, _, table, bind, rfl⟩ := public_bind_of_run ran
   rw [← table.entries]
@@ -219,7 +219,7 @@ private theorem UdpRowHeld.copied {p : PublicProfile} {before copied : p.UdpTabl
 theorem UdpRowHeld.bind_refused {p : PublicProfile} {before : p.UdpTable} {state : p.State} {tried : p.Sockets}
     {h : sockets.UdpHandle} {entries final old new endpoint e}
     (held : UdpRowHeld before state.sockets.udp h entries final old new)
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (.Err e, tried)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp state.ifaceState state.sockets h endpoint = ok (.Err e, tried)) :
     UdpRowHeld before tried.udp h entries final old new := by
   obtain ⟨_, _, _, table, bind, rfl⟩ := public_bind_of_run ran
   have held := held.copied table

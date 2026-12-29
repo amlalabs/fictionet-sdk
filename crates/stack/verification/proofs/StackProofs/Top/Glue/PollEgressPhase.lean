@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.LastNow
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import Library
@@ -12,6 +13,8 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -25,9 +28,9 @@ variable {isIp udpEmpty tcpIdle : Bool}
 asked by that phase, the subsequent resume run. It returns the changed
 bit of the first phase even when it resumes. -/
 theorem egress_for_queues_iff
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed : Bool} :
-    iface.egress.InterfaceOf.egress_for_queues isIp udpEmpty tcpIdle driver tcp udp
+    iface.egress.InterfaceOf.egress_for_queues isIp udpEmpty tcpIdle lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets before = ok (changed, out.toTuple) ↔
     ∃ mid resume, PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
       if resume then ResumeRun driver now tcp udp isIp mid out else out = mid := by
@@ -35,7 +38,7 @@ theorem egress_for_queues_iff
   constructor
   · intro returned
     obtain ⟨⟨⟨marked, resume⟩, state, dev, sockets⟩, phase, rest⟩ := Library.bind_ok_inv returned
-    let mid := (⟨state, dev, sockets⟩ : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
+    let mid := (⟨state, dev, sockets⟩ : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr)
     have rounds := egress_phase_to_run (out := mid) phase
     cases resume with
     | false =>
@@ -49,7 +52,7 @@ theorem egress_for_queues_iff
         rfl
       exact ⟨mid, false, hmarked ▸ rounds, hstate⟩
     | true =>
-      change Std.bind (iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp
+      change Std.bind (iface.egress.InterfaceOf.resume_egress_loop isIp lm.mem driver tcp udp
         state now dev sockets) _ = _ at rest
       obtain ⟨⟨state', dev', sockets'⟩, resumed, result⟩ := Library.bind_ok_inv rest
       have same : (marked, state', dev', sockets') = (changed, out.toTuple) := Library.ok_inj result
@@ -75,10 +78,10 @@ theorem egress_for_queues_iff
 /-- Queue selection records the TCP readiness read only when UDP is active. -/
 def EgressQueueChoice
     (tcp : sockets.TcpMemory TM TE B G C O)
-    (start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
+    (start : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr)
     (udpEmpty tcpIdle : Bool) : Prop :=
   if udpEmpty then tcpIdle = false
-  else ∃ tick, Stack.impl.last_now start.ifaceState.stack = ok tick ∧
+  else ∃ tick, Stack.impl.last_now lm.mem start.ifaceState.stack = ok tick ∧
     sockets.tcp.TcpSockets.egress_due tcp start.sockets.tcp tick = ok (!tcpIdle)
 
 /-- The initial lower drain, scheduler and optional resume at the selected queues. -/
@@ -86,7 +89,7 @@ def EgressLoopRun
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty : Bool)
-    (start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
+    (start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr)
     (before changed : Bool) : Prop :=
   ∃ tcpIdle mid resume, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
     PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
@@ -94,13 +97,13 @@ def EgressLoopRun
 
 /-- What every pull phase and every phase of egress keeps, the loop keeps. -/
 theorem EgressLoopRun.keeps
-    {Rel : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
+    {Rel : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
     (trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c)
-    (pull : ∀ {s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {quiet face set},
-      iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
-    (phase : ∀ {empty idle : Bool} {a b : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume},
+    (pull : ∀ {s : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {quiet face set},
+      iface.InterfaceOf.pull_phase lm.mem tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
+    (phase : ∀ {empty idle : Bool} {a b : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {before changed resume},
       PhaseRun driver now tcp udp isIp empty idle a before b changed resume → Rel a b)
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) : Rel start out := by
   obtain ⟨_, _, resume, _, first, rest⟩ := run
   cases resume with
@@ -108,9 +111,9 @@ theorem EgressLoopRun.keeps
   | true => exact trans (phase first) (rest.keeps (Rel := Rel) trans pull phase)
 
 theorem egress_loop_iff
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {before changed : Bool} :
-    iface.egress.InterfaceOf.egress_loop isIp driver tcp udp
+    iface.egress.InterfaceOf.egress_loop isIp lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets before udpEmpty = ok (changed, out.toTuple) ↔
     EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed := by
   unfold iface.egress.InterfaceOf.egress_loop EgressLoopRun
@@ -140,9 +143,9 @@ theorem egress_loop_iff
       cases idle <;> exact egress_for_queues_iff.mpr ⟨mid, resume, phase, finish⟩
 
 theorem finish_frame_cycle_iff
-    {start out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {received : Bool} {answer : iface.PollResult} :
-    iface.InterfaceOf.finish_frame_cycle isIp driver tcp udp
+    iface.InterfaceOf.finish_frame_cycle isIp lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets received udpEmpty = ok (answer, out.toTuple) ↔
     ∃ mid changed swept,
       EgressLoopRun driver now tcp udp isIp udpEmpty start mid received changed ∧

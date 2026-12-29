@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinRxWent
 
 /-! # A native delivery returns when the joined layers' arrival does
@@ -13,6 +14,8 @@ open StackDriven.Prepare (ipTakes ipLearns networkTakes networkTold transportsTa
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section Native
@@ -23,12 +26,12 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_la
 local notation "Hosts" => hosts tcp udp
 
 /-- What a joined arrival shows of Link, of IP, and of the network made of them. -/
-private theorem network_opens {link link' : StackDriven.LinkState} {ip : StackDriven.IpState R MB} {inner} {now : U64}
-    {frame : Slice U8} {a low} {packet} (linkRan : linkTakes.arrive link now { bytes := frame } = ok (.Up packet, link'))
-    (ran : (networkTakes R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (a, low)) :
+private theorem network_opens {link link' : lm.State} {ip : StackDriven.IpState R MB} {inner} {now : U64}
+    {frame : Slice U8} {a low} {packet} (linkRan : lm.takes.arrive link now { bytes := frame } = ok (.Up packet, link'))
+    (ran : (networkTakes lm R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (a, low)) :
     ∃ answer ip', (ipTakes R MB).arrive ip now packet = ok (answer, ip') := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    StackEffect.Tx.linkMem link now { bytes := frame } = _ at linkRan
+    lm.mem link now { bytes := frame } = _ at linkRan
   unfold networkTakes at ran
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes] at ran
   unfold layer.Chain.Insts.Fictionet_coreLayerTakes.arrive layer.arrive_through layer.up_through at ran
@@ -38,14 +41,14 @@ private theorem network_opens {link link' : StackDriven.LinkState} {ip : StackDr
   exact ⟨answer, ip', ipRan⟩
 
 /-- The network hands up the record IP hands up, and holds the packet IP holds. -/
-private theorem network_is {link link' : StackDriven.LinkState} {ip ip' : StackDriven.IpState R MB} {inner} {now : U64}
-    {frame : Slice U8} {packet} (linkRan : linkTakes.arrive link now { bytes := frame } = ok (.Up packet, link')) :
+private theorem network_is {link link' : lm.State} {ip ip' : StackDriven.IpState R MB} {inner} {now : U64}
+    {frame : Slice U8} {packet} (linkRan : lm.takes.arrive link now { bytes := frame } = ok (.Up packet, link')) :
     (∀ record, (ipTakes R MB).arrive ip now packet = ok (.Up record, ip') →
-      (networkTakes R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (.Up record, ⟨link', ip', inner⟩)) ∧
+      (networkTakes lm R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (.Up record, ⟨link', ip', inner⟩)) ∧
     ((ipTakes R MB).arrive ip now packet = ok (.Held, ip') →
-      (networkTakes R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (.Held, ⟨link', ip', inner⟩)) := by
+      (networkTakes lm R MB).arrive ⟨link, ip, inner⟩ now { bytes := frame } = ok (.Held, ⟨link', ip', inner⟩)) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    StackEffect.Tx.linkMem link now { bytes := frame } = _ at linkRan
+    lm.mem link now { bytes := frame } = _ at linkRan
   constructor
   all_goals
     intros
@@ -59,20 +62,20 @@ private theorem network_is {link link' : StackDriven.LinkState} {ip ip' : StackD
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
 
-private theorem due_after (s : Stack R MB) : ∃ s', Stack.sync_link_due s = ok s' := by
+private theorem due_after (s : stackOn! lm R MB) : ∃ s', Stack.sync_link_due lm.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
 
 /-- **The delivery to the two hosts returns**, when the joined layers' arrival does once the hosts are told of a route
 that ends (`told`). -/
-theorem hosts_deliver_returns (s : Stack R MB) (u told : StackDriven.Transports T X B G C O U P D A) (turn holder : layer.Turn)
+theorem hosts_deliver_returns (s : stackOn! lm R MB) (u told : StackDriven.Transports T X B G C O U P D A) (turn holder : layer.Turn)
     (inner outer) (frame : Slice U8) {answer final} (first : FrameTold Hosts s frame u told)
-    (joined : StackGlue.ifaceArrive tcp udp R MB ⟨⟨s.link, s.ip, inner⟩,
+    (joined : StackGlue.ifaceArrive tcp udp lm R MB ⟨⟨s.link, s.ip, inner⟩,
       ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩, outer⟩ s.last_now
       { bytes := frame } = ok (answer, final)) :
-    ∃ next hosts, Stack.deliver_frame Hosts s u frame = ok (next, hosts) := by
+    ∃ next hosts, Stack.deliver_frame lm.mem Hosts s u frame = ok (next, hosts) := by
   obtain ⟨_, due⟩ := due_after { s with link := final.lower.lower, ip := final.lower.upper }
-  have same_ : Stack.deliver_frame Hosts s u frame = StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame →
-      ∃ next hosts, Stack.deliver_frame Hosts s u frame = ok (next, hosts) := fun same_ => by
+  have same_ : Stack.deliver_frame lm.mem Hosts s u frame = StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame →
+      ∃ next hosts, Stack.deliver_frame lm.mem Hosts s u frame = ok (next, hosts) := fun same_ => by
     rw [same_]
     unfold StackGlue.joinedDelivery
     simp only [joined, due, bind_ok, uncurry_apply_pair]
@@ -124,13 +127,13 @@ theorem hosts_deliver_returns (s : Stack R MB) (u told : StackDriven.Transports 
             obtain ⟨_, refused, _⟩ := Library.bind_ok_inv refused
             change (do
               let u ← (ipTakes R MB).refused ip s.last_now why
-              ok (⟨link, u, inner⟩ : Network R MB)) = ok _ at refused
+              ok (⟨link, u, inner⟩ : Network lm R MB)) = ok _ at refused
             obtain ⟨ip', run, _⟩ := Library.bind_ok_inv refused
             exact ⟨ip', run⟩
           | _ => exact ⟨ip, rfl⟩
         obtain ⟨_, due⟩ := due_after { s with link, ip := ip' }
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          lm.mem
           s.link s.last_now { bytes := frame } = _ at linkRan
         change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
           (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)

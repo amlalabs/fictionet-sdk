@@ -1,17 +1,15 @@
-module
-
-public import StackProofs.Effect.Tx.TxIpHeader
-public import FictionetStack.Groups.tx_TcpIpStep
-public import Library
-import all FictionetStack.Groups.tx_TcpIpStep
-
-@[expose] public section
+import StackProofs.Effect.Tx.TxIpHeader
+import FictionetStack.Groups.tx_TcpIpStep
+import Library
+import StackProofs.Acceptance.OnMemory
 
 /-! # `prepare_tcp_ip`: the next TCP datagram over bare IP -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
@@ -22,35 +20,35 @@ for the datagram and it can be sent (`emit`), or IP must wait for a way to the
 destination: it is asked for one and TCP keeps the datagram (`later`), or the
 datagram can never leave and TCP is told why (`never`). The turn passes to UDP
 when nothing is sent now. -/
-inductive PrepareTcpIp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed) (s : Stack R MB)
+inductive PrepareTcpIp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed) (s : stackOn! lm R MB)
     (host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed) :
-    tx.TcpIpStep → Stack R MB → fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed → Prop
+    tx.TcpIpStep → stackOn! lm R MB → fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed → Prop
   | idle {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (none, host')) :
       PrepareTcpIp mem s host .None s host'
   | emit {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header} {total : Usize}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (now : tx.Stack.tx_ip_header s unit.requested = ok (.Now header))
+      (now : tx.Stack.tx_ip_header lm.mem s unit.requested = ok (.Now header))
       (size : header.len + unit.len = ok total) :
       PrepareTcpIp mem s host (.Emit ⟨header.len, total, unit.requested⟩) { s with turn := .First } host'
   | later {host' kept : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit ip}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (wait : tx.Stack.tx_ip_header s unit.requested = ok .Later)
+      (wait : tx.Stack.tx_ip_header lm.mem s unit.requested = ok .Later)
       (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip s.last_now unit.requested = ok ip)
       (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem host' s.last_now = ok kept) :
       PrepareTcpIp mem s host .Retry { s with ip := ip, turn := .Second } kept
   | never {host' told : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit why}
       (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (refused : tx.Stack.tx_ip_header s unit.requested = ok (.Never why))
+      (refused : tx.Stack.tx_ip_header lm.mem s unit.requested = ok (.Never why))
       (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now why = ok told) :
       PrepareTcpIp mem s host .Retry { s with turn := .Second } told
 
-variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s' : Stack R MB}
+variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s' : stackOn! lm R MB}
   {host host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {step : tx.TcpIpStep}
 
 theorem prepare_tcp_ip_iff :
-    tx.Stack.prepare_tcp_ip mem s host = ok (step, s', host') ↔ PrepareTcpIp mem s host step s' host' := by
+    tx.Stack.prepare_tcp_ip lm.mem mem s host = ok (step, s', host') ↔ PrepareTcpIp mem s host step s' host' := by
   unfold tx.Stack.prepare_tcp_ip
   simp only [tx_ip_header_turn]
   constructor
@@ -79,27 +77,27 @@ theorem prepare_tcp_ip_iff :
     · simp only [offered, refused, unsent, bind_ok, uncurry_apply_pair]
 
 /-- The case that ran. -/
-theorem PrepareTcpIp.of_run (run : tx.Stack.prepare_tcp_ip mem s host = ok (step, s', host')) :
+theorem PrepareTcpIp.of_run (run : tx.Stack.prepare_tcp_ip lm.mem mem s host = ok (step, s', host')) :
     PrepareTcpIp mem s host step s' host' := prepare_tcp_ip_iff.mp run
 
 /-- Each case is what the call answers. -/
 theorem PrepareTcpIp.run (case_ : PrepareTcpIp mem s host step s' host') :
-    tx.Stack.prepare_tcp_ip mem s host = ok (step, s', host') := prepare_tcp_ip_iff.mpr case_
+    tx.Stack.prepare_tcp_ip lm.mem mem s host = ok (step, s', host') := prepare_tcp_ip_iff.mpr case_
 
 /-- With a datagram to send, the call does not read whose turn it is. -/
 theorem prepare_tcp_ip_turn (turn : fictionet_core.layer.Turn) {unit}
     (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host')) :
-    tx.Stack.prepare_tcp_ip mem { s with turn := turn } host = tx.Stack.prepare_tcp_ip mem s host := by
+    tx.Stack.prepare_tcp_ip lm.mem mem { s with turn := turn } host = tx.Stack.prepare_tcp_ip lm.mem mem s host := by
   unfold tx.Stack.prepare_tcp_ip
   simp only [offered, bind_ok, uncurry_apply_pair]
 
 /-- The call reads the link only for the header, and returns it and the generation as they were:
 a change of them that the header does not see goes through the call. -/
 theorem prepare_tcp_ip_link (change : _ → _) (gen)
-    (same : ∀ request, tx.Stack.tx_ip_header { s with link := change s.link, config_gen := gen } request =
-      tx.Stack.tx_ip_header s request) :
-    tx.Stack.prepare_tcp_ip mem { s with link := change s.link, config_gen := gen } host =
-      (tx.Stack.prepare_tcp_ip mem s host >>= fun r =>
+    (same : ∀ request, tx.Stack.tx_ip_header lm.mem { s with link := change s.link, config_gen := gen } request =
+      tx.Stack.tx_ip_header lm.mem s request) :
+    tx.Stack.prepare_tcp_ip lm.mem mem { s with link := change s.link, config_gen := gen } host =
+      (tx.Stack.prepare_tcp_ip lm.mem mem s host >>= fun r =>
         ok (r.1, { r.2.1 with link := change r.2.1.link, config_gen := gen }, r.2.2)) := by
   have header := fun request => (tx_ip_header_turn _ .First request).trans (same request)
   unfold tx.Stack.prepare_tcp_ip

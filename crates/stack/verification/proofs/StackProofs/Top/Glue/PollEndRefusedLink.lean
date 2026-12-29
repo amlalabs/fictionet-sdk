@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.FrameOffered
 import StackProofs.Top.Glue.PollEndLeaves
 import StackProofs.Top.Glue.PollEndRestLink
@@ -9,7 +10,6 @@ timer of Neighbor Discovery is due. When it was Link's own, Link offered it at t
 the loop answered Full. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack LinkLayerForm
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
@@ -18,13 +18,13 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- No timer of Link is due at the clock of the stack, or a frame Link offered at that clock was not taken. -/
-def LinkRestsOrOffered (stack : Stack p.R p.MB) : Prop :=
+def LinkRestsOrOffered (stack : stackOn! p.link p.R p.MB) : Prop :=
   TimersRest stack.link stack.last_now ∨ FrameOffered stack.link ∧ stack.link.now = stack.last_now
 
 /-- A step below the transports whose frame the device did not take. -/
 private theorem lower_full_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
-    {stack : Stack p.R p.MB} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.driver s.stack now dev = ok (.Full, stack, dev')) :
+    {stack : stackOn! p.link p.R p.MB} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (.Full, stack, dev')) :
     LinkRestsOrOffered stack := by
   obtain ⟨⟨answer, after, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
   obtain ⟨rfl, idle⟩ | ⟨⟨rfl, _⟩, _, _, header⟩ := left
@@ -34,7 +34,7 @@ private theorem lower_full_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev
     refine .inr ⟨FrameOffered.any_limit (kind.elim (·.offered_of_prepare run)
       (·.elim (·.1.offered_of_prepare run) (·.1.offered_of_prepare run))), UScalar.eq_of_val_eq (le_antisymm clock ?_)⟩
     exact (Nat.le_min.mpr ⟨le_rfl, by omega⟩).trans late
-  · have same : after.deferred = .Never := (congrArg (·.deferred) (LinkEffect.header_frame linkMem header)).symm.trans never
+  · have same : after.deferred = .Never := (congrArg (·.deferred) (LinkEffect.header_frame p.link.mem header)).symm.trans never
     exact .inl ((prepared.rests same early).header header).any_limit
 
 /-- **Where any egress loop ends**, no timer of Link is due, or a step of the loop answered Full and the frame the device

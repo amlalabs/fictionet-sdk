@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_holds_source
 import IpLayer.Lemmas.Wire
 import StackProofs.Acceptance.Refused
@@ -18,6 +19,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 open StackGlue.Poll
@@ -28,8 +31,8 @@ def IpHas {R MB : Usize} (ip : StackDriven.IpState R MB) : addresses.Address →
   | .V6 a => Host.holds6 (ipMem R MB) ip.host (core.num.U128.from_be_bytes a) = ok true
 
 /-- What `Stack::holds_source` answers. -/
-theorem holdsSource_reads {R MB : Usize} {st : Stack R MB} {a : addresses.Address} {held : Bool}
-    (run : Stack.holds_source st a = ok held) :
+theorem holdsSource_reads {R MB : Usize} {st : stackOn! lm R MB} {a : addresses.Address} {held : Bool}
+    (run : Stack.holds_source lm.mem st a = ok held) :
     if held then st.ip.host.config.any_ip = true ∨ IpHas st.ip a else ¬ IpHas st.ip a := by
   unfold Stack.holds_source fictionet_layer_ip.Ip.any_ip at run
   obtain ⟨has, found, run⟩ := Library.bind_ok_inv run

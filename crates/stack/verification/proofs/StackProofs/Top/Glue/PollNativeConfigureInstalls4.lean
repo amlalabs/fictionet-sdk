@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Effect.Stack.ConfigureLoops
 import IpLayer.Top.HostAddresses
@@ -17,6 +18,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip IpLayerHost
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -101,11 +104,11 @@ private theorem round_notes {rows rows1 : Array U32 4#usize} {count count1 : Usi
 
 private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 kept i cnt cnt' : Usize} {floor : Nat}
     (fits : len4.val ≤ 8) (good : ∀ e ∈ addrs4.val.take len4.val, Addr4Ok (addrs4.val.take len4.val) e)
-    {ip : StackDriven.IpState R MB} {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {ip : StackDriven.IpState R MB} {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} (same : ip.host = host) (bounds : IpLiveBounds ip floor)
     (live : liveAddrs4 ip = (addrs4.val.take len4.val).take (min i.val (room4 ip)))
     (noted : (bcasts.val.take cnt.val).map (·.bv) = directedOf (liveAddrs4 ip))
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
     liveAddrs4 { ip with host := host' } = (addrs4.val.take len4.val).take (room4 ip) ∧
       (bcasts'.val.take cnt'.val).map (·.bv) = directedOf ((addrs4.val.take len4.val).take (room4 ip)) := by
   have whole : (addrs4.val.take len4.val).length = len4.val := by
@@ -170,7 +173,7 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 ke
     exact rest
 
 /-- Taking the learned Redirect out keeps the bounds of IP and its room for addresses. -/
-private theorem configure_taken_bounds {before : Stack R MB} {taken : StackHost R MB} {learned : Option Redirect4}
+private theorem configure_taken_bounds {before : stackOn! lm R MB} {taken : StackHost R MB} {learned : Option Redirect4}
     {floor : Nat} (bounds : IpLiveBounds before.ip floor)
     (run : Host.take_redirect4 (StackEffect.Tx.ipMem R MB) before.ip.host before.last_now = ok (learned, taken)) :
     IpLiveBounds { before.ip with host := taken } floor ∧ room4 { before.ip with host := taken } = room4 before.ip := by
@@ -183,7 +186,7 @@ private theorem configure_taken_bounds {before : Stack R MB} {taken : StackHost 
        bounds.mtuGe, bounds.mtuLe, bounds.mtu6Ge, bounds.mtu6Le, bounds.icmpCountHalf⟩, rfl⟩)
 
 /-- The stages after the IPv4 addresses are installed keep them. -/
-private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : Stack R MB}
+private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : stackOn! lm R MB}
     {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
     out.ip.host.v4 = stages.hostV4.v4 ∧ out.ip.host.v4_len = stages.hostV4.v4_len := by
@@ -209,7 +212,7 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
 
 section Stages
 
-variable {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize}
+variable {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize}
   {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 private theorem NativeStackConfigureStages.good4 (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
@@ -221,19 +224,19 @@ private theorem NativeStackConfigureStages.good4 (stages : NativeStackConfigureS
   rwa [StackEffect.prefix_val stages.prefix4, StackEffect.address_count_take addrs4 stages.length4] at good
 
 /-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
-theorem native_configure_valid4 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+theorem native_configure_valid4 (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e :=
   let ⟨stages⟩ := Stack_configure_native_stages ran
   stages.good4
 
 /-- The same in the numbers of the addresses. -/
 theorem native_configure_held4
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c := fun c held =>
   (IpLayerTop.addr4Ok_iff _ c).mp (native_configure_valid4 ran c held)
 
 /-- `Stack.configure` accepts no IPv6 address a host may not hold. -/
-theorem native_configure_held6 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+theorem native_configure_held6 (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     ∀ c ∈ addrs6.val.take n6.val, ¬ IpLayerTop.NotForHosts6 c := by
   obtain ⟨stages⟩ := Stack_configure_native_stages ran
   obtain ⟨answer, validRun, refused⟩ :=
@@ -265,7 +268,7 @@ theorem NativeStackConfigureStages.ip_holds4 {floor : Nat}
 
 /-- The same of the native call. -/
 theorem native_configure_installs4 {floor : Nat} (bounds : IpLiveBounds before.ip floor)
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
   let ⟨stages⟩ := Stack_configure_native_stages ran
   (stages.ip_holds4 bounds.clocked).1

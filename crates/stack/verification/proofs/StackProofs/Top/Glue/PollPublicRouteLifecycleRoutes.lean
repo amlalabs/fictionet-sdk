@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollInstalledRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
@@ -13,6 +14,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 section RouteLifecycleActions
@@ -25,8 +28,8 @@ theorem installedContextRoutes_of_iface_new
     {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm R MB}
+    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     InstalledContextRoutes s := by
   have hEmptyCtx := emptyContextRoutes_of_iface_new ifaceNew
   have hEmptyIp := ipNativeEmptyRoutes_iff_lens_zero.1 (ipNativeEmptyRoutes_of_iface_new ifaceNew)
@@ -39,7 +42,7 @@ theorem installedContextRoutes_of_iface_new
 /-- Any operation preserving `SameSettled` and `cx` preserves
 `InstalledContextRoutes`. -/
 theorem InstalledContextRoutes.of_same
-    {s s' : iface.InterfaceOf R MB}
+    {s s' : ifaceOn! lm R MB}
     (h : InstalledContextRoutes s)
     (hSame : SameSettled s.stack.ip s'.stack.ip)
     (hCx : s'.cx = s.cx) :

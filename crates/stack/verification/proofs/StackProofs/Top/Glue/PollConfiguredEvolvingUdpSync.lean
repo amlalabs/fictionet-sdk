@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindShadow
@@ -32,15 +33,17 @@ open FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- Copying current, valid IP addresses produces the native UDP source invariant
 independently of the device MTU and of `any_ip`. -/
 theorem stack_copied_udpSourcesValid_of_addresses
-    {R MB : Usize} {before out : Stack R MB}
+    {R MB : Usize} {before out : stackOn! lm R MB}
     (v4 : ∀ e ∈ liveAddrs4 before.ip, Addr4Ok (liveAddrs4 before.ip) e)
     (v6 : ∀ e ∈ liveAddrs6 before.ip, e.address.val / 2 ^ 120 ≠ 255)
-    (returned : Stack.copied before = ok out) :
+    (returned : Stack.copied lm.mem before = ok out) :
     StackUdpSourcesValid out := by
   apply stack_copied_udpSourcesValid ?_ ?_ returned
   · intro i withinArray stored _
@@ -79,9 +82,9 @@ stack's UDP source copy, at any supported device MTU. -/
 theorem IpNativeEvolvedInv.stack_copied_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {before out : Stack R MB} {q : Whole.State}
+    {before out : stackOn! lm R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 before.ip q)
-    (returned : Stack.copied before = ok out) :
+    (returned : Stack.copied lm.mem before = ok out) :
     StackUdpSourcesValid out := by
   obtain ⟨s4, reads4, _, take4⟩ := inv.addr4
   obtain ⟨s6, reads6, _, take6⟩ := inv.addr6
@@ -98,9 +101,9 @@ theorem IpNativeEvolvedInv.stack_copied_udpSourcesValid
 theorem IpNativeEvolvedRel.stack_copied_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpNativeEvolvedRel c e4 g4 g6 six ctor before.ip log h)
-    (returned : Stack.copied before = ok out) :
+    (returned : Stack.copied lm.mem before = ok out) :
     StackUdpSourcesValid out := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := related
   exact atIp.inv.stack_copied_udpSourcesValid returned
@@ -109,18 +112,18 @@ theorem IpNativeEvolvedRel.stack_copied_udpSourcesValid
 theorem IpEvolvedRel.stack_copied_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
-    (returned : Stack.copied before = ok out) :
+    (returned : Stack.copied lm.mem before = ok out) :
     StackUdpSourcesValid out := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := related
   exact atIp.inv.toNative.stack_copied_udpSourcesValid returned
 
 /-- Refreshing the Link scheduler leaves the cached UDP sources valid. -/
 theorem StackUdpSourcesValid.sync_link_due
-    {R MB : Usize} {before out : Stack R MB}
+    {R MB : Usize} {before out : stackOn! lm R MB}
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.sync_link_due before = ok out) : StackUdpSourcesValid out := by
+    (returned : Stack.sync_link_due lm.mem before = ok out) : StackUdpSourcesValid out := by
   rw [StackEffect.sync_link_due_eq] at returned
   split at returned <;> cases Library.ok_inj returned <;>
     exact ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
@@ -129,13 +132,13 @@ theorem StackUdpSourcesValid.sync_link_due
 result. The successful branch reads the returned IP state before the cache
 copy. Rejection preserves the previous cache. -/
 theorem StackUdpSourcesValid.configure
-    {R MB : Usize} {before out : Stack R MB} {applied : Bool}
+    {R MB : Usize} {before out : stackOn! lm R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
-    (copied : ∀ {source cached : Stack R MB}, source.ip = out.ip →
-      Stack.copied source = ok cached → StackUdpSourcesValid cached) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
+    (copied : ∀ {source cached : stackOn! lm R MB}, source.ip = out.ip →
+      Stack.copied lm.mem source = ok cached → StackUdpSourcesValid cached) :
     StackUdpSourcesValid out := by
   cases applied with
   | false =>
@@ -148,10 +151,10 @@ theorem StackUdpSourcesValid.configure
 /-- A generation check either retains a valid cache or refreshes it by copying
 the current IP address fields. -/
 theorem sync6_preserves_cache
-    {R MB : Usize} {before out : Stack R MB} {changed : Bool}
-    {cache : Stack R MB → Prop} (valid : cache before)
-    (returned : Stack.sync6 before = ok (changed, out))
-    (copied : ∀ {cached}, Stack.copied before = ok cached → cache cached) :
+    {R MB : Usize} {before out : stackOn! lm R MB} {changed : Bool}
+    {cache : stackOn! lm R MB → Prop} (valid : cache before)
+    (returned : Stack.sync6 lm.mem before = ok (changed, out))
+    (copied : ∀ {cached}, Stack.copied lm.mem before = ok cached → cache cached) :
     cache out := by
   rw [StackGlue.sync6_readback_eq] at returned
   obtain ⟨config, _, branch⟩ := Library.bind_ok_inv returned
@@ -166,10 +169,10 @@ theorem sync6_preserves_cache
     exact copied refreshed
 
 theorem StackUdpSourcesValid.sync6
-    {R MB : Usize} {before out : Stack R MB} {changed : Bool}
+    {R MB : Usize} {before out : stackOn! lm R MB} {changed : Bool}
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.sync6 before = ok (changed, out))
-    (copied : ∀ {cached}, Stack.copied before = ok cached → StackUdpSourcesValid cached) :
+    (returned : Stack.sync6 lm.mem before = ok (changed, out))
+    (copied : ∀ {cached}, Stack.copied lm.mem before = ok cached → StackUdpSourcesValid cached) :
     StackUdpSourcesValid out :=
   sync6_preserves_cache valid returned copied
 
@@ -178,12 +181,12 @@ relation on the actual returned IP state. -/
 theorem IpNativeEvolvedRel.configure_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (relatedOut : IpNativeEvolvedRel c e4 g4 g6 six ctor out.ip log h)
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
     StackUdpSourcesValid out := by
   apply valid.configure returned
   intro source cached same copied
@@ -195,12 +198,12 @@ evidence directly from the relation before the native call. -/
 theorem IpEvolvedRel.configure_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
     StackUdpSourcesValid out := by
   apply valid.configure returned
   intro source cached same copied
@@ -211,10 +214,10 @@ theorem IpEvolvedRel.configure_udpSourcesValid
 theorem IpNativeEvolvedRel.sync6_udpSourcesValid
     {R MB : Usize} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {changed : Bool} {log : List IpEvolvedEv} {h : List IpEv}
+    {before out : stackOn! lm R MB} {changed : Bool} {log : List IpEvolvedEv} {h : List IpEv}
     (related : IpNativeEvolvedRel c e4 g4 g6 six ctor before.ip log h)
     (valid : StackUdpSourcesValid before)
-    (returned : Stack.sync6 before = ok (changed, out)) :
+    (returned : Stack.sync6 lm.mem before = ok (changed, out)) :
     StackUdpSourcesValid out :=
   valid.sync6 returned (fun copied => related.stack_copied_udpSourcesValid copied)
 

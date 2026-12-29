@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -14,9 +15,10 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkAddress4 (held4)
 open LinkLayerForm (set_ipv4_broadcasts_keeps)
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -206,23 +208,23 @@ private theorem given4_installs (addrs4 : Array Cidr4 8#usize) (len4 : Usize) :
   rfl
 
 /-- `configure_loop0` keeps the addresses asked for, in their order, and no other. -/
-private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) (rows : link.addresses_len.val ≤ 4)
+private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : lm.State} {t : _}
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) (rows : link.addresses_len.val ≤ 4)
     (front : ∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) :
     (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
       (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
       (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
       ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link) := by
   revert run rows front
-  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
-    (motive := fun f => ∀ (link : StackDriven.LinkState) (at_ : Usize) t, f link at_ = ok t →
+  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+    (motive := fun f => ∀ (link : lm.State) (at_ : Usize) t, f link at_ = ok t →
       link.addresses_len.val ≤ 4 →
       (∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) →
       (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
         (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
         (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
         ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link))
-    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) (at_ : Usize) t => link.addresses_len.val ≤ 4 →
+    (Loop.answers_admissible2 fun (link : lm.State) (at_ : Usize) t => link.addresses_len.val ≤ 4 →
       (∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) →
       (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
         (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
@@ -269,7 +271,7 @@ private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {l
           List.take_of_length_le (by rw [width])]
       obtain ⟨sub, asked, rows2, capacity, _⟩ := ih next at_ t run rows1 (by rw [shorter]; exact front)
       refine ⟨(left ▸ sub).trans List.erase_sublist, asked, rows2,
-        capacity.trans (by rw [LinkAddress4.address4_frame linkMem call]), fun all => ?_⟩
+        capacity.trans (by rw [LinkAddress4.address4_frame lm.mem call]), fun all => ?_⟩
       exact absurd (all address (List.mem_of_getElem? here)) unwanted
   · simp only [more, ↓reduceIte, ok.injEq] at run
     subst run
@@ -278,8 +280,8 @@ private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {l
     exact front
 
 /-- A course that asks Link for `asked`. -/
-private theorem course_held4 {now : U64} {link out : StackDriven.LinkState}
-    {steps : List (ConfigureLinkCall × StackDriven.LinkState)} (course : ConfigureLinkCourse now link steps out) :
+private theorem course_held4 {now : U64} {link out : lm.State}
+    {steps : List (ConfigureLinkCall × lm.State)} (course : ConfigureLinkCourse now link steps out) :
     ∀ asked : List U32, steps.map Prod.fst = (asked.map fun address => .address4 (.Install address)) →
       link.addresses_len.val ≤ 4 →
       held4 out = asked.foldl asks (held4 link) ∧ out.addresses_len.val ≤ 4 ∧
@@ -299,12 +301,12 @@ private theorem course_held4 {now : U64} {link out : StackDriven.LinkState}
     · simp at names
     · simp only [List.map_cons, List.cons.injEq] at names
       obtain ⟨rfl, names⟩ := names
-      have run : Link.address4 linkMem link (.Install address) = ok next := run
+      have run : Link.address4 lm.mem link (.Install address) = ok next := run
       obtain ⟨held, rows1⟩ := LinkAddress4.install_leaves rows run
       have held : held4 next = asks (held4 link) address := held
       obtain ⟨after, rows2, capacity, again⟩ := ih asked names rows1
       refine ⟨by rw [after, held]; rfl, rows2,
-        capacity.trans (by rw [LinkAddress4.address4_frame linkMem run]), fun stays => ?_⟩
+        capacity.trans (by rw [LinkAddress4.address4_frame lm.mem run]), fun stays => ?_⟩
       obtain ⟨frame, past⟩ := LinkAddress4.install_again rows (stays address (by simp)) run
       have same := asks_perm (stays address (by simp))
       have count : next.addresses_len = link.addresses_len := by rw [frame]
@@ -315,7 +317,7 @@ private theorem course_held4 {now : U64} {link out : StackDriven.LinkState}
       refine ⟨?_, past2.trans past⟩
       rw [frame2, frame]
 
-variable {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
+variable {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 
 private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 t := rfl

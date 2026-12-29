@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.PollReceiveLoopQuiet
 import StackProofs.Top.Glue.IpHeld
@@ -13,6 +14,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -36,8 +39,8 @@ abbrev socketTransports
 
 /-- `Stack.deliver_frame` keeps `last_now`, `turn`, and `link.medium` for any `Upper`. -/
 theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
-    {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
-    (run : Stack.deliver_frame upper st u frame = ok (st', u')) :
+    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem upper st u frame = ok (st', u')) :
     st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.link.medium = st.link.medium := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, l⟩, hlink, run⟩ := Library.bind_ok_inv run

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.AfterQuiet
 import StackProofs.Top.Glue.QuietReplyClock
 
@@ -11,11 +12,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {mid : Stack p.R p.MB} {model : PublicModel p}
+variable {p : PublicProfile} {mid : stackOn! p.link p.R p.MB} {model : PublicModel p}
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-private def CarriesReply (p : PublicProfile) (mid : Stack p.R p.MB) (head : Owed)
-    (stack : Stack p.R p.MB) (set : p.Sockets) : Prop :=
+private def CarriesReply (p : PublicProfile) (mid : stackOn! p.link p.R p.MB) (head : Owed)
+    (stack : stackOn! p.link p.R p.MB) (set : p.Sockets) : Prop :=
   Settles mid stack ∧ ReplyHeadAt p head mid.last_now.val set.tcp.host
 
 variable {head : Owed} {len : Usize} {request : fictionet_interface_datagrams.IpSend U32 Unit}
@@ -28,7 +29,7 @@ variable {head : Owed} {len : Usize} {request : fictionet_interface_datagrams.Ip
   (waits : ReplyWaitsBelow mid request) (early : mid.last_now.val < U64.max - 1)
   (ethernet : mid.link.medium = .Ethernet)
 
-private theorem at_clock {s : Stack p.R p.MB} (held : Settles mid s) : Machines.callTime s.last_now ≤ mid.last_now.val :=
+private theorem at_clock {s : stackOn! p.link p.R p.MB} (held : Settles mid s) : Machines.callTime s.last_now ≤ mid.last_now.val :=
   by rw [held.clock]; exact Nat.min_le_left _ _
 
 include before routes wire asks short source waits early ethernet

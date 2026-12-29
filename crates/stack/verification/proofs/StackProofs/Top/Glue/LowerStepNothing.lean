@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Library
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 
@@ -7,14 +8,16 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D} {s next : Stack R MB} {now : time.Instant} {dev dev' : D}
+variable {R MB : Usize} {D : Type} {driver : device.Device D} {s next : stackOn! lm R MB} {now : time.Instant} {dev dev' : D}
 
 /-- A step that sent nothing only prepared: it had nothing to send, or the device took no frame. -/
 theorem lower_step_unsent_prepared {went : iface.Went}
-    (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (went, next, dev')) (unsent : went ≠ .Sent) :
-    ∃ plan, tx.Stack.prepare_lower s = ok (plan, next) ∧ (plan = none ↔ went = .Nothing) := by
+    (run : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, next, dev')) (unsent : went ≠ .Sent) :
+    ∃ plan, tx.Stack.prepare_lower lm.mem s = ok (plan, next) ∧ (plan = none ↔ went = .Nothing) := by
   unfold iface.egress.InterfaceOf.lower_step at run
   obtain ⟨⟨plan, _⟩, prepared, run⟩ := Library.bind_ok_inv run
   cases plan with
@@ -33,8 +36,8 @@ theorem lower_step_unsent_prepared {went : iface.Went}
 
 /-- A step that had nothing to send only prepared. -/
 theorem lower_step_nothing_prepared
-    (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, dev')) :
-    tx.Stack.prepare_lower s = ok (none, next) := by
+    (run : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Nothing, next, dev')) :
+    tx.Stack.prepare_lower lm.mem s = ok (none, next) := by
   obtain ⟨_, prepared, idle⟩ := lower_step_unsent_prepared run nofun
   rwa [idle.mpr rfl] at prepared
 

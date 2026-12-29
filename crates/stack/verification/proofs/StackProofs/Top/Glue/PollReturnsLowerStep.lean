@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
 import StackProofs.Top.Glue.PollReturnsLowerWrite
@@ -10,11 +11,13 @@ lends. Its length is at most the one the device is said to take. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
 open LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -46,10 +49,10 @@ theorem DeviceSends.lent (sends : DeviceSends driver Holds most) {dev : D} (hold
 
 /-- A frame that is chosen is sent, or the device has no room. -/
 theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : time.Instant)
-    {s : Stack R MB} {plan : tx.LowerStep} {len : Usize} (length : tx.LowerStep.frame_len plan = ok len)
+    {s : stackOn! lm R MB} {plan : tx.LowerStep} {len : Usize} (length : tx.LowerStep.frame_len plan = ok len)
     (fits : len.val ≤ most) (writes : ∀ room : Slice U8, len.val ≤ room.length →
-      ∃ out bytes, tx.Stack.emit_lower s plan room = ok (out, bytes) ∧ bytes.length = room.length) :
-    ∃ went out dev', iface.egress.InterfaceOf.lower_send driver s now dev plan = ok (went, out, dev') ∧ Holds dev' := by
+      ∃ out bytes, tx.Stack.emit_lower lm.mem s plan room = ok (out, bytes) ∧ bytes.length = room.length) :
+    ∃ went out dev', iface.egress.InterfaceOf.lower_send lm.mem driver s now dev plan = ok (went, out, dev') ∧ Holds dev' := by
   obtain ⟨room, back, ask, refused, given⟩ := sends.lent holds now fits
   unfold iface.egress.InterfaceOf.lower_send
   simp only [length, ask, Std.bind_ok, uncurry_apply_pair]
@@ -63,7 +66,7 @@ theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (ho
 
 section Chosen
 
-variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
+variable {E : Type} {linkBase : p.link.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
 variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
@@ -71,22 +74,22 @@ variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 packet, and refuses one longer than the MTU. -/
 structure BareLinkFacts (pack : LinkBundlePack linkBase mtu E) (medium : fictionet_layer_link.Medium) : Prop where
   silent : medium = .Ip → ∀ {link ll lh now hd next}, pack.Rel₁ link ll lh →
-    linkTakes.LayerInst.prepare link now = ok (some hd, next) → False
+    p.link.takes.LayerInst.prepare link now = ok (some hd, next) → False
   plain : medium = .Ip → ∀ {link ll lh rq hd next}, pack.Rel₁ link ll lh →
-    linkTakes.LayerInst.header link rq = ok (.Now hd, next) → hd.len.val = 0 ∧ hd.least.val = 0 ∧ rq.bytes.val ≤ mtu.val
+    p.link.takes.LayerInst.header link rq = ok (.Now hd, next) → hd.len.val = 0 ∧ hd.least.val = 0 ∧ rq.bytes.val ≤ mtu.val
 
 /-- What is known of a chosen frame: its length, and that it is written. -/
-def LowerWritable (mtu : U32) (medium : fictionet_layer_link.Medium) (s : Stack R MB) (plan : tx.LowerStep) : Prop :=
+def LowerWritable (mtu : U32) (medium : fictionet_layer_link.Medium) (s : stackOn! lm R MB) (plan : tx.LowerStep) : Prop :=
   ∃ len, tx.LowerStep.frame_len plan = ok len ∧ len.val ≤ _root_.Link.Calls.linkMaxFrameFor mtu ∧
     (medium = .Ip → len.val ≤ mtu.val) ∧ ∀ room : Slice U8, len.val ≤ room.length →
-      ∃ out bytes, tx.Stack.emit_lower s plan room = ok (out, bytes) ∧ bytes.length = room.length
+      ∃ out bytes, tx.Stack.emit_lower lm.mem s plan room = ok (out, bytes) ∧ bytes.length = room.length
 
 variable {medium : fictionet_layer_link.Medium}
 
 /-- A frame Link prepared. -/
-private theorem link_writable (bare : BareLinkFacts pack medium) {s mid : Stack R MB} {link : StackDriven.LinkState} {ll lh}
+private theorem link_writable (bare : BareLinkFacts pack medium) {s mid : stackOn! lm R MB} {link : lm.State} {ll lh}
     {next : Option (layer.Header fictionet_interface_frames.Device)} (live : pack.Rel₁ link ll lh)
-    (nowIs : mid.last_now = s.last_now) (run : linkTakes.LayerInst.prepare link s.last_now = ok (next, mid.link)) :
+    (nowIs : mid.last_now = s.last_now) (run : lm.takes.LayerInst.prepare link s.last_now = ok (next, mid.link)) :
     ∀ plan, next.map (fun hd => tx.LowerStep.Link { len := hd.len, frame_len := hd.len }) = some plan →
       LowerWritable mtu medium mid plan := by
   intro plan chosen
@@ -103,19 +106,19 @@ private theorem link_writable (bare : BareLinkFacts pack medium) {s mid : Stack 
     exact ⟨link, wire, by rw [nowIs]; exact emit⟩
 
 /-- **Every frame that is chosen can be written.** -/
-theorem chosen_writable (bare : BareLinkFacts pack medium) (ipMtu : cfg.mtu.val = mtu.val) {s mid : Stack R MB}
+theorem chosen_writable (bare : BareLinkFacts pack medium) (ipMtu : cfg.mtu.val = mtu.val) {s mid : stackOn! lm R MB}
     {ll lh il ih} (ready : LowerStackReady s) (linkLive : pack.Rel₁ s.link ll lh)
     (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s.ip il ih) (clock : s.ip.host.now.val ≤ callTime s.last_now)
-    {plan : tx.LowerStep} (run : tx.Stack.prepare_lower s = ok (some plan, mid)) : LowerWritable mtu medium mid plan := by
+    {plan : tx.LowerStep} (run : tx.Stack.prepare_lower lm.mem s = ok (some plan, mid)) : LowerWritable mtu medium mid plan := by
   obtain ⟨⟨_, _, prepared⟩, shape⟩ := coldWildcardLowerPrepared_of_run ready run
   have nowIs : mid.last_now = s.last_now := by rw [shape]
-  have idle : ∀ {link}, linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link) → ∃ ll', pack.Rel₁ link ll' lh := by
+  have idle : ∀ {link}, lm.takes.LayerInst.prepare s.link s.last_now = ok (none, link) → ∃ ll', pack.Rel₁ link ll' lh := by
     intro link idle
     obtain ⟨_, _, es, ran, live, _⟩ := pack.m₁.prepare s.last_now linkLive
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran.symm.trans idle)
     exact ⟨_, live⟩
   have heads : ∀ {link ll headed o} (rq : fictionet_interface_packets.Frame U32), pack.Rel₁ link ll lh →
-      linkTakes.LayerInst.header link rq = ok (o, headed) → pack.Rel₁ headed ll lh := by
+      lm.takes.LayerInst.header link rq = ok (o, headed) → pack.Rel₁ headed ll lh := by
     intro link ll headed o rq live run
     obtain ⟨_, _, ran, live', _⟩ := pack.m₁.header rq live
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
@@ -149,7 +152,7 @@ theorem chosen_writable (bare : BareLinkFacts pack medium) (ipMtu : cfg.mtu.val 
     obtain ⟨_, _, wraps, _⟩ := now_ hd rfl
     change unit.len.val = unit.requested.bytes.val at whole
     have wrapped : ∀ out : Slice U8, out.length = total.val → ∃ link wire,
-        linkTakes.LayerInst.wrap mid.link s.last_now unit.requested out = ok (link, wire) ∧
+        lm.takes.LayerInst.wrap mid.link s.last_now unit.requested out = ok (link, wire) ∧
           max hd.least.val total.val ≤ _root_.Link.Calls.linkMaxFrameFor mtu := by
       intro out length
       obtain ⟨link, wire, _, wrap, same, _, sized, _⟩ := wraps s.last_now out (by omega) (by
@@ -186,9 +189,9 @@ private theorem bare_link_facts {p : PublicProfile} (b : PublicBase p) : BareLin
     rw [b.linkRel, ip] at live
     have bareMedium : link.medium = .Ip := live.1.medium_eq
     obtain ⟨⟨_, body⟩, -⟩ := live
-    have read := LinkEffect.header_answer_of_ok StackEffect.Tx.linkMem link next rq (.Now hd) run
+    have read := LinkEffect.header_answer_of_ok p.link.mem link next rq (.Now hd) run
     have wide : link.device_mtu.val = b.mtu.val := by rw [← b.linkMtu]; exact body.inv.device_mtu_eq.1.symm
-    cases (LinkEffect.header_effect StackEffect.Tx.linkMem link rq (.Now hd)).mp read with
+    cases (LinkEffect.header_effect p.link.mem link rq (.Now hd)).mp read with
     | bare _ fits _ =>
       refine ⟨rfl, rfl, ?_⟩
       have small : rq.bytes.val ≤ (LinkEffect.sendMtu link rq.next_hop).val := Nat.le_of_not_lt fits
@@ -205,16 +208,16 @@ private theorem bare_link_facts {p : PublicProfile} (b : PublicBase p) : BareLin
 theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) {Holds : p.D → Prop} (sends : DeviceSends p.driver Holds m.base.frameMost)
     (holds : Holds before.dev) (now : time.Instant) : ∃ went stack dev,
-      iface.egress.InterfaceOf.lower_step p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) ∧
+      iface.egress.InterfaceOf.lower_step p.link.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) ∧
       Holds dev := by
   have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
     ⟨reached.lower.ready.linkDue, reached.lower.ready.linkClock, reached.lower.ready.ipClock⟩
-  have aligned : ∀ {s : Stack p.R p.MB} {ll lh il ih}, LowerStackReady s → m.base.link.Rel₁ s.link ll lh →
+  have aligned : ∀ {s : stackOn! p.link p.R p.MB} {ll lh il ih}, LowerStackReady s → m.base.link.Rel₁ s.link ll lh →
       IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip il ih →
       s.ip.host.now.val ≤ callTime s.last_now →
-      (∀ {header link}, linkTakes.LayerInst.prepare s.link s.last_now = ok (header, link) →
+      (∀ {header link}, p.link.takes.LayerInst.prepare s.link s.last_now = ok (header, link) →
         LinkLayerTop.LinkCalled .DEFAULT False link) → ∃ went stack dev,
-        iface.egress.InterfaceOf.lower_step p.driver s now before.dev = ok (went, stack, dev) ∧ Holds dev := by
+        iface.egress.InterfaceOf.lower_step p.link.mem p.driver s now before.dev = ok (went, stack, dev) ∧ Holds dev := by
     intro s ll lh il ih ready linkLive ipLive clock called
     obtain ⟨plan, mid, prepared⟩ := prepare_lower_returns m.base.ipMtu ready linkLive ipLive clock called
     unfold iface.egress.InterfaceOf.lower_step
@@ -230,8 +233,8 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
       · rename_i ip; exact bare ip
       · exact bound
   have called : LinkLayerTop.LinkCalled .DEFAULT False (unlimitedStack before.ifaceState.stack).link :=
-    reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq StackEffect.Tx.linkMem _ _)
-  have free : ∃ went stack dev, iface.egress.InterfaceOf.lower_step p.driver (unlimitedStack before.ifaceState.stack) now
+    reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _)
+  have free : ∃ went stack dev, iface.egress.InterfaceOf.lower_step p.link.mem p.driver (unlimitedStack before.ifaceState.stack) now
       before.dev = ok (went, stack, dev) ∧ Holds dev := by
     rcases reached.lower.lower with staged | there
     · have media := m.base.linkClock.atTarget_fields staged.link
@@ -251,7 +254,7 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
     · exact aligned ready there.link there.ip there.clock called.prepare
   obtain ⟨_, _, _, ran, kept⟩ := free
   have same := LowerLimit.lower_step_free p.driver before.ifaceState.stack core.num.Usize.MAX now before.dev
-  change iface.egress.InterfaceOf.lower_step p.driver (unlimitedStack before.ifaceState.stack) now before.dev = _ at same
+  change iface.egress.InterfaceOf.lower_step p.link.mem p.driver (unlimitedStack before.ifaceState.stack) now before.dev = _ at same
   obtain ⟨⟨went, stack, dev⟩, own, rest⟩ := Library.bind_ok_inv (same.symm.trans ran)
   have devs : dev = _ := congrArg (fun r => r.2.2) (Library.ok_inj rest)
   exact ⟨went, stack, dev, own, devs ▸ kept⟩

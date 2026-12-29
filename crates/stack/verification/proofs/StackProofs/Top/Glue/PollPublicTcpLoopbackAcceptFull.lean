@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -21,13 +24,13 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8) :
-    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
+    ∃ fixture : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
           ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
             ∃ third : BareIpLoopbackPoll3AckOutcome second,
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
-                let before : AppVecState 7172#usize standardMessages BareIpLoopbackState :=
+                let before : AppVecState lm 7172#usize standardMessages BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
                   ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
@@ -50,7 +53,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
     ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ none)).trans
       (by rw [established.serverState]; rfl))
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
-    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize standardMessages BareIpLoopbackState)
+    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
     ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
     established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])

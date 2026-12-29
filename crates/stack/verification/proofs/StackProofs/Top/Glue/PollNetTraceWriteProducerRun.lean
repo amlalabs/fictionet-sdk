@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceWriteProducerSteps
 import StackProofs.Top.Glue.PollNetTraceWriteProducerLower
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
@@ -62,25 +63,25 @@ theorem ProducedRun.then {a b : Steps} {x y z : p.D} {first second whole : Entri
   refine ⟨entries ++ more, device ++ calls, walk.append walk', fun l => ?_⟩
   rw [← List.append_assoc]; exact join _ _ _ (all l) (all' _)
 
-theorem lower_step_walked {s : p.State} {after : Stack p.R p.MB} {dev' : p.D} {went : iface.Went}
+theorem lower_step_walked {s : p.State} {after : stackOn! p.link p.R p.MB} {dev' : p.D} {went : iface.Went}
     {calls : List (IpCallAt p.R p.MB)}
-    (ran : iface.egress.InterfaceOf.lower_step p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+    (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
     (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
     ProducedRun p now [lowerStep p s after calls] s.dev dev' fun a b =>
-      iface.egress.InterfaceOf.lower_step (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
+      iface.egress.InterfaceOf.lower_step p.link.mem (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
         ok (went, after, dev', b) := by
   obtain ⟨entries, device, order, all, wrote⟩ := lower_step_produced ran made
   exact ⟨entries, device, .one (.lower ran order wrote), all⟩
 
-theorem lower_drain_walked {i : p.Iface} {set : p.Sockets} {s s' : Stack p.R p.MB} {dev dev' : p.D}
+theorem lower_drain_walked {i : p.Iface} {set : p.Sockets} {s s' : stackOn! p.link p.R p.MB} {dev dev' : p.D}
     {before continues changed : Bool} {steps : Steps} (run : LowerDrain p.driver now s dev before s' dev' continues changed)
     (made : LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' fun a b =>
       LowerDrain (recordingDevice p.driver) now s (dev, a) before s' (dev', b) continues changed := by
-  have last {s after : Stack p.R p.MB} {dev dev' : p.D} {went : iface.Went} {steps : Steps}
-      (step : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (went, after, dev')) (ends : went ≠ .Sent)
+  have last {s after : stackOn! p.link p.R p.MB} {dev dev' : p.D} {went : iface.Went} {steps : Steps}
+      (step : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s now dev = ok (went, after, dev')) (ends : went ≠ .Sent)
       (made : LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps) : ProducedRun p now steps dev dev' fun a b =>
-        iface.egress.InterfaceOf.lower_step (recordingDevice p.driver) s now (dev, a) = ok (went, after, dev', b) := by
+        iface.egress.InterfaceOf.lower_step p.link.mem (recordingDevice p.driver) s now (dev, a) = ok (went, after, dev', b) := by
     cases made with
     | last ran _ made => cases Library.ok_inj (step.symm.trans ran); exact lower_step_walked ran made
     | sent ran => exact (ends (Library.ok_pair_inj (step.symm.trans ran)).1).elim
@@ -99,11 +100,11 @@ variable {isIp : Bool}
 
 theorem tcp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
     {calls : List (IpCallAt p.R p.MB)} (medium : isIp = isIpMediumBool state.stack.link.medium)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp state now dev set =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp state now dev set =
       ok (went, state', dev', set'))
     (made : tcpStepCalls p.driver p.tcp isIp now state.stack dev set.tcp.host = ok calls) :
     ProducedRun p now [⟨.tcp ⟨state, set, state', set'⟩, calls⟩] dev dev' (fun a b =>
-      iface.egress.InterfaceOf.tcp_step isIp (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
+      iface.egress.InterfaceOf.tcp_step isIp p.link.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
         ok (went, state', (dev', b), set')) ∧ isIp = isIpMediumBool state'.stack.link.medium := by
   obtain ⟨entries, device, order, all, host, wrote⟩ := tcp_step_produced medium ran made
   exact ⟨⟨entries, device, .one (.transport (.tcp medium ran order wrote)), all⟩,
@@ -111,11 +112,11 @@ theorem tcp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.
 
 theorem udp_step_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
     {calls : List (IpCallAt p.R p.MB)} (medium : isIp = isIpMediumBool state.stack.link.medium)
-    (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp state now dev set =
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp state now dev set =
       ok (went, state', dev', set'))
     (made : udpStepCalls p.driver p.udp isIp now state.stack dev set.udp.udp = ok calls) :
     ProducedRun p now [⟨.udp ⟨state, set, state', set'⟩, calls⟩] dev dev' (fun a b =>
-      iface.egress.InterfaceOf.udp_step isIp (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
+      iface.egress.InterfaceOf.udp_step isIp p.link.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set =
         ok (went, state', (dev', b), set')) ∧ isIp = isIpMediumBool state'.stack.link.medium := by
   obtain ⟨entries, device, order, all, host, wrote⟩ := udp_step_produced medium ran made
   exact ⟨⟨entries, device, .one (.transport (.udp medium ran order wrote)), all⟩,
@@ -232,12 +233,12 @@ private theorem udp_turn_run_walked {state state' : p.Iface} {dev dev' : p.D} {s
 
 private theorem tcp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {eligible udpMay before after : Bool} {went : iface.Went} {steps : Steps}
-    (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp state now dev set udpMay
+    (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp state now dev set udpMay
       before else ok (.Nothing, state, dev, set, before)) = ok (went, state', dev', set', after))
     (medium : isIp = isIpMediumBool state.stack.link.medium)
     (made : StepsWhen (eligible = true) (TcpTurnSteps p isIp now udpMay ⟨state, dev, set⟩) steps) :
     ProducedRun p now steps dev dev' (fun a b =>
-      (if eligible then iface.egress.InterfaceOf.tcp_turn isIp (recordingDevice p.driver) p.tcp p.udp state now (dev, a)
+      (if eligible then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a)
         set udpMay before else ok (.Nothing, state, (dev, a), set, before)) =
           ok (went, state', (dev', b), set', after)) ∧
       isIp = isIpMediumBool state'.stack.link.medium := by
@@ -250,12 +251,12 @@ private theorem tcp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set se
 
 private theorem udp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {eligible tcpDue before after : Bool} {went : iface.Went} {steps : Steps}
-    (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp state now dev set tcpDue
+    (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp state now dev set tcpDue
       before else ok (.Nothing, state, dev, set, before)) = ok (went, state', dev', set', after))
     (medium : isIp = isIpMediumBool state.stack.link.medium)
     (made : StepsWhen (eligible = true) (UdpTurnSteps p isIp now tcpDue ⟨state, dev, set⟩) steps) :
     ProducedRun p now steps dev dev' (fun a b =>
-      (if eligible then iface.egress.InterfaceOf.udp_turn isIp (recordingDevice p.driver) p.tcp p.udp state now (dev, a)
+      (if eligible then iface.egress.InterfaceOf.udp_turn isIp p.link.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a)
         set tcpDue before else ok (.Nothing, state, (dev, a), set, before)) =
           ok (went, state', (dev', b), set', after)) ∧
       isIp = isIpMediumBool state'.stack.link.medium := by
@@ -269,11 +270,11 @@ private theorem udp_leg_walked {state state' : p.Iface} {dev dev' : p.D} {set se
 /-- One turn, with any number of steps of both transports. -/
 theorem turn_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {tcpDue udpMay before after : Bool}
     {went : iface.Went} {steps : Steps}
-    (returned : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp state now dev set (tcpDue, udpMay) before =
+    (returned : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp state now dev set (tcpDue, udpMay) before =
       ok (went, state', dev', set', after)) (medium : isIp = isIpMediumBool state.stack.link.medium)
     (made : TurnSteps p isIp now tcpDue udpMay before ⟨state, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' (fun a b =>
-      iface.egress.InterfaceOf.turn isIp (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set (tcpDue, udpMay)
+      iface.egress.InterfaceOf.turn isIp p.link.mem (recordingDevice p.driver) p.tcp p.udp state now (dev, a) set (tcpDue, udpMay)
         before = ok (went, state', (dev', b), set', after)) ∧ isIp = isIpMediumBool state'.stack.link.medium := by
   have when {asked : Prop} {made : Steps → Prop} {steps : Steps} {w : iface.Went} (here : w = .Nothing)
       (x : StepsWhen (w = .Nothing ∧ asked) made steps) : StepsWhen asked made steps :=

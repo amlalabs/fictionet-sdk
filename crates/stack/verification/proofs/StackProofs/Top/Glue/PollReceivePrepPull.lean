@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StorageLaws
@@ -20,6 +21,8 @@ open fictionet_core fictionet_stack
 open Machines.Storage
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -220,16 +223,16 @@ then `Stack.sync6`. -/
 theorem poll_maintenance_now_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : Stack R MB)
+    (s : stackOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
-    Stack.poll_maintenance_now (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s ss =
+    Stack.poll_maintenance_now lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s ss =
       (do
         let (lower, afterLink) ←
           if (s.link.owed_up_len > 0#usize) || (s.last_now ≥ s.link_due)
-          then Stack.drain_link_up (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s ss
+          then Stack.drain_link_up lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s ss
           else ok (s, ss)
         let afterPull ← sockets.upper.SocketSet.pull_transports tcp udp afterLink lower.last_now
-        let (changed, synced) ← Stack.sync6 lower
+        let (changed, synced) ← Stack.sync6 lm.mem lower
         ok (changed, synced, afterPull)) := by
   unfold Stack.poll_maintenance_now Stack.pull
   dsimp only [sockets.SocketSet.Insts.Fictionet_stackUpper]
@@ -246,19 +249,19 @@ when `sync6` reported a change and `needs_config_sync` holds. -/
 theorem pull_phase_eq
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : iface.InterfaceOf R MB)
+    (self : ifaceOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    {changed : Bool} {s1 : Stack R MB}
+    {changed : Bool} {s1 : stackOn! lm R MB}
     {ss1 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-    (hmaint : Stack.poll_maintenance_now (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
+    (hmaint : Stack.poll_maintenance_now lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
       self.stack ss = ok (changed, s1, ss1)) :
-    iface.InterfaceOf.pull_phase tcp udp self ss =
+    iface.InterfaceOf.pull_phase lm.mem tcp udp self ss =
       (if changed
        then do
          let needs ← facade.needs_config_sync ss1.config_gen s1.config_gen
          if needs
          then do
-           let ss2 ← iface.InterfaceOf.sync_sockets_slow tcp udp { self with stack := s1 } ss1
+           let ss2 ← iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp { self with stack := s1 } ss1
            ok (ss1.udp_quiet, { self with stack := s1 }, ss2)
          else ok (ss1.udp_quiet, { self with stack := s1 }, ss1)
        else ok (ss1.udp_quiet, { self with stack := s1 }, ss1)) := by

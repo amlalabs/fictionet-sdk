@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.TcpPullQuiet
@@ -6,6 +7,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -57,7 +60,7 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) {a : Row} {m : Meta} {met 
 
 /-- The first bare-IP maintenance pass retains the ready UDP send. An empty
 link notice queue and an up-to-date IPv6 generation leave the stack unchanged. -/
-theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) (ss : AppVecSockets)
+theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : ifaceOn! lm R MB) (ss : AppVecSockets)
     (a b : Row) (m : Meta) (met : Slice Meta) (pay : Slice U8)
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (count : ss.udp.count ≠ 0#usize)
     (lone : UdpLayerTop.OnlySend mem ss.udp.udp 2#usize 0#usize a m met pay)
@@ -66,7 +69,7 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
     (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)
     (sixCurrent : s.stack.ip.host.six.changes = s.stack.generation) :
-    iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s ss =
+    iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpMemory s ss =
       ok (false, s, { ss with udp_quiet := false }) := by
   have sendA : a.tx.len > 0#usize := by
     change 0 < a.tx.len.val
@@ -79,11 +82,11 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
       ok { ss with udp_quiet := false } :=
     StackEffect.socketSet_pull_transports_iff.mpr
       ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, tcpPull, rfl⟩, .inr ⟨.inr waiting, _, _, udpPull, by simp⟩⟩
-  have sync6 : Stack.sync6 s.stack = ok (false, s.stack) := by
+  have sync6 : Stack.sync6 lm.mem s.stack = ok (false, s.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [sixCurrent]
   have maintenance :
-      Stack.poll_maintenance_now (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpMemory)
+      Stack.poll_maintenance_now lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpMemory)
         s.stack ss = ok (false, s.stack, { ss with udp_quiet := false }) := by
     rw [poll_maintenance_now_eq]
     simp [noNotices, not_le.mpr linkLater, transports, sync6]

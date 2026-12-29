@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardState
@@ -14,6 +15,8 @@ open scoped UdpLayerRfc
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section ReadySendNative
@@ -23,7 +26,7 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- What `UdpSockets.send_slice` reads before it queues anything. -/
 structure UdpReadySendInput (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpSocks)
-    {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS)
+    {RS MS : Std.Usize} (st : stackOn! lm RS MS)
     (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (slot : Usize) (row : Socket U P) (entry : sockets.UdpEntry)
     (loc : addresses.Address) (sc : SourceCheck) : Prop where

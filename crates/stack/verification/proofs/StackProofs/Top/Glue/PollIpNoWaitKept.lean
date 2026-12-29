@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.PutOff
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
@@ -12,6 +13,8 @@ open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -37,7 +40,7 @@ theorem noWaitKeeper : IpKeeper (R := R) (MB := MB) NoWait where
 /-- Bare IP never puts a message off. -/
 theorem bare_deferral_keeps (P : StackIp R MB → Prop) : DeferralKeeps .Ip P := fun other => absurd rfl other
 
-theorem configure_no_wait : ConfigureKeepsIp R MB NoWait := by
+theorem configure_no_wait : ConfigureKeepsIp lm R MB NoWait := by
   intro before after _ _ _ _ _ applied ran
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact .refl _

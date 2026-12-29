@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack
 import StackProofs.Effect.Tx.Memory
 
@@ -15,6 +16,8 @@ open fictionet_core fictionet_layer_ip fictionet_stack
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
@@ -63,9 +66,9 @@ def configureAt (now : U64) (ip : IpHeld R MB) (addrs4 : Array Cidr4 8#usize) (n
 
 /-- The two functions of a stack that hand IP a time and are given none. -/
 structure Setters where
-  setAnyIp : ∀ {R MB : Usize}, Stack R MB → Bool → Result (Stack R MB)
-  configure : ∀ {R MB : Usize}, Stack R MB → Array Cidr4 8#usize → Usize → Array Cidr6 8#usize → Usize →
-    given.Routing → Result (Bool × Stack R MB)
+  setAnyIp : ∀ {R MB : Usize}, stackOn! lm R MB → Bool → Result (stackOn! lm R MB)
+  configure : ∀ {R MB : Usize}, stackOn! lm R MB → Array Cidr4 8#usize → Usize → Array Cidr6 8#usize → Usize →
+    given.Routing → Result (Bool × stackOn! lm R MB)
 
 /-- Those of the stack that ships. -/
 def shippedSetters : Setters where
@@ -74,9 +77,9 @@ def shippedSetters : Setters where
 
 /-- Each hands IP the stack's clock, `last_now`. -/
 structure PassesClock (setters : Setters) : Prop where
-  anyIp : ∀ {R MB : Usize} {before after : Stack R MB} {on : Bool}, setters.setAnyIp before on = ok after →
+  anyIp : ∀ {R MB : Usize} {before after : stackOn! lm R MB} {on : Bool}, setters.setAnyIp before on = ok after →
     Ip.set_any_ip (ipMem R MB) before.ip before.last_now on = ok after.ip
-  configure : ∀ {R MB : Usize} {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+  configure : ∀ {R MB : Usize} {before after : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : given.Routing} {accepted : Bool},
     setters.configure before v4 n4 v6 n6 routing = ok (accepted, after) →
       configureAt before.last_now before.ip v4 n4 v6 n6 routing = ok (accepted, after.ip)

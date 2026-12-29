@@ -17,7 +17,7 @@ variable {p : PublicProfile}
 def PublicCall.DeviceTime {before after : p.State} (call : PublicCall p before after) (now : time.Instant) : Prop :=
   match call with
   | .poll timestamp .. | .pollEgress timestamp .. | .pollIngressSingle timestamp .. =>
-      ∃ timed, iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (now, timed)
+      ∃ timed, iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (now, timed)
   | _ => False
 
 /-- The device calls of one public call, from the device before it to the one it returned. -/

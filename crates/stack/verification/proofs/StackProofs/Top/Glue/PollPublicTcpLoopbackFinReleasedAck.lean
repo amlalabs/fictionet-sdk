@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedPlan
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientAckReady
@@ -11,6 +12,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -19,7 +22,7 @@ local notation "MB0" => standardMessages
 /-- The peer's actual second poll ACK moved the original client to
 FinWait2 on the released table. The host readback is the actual ingress. -/
 structure LoopbackReleasedFirstAck
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
@@ -42,7 +45,7 @@ structure LoopbackReleasedFirstAck
       rows := loopbackTcpRowsOf (loopbackServerReleasedRow (loopbackPureAckSentRow two.receiver)) row extra
       reports_owed := sockets.tcp.host.reports_owed || row.reports.pending
       flows }
-    iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
+    iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
       (vecUdpSocketsMemory .Off) two.second.ifcAfter loopbackZeroInstant
       ⟨[two.second.frame], none⟩ (tableClocked sockets 0#u64) =
       ok (true, two.second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets host)
@@ -50,7 +53,7 @@ structure LoopbackReleasedFirstAck
 /-- Derive both wire lifts from the actual peer rows. The ACK covers exactly
 one sequence number, including when its 32-bit wire value wraps. -/
 theorem LoopbackTcpEchoAcceptedRelease.takeFirstAck
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}

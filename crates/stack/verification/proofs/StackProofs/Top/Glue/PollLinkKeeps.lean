@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called
 import LinkLayer.Top.StationKept
 import FictionetLayerLink.Groups.Link_takes_known
@@ -15,45 +16,47 @@ open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The calls a transport makes of the link to send leave `P` true. -/
-structure LinkSendKeeps (P : U64 → ArrayLink → Prop) : Prop where
-  want {s now request s'} (before : P now s) (ran : linkLayer.want s now request = ok s') : P now s'
-  send_to {s now request answer s'} (before : P now s) (ran : Link.send_to Mem s request = ok (answer, s')) : P now s'
+structure LinkSendKeeps (P : U64 → lm.State → Prop) : Prop where
+  want {s now request s'} (before : P now s) (ran : lm.layer.want s now request = ok s') : P now s'
+  send_to {s now request answer s'} (before : P now s) (ran : Link.send_to lm.mem s request = ok (answer, s')) : P now s'
   wrap_resolved {s now request mac out s' out'} (before : P now s)
-    (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P now s'
+    (ran : Link.wrap_resolved lm.mem s now request mac out = ok (s', out')) : P now s'
 
 /-- The calls a transport makes of the link to send lead from `P` to `Q`: a lookup is the last of them. With `first` the
 lookup takes the place of no known neighbor. -/
-structure LinkSendLeads (first : Prop) (P Q : U64 → ArrayLink → Prop) : Prop where
+structure LinkSendLeads (first : Prop) (P Q : U64 → lm.State → Prop) : Prop where
   none {s now} (before : P now s) : Q now s
-  want {s now request s'} (before : P now s) (unknown : first → Link.takes_known Mem s request.next_hop = ok false)
-    (ran : linkLayer.want s now request = ok s') : Q now s'
-  send_to {s now request answer s'} (before : P now s) (ran : Link.send_to Mem s request = ok (answer, s')) : P now s'
+  want {s now request s'} (before : P now s) (unknown : first → Link.takes_known lm.mem s request.next_hop = ok false)
+    (ran : lm.layer.want s now request = ok s') : Q now s'
+  send_to {s now request answer s'} (before : P now s) (ran : Link.send_to lm.mem s request = ok (answer, s')) : P now s'
   wrap_resolved {s now request mac out s' out'} (before : P now s)
-    (ran : Link.wrap_resolved Mem s now request mac out = ok (s', out')) : P now s'
+    (ran : Link.wrap_resolved lm.mem s now request mac out = ok (s', out')) : P now s'
 
-theorem LinkSendKeeps.leads {P : U64 → ArrayLink → Prop} (keeps : LinkSendKeeps P) : LinkSendLeads False P P :=
+theorem LinkSendKeeps.leads {P : U64 → lm.State → Prop} (keeps : LinkSendKeeps P) : LinkSendLeads False P P :=
   ⟨id, fun before _ => keeps.want before, keeps.send_to, keeps.wrap_resolved⟩
 
 /-- The calls a lower step makes of the link leave `P` true. -/
-structure LinkDrains (P : U64 → ArrayLink → Prop) : Prop where
-  advance {s now s'} (before : P now s) (ran : Link.advance Mem s now = ok s') : P now s'
-  prepare {s now answer s'} (before : P now s) (ran : linkLayer.prepare s now = ok (answer, s')) : P now s'
-  emit {s now out s' out'} (before : P now s) (ran : linkLayer.emit s now out = ok (s', out')) : P now s'
+structure LinkDrains (P : U64 → lm.State → Prop) : Prop where
+  advance {s now s'} (before : P now s) (ran : Link.advance lm.mem s now = ok s') : P now s'
+  prepare {s now answer s'} (before : P now s) (ran : lm.layer.prepare s now = ok (answer, s')) : P now s'
+  emit {s now out s' out'} (before : P now s) (ran : lm.layer.emit s now out = ok (s', out')) : P now s'
   want_retry {s now request answer s'} (before : P now s)
-    (ran : linkLayer.want_retry s now request = ok (answer, s')) : P now s'
-  header {s now request answer s'} (before : P now s) (ran : linkLayer.header s request = ok (answer, s')) : P now s'
-  wrap {s now request out s' out'} (before : P now s) (ran : linkLayer.wrap s now request out = ok (s', out')) : P now s'
+    (ran : lm.layer.want_retry s now request = ok (answer, s')) : P now s'
+  header {s now request answer s'} (before : P now s) (ran : lm.layer.header s request = ok (answer, s')) : P now s'
+  wrap {s now request out s' out'} (before : P now s) (ran : lm.layer.wrap s now request out = ok (s', out')) : P now s'
 
 /-- The calls a poll makes of the link once its frames were received leave `P` true. -/
-structure LinkSends (P : U64 → ArrayLink → Prop) : Prop extends LinkSendKeeps P, LinkDrains P where
-  pull {s now answer s'} (before : P now s) (ran : linkTakes.pull s now = ok (answer, s')) : P now s'
+structure LinkSends (P : U64 → lm.State → Prop) : Prop extends LinkSendKeeps P, LinkDrains P where
+  pull {s now answer s'} (before : P now s) (ran : lm.takes.pull s now = ok (answer, s')) : P now s'
 
 /-- The calls a poll makes of the link, a configuration apart, leave `P` true. -/
-structure LinkKeeps (P : U64 → ArrayLink → Prop) : Prop extends LinkSends P where
-  arrive {s now frame answer s'} (before : P now s) (ran : linkTakes.arrive s now frame = ok (answer, s')) : P now s'
+structure LinkKeeps (P : U64 → lm.State → Prop) : Prop extends LinkSends P where
+  arrive {s now frame answer s'} (before : P now s) (ran : lm.takes.arrive s now frame = ok (answer, s')) : P now s'
 
 /-- That calls lead to the link is such a fact. -/
 theorem linkCalled_keeps {config : fictionet_layer_link.memory.Config} {defers : Prop} : LinkKeeps fun _ => LinkCalled config defers :=

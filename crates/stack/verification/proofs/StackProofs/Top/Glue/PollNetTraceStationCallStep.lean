@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceStationCallLink
@@ -46,7 +47,7 @@ theorem PublicArpRecorded.station (prior : PublicArpRecorded p before.ifaceState
 
 section Base
 
-variable {b : PublicBase p} {link : StackDriven.LinkState} {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
+variable {b : PublicBase p} {link : p.link.State} {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
 theorem publicStage_address_at (ethernet : b.medium = .Ethernet) (staged : b.linkClock.Stage link target l h) :
     LinkAddressAt b.linkCfg l link := by
@@ -70,7 +71,7 @@ private theorem publicRel_set_address (ethernet : b.medium = .Ethernet) (rel : b
   rw [b.linkRel, ethernet] at rel ⊢
   exact configuredLinkRel_set_address rel address individual
 
-private theorem publicLower_kept {ipCfg : fictionet_layer_ip.Config} {ipStart} {stack : Stack p.R p.MB}
+private theorem publicLower_kept {ipCfg : fictionet_layer_ip.Config} {ipStart} {stack : stackOn! p.link p.R p.MB}
     {il : List IpNativeRoutedEv} {ih : List IpLayerTop.IpEv}
     (lower : ColdWildcardLowerAt b.link b.linkClock ipCfg [] [] [] publicInitialSix ipStart stack target l h il ih) :
     Machines.Calls.Kept b.link.r₁ _root_.Link.Calls.linkReading l h := by
@@ -127,8 +128,8 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
 after it. The link's match picks the arm: Ethernet with an address `station_allowed` takes is the
 first, every other case the second, so on Ethernet the second has no address or one it does not take. -/
 theorem stack_set_hardware_addr_moves (reached : PublicReached p before model)
-    {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : Stack p.R p.MB}
-    (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    {address : Option (Std.Array U8 6#usize)} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+    (ran : Stack.set_hardware_addr p.link.mem before.ifaceState.stack address = ok (answer, next)) :
     (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
       address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
       before.withStack next = EgressState.withStation before station ∧

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReleasedPoll
 import StackProofs.Lemmas.StandardMessages
 
@@ -10,6 +11,8 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -18,16 +21,16 @@ local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The poll after the server's close, and its FIN. -/
-structure LoopbackTcpServerFinPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets)
+structure LoopbackTcpServerFinPoll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) (window : U16) where
-  ifcAfter : iface.InterfaceOf R0 MB0
+  ifcAfter : ifaceOn! lm R0 MB0
   socketsAfter : AppVecSockets
   sent : LoopbackTcpRow
   frame : Slice U8
   datagram : FictionetSpec.Ip.Ipv4Datagram
   sequence : U32
   acknowledgment : U32
-  poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[], none⟩ ss =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
@@ -70,7 +73,7 @@ structure LoopbackTcpServerFinPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow (loopbackServerCloseRow server) sequence acknowledgment window) [] [])
 
 /-- Run the poll on the sockets that the close left. -/
-theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets)
+theorem bare_ip_loopback_tcp_server_fin_poll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) {window : U16} {unread : Usize}
     (ready : LoopbackReverseFinReady (loopbackServerCloseRow server) window unread)
     (fits : unread.val ≤ 8192) (small : 8192 - unread.val < window.val + 1460)
@@ -136,7 +139,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : iface.InterfaceOf R0 MB0) (s
       quietStack due rfl rfl rfl rfl rfl rfl (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl owed deferred reports quietAfter finish
-  let after : iface.InterfaceOf R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
+  let after : ifaceOn! lm R0 MB0 := { ifc with stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     ss pulled pulled pulled socketsAfter false true .SocketStateChanged quietStack now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress

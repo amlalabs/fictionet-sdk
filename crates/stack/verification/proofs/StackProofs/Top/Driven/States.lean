@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.StackMemory
 import FictionetStack
 import FictionetLayerUdp
@@ -14,15 +15,9 @@ open fictionet_stack
 
 set_option autoImplicit false
 
-namespace StackDriven
+variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- The link as the stack holds it. -/
-abbrev LinkState :=
-  fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Std.Array U32 4#usize)
-    (Std.Array fictionet_layer_link.Neighbour 8#usize) (Std.Array fictionet_layer_link.nd.Own 4#usize)
-    (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
+namespace StackDriven
 
 /-- IP as the stack holds it. -/
 abbrev IpState (R MB : Usize) := StackEffect.StackIp R MB
@@ -42,9 +37,9 @@ variable {R MB : Usize}
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- The stack and the transports above it. -/
-structure State (R MB : Usize) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
+structure State (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
   /-- The stack: link, IP and its own clock and configuration. -/
-  stack : Stack R MB
+  stack : stackOn! lm R MB
   up : Transports M UX Bf Rn Rw Ow UM UP UR UAD
 
 end StackDriven

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import IpLayer.Step.PathReport4
 import IpLayer.Step.PathReport6
@@ -26,6 +27,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -117,18 +120,18 @@ private theorem ipEvolvedRel_record_waiting_deferred
 evolved configured Link relations). -/
 theorem ipEvolvedRel_link_ip_resolution
     {E₁ Q₁ A₁ : Type}
-    {linkRel : StackDriven.LinkState → List E₁ → List (Ev
+    {linkRel : lm.State → List E₁ → List (Ev
       (fictionet_interface_frames.Wire (Slice U8)) (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₁ A₁
       fictionet_interface_datagrams.SendRefusal) → Prop}
     (linkResolving : ∀ {s l h} (request : fictionet_interface_packets.Frame U32),
       linkRel s l h → ∃ token next,
-        StackHeadlineJoin.linkTakes.LayerInst.resolving_v6 s request = ok (token, next) ∧
+        lm.takes.LayerInst.resolving_v6 s request = ok (token, next) ∧
         linkRel next l (h ++ token.toList.map fun t => Ev.resolving t.val))
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (okTime : U64 → Prop) :
-    JoinResolution StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB)
+    JoinResolution lm.takes (StackDriven.Prepare.ipTakes R MB)
       (fun s h => ∃ l, linkRel s l h)
       (fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) okTime where
   takeFailed := by
@@ -149,21 +152,21 @@ theorem ipEvolvedRel_link_ip_resolution
 /-- Outer-join `take_failed_v6` on `Chain Link Ip` with `IpEvolvedRel`. -/
 theorem ipEvolvedRel_link_ip_take_failed
     {Lesson Q A : Type}
-    (linkRel : StackDriven.LinkState → List (Ev
+    (linkRel : lm.State → List (Ev
       (fictionet_interface_frames.Wire (Slice U8)) (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q A
       fictionet_interface_datagrams.SendRefusal) → Prop)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (tells : layer.Told StackDriven.LinkState Lesson)
+    (tells : layer.Told lm.State Lesson)
     (learns : layer.Learns (StackDriven.IpState R MB) Lesson) :
     let ipRel := fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h
-    ∀ {s h}, ChainInv StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
+    ∀ {s h}, ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
       ∃ token next,
-        (chainT (StackDriven.Prepare.ipTakes R MB) StackHeadlineJoin.linkTakes tells learns).LayerInst.take_failed_v6 s =
+        (chainT (StackDriven.Prepare.ipTakes R MB) lm.takes tells learns).LayerInst.take_failed_v6 s =
           ok (token, next) ∧
-        ChainInv StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
+        ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
           (h ++ token.toList.map fun t => Ev.failedUp t.val) :=
   fun related => chain_take_failed (tells := tells) (learns := learns)
     (fun ⟨l, ipRel⟩ => let ⟨tok, next, took, adv⟩ := ipRel.take_failed_v6; ⟨tok, next, took, l, adv⟩)
@@ -172,25 +175,25 @@ theorem ipEvolvedRel_link_ip_take_failed
 /-- Outer-join `resolving_v6` on `Chain Link Ip` with `IpEvolvedRel`. -/
 theorem ipEvolvedRel_link_ip_outer_resolving
     {Lesson Q A : Type}
-    (linkRel : StackDriven.LinkState → List (Ev
+    (linkRel : lm.State → List (Ev
       (fictionet_interface_frames.Wire (Slice U8)) (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q A
       fictionet_interface_datagrams.SendRefusal) → Prop)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (tells : layer.Told StackDriven.LinkState Lesson)
+    (tells : layer.Told lm.State Lesson)
     (learns : layer.Learns (StackDriven.IpState R MB) Lesson) :
     let ipRel := fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h
     ∀ {api bound backM backU sizeAbove sizeBelow okTime due accepts}
       (_ipLawful : Lawful (StackDriven.Prepare.ipTakes R MB) api bound backM backU ipRel sizeAbove sizeBelow okTime due accepts)
-      (_inside : JoinResolution StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel okTime)
+      (_inside : JoinResolution lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel okTime)
       {s h} (request : fictionet_interface_datagrams.IpSend U32 Unit),
-      ChainInv StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
+      ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
       ∃ token next,
-        (chainT (StackDriven.Prepare.ipTakes R MB) StackHeadlineJoin.linkTakes tells learns).LayerInst.resolving_v6 s request =
+        (chainT (StackDriven.Prepare.ipTakes R MB) lm.takes tells learns).LayerInst.resolving_v6 s request =
           ok (token, next) ∧
-        ChainInv StackHeadlineJoin.linkTakes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
+        ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
           (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   intro ipRel api bound backM backU sizeAbove sizeBelow okTime due accepts ipLawful inside s h request related
   exact chain_resolving (tells := tells) (learns := learns) ipLawful inside.resolving

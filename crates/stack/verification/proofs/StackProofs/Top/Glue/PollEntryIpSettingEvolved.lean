@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpSettingNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
@@ -15,6 +16,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -170,7 +173,7 @@ theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 /-- A native group call is the one event `.group` of the relation, whatever it answers. -/
 theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {call : MulticastCall}
     {answer : Bool} (run : call.run before = ok (answer, out))
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
@@ -259,9 +262,9 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6
 changes to the new value. -/
 theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : Stack R MB}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm R MB}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {on : Bool}
-    (run : Stack.set_any_ip before on = ok out)
+    (run : Stack.set_any_ip lm.mem before on = ok out)
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let reading := anyIpReadingOf before
     IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackQuietEgress
 import StackProofs.Lemmas.StandardMessages
@@ -12,6 +13,8 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -21,9 +24,9 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 /-- From the ingress of the ACK, which left the client in FIN-WAIT-2. The scan clears the mark
 that the arrival set, finds nothing to send in any row, and the device stays empty. -/
 theorem bare_ip_loopback_tcp_fin_ack_taken_poll
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {server after : LoopbackTcpRow} {extra : Option LoopbackTcpRow} (receivedHost : AppVecTcpHost)
-    (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
+    (receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
       udpSockMem ifc loopbackZeroInstant ⟨[pkt], none⟩ (tableClocked ss 0#u64) =
         ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets ss receivedHost))
     (rows : receivedHost.rows = loopbackTcpRowsOf server { after with owes := true } extra)
@@ -76,7 +79,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan reports finish
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc
+  have prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem ifc
       (tableClocked ss 0#u64) =
       ok (true, ifc, tableClocked ss 0#u64) := by
     have hEq : { tableClocked ss 0#u64 with udp_quiet := true } =

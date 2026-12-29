@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.BareIngress
 import LinkLayer.Top.ArriveReads
@@ -15,15 +16,17 @@ open fictionet_stack fictionet_layer_link
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue
 
 variable {R MB : Usize}
 
 /-- The Ethernet entrance returns exactly the same stack and upper state as
 the general arrival on an Ethernet medium. -/
-theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : U)
+theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm R MB) (u : U)
     (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
-    Stack.deliver_frame_eth upper s u frame = Stack.deliver_frame upper s u frame := by
+    Stack.deliver_frame_eth lm.mem upper s u frame = Stack.deliver_frame lm.mem upper s u frame := by
   unfold Stack.deliver_frame_eth
   by_cases minimum : MIN_FRAME ≤ frame.len
   swap
@@ -31,7 +34,7 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   by_cases envelope : frame.len ≤ ENVELOPE
   swap
   · simp only [minimum, envelope, ↓reduceIte, Stack.deliver_frame_slow]
-  have receiveLimit : Link.impl.receive_limit StackEffect.Tx.linkMem s.link =
+  have receiveLimit : Link.impl.receive_limit lm.mem s.link =
       ok s.link.receive_limit := rfl
   by_cases fits : frame.len ≤ s.link.receive_limit
   swap
@@ -46,7 +49,7 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   · rfl
   rename_i here
   let next := LinkEffect.advancedLink s.link s.last_now
-  have advance : Link.advance StackEffect.Tx.linkMem s.link s.last_now = ok next :=
+  have advance : Link.advance lm.mem s.link s.last_now = ok next :=
     LinkEffect.advance_eq _ _ _
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
@@ -62,7 +65,7 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : Stack R MB) (u : 
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     _ _ _ _ = _ at linkRun
   change Link.advance
-    memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    lm.mem
     s.link s.last_now = _ at advance
   change core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
     frame { start := HEADER } = _ at slice

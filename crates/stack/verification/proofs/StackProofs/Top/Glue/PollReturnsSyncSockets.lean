@@ -131,7 +131,7 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
 
 /-- UDP takes the settings of an interface. -/
 theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads UdpMem m.base.udpRows us.udp) (set : AddressesSet p)
-    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.udp s us s.stack.sources s.stack.addresses = ok next ∧
+    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.udp s us s.stack.sources s.stack.addresses = ok next ∧
       UdpLayerTop.TableReads UdpMem m.base.udpRows next.udp := by
   obtain ⟨kept, keeps⟩ := set us.udp.addresses s.stack.addresses
   obtain ⟨checked, checks, after⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows
@@ -141,7 +141,7 @@ theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads Ud
 
 /-- The sync of a changed interface. The poll that does it starts from the tables it leaves. -/
 theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
-    ∃ next, iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
+    ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
   obtain ⟨_, copy, table⟩ := copy_to_udp_returns tables.udp set s
   obtain ⟨kept, checked, keeps, checks, rfl⟩ := copy_to_udp_iff.1 copy
   obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
@@ -155,7 +155,7 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PollTables.sync_sockets {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
-    ∃ next, iface.InterfaceOf.sync_sockets p.tcp p.udp s ss = ok next := by
+    ∃ next, iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s ss = ok next := by
   unfold iface.InterfaceOf.sync_sockets
   obtain ⟨needs, asks⟩ := needs_config_sync_returns ss.config_gen s.stack.config_gen
   simp only [StackEffect.config_gen_eq, asks, Std.bind_ok]

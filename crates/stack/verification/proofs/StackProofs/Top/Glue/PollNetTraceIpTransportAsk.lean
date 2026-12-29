@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpTransport
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -18,12 +19,14 @@ open StackHeadlineJoin (tcpTakes udpTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM B G C O P Q Rows Addr : Type}
 
 /-- The calls `ask` took IP from `s` to `ready`, at the same clock of the stack. -/
-structure AskRan (ask : Result (List (IpCallAt R MB))) (s ready : Stack R MB) : Prop where
+structure AskRan (ask : Result (List (IpCallAt R MB))) (s ready : stackOn! lm R MB) : Prop where
   ran : ∃ calls, ask = ok calls ∧ IpCallsRan calls s.ip ready.ip
   clock : ready.last_now = s.last_now
 
@@ -36,9 +39,9 @@ private theorem want_ran {now : U64} {ip after : StackEffect.StackIp R MB}
   unfold wantCalls
   follow run
 
-theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : Stack R MB}
+theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : stackOn! lm R MB}
     {host unit : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
-    (run : tx.Stack.prepare_tcp_ip mem s host = ok (step, ready, unit)) :
+    (run : tx.Stack.prepare_tcp_ip lm.mem mem s host = ok (step, ready, unit)) :
     ∃ offered next, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
@@ -62,9 +65,9 @@ theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O
     follow header
     exact ⟨⟨[], rfl, .none _⟩, rfl⟩
 
-theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : Stack R MB}
+theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : stackOn! lm R MB}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpIpStep}
-    (run : tx.Stack.prepare_udp_ip mem s host = ok (step, ready, unit)) :
+    (run : tx.Stack.prepare_udp_ip lm.mem mem s host = ok (step, ready, unit)) :
     ∃ offered next, (udpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
@@ -88,9 +91,9 @@ theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Row
     follow header
     exact ⟨⟨[], rfl, .none _⟩, rfl⟩
 
-theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : Stack R MB}
+theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : stackOn! lm R MB}
     {host unit : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
-    (run : tx.Stack.prepare_tcp_eth mem s host = ok (step, ready, unit)) :
+    (run : tx.Stack.prepare_tcp_eth lm.mem mem s host = ok (step, ready, unit)) :
     ∃ offered next, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
@@ -101,14 +104,14 @@ theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C 
   | @emit _ found _ _ _ _ _ prepared header _ _ _ =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+    change tx.Stack.tx_ip_header lm.mem s found.requested = _ at header
     dsimp only
     follow header
     exact ⟨⟨[], rfl, .none _⟩, rfl⟩
   | @unresolved _ _ found _ _ _ prepared header _ put_off =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+    change tx.Stack.tx_ip_header lm.mem s found.requested = _ at header
     dsimp only
     follow header
     cases put_off with
@@ -119,28 +122,28 @@ theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C 
   | @refused _ _ found _ _ _ _ prepared header _ _ _ =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+    change tx.Stack.tx_ip_header lm.mem s found.requested = _ at header
     dsimp only
     follow header
     exact ⟨⟨[], rfl, .none _⟩, rfl⟩
   | @later _ _ found _ prepared header want _ =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+    change tx.Stack.tx_ip_header lm.mem s found.requested = _ at header
     dsimp only
     follow header
     exact ⟨⟨_, want_ran want⟩, rfl⟩
   | @never _ _ found _ prepared header _ =>
     refine ⟨some found, _, prepared, ?_⟩
     unfold readAskCalls
-    change tx.Stack.tx_ip_header s found.requested = _ at header
+    change tx.Stack.tx_ip_header lm.mem s found.requested = _ at header
     dsimp only
     follow header
     exact ⟨⟨[], rfl, .none _⟩, rfl⟩
 
-private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s after : Stack R MB}
+private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s after : stackOn! lm R MB}
     {host next : fictionet_layer_udp.Udp UM P Q Rows Addr} {now : U64} {request : fictionet_interface_packets.Frame U32}
-    (run : tx.Stack.prepare_udp_unresolved_eth mem s host now request = ok (after, next)) :
+    (run : tx.Stack.prepare_udp_unresolved_eth lm.mem mem s host now request = ok (after, next)) :
     after.ip = s.ip ∧ after.last_now = s.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run run with
   | waits asks _ _ sync _ =>
@@ -148,9 +151,9 @@ private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q
     have frame := StackEffect.Tx.ask_frame asks
     exact ⟨by rw [ip, frame], by rw [clock, frame]⟩
 
-theorem prepare_udp_eth_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : Stack R MB}
+theorem prepare_udp_eth_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : stackOn! lm R MB}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpEthStep}
-    (run : tx.Stack.prepare_udp_eth mem s host = ok (step, ready, unit)) :
+    (run : tx.Stack.prepare_udp_eth lm.mem mem s host = ok (step, ready, unit)) :
     ∃ offered next, (udpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (headerAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with

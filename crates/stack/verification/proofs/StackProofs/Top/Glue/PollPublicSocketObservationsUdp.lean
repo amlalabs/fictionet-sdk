@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpPeek
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
@@ -9,11 +10,13 @@ open UdpLayerSim UdpQueue Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- One public read of a UDP socket, with its arguments, its answer and the native
 call that gave it. It has one state: the native calls return no other. -/

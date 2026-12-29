@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEndRest
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 
@@ -14,26 +15,26 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- What each part of a turn does to a fact. -/
-structure TurnKept (p : PublicProfile) (Rest : Stack p.R p.MB → Prop) (Held : Stack p.R p.MB → p.Sockets → Prop) : Prop where
+structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.R p.MB → Prop) (Held : stackOn! p.link p.R p.MB → p.Sockets → Prop) : Prop where
   rest : ∀ {isIp now}, RestKept p isIp now Rest
   tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
     Held s.ifaceState.stack s.sockets →
-    iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Held after.ifaceState.stack after.sockets
   udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
     Held s.ifaceState.stack s.sockets →
-    iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Held after.ifaceState.stack after.sockets
   /-- The table around TCP may change. -/
   table : ∀ {a ss} {next : p.TcpTable}, Held a ss → next.host = ss.tcp.host → Held a { ss with tcp := next }
 
 namespace TurnKept
 
-variable {p : PublicProfile} {Rest : Stack p.R p.MB → Prop} {Held : Stack p.R p.MB → p.Sockets → Prop} {isIp : Bool}
+variable {p : PublicProfile} {Rest : stackOn! p.link p.R p.MB → Prop} {Held : stackOn! p.link p.R p.MB → p.Sockets → Prop} {isIp : Bool}
   {now : time.Instant} {went w : iface.Went}
 
 /-- What holds after a step that answered `went`. -/
-private structure At (Rest : Stack p.R p.MB → Prop) (Held : Stack p.R p.MB → p.Sockets → Prop) (isIp : Bool)
+private structure At (Rest : stackOn! p.link p.R p.MB → Prop) (Held : stackOn! p.link p.R p.MB → p.Sockets → Prop) (isIp : Bool)
     (went : iface.Went) (s : p.State) : Prop where
   here : PublicTurnState p isIp s
   held : Held s.ifaceState.stack s.sockets
@@ -51,14 +52,14 @@ private theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isI
   ⟨at_.here.table host, kept.table at_.held host, at_.rests⟩
 
 private theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : At Rest Held isIp went after :=
   have rests := at_.rests nofun
   ⟨at_.here.tcp_step (public_poll_step_laws p) ran, kept.tcp at_.here rests at_.held ran,
     tcp_step_rests kept.rest rests ran⟩
 
 private theorem udp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
-    (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : At Rest Held isIp went after :=
   have rests := at_.rests nofun
   ⟨at_.here.udp_step (public_poll_step_laws p) ran, kept.udp at_.here rests at_.held ran,
@@ -86,7 +87,7 @@ private theorem udp_run {tcpDue : Bool}
   | sentMore step _ _ ih => exact fun at_ => ih (kept.udp_one (after := ⟨_, _, _⟩) at_ step).sent
 
 private theorem tcp_leg {due udpMay : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
-    (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp s now dev set udpMay before
+    (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp s now dev set udpMay before
       else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) :
     At Rest Held isIp went ⟨s', dev', set'⟩ := by
   cases due with
@@ -96,7 +97,7 @@ private theorem tcp_leg {due udpMay : Bool} (at_ : At Rest Held isIp .Nothing �
     exact kept.around (kept.tcp_run run at_) (public_egress_done done).1
 
 private theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
-    (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s now dev set tcpDue before
+    (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s now dev set tcpDue before
       else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) :
     At Rest Held isIp went ⟨s', dev', set'⟩ := by
   cases may with
@@ -107,7 +108,7 @@ private theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing �
 
 /-- **One turn.** Where it sent, the layers below still have nothing more to send. -/
 theorem turn {due may : Bool} (here : PublicTurnState p isIp ⟨s, dev, set⟩) (rests : Rest s.stack) (held : Held s.stack set)
-    (ran : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp s now dev set (due, may) before =
+    (ran : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s now dev set (due, may) before =
       ok (went, s', dev', set', marked)) : Held s'.stack set' ∧ (went = .Sent → Rest s'.stack) := by
   have start : At Rest Held isIp .Nothing ⟨s, dev, set⟩ := ⟨here, held, fun _ => rests⟩
   suffices last : At Rest Held isIp went ⟨s', dev', set'⟩ from ⟨last.held, fun sent => last.rests (by simp [sent])⟩

@@ -18,7 +18,7 @@ theorem requestsPutOff_of_no_request6 {c₀ : _root_.Link.Calls.Config} {t : Nat
     RequestsPutOff c₀ t l es := fun _ at_ rq own rep _ heq =>
   (none_ at_ rq own rep (heq ▸ List.mem_append_right _ List.mem_cons_self)).elim
 
-theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s s' : StackDriven.LinkState}
+theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s s' : p.link.State}
     {l es : List LinkConfigEv} {h h' : List PollLinkEv} {T : U64} (before : base.link.Rel₁ s l h)
     (after : base.link.Rel₁ s' (l ++ es) h') (settings : ∀ e ∈ es, SettingAt (base.link.r₁.clock l T) e)
     (starts : RequestsPutOff base.linkCfg (base.link.r₁.clock l T) l es) :
@@ -39,7 +39,7 @@ theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s
       exact after.1.onTime _ _
 
 /-- On Ethernet the last event of Link's log is at Link's clock. -/
-theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s : StackDriven.LinkState}
+theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s : p.link.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg mtu .Ethernet s l h) :
     (linkConfigRfc cfg).latest l = s.now.val := by
   unfold configuredLinkRelForMedium at rel
@@ -49,7 +49,7 @@ theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s
   · exact (linkConfigRuns_clock_eq_latest body.runs).symm.trans body.inv.shadow.clock_eq
 
 /-- On Ethernet a call is at the stack's clock: no event of Link's log is later. -/
-theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}
+theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {link : p.link.State}
     {target now : U64} {l : List LinkConfigEv} {h : List PollLinkEv} (on : base.medium = .Ethernet)
     (stage : base.linkClock.Stage link target l h) (early : target.val ≤ now.val) (cap : now.val < U64.max) :
     base.link.r₁.clock l now = now.val := by

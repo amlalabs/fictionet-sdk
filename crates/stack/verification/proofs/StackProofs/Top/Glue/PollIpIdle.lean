@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Idle
 import IpLayer.Top.OfNew
@@ -16,13 +17,15 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- `InterfaceOf::new` makes an idle IP. -/
 theorem InitialIfaceFacts.ip_idle {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : IpLayerTop.Idle s.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
   have idle := (IpLayerTop.Idle.of_new new).configured configured
@@ -30,7 +33,7 @@ theorem InitialIfaceFacts.ip_idle {D : Type} {driver : device.Device D} {address
   exact { idle with }
 
 /-- An accepted configuration without static routes keeps IP idle. -/
-theorem NativeStackConfigureStages.ip_idle {before out : Stack R MB}
+theorem NativeStackConfigureStages.ip_idle {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 given.Routing.NONE out) (idle : IpLayerTop.Idle before.ip) :
     IpLayerTop.Idle out.ip := by
@@ -64,7 +67,7 @@ theorem NativeStackConfigureStages.ip_idle {before out : Stack R MB}
 
 /-- A new interface's IP puts four datagrams back together at a time. -/
 theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : s.stack.ip.reasm.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
   obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
@@ -74,7 +77,7 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
 /-- A new interface's IP has places for four owed messages. -/
 theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : s.stack.ip.host.icmp.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
   obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
@@ -84,7 +87,7 @@ theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address
 /-- A new interface's IP has no Redirect in force and no reassembly open. -/
 theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : IpLayerHost.redirOf s.stack.ip.host = none ∧
       ∀ i, ¬ IpLayerMoves.SlotUsed (ipMem R MB) s.stack.ip.reasm.slots i := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
@@ -96,7 +99,7 @@ theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} 
 /-- A new interface's IP waits for nothing. -/
 theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : iface.InterfaceOf R MB}
+    {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts driver address sources ipv4Ids dev now s dev') : IpLayerTop.NoWait s.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ := made.readback
   have waits := IpLayerTop.configured_no_wait configured
@@ -104,8 +107,8 @@ theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {addr
   exact waits
 
 /-- With no route given, taking a list of addresses keeps IP idle, and keeps its reassembly table. -/
-theorem set_ip_addrs_ip_idle {s next : iface.InterfaceOf R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
-    (run : iface.InterfaceOf.give_ip_addrs s cidrs = ok (true, next))
+theorem set_ip_addrs_ip_idle {s next : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+    (run : iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (true, next))
     (given : s.cx.given_routes = given.GivenRoutes.NONE) (idle : IpLayerTop.Idle s.stack.ip) :
     IpLayerTop.Idle next.stack.ip ∧ next.stack.ip.reasm = s.stack.ip.reasm := by
   rcases set_ip_addrs_made run with ⟨_, no, _⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, routed, taken, same⟩

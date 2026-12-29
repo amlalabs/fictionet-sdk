@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpPrepare
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.Host.IsDirect4
@@ -7,10 +8,12 @@ import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackDifftest (StackHost)
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -146,19 +149,19 @@ theorem bare_ip_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0)
 
 /-- The native bare-IP transmit plan selects an exact IP header and frame
 extent from the prepared UDP header. -/
-theorem bare_ip_loopback_udp_plan (s : Stack R0 MB0) (udp : AppVecUdpState)
+theorem bare_ip_loopback_udp_plan (s : stackOn! lm R0 MB0) (udp : AppVecUdpState)
     (ready : BareIpLoopbackIpv4Ready s.ip.host) (len : Usize) (fits : len.val ≤ 1480)
     (prepare : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       (StackEffect.StorageSliceVec.vecUdpMemory .Off) udp s.last_now =
       ok (some (bareIpLoopbackUdpHeader len none .Want), { udp with chosen := 0#usize })) :
     ∃ total : Usize, total.val = 20 + len.val ∧
-      tx.Stack.prepare_udp_ip (StackEffect.StorageSliceVec.vecUdpMemory .Off) s udp =
+      tx.Stack.prepare_udp_ip lm.mem (StackEffect.StorageSliceVec.vecUdpMemory .Off) s udp =
         ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
           { s with turn := .Second }, { udp with chosen := 0#usize }) := by
   obtain ⟨bytes, _, ipHeader, _⟩ := bare_ip_loopback_ipv4_header s.ip ready len fits
-  have support : fictionet_layer_link.Link.supports_family linkMem s.link loopAddress = ok true := by
+  have support : fictionet_layer_link.Link.supports_family lm.mem s.link loopAddress = ok true := by
     rw [LinkEffect.supports_family_eq]
-  have txHeader : tx.Stack.tx_ip_header { s with turn := .Second }
+  have txHeader : tx.Stack.tx_ip_header lm.mem { s with turn := .Second }
       (bareIpLoopbackUdpHeader len none .Want).requested =
       ok (.Now (frameHeader bytes)) := by
     unfold tx.Stack.tx_ip_header

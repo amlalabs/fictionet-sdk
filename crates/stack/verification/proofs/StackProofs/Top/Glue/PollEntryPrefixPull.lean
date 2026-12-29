@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Effect.Pull
@@ -16,10 +17,11 @@ succeeding runs into `PollReach`, `Related`, and egress-entry invariants. -/
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
 open Machines Machines.Calls
-open StackDriven.Prepare (linkTakes ipTakes networkTakes networkTold
-  transportsTakes transportsLearns)
+open StackDriven.Prepare (ipTakes networkTakes networkTold transportsTakes transportsLearns)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -104,11 +106,11 @@ theorem chain_take_failed_v6
 /-- An empty `linkPull` gives an empty `(networkTakes R MB).pull` because
 `Ip.pull` always returns `(.Nothing, ip)`. -/
 theorem network_pull_nothing_of_link_pull
-    {l l' : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {l l' : lm.State} {ip : StackDriven.IpState R MB}
     {inner : layer.Pending (fictionet_interface_packets.Frame U32)} {now : U64}
     (h : StackEffect.linkPull l now = ok (.Nothing, l')) :
-    (networkTakes R MB).pull ⟨l, ip, inner⟩ now = ok (.Nothing, ⟨l', ip, inner⟩) :=
-  chain_pull_nothing (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes
+    (networkTakes lm R MB).pull ⟨l, ip, inner⟩ now = ok (.Nothing, ⟨l', ip, inner⟩) :=
+  chain_pull_nothing (ipTakes R MB) (ipTakes R MB).LayerInst lm.takes
     (StackDriven.Prepare.linkTold) (StackDriven.Prepare.ipLearns R MB) h rfl
 
 /-- Hook for the optional `SocketSet.report_failed_v6_loop` drain that runs
@@ -118,8 +120,8 @@ def FailedV6ReportReplay
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (Inv : U64 → sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
-      Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop) : Prop :=
-  ∀ (l0 l1 : StackDriven.LinkState) (i0 i1 i2 : StackDriven.IpState R MB)
+      Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop) : Prop :=
+  ∀ (l0 l1 : lm.State) (i0 i1 i2 : StackDriven.IpState R MB)
     (u0 u1 u2 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control) (turn : layer.Turn) (now : U64) (hop : U128)
     (rec : fictionet_interface_packets.ToIp (Slice U8))
@@ -214,20 +216,20 @@ theorem drain_link_up_replays
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     {Inv : U64 → sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
-      Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop}
-    {st st' : Stack R MB}
+      Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses → Prop}
+    {st st' : stackOn! lm R MB}
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {control : Control}
     (pullStep : ∀ {tick : U64} {u u' before net after},
-      Inv tick u before → (networkTakes R MB).pull before.lower tick = ok (.Taken, net) →
-      (pollTakes tcp udp R MB).pull before tick = ok (.Taken, after) → SocketsKept u u' →
+      Inv tick u before → (networkTakes lm R MB).pull before.lower tick = ok (.Taken, net) →
+      (pollTakes tcp udp lm R MB).pull before tick = ok (.Taken, after) → SocketsKept u u' →
       Inv tick u' after)
     (prior : Inv st.last_now ss
       ⟨⟨st.link, st.ip, control.networkPending⟩,
        ⟨ss.tcp.host, fictionet_layer_tcp.PROTOCOL, ss.udp.udp, fictionet_layer_udp.PROTOCOL,
          st.turn, control.holder⟩,
        control.transportPending⟩)
-    (hdrain : Stack.drain_link_up (socketUpper tcp udp) st ss = ok (st', ss'))
+    (hdrain : Stack.drain_link_up lm.mem (socketUpper tcp udp) st ss = ok (st', ss'))
     (reportHook : FailedV6ReportReplay tcp udp Inv) :
     ∃ lLast,
       Inv st.last_now ss'
@@ -260,9 +262,9 @@ theorem drain_link_up_replays
   obtain ⟨hlEq, hiEq, hnowEq, hturnEq, hdueEq⟩ := hsyncProps
   have hrun := (StackEffect.drain_link_up_loop_iff (socketUpper tcp udp) st.link st.ip ss st.last_now
     (lFin, iFin, ssFin)).1 hloop
-  suffices ∀ {l0 : StackDriven.LinkState} {i0 : StackDriven.IpState R MB}
+  suffices ∀ {l0 : lm.State} {i0 : StackDriven.IpState R MB}
       {u0 : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-      {r : StackEffect.DrainLink × StackEffect.DrainIp R MB ×
+      {r : lm.State × StackEffect.DrainIp R MB ×
         sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses},
       StackEffect.DrainRun (socketUpper tcp udp) st.last_now l0 i0 u0 r →
       r = (lFin, iFin, ssFin) →
@@ -297,13 +299,13 @@ theorem drain_link_up_replays
   | @up l0 l1 i0 i1 i2 u0 u1 u2 _ failure rec hpull hdeliv hread hhanded htold _ ih =>
     intro hr hreach
     have hipArr := deliver_link_up_notice_true_to_arrive hdeliv
-    have hnetPull : (networkTakes R MB).pull ⟨l0, i0, control.networkPending⟩ st.last_now =
+    have hnetPull : (networkTakes lm R MB).pull ⟨l0, i0, control.networkPending⟩ st.last_now =
         ok (.Taken, ⟨l1, i1, control.networkPending⟩) :=
-      chain_pull_up_done (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes
+      chain_pull_up_done (ipTakes R MB) (ipTakes R MB).LayerInst lm.takes
         StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB) hpull hipArr rfl
-    have hnetRead : (networkTakes R MB).LayerInst.take_failed_v6 ⟨l1, i1, control.networkPending⟩ =
+    have hnetRead : (networkTakes lm R MB).LayerInst.take_failed_v6 ⟨l1, i1, control.networkPending⟩ =
         ok (failure, ⟨l1, i2, control.networkPending⟩) :=
-      chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst linkTakes
+      chain_take_failed_v6 (ipTakes R MB) (ipTakes R MB).LayerInst lm.takes
         StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB) hread
     obtain ⟨hunbPair, htbUnbT, htbUnbU⟩ := pair_unblocked_socket_eq tcp udp st.turn control.holder htold
     cases failure with
@@ -311,7 +313,7 @@ theorem drain_link_up_replays
       cases Library.ok_inj hhanded
       have hstep := chain_pull_taken (transportsTakes (tcpMem tcp) (udpMem udp))
         (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
-        (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
+        (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
         (pending := control.transportPending) hnetPull hnetRead rfl hunbPair
       obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hnetPull hstep (unblocked_kept htold))
       exact ⟨lLast, hreach', hstop, htbT.trans htbUnbT, htbU.trans htbUnbU⟩
@@ -341,7 +343,7 @@ theorem drain_link_up_replays
         rw [hhost, hsame] at hunbPair
         have hstep := chain_pull_taken (transportsTakes (tcpMem tcp) (udpMem udp))
           (transportsTakes (tcpMem tcp) (udpMem udp)).LayerInst
-          (networkTakes R MB) (networkTold R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
+          (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns (tcpMem tcp) (udpMem udp))
           (pending := control.transportPending) hnetPull hnetRead hfailPair hunbPair
         obtain ⟨lLast, hreach', hstop, htbT, htbU⟩ := ih hr (pullStep hreach hnetPull hstep
           ((failed_v6_kept hhandedOrig huFail herr).trans (unblocked_kept htold)))

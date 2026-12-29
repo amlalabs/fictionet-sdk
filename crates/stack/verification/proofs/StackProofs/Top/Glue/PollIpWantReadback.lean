@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollRelation
 import IpLayer.Effect.Ip.Wake
@@ -8,10 +9,12 @@ in place. It does not give the enclosing chain an IPv6 next hop. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
-open StackDriven.Prepare (networkTakes ipTakes ipLayer ipLearns linkTakes linkTold)
+open StackDriven.Prepare (networkTakes ipTakes ipLayer ipLearns linkTold)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -55,19 +58,19 @@ theorem ip_want_later_header {s next : StackDriven.IpState R MB} {tick : U64}
 /-- An IP-only retry returns no IPv6 next hop before the next
 lower step consumes its shared prepare. -/
 theorem network_ip_wait_has_no_resolution
-    {s waiting : StackDriven.IpState R MB} {link : StackDriven.LinkState} {tick : U64}
+    {s waiting : StackDriven.IpState R MB} {link : lm.State} {tick : U64}
     {request : IpSend U32 Unit} {pending : layer.Pending (Frame U32)}
     (later : (ipLayer R MB).header s request = ok (.Later, s))
     (wanted : (ipLayer R MB).want s tick request = ok waiting) :
-    (networkTakes R MB).LayerInst.resolving_v6 ⟨link, waiting, pending⟩ request =
+    (networkTakes lm R MB).LayerInst.resolving_v6 ⟨link, waiting, pending⟩ request =
       ok (none, ⟨link, waiting, pending⟩) := by
   change layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6 (ipTakes R MB) (ipLayer R MB)
-    linkTakes linkTold (ipLearns R MB) ⟨link, waiting, pending⟩ request = _
+    lm.takes linkTold (ipLearns R MB) ⟨link, waiting, pending⟩ request = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
   rw [ip_want_later_header later wanted, bind_ok]
   change (do
     let (hop, written) ← (ok (none, waiting) : Result (Option U128 × StackDriven.IpState R MB))
-    ok (hop, (⟨link, written, pending⟩ : Network R MB))) = _
+    ok (hop, (⟨link, written, pending⟩ : Network lm R MB))) = _
   simp [Std.bind_tc_eq]
 
 #print axioms ip_want_wake_fields

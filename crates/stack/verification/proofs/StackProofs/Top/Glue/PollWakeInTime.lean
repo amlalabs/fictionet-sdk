@@ -35,16 +35,16 @@ structure PublicWakeInTime (p : PublicProfile) (state : p.State) (m : PublicMode
 
 /-- Link's wake, before every deadline of its log. The wake does not read the receive limit. -/
 theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
-    ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
+    ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       WakeBefore m.base.link.r₁ m.linkLog w := by
-  have at_ {link : StackDriven.LinkState} (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :=
+  have at_ {link : p.link.State} (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :=
     m.base.link.m₁.wake rel
-  change ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake (unlimitedStack state.ifaceState.stack).link = ok w ∧ _
+  change ∃ w, p.link.takes.LayerInst.wake (unlimitedStack state.ifaceState.stack).link = ok w ∧ _
   rcases reached.lower.lower with staged | aligned
   · by_cases there : (unlimitedStack state.ifaceState.stack).link.now = m.linkTarget
     · exact at_ (m.base.linkClock.to_rel staged.link there)
     · have stage := staged.link
-      change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
+      change ((configuredLinkStagedClockLaws p.link p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
         m.base.linkRel.symm).Stage _ _ _ _ at stage
       rw [LinkStagedClockLaws.cast_stage] at stage
       have clock : m.linkTarget.val < U64.max := by
@@ -90,7 +90,7 @@ theorem PublicReached.wake_in_time (reached : PublicReached p state m)
   have udpRows := p.storage.udpLayer.rows
   obtain ⟨udp, udpRun⟩ := udp_wake_returns udpRows udpCount
   change udpLayerWake p.udp state.sockets = ok udp at udpRun
-  obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake state.ifaceState.stack = ok w ∧
+  obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake p.link.mem state.ifaceState.stack = ok w ∧
       w.val = min link.val ip.val := by
     refine ⟨if link < ip then link else ip, ?_, wake_min_val _ _⟩
     have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _

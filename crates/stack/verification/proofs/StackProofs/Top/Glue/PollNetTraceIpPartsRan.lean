@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpReceiveRan
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.Maintenance
@@ -10,6 +11,8 @@ import StackProofs.Top.Glue.PollReceiveLoop
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -29,7 +32,7 @@ theorem IpCallsRan.step {R MB : Usize} {T : Type} {kind : IpStepKind T} {calls :
   simpa only [ipCallsOf, List.flatMap_cons, List.flatMap_nil, List.append_nil] using ran
 
 /-- The copy of IP's addresses is no call of IP. -/
-theorem sync6_ip {R MB : Usize} {s s' : Stack R MB} {changed : Bool} (run : Stack.sync6 s = ok (changed, s')) :
+theorem sync6_ip {R MB : Usize} {s s' : stackOn! lm R MB} {changed : Bool} (run : Stack.sync6 lm.mem s = ok (changed, s')) :
     s'.ip = s.ip := by
   rw [StackGlue.sync6_readback_eq] at run
   obtain ⟨conf, _, run⟩ := Library.bind_ok_inv run
@@ -40,7 +43,7 @@ theorem sync6_ip {R MB : Usize} {s s' : Stack R MB} {changed : Bool} (run : Stac
     exact (copied_preserves_layers copied).2.1
 
 theorem pull_phase_steps {s next : p.Iface} {set set' : p.Sockets} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase p.tcp p.udp s set = ok (quiet, next, set')) :
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s set = ok (quiet, next, set')) :
     ∃ steps, PullSteps p s.stack set steps ∧ IpCallsRan (ipCallsOf steps) s.stack.ip next.stack.ip := by
   unfold iface.InterfaceOf.pull_phase at run
   obtain ⟨⟨changed, stack, pulled⟩, maintained, run⟩ := Library.bind_ok_inv run
@@ -68,7 +71,7 @@ theorem pull_phase_steps {s next : p.Iface} {set set' : p.Sockets} {quiet : Bool
   exact ⟨_, ⟨calls, made, rfl⟩, ran.step⟩
 
 theorem routes_steps {timed cfg : p.Iface}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (run : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
     ∃ steps, RoutesSteps p timed cfg steps ∧ IpCallsRan (ipCallsOf steps) timed.stack.ip cfg.stack.ip := by
   unfold RoutesSteps
   by_cases owed : timed.changed = true
@@ -82,7 +85,7 @@ theorem routes_steps {timed cfg : p.Iface}
     obtain rfl := Library.ok_inj run
     exact ⟨[], rfl, .none _⟩
 
-theorem acquiring_steps {on : Bool} {s s' : Stack p.R p.MB} (run : Stack.set_acquiring4 s on = ok s') :
+theorem acquiring_steps {on : Bool} {s s' : stackOn! p.link p.R p.MB} (run : Stack.set_acquiring4 p.link.mem s on = ok s') :
     IpCallsRan (ipCallsOf [acquiringStep p on s s']) s.ip s'.ip := by
   refine IpCallsRan.step (IpCallsRan.one ?_)
   unfold Stack.set_acquiring4 at run
@@ -94,7 +97,7 @@ theorem acquiring_steps {on : Bool} {s s' : Stack p.R p.MB} (run : Stack.set_acq
 /-- The receive loop, on the branch of its medium. -/
 theorem receive_frames_steps {isIp acquiring received : Bool} {now : time.Instant} {start after : p.State}
     (medium : acquiring = false → isIp = isIpMediumBool start.ifaceState.stack.link.medium)
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.driver p.tcp p.udp start.ifaceState now
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.driver p.tcp p.udp start.ifaceState now
       start.dev start.sockets = ok (received, after.toTuple)) :
     ∃ steps, FrameSteps p isIp acquiring now start steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip after.ifaceState.stack.ip := by

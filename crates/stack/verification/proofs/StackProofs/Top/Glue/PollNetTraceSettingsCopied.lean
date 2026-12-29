@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
 /-! # What a step shows in which UDP alone took the interface's settings -/
@@ -12,7 +13,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- The logs of the models say what the step showed. -/
-theorem SettingsCopied.of_logged {stack : Stack p.R p.MB} {before : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
+theorem SettingsCopied.of_logged {stack : stackOn! p.link p.R p.MB} {before : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
     {run : List RetainedUdpEvent} {log : PublicUdpLog} (follows : m.Follows seen next)
     (alone : PublicTransportsLogged m next [] [] run log)
     (shown : SlowSyncRun stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max run)

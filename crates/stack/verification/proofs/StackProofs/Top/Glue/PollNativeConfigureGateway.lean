@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 
@@ -14,13 +15,15 @@ open StackDifftest (StackHost)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 section
 
-variable {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The stages of the configuration's `Ip.set_gateway4` call. -/

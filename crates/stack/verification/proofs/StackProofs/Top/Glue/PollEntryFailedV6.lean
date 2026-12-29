@@ -7,7 +7,7 @@ drains UDP send errors before notifying the pair that it can send again. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack Machines.Calls
-open StackDriven.Prepare (networkTakes transportsTakes linkTakes ipTakes linkTold ipLearns)
+open StackDriven.Prepare (networkTakes transportsTakes ipTakes linkTold ipLearns)
 
 set_option autoImplicit false
 

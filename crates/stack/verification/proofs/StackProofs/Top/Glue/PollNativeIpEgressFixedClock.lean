@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import StackProofs.Top.Glue.IpWrapReading
@@ -21,6 +22,8 @@ open StackDriven.Prepare (ipLayer ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -32,7 +35,7 @@ structure IpEgressClockReadyAt (tick : U64) (s : StackDriven.IpState R MB) : Pro
   settled : HasRoutes s → s.host.now.val = callTime tick
   fresh : IpSendLast6Fresh (triedRoutes6 s) s
 
-theorem IpPollClockReady.toIpEgressClockReadyAt {stack : Stack R MB} (h : IpPollClockReady stack) :
+theorem IpPollClockReady.toIpEgressClockReadyAt {stack : stackOn! lm R MB} (h : IpPollClockReady stack) :
     IpEgressClockReadyAt stack.last_now stack.ip :=
   ⟨by rw [callTime_eq_val_of_lt_max h.clockBound]; exact h.lowerReady.ipClock, h.cacheFresh.1, h.cacheFresh.2⟩
 

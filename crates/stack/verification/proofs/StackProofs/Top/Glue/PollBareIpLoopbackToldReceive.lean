@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollBareIpLoopbackToldEmit
@@ -13,6 +14,8 @@ open StackEffect.StorageSliceVec
 open FictionetSpec.Ip
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -34,7 +37,7 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
   entry : ∃ src check, m.entry = .Datagram src check 0#usize
   octets : UdpQueue.octetsOf pay.val m = data.val
 
-theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize standardMessages} {stamp : time.Instant}
+theorem bare_ip_loopback_told_receive {s next : ifaceOn! lm 7172#usize standardMessages} {stamp : time.Instant}
     (ready : LoopbackReady next stamp) (same_ : next.stack.config_gen = s.stack.config_gen)
     (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
     {bound told queued emitted : AppVecSockets}
@@ -43,7 +46,7 @@ theorem bare_ip_loopback_told_receive {s next : iface.InterfaceOf 7172#usize sta
     (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay) (fits : data.length ≤ 1452)
     (wire : LoopbackFrame portA portB data frame packet) (went : LoopbackEmitted s queued emitted rowA sender rowB) :
     ∃ (delivered : AppVecSockets) (receiver : Row) (m' : Meta) (met' : Slice Meta) (pay' : Slice U8),
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
         ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
   have length := wire.length

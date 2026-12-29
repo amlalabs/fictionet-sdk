@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.next_config_gen
 import LinkLayer.Effect.Decide
 import StackProofs.Lemmas.EffectSupport
@@ -8,23 +9,25 @@ open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The interface has no address. -/
-structure Unaddressed {R MB : Usize} (s : Stack R MB) : Prop where
+structure Unaddressed {R MB : Usize} (s : stackOn! lm R MB) : Prop where
   no4 : s.ip.host.v4_len = 0#usize
   no6 : s.ip.host.v6_len = 0#usize
   off : s.ip.host.config.any_ip = false
 
 /-- With no address the first of each family is 0. -/
-theorem first_addresses_empty {R MB : Usize} {s : Stack R MB} (empty4 : s.ip.host.v4_len = 0#usize)
-    (empty6 : s.ip.host.v6_len = 0#usize) : Stack.first_addresses s = ok (0#u32, 0#u128) := by
+theorem first_addresses_empty {R MB : Usize} {s : stackOn! lm R MB} (empty4 : s.ip.host.v4_len = 0#usize)
+    (empty6 : s.ip.host.v6_len = 0#usize) : Stack.first_addresses lm.mem s = ok (0#u32, 0#u128) := by
   simp [Stack.first_addresses, empty4, empty6]
 
 /-- With no address the list has none. -/
-theorem all_addresses_empty {R MB : Usize} (s : Stack R MB)
+theorem all_addresses_empty {R MB : Usize} (s : stackOn! lm R MB)
     (empty4 : s.ip.host.v4_len = 0#usize) (empty6 : s.ip.host.v6_len = 0#usize) :
-    Stack.all_addresses s = ok { (fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) with
+    Stack.all_addresses lm.mem s = ok { (fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) with
       any_ip := s.ip.host.config.any_ip } := by
   have read (idx : Usize) (remaining : Nat) (distance : idx.val + remaining = 4) :
       Stack.all_addresses_loop s.ip.host (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) idx =
@@ -56,12 +59,12 @@ theorem all_addresses_empty {R MB : Usize} (s : Stack R MB)
 
 /-- A configured stack with successful native address reads can copy its
 source addresses and limits for the socket layers. -/
-theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
+theorem stack_copied_of_address_reads {R MB : Usize} (s : stackOn! lm R MB)
     (sources : U32 × U128)
     (addresses : fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize))
-    (first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok sources)
-    (all : Stack.all_addresses { s with generation := s.ip.host.six.changes, sources } = ok addresses) :
-    ∃ s', Stack.copied s = ok s' ∧ s'.sources = sources ∧ s'.addresses = addresses ∧
+    (first : Stack.first_addresses lm.mem { s with generation := s.ip.host.six.changes } = ok sources)
+    (all : Stack.all_addresses lm.mem { s with generation := s.ip.host.six.changes, sources } = ok addresses) :
+    ∃ s', Stack.copied lm.mem s = ok s' ∧ s'.sources = sources ∧ s'.addresses = addresses ∧
       s'.ip = s.ip ∧ s'.link = s.link ∧ s'.turn = s.turn ∧ s'.last_now = s.last_now ∧
       s'.sizes =
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
@@ -71,7 +74,7 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
       StackConfigGenMarked s'.config_gen := by
   rcases sources with ⟨v4, v6⟩
   obtain ⟨_, counted, _⟩ := next_config_gen_spec s.config_gen
-  obtain ⟨s', run, post⟩ : ∃ s', Stack.copied s = ok s' ∧
+  obtain ⟨s', run, post⟩ : ∃ s', Stack.copied lm.mem s = ok s' ∧
       s'.sources = (v4, v6) ∧ s'.addresses = addresses ∧ s'.ip = s.ip ∧ s'.link = s.link ∧
       s'.turn = s.turn ∧ s'.last_now = s.last_now ∧
       s'.sizes =
@@ -90,9 +93,9 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
 
 /-- Copy the configured stack state after constructing it with empty address lists. -/
 theorem standard_empty_stack_copied
-    {R MB : Usize} (s : Stack R MB)
+    {R MB : Usize} (s : stackOn! lm R MB)
     (empty4 : s.ip.host.v4_len = 0#usize) (empty6 : s.ip.host.v6_len = 0#usize) :
-    ∃ s', Stack.copied s = ok s' := by
+    ∃ s', Stack.copied lm.mem s = ok s' := by
   have first := first_addresses_empty (s := { s with generation := s.ip.host.six.changes }) empty4 empty6
   have addresses := all_addresses_empty
     { s with generation := s.ip.host.six.changes, sources := (0#u32, 0#u128) } empty4 empty6

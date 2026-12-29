@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.Stack.FreshIp
@@ -19,9 +20,11 @@ that the arenas suit, with a hardware address a station may have. -/
 open Aeneas Aeneas.Std Result fictionet_stack
 open TableProofs (ok_of_spec)
 open IpLayerLimitsValid (RoomSuits)
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -75,7 +78,7 @@ room of its arenas suits, with a hardware address a station may have; the starti
 matter. -/
 theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
-    ∃ made, Stack.new R0 MB0 medium address mtu sources ipv4Ids now = ok made ∧
+    ∃ made, Stack.new R0 MB0 lm.mem arenas medium address mtu sources ipv4Ids now = ok made ∧
       (made.isSome ↔ 68 ≤ mtu.val ∧ LinkEffect.isInvalidEthAddress medium address = false ∧
         RoomSuits (StackDifftest.arenaData R0 MB0) mtu.val) := by
   rw [StackEffect.new_eq, LinkEffect.max_device_mtu_eq, Std.bind_ok]
@@ -132,7 +135,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     (by rw [cfg.outEq]; exact sixRouter) (by rw [cfg.outEq]; exact sixChanges)
   let ip6 := { configuredIp with host := { configuredIp.host with six :=
       { configuredIp.host.six with changes := 1#u64 } } }
-  let before : Stack R0 MB0 :=
+  let before : stackOn! lm R0 MB0 :=
     { last_now := 0#u64, link_due := core.num.U64.MAX, config_gen := 1#u64, generation := 0#u64
       sources := (0#u32, 0#u128), addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
       sizes := (0#usize, 0#usize), link, ip,
@@ -141,7 +144,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (initEmptySlice fictionet_layer_ip.Cidr6) fictionet_layer_ip.given.Routing.NONE.gateway6 = ok ip6 := by
     rw [show fictionet_layer_ip.given.Routing.NONE.gateway6 = 0#u128 from by unfold fictionet_layer_ip.given.Routing.NONE; rfl]
     exact ip6Run
-  obtain ⟨copied, copiedRun⟩ := standard_empty_stack_copied ({ before with ip := ip6 } : Stack R0 MB0)
+  obtain ⟨copied, copiedRun⟩ := standard_empty_stack_copied ({ before with ip := ip6 } : stackOn! lm R0 MB0)
     ipCfgV4 ipCfgV6
   have gateway : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 =
       configuredIp.host := by
@@ -159,7 +162,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     simp only [h] at noV4
     subst noV4
     rfl
-  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 link 0#usize = ok
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 lm.mem v4 n4 link 0#usize = ok
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
        link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms,
@@ -169,7 +172,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
        link.last_deferral, link.prior_deferral) := by
     intro v4 n4
     rw [StackEffect.configure_loop0_eq]; simp [noAddrs]
-  have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
+  have hc2 : Stack.configure_loop2 lm.mem (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
       0#u64 0#usize link 0#usize = ok
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
@@ -184,23 +187,23 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
        link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
        link.due, link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
     rw [StackEffect.configure_loop2_eq]; simp [noOwn]
-  have hc1 : Stack.configure_loop1 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
+  have hc1 : Stack.configure_loop1 lm.mem (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize ip.host link 0#usize (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
       ok (ip.host, link, Array.repeat 4#usize 0#u32, 0#usize) := by
     rw [StackEffect.configure_loop1_eq]
     simp
-  have hc3 : Stack.configure_loop3 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
+  have hc3 : Stack.configure_loop3 lm.mem (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
       0#u64 0#usize link 0#usize = ok link := by
     rw [StackEffect.configure_loop3_eq]
     simp
   let out := if copied.link.due < copied.link.arp_due then
       { copied with link_due := copied.link.due }
     else { copied with link_due := copied.link.arp_due }
-  have sync : Stack.sync_link_due copied = ok out := by
+  have sync : Stack.sync_link_due lm.mem copied = ok out := by
     rw [StackEffect.sync_link_due_eq]
     dsimp only [out]
     split <;> rfl
-  have setup : ∃ s, Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
+  have setup : ∃ s, Stack.configure lm.mem before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE = ok (true, s) := by
     refine ⟨out, ?_⟩
     rw [fictionet_stack.Stack.configure]
@@ -221,9 +224,9 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   refine ⟨some { stack with last_now := now, link := LinkEffect.advancedLink stack.link now }, ?_,
     by simp [low, station, rooms]⟩
   change (do
-    let (_, st) ← Stack.configure before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
+    let (_, st) ← Stack.configure lm.mem before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE
-    let link1 ← fictionet_layer_link.Link.advance linkMem st.link now
+    let link1 ← fictionet_layer_link.Link.advance lm.mem st.link now
     ok (some { st with last_now := now, link := link1 })) = _
   rw [setupRun]
   simp [LinkEffect.advance_eq]
@@ -233,7 +236,7 @@ of 68 to 1500 octets, with a hardware address a station may have. -/
 theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (valid : LinkEffect.isInvalidEthAddress medium address = false) :
-    ∃ stack, Stack.new 7172#usize standardMessages medium address mtu sources ipv4Ids now = ok (some stack) := by
+    ∃ stack, Stack.new 7172#usize standardMessages lm.mem arenas medium address mtu sources ipv4Ids now = ok (some stack) := by
   have data : StackDifftest.arenaData 7172#usize standardMessages = 1480 := by decide
   obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages medium address mtu sources ipv4Ids now
   rw [data] at suits

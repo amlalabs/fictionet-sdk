@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollConfigureBareIpLink
@@ -19,32 +20,33 @@ next one. Ethernet with IPv6, Ethernet without it, and a bare IP link each have 
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
-open StackEffect.Tx (linkMem)
 open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The requests of a configuration at `now` return, on every Link with `Takes`. -/
-structure LinkRequestsRun (now : U64) (Takes : StackDriven.LinkState → Prop) : Prop where
+structure LinkRequestsRun (now : U64) (Takes : lm.State → Prop) : Prop where
   address4 : ∀ {link} (request : fictionet_interface_packets.Address4Request), Takes link →
-    ∃ next, fictionet_layer_link.Link.address4 linkMem link request = ok next ∧ Takes next
+    ∃ next, fictionet_layer_link.Link.address4 lm.mem link request = ok next ∧ Takes next
   broadcasts : ∀ {link} (addresses : Slice U32), Takes link →
-    ∃ next, fictionet_layer_link.Link.set_ipv4_broadcasts linkMem link addresses = ok next ∧ Takes next
+    ∃ next, fictionet_layer_link.Link.set_ipv4_broadcasts lm.mem link addresses = ok next ∧ Takes next
   request : ∀ {link} (request : fictionet_interface_packets.AddressRequest), Takes link →
-    ∃ next, fictionet_layer_link.discovery.Link.request linkMem link now request = ok next ∧ Takes next
+    ∃ next, fictionet_layer_link.discovery.Link.request lm.mem link now request = ok next ∧ Takes next
   rows4 : ∀ {link}, Takes link → link.addresses_len.val ≤ 4
   own : ∀ {link}, Takes link →
     link.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 link).map fictionet_layer_link.nd.Own.address).Nodup
 
-variable {now : U64} {Takes : StackDriven.LinkState → Prop}
+variable {now : U64} {Takes : lm.State → Prop}
 
 theorem LinkRequestsRun.withdraw4 (runs : LinkRequestsRun now Takes) (asked : Array Cidr4 8#usize) (limit : Usize) :
-    ∀ (left : Nat) {link : StackDriven.LinkState} (at_ : Usize), link.addresses_len.val - at_.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop0 asked limit link at_ = ok out ∧ Takes (unpackLoop0 out) := by
+    ∀ (left : Nat) {link : lm.State} (at_ : Usize), link.addresses_len.val - at_.val ≤ left →
+      Takes link → ∃ out, Stack.configure_loop0 lm.mem asked limit link at_ = ok out ∧ Takes (unpackLoop0 out) := by
   intro left
   induction left with
   | zero =>
@@ -77,10 +79,10 @@ theorem LinkRequestsRun.withdraw4 (runs : LinkRequestsRun now Takes) (asked : Ar
     · exact ⟨_, rfl, takes⟩
 
 /-- The broadcasts of a configuration are set, or Link holds them already. -/
-theorem LinkRequestsRun.settle_broadcasts (runs : LinkRequestsRun now Takes) {link : StackDriven.LinkState}
+theorem LinkRequestsRun.settle_broadcasts (runs : LinkRequestsRun now Takes) {link : lm.State}
     (addresses : Slice U32) (takes : Takes link) : ∃ same next,
-      fictionet_layer_link.Link.has_ipv4_broadcasts linkMem link addresses = ok same ∧
-      (if same then ok link else fictionet_layer_link.Link.set_ipv4_broadcasts linkMem link addresses) = ok next ∧
+      fictionet_layer_link.Link.has_ipv4_broadcasts lm.mem link addresses = ok same ∧
+      (if same then ok link else fictionet_layer_link.Link.set_ipv4_broadcasts lm.mem link addresses) = ok next ∧
       Takes next := by
   obtain ⟨same, asks, _⟩ := LinkLayerTop.has_ipv4_broadcasts_answers link addresses
   cases same with
@@ -120,8 +122,8 @@ private theorem contains_addr6_returns (asked : Array Cidr6 8#usize) (limit : Us
   · simpa only [Std.bind_ok] using loop _ false 8#usize 0#usize (by simp) (Nat.le_refl _)
 
 theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Array Cidr6 8#usize) (limit : Usize) :
-    ∀ (left : Nat) {link : StackDriven.LinkState} (at_ : Usize), link.nd.own_len.val - at_.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop2 asked now limit link at_ = ok out ∧ Takes (unpackLoop3 out) := by
+    ∀ (left : Nat) {link : lm.State} (at_ : Usize), link.nd.own_len.val - at_.val ≤ left →
+      Takes link → ∃ out, Stack.configure_loop2 lm.mem asked now limit link at_ = ok out ∧ Takes (unpackLoop3 out) := by
   intro left
   induction left with
   | zero =>
@@ -153,7 +155,7 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
           have fewer : (LinkAddress6.held6 next).length < (LinkAddress6.held6 link).length := by
             rw [rows]
             exact List.length_filter_lt_length_iff_exists.mpr ⟨own, inside, by simp⟩
-          have size : ∀ l : StackDriven.LinkState, l.nd.own_len.val ≤ 4 → (LinkAddress6.held6 l).length = l.nd.own_len.val := by
+          have size : ∀ l : lm.State, l.nd.own_len.val ≤ 4 → (LinkAddress6.held6 l).length = l.nd.own_len.val := by
             intro l fits
             rw [LinkAddress6.held6, List.length_take, show l.nd.own.val.length = 4 from l.nd.own.property]
             omega
@@ -165,8 +167,8 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
 
 theorem LinkRequestsRun.install6 (runs : LinkRequestsRun now Takes) (asked : Array Cidr6 8#usize) {limit : Usize}
     (fits : limit.val ≤ 8) :
-    ∀ (left : Nat) {link : StackDriven.LinkState} (at_ : Usize), limit.val - at_.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop3 asked now limit link at_ = ok out ∧ Takes out := by
+    ∀ (left : Nat) {link : lm.State} (at_ : Usize), limit.val - at_.val ≤ left →
+      Takes link → ∃ out, Stack.configure_loop3 lm.mem asked now limit link at_ = ok out ∧ Takes out := by
   intro left
   induction left with
   | zero =>
@@ -200,20 +202,20 @@ theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
   address4 := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.address4 request takes
     exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.address4_kept linkMem request run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.address4_kept linkMem request run).2
+      (LinkReceiveLimit.address4_kept lm.mem request run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.address4_kept lm.mem request run).2
         rw [← same] at after; exact after⟩
   broadcasts := fun {link} addresses takes => by
     obtain ⟨next, run, after⟩ := runs.broadcasts addresses takes
     exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.set_ipv4_broadcasts_kept linkMem addresses run).2
+      (LinkReceiveLimit.set_ipv4_broadcasts_kept lm.mem addresses run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.set_ipv4_broadcasts_kept lm.mem addresses run).2
         rw [← same] at after; exact after⟩
   request := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.request request takes
     exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.request_kept linkMem now request run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.request_kept linkMem now request run).2
+      (LinkReceiveLimit.request_kept lm.mem now request run).1 link.receive_limit, by
+        have same := (LinkReceiveLimit.request_kept lm.mem now request run).2
         rw [← same] at after; exact after⟩
   rows4 := fun {link} takes => runs.rows4 (link := unboundedReceive link) takes
   own := fun {link} takes => runs.own (link := unboundedReceive link) takes

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HostAddresses
 import StackProofs.Effect.AddressCount
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -37,9 +40,9 @@ private theorem configure_front {α : Type} {addrs : Array α 8#usize} {n len : 
   · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
 
 /-- `Stack::configure` answers no only when an address given is one no host may hold. -/
-theorem native_configure_refused {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem native_configure_refused {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (false, out)) :
+    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (false, out)) :
     (∃ c ∈ addrs4.val.take n4.val, IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c) ∨
       ∃ c ∈ addrs6.val.take n6.val, IpLayerTop.NotForHosts6 c := by
   obtain ⟨len4, len6, asked4, asked6, count4, count6, front4, front6, refused⟩ :=

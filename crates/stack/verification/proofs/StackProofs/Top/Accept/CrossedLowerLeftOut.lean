@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Sent
 import LinkLayer.Top.NotLearned
 import StackProofs.Top.Accept.LinkOctets
@@ -114,7 +115,7 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
     (pairs : LinkArpTableHeld m.base.linkCfg
       { (unlimitedStack state.ifaceState.stack).link with now := target } m.linkLog)
     (requests : LinkArpRequestsRecorded m.base.linkCfg (unlimitedStack state.ifaceState.stack).link m.linkLog)
-    (ran : fictionet_layer_link.Link.learn StackEffect.Tx.linkMem (unlimitedStack state.ifaceState.stack).link
+    (ran : fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
       address mac state.ifaceState.stack.last_now .Yes .No =
         ok (result, (unlimitedStack state.ifaceState.stack).link)) :
     NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
@@ -150,10 +151,10 @@ theorem _root_.StackGlue.Poll.PublicReached.arp_stage {state : p.State} {m : Pub
 /-- A teaching uses the already reached ARP record if the native table did
 not change. If it did change, the teaching itself is in the newly recorded log. -/
 theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {s : Settings} {r : Records}
-    {address : U32} {mac : Std.Array U8 6#usize} {out : Stack p.R p.MB} {set : p.Sockets}
+    {address : U32} {mac : Std.Array U8 6#usize} {out : stackOn! p.link p.R p.MB} {set : p.Sockets}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
-    (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
+    (ran : Stack.learn_neighbour4 p.link.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
       state.ifaceState.stack state.sockets address mac = ok (out, set))
     {events : List LinkConfigEv}
     (shown : LearnShownWithForget state.ifaceState.stack.link.medium state.ifaceState.stack out address mac events) :
@@ -169,7 +170,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
       obtain ⟨result, readback⟩ := stack_learn_neighbour4_call (stack_learn_neighbour4_unlimited ran)
       have sameWide : (unlimitedStack out).link = (unlimitedStack state.ifaceState.stack).link := by
         exact congrArg unboundedReceive same
-      change fictionet_layer_link.Link.learn StackEffect.Tx.linkMem (unlimitedStack state.ifaceState.stack).link
+      change fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
         address mac state.ifaceState.stack.last_now .Yes .No = ok (result, (unlimitedStack out).link) at readback
       rw [sameWide] at readback
       exact .inr (notLearned_of_ethernet_readback reached holds starts records medium early stage

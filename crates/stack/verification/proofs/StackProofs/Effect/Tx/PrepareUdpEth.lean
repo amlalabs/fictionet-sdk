@@ -1,19 +1,16 @@
-module
-
-public import StackProofs.Effect.Tx.DeferUdpEth
-public import FictionetStack.Groups.tx_UdpEthStep
-public import Library
-public import FictionetStack.Groups.tx_Stack_prepare_udp_eth
-import all FictionetStack.Groups.tx_UdpEthStep
-import all FictionetStack.Groups.tx_Stack_prepare_udp_eth
-
-@[expose] public section
+import StackProofs.Effect.Tx.DeferUdpEth
+import FictionetStack.Groups.tx_UdpEthStep
+import Library
+import FictionetStack.Groups.tx_Stack_prepare_udp_eth
+import StackProofs.Acceptance.OnMemory
 
 /-! # `prepare_udp_eth`: the next UDP datagram over Ethernet -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
@@ -25,9 +22,9 @@ address: the frame is planned, padded to the least frame (`emit`). The link must
 the next hop (`unresolved`), or it can never carry the datagram (`refused`), and UDP is told.
 IP itself must wait for a way to the destination (`later`), or has none (`never`).
 The turn passes to TCP when nothing is sent now. -/
-inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : Stack R MB)
+inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm R MB)
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) :
-    tx.UdpEthStep → Stack R MB → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
+    tx.UdpEthStep → stackOn! lm R MB → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
   | idle {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses}
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (none, host')) :
       PrepareUdpEth mem s host .None s host'
@@ -35,7 +32,7 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip unit.requested = ok (.Now header, ip))
-      (hop : fictionet_layer_link.Link.send_to fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Now mac, link))
       (headers : fictionet_layer_link.HEADER + header.len = ok ahead)
       (size : ahead + unit.len = ok total) :
@@ -47,7 +44,7 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip unit.requested = ok (.Now header, ip))
-      (hop : fictionet_layer_link.Link.send_to fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Later, link))
       (waits : DeferUdpEth mem { s with link := link, ip := ip, turn := .Second } host' s.last_now header.requested s' kept) :
       PrepareUdpEth mem s host .Retry s' kept
@@ -55,7 +52,7 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
       (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip unit.requested = ok (.Now header, ip))
-      (hop : fictionet_layer_link.Link.send_to fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Never why, link))
       (converted : tx.transport_refusal why header.len = ok said)
       (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now said = ok told) :
@@ -75,11 +72,11 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
       (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now why = ok told) :
       PrepareUdpEth mem s host .Retry { s with ip := ip, turn := .First } told
 
-variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : Stack R MB}
+variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm R MB}
   {host host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {step : tx.UdpEthStep}
 
 theorem prepare_udp_eth_iff :
-    tx.Stack.prepare_udp_eth mem s host = ok (step, s', host') ↔ PrepareUdpEth mem s host step s' host' := by
+    tx.Stack.prepare_udp_eth lm.mem mem s host = ok (step, s', host') ↔ PrepareUdpEth mem s host step s' host' := by
   unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
   constructor
   · intro run
@@ -126,27 +123,27 @@ theorem prepare_udp_eth_iff :
     · simp only [offered, denied, unsent, bind_ok, uncurry_apply_pair]
 
 /-- The case that ran. -/
-theorem PrepareUdpEth.of_run (run : tx.Stack.prepare_udp_eth mem s host = ok (step, s', host')) :
+theorem PrepareUdpEth.of_run (run : tx.Stack.prepare_udp_eth lm.mem mem s host = ok (step, s', host')) :
     PrepareUdpEth mem s host step s' host' := prepare_udp_eth_iff.mp run
 
 /-- Each case is what the call answers. -/
 theorem PrepareUdpEth.run (case_ : PrepareUdpEth mem s host step s' host') :
-    tx.Stack.prepare_udp_eth mem s host = ok (step, s', host') := prepare_udp_eth_iff.mpr case_
+    tx.Stack.prepare_udp_eth lm.mem mem s host = ok (step, s', host') := prepare_udp_eth_iff.mpr case_
 
 /-- The call reads the link only through the calls below, and carries the generation along:
 a change of them that those calls carry goes through the call. -/
 theorem prepare_udp_eth_link (change : _ → _) (gen)
-    (hop : ∀ request, fictionet_layer_link.Link.send_to fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    (hop : ∀ request, fictionet_layer_link.Link.send_to lm.mem
         (change s.link) request =
-      (fictionet_layer_link.Link.send_to fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      (fictionet_layer_link.Link.send_to lm.mem
         s.link request >>= fun r => ok (r.1, change r.2)))
     (waits : ∀ link (ip : type_of% s.ip) host request,
-      tx.Stack.prepare_udp_unresolved_eth mem
+      tx.Stack.prepare_udp_unresolved_eth lm.mem mem
           { s with link := change link, config_gen := gen, ip := ip, turn := .Second } host s.last_now request =
-        (tx.Stack.prepare_udp_unresolved_eth mem { s with link := link, ip := ip, turn := .Second } host s.last_now
+        (tx.Stack.prepare_udp_unresolved_eth lm.mem mem { s with link := link, ip := ip, turn := .Second } host s.last_now
           request >>= fun r => ok ({ r.1 with link := change r.1.link, config_gen := gen }, r.2))) :
-    tx.Stack.prepare_udp_eth mem { s with link := change s.link, config_gen := gen } host =
-      (tx.Stack.prepare_udp_eth mem s host >>= fun r =>
+    tx.Stack.prepare_udp_eth lm.mem mem { s with link := change s.link, config_gen := gen } host =
+      (tx.Stack.prepare_udp_eth lm.mem mem s host >>= fun r =>
         ok (r.1, { r.2.1 with link := change r.2.1.link, config_gen := gen }, r.2.2)) := by
   unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
   simp only [bind_tc_eq, Std.bind_assoc]

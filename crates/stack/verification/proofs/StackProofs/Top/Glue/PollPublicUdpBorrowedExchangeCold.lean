@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdSync
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngress
@@ -17,6 +18,8 @@ open StackEffect.StorageSliceVec
 open scoped UdpLayerRfc
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -43,9 +46,9 @@ private theorem cold_row_of_same_table (s₁ s₂ : AppBorrowSockets) (h : socke
   exact hRow
 
 theorem borrowed_udp_told_poll1_egress
-    {s0 iface1 : iface.InterfaceOf R0 MB0}
+    {s0 iface1 : ifaceOn! lm R0 MB0}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured s0 iface1 sources ports ipv4Ids stamp)
+    (cfg : BareIpLoopbackConfigured arenas s0 iface1 sources ports ipv4Ids stamp)
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss s₁ s₂ s₃ s₄ : AppBorrowSockets}
     (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
@@ -79,7 +82,7 @@ theorem borrowed_udp_told_poll1_egress
     cfg.linkOwedUpLen cfg.stackLinkDue cfg.lastNowLeMax cfg.generationEq
     (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
     (by change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask) pair.count lone hEnt sendable
-  have receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice borrowTcpSocketsMemory
+  have receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface1 iface1.now ⟨[], none⟩ { set with udp_quiet := false } =
       ok (false, iface1, ⟨[], none⟩, { set with udp_quiet := false }) :=
     (receive_frames_loop_iff true false bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
@@ -104,15 +107,15 @@ theorem borrowed_udp_told_poll1_egress
       (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
       (by change s₄.tcp.room_given = _; rw [tcp]; exact start.tcpRoomGiven)
       pair.count rfl own sendable noError noDeferred view hRem hPort hEnt hOct len hFit
-  let st2 : Stack R0 MB0 :=
+  let st2 : stackOn! lm R0 MB0 :=
     { iface1.stack with
       link := link',
       ip := { iface1.stack.ip with host := { iface1.stack.ip.host with
         now := hostNow, last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address),
         last4_until := core.num.U64.MAX } },
       turn := .First }
-  let iface2 : iface.InterfaceOf R0 MB0 := { iface1 with stack := st2 }
-  have hPoll1 : iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
+  let iface2 : ifaceOn! lm R0 MB0 := { iface1 with stack := st2 }
+  have hPoll1 : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface1 iface1.now ⟨[], none⟩ queued = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, s₆) := by
     rw [poll_dispatch, cfg.mediumIp]
     rw [poll_medium_dispatch true bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
@@ -158,17 +161,17 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (nonempty : 0 < data.length)
     (fits : data.length ≤ 1452) (outFits : data.length ≤ out.length) :
-    ∃ (iface0 iface1 iface2 iface3 : iface.InterfaceOf R0 MB0)
+    ∃ (iface0 iface1 iface2 iface3 : ifaceOn! lm R0 MB0)
       (tcpHost : AppBorrowTcpHost) (udpState : AppBorrowUdpState)
       (ss s₁ s₂ s₃ s₄ told queued s₆ s₇ s₈ : AppBorrowSockets)
       (hA hB : sockets.UdpHandle) (pkt udpOut buf : Slice U8) (count : Usize)
       (d : FictionetSpec.Ip.Ipv4Datagram),
-      BareIpLoopbackConfigured iface0 iface1 sources ports ipv4Ids stamp ∧
+      BareIpLoopbackConfigured arenas iface0 iface1 sources ports ipv4Ids stamp ∧
       StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss ∧
       BorrowedBoundPair ss s₁ s₂ s₃ s₄ hA hB portA portB ∧
       -- The word of the address.
       TellsFirst borrowTcpSocketsMemory borrowUdpSockMem iface1 s₄ told ∧
-      (∀ (RS MS : Std.Usize) (i : iface.InterfaceOf RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+      (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
         UdpSourceFor i.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
         borrowedUdpSend told i hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       iface1.stack.ip.host.v4_len.val ≤ 4 ∧
@@ -177,7 +180,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       borrowedUdpRecv queued hA out = ok (.Err .WouldBlock, queued, out) ∧
       borrowedUdpRecv queued hB out = ok (.Err .WouldBlock, queued, out) ∧
       -- The first poll writes the frame.
-      iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
         iface1 iface1.now ⟨[], none⟩ queued = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, s₆) ∧
       s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
       FictionetSpec.Ip.Ipv4Encodes d (wire pkt.val) ∧
@@ -192,7 +195,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
             (wire borrowedBareIpLoopbackOctets.val) (by decide) (by decide) }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) ∧
       -- The second takes it back.
-      iface.InterfaceOf.poll bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
+      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
         iface2 iface2.now ⟨[pkt], none⟩ s₆ = ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) ∧
       -- The sender does not read its own datagram, and the receiver reads it once.
       borrowedUdpRecv s₇ hA out = ok (.Err .WouldBlock, s₇, out) ∧

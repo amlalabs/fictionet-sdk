@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Form.Stays
 import IpLayer.Top.PutOff
 import IpLayer.Top.Runs.DefaultRoutes4
@@ -28,6 +29,8 @@ open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -298,9 +301,9 @@ theorem IpNativeUnifiedRel.v6_transport_from_below
   ipNativeRouted_kept_v6_transport_from_below rel.kept handed endpoint
 
 theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
-    {c₀ e4₀ g4 g6 six₀ ctor} {source copied : Stack R MB} {l h}
+    {c₀ e4₀ g4 g6 six₀ ctor} {source copied : stackOn! lm R MB} {l h}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor source.ip l h)
-    (hCopy : Stack.copied source = ok copied) :
+    (hCopy : Stack.copied lm.mem source = ok copied) :
     StackUdpSourcesValid copied := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   have inv := atSt.inv
@@ -331,8 +334,8 @@ across the full `68..65535` MTU range. -/
 theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : iface.InterfaceOf R MB)
-    (hNew : iface.InterfaceOf.new R MB driver address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
+    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧ 68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧

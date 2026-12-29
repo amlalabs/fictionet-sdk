@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinStackLower
 import StackProofs.Top.Glue.PollPublicPollJoinRxLimit
 import StackProofs.Top.Glue.PollPublicPollJoinRxWent
@@ -55,8 +56,8 @@ private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (a
 
 /-- Where a frame was delivered, the facts the layers do not say. -/
 private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)
-    {frame : Slice U8} {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D}
-    (run : Stack.deliver_frame (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set))
+    {frame : Slice U8} {stack : stackOn! p.link p.R p.MB} {set : p.Sockets} {dev : p.D}
+    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set))
     (limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
@@ -97,7 +98,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
   · obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now)
       ceiling initControl (heard := SocketsMarked set) (takes := True)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
-    have whole : Stack.deliver_frame (socketUpper p.tcp p.udp) start.stack before.sockets frame =
+    have whole : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) start.stack before.sockets frame =
         ok (unlimitedStack stack, set) := by
       rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
       · exact free

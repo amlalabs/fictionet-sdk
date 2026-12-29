@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollTcpFallbackPrep
 
@@ -7,9 +8,11 @@ prepare results, before matching its ordered calls against the join. -/
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core fictionet_layer_link
 open fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ipLayer)
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -28,15 +31,15 @@ theorem udp_ip_header_keeps_state
 
 /-- A ready Ethernet Link decision always uses the native header length
 and minimum frame size. -/
-theorem udp_ethernet_link_offer_size {link next : StackDriven.LinkState} {req : Frame U32}
+theorem udp_ethernet_link_offer_size {link next : lm.State} {req : Frame U32}
     {header : layer.Header (Std.Array U8 6#usize)}
     (medium : link.medium = .Ethernet)
-    (read : Link.prepare_header linkMem link req = ok (.Now header, next)) :
+    (read : Link.prepare_header lm.mem link req = ok (.Now header, next)) :
     header = ⟨HEADER, header.requested, MIN_FRAME⟩ := by
   rcases header with ⟨len, mac, least⟩
-  have linkHeader := (LinkEffect.send_to_header_now linkMem link next req len least mac read).2
-  have answer := LinkEffect.header_answer_of_ok linkMem link next req _ linkHeader
-  cases (LinkEffect.header_effect linkMem link req _).mp answer with
+  have linkHeader := (LinkEffect.send_to_header_now lm.mem link next req len least mac read).2
+  have answer := LinkEffect.header_answer_of_ok lm.mem link next req _ linkHeader
+  cases (LinkEffect.header_effect lm.mem link req _).mp answer with
   | bare _ _ bare =>
     rw [medium] at bare
     cases bare

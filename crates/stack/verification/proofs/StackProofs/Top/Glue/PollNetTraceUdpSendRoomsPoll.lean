@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
@@ -13,6 +14,8 @@ open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {D TM UM TE UE B G C O U P Rows Addr : Type} {R MB : Usize}
@@ -23,14 +26,14 @@ variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 theorem UdpRoomsMade.tcpStep {before next : Socks} (rooms : UdpRoomsMade udp before.udp)
-    {s s' : iface.InterfaceOf R MB} {now : time.Instant} {dev dev' : D} {went : iface.Went} {isIp : Bool}
-    (ran : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev before = ok (went, s', dev', next)) :
+    {s s' : ifaceOn! lm R MB} {now : time.Instant} {dev dev' : D} {went : iface.Went} {isIp : Bool}
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev before = ok (went, s', dev', next)) :
     UdpRoomsMade udp next.udp := by rw [tcpStep_udp_same ran]; exact rooms
 
 theorem UdpRoomsMade.udpStep {before next : Socks} (rooms : UdpRoomsMade udp before.udp)
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {s s' : iface.InterfaceOf R MB} {now : time.Instant} {dev dev' : D} {went : iface.Went} {isIp : Bool}
-    (ran : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev before = ok (went, s', dev', next)) :
+    {s s' : ifaceOn! lm R MB} {now : time.Instant} {dev dev' : D} {went : iface.Went} {isIp : Bool}
+    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev before = ok (went, s', dev', next)) :
     UdpRoomsMade udp next.udp := rooms.aged entriesLaw (udpStep_aged storage ran)
 
 #print axioms UdpRoomsMade.tcpStep

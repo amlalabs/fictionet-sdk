@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 
@@ -10,13 +11,15 @@ open LinkReceiveLimit (Unlimited)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The laws of `Rel` are laws of `Rel` with no receive limit. -/
-def LinkStagedClockLaws.unlimited {R MB : Usize} {E : Type} {Rel : StackDriven.LinkState → List E → List PollLinkEv → Prop}
-    (laws : LinkStagedClockLaws R MB Rel)
+def LinkStagedClockLaws.unlimited {R MB : Usize} {E : Type} {Rel : lm.State → List E → List PollLinkEv → Prop}
+    (laws : LinkStagedClockLaws lm R MB Rel)
     (target : ∀ link t, (laws.atTarget link t).receive_limit = link.receive_limit) :
-    LinkStagedClockLaws R MB (Unlimited Rel) where
+    LinkStagedClockLaws lm R MB (Unlimited Rel) where
   Stage link t g h := laws.Stage link t g h ∧ link.receive_limit = core.num.Usize.MAX
   atTarget := laws.atTarget
   of_rel rel := ⟨laws.of_rel rel.1, rel.2⟩

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativePublicConfigure
 
@@ -8,17 +9,19 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-def unboundedInterface (interface : iface.InterfaceOf R MB) : iface.InterfaceOf R MB :=
+def unboundedInterface (interface : ifaceOn! lm R MB) : ifaceOn! lm R MB :=
   { interface with stack := unboundedStack interface.stack }
 
 /-- The explicit call, accepted or refused. -/
-theorem interface_configure_unbounded {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
-    {accepted : Bool} (run : iface.InterfaceOf.configure before requested = ok (accepted, after)) :
-    iface.InterfaceOf.configure (unboundedInterface before) requested = ok (accepted, unboundedInterface after) ∧
+theorem interface_configure_unbounded {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
+    {accepted : Bool} (run : iface.InterfaceOf.configure lm.mem before requested = ok (accepted, after)) :
+    iface.InterfaceOf.configure lm.mem (unboundedInterface before) requested = ok (accepted, unboundedInterface after) ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
   unfold iface.InterfaceOf.configure at run ⊢
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
@@ -34,9 +37,9 @@ theorem interface_configure_unbounded {before after : iface.InterfaceOf R MB} {r
     exact ⟨rfl, kept⟩
 
 /-- The deferred call, which a poll makes when addresses were set. -/
-theorem interface_routes_due_unbounded {before after : iface.InterfaceOf R MB}
-    (run : iface.InterfaceOf.routes_due before = ok after) :
-    iface.InterfaceOf.routes_due (unboundedInterface before) = ok (unboundedInterface after) ∧
+theorem interface_routes_due_unbounded {before after : ifaceOn! lm R MB}
+    (run : iface.InterfaceOf.routes_due lm.mem before = ok after) :
+    iface.InterfaceOf.routes_due lm.mem (unboundedInterface before) = ok (unboundedInterface after) ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
   unfold iface.InterfaceOf.routes_due at run ⊢
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
@@ -48,7 +51,7 @@ theorem interface_routes_due_unbounded {before after : iface.InterfaceOf R MB}
 
 /-- Both entries as the native run already used: the same answer, and the same fields
 kept or replaced. -/
-theorem NativeInterfaceConfigureRun.unbounded {before after : iface.InterfaceOf R MB}
+theorem NativeInterfaceConfigureRun.unbounded {before after : ifaceOn! lm R MB}
     {requested : iface.Addressing} {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted) :
     NativeInterfaceConfigureRun (unboundedInterface before) (unboundedInterface after) requested deferred accepted ∧

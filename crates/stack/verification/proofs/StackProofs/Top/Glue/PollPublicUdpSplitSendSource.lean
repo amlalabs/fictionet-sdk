@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpEndsRefused
 import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.Sim.Readings
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -96,7 +99,7 @@ private theorem ends_of_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {li
 is not zero, within the size for its family, and its source is one of three: the source of
 the send with the source `sourced` answers, the host's own when none was named. -/
 theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {RS MS : Usize}
-    {st : fictionet_stack.Stack RS MS} {row : Socket U P}
+    {st : stackOn! lm RS MS} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {len : Usize} {loc : addresses.Address} {check : SourceCheck}
     (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
     row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ udpSameFamily loc to_.remote.address ∧

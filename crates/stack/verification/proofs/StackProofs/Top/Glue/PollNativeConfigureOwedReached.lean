@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureOwedOrigins
 import StackProofs.Top.Glue.PollNativeConfigureGateway
 
@@ -8,6 +9,8 @@ open IpLayerWire IpLayerQueue IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -60,7 +63,7 @@ by an original ID identifies its returned frame, including the new hop, or
 its actual removal. The IPv6 route host is built from the same address-copy
 and hold results used by the entered configure call. -/
 theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq Id]
-    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
     {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
     (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
     (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpNativeCommit
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
@@ -14,6 +15,8 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -22,7 +25,7 @@ variable {R MB : Usize}
 theorem IpNativeEvolvedAt.after_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {before : stackOn! lm R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
@@ -48,7 +51,7 @@ delivery, and the clock and the live reassemblies as they were. It holds after a
 theorem IpNativeEvolvedAt.commit_staged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
@@ -101,10 +104,10 @@ theorem IpNativeEvolvedAt.commit_staged
 theorem IpNativeEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
     IpNativePostCommit (clocked before) addrs6 addrs6_len routing out ∧
       ∃ keep4 keep6, IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ commitEvents before out keep4 keep6) h := by
@@ -118,12 +121,12 @@ theorem IpNativeEvolvedRel.commit_step
 /-- What the native return leaves, and the messages owed then: those the two rechecks of
 this run keep. -/
 theorem stack_configure_native_readback
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
     (owed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp frames)
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     IpNativePostCommit (clocked before) addrs6 addrs6Len routing out ∧
       ∃ stages : NativeStackConfigureStages (clocked before) addrs4 addrs4Len addrs6 addrs6Len routing out,
         Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked frames) := by

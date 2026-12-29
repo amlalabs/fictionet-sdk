@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapFrame
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
@@ -12,6 +13,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -93,7 +96,7 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
   exact ⟨_, now, rfl, rfl⟩
 
 /-- The place `send_room` takes says it. -/
-theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : stackOn! lm RS MS}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
     {loc : addresses.Address} {check : SourceCheck}
     (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
@@ -134,7 +137,7 @@ theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet
 /-- `send_room`, whatever it answers. -/
 theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) (entriesLaw : EntriesLaw udp)
+    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) (entriesLaw : EntriesLaw udp)
     (rooms : UdpRoomsMade udp before) : UdpRoomsMade udp after := by
   cases call with
   | invalidHandle | noRow => exact rooms
@@ -150,7 +153,7 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
 /-- `send_written` gives up the place of its own entry, whatever it answers, and the others
 stay. -/
 theorem UdpSendWrittenCall.rooms_made {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    {RS MS : Std.Usize} {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) (rooms : UdpRoomsMade udp before) :
     UdpRoomsMade udp after := by
   have none_ : ∀ entry, (udpEntryReserved entry sockets.udp.Pending.NONE).pending.len = core.num.Usize.MAX := by
@@ -169,8 +172,8 @@ stay. -/
 theorem udpSockets_send_slice_rooms (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} (rooms : UdpRoomsMade udp before)
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp before i handle data to_ = ok (answer, after)) :
+    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
     UdpRoomsMade udp after := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same_ => rw [same_]; exact rooms

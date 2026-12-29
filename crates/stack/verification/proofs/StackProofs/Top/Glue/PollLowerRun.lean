@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Admission.Run
 import Library
 import StackProofs.Top.Glue.LowerDrain
@@ -25,22 +26,24 @@ open StackDriven.Prepare (chainPrepare ifaceEmit)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- A concrete point of the lower drain and its joined counterpart. -/
-structure EgressPoint (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
-  concrete : EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+structure EgressPoint (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+  concrete : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
   control : Control
-  joined : Joined R MB TM UM B G C O U P Rows Addr
+  joined : Joined lm R MB TM UM B G C O U P Rows Addr
 
 /-- The lower step can send, stop, or be denied by the device. The
 scheduler's defensive Retry branch is unreachable from lower_step. -/
 theorem lower_step_not_retry (driver : device.Device D) (now : time.Instant)
-    (s next : Stack R MB) (dev nextDev : D)
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Retry, next, nextDev)) :
+    (s next : stackOn! lm R MB) (dev nextDev : D)
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Retry, next, nextDev)) :
     False := by
   unfold iface.egress.InterfaceOf.lower_step at step
   obtain ⟨⟨plan, mid⟩, _, answer⟩ := Library.bind_ok_inv step
@@ -49,7 +52,7 @@ theorem lower_step_not_retry (driver : device.Device D) (now : time.Instant)
     have impossible := congrArg Prod.fst (Library.ok_inj answer)
     cases impossible
   | some plan =>
-    change iface.egress.InterfaceOf.lower_send driver mid now dev plan = _ at answer
+    change iface.egress.InterfaceOf.lower_send lm.mem driver mid now dev plan = _ at answer
     unfold iface.egress.InterfaceOf.lower_send at answer
     obtain ⟨len, _, answer⟩ := Library.bind_ok_inv answer
     obtain ⟨⟨lent, back⟩, _, answer⟩ := Library.bind_ok_inv answer

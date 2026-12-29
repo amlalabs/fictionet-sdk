@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLift
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupCheck
 import UdpLayer.Top.Returns
@@ -15,6 +16,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -23,7 +26,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 /-- The copy of the interface's settings to UDP, on the state. The ordinary queue stays as it is. -/
-theorem PublicSourceState.copied {s : iface.InterfaceOf R MB} {u checked : Udp UM U P Rows Addr} {addrs : Addr}
+theorem PublicSourceState.copied {s : ifaceOn! lm R MB} {u checked : Udp UM U P Rows Addr} {addrs : Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
@@ -49,14 +52,14 @@ theorem PublicSourceState.copied {s : iface.InterfaceOf R MB} {u checked : Udp U
     st.synced storage _ _ (live := udpSyncLive s.stack) rfl rfl reads installedOk checks⟩
 
 /-- One sync, on the state. The ordinary queue stays as it is. -/
-theorem PublicSourceState.sync_sockets_slow {s : iface.InterfaceOf R MB} {ss ss' : Sockets}
+theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm R MB} {ss ss' : Sockets}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n ss.udp.udp l h q tagged entries refusal)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok ss') :
     (∃ addrs checked acquiring generation,
       SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
       UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧

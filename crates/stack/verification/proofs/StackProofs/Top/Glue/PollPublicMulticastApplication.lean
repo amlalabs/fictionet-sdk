@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicMulticastApplicationCall
 import StackProofs.Top.Glue.PollPublicMulticastApplicationMembers
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
@@ -12,12 +13,14 @@ open IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- A group call always returns. -/
-theorem multicast_call_returns {s : Stack R MB} {owed : List StackBoundary.Frame}
+theorem multicast_call_returns {s : stackOn! lm R MB} {owed : List StackBoundary.Frame}
     (ready : MulticastReady s.ip owed) (call : MulticastCall) :
     ∃ joined out, call.run s = ok (joined, out) := by
   obtain ⟨joined, out, _, run, _⟩ := multicast_call_spec ready call
@@ -25,7 +28,7 @@ theorem multicast_call_returns {s : Stack R MB} {owed : List StackBoundary.Frame
 
 /-- What a successful group call did, whichever branch it took. The stack it returns is ready for
 the next call with what is owed then. -/
-theorem multicast_call_receipt {s out : Stack R MB} {owed : List StackBoundary.Frame}
+theorem multicast_call_receipt {s out : stackOn! lm R MB} {owed : List StackBoundary.Frame}
     {call : MulticastCall} {joined : Bool} (ready : MulticastReady s.ip owed)
     (returned : call.run s = ok (joined, out)) :
     ∃ after, MulticastReceipt call s owed joined out after ∧ MulticastReady out.ip after := by
@@ -56,14 +59,14 @@ theorem IpNativeUnifiedAt.multicastReady {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
 
 /-- What a successful group call did at a configured history of IP. -/
 theorem IpNativeUnifiedAt.multicast_call {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st}
-    {s out : Stack R MB} {call : MulticastCall} {joined : Bool}
+    {s out : stackOn! lm R MB} {call : MulticastCall} {joined : Bool}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (returned : call.run s = ok (joined, out)) :
     ∃ after, MulticastReceipt call s st.q.owed joined out after ∧ MulticastReady out.ip after :=
   multicast_call_receipt atSt.multicastReady returned
 
 /-- The octets of a call that answered `true` are the RFC message of the call. -/
-theorem MulticastReceipt.message {s out : Stack R MB} {owed after : List StackBoundary.Frame}
+theorem MulticastReceipt.message {s out : stackOn! lm R MB} {owed after : List StackBoundary.Frame}
     {call : MulticastCall} (receipt : MulticastReceipt call s owed true out after)
     (cfg : Ipv6Config) : MulticastMessage cfg s.ip call (call.octets s.ip) := by
   have groups : call.Groups s.ip out.ip true := by cases receipt <;> assumption
@@ -93,7 +96,7 @@ theorem MulticastReceipt.message {s out : Stack R MB} {owed after : List StackBo
         read.destination, read.hopLimit, rfl, read.message⟩
 
 /-- A message is made exactly when the call answered `true` and the ring had a place. -/
-theorem MulticastReceipt.owed_after {s out : Stack R MB} {owed after : List StackBoundary.Frame}
+theorem MulticastReceipt.owed_after {s out : stackOn! lm R MB} {owed after : List StackBoundary.Frame}
     {call : MulticastCall} {joined : Bool}
     (receipt : MulticastReceipt call s owed joined out after) :
     after = if joined = true ∧ s.ip.host.icmp.len ≠ s.ip.host.icmp.count
@@ -106,7 +109,7 @@ theorem MulticastReceipt.owed_after {s out : Stack R MB} {owed after : List Stac
     simp [ne]
 
 /-- The groups after the call are the ones RFC 2236 and RFC 3810 give. -/
-theorem MulticastReceipt.transition {s out : Stack R MB} {owed after : List StackBoundary.Frame}
+theorem MulticastReceipt.transition {s out : stackOn! lm R MB} {owed after : List StackBoundary.Frame}
     {call : MulticastCall} (receipt : MulticastReceipt call s owed true out after)
     (distinct4 : (liveGroups4 s.ip).Nodup) (distinct6 : (liveGroups6 s.ip).Nodup) :
     match call with
@@ -126,7 +129,7 @@ theorem MulticastReceipt.transition {s out : Stack R MB} {owed after : List Stac
   | leave6 group => exact ⟨groups.1.reportable, groups.1.members distinct6⟩
 
 /-- No call puts a group in a table twice. -/
-theorem MulticastReceipt.distinct {s out : Stack R MB} {owed after : List StackBoundary.Frame}
+theorem MulticastReceipt.distinct {s out : stackOn! lm R MB} {owed after : List StackBoundary.Frame}
     {call : MulticastCall} {joined : Bool}
     (receipt : MulticastReceipt call s owed joined out after)
     (distinct4 : (liveGroups4 s.ip).Nodup) (distinct6 : (liveGroups6 s.ip).Nodup) :

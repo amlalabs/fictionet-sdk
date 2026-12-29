@@ -117,7 +117,7 @@ private theorem unspecified_returns (address : addresses.Address) :
 
 private theorem active_ends_returns {state : p.State} (reached : PublicReached p state m) (remote : addresses.Endpoint)
     (endpoint : sockets.ListenEndpoint) :
-    ∃ r, sockets.tcp_calls.active_ends state.ifaceState.cx state.ifaceState.stack remote endpoint = ok r ∧
+    ∃ r, sockets.tcp_calls.active_ends p.link.mem state.ifaceState.cx state.ifaceState.stack remote endpoint = ok r ∧
       ∀ chosen, r = .Ok chosen → chosen.2 = decide (endpoint.port = 0#u16) := by
   obtain ⟨bad, bads⟩ := bad_remote_returns remote.address
   have from_ source : ∃ r, StackEffect.endsFrom state.ifaceState.stack remote endpoint source = ok r ∧
@@ -134,7 +134,7 @@ private theorem active_ends_returns {state : p.State} (reached : PublicReached p
     cases endpoint.address with
     | none =>
       obtain ⟨source, sources⟩ := reached.sourceFor_returns remote.address
-      rw [show Stack.source_for _ _ = _ from sources, Std.bind_ok]
+      rw [show Stack.source_for p.link.mem _ _ = _ from sources, Std.bind_ok]
       cases source with
       | none => exact ⟨_, rfl, nofun⟩
       | some source => exact from_ source
@@ -162,7 +162,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
     (ports : endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx) :
     (PublicAsk.connect handle minted remote endpoint : PublicAsk p).Returns before := by
   simp only [PublicAsk.Returns, StackEffect.tcp_view_connect]
-  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
+  suffices returns : ∃ r, sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState
       remote endpoint = ok r by
     obtain ⟨⟨answer, next, context⟩, run⟩ := returns
     exact ⟨answer, next, context, run⟩

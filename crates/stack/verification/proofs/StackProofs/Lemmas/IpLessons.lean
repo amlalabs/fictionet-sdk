@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.IpToldRecorded
 import StackProofs.Lemmas.JoinParts
 import StackProofs.Lemmas.HeadlineInnerJoin
@@ -17,6 +18,8 @@ open Machines Machines.Calls
 open StackIpTold StackJoinParts StackHeadlineJoin
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackIpLessons
 
@@ -133,12 +136,12 @@ theorem ip_lessons (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- The chain of Link and IP's lesson instance: telling it tells IP. -/
 abbrev linkIpTold (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  layer.Chain.Insts.Fictionet_coreLayerTold linkTold (ipTakes mem) (ipTakes mem).LayerInst linkTakes
+  layer.Chain.Insts.Fictionet_coreLayerTold linkTold (ipTakes mem) (ipTakes mem).LayerInst lm.takes
     (ipLearns mem) (ipTold mem)
 
 /-- The chain of Link and IP. -/
 abbrev linkIpTakes (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  chainT (ipTakes mem) linkTakes linkTold (ipLearns mem)
+  chainT (ipTakes mem) lm.takes linkTold (ipLearns mem)
 
 /-- **The Link-IP chain's lessons below a quiet upper layer**: the chain
 read by `ChainInv` of Link's and IP's invariants with the lesson events
@@ -159,7 +162,7 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
       Ur' Rq' (fictionet_interface_datagrams.IpSend U32 Unit)
       fictionet_interface_datagrams.SendRefusal KU}
     {learns : layer.Learns U fictionet_interface_datagrams.TooBig}
-    {I₁ : ArrayLink → List (Ev (fictionet_interface_frames.Wire (Slice U8))
+    {I₁ : lm.State → List (Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8)) (fictionet_interface_packets.Frame U32)
       fictionet_interface_packets.Taken fictionet_interface_frames.Device
       fictionet_interface_frames.Device Q₁ A₁ fictionet_interface_datagrams.SendRefusal) → Prop}
@@ -183,7 +186,7 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     (rec : ∀ {s h now x}, okT now → I s h → valid x → ∃ s' q a, (ipTold mem).told s now x = ok s' ∧
       I s' (h ++ [.above (.call q), .up (.answer a)]) ∧ ipLessonCall q = true ∧ ipLessonAnswer a = true) :
     JoinLessons (linkIpTakes mem) up (linkIpTold mem) learns
-      (Unlessoned ipLessonCall ipLessonAnswer (ChainInv linkTakes (ipTakes mem) I₁ I)) I₂
+      (Unlessoned ipLessonCall ipLessonAnswer (ChainInv lm.takes (ipTakes mem) I₁ I)) I₂
       backM backU okT valid :=
   JoinLessons.of_quiet q (told_recorded (chain_told_recorded rec))
 

@@ -92,7 +92,7 @@ it, at the same generation. -/
 structure ReleasedEnd.Swept {server client : sockets.TcpHandle} {data out : Slice U8} {iface0 : Net.Iface}
     {ss : Net.Sockets} (e : ReleasedEnd server client data out iface0 ss) : Prop where
   report : ∃ iface' received closed named host host',
-    iface.ingress.InterfaceOf.receive_frames true false Net.driver Net.tcp Net.udp e.iface4 ⟨0#i64⟩ ⟨[e.lastAck], none⟩
+    iface.ingress.InterfaceOf.receive_frames true false Net.link.mem Net.driver Net.tcp Net.udp e.iface4 ⟨0#i64⟩ ⟨[e.lastAck], none⟩
       e.s₄ = ok (true, iface', ⟨[], none⟩, received) ∧
     received.tcp.host.rows.val[server.row.val]? = some closed ∧ closed.incarnation.state = .Closed ∧
     handsOver received.tcp.host = ok (.Up (.Report ⟨named, .ClosedNormally⟩), host) ∧

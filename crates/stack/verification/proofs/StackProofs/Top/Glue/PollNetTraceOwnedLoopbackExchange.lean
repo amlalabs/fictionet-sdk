@@ -71,20 +71,20 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss = ok (.Ok handleA, added₁)
   addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
   /-- The interface has no address yet. -/
-  bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
-  bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
+  bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
+  bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
     ok (true, iface1, told)
-  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp told.udp iface1 handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp OwnedLoopbackNet.link.mem told.udp iface1 handleA data
     ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
     ok (.Err .WouldBlock, queued, out)
   earlyB : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleB out =
     ok (.Err .WouldBlock, queued, out)
-  firstPoll : iface.InterfaceOf.poll OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface1
+  firstPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface1
     iface1.now ⟨[], none⟩ { told with udp := queued } = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, emitted)
-  secondPoll : iface.InterfaceOf.poll OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface2
+  secondPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface2
     iface2.now ⟨[pkt], none⟩ emitted = ok (.SocketStateChanged, iface3, ⟨[], none⟩, delivered)
   /-- The sender does not read its own datagram. -/
   lateA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp delivered.udp handleA out =

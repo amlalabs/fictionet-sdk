@@ -17,15 +17,15 @@ namespace StackGlue.Poll
 /-- It is `configure` of the addressing the interface has. -/
 theorem PublicReached.routes_due_configures {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) {configured : p.Iface}
-    (due : iface.InterfaceOf.routes_due state.ifaceState = ok configured) :
-    iface.InterfaceOf.configure state.ifaceState state.ifaceState.cx.addressing = ok (true, configured) := by
+    (due : iface.InterfaceOf.routes_due p.link.mem state.ifaceState = ok configured) :
+    iface.InterfaceOf.configure p.link.mem state.ifaceState state.ifaceState.cx.addressing = ok (true, configured) := by
   obtain ⟨_, run⟩ := native_interface_routes_due_of_run due
   obtain ⟨rfl, -⟩ := reached.lower.held.routes_due reached.lower.tablesReady run
   exact run.accepted_configure
 
 theorem PublicReached.routes_due_installed {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) {configured : p.Iface}
-    (due : iface.InterfaceOf.routes_due state.ifaceState = ok configured) :
+    (due : iface.InterfaceOf.routes_due p.link.mem state.ifaceState = ok configured) :
     PublicAddressingInstalled state.ifaceState configured state.ifaceState.cx.addressing := by
   have ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback reached.lower.lower.ip
   exact public_configure_accepted bounds owed (reached.routes_due_configures due)

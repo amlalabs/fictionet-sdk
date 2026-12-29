@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
@@ -13,12 +14,14 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-! ## Section 1: TCP and UDP turns -/
 
@@ -27,7 +30,7 @@ unconditionally. -/
 theorem tcp_turn_run_keeps_ready {isIp udpMay : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {ts : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went)
@@ -46,10 +49,10 @@ and `stack.last_now` unconditionally. -/
 theorem tcp_turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {ts : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s ts dev set udpMay changed =
+    (hTurn : iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s ts dev set udpMay changed =
       ok (went, s', dev', set', marked))
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
@@ -61,7 +64,7 @@ unconditionally. -/
 theorem udp_turn_run_keeps_ready {isIp tcpDue : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {ts : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp ts tcpDue s dev set sent s' dev' set' finalSent went)
@@ -80,10 +83,10 @@ and `stack.last_now` unconditionally. -/
 theorem udp_turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {ts : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {tcpDue changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s ts dev set tcpDue changed =
+    (hTurn : iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s ts dev set tcpDue changed =
       ok (went, s', dev', set', marked))
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
@@ -97,10 +100,10 @@ theorem udp_turn_keeps_ready {isIp : Bool}
 theorem turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {ts : time.Instant} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.turn isIp driver tcp udp s ts dev set (tcpDue, udpMay) changed =
+    (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked))
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
@@ -197,9 +200,9 @@ theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
       obtain ⟨⟨lower, st2, dev2⟩, hLow, hRound⟩ := Library.bind_ok_inv hRound
       simp only [Std.uncurry_apply_pair] at hRound
       obtain ⟨hr2, hl2⟩ := lower_step_keeps_ready hLow h1
-      have h2 : LowerStackReady ({ iface1 with stack := st2 } : iface.InterfaceOf R MB).stack ∧
-          ({ iface1 with stack := st2 } : iface.InterfaceOf R MB).now = s.ifaceState.now ∧
-          ({ iface1 with stack := st2 } : iface.InterfaceOf R MB).stack.last_now = s.ifaceState.stack.last_now :=
+      have h2 : LowerStackReady ({ iface1 with stack := st2 } : ifaceOn! lm R MB).stack ∧
+          ({ iface1 with stack := st2 } : ifaceOn! lm R MB).now = s.ifaceState.now ∧
+          ({ iface1 with stack := st2 } : ifaceOn! lm R MB).stack.last_now = s.ifaceState.stack.last_now :=
         ⟨hr2, hn1, hl2.trans hl1⟩
       cases lower with
       | Retry | Nothing =>
@@ -212,7 +215,7 @@ theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, hDrain, hRound⟩ := Library.bind_ok_inv hRound
         simp only [Std.uncurry_apply_pair] at hRound
         have hDrainRun := lower_drain_to_run hDrain
-        have hFrame : { ({ iface1 with stack := st2 } : iface.InterfaceOf R MB) with
+        have hFrame : { ({ iface1 with stack := st2 } : ifaceOn! lm R MB) with
             stack := iface3.stack } = iface3 := by
           have same := Library.ok_inj ((lower_drain_of_run hDrainRun).symm.trans hDrain)
           exact congrArg (fun r => r.2.1) same
@@ -246,7 +249,7 @@ theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     exact ⟨h2, hn2.trans hn1, hl2.trans hl1⟩
 
 /-- IP's clock is not after the call time of a ready stack at a public instant. -/
-theorem LowerStackReady.ip_call_clock {s : Stack R MB} (ready : LowerStackReady s)
+theorem LowerStackReady.ip_call_clock {s : stackOn! lm R MB} (ready : LowerStackReady s)
     (atMost : s.last_now ≤ facade.MAX_INSTANT_MS) : s.ip.host.now.val ≤ Machines.callTime s.last_now := by
   have most : s.last_now.val ≤ facade.MAX_INSTANT_MS.val := atMost
   have maxEq : facade.MAX_INSTANT_MS.val = 9223372036854775 := by unfold facade.MAX_INSTANT_MS; decide
@@ -322,7 +325,7 @@ theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
 
 /-- `LowerStackReady` from `PollIfaceInvariants`, which has `linkDue`, and the two bounds on the clocks of Link and
 IP. -/
-theorem lowerStackReady_of_pollIfaceInvariants {s : iface.InterfaceOf R MB}
+theorem lowerStackReady_of_pollIfaceInvariants {s : ifaceOn! lm R MB}
     (hInv : PollIfaceInvariants s)
     (hLinkClock : s.stack.link.now.val ≤ s.stack.last_now.val)
     (hIpClock : s.stack.ip.host.now.val ≤ s.stack.last_now.val) :

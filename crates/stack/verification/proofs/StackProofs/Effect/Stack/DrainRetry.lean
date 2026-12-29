@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.Pull
 import LinkLayer.Lemmas.Nd.Core.Query.Routers
 
@@ -15,31 +16,33 @@ open fictionet_layer_link LinkLayerState LinkLayerNdCore
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackDifftest
 
 /-- One while the link, on Ethernet, has not reported the router it selects. -/
-def untoldRouter (s : ArrayLink) : Nat :=
+def untoldRouter (s : lm.State) : Nat :=
   match s.medium with
   | .Ethernet => if selectedRouter s.nd = s.nd.router_told then 0 else 1
   | .Ip => 0
 
 /-- The link's parameters with the router it selects, as `owe_parameters`
 queues them. -/
-def routerReport (s : ArrayLink) : OwedUp :=
+def routerReport (s : lm.State) : OwedUp :=
   .Parameters { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd }
 
 /-- The report a pop of the head of `s` queues again: with the ring at the
 ordinary limit and the router untold. -/
-def retried (s : ArrayLink) : List OwedUp :=
+def retried (s : lm.State) : List OwedUp :=
   if s.owed_up_len.val = s.upward_notices.val ∧ untoldRouter s = 1 then [routerReport s] else []
 
 /-- The reports a drain of `n` queued notices from `s` adds at its end: one,
 when on Ethernet the router is untold and the ring reaches the ordinary
 limit on the way down. -/
-def drainRetry (s : ArrayLink) (n : Nat) : List OwedUp :=
+def drainRetry (s : lm.State) (n : Nat) : List OwedUp :=
   if untoldRouter s = 1 ∧ 0 < s.upward_notices.val ∧ s.upward_notices.val ≤ n then [routerReport s] else []
 
-theorem untoldRouter_le (s : ArrayLink) : untoldRouter s ≤ 1 := by
+theorem untoldRouter_le (s : lm.State) : untoldRouter s ≤ 1 := by
   unfold untoldRouter
   split
   · split <;> omega
@@ -47,32 +50,32 @@ theorem untoldRouter_le (s : ArrayLink) : untoldRouter s ≤ 1 := by
 
 /-- The three readings depend only on the medium, the ND state but the
 router told, and the limit. -/
-theorem untoldRouter_congr {s t : ArrayLink} (medium : t.medium = s.medium) (nd : t.nd = s.nd) :
+theorem untoldRouter_congr {s t : lm.State} (medium : t.medium = s.medium) (nd : t.nd = s.nd) :
     untoldRouter t = untoldRouter s := by
   unfold untoldRouter
   rw [medium, nd]
 
-theorem routerReport_congr {s t : ArrayLink} (told : U128)
+theorem routerReport_congr {s t : lm.State} (told : U128)
     (nd : t.nd = { s.nd with router_told := told }) : routerReport t = routerReport s := by
   unfold routerReport
   rw [nd]
   rfl
 
-theorem drainRetry_congr {s t : ArrayLink} (n : Nat) (medium : t.medium = s.medium) (nd : t.nd = s.nd)
+theorem drainRetry_congr {s t : lm.State} (n : Nat) (medium : t.medium = s.medium) (nd : t.nd = s.nd)
     (limit : t.upward_notices = s.upward_notices) : drainRetry t n = drainRetry s n := by
   have report : routerReport t = routerReport s := routerReport_congr s.nd.router_told (by rw [nd])
   unfold drainRetry
   rw [untoldRouter_congr medium nd, report, limit]
 
 /-- `drainRetry` of no notices is empty. -/
-theorem drainRetry_zero (s : ArrayLink) : drainRetry s 0 = [] := by
+theorem drainRetry_zero (s : lm.State) : drainRetry s 0 = [] := by
   unfold drainRetry
   simp only [Nat.le_zero, ite_eq_right_iff]
   intro h
   omega
 
 /-- One pop of a drain: the report it retries, then those of the rest. -/
-theorem drainRetry_step {m next : ArrayLink} {k : Nat} (len : m.owed_up_len.val = k + 1)
+theorem drainRetry_step {m next : lm.State} {k : Nat} (len : m.owed_up_len.val = k + 1)
     (limit : next.upward_notices = m.upward_notices)
     (nd : next.nd = { m.nd with router_told := next.nd.router_told })
     (untold : untoldRouter next + (retried m).length = untoldRouter m) :
@@ -101,7 +104,7 @@ theorem drainRetry_step {m next : ArrayLink} {k : Nat} (len : m.owed_up_len.val 
 
 /-- Two steps that each keep all but the router told and the upward ring
 keep all but those. -/
-theorem ring_frame_trans {a b c : ArrayLink}
+theorem ring_frame_trans {a b c : lm.State}
     (hab : b = { a with
       nd := { a.nd with router_told := b.nd.router_told }, owed_up := b.owed_up,
       owed_up_start := b.owed_up_start, owed_up_len := b.owed_up_len })
@@ -122,11 +125,11 @@ but the ring, its length and the router told, appends `retried before` to
 the ring, and lowers the ring length plus `untoldRouter` by one with the
 pop. The search for a router in turn starts at a place of the two-place
 list (`place`), as the link's invariant keeps it (`router_next_lt`). -/
-theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
+theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
     (length : ln.val + 1 = before.owed_up_len.val) (head : st.val < 32)
     (fits : before.owed_up_len.val = before.upward_notices.val → before.upward_notices.val ≤ 32)
     (place : before.nd.router_next.val < 2) :
-    ∃ out, LinkEffect.retryAfterPop Mem before
+    ∃ out, LinkEffect.retryAfterPop lm.mem before
         { before with now := t, owed_up_start := st, owed_up_len := ln } = ok out ∧
       out = { before with
         now := t, nd := { before.nd with router_told := out.nd.router_told },
@@ -136,11 +139,11 @@ theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
       untoldRouter out + (retried before).length = untoldRouter before ∧
       ringElems out.owed_up.val st.val out.owed_up_len.val 32 =
         ringElems before.owed_up.val st.val ln.val 32 ++ retried before := by
-  let popped : ArrayLink := { before with now := t, owed_up_start := st, owed_up_len := ln }
+  let popped : lm.State := { before with now := t, owed_up_start := st, owed_up_len := ln }
   have untoldPopped : untoldRouter popped = untoldRouter before := untoldRouter_congr rfl rfl
   -- No retry: the pull keeps `popped`.
-  have keep : retried before = [] → LinkEffect.retryAfterPop Mem before popped = ok popped →
-      ∃ out, LinkEffect.retryAfterPop Mem before popped = ok out ∧
+  have keep : retried before = [] → LinkEffect.retryAfterPop lm.mem before popped = ok popped →
+      ∃ out, LinkEffect.retryAfterPop lm.mem before popped = ok out ∧
       out = { before with
         now := t, nd := { before.nd with router_told := out.nd.router_told },
         owed_up := out.owed_up, owed_up_start := st, owed_up_len := out.owed_up_len } ∧
@@ -160,9 +163,9 @@ theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
       unfold retried untoldRouter
       rw [hmed]
       simp
-    exact keep none (LinkEffect.retryAfterPop_bare Mem hmed rfl)
+    exact keep none (LinkEffect.retryAfterPop_bare lm.mem hmed rfl)
   · -- Ethernet.
-    have eth := LinkEffect.retryAfterPop_ethernet Mem (popped := popped) hmed rfl
+    have eth := LinkEffect.retryAfterPop_ethernet lm.mem (popped := popped) hmed rfl
     by_cases full : before.owed_up_len = before.upward_notices
     · rw [ite_eq_left full, default_router_eq _ place, Std.bind_ok] at eth
       have fullVal : before.owed_up_len.val = before.upward_notices.val := by rw [full]
@@ -183,9 +186,9 @@ theorem retry_spec (before : ArrayLink) (t : U64) (st ln : Usize)
           change ln.val < before.upward_notices.val
           omega
         obtain ⟨queued, post⟩ := owe_up_spec popped (routerReport popped) head bound room
-        let out : ArrayLink := { queued with nd := { queued.nd with router_told := selectedRouter popped.nd } }
-        have run : discovery.Link.owe_parameters Mem popped = ok out := by
-          have chosen : nd.Nd.default_router Mem popped.nd = ok (selectedRouter popped.nd) :=
+        let out : lm.State := { queued with nd := { queued.nd with router_told := selectedRouter popped.nd } }
+        have run : discovery.Link.owe_parameters lm.mem popped = ok out := by
+          have chosen : nd.Nd.default_router lm.mem popped.nd = ok (selectedRouter popped.nd) :=
             default_router_eq popped.nd place
           have write := post.run
           unfold routerReport at write

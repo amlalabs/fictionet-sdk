@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollConfigureLinkEvents
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -14,12 +15,14 @@ open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- What the configuration `requested` from the stack `before`, which left `after`, adds when Link's log is at
 `time`. -/
 def ConfigurationAdds {R MB : Usize} (cfg : _root_.Link.Calls.Config)
-    (prior : List LinkConfigEv) (time : Nat) (before after : Stack R MB) (requested : iface.Addressing)
+    (prior : List LinkConfigEv) (time : Nat) (before after : stackOn! lm R MB) (requested : iface.Addressing)
     (accepted : Bool) (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) : Prop :=
   match accepted with
   | false => link = [] ∧ ip = []
@@ -30,7 +33,7 @@ def ConfigurationAdds {R MB : Usize} (cfg : _root_.Link.Calls.Config)
 section Adds
 
 variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
-  {time : Nat} {before after : Stack R MB} {requested : iface.Addressing} {accepted : Bool}
+  {time : Nat} {before after : stackOn! lm R MB} {requested : iface.Addressing} {accepted : Bool}
   {link : List LinkConfigEv} {ip : List IpNativeRoutedEv}
 
 theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
@@ -102,7 +105,7 @@ theorem ConfigurationAdds.commit_eq (adds : ConfigurationAdds cfg prior time bef
 end Adds
 
 /-- At the actual entry and return clocks of a configuration, the reached ARP table follows the same log. -/
-def ConfigureArpTransfer {p : PublicProfile} (m : PublicModel p) (before after : Stack p.R p.MB)
+def ConfigureArpTransfer {p : PublicProfile} (m : PublicModel p) (before after : stackOn! p.link p.R p.MB)
     (events : List LinkConfigEv) : Prop :=
   ∃ start finish,
     m.base.linkClock.Stage (unlimitedStack before).link start m.linkLog m.linkEvents ∧

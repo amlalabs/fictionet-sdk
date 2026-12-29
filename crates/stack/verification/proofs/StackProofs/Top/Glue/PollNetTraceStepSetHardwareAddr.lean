@@ -15,7 +15,7 @@ one event of Link, the new station address. In every other case it shows nothing
 answers yes only on bare IP given no address. -/
 theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
-    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
+    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr p.link.mem before.ifaceState address = ok (answer, next)) :
     let call : PublicCall p before (before.withIface next) := .setHardwareAddr address answer next ran
     (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
       address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
@@ -36,7 +36,7 @@ theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} 
 that is neither zero nor a group, and nothing in every other case. -/
 theorem PublicCall.setHardwareAddr_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
-    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr before.ifaceState address = ok (answer, next)) :
+    {next : p.Iface} (ran : iface.settings.InterfaceOf.set_hardware_addr p.link.mem before.ifaceState address = ok (answer, next)) :
     (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran : PublicCall p before
       (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_hardware_addr_iff.mp ran

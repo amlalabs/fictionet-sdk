@@ -56,21 +56,21 @@ def BootstrapReadReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, Pol
 def UdpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
-    ∃ went after, iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.driver p.tcp p.udp
+    ∃ went after, iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
 /-- One segment, or none. -/
 def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
-    ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.driver p.tcp p.udp
+    ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
 /-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
-  iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
+  iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
     UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set'.udp.udp ≤
       UdpLayerTop.pullWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp ∧
     ((went = .Sent ∨ went = .Retry) →
@@ -89,9 +89,9 @@ def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTa
     UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick us'.udp)
 
 /-- A frame within the receive limit is taken as without one. -/
-def FittingArrivalReturns : Prop := ∀ {link out : StackDriven.LinkState} {now : U64} {frame : Slice U8} {a},
+def FittingArrivalReturns : Prop := ∀ {link out : p.link.State} {now : U64} {frame : Slice U8} {a},
   frame.length ≤ link.receive_limit.val →
-  StackDriven.Prepare.linkTakes.arrive (unboundedReceive link) now { bytes := frame } = ok (a, out) →
-    ∃ out', StackDriven.Prepare.linkTakes.arrive link now { bytes := frame } = ok (a, out')
+  p.link.takes.arrive (unboundedReceive link) now { bytes := frame } = ok (a, out) →
+    ∃ out', p.link.takes.arrive link now { bytes := frame } = ok (a, out')
 
 end StackGlue.Poll

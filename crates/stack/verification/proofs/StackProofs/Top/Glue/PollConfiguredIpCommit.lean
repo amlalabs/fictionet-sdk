@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import StackProofs.Top.Glue.PollReceivePrep
@@ -9,6 +10,8 @@ open fictionet_stack fictionet_layer_ip IpLayerSend
 open FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -59,7 +62,7 @@ theorem kept_evolved_append
 theorem IpEvolvedAt.after_clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : IpLayerHost.Addresses6}
+    {before : stackOn! lm R MB} {c : Config} {e4 : List Cidr4} {e6 : IpLayerHost.Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
@@ -84,10 +87,10 @@ theorem IpEvolvedAt.after_clock
 theorem IpEvolvedRel.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpEvolvedEv} {h : List IpEv}
-    (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
     IpConfiguredPostCommit (clocked before) addrs6 addrs6_len routing out ∧
       ∃ keep4 keep6, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ commitEvents before out keep4 keep6) h := by
@@ -104,11 +107,11 @@ the original stack and adds no IP events. -/
 theorem IpEvolvedRel.configure_result
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : Stack R MB} {applied : Bool}
+    {before out : stackOn! lm R MB} {applied : Bool}
     {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {log : List IpEvolvedEv} {h : List IpEv}
-    (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
+    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out))
     (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h) :
     (applied = false → out = before) ∧
     (applied = true → IpConfiguredPostCommit (clocked before) addrs6 addrs6Len routing out) ∧

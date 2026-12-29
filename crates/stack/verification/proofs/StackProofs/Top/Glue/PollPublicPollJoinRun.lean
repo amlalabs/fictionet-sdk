@@ -27,12 +27,12 @@ variable {p : PublicProfile}
 
 /-- The joined layers at a native state, Link read without the receive limit. -/
 abbrev publicView (state : p.State) (control : Control) :
-    Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
+    Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
   joinedView { state.ifaceState with stack := unlimitedStack state.ifaceState.stack } state.sockets control
 
 /-- The Link the joined layers start from: the native one, or the native one brought to
 the time its history has reached. The clock laws say both answer the next call alike. -/
-def PublicLinkFrom (m : PublicModel p) (state : p.State) (link : StackDriven.LinkState) : Prop :=
+def PublicLinkFrom (m : PublicModel p) (state : p.State) (link : p.link.State) : Prop :=
   link = (unlimitedStack state.ifaceState.stack).link ∨
     ∃ target, m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents ∧
       target.val ≤ (Machines.callNow state.ifaceState.stack.last_now).val ∧
@@ -40,7 +40,7 @@ def PublicLinkFrom (m : PublicModel p) (state : p.State) (link : StackDriven.Lin
 
 /-- The reached record is at the exact Link state and clock supplied to a joined step. -/
 theorem PublicPollAt.link_arp_at {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    {link : StackDriven.LinkState} (from_ : PublicLinkFrom m state link)
+    {link : p.link.State} (from_ : PublicLinkFrom m state link)
     (related : m.base.link.Rel₁ link m.linkLog m.linkEvents) : LinkArpAt m.base link m.linkLog := by
   intro eth
   obtain ⟨cap, called, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
@@ -111,7 +111,7 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   changed : after.ifaceState.changed = before.ifaceState.changed
   context : after.ifaceState.cx = before.ifaceState.cx
-  link {P : U64 → LinkLayerState.ArrayLink → Prop} (keeps : LinkKeeps P)
+  link {P : U64 → p.link.State → Prop} (keeps : LinkKeeps P)
     (stands : P before.ifaceState.stack.last_now before.ifaceState.stack.link) :
     P after.ifaceState.stack.last_now after.ifaceState.stack.link
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.base.udpRows

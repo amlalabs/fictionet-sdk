@@ -37,8 +37,8 @@ composes the two calls. `mutRef` stands for the `&mut UdpSockets` that
 def udpReserve {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (len : Usize)
     (to_ : T) : Result (core.result.Result (Slice U8) sockets.udp.UdpSendError × (Slice U8 → NetOf p)) := do
-  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, room_back) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve p.udp (mutRef _) into view len to_
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
+  let (answer, room_back) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve p.link.mem p.udp (mutRef _) into view len to_
   ok (answer, fun written => back (room_back (loanReturned answer written)))
 
 /-- It converts `to`, runs the stack's `send_room` on the socket's row with what that
@@ -49,7 +49,7 @@ theorem udp_reserve_eq {p : PublicProfile} {S T : Type} {bound : fictionet_net.n
     (len : Usize) (to_ : T) (names : bound.privateUdpInst.handle socket () = ok h) :
     udpReserve bound into n socket len to_ = (do
       let addresses ← into.into to_
-      let r ← sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core h len addresses
+      let r ← sockets.udp_calls.UdpSockets.send_room p.udp p.link.mem n.sockets.udp n.iface.core h len addresses
       ok (r.1,
         fun written => { n with sockets := { n.sockets with udp := r.2 (loanReturned r.1 written) } })) := by
   simp only [udpReserve, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.reserve,
@@ -64,7 +64,7 @@ theorem udp_reserve {p : PublicProfile} {S T : Type} {bound : fictionet_net.net.
     {h : sockets.UdpHandle} {len : Usize} {to_ : T} {answer} {after : Slice U8 → NetOf p}
     (names : bound.privateUdpInst.handle socket () = ok h) (minted : h.tag ≠ 0#u64)
     (ran : udpReserve bound into n socket len to_ = ok (answer, after)) :
-    ∃ addresses back, ∃ below : sockets.udp_calls.UdpSockets.send_room p.udp n.sockets.udp n.iface.core h
+    ∃ addresses back, ∃ below : sockets.udp_calls.UdpSockets.send_room p.udp p.link.mem n.sockets.udp n.iface.core h
         len addresses = ok (answer, back),
       into.into to_ = ok addresses ∧
       ∀ (written : Slice U8) (length : ∀ lent, answer = .Ok lent → written.length = lent.length),
@@ -85,15 +85,15 @@ is; `mutRef` stands for the same reference, written through in `Udp::commit`
 (`self.table.send_written(..)`). -/
 def udpCommit {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
     (socket : S) : Result (core.result.Result Unit sockets.udp.UdpSendError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit p.udp (mutRef _) view
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit p.link.mem p.udp (mutRef _) view
   ok (answer, back view)
 
 /-- It runs the stack's `send_written` on the socket's row and nothing else. -/
 theorem udp_commit_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
     {socket : S} {h : sockets.UdpHandle} (names : bound.privateUdpInst.handle socket () = ok h) :
     udpCommit bound n socket = (do
-      let r ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core h
+      let r ← sockets.udp_calls.UdpSockets.send_written p.udp p.link.mem n.sockets.udp n.iface.core h
       ok (r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [udpCommit, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.commit,
     StackEffect.udp_view_by_ref, StackEffect.udp_view_send_written,
@@ -121,8 +121,8 @@ that `Net::udp_mut` puts in `SocketsOn::sockets`, written through in
 def udpSendTo {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handles.BoundUdp S)
     (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (data : Slice U8)
     (to_ : T) : Result (core.result.Result Unit sockets.udp.UdpSendError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
-  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to p.udp (mutRef _) into view data to_
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to p.link.mem p.udp (mutRef _) into view data to_
   ok (answer, back view)
 
 /-- It converts `to`, runs the stack's `send_slice` on the socket's row with what
@@ -132,7 +132,7 @@ theorem udp_send_to_eq {p : PublicProfile} {S T : Type} {bound : fictionet_net.n
     (data : Slice U8) (to_ : T) (names : bound.privateUdpInst.handle socket () = ok h) :
     udpSendTo bound into n socket data to_ = (do
       let addresses ← into.into to_
-      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core h data addresses
+      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem n.sockets.udp n.iface.core h data addresses
       ok (r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [udpSendTo, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnUdpCallsShared0InterfaceOf.send_to,
     StackEffect.udp_view_by_ref, StackEffect.udp_view_send_slice,

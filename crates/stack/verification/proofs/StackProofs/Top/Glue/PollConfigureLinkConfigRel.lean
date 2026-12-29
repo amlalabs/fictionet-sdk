@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import LinkLayer.Top.Form.Ethernet.Rel
@@ -17,29 +18,31 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private theorem linkConfigRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock : U64}
-    {link : StackDriven.LinkState} {events : List LinkConfigEv}
+    {link : lm.State} {events : List LinkConfigEv}
     (request : fictionet_interface_packets.Address4Request)
     (rel : LinkConfigRel c₀ link events h₁ ∧ link.now = clock) :
-    ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
+    ∃ next more, Link.address4 lm.mem link request = ok next ∧
       (LinkConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
   obtain ⟨next, run, after⟩ := rel.1.address4_step request
   exact ⟨next, _, run, ⟨after, (link_address4_native_frame run).2.1.trans rel.2⟩, rfl⟩
 
 private theorem linkConfigRel_broadcasts {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock : U64}
-    {link : StackDriven.LinkState} {events : List LinkConfigEv} (addresses : Slice U32)
+    {link : lm.State} {events : List LinkConfigEv} (addresses : Slice U32)
     (rel : LinkConfigRel c₀ link events h₁ ∧ link.now = clock) :
-    ∃ next more, Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link addresses = ok next ∧
+    ∃ next more, Link.set_ipv4_broadcasts lm.mem link addresses = ok next ∧
       (LinkConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
   obtain ⟨next, run, after⟩ := rel.1.set_ipv4_broadcasts_step addresses
   exact ⟨next, _, run, ⟨after, (set_ipv4_broadcasts_keeps run).1.2.1.trans rel.2⟩, rfl⟩
 
 private theorem linkConfigRel_withdraw {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock now : U64}
-    {link : StackDriven.LinkState} {events : List LinkConfigEv} (address : U128)
+    {link : lm.State} {events : List LinkConfigEv} (address : U128)
     (rel : LinkConfigRel c₀ link events h₁ ∧ link.now = clock) :
-    ∃ next more, discovery.Link.request StackEffect.Tx.linkMem link now (.Withdraw address) = ok next ∧
+    ∃ next more, discovery.Link.request lm.mem link now (.Withdraw address) = ok next ∧
       (LinkConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧
         linkRequests6 more = withdrawals6 clock.val [address] := by
   obtain ⟨next, _, _, _, run, _, after⟩ := rel.1.request6_step (.Withdraw address)
@@ -52,8 +55,8 @@ private theorem linkConfigRel_withdraw {c₀ : _root_.Link.Calls.Config} {h₁ :
 /-- Replay `Stack.configure_loop0` (`Link.address4 (.Withdraw held)` for each address left out)
 into `LinkConfigRel c₀` with zero clock premise and unchanged Link-to-IP `h₁`. -/
 theorem configure_loop0_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t)
+    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
@@ -65,10 +68,10 @@ theorem configure_loop0_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config
 into `LinkConfigRel c₀` with zero clock premise and unchanged Link-to-IP `h₁`. -/
 theorem configure_loop1_preserves_linkConfigRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
@@ -78,7 +81,7 @@ theorem configure_loop1_preserves_linkConfigRel {R MB : Usize} {c₀ : _root_.Li
 
 /-- The withdrawals keep `LinkConfigRel`, one request event for each. -/
 theorem ConfigureWithdrawals.linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link out : StackDriven.LinkState}
+    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link out : lm.State}
     {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
@@ -90,7 +93,7 @@ theorem ConfigureWithdrawals.linkConfigRel {c₀ : _root_.Link.Calls.Config}
 /-- The installs keep `LinkConfigRel`, one request event for each. The clock
 matters only where an address was missing. -/
 theorem ConfigureInstalls.linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize} {link out : StackDriven.LinkState}
+    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize} {link out : lm.State}
     {added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hClock : added = [] ∨ now = link.now)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
@@ -113,8 +116,8 @@ theorem ConfigureInstalls.linkConfigRel {c₀ : _root_.Link.Calls.Config}
 /-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
 theorem configure_loop2_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t)
+    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ (unpackLoop3 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop3 t).now = link.now := by
@@ -125,8 +128,8 @@ theorem configure_loop2_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config
 /-- Replay `Stack.configure_loop3`, the installs of the missing addresses. -/
 theorem configure_loop3_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link')
+    {link link' : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
     (hClock : len6.val ≤ j.val ∨ now = link.now)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
@@ -138,7 +141,7 @@ theorem configure_loop3_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config
 The clocks must agree only where an address was installed. -/
 theorem NativeStackConfigureStages.LinkCalls.linkConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -164,10 +167,10 @@ premise, and IPv6 installations require `self.last_now = self.link.now`. Leaves
 Link-to-IP history `h₁`, `link.now`, and `link.medium` unchanged. -/
 theorem stack_configure_link_preserves_linkConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hClock : addrs6Len = 0#usize ∨ self.last_now = self.link.now)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
@@ -178,7 +181,7 @@ theorem stack_configure_link_preserves_linkConfigRel {R MB : Usize}
   exact ⟨es₁, rel, clock, medium⟩
 
 /-- The IPv6 address rows of a Link under `LinkConfigRel`. -/
-theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
     s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
   obtain ⟨_, body⟩ := rel

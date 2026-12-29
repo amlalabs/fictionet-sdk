@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Effect.Tx.LinkIpChain
@@ -24,6 +25,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open LinkLayerState
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -175,21 +178,21 @@ theorem install_routes_keeps_now {R MB : Usize}
   exact time
 
 theorem stack_configure_loops_keep_now {R MB : Usize} :
-    (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : ArrayLink) (at_ : Usize) res,
-      Stack.configure_loop0 addrs4 len4 l at_ = ok res →
+    (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : lm.State) (at_ : Usize) res,
+      Stack.configure_loop0 lm.mem addrs4 len4 l at_ = ok res →
       (unpackLoop0 res).now = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
-        (h : StackIpHost R MB) (l : ArrayLink)
+        (h : StackIpHost R MB) (l : lm.State)
         (kept : Usize) (bc : Std.Array U32 4#usize) (bcN i : Usize) res,
-      Stack.configure_loop1 addrs4 len4 h l kept bc bcN i = ok res →
+      Stack.configure_loop1 lm.mem addrs4 len4 h l kept bc bcN i = ok res →
       res.1.now = h.now ∧ res.2.1.now = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
-        (l : ArrayLink) (at_ : Usize) res,
-      Stack.configure_loop2 addrs6 now len6 l at_ = ok res →
+        (l : lm.State) (at_ : Usize) res,
+      Stack.configure_loop2 lm.mem addrs6 now len6 l at_ = ok res →
       (unpackLoop3 res).now = l.now) ∧
     (∀ (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (now : U64) (len6 : Usize)
-        (l : ArrayLink) (j : Usize) (l' : ArrayLink),
-      Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
+        (l : lm.State) (j : Usize) (l' : lm.State),
+      Stack.configure_loop3 lm.mem addrs6 now len6 l j = ok l' → l'.now = l.now) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro addrs4 len4 link at_ out run
     exact (configure_loop0_keeps run).1.2.1
@@ -206,7 +209,7 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
     exact (configure_loop2_keeps run).1.2.1
   · intro addrs6 now len6 l j l' hl
     revert l j l' hl
-    apply Stack.configure_loop3.fixpoint_induct addrs6 now len6
+    apply Stack.configure_loop3.fixpoint_induct lm.mem addrs6 now len6
       (motive := fun f => ∀ l j l', f l j = ok l' → l'.now = l.now)
     · exact Loop.answers_admissible2 _
     · intro f ih l j l' hl

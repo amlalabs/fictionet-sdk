@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeLowerDrainCache
 import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
@@ -25,6 +26,8 @@ open Machines
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -38,12 +41,12 @@ variable {D : Type}
 /-- Complete stack readiness at the reached cursor after a continuing lower
 drain: native lower readiness, strict `< U64.max` clock bound, and fresh IPv6
 route cache at the current poll clock. -/
-structure IpPollClockReady (s : Stack R MB) : Prop where
+structure IpPollClockReady (s : stackOn! lm R MB) : Prop where
   lowerReady : LowerStackReady s
   clockBound : s.last_now.val < U64.max
   cacheFresh : IpLast6FreshAtPollClock s
 
-theorem IpPollClockReady.withTurn {s : Stack R MB} (h : IpPollClockReady s) (t : layer.Turn) :
+theorem IpPollClockReady.withTurn {s : stackOn! lm R MB} (h : IpPollClockReady s) (t : layer.Turn) :
     IpPollClockReady { s with turn := t } where
   lowerReady := ⟨h.lowerReady.linkDue, h.lowerReady.linkClock, h.lowerReady.ipClock⟩
   clockBound := h.clockBound
@@ -53,7 +56,7 @@ theorem IpPollClockReady.withTurn {s : Stack R MB} (h : IpPollClockReady s) (t :
 yields the complete reached cursor fact for any continuing `LowerDrain`. -/
 theorem IpPollClockReady.of_lower_drain_run_true
     {driver : device.Device D} {now : time.Instant}
-    {s out : Stack R MB} {dev outDev : D} {changed continues marked : Bool}
+    {s out : stackOn! lm R MB} {dev outDev : D} {changed continues marked : Bool}
     (run : LowerDrain driver now s dev changed out outDev continues marked)
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max)
     (continuesRun : continues = true) :
@@ -66,8 +69,8 @@ theorem IpPollClockReady.of_lower_drain_run_true
 yields the complete reached cursor fact for `InterfaceOf.lower_drain = ok (true, ...)`. -/
 theorem IpPollClockReady.of_lower_drain_true
     {driver : device.Device D} {now : time.Instant}
-    {s out : iface.InterfaceOf R MB} {dev outDev : D} {changed marked : Bool}
-    (run : iface.egress.InterfaceOf.lower_drain driver s now dev changed =
+    {s out : ifaceOn! lm R MB} {dev outDev : D} {changed marked : Bool}
+    (run : iface.egress.InterfaceOf.lower_drain lm.mem driver s now dev changed =
       ok (true, out, outDev, marked))
     (ready : LowerStackReady s.stack) (clockBound : s.stack.last_now.val < U64.max) :
     out.stack.last_now = s.stack.last_now ∧ IpPollClockReady out.stack := by
@@ -79,8 +82,8 @@ theorem IpPollClockReady.of_lower_drain_true
 poll clock. -/
 theorem IpPollClockReady.of_lower_step_nothing
     {driver : device.Device D} {now : time.Instant}
-    {s next : Stack R MB} {dev nextDev : D}
-    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, nextDev))
+    {s next : stackOn! lm R MB} {dev nextDev : D}
+    (step : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (.Nothing, next, nextDev))
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max) :
     next.last_now = s.last_now ∧ IpPollClockReady next := by
   obtain ⟨hr, _⟩ := lower_step_keeps_ready step ready
@@ -100,9 +103,9 @@ inductive NativeHeaderReadKind where
 /-- Exact record of a reached native `Host.header_for` read during egress:
 the call site, the actual stack and poll clock at that call, the request and
 raw `Host.header_for` answer, and `IpPollClockReady` at that stack. -/
-structure NativeHeaderReadSite (R MB : Usize) where
+structure NativeHeaderReadSite (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) where
   kind : NativeHeaderReadKind
-  stack : Stack R MB
+  stack : stackOn! lm R MB
   pollClock : U64
   request : IpSend U32 Unit
   answer : layer.Sending (Frame U32) SendRefusal

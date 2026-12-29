@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
@@ -21,20 +22,22 @@ open Machines.Storage
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
-private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+private theorem tcp_step_entries {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     TcpEntriesSame set'.tcp set.tcp := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
@@ -68,7 +71,7 @@ private theorem tcp_step_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {
         split at step <;>
           (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
 
-private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp now udpMay s dev set sent s' dev' set' finalSent went) :
     TcpEntriesSame set'.tcp set.tcp := by
@@ -80,7 +83,7 @@ private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : iface.Interfac
   | sentMoreWake step _ _ _ _ _ ih =>
     have kept := tcp_step_entries step; exact ih.trans ⟨kept.entries, kept.receive, kept.send⟩
 
-private theorem udp_turn_run_entries {isIp tcpDue : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem udp_turn_run_entries {isIp tcpDue : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp now tcpDue s dev set sent s' dev' set' finalSent went) :
     TcpEntriesSame set'.tcp set.tcp := by
@@ -88,9 +91,9 @@ private theorem udp_turn_run_entries {isIp tcpDue : Bool} {s s' : iface.Interfac
   | stop _ step | sentYield step _ => rw [udp_step_keeps_tcp isIp driver tcp udp step]
   | sentMore step _ _ ih => exact ih.trans (by rw [udp_step_keeps_tcp isIp driver tcp udp step])
 
-private theorem tcp_turn_entries {isIp udpMay changed changed' : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+private theorem tcp_turn_entries {isIp udpMay changed changed' : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s now dev set udpMay changed =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s now dev set udpMay changed =
       ok (went, s', dev', set', changed')) : TcpEntriesSame set'.tcp set.tcp := by
   obtain ⟨setMid, _, tcpDone, turns, done, rfl, -⟩ := tcp_turn_to_run run
   refine TcpEntriesSame.trans ?_ (tcp_turn_run_entries turns)
@@ -100,9 +103,9 @@ private theorem tcp_turn_entries {isIp udpMay changed changed' : Bool} {s s' : i
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
     cases Library.ok_inj done; exact ⟨rfl, rfl, rfl⟩
 
-private theorem turn_entries {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+private theorem turn_entries {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
     {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s now dev set (tcpDue, udpMay) changed =
+    (run : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) : TcpEntriesSame set'.tcp set.tcp := by
   unfold iface.egress.InterfaceOf.turn at run
   obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run

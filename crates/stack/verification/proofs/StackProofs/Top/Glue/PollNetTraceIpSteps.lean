@@ -28,7 +28,7 @@ def AddressSteps {p : PublicProfile} (before : p.Iface) (cidrs : Slice fictionet
 was refused. -/
 def SetAddrsSteps {p : PublicProfile} (before : p.Iface) (sockets_ : p.Sockets) (cidrs : Slice fictionet_core.addresses.Cidr)
     (answer : Bool) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
-  ∃ given taking telling, iface.InterfaceOf.give_ip_addrs before cidrs = ok (answer, given) ∧
+  ∃ given taking telling, iface.InterfaceOf.give_ip_addrs p.link.mem before cidrs = ok (answer, given) ∧
     AddressSteps before cidrs answer given taking ∧
     ((answer = false ∧ telling = []) ∨ (answer = true ∧ TellSteps p given sockets_ telling)) ∧ steps = taking ++ telling
 

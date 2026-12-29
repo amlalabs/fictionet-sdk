@@ -45,7 +45,7 @@ theorem PublicPollMade.limit {a b : p.State} {m : PublicModel p} {device : List 
   saw.limit
 
 theorem public_is_ip_medium {state : p.State} {isIp : Bool}
-    (run : Stack.is_ip_medium state.ifaceState.stack = ok isIp) :
+    (run : Stack.is_ip_medium p.link.mem state.ifaceState.stack = ok isIp) :
     isIp = isIpMediumBool state.ifaceState.stack.link.medium :=
   Library.ok_inj (run.symm.trans (stack_is_ip_medium_spec state.ifaceState.stack).1)
 
@@ -86,7 +86,7 @@ theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.I
 what the transports heard. -/
 theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
     PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .None) p before next model
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).DeviceCalls
@@ -148,7 +148,7 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
 of what the transports heard. -/
 theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .None) p before next model
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
@@ -179,7 +179,7 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
 what it owes. No transport asks IP to send in them. -/
 theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {next : p.Iface}
     {told : p.Sockets}
-    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
     PublicPollMade p before ((before.withIface next).withSockets told) m
       (PublicNoDevice before ((before.withIface next).withSockets told)) (TellSteps p before.ifaceState before.sockets)
       fun last => PublicPulled p ((before.withIface next).withSockets told) last ∧ PublicUnasked m last := by

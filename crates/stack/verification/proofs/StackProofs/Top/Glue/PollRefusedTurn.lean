@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRefusedRun
 import StackProofs.Top.Glue.PollTurnDispatch
 
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
@@ -20,27 +23,27 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem tcp_step_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+theorem tcp_step_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp state now dev set =
+    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp state now dev set =
       ok (went, state', dev', set')) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      iface.egress.InterfaceOf.tcp_step isIp (recordingDevice driver) tcp udp state now (dev, a) set =
+      iface.egress.InterfaceOf.tcp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, a) set =
         ok (went, state', (dev', b), set') := by
   obtain ⟨_, _, step, all⟩ := tcp_step_recorded returned
   exact step.answeredRun all
 
-theorem udp_step_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+theorem udp_step_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp driver tcp udp state now dev set =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp state now dev set =
       ok (went, state', dev', set')) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      iface.egress.InterfaceOf.udp_step isIp (recordingDevice driver) tcp udp state now (dev, a) set =
+      iface.egress.InterfaceOf.udp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, a) set =
         ok (went, state', (dev', b), set') := by
   obtain ⟨_, _, step, all⟩ := udp_step_recorded returned
   exact step.answeredRun all
 
-theorem tcp_turn_run_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+theorem tcp_turn_run_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {udpMay before after : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp now udpMay state dev set before state' dev' set' after went) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
@@ -61,7 +64,7 @@ theorem tcp_turn_run_answered {state state' : iface.InterfaceOf R MB} {dev dev' 
     exact (tcp_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩
       fun _ _ _ h rest => .sentMore h idle noYield rest
 
-theorem udp_turn_run_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+theorem udp_turn_run_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {tcpDue before after : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp now tcpDue state dev set before state' dev' set' after went) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
@@ -74,12 +77,12 @@ theorem udp_turn_run_answered {state state' : iface.InterfaceOf R MB} {dev dev' 
     exact (udp_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩
       fun _ _ _ h rest => .sentMore h noYield rest
 
-private theorem tcp_leg_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+private theorem tcp_leg_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {eligible udpMay before after : Bool} {went : iface.Went}
-    (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp state now dev set udpMay before
+    (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp state now dev set udpMay before
       else ok (.Nothing, state, dev, set, before)) = ok (went, state', dev', set', after)) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      (if eligible then iface.egress.InterfaceOf.tcp_turn isIp (recordingDevice driver) tcp udp state now (dev, a) set
+      (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem (recordingDevice driver) tcp udp state now (dev, a) set
         udpMay before else ok (.Nothing, state, (dev, a), set, before)) = ok (went, state', (dev', b), set', after) := by
   cases eligible with
   | false =>
@@ -89,12 +92,12 @@ private theorem tcp_leg_answered {state state' : iface.InterfaceOf R MB} {dev de
     obtain ⟨_, _, _, run, done, rfl, rfl⟩ := tcp_turn_to_run returned
     exact (tcp_turn_run_answered run).imp Iff.rfl fun _ _ again => tcp_turn_of_run again done
 
-private theorem udp_leg_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+private theorem udp_leg_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {eligible tcpDue before after : Bool} {went : iface.Went}
-    (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp driver tcp udp state now dev set tcpDue before
+    (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp state now dev set tcpDue before
       else ok (.Nothing, state, dev, set, before)) = ok (went, state', dev', set', after)) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      (if eligible then iface.egress.InterfaceOf.udp_turn isIp (recordingDevice driver) tcp udp state now (dev, a) set
+      (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem (recordingDevice driver) tcp udp state now (dev, a) set
         tcpDue before else ok (.Nothing, state, (dev, a), set, before)) = ok (went, state', (dev', b), set', after) := by
   cases eligible with
   | false =>
@@ -105,12 +108,12 @@ private theorem udp_leg_answered {state state' : iface.InterfaceOf R MB} {dev de
     exact (udp_turn_run_answered run).imp Iff.rfl fun _ _ again => udp_turn_of_run again
 
 /-- One native transport turn: it answered Full exactly when a call of it is `.noRoom`. -/
-theorem turn_answered {state state' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Sockets}
+theorem turn_answered {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
     {tcpDue udpMay before after : Bool} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.turn isIp driver tcp udp state now dev set (tcpDue, udpMay) before =
+    (returned : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp state now dev set (tcpDue, udpMay) before =
       ok (went, state', dev', set', after)) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      iface.egress.InterfaceOf.turn isIp (recordingDevice driver) tcp udp state now (dev, a) set (tcpDue, udpMay)
+      iface.egress.InterfaceOf.turn isIp lm.mem (recordingDevice driver) tcp udp state now (dev, a) set (tcpDue, udpMay)
         before = ok (went, state', (dev', b), set', after) := by
   cases turn : state.stack.turn with
   | First =>

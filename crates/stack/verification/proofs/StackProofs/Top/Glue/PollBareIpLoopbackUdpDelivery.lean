@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpReceive
 
@@ -8,6 +9,8 @@ open IpLayerWire FictionetSpec.Ip
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
@@ -15,17 +18,17 @@ private abbrev mem := vecUdpMemory .Off
 
 /-- The native bare-IP receive entrance passes the exact validated frame from
 IP to UDP and returns the state produced by UDP's queue write. -/
-theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : Stack R MB)
+theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : stackOn! lm R MB)
     (ss : AppVecSockets) (frame : Slice U8) (packet : Ipv4Datagram)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (after : AppVecUdpState)
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
-    (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due lm.mem s = ok s)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
       ok (.Up (.Upward (.Transport 17#u8 d)), s.ip))
     (specific : d.specific = .Destination)
     (udp : fictionet_layer_udp.Udp.take mem ss.udp.udp d = ok (.Done, after)) :
-    Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) s ss frame =
+    Stack.deliver_frame_ip lm.mem (socketUpper vecTcpSocketsMemory udpMemory) s ss frame =
       ok (s, { ss with udp := { ss.udp with udp := after } }) := by
   have upper : sockets.SocketSet.Insts.Fictionet_stackUpper.arrive vecTcpSocketsMemory udpMemory
       ss s.last_now (.Upward (.Transport 17#u8 d)) =

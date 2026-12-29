@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.ImplNow
 import StackProofs.Top.Accept.DeviceShown
 import StackProofs.Top.Glue.PollEgressLowerReadiness
@@ -21,19 +22,21 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 open StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- After `advance_time` and the configure the interface owes, the clock is the one answered. -/
-theorem entry_clock {before timed cfg : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
+theorem entry_clock {before timed cfg : ifaceOn! lm R MB} {timestamp eff : time.Instant}
     (ready : LowerStackReady before.stack)
-    (advance : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg) :
     LowerStackReady cfg.stack ∧ cfg.now = eff := by
   obtain ⟨timedReady, -, timedNow⟩ := advance_time_keeps_ready advance ready
   split at routes
@@ -44,9 +47,9 @@ theorem entry_clock {before timed cfg : iface.InterfaceOf R MB} {timestamp eff :
 
 /-- **`poll`.** -/
 theorem poll_clock {p : PublicProfile} {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (ready : LowerStackReady start.ifaceState.stack)
-    (run : iface.InterfaceOf.poll p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple))
     (began : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) :
     out.ifaceState.now = input.now := by
@@ -76,11 +79,11 @@ theorem poll_clock {p : PublicProfile} {start out : p.State} {timestamp : time.I
 /-- **`poll_egress`.** -/
 theorem poll_egress_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : time.Instant}
-    {timed : iface.InterfaceOf R MB} {answer : iface.PollResult}
+    {timed : ifaceOn! lm R MB} {answer : iface.PollResult}
     (ready : LowerStackReady start.ifaceState.stack)
-    (run : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple))
-    (advanced : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed)) :
+    (advanced : iface.InterfaceOf.advance_time lm.mem start.ifaceState timestamp = ok (eff, timed)) :
     out.ifaceState.now = eff := by
   obtain ⟨eff', timed', cfg, synced, isIp, entry, mid, changed, swept, native⟩ :=
     (standalone_egress_run_iff driver tcp udp).mp run
@@ -97,8 +100,8 @@ theorem poll_egress_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM
   rw [kept, entered.2, cfgNow]
 
 /-- The mark a frame is taken under, set or left as it was. -/
-theorem marked_ready {st st' : Stack R MB} {acquiring active : Bool}
-    (ran : (if acquiring then Stack.set_acquiring4 st active else ok st) = ok st')
+theorem marked_ready {st st' : stackOn! lm R MB} {acquiring active : Bool}
+    (ran : (if acquiring then Stack.set_acquiring4 lm.mem st active else ok st) = ok st')
     (ready : LowerStackReady st) : LowerStackReady st' := by
   split at ran
   · exact (set_acquiring4_keeps_ready ran ready).1
@@ -108,11 +111,11 @@ theorem marked_ready {st st' : Stack R MB} {acquiring active : Bool}
 /-- **`poll_ingress_single`.** -/
 theorem poll_one_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : time.Instant}
-    {timed : iface.InterfaceOf R MB} {answer : iface.PollIngressSingleResult}
+    {timed : ifaceOn! lm R MB} {answer : iface.PollIngressSingleResult}
     (ready : LowerStackReady start.ifaceState.stack)
-    (run : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple))
-    (advanced : iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed)) :
+    (advanced : iface.InterfaceOf.advance_time lm.mem start.ifaceState timestamp = ok (eff, timed)) :
     out.ifaceState.now = eff := by
   obtain ⟨eff', timed', cfg, acquiring, active, prepared, frame, native⟩ := ingress_single_run_iff.mp run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.advance.symm.trans advanced)
@@ -137,14 +140,14 @@ after the call, with what the run took from the device and gave it. `events` are
 calls the trace theorem holds for the call (`PublicCall.Valid.device`). -/
 theorem poll_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
     {timestamp : time.Instant} {answer : iface.PollResult}
-    {ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    {ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (reached : PublicReached p before m)
     (calls : (PublicCall.poll (p := p) (before := before) timestamp answer next ran).DeviceCalls events) :
     ∃ (rx : List (Slice U8)) (tx : List (DeviceTransmitFrame p.D)) (refused : List Nat),
       events = rx.map .received ++ tx.map .transmitted ∧
-      ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+      ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
         OnTheDevice (PublicCall.poll (p := p) (before := before) timestamp answer next ran) clock
           (rx.map (·.val)) refused (tx.map (·.operation.emitted.val)) := by
   obtain ⟨input, rx, tx, refused, began, shown, device⟩ := poll_on_the_device calls
@@ -154,14 +157,14 @@ theorem poll_device_shown {p : PublicProfile} {before next : p.State} {m : Publi
 
 theorem poll_egress_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
     {timestamp : time.Instant} {answer : iface.PollResult}
-    {ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (reached : PublicReached p before m)
     (calls : (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).DeviceCalls events) :
     ∃ (tx : List (DeviceTransmitFrame p.D)) (refused : List Nat),
       events = tx.map .transmitted ∧
-      ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+      ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
         OnTheDevice (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran) clock
           [] refused (tx.map (·.operation.emitted.val)) := by
   obtain ⟨eff, timed, tx, refused, advanced, shown, device⟩ := poll_egress_on_the_device calls
@@ -171,14 +174,14 @@ theorem poll_egress_device_shown {p : PublicProfile} {before next : p.State} {m 
 
 theorem poll_one_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
     {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp
+    {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
     (reached : PublicReached p before m)
     (calls : (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls
       events) :
     ∃ (frame : Option (Slice U8)), events = frame.toList.map .received ∧
-      ∃ clock, iface.InterfaceOf.impl.now next.ifaceState = ok clock ∧
+      ∃ clock, iface.InterfaceOf.impl.now p.link.mem next.ifaceState = ok clock ∧
         OnTheDevice (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran) clock
           (frame.toList.map (·.val)) [] [] := by
   obtain ⟨eff, timed, frame, advanced, shown, device⟩ := poll_one_on_the_device calls

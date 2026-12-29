@@ -115,7 +115,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (model : PublicModel p) : PublicCall.Saw call model model []
   /-- `setReceiveLimit` writes Link's receive limit, which no history holds: it saw nothing. -/
   | receiveLimit {before : p.State} (limit : Usize) (next : p.Iface)
-      (ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next) (model : PublicModel p) :
+      (ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem before.ifaceState limit = ok next) (model : PublicModel p) :
       PublicCall.Saw (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) model model []
   /-- A call on the TCP table made the host calls its code made, and no other. -/
   | tcp {before after : p.State} (call : PublicCall p before after)
@@ -146,8 +146,8 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (seen : List (PublicObservation p)) (named : call.SettingOf model next seen) : PublicCall.Saw call model next seen
   /-- A list of addresses that is taken: the interface took it, and then the sockets and IP heard of it. -/
   | taken {before : p.State} (cidrs : Slice fictionet_core.addresses.Cidr) {took next : p.Iface} {told : p.Sockets}
-      (ran : iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (true, next, told))
-      (gives : iface.InterfaceOf.give_ip_addrs before.ifaceState cidrs = ok (true, took))
+      (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (true, next, told))
+      (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, took))
       {model mid last : PublicModel p} {taking telling : List (PublicObservation p)}
       (gave : AddressesGiven before.ifaceState cidrs true took model mid taking)
       (tells : PublicTold (before.withIface took) ((before.withIface next).withSockets told) mid last telling) :
@@ -173,7 +173,7 @@ theorem PublicCall.StepsSaw.quiet (device : call.DeviceCalls []) (reached : Publ
 
 /-- `setReceiveLimit`, to a state the same model is reached at. -/
 theorem PublicCall.StepsSaw.receiveLimit {limit : Usize} {next : p.Iface}
-    {ran : iface.settings.InterfaceOf.set_receive_limit before.ifaceState limit = ok next}
+    {ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem before.ifaceState limit = ok next}
     (reached : PublicReached p (before.withIface next) model) :
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).StepsSaw model :=
   ⟨model, [], .receiveLimit limit next ran model, .quiet _ rfl rfl, reached⟩

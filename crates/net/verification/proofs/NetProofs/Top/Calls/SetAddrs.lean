@@ -11,8 +11,8 @@ namespace NetCalls
 
 /-- `Net::set_ip_addrs` runs the stack's `set_ip_addrs` on the list. -/
 theorem set_ip_addrs_eq {p : PublicProfile} (n : NetOf p) (cidrs : Slice fictionet_core.addresses.Cidr) :
-    fictionet_net.net.Net.set_ip_addrs p.tcp p.udp n cidrs = (do
-      let r ← iface.InterfaceOf.set_ip_addrs p.tcp p.udp n.iface.core cidrs n.sockets
+    fictionet_net.net.Net.set_ip_addrs p.tcp p.udp p.link.mem n cidrs = (do
+      let r ← iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp n.iface.core cidrs n.sockets
       ok (if r.1 then .Ok () else .Err (), { iface := { core := r.2.1 }, sockets := r.2.2 })) := by
   simp only [fictionet_net.net.Net.set_ip_addrs, fictionet_net.iface.InterfaceOf.set_ip_addrs,
     Std.bind_assoc]
@@ -39,7 +39,7 @@ inductive SetIpAddrsCalls {p : PublicProfile} (cidrs : Slice fictionet_core.addr
 /-- Whatever `net.set_ip_addrs(cidrs)` answered, it made the one stack call of its case
 and nothing else, and that call leaves the network it left. -/
 theorem set_ip_addrs {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {cidrs : Slice fictionet_core.addresses.Cidr} {answer}
-    (ran : fictionet_net.net.Net.set_ip_addrs p.tcp p.udp n cidrs = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.set_ip_addrs p.tcp p.udp p.link.mem n cidrs = ok (answer, n')) :
     ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
       SetIpAddrsCalls cidrs (stateOf n dev) calls answer := by
   rw [set_ip_addrs_eq] at ran

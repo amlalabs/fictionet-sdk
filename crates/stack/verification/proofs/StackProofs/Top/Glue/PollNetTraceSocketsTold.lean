@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 /-- Nothing when the sockets hold the stack's generation, else the run of one slow sync. -/
 theorem PublicReached.sockets_told {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
+    (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok next) :
     ∃ after seen, SocketsTold before.ifaceState.stack before model after seen ∧
       PublicStepValid p before (· = []) (· = []) model after seen ∧ PublicReached p (before.withSockets next) after := by
   obtain ⟨needs, test, sync⟩ := public_sync_sockets_of_run ran

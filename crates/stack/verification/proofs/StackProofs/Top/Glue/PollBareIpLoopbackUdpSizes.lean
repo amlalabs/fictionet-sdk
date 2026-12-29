@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackSource
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSource
 import StackProofs.Top.Glue.PollReceivePrepPull
@@ -10,6 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -69,7 +72,7 @@ theorem owned_two_rows {rows : alloc.vec.Vec Row} {a b : Row} :
       (owned_udp_layer_row rows _).trans (by rw [items]; rfl)⟩
 
 /-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
-theorem loopback_send_fits {R MB : Usize} {st : fictionet_stack.Stack R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
+theorem loopback_send_fits {R MB : Usize} {st : stackOn! lm R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
     {length : Nat} (fits : length ≤ 1452) : length ≤ (udpLimits st).1.val := by
   have most : LENGTH4_MAX.val = 65515 := UdpLayerTop.length4_max_val
   rw [udpLimits, payloadMax_val, sizes, most]

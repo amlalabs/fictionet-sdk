@@ -17,7 +17,7 @@ passed yet, and what it says passed is exactly what the step adds to the model. 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
-open StackDriven.Prepare (linkTakes ipTakes networkTakes transportsTakes)
+open StackDriven.Prepare (ipTakes networkTakes transportsTakes)
 open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 
@@ -157,7 +157,7 @@ route cache, and of what passed at IP: the ceiling for an arrival or a lower ste
 record only where `heard`, and where the step only `takes` a frame Link gave places away as `LinkPlaced` says. `H` is what passed below Link and above TCP and UDP. -/
 def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
     (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
-    (heard takes : Prop) (s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
+    (heard takes : Prop) (s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
@@ -166,10 +166,10 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
       fictionet_interface_datagrams_with_ports.RecvError fictionet_interface_frames.Device
       fictionet_interface_frames.Device TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer
       PublicUdpQuestion PublicUdpAnswer fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  ChainInv (networkStill p.R p.MB)
+  ChainInv (networkStill p.link p.R p.MB)
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipStill p.R p.MB)
+      (ChainInv p.link.takes (ipStill p.R p.MB)
         (PublicLinkSince m T takes)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧
@@ -178,7 +178,7 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
 /-- UDP keeps the payload sizes it had where the step began. -/
 theorem PublicJoinedSince.sizes {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
-    {heard takes : Prop} {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
+    {heard takes : Prop} {s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
     (joined : PublicJoinedSince m host T clock heard takes s H) {state : p.State} (at_ : PublicPollAt p state m)
     (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) :
     PayloadsAt m.base.mtu.val (udpSizes s.upper.second) := by

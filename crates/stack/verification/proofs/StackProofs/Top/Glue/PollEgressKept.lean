@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollTurnDispatch
@@ -12,6 +13,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
@@ -20,13 +23,13 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 variable {isIp udpEmpty tcpIdle : Bool}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- `Here` and `Turn` hold after each native step of an egress loop when they hold before it. -/
 structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) (Here Turn : State → Prop) : Prop where
   lower : ∀ {s : State} {went stack dev}, Here s →
-    iface.egress.InterfaceOf.lower_step driver s.ifaceState.stack now s.dev = ok (went, stack, dev) →
+    iface.egress.InterfaceOf.lower_step lm.mem driver s.ifaceState.stack now s.dev = ok (went, stack, dev) →
     Here ⟨{ s.ifaceState with stack }, dev, s.sockets⟩
   /-- After a drain that goes on, with whatever UDP was handed since. -/
   drained : ∀ {s : State} {stack dev marked changed} {set : Socks}, Here s →
@@ -38,10 +41,10 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
     Here { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip } } }
   here : ∀ {s}, Turn s → Here s
   tcpStep : ∀ {s out : State} {went}, Turn s →
-    iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
       Turn out
   udpStep : ∀ {s out : State} {went}, Turn s →
-    iface.egress.InterfaceOf.udp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
+    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
       Turn out
   /-- The socket table's own clock and deadline are not TCP's. -/
   facade : ∀ {s : State} {next : sockets.tcp.TcpSockets TM TE B G C O}, Turn s → next.host = s.sockets.tcp.host →
@@ -50,17 +53,17 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
     sockets.udp.UdpSockets.pull_all udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) →
     Here { s with sockets := { s.sockets with udp := next } }
   pullPhase : ∀ {s : State} {quiet face set}, Here s →
-    iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Here ⟨face, s.dev, set⟩
+    iface.InterfaceOf.pull_phase lm.mem tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Here ⟨face, s.dev, set⟩
   ends : SettleKeeps tcp udp Here
 
 namespace EgressKept
 
-variable {Here Turn : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
+variable {Here Turn : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
   (kept : EgressKept driver now tcp udp isIp Here Turn)
 
 include kept
 
-private theorem drain {face : iface.InterfaceOf R MB} {set : Socks} {a b : Stack R MB} {x y : D}
+private theorem drain {face : ifaceOn! lm R MB} {set : Socks} {a b : stackOn! lm R MB} {x y : D}
     {marked continues changed : Bool} (run : LowerDrain driver now a x marked b y continues changed) :
     Here ⟨{ face with stack := a }, x, set⟩ → Here ⟨{ face with stack := b }, y, set⟩ := by
   induction run with
@@ -68,9 +71,9 @@ private theorem drain {face : iface.InterfaceOf R MB} {set : Socks} {a b : Stack
   | sent step _ ih => exact fun at_ => ih (kept.lower at_ step)
 
 private theorem tcp_turn {s out : State} {may before after : Bool} {went : iface.Went} (at_ : Turn s)
-    (run : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets may before =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets may before =
       ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
-  have turns {i j : iface.InterfaceOf R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went}
+  have turns {i j : ifaceOn! lm R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went}
       (run : TcpTurnRun isIp driver tcp udp now may i x m sent j y n fin w) : Turn ⟨i, x, m⟩ → Turn ⟨j, y, n⟩ := by
     induction run with
     | @stop _ s' _ d' _ set' _ _ _ step | @sentYield _ s' _ d' _ set' _ step =>
@@ -90,9 +93,9 @@ private theorem tcp_turn {s out : State} {may before after : Bool} {went : iface
     cases Library.ok_inj done; exact kept.facade (turns ran at_) rfl rfl
 
 private theorem udp_turn {s out : State} {due before after : Bool} {went : iface.Went} (at_ : Turn s)
-    (run : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets due before =
+    (run : iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets due before =
       ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
-  have turns {i j : iface.InterfaceOf R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went}
+  have turns {i j : ifaceOn! lm R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went}
       (run : UdpTurnRun isIp driver tcp udp now due i x m sent j y n fin w) : Turn ⟨i, x, m⟩ → Turn ⟨j, y, n⟩ := by
     induction run with
     | @stop _ s' _ d' _ set' _ _ _ step | @sentYield _ s' _ d' _ set' _ step =>
@@ -103,10 +106,10 @@ private theorem udp_turn {s out : State} {due before after : Bool} {went : iface
   exact turns ran at_
 
 private theorem turn {s out : State} {due waits before after : Bool} {went : iface.Went} (at_ : Turn s)
-    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev s.sockets (due, waits) before =
+    (run : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets (due, waits) before =
       ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
   have tcpLeg {s out : State} {may before after : Bool} {went : iface.Went} (at_ : Turn s)
-      (run : (if due then iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets
+      (run : (if due then iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets
           may before
         else ok (.Nothing, s.ifaceState, s.dev, s.sockets, before)) =
           ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by
@@ -115,7 +118,7 @@ private theorem turn {s out : State} {due waits before after : Bool} {went : ifa
     · obtain ⟨⟩ := out
       cases Library.ok_inj run; exact at_
   have udpLeg {s out : State} {due before after : Bool} {went : iface.Went} (at_ : Turn s)
-      (run : (if waits then iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s.ifaceState now s.dev s.sockets
+      (run : (if waits then iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s.ifaceState now s.dev s.sockets
           due before
         else ok (.Nothing, s.ifaceState, s.dev, s.sockets, before)) =
           ok (went, out.ifaceState, out.dev, out.sockets, after)) : Turn out := by

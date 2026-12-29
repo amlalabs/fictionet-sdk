@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Sockets.FinishPoll
 import IpLayer.Top.RouteEnds
@@ -21,9 +22,11 @@ A bare-IP loopback device with one frame, an IPv4 fragment. The interface gets i
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -34,27 +37,27 @@ def loopedDevice : BareIpLoopbackState := ⟨[IpLayerTop.loopedFragment], none�
 
 /-- The constructor reads what the device can do, and that is the same whatever waits on it. -/
 theorem loopback_new_any {R MB : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev : BareIpLoopbackState} {now : time.Instant} {s : iface.InterfaceOf R MB} (other : BareIpLoopbackState)
-    (run : iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids dev now = ok (some s, dev)) :
-    iface.InterfaceOf.new R MB bareIpLoopbackDevice none sources ports ipv4Ids other now = ok (some s, other) := by
+    {dev : BareIpLoopbackState} {now : time.Instant} {s : ifaceOn! lm R MB} (other : BareIpLoopbackState)
+    (run : iface.InterfaceOf.new R MB lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids dev now = ok (some s, dev)) :
+    iface.InterfaceOf.new R MB lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids other now = ok (some s, other) := by
   obtain ⟨caps, medium, mac, mtu, most, used, clock, stack, looped, stream, capable, linked, arena, uses, timed, made,
     loop, streamed, whole, _⟩ := StackEffect.iface_new_some_iff.mp run
   exact StackEffect.iface_new_some_iff.mpr ⟨caps, medium, mac, mtu, most, used, clock, stack, looped, stream, capable,
     linked, arena, uses, timed, made, loop, streamed, whole, rfl⟩
 
 /-- The fragment is kept: no transport is handed anything. -/
-theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s : Stack R MB) (u u' : U)
+theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s : stackOn! lm R MB) (u u' : U)
     {ip : StackEffect.StackIp R MB} (fits : IpLayerTop.loopedFragment.len ≤ s.link.receive_limit)
-    (due : Stack.sync_link_due s = ok s) (routes4 : s.ip.host.routes4_len = 0#usize)
+    (due : Stack.sync_link_due lm.mem s = ok s) (routes4 : s.ip.host.routes4_len = 0#usize)
     (routes6 : s.ip.host.routes6_len = 0#usize)
     (kept : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast IpLayerTop.loopedFragment = ok (.Done, ip))
     (freed : upper.unblocked u = ok u') :
-    Stack.deliver_frame_ip upper s u IpLayerTop.loopedFragment = ok ({ s with ip }, u') := by
+    Stack.deliver_frame_ip lm.mem upper s u IpLayerTop.loopedFragment = ok ({ s with ip }, u') := by
   have first : Slice.index_usize IpLayerTop.loopedFragment 0#usize = ok 69#u8 := by
     simp [Slice.index_usize, Slice.getElem?_Usize_eq, IpLayerTop.loopedFragment]
   have nonempty : core.slice.Slice.is_empty IpLayerTop.loopedFragment = ok false := by
     simp [core.slice.Slice.is_empty, Slice.length, IpLayerTop.loopedFragment]
-  have limit : fictionet_layer_link.Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+  have limit : fictionet_layer_link.Link.impl.receive_limit lm.mem s.link = ok s.link.receive_limit := rfl
   have version : (69#u8 : U8) >>> 4#i32 = ok 4#u8 := by
     obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
       (U8.ShiftRight_IScalar_spec 69#u8 4#i32 (by decide) (by decide))
@@ -65,7 +68,7 @@ theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s :
     simp [deliver_ip_packet, IpLayerTop.route_ends_none _ routes4 routes6,
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, routes4, kept, freed]
-  have still : Stack.sync_link_due { s with ip } = ok { s with ip } := by
+  have still : Stack.sync_link_due lm.mem { s with ip } = ok { s with ip } := by
     rw [StackEffect.sync_link_due_eq] at due ⊢
     split at due <;> rename_i order <;>
       · have order := order
@@ -80,7 +83,7 @@ theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s :
 structure WaitsForRest (s : Lo.State) : Prop where
   clock : s.ifaceState.stack.ip.host.now = 0#u64
   waits : s.ifaceState.stack.ip.reasm.earliest ≠ core.num.U64.MAX
-  link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake linkMem
+  link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem
     s.ifaceState.stack.link = ok core.num.U64.MAX
   tcp : OwnedTcpIdle s.sockets.tcp.host
   udp : s.sockets.udp.count = 0#usize
@@ -98,15 +101,15 @@ structure ToldIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop where
   udpCount : ss.udp.count = 0#usize
 
 /-- `set_ip_addrs` that gives a new interface the loopback's address leaves new sockets with nothing to do. -/
-theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : iface.InterfaceOf 7172#usize standardMessages} {id : U32}
+theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm 7172#usize standardMessages} {id : U32}
     {tcpKey udpKey : Std.Array U8 32#usize} {mtu : U32} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
-    (gives : iface.InterfaceOf.give_ip_addrs fresh bareIpLoopbackCidrs = ok (true, next))
+    (gives : iface.InterfaceOf.give_ip_addrs lm.mem fresh bareIpLoopbackCidrs = ok (true, next))
     (source : next.stack.sources = (bareIpLoopbackCidr.address, 0#u128)) (sizes : next.stack.sizes = (1480#usize, 1460#usize))
     (generation : StackConfigGenMarked next.stack.config_gen) (noNotices : next.stack.link.owed_up_len = 0#usize)
     (linkLater : next.stack.last_now < next.stack.link_due)
     (sixCurrent : next.stack.ip.host.six.changes = next.stack.generation) :
-    ∃ told row, iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
+    ∃ told row, iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       told.config_gen = next.stack.config_gen ∧ ToldIdle row told := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, still⟩ := set
   obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
@@ -125,12 +128,12 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : iface.InterfaceOf 71
 theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
-    ∃ (fresh next : iface.InterfaceOf 7172#usize standardMessages) (told : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize standardMessages bareIpLoopbackDevice none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
+    ∃ (fresh next : ifaceOn! lm 7172#usize standardMessages) (told : AppVecSockets),
+      iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
         ok (some fresh, loopedDevice) ∧
-      iface.InterfaceOf.set_ip_addrs Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
+      iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       ∀ m, PublicReached Lo ⟨next, loopedDevice, told⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
-        iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
+        iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
           ok (answer, out.toTuple) ∧ WaitsForRest out := by
   obtain ⟨fresh, next, make, configured, _, mtu, source, medium, one, head, _, sizes, now, unchanged, generation, noNotices,
     linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids ⟨0#i64⟩
@@ -161,7 +164,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
     simp
   -- the call returns, so each of its steps is the one that runs
   obtain ⟨answer, out, run⟩ : ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
-      iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
+      iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
         ok (answer, out.toTuple) :=
     reached.pollIngressSingle_returns bareIpLoopback_receives trivial (poll_premises (addressesSet_owned _ _ _ _)) ⟨0#i64⟩
   refine ⟨answer, out, run, ?_⟩
@@ -207,7 +210,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
       simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       refine ⟨clock, waits, ?_, ?_, idle.udpCount⟩
-      · exact LinkLayerTop.wake_never linkMem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
+      · exact LinkLayerTop.wake_never lm.mem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
           (by rw [quiet.linkNow]; decide)
       · exact { idle.tcpIdle with }
 

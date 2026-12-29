@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollReceivePrepPull
 
@@ -7,6 +8,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -15,8 +18,8 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-private theorem poll_maintenance_keeps_due {st st' : Stack R MB} {before after : Socks} {changed : Bool}
-    (run : Stack.poll_maintenance_now (socketUpper tcp udp) st before = ok (changed, st', after)) :
+private theorem poll_maintenance_keeps_due {st st' : stackOn! lm R MB} {before after : Socks} {changed : Bool}
+    (run : Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) st before = ok (changed, st', after)) :
     st'.last_now = st.last_now ∧ (StackDueOk st → StackDueOk st') := by
   rw [poll_maintenance_now_eq] at run
   obtain ⟨⟨lower, _⟩, drain, run⟩ := Library.bind_ok_inv run
@@ -42,8 +45,8 @@ private theorem poll_maintenance_keeps_due {st st' : Stack R MB} {before after :
     obtain ⟨link, _, _, clock, due, _⟩ := copied_preserves_layers copy
     exact ⟨clock.trans low.1, fun ok => by rw [StackDueOk, due, link]; exact low.2 ok⟩
 
-theorem pull_phase_keeps_due {s s' : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, s', after)) :
+theorem pull_phase_keeps_due {s s' : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s before = ok (quiet, s', after)) :
     s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now ∧ (StackDueOk s.stack → StackDueOk s'.stack) := by
   unfold iface.InterfaceOf.pull_phase at run
   obtain ⟨⟨changed, _, _⟩, maintain, run⟩ := Library.bind_ok_inv run

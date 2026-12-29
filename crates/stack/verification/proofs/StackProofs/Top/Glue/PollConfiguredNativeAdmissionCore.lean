@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryAddressedConfig
@@ -23,13 +24,15 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section NativeBatchLaws
 
 variable {R MB : Usize}
 variable {E₁ E₂ : Type}
-variable {Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop}
+variable {Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop}
 variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
 
 /-! ## Section 1: Minimal native batch and staged admission interfaces -/
@@ -37,21 +40,21 @@ variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → 
 /-- Whole-batch IP commit law for a successful native `Stack.configure`,
 eliminating any per-call `IpRoutesStep` premise. -/
 def IpConfigureCommitStep (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop) : Prop :=
-  ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+  ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List E₂} {h₂ : List PollIpEv},
     Rel₂ before.ip g₂ h₂ →
-    Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+    Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ es₂, Rel₂ out.ip (g₂ ++ es₂) h₂
 
 /-- Staged Link configuration and fused clock-recovery laws across native
-`Stack.configure`, `linkTakes.arrive`, `linkTakes.pull`, `linkLayer.prepare`,
+`Stack.configure`, `lm.takes.arrive`, `lm.takes.pull`, `lm.layer.prepare`,
 and `tx.Stack.prepare_lower`, eliminating any unrestricted `LinkRoutesStep` and
 any `clockAligned` premise. -/
-structure LinkStagedClockLaws (R MB : Usize)
-    (Rel₁ : StackDriven.LinkState → List E₁ → List PollLinkEv → Prop) where
-  Stage : StackDriven.LinkState → U64 → List E₁ → List PollLinkEv → Prop
-  atTarget : StackDriven.LinkState → U64 → StackDriven.LinkState
+structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
+    (Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop) where
+  Stage : lm.State → U64 → List E₁ → List PollLinkEv → Prop
+  atTarget : lm.State → U64 → lm.State
   of_rel : ∀ {link g h}, Rel₁ link g h → Stage link link.now g h
   to_rel : ∀ {link t g h}, Stage link t g h → link.now = t → Rel₁ link g h
   at_target : ∀ {link t g h}, Stage link t g h → Rel₁ (atTarget link t) g h
@@ -65,46 +68,46 @@ structure LinkStagedClockLaws (R MB : Usize)
     (atTarget link t).owed_up_len = link.owed_up_len ∧
     (atTarget link t).device_mtu = link.device_mtu
   atTarget_rows : ∀ {link t g h}, Stage link t g h → (atTarget link t).neighbours = link.neighbours
-  configure_batch : ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+  configure_batch : ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g : List E₁} {h : List PollLinkEv},
     Stage before.link t₀ g h →
     t₀.val ≤ before.last_now.val →
     before.link.now.val ≤ before.last_now.val →
-    Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+    Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ t₁ es₁, t₁.val ≤ out.last_now.val ∧ Stage out.link t₁ (g ++ es₁) h
-  arrive_bridge : ∀ {link : StackDriven.LinkState} {t now : U64} {g h}
+  arrive_bridge : ∀ {link : lm.State} {t now : U64} {g h}
     (below : fictionet_interface_frames.Wire (Slice U8)),
     Stage link t g h →
     t.val ≤ (Machines.callNow now).val →
-    linkTakes.arrive link now below = linkTakes.arrive (atTarget link t) now below
-  pull_bridge : ∀ {link : StackDriven.LinkState} {t now : U64} {g h},
+    lm.takes.arrive link now below = lm.takes.arrive (atTarget link t) now below
+  pull_bridge : ∀ {link : lm.State} {t now : U64} {g h},
     Stage link t g h →
     t.val ≤ (Machines.callNow now).val →
-    linkTakes.pull link now = ok (.Nothing, link) ∨
-    linkTakes.pull link now = linkTakes.pull (atTarget link t) now
-  prepare_bridge : ∀ {link : StackDriven.LinkState} {t now : U64} {g h},
+    lm.takes.pull link now = ok (.Nothing, link) ∨
+    lm.takes.pull link now = lm.takes.pull (atTarget link t) now
+  prepare_bridge : ∀ {link : lm.State} {t now : U64} {g h},
     Stage link t g h →
     t.val ≤ (Machines.callNow now).val →
-    linkLayer.prepare link now = linkLayer.prepare (atTarget link t) now
-  prepare_lower_bridge : ∀ {stack : Stack R MB} {t : U64} {g h},
+    lm.layer.prepare link now = lm.layer.prepare (atTarget link t) now
+  prepare_lower_bridge : ∀ {stack : stackOn! lm R MB} {t : U64} {g h},
     Stage stack.link t g h →
     t.val ≤ (Machines.callNow stack.last_now).val →
-    tx.Stack.prepare_lower stack =
-      tx.Stack.prepare_lower { stack with link := atTarget stack.link t }
+    tx.Stack.prepare_lower lm.mem stack =
+      tx.Stack.prepare_lower lm.mem { stack with link := atTarget stack.link t }
 
 /-- Direct (zero-lag) instance of `LinkStagedClockLaws` for any Link relation
 whose `Stack.configure` stays directly inside `Rel₁` (such as bare IP or
 disabled-IPv6 Ethernet). -/
-def linkStagedClockLaws_of_direct (R MB : Usize)
-    (configureDirect : ∀ {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+def linkStagedClockLaws_of_direct (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
+    (configureDirect : ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
       {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
       {g : List E₁} {h : List PollLinkEv},
       Rel₁ before.link g h →
       before.link.now.val ≤ before.last_now.val →
-      Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+      Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
       ∃ es₁, Rel₁ out.link (g ++ es₁) h) :
-    LinkStagedClockLaws R MB Rel₁ where
+    LinkStagedClockLaws lm R MB Rel₁ where
   Stage link t g h := Rel₁ link g h ∧ link.now = t
   atTarget link _ := link
   of_rel rel := ⟨rel, rfl⟩
@@ -127,8 +130,8 @@ def linkStagedClockLaws_of_direct (R MB : Usize)
 /-- Concrete IPv6-capable Ethernet instance of `LinkStagedClockLaws` for
 `LinkConfigRel c₀`, discharged directly from `LinkClockRel` and the native
 chronology and first-crossing recovery lemmas. -/
-def linkStagedClockLaws_of_ethernetClock (R MB : Usize) (c₀ : _root_.Link.Calls.Config) :
-    LinkStagedClockLaws R MB (LinkConfigRel c₀) where
+def linkStagedClockLaws_of_ethernetClock (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (c₀ : _root_.Link.Calls.Config) :
+    LinkStagedClockLaws lm R MB (LinkConfigRel c₀) where
   Stage link t l h := LinkClockRel c₀ link t l h
   atTarget link t := { link with now := t }
   of_rel rel := .of_linkConfigRel rel

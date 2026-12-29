@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderReady
 import IpLayer.Top.HeaderReplay6
 import StackProofs.Top.Glue.PollNetworkMost
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m n : PublicModel p} {a b : Stack p.R p.MB}
+variable {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.R p.MB}
 
 /-- Reoffering a short reply at the same route clock leaves IP's answer and its entire header the same. -/
 theorem LowerAt.reoffer_short_reply

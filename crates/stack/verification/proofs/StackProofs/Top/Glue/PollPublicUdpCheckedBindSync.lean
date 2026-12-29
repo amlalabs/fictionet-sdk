@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
 import StackProofs.Top.Glue.PollReceiveUpperEffects
@@ -19,6 +20,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -28,10 +31,10 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 /-- The clock and interface are prior native values. The generation check
 either keeps the exact socket set or runs the real slow configuration sync. -/
 theorem public_sync_sockets_of_run
-    {ifaceState : iface.InterfaceOf R MB} {before synced : Socks}
-    (native : iface.InterfaceOf.sync_sockets tcp udp ifaceState before = ok synced) :
+    {ifaceState : ifaceOn! lm R MB} {before synced : Socks}
+    (native : iface.InterfaceOf.sync_sockets lm.mem tcp udp ifaceState before = ok synced) :
     ∃ needs, facade.needs_config_sync before.config_gen ifaceState.stack.config_gen = ok needs ∧
-      (if needs then iface.InterfaceOf.sync_sockets_slow tcp udp ifaceState before else ok before) = ok synced := by
+      (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp ifaceState before else ok before) = ok synced := by
   unfold iface.InterfaceOf.sync_sockets at native
   rw [StackEffect.config_gen_eq, Std.bind_ok] at native
   obtain ⟨needs, tested, done⟩ := Library.bind_ok_inv native

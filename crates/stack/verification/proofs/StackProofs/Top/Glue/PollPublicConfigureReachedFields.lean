@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureReadiness
 import StackProofs.Top.Glue.PollNativeInstalledRouteAdvance
 import StackProofs.Top.Glue.PollStateInvariant
@@ -10,12 +11,14 @@ set_option autoImplicit false
 
 open LinkLayerForm
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
 /-- The fields used at the next public boundary after either form of configure. -/
-structure PublicConfigureReachedFields (before after : iface.InterfaceOf R MB)
+structure PublicConfigureReachedFields (before after : ifaceOn! lm R MB)
     (applied : iface.Addressing) : Prop where
   ready : LowerStackReady after.stack
   ifaceFields : PollIfaceInvariants after
@@ -29,7 +32,7 @@ structure PublicConfigureReachedFields (before after : iface.InterfaceOf R MB)
 /-- The native configure result is the state with these clocks, stable fields,
 and installed routes. Deferred refusal only clears the pending bit. -/
 theorem NativeInterfaceConfigureRun.reached_fields
-    {before after : iface.InterfaceOf R MB} {applied requested : iface.Addressing}
+    {before after : ifaceOn! lm R MB} {applied requested : iface.Addressing}
     {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before after requested deferred accepted)
     (ready : LowerStackReady before.stack) (ifaceFields : PollIfaceInvariants before)

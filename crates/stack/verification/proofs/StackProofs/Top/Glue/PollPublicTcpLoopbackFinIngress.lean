@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveOpen
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
@@ -15,6 +16,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -224,7 +227,7 @@ theorem loopback_native_take_peer_fin_with_readback
 /-- The actual IP/bare device receives the one exact queued FIN with the
 native writeback established above. -/
 theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
@@ -241,7 +244,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     (count : first.socketsAfter.tcp.count ≠ 0#usize) :
     ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
       let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
           ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
             tcp := { first.socketsAfter.tcp with host := nativeHost, now := 0#u64, due_at := 0#u64, input := true, touched := true }

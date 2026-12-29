@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationFrame
 
@@ -11,6 +12,8 @@ open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machin
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -64,8 +67,8 @@ theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Ad
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {why : sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : iface.InterfaceOf RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp us i handle data to_ = ok (.Err why, us')) :
+    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem us i handle data to_ = ok (.Err why, us')) :
     UdpSendSliceCall udp us i.stack handle data to_ (.Err why) us' ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
       us' = { us with udp := us'.udp, entries := us'.entries } := by
   have call := udpSockets_send_slice_call storage.rows entriesLaw ran

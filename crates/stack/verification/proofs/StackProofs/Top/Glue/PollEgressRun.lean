@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Top.Glue.PollEgressRound
@@ -9,6 +10,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -64,11 +67,11 @@ variable {isIp udpEmpty tcpIdle : Bool}
 /-- The translated loop returns exactly the result of the finite round
 run, its end settled. In particular a TX denial ends with the last device writeback. -/
 theorem egress_until_blocked_of_run
-    {s mid out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {s mid out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {before marked : Bool} {answer : Bool × Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before mid marked ended)
     (settled : ended.settle tcp udp mid marked = ok (answer, out)) :
-    iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
+    iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle lm.mem driver tcp udp
       s.ifaceState now s.dev s.sockets before = ok (answer, out.toTuple) := by
   induction run with
   | stop done =>
@@ -81,15 +84,15 @@ theorem egress_until_blocked_of_run
 /-- Any returned egress loop has a finite round run, and the way it ended is settled. The induction observes
 only actual successful results. -/
 theorem egress_until_blocked_to_run :
-    ∀ (s : iface.InterfaceOf R MB) (dev : D)
+    ∀ (s : ifaceOn! lm R MB) (dev : D)
       (socketSet : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) changed out,
-      iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle driver tcp udp
+      iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle lm.mem driver tcp udp
         s now dev socketSet changed = ok out →
       ∃ mid marked ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
           ⟨s, dev, socketSet⟩ changed mid marked ended ∧
         ended.settle tcp udp mid marked = ok (out.1, ⟨out.2.1, out.2.2.1, out.2.2.2⟩) := by
   apply iface.egress.InterfaceOf.egress_until_blocked_loop.fixpoint_induct
-    isIp udpEmpty tcpIdle driver tcp udp now
+    isIp udpEmpty tcpIdle lm.mem driver tcp udp now
     (motive := fun loop => ∀ s dev socketSet changed out, loop s dev socketSet changed = ok out →
       ∃ mid marked ended, UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp)
           ⟨s, dev, socketSet⟩ changed mid marked ended ∧

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
 import StackProofs.Top.Glue.PollEgressBlocked
@@ -12,11 +13,13 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
@@ -27,12 +30,12 @@ variable {isIp : Bool}
 inductive ResumeRun (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) :
     State → State → Prop
-  | stop {start finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
-      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+  | stop {start finish : State} {face : ifaceOn! lm R MB} {set : Socks} {quiet changed : Bool}
+      (pulled : iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
       (phase : PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true finish changed false) :
       ResumeRun driver now tcp udp isIp start finish
-  | again {start mid finish : State} {face : iface.InterfaceOf R MB} {set : Socks} {quiet changed : Bool}
-      (pulled : iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
+  | again {start mid finish : State} {face : ifaceOn! lm R MB} {set : Socks} {quiet changed : Bool}
+      (pulled : iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState start.sockets = ok (quiet, face, set))
       (phase : PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true mid changed true)
       (rest : ResumeRun driver now tcp udp isIp mid finish) :
       ResumeRun driver now tcp udp isIp start finish
@@ -40,7 +43,7 @@ inductive ResumeRun (driver : device.Device D) (now : time.Instant)
 /-- What every pull phase and every phase of egress keeps, a resume keeps. -/
 theorem ResumeRun.keeps {Rel : State → State → Prop} (trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c)
     (pull : ∀ {s : State} {quiet face set},
-      iface.InterfaceOf.pull_phase tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
+      iface.InterfaceOf.pull_phase lm.mem tcp udp s.ifaceState s.sockets = ok (quiet, face, set) → Rel s ⟨face, s.dev, set⟩)
     (phase : ∀ {a b : State} {changed resume},
       PhaseRun driver now tcp udp isIp false false a true b changed resume → Rel a b)
     {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) : Rel start finish := by
@@ -60,7 +63,7 @@ theorem ResumeRun.onDriver {other : device.Device D}
 
 /-- A finite sequence of resume rounds gives the exact translated result. -/
 theorem resume_egress_of_run {start finish : State} (run : ResumeRun driver now tcp udp isIp start finish) :
-    iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp
+    iface.egress.InterfaceOf.resume_egress_loop isIp lm.mem driver tcp udp
       start.ifaceState now start.dev start.sockets = ok finish.toTuple := by
   induction run with
   | stop pulled phase =>
@@ -73,10 +76,10 @@ theorem resume_egress_of_run {start finish : State} (run : ResumeRun driver now 
 /-- A returned resume has a finite sequence of the actual rounds. Fixpoint induction recovers the earlier states
 rather than replacing the loop with a bound on its number of iterations. -/
 theorem resume_egress_to_run :
-    ∀ (s : iface.InterfaceOf R MB) (dev : D) (sockets : Socks) out,
-      iface.egress.InterfaceOf.resume_egress_loop isIp driver tcp udp s now dev sockets = ok out →
+    ∀ (s : ifaceOn! lm R MB) (dev : D) (sockets : Socks) out,
+      iface.egress.InterfaceOf.resume_egress_loop isIp lm.mem driver tcp udp s now dev sockets = ok out →
       ResumeRun driver now tcp udp isIp ⟨s, dev, sockets⟩ ⟨out.1, out.2.1, out.2.2⟩ := by
-  apply iface.egress.InterfaceOf.resume_egress_loop.fixpoint_induct isIp driver tcp udp now
+  apply iface.egress.InterfaceOf.resume_egress_loop.fixpoint_induct isIp lm.mem driver tcp udp now
     (motive := fun loop => ∀ s dev sockets out, loop s dev sockets = ok out →
       ResumeRun driver now tcp udp isIp ⟨s, dev, sockets⟩ ⟨out.1, out.2.1, out.2.2⟩)
   · exact Loop.answers_admissible3 _
@@ -93,7 +96,7 @@ theorem resume_egress_to_run :
 theorem ResumeRun.of_progress {Rank : Type} {below : Rank → Rank → Prop} (wf : WellFounded below)
     (inv : State → Prop) (rank : State → Rank)
     (progress : ∀ start, inv start → ∃ quiet face set out changed resume,
-      iface.InterfaceOf.pull_phase tcp udp start.ifaceState start.sockets = ok (quiet, face, set) ∧
+      iface.InterfaceOf.pull_phase lm.mem tcp udp start.ifaceState start.sockets = ok (quiet, face, set) ∧
         PhaseRun driver now tcp udp isIp false false ⟨face, start.dev, set⟩ true out changed resume ∧
         inv out ∧ (resume = true → below (rank out) (rank start)))
     {start : State} (live : inv start) : ∃ out, ResumeRun driver now tcp udp isIp start out ∧ inv out := by

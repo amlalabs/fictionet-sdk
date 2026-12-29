@@ -30,8 +30,8 @@ def limitedBroadcast (port : U16) : sockets.udp.UdpTo :=
 0.0.0.0 to 255.255.255.255 and `port`, and nothing else. -/
 theorem send_broadcast_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket)
     (port : U16) (data : Slice U8) :
-    fictionet_net.net.Net.send_broadcast p.tcp p.udp n socket port data = (do
-      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core socket.h data
+    fictionet_net.net.Net.send_broadcast p.tcp p.udp p.link.mem n socket port data = (do
+      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem n.sockets.udp n.iface.core socket.h data
         (limitedBroadcast port)
       ok (r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [fictionet_net.net.Net.send_broadcast, StackEffect.socket_set_udp_mut_eq, StackEffect.udp_view_send_slice, interface_core_eq,
@@ -43,7 +43,7 @@ port, whose answer the user gets. -/
 theorem send_broadcast {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
     {socket : fictionet_net.net.handles.BootstrapSocket} {port : U16} {data : Slice U8} {answer}
     (minted : socket.h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.send_broadcast p.tcp p.udp n socket port data = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.send_broadcast p.tcp p.udp p.link.mem n socket port data = ok (answer, n')) :
     ∃ next below,
       Leaves (before := stateOf n dev)
         (one (.udpSendSlice socket.h minted data (limitedBroadcast port) answer next below))

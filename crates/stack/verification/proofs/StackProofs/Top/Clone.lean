@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import TcpLayer.Top.Clone
 import UdpLayer.Top.Clone
 import IpLayer.Top.Clone
@@ -17,6 +18,8 @@ drawn included.
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack Machines.Storage
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackClone
 
@@ -66,7 +69,7 @@ theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
 theorem interface_copies (R MB : Usize) : Copies (iface.InterfaceOf.Insts.CoreCloneClone R MB) := by
   intro x
   have hc : iface.context.Context.Insts.CoreCloneClone.clone x.cx = ok x.cx := context_copies x.cx
-  have hs : Stack.Insts.CoreCloneClone.clone x.stack = ok x.stack := stack_copies R MB x.stack
+  have hs : Stack.Insts.CoreCloneClone.clone lm.mem x.stack = ok x.stack := stack_copies R MB x.stack
   have hi : time.Instant.Insts.CoreCloneClone.clone x.now = ok x.now := instant_copies x.now
   simp [iface.InterfaceOf.Insts.CoreCloneClone.clone, hc, hs, hi, lift]
 

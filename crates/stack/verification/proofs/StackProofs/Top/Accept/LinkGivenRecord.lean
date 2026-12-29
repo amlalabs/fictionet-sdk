@@ -47,7 +47,7 @@ theorem given6_public_record {log : List LinkConfigEv} {n : Nat} {address : _roo
 
 /-- The state reached by the native Link log reads each IPv6 address from an actual row. -/
 theorem link_own6_from_rows {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-    {link : StackDriven.LinkState} {log : List LinkConfigEv}
+    {link : p.link.State} {log : List LinkConfigEv}
     {events : List PollLinkEv}
     (rel : configuredLinkLogRelForMedium cfg mtu medium True link log events) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit cfg) (LinkConfigStep cfg) log cs ∧

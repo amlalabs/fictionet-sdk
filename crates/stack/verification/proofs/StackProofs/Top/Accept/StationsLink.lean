@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Station
 import StackProofs.Top.Accept.StationsNextHop
 
@@ -11,15 +12,17 @@ open LinkLayerState IpLayerHost
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 /-- What Link knows of the addresses of IP: the broadcast addresses of their networks. -/
-def BroadcastsOf (link : ArrayLink) (e4 : List Cidr4) : Prop :=
+def BroadcastsOf (link : lm.State) (e4 : List Cidr4) : Prop :=
   ∀ a : U32, a ∈ link.ipv4_broadcasts.val.take link.broadcasts_len.val ↔
     ∃ c ∈ e4, c.«prefix».val < 31 ∧ a.bv = directed c
 
 /-- Link and the text have the same broadcast addresses. -/
-theorem link_toAll_iff {link : ArrayLink} {e4 : List Cidr4} (broadcasts : BroadcastsOf link e4) (hop : U32) :
+theorem link_toAll_iff {link : lm.State} {e4 : List Cidr4} (broadcasts : BroadcastsOf link e4) (hop : U32) :
     LinkLayerTop.ToAll link hop ↔ ToAll (netsOf e4) hop.val := by
   have same (c : Cidr4) : hop.bv = directed c ↔ (directed c).toNat = hop.val :=
     ⟨fun h => (congrArg BitVec.toNat h).symm, fun h => (BitVec.eq_of_toNat_eq h).symm⟩
@@ -38,7 +41,7 @@ open Classical in
 /-- **The frame of a packet goes to the right station**, when its hop is the one the routes give at `made`: `made` is
 now, or for an ICMP message a time since the frame it answers came. No router is a group (`single`), which
 `set_routes` refuses. -/
-theorem rightStation_of_hop {g : Program} {step : Step} {frame : List U8} {link : ArrayLink}
+theorem rightStation_of_hop {g : Program} {step : Step} {frame : List U8} {link : lm.State}
     {told : List (Nat × List U8)} {e4 : List Cidr4} {hop : U32} {made : Int}
     (held : heldBy step.addressing false = netsOf e4) (valid : ∀ e ∈ e4, e.address.val / 2 ^ 24 < 224)
     (broadcasts : BroadcastsOf link e4)

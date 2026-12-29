@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckTakeThree
 
 /-! # Fourth native bare-IP TCP poll with three allocated arena rows -/
@@ -7,6 +8,8 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -14,7 +17,7 @@ private abbrev udpSockMem := vecUdpSocketsMemory .Off
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
   {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
-variable {f : BareIpLoopbackTcpThreeFixture sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+variable {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
 variable {serverPort clientPort : U16}
 variable {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
 variable {p1 : BareIpLoopbackThreePoll1Outcome opened}
@@ -72,7 +75,7 @@ structure BareIpLoopbackThreePoll4Outcome
     (p3 : BareIpLoopbackThreePoll3Outcome p2) (ackedHost : AppVecTcpHost) where
   ss4 : AppVecSockets
   poll4 :
-    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
+    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, ss4)
   tcpHost : ss4.tcp.host = ackedHost
@@ -145,7 +148,7 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
   have finished := bare_ip_loopback_egress_quiet_multi p3.iface3 pulledSockets finalSockets
     (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported)) p3.quiet3 rfl rfl
     noReports quietPrepare swept
-  have poll : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
+  have poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=
     bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 p3.iface3

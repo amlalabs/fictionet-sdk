@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
 private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : ∃ entries, AskedAtMost m.base.frameMost entries ∧
       (PublicCall.poll (p := p) (before := before) timestamp answer after ran).DeviceOrder entries := by
   obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
@@ -44,7 +44,7 @@ private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp 
 
 private theorem poll_egress_asks_bound (reached : PublicReached p before m) {timestamp : time.Instant}
     {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : ∃ entries, AskedAtMost m.base.frameMost entries ∧
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer after ran).DeviceOrder entries := by
   obtain ⟨eff, timed, cfg, synced_, isIp, entry, mid, changed, swept, run⟩ :=

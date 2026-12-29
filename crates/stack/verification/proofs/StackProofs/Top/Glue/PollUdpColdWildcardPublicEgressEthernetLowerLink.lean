@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import LinkLayer.Lemmas.Arp.Hint.Entry
 import LinkLayer.Lemmas.Arp.Hint.Header
@@ -13,25 +14,25 @@ state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open Machines Machines.Calls
-open StackDriven.Prepare (linkTakes)
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 /-- The relation after both native calls, with the packet taken from IP and the
 frame, padded to 60 octets, handed to the device. -/
-theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
+theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : lm.State} {mtu : U32}
     (pack : LinkBundlePack linkBase mtu E)
-    {link planned next : StackDriven.LinkState} {log : List E} {history : List PollLinkEv}
+    {link planned next : lm.State} {log : List E} {history : List PollLinkEv}
     (rel : pack.Rel₁ link log history) (medium : link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent link)
     {rq : fictionet_interface_packets.Frame U32} {mac : Std.Array U8 6#usize}
-    (sendTo : Link.send_to linkMem link rq = ok (.Now mac, planned))
+    (sendTo : Link.send_to lm.mem link rq = ok (.Now mac, planned))
     {now : U64} {framed wire : Slice U8} (room : 14 ≤ framed.length)
     (size : framed.length - 14 = rq.bytes.val)
-    (wrap : Link.wrap_resolved linkMem planned now rq mac framed = ok (next, wire)) :
+    (wrap : Link.wrap_resolved lm.mem planned now rq mac framed = ok (next, wire)) :
     ∃ es, pack.Rel₁ next (log ++ es) (history ++ [.above (.unit rq (framed.val.drop 14)),
         .down (.unit () (pad 60 wire.val))]) ∧
       pack.r₁.At (pack.r₁.clock log now) es ∧
@@ -39,9 +40,9 @@ theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : StackDriven.
       LinkLayerArp.LinkCoherent next := by
   have ready := LinkLayerArp.ethernet_send_to_prepared medium sendTo
   obtain ⟨header, chosen, same⟩ := LinkLayerArp.ethernet_header_destination coherent medium ready
-  have first := (LinkEffect.send_to_header_now linkMem link planned rq HEADER MIN_FRAME mac ready).2
+  have first := (LinkEffect.send_to_header_now lm.mem link planned rq HEADER MIN_FRAME mac ready).2
   obtain ⟨answer, prepared, ran, _, _, now_, _⟩ := pack.m₁.header rq rel
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header linkMem link rq = _ at ran
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem link rq = _ at ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (first.symm.trans ran)
   have fourteen : HEADER.val = 14 := by simp [HEADER]
   have sixty : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
@@ -49,14 +50,14 @@ theorem LinkBundlePack.send_to_wrap_resolved {E : Type} {linkBase : StackDriven.
   obtain ⟨reached, out, es, wrapped, _, _, _, live, timed, ordered⟩ :=
     wraps now framed (by change HEADER.val ≤ _; omega)
       (by change framed.length - HEADER.val = _; rw [fourteen]; exact size)
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap linkMem planned now rq framed = _
+  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem planned now rq framed = _
     at wrapped
-  rw [LinkEffect.wrap_to_destination linkMem same chosen, wrap] at wrapped
+  rw [LinkEffect.wrap_to_destination lm.mem same chosen, wrap] at wrapped
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj wrapped
   refine ⟨es, ?_, timed, ordered, ?_⟩
   · simpa only [fourteen, sixty] using live
   · obtain ⟨_, again, _, _, kept⟩ := LinkLayerArp.header_from_run_stable link rq coherent _
-      ((LinkEffect.header_effect linkMem link rq _).mp (LinkEffect.header_answer_of_ok linkMem link planned rq _ first))
+      ((LinkEffect.header_effect lm.mem link rq _).mp (LinkEffect.header_answer_of_ok lm.mem link planned rq _ first))
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (first.symm.trans again)
     exact LinkLayerArp.wrap_resolved_preserves_coherent kept wrap
 

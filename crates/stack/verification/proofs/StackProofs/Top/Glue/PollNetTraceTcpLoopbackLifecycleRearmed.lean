@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleNamed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmedEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptedIdentity
@@ -13,12 +14,14 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll.TcpLoopback
 
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {id : U32}
   {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16}
 
-private theorem accepts_alike {before one two_ : AppVecState 7172#usize standardMessages BareIpLoopbackState}
+private theorem accepts_alike {before one two_ : AppVecState lm 7172#usize standardMessages BareIpLoopbackState}
     {server fresh₁ fresh₂ : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (first : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets listener =
       ok (.Ok (some server), one.sockets, { listener with row := some fresh₁ }))
@@ -29,8 +32,8 @@ private theorem accepts_alike {before one two_ : AppVecState 7172#usize standard
   (Library.ok_triple_inj (first.symm.trans second)).2.1
 
 /-- The entries that the options calls found, with the rows as the rearm left them. -/
-theorem rearmed_options (h : BareIpLoopbackThreeHandshake sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (serverNonzero : serverPort ≠ 0#u16) {after : AppVecState 7172#usize standardMessages BareIpLoopbackState}
+theorem rearmed_options (h : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (serverNonzero : serverPort ≠ 0#u16) {after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState}
     {fresh : sockets.TcpHandle} {listening : LoopbackTcpRow} {serverEntry : sockets.TcpEntry}
     (accept : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) h.state.sockets
       h.listener = ok (.Ok (some h.fixture.server), after.sockets, { h.listener with row := some fresh }))

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.IpLayerWitness
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Effect.Stack.New
@@ -28,6 +29,8 @@ open Machines.Storage
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 section StandardArenaConstructors
@@ -54,8 +57,8 @@ theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
 theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : iface.InterfaceOf 7172#usize standardMessages}
-    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages driver address linkSources ports ipv4Ids dev now =
+    {s : ifaceOn! lm 7172#usize standardMessages}
+    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages lm.mem driver arenas address linkSources ports ipv4Ids dev now =
       ok (some s, dev')) :
     s.cx.device_ip_mtu.val ≤ 1500 := by
   obtain ⟨_, _, _, _, _, mtu⟩ := interface_new_some ifaceNew

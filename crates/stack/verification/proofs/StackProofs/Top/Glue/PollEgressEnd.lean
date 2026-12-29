@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Effect.Iface.Full
 import StackProofs.Effect.Iface.Quiet
@@ -13,6 +14,8 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- The device took no frame, the layers below had nothing to send after a transport asked for them, or the
@@ -24,17 +27,17 @@ inductive EgressEnd where
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- The last call of the phase. It answers whether anything changed and whether there is another phase. -/
 def EgressEnd.settle (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : State) (marked : Bool) : EgressEnd → Result ((Bool × Bool) × State)
   | .full => do
-    let ended ← iface.egress.InterfaceOf.full tcp udp s.ifaceState s.sockets marked
+    let ended ← iface.egress.InterfaceOf.full lm.mem tcp udp s.ifaceState s.sockets marked
     ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
   | .again => ok ((true, true), s)
   | .quiet asked => do
-    let ended ← iface.egress.InterfaceOf.quiet tcp udp s.ifaceState s.sockets asked marked
+    let ended ← iface.egress.InterfaceOf.quiet lm.mem tcp udp s.ifaceState s.sockets asked marked
     ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -52,11 +55,11 @@ inductive LookupsTurn (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
       LookupsTurn tcp udp s
         { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip, lookups } }, sockets := set }
 
-variable {s out : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+variable {s out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
 variable {marked : Bool} {answer : Bool × Bool} {ended : EgressEnd}
 
-private theorem LookupsTurn.of_took {lookups : Lookups} {stack : Stack R MB} {set}
-    (took : Stack.link_took (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
+private theorem LookupsTurn.of_took {lookups : Lookups} {stack : stackOn! lm R MB} {set}
+    (took : Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
       { s.ifaceState.stack with lookups } s.sockets = ok (stack, set)) :
     LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack }, sockets := set } := by
   obtain ⟨_, heard, above, rfl⟩ := StackEffect.link_took_ran took
@@ -149,12 +152,12 @@ theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, 
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, -, -, rfl⟩ := settle_ran run <;> cases turn <;> rfl
 
 /-- The interface after the turn of the lookups: IP may have been told that it may send. -/
-def LookupsTold (s s' : iface.InterfaceOf R MB) : Prop :=
+def LookupsTold (s s' : ifaceOn! lm R MB) : Prop :=
   ∃ lookups ip, s' = { s with stack := { s.stack with ip, lookups } } ∧
     (ip = s.stack.ip ∨ fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
       (StackEffect.stackMem R MB) s.stack.ip = ok ip)
 
-theorem LookupsTold.host {s s' : iface.InterfaceOf R MB} (told : LookupsTold s s') :
+theorem LookupsTold.host {s s' : ifaceOn! lm R MB} (told : LookupsTold s s') :
     s'.stack.ip.host = s.stack.ip.host := by
   obtain ⟨_, _, rfl, rfl | heard⟩ := told
   · rfl

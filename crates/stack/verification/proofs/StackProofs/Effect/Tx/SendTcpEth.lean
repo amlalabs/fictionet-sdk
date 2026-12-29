@@ -1,18 +1,15 @@
-module
-
-public import FictionetStack.Groups.tx_EthPlan
-public import Library
-public import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
-import all FictionetStack.Groups.tx_EthPlan
-import all FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
-
-@[expose] public section
+import FictionetStack.Groups.tx_EthPlan
+import Library
+import FictionetStack.Groups.iface_egress_InterfaceOf_send_tcp_eth
+import StackProofs.Acceptance.OnMemory
 
 /-! # `send_tcp_eth`: a planned TCP datagram goes to an Ethernet device -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
@@ -21,29 +18,29 @@ variable {R MB : Usize} {D TM UM TE B G C O UE U P Rows Addr : Type}
 /-- The device lends no buffer of the planned frame size and nothing is sent (`refused`),
 or the datagram is written into the buffer and the device sends it (`sent`). -/
 inductive SendTcpEth (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : Stack R MB)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm R MB)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (plan : tx.EthPlan)
     (now : time.Instant) (dev : D) :
-    Bool → Stack R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
+    Bool → stackOn! lm R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
   | refused {back}
       (lent : iface.egress.lent driver dev now plan.frame_len = ok (none, back)) :
       SendTcpEth driver tcp udp s set plan now dev false s set (back none)
   | sent {back buffer s' host written dev'}
       (lent : iface.egress.lent driver dev now plan.frame_len = ok (some buffer, back))
-      (emitted : tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer =
+      (emitted : tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer =
         ok (s', host, written))
       (sends : driver.send (back (some written)) = ok dev') :
       SendTcpEth driver tcp udp s set plan now dev true s'
         { set with tcp := { set.tcp with host := host } } dev'
 
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : Stack R MB}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : stackOn! lm R MB}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.EthPlan}
   {now : time.Instant} {dev dev' : D} {sent : Bool}
 
 /-- The case that ran. -/
 theorem SendTcpEth.of_run
-    (run : iface.egress.InterfaceOf.send_tcp_eth driver tcp udp s set plan now dev = ok (sent, s', set', dev')) :
+    (run : iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev')) :
     SendTcpEth driver tcp udp s set plan now dev sent s' set' dev' := by
   unfold iface.egress.InterfaceOf.send_tcp_eth at run
   obtain ⟨⟨loan, back⟩, lent, run⟩ := Library.bind_ok_inv run
@@ -58,19 +55,19 @@ theorem SendTcpEth.of_run
 
 /-- Each case is what the call answers. -/
 theorem SendTcpEth.run (case_ : SendTcpEth driver tcp udp s set plan now dev sent s' set' dev') :
-    iface.egress.InterfaceOf.send_tcp_eth driver tcp udp s set plan now dev = ok (sent, s', set', dev') := by
+    iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev') := by
   unfold iface.egress.InterfaceOf.send_tcp_eth
   cases case_ with
   | refused lent => simp only [lent, bind_ok, uncurry_apply_pair]
   | sent lent emitted sends => simp only [lent, emitted, sends, bind_ok, uncurry_apply_pair]
 
 /-- A change of the stack that goes through the datagram's emission goes through the send. -/
-theorem send_tcp_eth_change (change : Stack R MB → Stack R MB)
-    (emits : ∀ buffer, tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst (change s) set.tcp.host plan buffer =
-      (tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer >>= fun r =>
+theorem send_tcp_eth_change (change : stackOn! lm R MB → stackOn! lm R MB)
+    (emits : ∀ buffer, tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst (change s) set.tcp.host plan buffer =
+      (tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer >>= fun r =>
         ok (change r.1, r.2))) :
-    iface.egress.InterfaceOf.send_tcp_eth driver tcp udp (change s) set plan now dev =
-      (iface.egress.InterfaceOf.send_tcp_eth driver tcp udp s set plan now dev >>= fun r =>
+    iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp (change s) set plan now dev =
+      (iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s set plan now dev >>= fun r =>
         ok (r.1, change r.2.1, r.2.2)) := by
   unfold iface.egress.InterfaceOf.send_tcp_eth
   simp only [emits, bind_tc_eq, Std.bind_assoc]

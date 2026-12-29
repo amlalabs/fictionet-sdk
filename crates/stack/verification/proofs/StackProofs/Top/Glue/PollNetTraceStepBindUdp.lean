@@ -529,7 +529,7 @@ theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model :
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {endpoint : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.udp.BindError} {next : p.Sockets}
-    (ran : iface.InterfaceOf.bind_udp p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok
       (answer, next)) :
     (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer next ran).StepsSaw model := by
   obtain ⟨read, copied, table, ⟨reread, copy⟩, bind, rfl⟩ := public_bind_of_run ran

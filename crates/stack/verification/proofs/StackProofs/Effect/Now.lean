@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack
 
 /-! # `InterfaceOf::now`
@@ -9,9 +10,11 @@ open fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackEffect
 
 /-- `now` answers the clock the interface holds. -/
-theorem interface_now_eq {R MB : Usize} (s : iface.InterfaceOf R MB) : iface.InterfaceOf.impl.now s = ok s.now := rfl
+theorem interface_now_eq {R MB : Usize} (s : ifaceOn! lm R MB) : iface.InterfaceOf.impl.now lm.mem s = ok s.now := rfl
 
 end StackEffect

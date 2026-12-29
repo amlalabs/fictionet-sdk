@@ -51,7 +51,7 @@ theorem PublicReached.leaveGroup6_returns (reached : PublicReached p before mode
 
 theorem PublicReached.hasGroup4_returns (reached : PublicReached p before model) (group : U32) :
     (PublicAsk.hasGroup4 group : PublicAsk p).Returns before := by
-  change ∃ answer, Stack.has_group4 before.ifaceState.stack group = ok answer
+  change ∃ answer, Stack.has_group4 p.link.mem before.ifaceState.stack group = ok answer
   obtain ⟨_, ready⟩ := reached.multicastReady
   obtain ⟨answer, run, _⟩ := Library.ok_of_spec
     (IpLayerHost.host_has_group4_spec _ before.ifaceState.stack.ip.host group ready.groups4)
@@ -59,7 +59,7 @@ theorem PublicReached.hasGroup4_returns (reached : PublicReached p before model)
 
 theorem PublicReached.hasGroup6_returns (reached : PublicReached p before model) (group : U128) :
     (PublicAsk.hasGroup6 group : PublicAsk p).Returns before := by
-  change ∃ answer, Stack.has_group6 before.ifaceState.stack group = ok answer
+  change ∃ answer, Stack.has_group6 p.link.mem before.ifaceState.stack group = ok answer
   obtain ⟨_, ready⟩ := reached.multicastReady
   obtain ⟨answer, run, _⟩ := Library.ok_of_spec
     (IpLayerHost.host_has_group6_spec _ before.ifaceState.stack.ip.host group ready.groups6)

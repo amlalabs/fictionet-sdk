@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
@@ -11,13 +12,15 @@ open StackEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem copied_generation {before out : Stack R MB} {conf : fictionet_layer_ip.Configured6}
+private theorem copied_generation {before out : stackOn! lm R MB} {conf : fictionet_layer_ip.Configured6}
     (read : fictionet_layer_ip.Host.configured6 (StackEffect.Tx.ipMem R MB) before.ip.host = ok conf)
-    (copy : Stack.copied before = ok out) : out.generation = conf.changes := by
+    (copy : Stack.copied lm.mem before = ok out) : out.generation = conf.changes := by
   unfold Stack.copied at copy
   obtain ⟨found, again, copy⟩ := Library.bind_ok_inv copy
   obtain rfl := Library.ok_inj (again.symm.trans read)
@@ -27,12 +30,12 @@ private theorem copied_generation {before out : Stack R MB} {conf : fictionet_la
 
 /-- `sync6` at the returned stack: the configuration generation is IP's
 change count, and the copy ran exactly when the two differed. -/
-theorem maintenance_sync_generation {lower out : Stack R MB} {changed : Bool}
-    (run : Stack.sync6 lower = ok (changed, out)) :
+theorem maintenance_sync_generation {lower out : stackOn! lm R MB} {changed : Bool}
+    (run : Stack.sync6 lm.mem lower = ok (changed, out)) :
     ∃ conf, fictionet_layer_ip.Host.configured6 (StackEffect.Tx.ipMem R MB) lower.ip.host = ok conf ∧
       out.generation = conf.changes ∧ (changed = true ↔ conf.changes ≠ lower.generation) ∧
       (changed = false → out = lower) ∧
-      (changed = true → Stack.copied lower = ok out) := by
+      (changed = true → Stack.copied lm.mem lower = ok out) := by
   rw [sync6_readback_eq] at run
   obtain ⟨conf, read, run⟩ := Library.bind_ok_inv run
   by_cases same : conf.changes = lower.generation
@@ -45,7 +48,7 @@ theorem maintenance_sync_generation {lower out : Stack R MB} {changed : Bool}
     exact ⟨conf, read, copied_generation read copy, by simp [same], by simp, fun _ => copy⟩
 
 /-- The clock part at a reached clock. -/
-theorem MaintenanceClock.times {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
+theorem MaintenanceClock.times {before timed : ifaceOn! lm R MB} {timestamp : time.Instant}
     (run : MaintenanceClock before timestamp timed)
     (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now) :

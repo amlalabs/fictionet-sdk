@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
 import StackProofs.Lemmas.StandardMessages
 
@@ -10,6 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -31,7 +34,7 @@ def loopbackLastAckPolledSockets (ss : AppVecSockets) (closed receiver : Loopbac
     udp_quiet := true }
 
 theorem bare_ip_loopback_tcp_last_ack_poll
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
     (closed : LoopbackTcpRow) (flows : Array (Array U32 4#usize) 256#usize)
@@ -47,10 +50,10 @@ theorem bare_ip_loopback_tcp_last_ack_poll
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) extra
         reports_owed := true
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
         udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
         ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
-    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
         ok (.SocketStateChanged, fourth.ifcAfter, ⟨[], none⟩,
           loopbackLastAckPolledSockets fourth.socketsAfter closed receiver extra flows) := by
@@ -84,7 +87,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     now := 0#u64, input := false, touched := true } }
   have finish := finish_egress_poll_no_pending beforeFinish rfl fourth.room pending
   have quiet := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled _ _ fourth.quiet rfl rfl rfl prepare finish
-  have prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter
+  have prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter
       (tableClocked fourth.socketsAfter 0#u64) =
       ok (true, fourth.ifcAfter, tableClocked fourth.socketsAfter 0#u64) := by
     have hEq : { tableClocked fourth.socketsAfter 0#u64 with udp_quiet := true } =

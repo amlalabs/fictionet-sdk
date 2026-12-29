@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckTake
 import StackProofs.Lemmas.StandardMessages
@@ -15,6 +16,8 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -26,7 +29,7 @@ and the written client row all come from the second poll's frame and the client
 row's fields after its six-byte send. The written row also satisfies the
 receive premise of `loopback_echo_client_take_reply`. -/
 theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields
-    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
     {serverReceive clientSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (prev : LoopbackTcpEchoAckPoll ifc ss pkt false serverReceive clientSent extra)
     (hAccepted : sockets.TcpHandle) (scratch : Slice U8)

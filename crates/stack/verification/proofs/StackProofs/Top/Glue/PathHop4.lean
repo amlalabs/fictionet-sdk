@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PathWaits4
 
@@ -13,16 +14,18 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 open private answers from StackProofs.Top.Glue.PathWaits4
 
 /-- IP has a next hop for the path, where the host holds the source. -/
-def HasHop4 {R MB : Usize} (s : Stack R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
+def HasHop4 {R MB : Usize} (s : stackOn! lm R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
   ∀ view, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
     ∃ hop, view.nextHop4 t source destination tos = some hop
 
-theorem HasHop4.routed {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+theorem HasHop4.routed {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U32} {tos : U8}
     (has : HasHop4 a t source destination tos) (kept : HopsKept a.ip b.ip) : HasHop4 b t source destination tos := by
   intro view reads held
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
@@ -32,7 +35,7 @@ theorem HasHop4.routed {R MB : Usize} {a b : Stack R MB} {t : U64} {source desti
     rwa [show view.toIpAdmissionView = _ from routed] at held
   exact (has before read held).imp fun _ route => (routed.next_hop4 held _ _ _).trans route
 
-theorem HasHop4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+theorem HasHop4.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U32} {tos : U8}
     (has : HasHop4 a t source destination tos) (untold : Untold a b) : HasHop4 b t source destination tos :=
   has.routed untold.ip
 

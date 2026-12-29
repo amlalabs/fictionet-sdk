@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReturnsIp
 
 /-! # `path_mtu` returns
@@ -9,10 +10,12 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-theorem path_mtu_returns {R MB : Usize} {s : Stack R MB} (reads : IpTablesRead s.ip) (remote : addresses.Address) :
-    ∃ mtu, Stack.path_mtu s remote = ok mtu := by
+theorem path_mtu_returns {R MB : Usize} {s : stackOn! lm R MB} (reads : IpTablesRead s.ip) (remote : addresses.Address) :
+    ∃ mtu, Stack.path_mtu lm.mem s remote = ok mtu := by
   have h4 : (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER).val = 20 := by
     rw [UScalar.cast_val_eq]
     unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN

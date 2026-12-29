@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Glue.PollTcpEphemeralTries
 import StackProofs.Top.Glue.PollTcpListenHeld
@@ -12,9 +13,11 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
-variable {R MB : Usize} {stack : Stack R MB}
+variable {R MB : Usize} {stack : stackOn! lm R MB}
 
 open StackGlue.Poll
 open TcpLayerTopJoin (LayerEvSettle)
@@ -23,7 +26,7 @@ variable {cx : iface.context.Context} {remote : addresses.Endpoint} {from_ : soc
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
 
 /-- The last test of `active_ends` let these ends pass. -/
-theorem active_ends_pair (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn))) :
+theorem active_ends_pair (run : sockets.tcp_calls.active_ends p.link.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
     remote.port ≠ 0#u16 ∧ sockets.tcp_calls.bad_remote remote.address = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
   repeat' first
@@ -32,7 +35,7 @@ theorem active_ends_pair (run : sockets.tcp_calls.active_ends cx stack remote fr
     | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
 
 theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
-    (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn))) :
+    (run : sockets.tcp_calls.active_ends p.link.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
     ∃ net, MayConnect mtu source remote net := by
   obtain ⟨port, good⟩ := active_ends_pair run
   have family := (active_ends_chosen run).2.1
@@ -50,7 +53,7 @@ theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
 variable {p : PublicProfile} {ts next : p.TcpTable} {config : TcpProtoSpec.HostCalls.TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {handle : sockets.TcpHandle} {nm : fictionet_interface_streams.tcp.TcpName}
-  {i i' : iface.InterfaceOf p.R p.MB}
+  {i i' : ifaceOn! p.link p.R p.MB}
   {given : U64} {state : fictionet_layer_tcp.conn.State} {seen : sockets.tcp.State} {e : sockets.tcp.ConnectError}
 
 local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -60,8 +63,8 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
     (row : sockets.tcp.TcpSockets.row_of p.tcp ts handle = ok (.Ok nm.row))
     (stands : TcpTop.RowStands TcpMem ts.host given nm state)
     (read : sockets.tcp.TcpSockets.state_at p.tcp ts nm.row = ok seen) (opens : StackEffect.tcpConnectFrom seen = true)
-    (chosen : sockets.tcp_calls.active_ends i.cx i.stack remote from_ = ok (.Ok (source, drawn)))
-    (run : sockets.tcp_calls.TcpSockets.connect p.tcp ts handle i remote from_ = ok (.Err e, next, i')) :
+    (chosen : sockets.tcp_calls.active_ends p.link.mem i.cx i.stack remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem ts handle i remote from_ = ok (.Err e, next, i')) :
     e = .InvalidState ∧ drawn = decide (from_.port = 0#u16) ∧
       (given = core.num.U64.MAX ∨ ∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
         ((∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpState
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
@@ -11,6 +12,8 @@ open Machines.Storage StackEffect.StorageSliceVec
 open UdpLayerTop
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -112,7 +115,7 @@ theorem UdpTxPlaces.add (places : UdpTxPlaces udp n before) (rows : RowsLawful (
   places.of_rows rows (fun i row read => (added.some_ i row read).elim fun _ next => ⟨_, next, .of_meta rfl⟩) added.none_
 
 theorem UdpTxPlaces.sendSlice (places : UdpTxPlaces udp n before) (storage : UdpStorageLaws (memOf udp))
-    (read : UdpQueuesRead udp before) {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {data : Slice U8}
+    (read : UdpQueuesRead udp before) {RS MS : Std.Usize} {st : stackOn! lm RS MS} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendSliceCall udp before st handle data to_ answer after) : UdpTxPlaces udp n after := by
   cases call with
@@ -127,7 +130,7 @@ theorem UdpTxPlaces.sendSlice (places : UdpTxPlaces udp n before) (storage : Udp
     exact places.written rows out.places
 
 theorem UdpTxPlaces.sendRoom (places : UdpTxPlaces udp n before) {RS MS : Std.Usize}
-    {st : fictionet_stack.Stack RS MS} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
+    {st : stackOn! lm RS MS} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpTxPlaces udp n after := by
   cases call with
@@ -136,7 +139,7 @@ theorem UdpTxPlaces.sendRoom (places : UdpTxPlaces udp n before) {RS MS : Std.Us
   | room _ _ _ _ _ filled rows => exact places.written rows (.of_meta (congrArg (·.meta) filled.queue))
 
 theorem UdpTxPlaces.sendWritten (places : UdpTxPlaces udp n before) (read : UdpQueuesRead udp before)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    {RS MS : Std.Usize} {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) : UdpTxPlaces udp n after := by
   cases call with
   | invalidHandle => exact places

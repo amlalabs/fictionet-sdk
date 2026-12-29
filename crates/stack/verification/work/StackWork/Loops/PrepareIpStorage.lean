@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackWork.Loops.PrepareIp
 import IpWork.PrepareActual
 import IpWork.ConstantCalls
@@ -7,6 +8,8 @@ import IpWork.ConstantCalls
 open Aeneas Aeneas.Std Result Counted
 open fictionet_layer_ip.Counted
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
@@ -53,17 +56,17 @@ theorem configured_ip_unsent_work {R MB : Usize} (self : StackEffect.StackIp R M
 
 /-- IP output preparation with the stack's actual storage: the IP prepare
     and unsent bounds are the storage certificates; the Link call bounds remain premises. -/
-theorem tx.Stack.prepare_ip_configured_work {R MB : Usize} (self : Stack R MB) (H K W : Nat)
+theorem tx.Stack.prepare_ip_configured_work {R MB : Usize} (self : stackOn! lm R MB) (H K W : Nat)
     (fits : self.ip.host.icmp.len.val ≤ self.ip.host.icmp.count.val)
     (headerCost : ∀ request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        LinkLayerState.Mem self.link request) H)
+        lm.mem self.link request) H)
     (knownCost : ∀ link hop, Bounded
-      (fictionet_layer_link.Counted.Link.takes_known LinkLayerState.Mem link hop) K)
+      (fictionet_layer_link.Counted.Link.takes_known lm.mem link hop) K)
     (wantCost : ∀ link request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-        LinkLayerState.Mem link self.last_now request) W) :
-    Bounded (tx.Stack.prepare_ip self)
+        lm.mem link self.last_now request) W) :
+    Bounded (tx.Stack.prepare_ip lm.mem self)
       (1 + (configured_ip_prepare_bound self.ip + (H + (max (1 + K + W)
         fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost +
         Stack.sync_link_due.cost)))) :=

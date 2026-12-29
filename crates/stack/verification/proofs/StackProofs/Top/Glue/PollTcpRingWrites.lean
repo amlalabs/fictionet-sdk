@@ -15,8 +15,7 @@ namespace StackGlue.Poll
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 open Machines Machines.Storage
 open TcpLayerTopInv (RingWf)
-open TcpLayerTopDataRing (free_runs_write_spec ring_write_spec ring_front_spec
-  ringBytes ringSlice ringSlice_getElem? ringSlice_length)
+open TcpLayerTopDataRing (free_runs_write_spec ring_write_spec ring_front_spec ringBytes ringSlice ringSlice_getElem? ringSlice_length)
 open TcpProtoSpec.HostCalls (writtenOver)
 
 /-- A byte-buffer `AsRef` view is injective when equal slice views imply equal

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
@@ -11,6 +12,8 @@ entry. They answer from it and clear the one field they answered from. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -94,7 +97,7 @@ end TcpReportReads
 section PublicState
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- One public read of a TCP report, with its handle, its answer and the native
 call that gave it. The caller holds the socket table, so the interface, the

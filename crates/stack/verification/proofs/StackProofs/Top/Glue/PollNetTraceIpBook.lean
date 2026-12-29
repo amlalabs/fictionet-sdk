@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpStill
 import StackProofs.Top.Glue.PollNetTraceIpPartsRan
 
@@ -48,7 +49,7 @@ theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : Li
   · obtain ⟨_, _, rfl⟩ := made; simp
   · rw [made]; simp
 
-theorem PullSteps.others {p : PublicProfile} {s : Stack p.R p.MB} {set : p.Sockets}
+theorem PullSteps.others {p : PublicProfile} {s : stackOn! p.link p.R p.MB} {set : p.Sockets}
     {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (made : PullSteps p s set steps) :
     ∀ step ∈ steps, step.kind.states = Option.none := by
   obtain ⟨_, _, rfl⟩ := made; simp

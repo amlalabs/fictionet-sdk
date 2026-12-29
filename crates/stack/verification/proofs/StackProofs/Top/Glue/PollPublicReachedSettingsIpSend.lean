@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -20,6 +21,8 @@ open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -34,27 +37,27 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 
 theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     IpKept P s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
-  have hDefer : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {n req},
-      tx.Stack.defer_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t n req = ok (b, t') →
+  have hDefer : ∀ {a b : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {n req},
+      tx.Stack.defer_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst a t n req = ok (b, t') →
       b.ip = a.ip := by
     intro a b t t' n req hd
     cases StackEffect.Tx.DeferTcpEth.of_run hd with
     | waits asks _ _ hsync _ =>
       exact (sync_link_due_keeps_ip_state hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
-  have hPrepIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
-      tx.Stack.prepare_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
+  have hPrepIp : ∀ {a b : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
+      tx.Stack.prepare_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       IpKept P a.ip b.ip := by
     intro a b t t' st hp
     cases StackEffect.Tx.PrepareTcpIp.of_run hp with
     | idle _ | emit _ _ _ | never _ _ _ => exact IpKept.refl _
     | later _ _ asked _ => exact keep.want asked
-  have hPrepEth : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
-      tx.Stack.prepare_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
+  have hPrepEth : ∀ {a b : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {st},
+      tx.Stack.prepare_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst a t = ok (st, b, t') →
       IpKept P a.ip b.ip := by
     intro a b t t' st hp
     cases StackEffect.Tx.PrepareTcpEth.of_run hp with
@@ -63,8 +66,8 @@ theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
       rw [hDefer hdef.run]
       exact IpKept.refl _
     | later _ _ hw _ => exact keep.want hw
-  have hEmitIp : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
-      tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
+  have hEmitIp : ∀ {a b : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
+      tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
       IpKept P a.ip b.ip := by
     intro a b t t' plan buf out' he
     unfold tx.Stack.emit_tcp_ip at he; dsimp only at he
@@ -76,8 +79,8 @@ theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
         obtain ⟨rfl, -⟩ := he; exact keep.wrap hwrap
       · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact IpKept.refl _
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact IpKept.refl _
-  have hEmitEth : ∀ {a b : Stack R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
-      tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
+  have hEmitEth : ∀ {a b : stackOn! lm R MB} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
+      tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst a t plan buf = ok (b, t', out') →
       IpKept P a.ip b.ip := by
     intro a b t t' plan buf out' he
     unfold tx.Stack.emit_tcp_eth at he; dsimp only at he
@@ -134,27 +137,27 @@ theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
 
 theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     IpKept P s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
-  have hUnres : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {n req},
-      tx.Stack.prepare_udp_unresolved_eth udp.fictionet_layer_udpmemoryMemoryInst a u n req = ok (b, u') →
+  have hUnres : ∀ {a b : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {n req},
+      tx.Stack.prepare_udp_unresolved_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst a u n req = ok (b, u') →
       b.ip = a.ip := by
     intro a b u u' n req hd
     cases StackEffect.Tx.DeferUdpEth.of_run hd with
     | waits asks _ _ hsync _ =>
       exact (sync_link_due_keeps_ip_state hsync).trans (congrArg Stack.ip (StackEffect.Tx.ask_frame asks) :)
-  have hPrepIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
-      tx.Stack.prepare_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
+  have hPrepIp : ∀ {a b : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
+      tx.Stack.prepare_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       IpKept P a.ip b.ip := by
     intro a b u u' st hp
     cases StackEffect.Tx.PrepareUdpIp.of_run hp with
     | idle _ | emit _ _ _ | never _ _ _ => exact IpKept.refl _
     | later _ _ asked _ => exact keep.want asked
-  have hPrepEth : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
-      tx.Stack.prepare_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
+  have hPrepEth : ∀ {a b : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {st},
+      tx.Stack.prepare_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst a u = ok (st, b, u') →
       IpKept P a.ip b.ip := by
     intro a b u u' st hp
     cases StackEffect.Tx.PrepareUdpEth.of_run hp with
@@ -180,8 +183,8 @@ theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
       have hip0 : ip0 = a.ip := ip_header_keeps_ip hhdr
       subst hip0
       exact IpKept.refl _
-  have hEmitIp : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {plan buf out'},
-      tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
+  have hEmitIp : ∀ {a b : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {plan buf out'},
+      tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
       IpKept P a.ip b.ip := by
     intro a b u u' plan buf out' he
     unfold tx.Stack.emit_udp_ip at he; dsimp only at he
@@ -191,8 +194,8 @@ theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
       simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at he
       obtain ⟨rfl, -⟩ := he; exact keep.wrap hwrap
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact IpKept.refl _
-  have hEmitEth : ∀ {a b : Stack R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {plan buf out'},
-      tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
+  have hEmitEth : ∀ {a b : stackOn! lm R MB} {u u' : fictionet_layer_udp.Udp UM U P' Rows Addr} {plan buf out'},
+      tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst a u plan buf = ok (b, u', out') →
       IpKept P a.ip b.ip := by
     intro a b u u' plan buf out' he
     unfold tx.Stack.emit_udp_eth at he; dsimp only at he

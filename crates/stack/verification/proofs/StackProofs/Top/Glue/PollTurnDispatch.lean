@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TcpPrepare
 import CoreProofs.Lemmas.Loop.Admissible
@@ -21,6 +22,8 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 open StackGlue (tcpLayer udpLayer)
@@ -37,21 +40,21 @@ variable (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
 when `tcpDue` (else `Nothing`), and falls back to `udp_turn` with `tcp_due = false`
 if and only if TCP returned `Nothing` and `udpMay` is `true`. -/
 theorem turn_tcp_first_eq
-    (s : iface.InterfaceOf R MB) (ts : time.Instant) (dev : D)
+    (s : ifaceOn! lm R MB) (ts : time.Instant) (dev : D)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (tcpDue udpMay changed : Bool)
     (tcpFirst : s.stack.turn = .First) :
-    iface.egress.InterfaceOf.turn IS_IP driver tcpMem udpMem s ts dev set (tcpDue, udpMay) changed =
+    iface.egress.InterfaceOf.turn IS_IP lm.mem driver tcpMem udpMem s ts dev set (tcpDue, udpMay) changed =
       (do
         let (first, s1, dev1, set1, changed1) ←
           if tcpDue then
-            iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed
+            iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set udpMay changed
           else
             ok (iface.Went.Nothing, s, dev, set, changed)
         match first with
         | .Nothing =>
           if udpMay then
-            iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem s1 ts dev1 set1 false changed1
+            iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem s1 ts dev1 set1 false changed1
           else ok (iface.Went.Nothing, s1, dev1, set1, changed1)
         | other => ok (other, s1, dev1, set1, changed1)) := by
   unfold iface.egress.InterfaceOf.turn
@@ -59,7 +62,7 @@ theorem turn_tcp_first_eq
   simp only [tcpFirst, bind_ok, ↓reduceIte]
   cases tcpDue with
   | true =>
-    change ((iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed >>=
+    change ((iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set udpMay changed >>=
       fun (first1, self2, device2, socket_set2, changed2) => ok (self2, device2, socket_set2, changed2, first1)) >>=
       fun (self1, device1, socket_set1, changed1, first) =>
         match first with
@@ -67,11 +70,11 @@ theorem turn_tcp_first_eq
         | iface.Went.Retry => ok (iface.Went.Retry, self1, device1, socket_set1, changed1)
         | iface.Went.Nothing =>
           if udpMay then
-            iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
+            iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
           else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
         | iface.Went.Full => ok (iface.Went.Full, self1, device1, socket_set1, changed1)) = _
     simp only [↓reduceIte, bind_assoc_eq, bind_tc_ok]
-    apply congrArg (fun f => iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem
+    apply congrArg (fun f => iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem
       s ts dev set udpMay changed >>= f)
     funext x
     rcases x with ⟨first, s1, dev1, set1, changed1⟩
@@ -84,7 +87,7 @@ theorem turn_tcp_first_eq
         | iface.Went.Retry => ok (iface.Went.Retry, self1, device1, socket_set1, changed1)
         | iface.Went.Nothing =>
           if udpMay then
-            iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
+            iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
           else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
         | iface.Went.Full => ok (iface.Went.Full, self1, device1, socket_set1, changed1)) = _
     simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok, bind_ok]
@@ -94,21 +97,21 @@ theorem turn_tcp_first_eq
 when `udpMay` (else `Nothing`), and falls back to `tcp_turn` with `udp_may = false`
 if and only if UDP returned `Nothing` and `tcpDue` is `true`. -/
 theorem turn_udp_first_eq
-    (s : iface.InterfaceOf R MB) (ts : time.Instant) (dev : D)
+    (s : ifaceOn! lm R MB) (ts : time.Instant) (dev : D)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (tcpDue udpMay changed : Bool)
     (udpFirst : s.stack.turn = .Second) :
-    iface.egress.InterfaceOf.turn IS_IP driver tcpMem udpMem s ts dev set (tcpDue, udpMay) changed =
+    iface.egress.InterfaceOf.turn IS_IP lm.mem driver tcpMem udpMem s ts dev set (tcpDue, udpMay) changed =
       (do
         let (first, s1, dev1, set1, changed1) ←
           if udpMay then
-            iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem s ts dev set tcpDue changed
+            iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set tcpDue changed
           else
             ok (iface.Went.Nothing, s, dev, set, changed)
         match first with
         | .Nothing =>
           if tcpDue then
-            iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s1 ts dev1 set1 false changed1
+            iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem s1 ts dev1 set1 false changed1
           else ok (iface.Went.Nothing, s1, dev1, set1, changed1)
         | other => ok (other, s1, dev1, set1, changed1)) := by
   unfold iface.egress.InterfaceOf.turn
@@ -116,7 +119,7 @@ theorem turn_udp_first_eq
   simp only [udpFirst, bind_ok, Bool.false_eq_true, ↓reduceIte]
   cases udpMay with
   | true =>
-    change ((iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem s ts dev set tcpDue changed >>=
+    change ((iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem s ts dev set tcpDue changed >>=
       fun (first1, self2, device2, socket_set2, changed2) => ok (self2, device2, socket_set2, changed2, first1)) >>=
       fun (self1, device1, socket_set1, changed1, first) =>
         match first with
@@ -124,11 +127,11 @@ theorem turn_udp_first_eq
         | iface.Went.Retry => ok (iface.Went.Retry, self1, device1, socket_set1, changed1)
         | iface.Went.Nothing =>
           if tcpDue then
-            iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
+            iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
           else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
         | iface.Went.Full => ok (iface.Went.Full, self1, device1, socket_set1, changed1)) = _
     simp only [↓reduceIte, bind_assoc_eq, bind_tc_ok]
-    apply congrArg (fun f => iface.egress.InterfaceOf.udp_turn IS_IP driver tcpMem udpMem
+    apply congrArg (fun f => iface.egress.InterfaceOf.udp_turn IS_IP lm.mem driver tcpMem udpMem
       s ts dev set tcpDue changed >>= f)
     funext x
     rcases x with ⟨first, s1, dev1, set1, changed1⟩
@@ -141,7 +144,7 @@ theorem turn_udp_first_eq
         | iface.Went.Retry => ok (iface.Went.Retry, self1, device1, socket_set1, changed1)
         | iface.Went.Nothing =>
           if tcpDue then
-            iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
+            iface.egress.InterfaceOf.tcp_turn IS_IP lm.mem driver tcpMem udpMem self1 ts device1 socket_set1 false changed1
           else ok (iface.Went.Nothing, self1, device1, socket_set1, changed1)
         | iface.Went.Full => ok (iface.Went.Full, self1, device1, socket_set1, changed1)) = _
     simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok, bind_ok]

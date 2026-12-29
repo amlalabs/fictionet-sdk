@@ -22,7 +22,7 @@ open fictionet_layer_link (Link)
 open IpLayerQueue IpLayerSix IpLayerSend IpLayerReconfig
 open FictionetSpec.Ip.Host
 open Machines Machines.Calls
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 open TableProofs (ok_of_spec)
 
 set_option autoImplicit false

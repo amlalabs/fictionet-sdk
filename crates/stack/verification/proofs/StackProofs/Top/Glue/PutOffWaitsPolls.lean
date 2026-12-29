@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.LookupsStayPutOff
@@ -16,10 +17,12 @@ open IpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll.PutOffWaits
 
-theorem configure {R MB : Usize} {medium : fictionet_layer_link.Medium} {a b : Stack R MB} {v4 n4 v6 n6 routing applied}
-    (held : PutOffWaits medium a.link a.ip) (ran : Stack.configure a v4 n4 v6 n6 routing = ok (applied, b)) :
+theorem configure {R MB : Usize} {medium : fictionet_layer_link.Medium} {a b : stackOn! lm R MB} {v4 n4 v6 n6 routing applied}
+    (held : PutOffWaits medium a.link a.ip) (ran : Stack.configure lm.mem a v4 n4 v6 n6 routing = ok (applied, b)) :
     PutOffWaits medium b.link b.ip := by
   cases applied with
   | false => rwa [(stack_configure_native_refused ran).1]
@@ -66,8 +69,8 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
 /-- The clock and the routes are set. -/
 theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s timed cfg : p.Iface} {timestamp eff : time.Instant}
     (held : PutOffWaits medium s.stack.link s.stack.ip)
-    (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time p.link.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
     PutOffHeld medium cfg.stack := by
   refine .mono (off := False) ?_ False.elim
   rw [← advance_time_link advance, ← advance_time_keeps_ip advance] at held

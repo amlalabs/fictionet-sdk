@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Top.Glue.PollPublicTcpLifecycleChecks
 
@@ -11,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open Machines.Storage
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
@@ -27,8 +30,8 @@ with `ok (some s, dev')` for any driver, medium, address, or timestamp. -/
 theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
-    (s : iface.InterfaceOf 1024#usize 1024#usize) :
-    iface.InterfaceOf.new 1024#usize 1024#usize driver address linkSources ports ipv4Ids dev now ≠
+    (s : ifaceOn! lm 1024#usize 1024#usize) :
+    iface.InterfaceOf.new 1024#usize 1024#usize lm.mem driver arenas address linkSources ports ipv4Ids dev now ≠
       ok (some s, dev') := by
   intro ifaceNew
   obtain ⟨_, _, suits, _⟩ := interface_new_some ifaceNew

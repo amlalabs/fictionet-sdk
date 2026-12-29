@@ -12,7 +12,7 @@ theorem PublicCall.udpMaxSizes_steps {p : PublicProfile} {before : p.State} {mod
     (reached : PublicReached p before model)
     {source : fictionet_core.addresses.Address} {remote : fictionet_core.addresses.Address} {tos : U8}
     {answer : Usize × Usize}
-      (ran : iface.settings.InterfaceOf.udp_max_sizes before.ifaceState source remote tos = ok answer) :
+      (ran : iface.settings.InterfaceOf.udp_max_sizes p.link.mem before.ifaceState source remote tos = ok answer) :
     (PublicCall.udpMaxSizes (p := p) (before := before) source remote tos answer ran : PublicCall p before
       before).StepsSaw model := .quiet rfl reached
 

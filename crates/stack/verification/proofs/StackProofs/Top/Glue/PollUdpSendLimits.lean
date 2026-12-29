@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSourced
 import FictionetStack.Groups.sockets_udp_UdpSendError
 import FictionetStack.Groups.sockets_udp_calls_unheld
@@ -19,13 +20,15 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- `path_limits`, exactly: the remote's family is held to the path MTU without its IP header, the
 other family's limit stays. -/
-theorem path_limits_eq {R MB : Usize} (stack : Stack R MB) (remote : addresses.Address) (limits : Usize × Usize) :
-    sockets.udp_calls.path_limits stack remote limits = (do
-      let mtu ← Stack.path_mtu stack remote
+theorem path_limits_eq {R MB : Usize} (stack : stackOn! lm R MB) (remote : addresses.Address) (limits : Usize × Usize) :
+    sockets.udp_calls.path_limits lm.mem stack remote limits = (do
+      let mtu ← Stack.path_mtu lm.mem stack remote
       match remote with
       | .V4 _ => do
         let most ← sockets.udp.payload_max
@@ -37,7 +40,7 @@ theorem path_limits_eq {R MB : Usize} (stack : Stack R MB) (remote : addresses.A
         ok (limits.1, if most < limits.2 then most else limits.2)) := by
   obtain ⟨l4, l6⟩ := limits
   unfold sockets.udp_calls.path_limits
-  refine congrArg (Bind.bind (Stack.path_mtu stack remote)) (funext fun mtu => ?_)
+  refine congrArg (Bind.bind (Stack.path_mtu lm.mem stack remote)) (funext fun mtu => ?_)
   simp only [lift, Std.bind_ok]
   cases remote <;> dsimp only <;> refine congrArg (Bind.bind (sockets.udp.payload_max _ _)) (funext fun most => ?_) <;>
     (simp only [uncurry_apply_pair]; split <;> rfl)
@@ -79,17 +82,17 @@ theorem payload_max_zero (most : Usize) :
 theorem payload_max_returns (size most : Usize) : ∃ r, sockets.udp.payload_max size most = ok r :=
   let ⟨r, hr, _⟩ := payload_max_spec size most; ⟨r, hr⟩
 
-theorem path_limits_le {R MB : Usize} {stack : Stack R MB} {remote : addresses.Address} {limits found : Usize × Usize}
-    (run : sockets.udp_calls.path_limits stack remote limits = ok found) :
+theorem path_limits_le {R MB : Usize} {stack : stackOn! lm R MB} {remote : addresses.Address} {limits found : Usize × Usize}
+    (run : sockets.udp_calls.path_limits lm.mem stack remote limits = ok found) :
     found.1 ≤ limits.1 ∧ found.2 ≤ limits.2 := by
   rw [path_limits_eq] at run
   obtain ⟨mtu, _, run⟩ := Library.bind_ok_inv run
   cases remote <;> obtain ⟨most, _, run⟩ := Library.bind_ok_inv run <;> obtain rfl := Library.ok_inj run <;>
     dsimp only <;> split <;> constructor <;> scalar_tac
 
-theorem path_limits_returns {R MB : Usize} {stack : Stack R MB} {remote : addresses.Address}
-    (path : ∃ mtu, Stack.path_mtu stack remote = ok mtu) (limits : Usize × Usize) :
-    ∃ found, sockets.udp_calls.path_limits stack remote limits = ok found := by
+theorem path_limits_returns {R MB : Usize} {stack : stackOn! lm R MB} {remote : addresses.Address}
+    (path : ∃ mtu, Stack.path_mtu lm.mem stack remote = ok mtu) (limits : Usize × Usize) :
+    ∃ found, sockets.udp_calls.path_limits lm.mem stack remote limits = ok found := by
   obtain ⟨mtu, path⟩ := path
   rw [path_limits_eq, path, Std.bind_ok]
   cases remote <;> dsimp only
@@ -99,28 +102,28 @@ theorem path_limits_returns {R MB : Usize} {stack : Stack R MB} {remote : addres
     exact ⟨_, rfl⟩
 
 /-- The most data octets of a datagram (IPv4, IPv6) that the interface sends whole. -/
-def udpLimits {R MB : Usize} (stack : Stack R MB) : Usize × Usize :=
+def udpLimits {R MB : Usize} (stack : stackOn! lm R MB) : Usize × Usize :=
   (payloadMax stack.sizes.1 LENGTH4_MAX, payloadMax stack.sizes.2 LENGTH6_MAX)
 
-theorem limits_to_do {R MB : Usize} (stack : Stack R MB) (remote : addresses.Address) :
-    sockets.udp_calls.limits_to stack .Do remote = sockets.udp_calls.path_limits stack remote (udpLimits stack) := by
+theorem limits_to_do {R MB : Usize} (stack : stackOn! lm R MB) (remote : addresses.Address) :
+    sockets.udp_calls.limits_to lm.mem stack .Do remote = sockets.udp_calls.path_limits lm.mem stack remote (udpLimits stack) := by
   rcases sizes : stack.sizes with ⟨size4, size6⟩
   simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, sizes, Std.bind_ok, uncurry_apply_pair, payload_max_eq,
     udpLimits]
 
 /-- A socket that does not ask for `Do` is held to the interface's own limits. -/
-theorem limits_to_of_not_do {R MB : Usize} (stack : Stack R MB) {mode : fictionet_interface_datagrams.DfMode}
+theorem limits_to_of_not_do {R MB : Usize} (stack : stackOn! lm R MB) {mode : fictionet_interface_datagrams.DfMode}
     (other : mode ≠ .Do) (remote : addresses.Address) :
-    sockets.udp_calls.limits_to stack mode remote = ok (udpLimits stack) := by
+    sockets.udp_calls.limits_to lm.mem stack mode remote = ok (udpLimits stack) := by
   rcases sizes : stack.sizes with ⟨size4, size6⟩
   cases mode <;> first
     | exact absurd rfl other
     | simp only [sockets.udp_calls.limits_to, StackEffect.sizes_eq, sizes, Std.bind_ok, uncurry_apply_pair, payload_max_eq,
         udpLimits]
 
-theorem limits_to_le {R MB : Usize} {stack : Stack R MB} {mode : fictionet_interface_datagrams.DfMode}
+theorem limits_to_le {R MB : Usize} {stack : stackOn! lm R MB} {mode : fictionet_interface_datagrams.DfMode}
     {remote : addresses.Address} {limits : Usize × Usize}
-    (run : sockets.udp_calls.limits_to stack mode remote = ok limits) :
+    (run : sockets.udp_calls.limits_to lm.mem stack mode remote = ok limits) :
     limits.1 ≤ (udpLimits stack).1 ∧ limits.2 ≤ (udpLimits stack).2 := by
   by_cases asks : mode = .Do
   · subst asks
@@ -128,9 +131,9 @@ theorem limits_to_le {R MB : Usize} {stack : Stack R MB} {mode : fictionet_inter
   · obtain rfl := Library.ok_inj ((limits_to_of_not_do stack asks remote).symm.trans run)
     exact ⟨le_refl _, le_refl _⟩
 
-theorem limits_to_returns {R MB : Usize} {stack : Stack R MB} (mode : fictionet_interface_datagrams.DfMode)
-    {remote : addresses.Address} (path : ∃ mtu, Stack.path_mtu stack remote = ok mtu) :
-    ∃ limits, sockets.udp_calls.limits_to stack mode remote = ok limits := by
+theorem limits_to_returns {R MB : Usize} {stack : stackOn! lm R MB} (mode : fictionet_interface_datagrams.DfMode)
+    {remote : addresses.Address} (path : ∃ mtu, Stack.path_mtu lm.mem stack remote = ok mtu) :
+    ∃ limits, sockets.udp_calls.limits_to lm.mem stack mode remote = ok limits := by
   by_cases asks : mode = .Do
   · rw [asks, limits_to_do]
     exact path_limits_returns path _
@@ -189,10 +192,10 @@ of `table`, whose entry has the DF mode `mode`, under the limits it finds for th
 names no source has the one the host chooses now (`UdpSourced`). -/
 abbrev udpSendEnds {UM UE U Q Rows Addr : Type} (udp : sockets.UdpMemory UM UE U Q Rows Addr)
     (table : sockets.udp.UdpSockets UM UE U Q Rows Addr)
-    {R MB : Usize} (stack : Stack R MB)
+    {R MB : Usize} (stack : stackOn! lm R MB)
     (mode : fictionet_interface_datagrams.DfMode) (row : Socket U Q) (to_ : sockets.udp.UdpTo) (len : Usize) :
     Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
-  let limits ← sockets.udp_calls.limits_to stack mode to_.remote.address
+  let limits ← sockets.udp_calls.limits_to lm.mem stack mode to_.remote.address
   udpEndsFrom
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -203,7 +206,7 @@ abbrev udpSendEnds {UM UE U Q Rows Addr : Type} (udp : sockets.UdpMemory UM UE U
 /-- A send taken under the limits native code finds is taken the same way under the interface's own. -/
 theorem udpSendEnds_taken {UM UE U Q Rows Addr : Type} {udp : sockets.UdpMemory UM UE U Q Rows Addr}
     {table : sockets.udp.UdpSockets UM UE U Q Rows Addr}
-    {R MB : Usize} {stack : Stack R MB}
+    {R MB : Usize} {stack : stackOn! lm R MB}
     {mode : fictionet_interface_datagrams.DfMode} {row : Socket U Q} {to_ : sockets.udp.UdpTo} {len : Usize}
     {ends : addresses.Address × SourceCheck}
     (run : udpSendEnds udp table stack mode row to_ len = ok (.Ok ends)) :

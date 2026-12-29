@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import LinkLayer.Top.Form.Ethernet.Rel
 
@@ -11,6 +12,8 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-! ## Unchanged-clock direct Link commands, clock alignment, and `LinkRoutesStep` -/
@@ -23,11 +26,11 @@ inductive DirectLinkConfigCall where
   | request6 (request : fictionet_interface_packets.AddressRequest)
 
 /-- Execute one direct Link configuration command at the unchanged native Link clock. -/
-def applyDirectLinkConfig (link : StackDriven.LinkState) :
-    DirectLinkConfigCall → Result StackDriven.LinkState
-  | .address4 rq => Link.address4 StackEffect.Tx.linkMem link rq
-  | .setIpv4Broadcasts bs => Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link bs
-  | .request6 rq => discovery.Link.request StackEffect.Tx.linkMem link link.now rq
+def applyDirectLinkConfig (link : lm.State) :
+    DirectLinkConfigCall → Result lm.State
+  | .address4 rq => Link.address4 lm.mem link rq
+  | .setIpv4Broadcasts bs => Link.set_ipv4_broadcasts lm.mem link bs
+  | .request6 rq => discovery.Link.request lm.mem link link.now rq
 
 /-- Exact discharge of `PollEntryRoutesSpec.LinkRoutesStep` for `applyDirectLinkConfig`
 and `LinkConfigRel c₀`: every unchanged-clock direct Link configuration step appends

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpOp
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Effect.Tx.LinkIpChain
@@ -9,11 +10,13 @@ of IP in the order they run. The upper layer's answers are those of its own nati
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip
-open StackEffect (DrainLink linkPull takeResolutionFailure)
+open StackEffect (linkPull takeResolutionFailure)
 open StackEffect.Tx (ipMem)
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -74,8 +77,8 @@ def packetCalls (ip : StackIp) (u : U) (now : U64) (packet : fictionet_interface
 
 /-- `Stack.deliver_frame`: IP sees the packet Link hands up, or is told that Link took the
 frame itself. -/
-def frameCalls (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls := do
-  let (answer, _) ← linkTakes.arrive s.link s.last_now { bytes := frame }
+def frameCalls (s : stackOn! lm R MB) (u : U) (frame : Slice U8) : Result Calls := do
+  let (answer, _) ← lm.takes.arrive s.link s.last_now { bytes := frame }
   match answer with
   | .Up packet => packetCalls up s.ip u s.last_now packet
   | .Done => do
@@ -86,13 +89,13 @@ def frameCalls (s : Stack R MB) (u : U) (frame : Slice U8) : Result Calls := do
 
 /-- `Stack.drain_link_up`: for each notice of Link its arrival at IP, and then the read of the
 next hop that failed, which is made also when none did. -/
-inductive DrainCalls (now : U64) : DrainLink → StackIp → U → Calls → Prop
-  | stop {link last : DrainLink} {ip : StackIp} {u : U} (pull : linkPull link now = ok (.Nothing, last)) :
+inductive DrainCalls (now : U64) : lm.State → StackIp → U → Calls → Prop
+  | stop {link last : lm.State} {ip : StackIp} {u : U} (pull : linkPull link now = ok (.Nothing, last)) :
       DrainCalls now link ip u []
-  | taken {link next : DrainLink} {ip : StackIp} {u told : U} {rest : Calls}
+  | taken {link next : lm.State} {ip : StackIp} {u told : U} {rest : Calls}
       (pull : linkPull link now = ok (.Taken, next)) (heard : up.unblocked u = ok told)
       (then_ : DrainCalls now next ip told rest) : DrainCalls now link ip u rest
-  | notice {link next : DrainLink} {ip arrived after : StackIp} {u failed told : U} {rest : Calls}
+  | notice {link next : lm.State} {ip arrived after : StackIp} {u failed told : U} {rest : Calls}
       {record : fictionet_interface_packets.ToIp (Slice U8)} {hop : Option U128}
       (pull : linkPull link now = ok (.Up record, next))
       (arrive : (ipTakes R MB).arrive ip now record = ok (.Done, arrived))
@@ -105,7 +108,7 @@ inductive DrainCalls (now : U64) : DrainLink → StackIp → U → Calls → Pro
         (⟨.arrive record .Done, now, ip, arrived⟩ :: ⟨.takeFailed6 hop, now, arrived, after⟩ :: rest)
 
 /-- `Stack.pull`: the drain, when Link owes a notice or its time has come. -/
-def PullCalls (s : Stack R MB) (u : U) (calls : Calls) : Prop :=
+def PullCalls (s : stackOn! lm R MB) (u : U) (calls : Calls) : Prop :=
   if (s.link.owed_up_len > 0#usize) || (s.last_now >= s.link_due) then DrainCalls up s.last_now s.link s.ip u calls
   else calls = []
 

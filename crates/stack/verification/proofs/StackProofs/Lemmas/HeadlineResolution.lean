@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LayerJoin.ChainResolution
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Pads
@@ -12,6 +13,8 @@ open Machines Machines.Calls
 open LinkReceiveLimit (Unlimited)
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackHeadlineJoin
 
@@ -30,7 +33,7 @@ theorem link_ip_resolution
     (okTime : U64 → Prop) :
     JoinResolution
       (fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem)
+        lm.mem)
       (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
       (fun s h => ∃ l, linkRel s l h)
@@ -56,7 +59,7 @@ clears IP's slot and records the token in the chain's outward history. -/
 theorem link_ip_take_failed
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson Q A : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (linkRel : LinkLayerState.ArrayLink → List (Ev
+    (linkRel : lm.State → List (Ev
       (fictionet_interface_frames.Wire (Slice U8)) (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q A
@@ -64,11 +67,11 @@ theorem link_ip_take_failed
     (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
     (ipConfig : fictionet_layer_ip.Config) (addresses4 : List fictionet_layer_ip.Cidr4)
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let up :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem
@@ -87,7 +90,7 @@ own resolution callback answers no token and leaves its relation intact. -/
 theorem link_ip_outer_resolving
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson Q A : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (linkRel : LinkLayerState.ArrayLink → List (Ev
+    (linkRel : lm.State → List (Ev
       (fictionet_interface_frames.Wire (Slice U8)) (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q A
@@ -95,11 +98,11 @@ theorem link_ip_outer_resolving
     (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
     (ipConfig : fictionet_layer_ip.Config) (addresses4 : List fictionet_layer_ip.Cidr4)
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let up :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem
@@ -120,11 +123,11 @@ slot is read as no failure, so every delivered token is nonzero. -/
 theorem link_ip_failed_token
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let up :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem
@@ -150,11 +153,11 @@ Link token for the IPv6 request IP prepared. -/
 theorem link_ip_resolution_token
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let up :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem
@@ -195,11 +198,11 @@ IPv6 resolutions. -/
 theorem link_ip_resolution_is_ipv6
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson) :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let up :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem
@@ -213,7 +216,7 @@ whose prepared UDP socket is marked and deferred. -/
 theorem udp_waiting_on_link_ip
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Lesson X M P R AD : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (tells : fictionet_core.layer.Told LinkLayerState.ArrayLink Lesson)
+    (tells : fictionet_core.layer.Told lm.State Lesson)
     (learns : fictionet_core.layer.Learns (fictionet_layer_ip.Ip MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6) Lesson)
     {udpMem : fictionet_layer_udp.memory.Memory X M P R AD}
     (metadata : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -224,7 +227,7 @@ theorem udp_waiting_on_link_ip
     {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize} :
     let lo :=
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
-        LinkLayerState.Mem
+        lm.mem
     let ip :=
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         ipMem

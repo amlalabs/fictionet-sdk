@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import IpLayer.Lemmas.V4.Base.Taken
@@ -6,10 +7,12 @@ import StackProofs.Effect.Time.TotalMicros
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 open IpLayerWire FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -17,25 +20,25 @@ private abbrev udpMemory := vecUdpSocketsMemory .Off
 
 /-- Starting with one queued frame, the next public poll reads that exact frame,
 runs the native bare-IP delivery, releases it, and enters maintenance. -/
-theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : iface.InterfaceOf R MB)
-    (ss preSocks delivered : AppVecSockets) (after : Stack R MB) (stamp : time.Instant) (frame : Slice U8)
+theorem bare_ip_loopback_poll_after_send {R MB : Usize} (s : ifaceOn! lm R MB)
+    (ss preSocks delivered : AppVecSockets) (after : stackOn! lm R MB) (stamp : time.Instant) (frame : Slice U8)
     (preQuiet : Bool)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (generation : ss.config_gen = s.stack.config_gen)
-    (prePull : iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory s
+    (prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpMemory s
       (clockedSockets ss s.stack.last_now s.clockMicros) = ok (preQuiet, s, preSocks))
-    (arrival : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory)
+    (arrival : Stack.deliver_frame_ip lm.mem (socketUpper vecTcpSocketsMemory udpMemory)
       s.stack preSocks frame = ok (after, delivered)) :
-    iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[frame], none⟩ ss =
+    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[frame], none⟩ ss =
       (do
-        let (quiet, next, sockets) ← iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpMemory
+        let (quiet, next, sockets) ← iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpMemory
           { s with stack := after } delivered
-        iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+        iface.InterfaceOf.finish_frame_cycle true lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets true quiet) := by
-  have effective : iface.InterfaceOf.advance_time s stamp = ok (stamp, s) := by
+  have effective : iface.InterfaceOf.advance_time lm.mem s stamp = ok (stamp, s) := by
     simp [iface.InterfaceOf.advance_time, clock, StackTime.total_micros_eq]
   have received :
-      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[frame], none⟩ preSocks = ok (true, { s with stack := after }, ⟨[], none⟩, delivered) := by
     unfold iface.ingress.InterfaceOf.receive_frames
     refine (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
@@ -230,21 +233,21 @@ theorem bare_ip_loopback_ipv4_first_byte (frame : Slice U8) (packet : Ipv4Datagr
 through the selected transport callback and keeps the stack unchanged when
 the callback accepts without a refusal. -/
 theorem bare_ip_loopback_deliver_transport {R MB : Usize} {U : Type} (upper : Upper U)
-    (s : Stack R MB) (u u' : U) (frame : Slice U8) (packet : Ipv4Datagram)
+    (s : stackOn! lm R MB) (u u' : U) (frame : Slice U8) (packet : Ipv4Datagram)
     (proto : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
-    (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due lm.mem s = ok s)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
       ok (.Up (.Upward (.Transport proto d)), s.ip))
     (accepted : upper.arrive u s.last_now (.Upward (.Transport proto d)) = ok (none, u')) :
-    Stack.deliver_frame_ip upper s u frame = ok (s, u') := by
+    Stack.deliver_frame_ip lm.mem upper s u frame = ok (s, u') := by
   have first := bare_ip_loopback_ipv4_first_byte frame packet encoded ihl
   have nonempty : core.slice.Slice.is_empty frame = ok false := by
     cases h : frame.val with
     | nil => simp [Slice.index_usize, Slice.getElem?_Usize_eq, h] at first
     | cons _ _ => simp [core.slice.Slice.is_empty, Slice.length, h]
-  have limit : fictionet_layer_link.Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+  have limit : fictionet_layer_link.Link.impl.receive_limit lm.mem s.link = ok s.link.receive_limit := rfl
   have version : (69#u8 : U8) >>> 4#i32 = ok 4#u8 := by
     obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
       (U8.ShiftRight_IScalar_spec 69#u8 4#i32 (by decide) (by decide))

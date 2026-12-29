@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackWork.Loops.ConfigureFour
 import IpWork.BuildAddrs
 import Library
@@ -8,6 +9,8 @@ import LinkWork.AddressCalls
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
@@ -27,12 +30,12 @@ theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fi
 
 theorem Stack.configure_loop1_configured_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : ArrayLink) (kept : Usize) (broadcasts : Array U32 4#usize)
+    (host : AddressHost R MB) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) (requestWork : Nat)
-    (requestCost : ∀ (link : ArrayLink) (address : U32), Bounded
-      (fictionet_layer_link.Counted.Link.address4 Mem link
+    (requestCost : ∀ (link : lm.State) (address : U32), Bounded
+      (fictionet_layer_link.Counted.Link.address4 lm.mem link
         (fictionet_interface_packets.Address4Request.Install address)) requestWork) :
-    Bounded (Stack.configure_loop1 addrs limit host link kept broadcasts broadcastCount at_)
+    Bounded (Stack.configure_loop1 lm.mem addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
         (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 + requestWork)) :=
   Stack.configure_loop1_work addrs limit host link kept broadcasts broadcastCount at_ 43 requestWork
@@ -40,9 +43,9 @@ theorem Stack.configure_loop1_configured_work {R MB : Usize}
 
 theorem Stack.configure_loop1_fixed_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : ArrayLink) (kept : Usize) (broadcasts : Array U32 4#usize)
+    (host : AddressHost R MB) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) :
-    Bounded (Stack.configure_loop1 addrs limit host link kept broadcasts broadcastCount at_)
+    Bounded (Stack.configure_loop1 lm.mem addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
         (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 +
           (8 + fictionet_layer_link.Counted.Link.rearmWork 8))) :=

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper
@@ -13,6 +14,8 @@ open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic =>
@@ -25,7 +28,7 @@ variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {TM UM TE UE B G
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 
-theorem sync_link_due_keeps_ip_state {s s' : Stack R MB} (h : Stack.sync_link_due s = ok s') : s'.ip = s.ip := by
+theorem sync_link_due_keeps_ip_state {s s' : stackOn! lm R MB} (h : Stack.sync_link_due lm.mem s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; rfl)
 
@@ -91,10 +94,10 @@ theorem deliver_ip_packet_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type}
 
 /-- A frame keeps what the other calls keep, if IP keeps it over the arrival of what Link hands up from the frame. -/
 theorem deliver_frame_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type} (upperInst : Upper U)
-    {st st' : Stack R MB} {u u' : U} {frame : Slice U8}
-    (arrive : ∀ {packet link a after}, StackDriven.Prepare.linkTakes.arrive st.link st.last_now { bytes := frame } = ok (.Up packet, link) →
+    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
+    (arrive : ∀ {packet link a after}, lm.takes.arrive st.link st.last_now { bytes := frame } = ok (.Up packet, link) →
       (ipTakes R MB).arrive st.ip st.last_now packet = ok (a, after) → IpKept P st.ip after)
-    (hDel : Stack.deliver_frame upperInst st u frame = ok (st', u')) :
+    (hDel : Stack.deliver_frame lm.mem upperInst st u frame = ok (st', u')) :
     IpKept P st.ip st'.ip := by
   unfold Stack.deliver_frame at hDel
   obtain ⟨⟨a, _⟩, up, hDel⟩ := Library.bind_ok_inv hDel
@@ -126,8 +129,8 @@ theorem deliver_frame_keeps_ip_property (keep : IpAnswerKeeper P) {U : Type} (up
       pop hstep; pop hstep; cases (Library.ok_pair_inj hstep).1; exact h1
 
 theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (upperInst : Upper U)
-    {st st' : Stack R MB} {u u' : U}
-    (hDrain : Stack.drain_link_up upperInst st u = ok (st', u')) :
+    {st st' : stackOn! lm R MB} {u u' : U}
+    (hDrain : Stack.drain_link_up lm.mem upperInst st u = ok (st', u')) :
     IpKept P st.ip st'.ip := by
   unfold Stack.drain_link_up at hDrain
   obtain ⟨⟨lFin, iFin, uFin⟩, hloop, hDrain⟩ := Library.bind_ok_inv hDrain
@@ -136,8 +139,8 @@ theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (uppe
   rw [sync_link_due_keeps_ip_state hsync]
   have hRun := (StackEffect.drain_link_up_loop_iff upperInst st.link st.ip u st.last_now
     (lFin, iFin, uFin)).mp hloop
-  have hLoop : ∀ {l0 : ArrayLink} {i0 : StackDriven.IpState R MB} {u0 : U}
-      {res : ArrayLink × StackDriven.IpState R MB × U},
+  have hLoop : ∀ {l0 : lm.State} {i0 : StackDriven.IpState R MB} {u0 : U}
+      {res : lm.State × StackDriven.IpState R MB × U},
       StackEffect.DrainRun upperInst st.last_now l0 i0 u0 res →
       IpKept P i0 res.2.1 := by
     intro l0 i0 u0 res run
@@ -151,8 +154,8 @@ theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (uppe
 
 /-- The maintenance every poll runs, with or without transports. -/
 theorem stack_poll_maintenance_now_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (upper : Upper U)
-    {before after : Stack R MB} {u u' : U} {changed : Bool}
-    (hMaint : Stack.poll_maintenance_now upper before u = ok (changed, after, u')) :
+    {before after : stackOn! lm R MB} {u u' : U} {changed : Bool}
+    (hMaint : Stack.poll_maintenance_now lm.mem upper before u = ok (changed, after, u')) :
     IpKept P before.ip after.ip := by
   unfold Stack.poll_maintenance_now at hMaint
   obtain ⟨⟨_, lower, _⟩, pull, hMaint⟩ := Library.bind_ok_inv hMaint
@@ -178,8 +181,8 @@ theorem stack_poll_maintenance_now_keeps_ip_property (keep : IpPullKeeper P) {U 
 
 theorem pull_phase_keeps_ip_property (keep : IpPullKeeper P)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : iface.InterfaceOf R MB} {ss ss' : Socks} {udpEmpty : Bool}
-    (hPull : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', ss')) :
+    {s s' : ifaceOn! lm R MB} {ss ss' : Socks} {udpEmpty : Bool}
+    (hPull : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', ss')) :
     IpKept P s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
   unfold iface.InterfaceOf.pull_phase at hPull
   obtain ⟨⟨chg, st1, ss1⟩, hMaint, hPull⟩ := Library.bind_ok_inv hPull
@@ -199,8 +202,8 @@ theorem pull_phase_keeps_ip_property (keep : IpPullKeeper P)
       pop hPull; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hPull)
       exact ⟨hM, rfl, rfl⟩
 
-theorem set_acquiring4_keeps_ip_property (keep : IpQuietKeeper P) {st st' : Stack R MB} {active : Bool}
-    (hset : Stack.set_acquiring4 st active = ok st') :
+theorem set_acquiring4_keeps_ip_property (keep : IpQuietKeeper P) {st st' : stackOn! lm R MB} {active : Bool}
+    (hset : Stack.set_acquiring4 lm.mem st active = ok st') :
     IpKept P st.ip st'.ip := by
   unfold Stack.set_acquiring4 at hset
   cases hm : st.link.medium <;> (

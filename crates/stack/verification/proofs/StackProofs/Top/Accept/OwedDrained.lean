@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.OwedTurnStep
 import StackProofs.Top.Accept.RecordedOrder
 import StackProofs.Top.Glue.LowerDrain
@@ -15,13 +16,15 @@ open StackGlue.Poll
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 variable {R MB : Usize} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
   {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
   {now : time.Instant} {udpEmpty before changed : Bool}
 
-local notation "State" => EgressState R MB D TM UM TE UE B G C O P Q Rows Addr
+local notation "State" => EgressState lm R MB D TM UM TE UE B G C O P Q Rows Addr
 
 /-- `calls` are what the device was asked from `dev` to `dev'`. -/
 def Asked (driver : device.Device D) (dev : D) (calls : List (PublicDeviceCall D)) (dev' : D) : Prop :=
@@ -56,7 +59,7 @@ private theorem RefusedNext.after {left : List StackBoundary.Frame} (a : List (P
   exact List.mem_append_right _ here
 
 /-- The first drain. When the loop goes on after it, nothing is owed any more. -/
-private theorem owed_drain {s s' : Stack R MB} {dev dev' : D} {continues : Bool}
+private theorem owed_drain {s s' : stackOn! lm R MB} {dev dev' : D} {continues : Bool}
     (run : StackGlue.LowerDrain driver now s dev before s' dev' continues changed) (owes : BareOwes rest s) :
     ∃ calls left, Asked driver dev calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       RefusedNext calls left ∧ (continues = true → left = []) := by
@@ -73,7 +76,7 @@ private theorem owed_drain {s s' : Stack R MB} {dev dev' : D} {continues : Bool}
     exact ⟨_, last, .append ⟨_, order⟩ order', sends.append sends', owes, refused.after calls, done⟩
 
 /-- Nothing is owed, and what the device was asked since `dev₀` wrote no ICMPv4 packet. -/
-private def Silent (driver : device.Device D) (dev₀ : D) (s : iface.InterfaceOf R MB) (dev : D) : Prop :=
+private def Silent (driver : device.Device D) (dev₀ : D) (s : ifaceOn! lm R MB) (dev : D) : Prop :=
   BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
 
 private theorem silent_kept (dev₀ : D) :
@@ -92,8 +95,8 @@ private theorem silent_kept (dev₀ : D) :
     rintro _ _ _ ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩
     exact ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
 
-private theorem silent_pulled {s s' : iface.InterfaceOf R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
-    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase tcp udp s set = ok (quiet, s', set')) :
+private theorem silent_pulled {s s' : ifaceOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
+    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase lm.mem tcp udp s set = ok (quiet, s', set')) :
     Silent driver dev₀ s dev → Silent driver dev₀ s' dev := fun ⟨owes, asked⟩ =>
   have ⟨ip, _, link, silent⟩ := pull_phase_silent owes.link owes.silent ran
   ⟨⟨link, silent, ip ▸ owes.ip, nofun⟩, asked⟩

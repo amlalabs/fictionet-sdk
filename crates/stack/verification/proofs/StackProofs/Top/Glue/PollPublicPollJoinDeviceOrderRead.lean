@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderModel
 import StackProofs.Top.Glue.PollRefusedCalls
 
@@ -9,6 +10,8 @@ recording device the second end holds the list, so the trace gives those very ca
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -159,7 +162,7 @@ theorem TxGrantTrace.entries {dev next : D × List (PublicDeviceEntry D)}
 /-- The receive of `poll_ingress_single`, with the release of its frame. -/
 theorem IngressSingleReceive.entries {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {acquiring active : Bool}
-    {ready out : EgressState R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr}
+    {ready out : EgressState lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive (recordingDevice driver) tcp udp acquiring active now ready frame answer out)
     (limit : Usize) : ∃ entries, out.dev.2 = ready.dev.2 ++ entries ∧
@@ -178,8 +181,8 @@ theorem IngressSingleReceive.entries {R MB : Usize} {TM UM TE UE B G C O U P Row
 theorem IngressSingleReceive.same_frame {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {acquiring active acquiring' active' : Bool}
-    {ready out : EgressState R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr}
-    {ready' out' : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {ready out : EgressState lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr}
+    {ready' out' : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
     {frame frame' : Option (Slice U8)} {answer answer' : iface.PollIngressSingleResult}
     (run : IngressSingleReceive (recordingDevice driver) tcp udp acquiring active now ready frame answer out)
     (plain : IngressSingleReceive driver tcp udp acquiring' active' now ready' frame' answer' out')

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -15,6 +16,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -404,9 +407,9 @@ private theorem retry_ephemeral_kept {slot : Usize} : ∀ (a : TcpSocks) (ends :
     · cases Library.ok_inj run; exact .refl _
 
 /-- `connect` keeps the table. -/
-theorem tcp_connect_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
+theorem tcp_connect_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
     {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote endpoint = ok (answer, after, i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts handle i remote endpoint = ok (answer, after, i')) :
     TcpCallKept tcp handle ts after := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
@@ -18,6 +19,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
@@ -36,7 +39,7 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept texts, .same time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
-theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
+theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : ifaceOn! lm R MB} {timestamp : time.Instant}
     (clock : MaintenanceClock before timestamp timed) :
     MaintenanceClock { before with stack := unlimitedStack before.stack } timestamp
       { timed with stack := unlimitedStack timed.stack } := by

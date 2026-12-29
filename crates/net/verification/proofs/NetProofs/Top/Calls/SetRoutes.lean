@@ -51,8 +51,8 @@ theorem set_routes_loop_returns (routes : Slice fictionet_net.iface.types.Route)
 
 /-- `Net::set_routes` runs the stack's `set_routes` on that list and nothing else. -/
 theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictionet_net.iface.types.Route) :
-    fictionet_net.net.Net.set_routes p.tcp p.udp n routes = (do
-      let r ← iface.InterfaceOf.set_routes n.iface.core (givenRoutes routes)
+    fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = (do
+      let r ← iface.InterfaceOf.set_routes p.link.mem n.iface.core (givenRoutes routes)
       ok (accepted r.1, { n with iface := { core := r.2 } })) := by
   obtain ⟨filled, loop, holds⟩ := set_routes_loop_returns routes
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE)
@@ -68,7 +68,7 @@ theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictione
 
 /-- So it is one public `set_routes` with that list, whose answer the user gets. -/
 theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Slice fictionet_net.iface.types.Route} {answer}
-    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = ok (answer, n')) :
     ∃ took next below, answer = accepted took ∧
       Leaves (before := stateOf n dev) (one (.setRoutes (givenRoutes routes) took next below)) (stateOf n' dev) := by
   rw [set_routes_eq] at ran
@@ -79,7 +79,7 @@ theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Sl
 
 /-- A refused route setting was too long or included a gateway the text excludes. -/
 theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
-    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp n routes = ok (.Err (), n')) :
+    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = ok (.Err (), n')) :
     8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
   rw [set_routes_eq] at ran
   obtain ⟨⟨took, _⟩, below, answered⟩ := Counted.bind_ok_inv ran

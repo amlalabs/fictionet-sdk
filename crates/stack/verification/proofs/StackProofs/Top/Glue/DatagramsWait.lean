@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.DatagramPathWaits6
 import StackProofs.Top.Glue.DatagramTakenWait4
 import StackProofs.Top.Glue.DatagramsOffered
@@ -26,25 +27,27 @@ open UdpLayerSim UdpLayerTop
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- A datagram between these addresses has the next hop it had at `t`, and waits for it. -/
-def DatagramWaits {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
+def DatagramWaits {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
   ∀ from_ to_ : U32, source = .V4 (core.num.U32.to_be_bytes from_) → destination = .V4 (core.num.U32.to_be_bytes to_) →
     from_ ≠ 0#u32 → PathWaits4 a t from_ to_ tos ∧ HasHop4 a t from_ to_ tos
 
 /-- The exact IPv6 deferral of a datagram with a named source. -/
-def DatagramDelays6 {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) : Prop :=
+def DatagramDelays6 {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) : Prop :=
   ∀ from_ to_ : U128, source = .V6 (core.num.U128.to_be_bytes from_) →
     destination = .V6 (core.num.U128.to_be_bytes to_) → from_ ≠ 0#u128 → DatagramDelay6 a t from_ to_
 
 /-- An unheld named IPv4 source uses the hop that IP's any-IP admission gives. -/
-def DatagramTakenWaits4 {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
+def DatagramTakenWaits4 {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
   ∀ from_ to_ : U32, source = .V4 (core.num.U32.to_be_bytes from_) → destination = .V4 (core.num.U32.to_be_bytes to_) →
     from_ ≠ 0#u32 → DatagramTakenWait4 a t from_ to_ tos
 
 /-- The path of the datagram in either address family. -/
-structure DatagramPathWaits {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) (tos : U8) : Prop where
+structure DatagramPathWaits {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) (tos : U8) : Prop where
   held4 : DatagramWaits a t source destination tos
   taken4 : DatagramTakenWaits4 a t source destination tos
   six : DatagramDelays6 a t source destination
@@ -52,15 +55,15 @@ structure DatagramPathWaits {R MB : Usize} (a : Stack R MB) (t : U64) (source de
   not_limited : destination ≠ .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)
 
 /-- UDP put it off at the clock of the stack, and it waits. -/
-def DatagramWaitsNow {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
+def DatagramWaitsNow {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
   t = a.last_now ∧ DatagramPathWaits a t source destination tos
 
 /-- UDP did not put it off later, and it waits if UDP put it off then. -/
-def DatagramMayWait {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
+def DatagramMayWait {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : Address) (tos : U8) : Prop :=
   t.val ≤ a.last_now.val ∧ (t = a.last_now → DatagramPathWaits a t source destination tos)
 
 /-- `Q` holds of every datagram UDP put off, at the time it was put off. -/
-def EachPutOff (p : PublicProfile) (Q : Stack p.R p.MB → U64 → Address → Address → U8 → Prop) (a : Stack p.R p.MB)
+def EachPutOff (p : PublicProfile) (Q : stackOn! p.link p.R p.MB → U64 → Address → Address → U8 → Prop) (a : stackOn! p.link p.R p.MB)
     (ss : p.Sockets) : Prop := ∀ t : U64, DatagramsPutOff p t.val (Q a t) ss.udp
 
 abbrev DatagramsWait (p : PublicProfile) := EachPutOff p DatagramWaitsNow
@@ -72,7 +75,7 @@ local macro "pop " h:ident : tactic =>
 local macro "pop2 " h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h:ident; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-variable {p : PublicProfile} {a b : Stack p.R p.MB} {ss : p.Sockets}
+variable {p : PublicProfile} {a b : stackOn! p.link p.R p.MB} {ss : p.Sockets}
 
 local notation "udpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -100,20 +103,20 @@ theorem DatagramMayWait.untold {t : U64} {source destination tos} (waits : Datag
 theorem DatagramWaitsNow.may {t : U64} {source destination tos} (waits : DatagramWaitsNow a t source destination tos) :
     DatagramMayWait a t source destination tos := ⟨(congrArg _ waits.1).le, fun _ => waits.2⟩
 
-theorem EachPutOff.weaker {Q Q' : Stack p.R p.MB → U64 → Address → Address → U8 → Prop} (put : EachPutOff p Q a ss)
+theorem EachPutOff.weaker {Q Q' : stackOn! p.link p.R p.MB → U64 → Address → Address → U8 → Prop} (put : EachPutOff p Q a ss)
     (weaker : ∀ {t source destination tos}, Q a t source destination tos → Q' b t source destination tos) : EachPutOff p Q' b ss :=
   fun t => (put t).weaker fun _ _ _ => weaker
 
-private theorem emit_udp_ip_host {s after : Stack p.R p.MB} {u u' : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {plan out out'} (ran : tx.Stack.emit_udp_ip udpMem s u plan out = ok (after, u', out')) :
+private theorem emit_udp_ip_host {s after : stackOn! p.link p.R p.MB} {u u' : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+    {plan out out'} (ran : tx.Stack.emit_udp_ip p.link.mem udpMem s u plan out = ok (after, u', out')) :
     u' = u ∨ ∃ now room written, (udpLayer udpMem).emit u now room = ok (u', written) := by
   unfold tx.Stack.emit_udp_ip at ran; dsimp only at ran; split at ran
   · pop2 ran; obtain ⟨⟨_, _⟩, emit, ran⟩ := Library.bind_ok_inv ran
     pop2 ran; pop2 ran; cases Library.ok_inj ran; exact .inr ⟨s.last_now, _, _, emit⟩
   · cases Library.ok_inj ran; exact .inl rfl
 
-private theorem emit_udp_eth_host {s after : Stack p.R p.MB} {u u' : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {plan out out'} (ran : tx.Stack.emit_udp_eth udpMem s u plan out = ok (after, u', out')) :
+private theorem emit_udp_eth_host {s after : stackOn! p.link p.R p.MB} {u u' : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+    {plan out out'} (ran : tx.Stack.emit_udp_eth p.link.mem udpMem s u plan out = ok (after, u', out')) :
     u' = u ∨ ∃ now room written, (udpLayer udpMem).emit u now room = ok (u', written) := by
   unfold tx.Stack.emit_udp_eth at ran; dsimp only at ran; split at ran
   · pop2 ran; obtain ⟨⟨_, _⟩, emit, ran⟩ := Library.bind_ok_inv ran
@@ -128,7 +131,7 @@ private theorem emit_udp_eth_host {s after : Stack p.R p.MB} {u u' : fictionet_l
 theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : DatagramsWait p s.ifaceState.stack s.sockets)
-    (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : DatagramsWait p after.ifaceState.stack after.sockets := by
   intro t
   obtain ⟨m, there, turn⟩ := here
@@ -163,7 +166,7 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
       (carried : (ipTakes p.R p.MB).LayerInst.header s.ifaceState.stack.ip header.requested = ok (answer, ip))
       (takes : ∀ why, answer ≠ .Never why)
       (below : ∀ ready, answer = .Now ready → ∃ headed,
-        StackDriven.Prepare.linkTakes.LayerInst.header s.ifaceState.stack.link ready.requested = ok (.Later, headed))
+        p.link.takes.LayerInst.header s.ifaceState.stack.link ready.requested = ok (.Later, headed))
       (told : (match (generalizing := false) token with
         | none => ok host
         | some hop => (udpLayer udpMem).waiting_for_v6 host hop) = ok marked)

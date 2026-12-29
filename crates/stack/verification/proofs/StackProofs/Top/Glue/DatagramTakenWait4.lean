@@ -1,25 +1,28 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PathWaits4
 
 /-! # How a datagram from an IPv4 source taken by any-IP waits -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop LinkLayerTop
-open StackDriven.Prepare (ipTakes linkTakes)
+open StackDriven.Prepare (ipTakes)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- IP admitted the unheld source and the hop it chose still waits. -/
-def DatagramTakenWait4 {R MB : Usize} (a : Stack R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
+def DatagramTakenWait4 {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
   ∀ view, IpReads (ipMem R MB) a.ip view → view.holds4 source = false →
     let at_ := { view.toIpAdmissionView with stored := t }
     at_.takes4 source = true ∧
       ∃ hop, at_.nextHop4 t source destination tos = some hop ∧
         (StillAsks a.link hop t ∨ a.lookups = .PutOff)
 
-theorem DatagramTakenWait4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {source destination : U32} {tos : U8}
+theorem DatagramTakenWait4.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U32} {tos : U8}
     (waits : DatagramTakenWait4 a t source destination tos) (untold : Untold a b) :
     DatagramTakenWait4 b t source destination tos := by
   intro view reads unheld
@@ -34,7 +37,7 @@ theorem DatagramTakenWait4.untold {R MB : Usize} {a b : Stack R MB} {t : U64} {s
   rw [same]
   exact ⟨takes, hop, goes, kept⟩
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : Stack p.R p.MB}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.R p.MB}
   {source destination : U32} {tos : U8} {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 private theorem answered (at_ : LowerAt m (unlimitedStack i.stack)) (asks : AsksPath4 source destination tos request)
@@ -76,9 +79,9 @@ theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header ip}
     (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
-    (hop : linkTakes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
-    (want : linkTakes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
-    (resolving : linkTakes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
+    (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
+    (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
+    (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
     (same : next.link = link ∧ next.ip = ip) :
     DatagramTakenWait4 next i.stack.last_now source destination tos := by
   intro view reads unheld

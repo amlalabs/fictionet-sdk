@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.BareIngress
 import StackProofs.Top.Glue.EthernetIngress
@@ -12,6 +13,8 @@ open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 open StackDriven.Prepare (transportsTakes transportsLearns)
@@ -25,27 +28,27 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 def deliverForBranch (IS_IP ACQUIRING : Bool)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (st : Stack R MB)
+    (st : stackOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (frame : Slice U8) :
-    Result (Stack R MB ×
+    Result (stackOn! lm R MB ×
       sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :=
-  if ACQUIRING then Stack.deliver_frame (socketUpper tcp udp) st ss frame
-  else if IS_IP then Stack.deliver_frame_ip (socketUpper tcp udp) st ss frame
-  else Stack.deliver_frame_eth (socketUpper tcp udp) st ss frame
+  if ACQUIRING then Stack.deliver_frame lm.mem (socketUpper tcp udp) st ss frame
+  else if IS_IP then Stack.deliver_frame_ip lm.mem (socketUpper tcp udp) st ss frame
+  else Stack.deliver_frame_eth lm.mem (socketUpper tcp udp) st ss frame
 
 /-- On any `(IS_IP, ACQUIRING)` branch, `deliverForBranch` equals `Stack.deliver_frame`
 once non-acquiring calls match `s.stack.link.medium`. -/
 theorem deliver_branch_eq (IS_IP ACQUIRING : Bool)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (st : Stack R MB)
+    (st : stackOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (frame : Slice U8)
     (mediumOk : ACQUIRING = false →
       (IS_IP = true → st.link.medium = .Ip) ∧ (IS_IP = false → st.link.medium = .Ethernet)) :
     deliverForBranch IS_IP ACQUIRING tcp udp st ss frame =
-      Stack.deliver_frame (socketUpper tcp udp) st ss frame := by
+      Stack.deliver_frame lm.mem (socketUpper tcp udp) st ss frame := by
   unfold deliverForBranch
   cases ACQUIRING with
   | true => rfl
@@ -60,7 +63,7 @@ theorem deliver_branch_eq (IS_IP ACQUIRING : Bool)
 structure SocketDispatchHyp
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : iface.InterfaceOf R MB)
+    (s : ifaceOn! lm R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control) : Prop where
   unblockedEq :

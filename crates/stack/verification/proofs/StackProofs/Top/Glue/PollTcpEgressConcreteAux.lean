@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import IpLayer.Effect.Host.HeaderFor
@@ -15,11 +16,13 @@ or any `deviceMtu` cap. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
-open StackDriven.Prepare (ipLayer ipTakes linkTakes networkTakes)
-open StackEffect.Tx (ipMem linkMem)
+open StackDriven.Prepare (ipLayer ipTakes networkTakes)
+open StackEffect.Tx (ipMem)
 open Machines.Calls
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -39,8 +42,8 @@ private theorem next_hop6_is_v6
 ready header, both the destination and IP's chosen next hop are IPv6 addresses
 on a link with IPv6 disabled (`v6DisabledHop`). -/
 theorem ip_ready_v6_next_hop_disabled
-    {s : Stack R MB} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    (notCarried : Link.supports_family linkMem s.link request.destination = ok false)
+    {s : stackOn! lm R MB} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    (notCarried : Link.supports_family lm.mem s.link request.destination = ok false)
     (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
     LinkEffect.v6DisabledHop s.link request.destination ∧
     LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
@@ -89,16 +92,16 @@ theorem ip_ready_v6_next_hop_disabled
 `Chain.resolving_v6` on `(Link, waitingIp)` still sees `.Later` from IP and
 returns `none` without modifying state. -/
 theorem ip_want_keeps_resolving_v6_none
-    {link : StackDriven.LinkState} {ip waitingIp : StackDriven.IpState R MB}
+    {link : lm.State} {ip waitingIp : StackDriven.IpState R MB}
     {pending : layer.Pending (Frame U32)} {tick : U64} {req : IpSend U32 Unit}
     (waiting : (ipLayer R MB).header ip req = ok (.Later, ip))
     (want : (ipLayer R MB).want ip tick req = ok waitingIp) :
-    (networkTakes R MB).LayerInst.resolving_v6 ⟨link, waitingIp, pending⟩ req =
+    (networkTakes lm R MB).LayerInst.resolving_v6 ⟨link, waitingIp, pending⟩ req =
       ok (none, ⟨link, waitingIp, pending⟩) := by
   have hStillLater : (ipLayer R MB).header waitingIp req = ok (.Later, waitingIp) :=
     IpLayerTop.want_keeps_header want waiting
   change layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6 (ipTakes R MB) (ipLayer R MB)
-    linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
+    lm.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
     ⟨link, _, pending⟩ req = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
   rw [hStillLater, bind_ok]
@@ -119,12 +122,12 @@ theorem ip_header_of_host_header_for
   rw [h, bind_ok]
 
 private theorem link_header_len_le_header
-    {link headed : StackDriven.LinkState} {req : Frame U32}
+    {link headed : lm.State} {req : Frame U32}
     {offer : layer.Header fictionet_interface_frames.Device}
-    (h : linkTakes.LayerInst.header link req = ok (.Now offer, headed)) :
+    (h : lm.takes.LayerInst.header link req = ok (.Now offer, headed)) :
     offer.len.val ≤ HEADER.val := by
-  have hRead := LinkEffect.header_answer_of_ok linkMem link headed req (.Now offer) h
-  cases (LinkEffect.header_effect linkMem link req (.Now offer)).mp hRead with
+  have hRead := LinkEffect.header_answer_of_ok lm.mem link headed req (.Now offer) h
+  cases (LinkEffect.header_effect lm.mem link req (.Now offer)).mp hRead with
   | bare _ _ _ => simp [HEADER]
   | v4 _ _ _ hV4 => cases hV4; exact Nat.le_refl _
   | v6 _ _ _ _ hV6 => cases hV6; exact Nat.le_refl _
@@ -134,34 +137,34 @@ guarantee that the composed network chain's `prepare` succeeds on any pending
 tag and tick (discharging the post-retry `lower` obligation in all five TCP
 retry cases without `ChainInv` or any `deviceMtu` cap). -/
 theorem network_prepare_ok_of_live
-    {LE LF LU LW LN LQ LA : Type} {linkApi : Api StackDriven.LinkState LQ LA}
+    {LE LF LU LW LN LQ LA : Type} {linkApi : Api lm.State LQ LA}
     {linkRfc : Machines.Rfc LE LF LU LW LN}
     {linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown linkLogs linkHistory}
     {IE IF IU IW IN IQ IA : Type} {ipApi : Api (StackDriven.IpState R MB) IQ IA}
     {ipRfc : Machines.Rfc IE IF IU IW IN}
     {ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival ipLogs ipHistory}
-    (linkSpec : MeetsRfc linkTakes linkApi linkRfc
+    (linkSpec : MeetsRfc lm.takes linkApi linkRfc
       linkReading linkBound linkBack linkBackUp linkRel linkSized linkSizedDown)
     (ipSpec : MeetsRfc (ipTakes R MB) ipApi ipRfc
       ipReading ipBound ipBack ipBackUp ipRel ipSized ipSizedDown ipWait ipArrival)
-    (retryCalls : JoinCalls linkTakes.LayerInst (ipLayer R MB)
+    (retryCalls : JoinCalls lm.takes.LayerInst (ipLayer R MB)
       (fun state history => ∃ log, ipRel state log history))
     (bound : HEADER.val + ipBound ≤ Usize.max)
-    {link : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
+    {link : lm.State} {ip : StackDriven.IpState R MB}
     (linkLive : linkRel link linkLogs linkHistory)
     (ipLive : ipRel ip ipLogs ipHistory)
     (pending : layer.Pending (Frame U32)) (tick : U64) :
     ∃ lowerOffer finalNetwork,
-      (networkTakes R MB).LayerInst.prepare ⟨link, ip, pending⟩ tick =
+      (networkTakes lm R MB).LayerInst.prepare ⟨link, ip, pending⟩ tick =
         ok (lowerOffer, finalNetwork) := by
-  suffices ∀ (L : layer.Layer StackDriven.LinkState (Frame U32) fictionet_interface_frames.Device SendRefusal)
+  suffices ∀ (L : layer.Layer lm.State (Frame U32) fictionet_interface_frames.Device SendRefusal)
       (U : layer.Layer (StackDriven.IpState R MB) (IpSend U32 Unit) (Frame U32) SendRefusal),
-      L = linkTakes.LayerInst → U = ipLayer R MB →
+      L = lm.takes.LayerInst → U = ipLayer R MB →
       ∃ o l' ip' p', layer.prepare_through L U link ip pending tick = ok (o, l', ip', p') by
-    obtain ⟨o, l', ip', p', h⟩ := this linkTakes.LayerInst (ipLayer R MB) rfl rfl
+    obtain ⟨o, l', ip', p', h⟩ := this lm.takes.LayerInst (ipLayer R MB) rfl rfl
     refine ⟨o, ⟨l', ip', p'⟩, ?_⟩
     change layer.Chain.Insts.Fictionet_coreLayerLayer.prepare (ipTakes R MB) (ipLayer R MB)
-      linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
+      lm.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
       ⟨link, ip, pending⟩ tick = _
     unfold layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
     rw [h, bind_ok]
@@ -206,10 +209,10 @@ theorem network_prepare_ok_of_live
       | Later =>
         obtain ⟨waiting, _, hWant, waitingLive, _⟩ := linkSpec.want tick unit.requested link2Live
         obtain ⟨firstWake, hWakes, _⟩ := linkSpec.wake waitingLive
-        obtain ⟨retry, hWantRetry⟩ : ∃ retry, linkTakes.LayerInst.want_retry _ tick unit.requested =
-            ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want linkMem hWant hWakes⟩
+        obtain ⟨retry, hWantRetry⟩ : ∃ retry, lm.takes.LayerInst.want_retry _ tick unit.requested =
+            ok (some retry, waiting) := ⟨_, LinkLayerTop.want_retry_of_want lm.mem hWant hWakes⟩
         obtain ⟨token, hResolving, _⟩ := LinkEffect.resolving_v6_read waiting unit.requested
-        change linkTakes.LayerInst.resolving_v6 waiting unit.requested =
+        change lm.takes.LayerInst.resolving_v6 waiting unit.requested =
           ok (token, waiting) at hResolving
         obtain ⟨oNext, link5, _, hLinkPrep2, link5Live, _⟩ := linkSpec.prepare tick waitingLive
         obtain ⟨finalWake, hFinalWake, _⟩ := linkSpec.wake link5Live
@@ -225,7 +228,7 @@ theorem network_prepare_ok_of_live
         have hDeferGoal : ∀ {o' : Option (layer.Header fictionet_interface_frames.Device)}
             {p'' : layer.Pending (Frame U32)} (r : layer.Retry),
             ∃ (o : Option (layer.Header fictionet_interface_frames.Device))
-              (l' : StackDriven.LinkState) (ip' : StackDriven.IpState R MB)
+              (l' : lm.State) (ip' : StackDriven.IpState R MB)
               (p' : layer.Pending (Frame U32)),
               (do let upper3 ← U.deferred_for ip1 tick r; ok (o', link5, upper3, p'')) =
                 ok (o, l', ip', p') := by

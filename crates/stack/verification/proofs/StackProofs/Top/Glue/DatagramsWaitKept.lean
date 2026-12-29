@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.DatagramsWait
 import StackProofs.Top.Glue.PollRankUdpFrame
@@ -15,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem EachPutOff.carried {Q : Stack p.R p.MB → U64 → Address → Address → U8 → Prop}
+private theorem EachPutOff.carried {Q : stackOn! p.link p.R p.MB → U64 → Address → Address → U8 → Prop}
     (untold : ∀ {a b t source destination tos}, Q a t source destination tos → Untold a b → Q b t source destination tos) :
     WaitsCarried p (EachPutOff p Q) where
   untold waits same := waits.weaker (untold · same)

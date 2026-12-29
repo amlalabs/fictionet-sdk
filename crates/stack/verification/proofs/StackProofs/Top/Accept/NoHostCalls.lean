@@ -64,7 +64,7 @@ theorem listen_port_no_call {at_ : sockets.ListenEndpoint} {answer : core.result
 theorem connect_unknown_no_call {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ConnectError} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     (PublicCall.connect (p := p) handle minted remote from_ _ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpConnectCalls, row, Std.bind_ok]
@@ -76,8 +76,8 @@ theorem connect_busy_no_call {remote : addresses.Endpoint} {from_ : sockets.List
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (why : StackEffect.tcpConnectFrom state = false ∨ StackEffect.tcpConnectFrom state = true ∧
-      ∃ e, sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
+      ∃ e, sockets.tcp_calls.active_ends p.link.mem before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
     (PublicCall.connect (p := p) handle minted remote from_ _ _ _ ran).TcpCallsOf [] := by
   rcases why with past | ⟨opens, e, ends_⟩

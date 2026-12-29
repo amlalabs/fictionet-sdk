@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Routed.ReasmLater
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollEndWakeIp
@@ -20,6 +21,8 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- What IP is asked for to send opens no reassembly. -/
@@ -35,7 +38,7 @@ theorem reasmKeeper {R MB : Usize} (clock : Nat) : IpSendKeeper (R := R) (MB := 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- `ReasmLater` at the clock of the stack. -/
-def ReasmSettled {R MB : Usize} (s : Stack R MB) : Prop := ReasmLater (ipMem R MB) s.ip s.last_now.val
+def ReasmSettled {R MB : Usize} (s : stackOn! lm R MB) : Prop := ReasmLater (ipMem R MB) s.ip s.last_now.val
 
 theorem reasm_steps_keep :
     EgressLoopKeep (fun (s : p.Iface) (_ : p.D) => ReasmSettled s.stack) isIp p.driver now p.tcp p.udp where
@@ -72,7 +75,7 @@ theorem PublicLoopState.expired {s : p.State} {ip : StackEffect.StackIp p.R p.MB
   rwa [now_] at later
 
 /-- After a drain that goes on. -/
-theorem PublicLoopState.drained_reasm (laws : PublicPollStepLaws p) {s : p.State} {stack : Stack p.R p.MB} {dev : p.D}
+theorem PublicLoopState.drained_reasm (laws : PublicPollStepLaws p) {s : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D}
     {marked changed : Bool} (here : PublicLoopState p isIp s)
     (run : LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed) : ReasmSettled stack := by
   obtain ⟨_, waits⟩ := drained_rests ip_rest_kept laws (s := s.ifaceState) run rfl here

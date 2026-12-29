@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuietReadback
@@ -10,6 +11,8 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -87,7 +90,7 @@ structure LoopbackFirstFinClientAckFields (sent : LoopbackTcpRow) : Prop where
 /-- The exact reached first FIN sends one control sequence number from the
 same drained client, with its retained ring, flight, scoreboard and clocks. -/
 theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
-    {ifc : iface.InterfaceOf 7172#usize standardMessages} {ss : AppVecSockets} {packet out : Slice U8}
+    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {packet out : Slice U8}
     {sentServer : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientHandle : sockets.TcpHandle} {serverEnd : U64}
     (echo : LoopbackTcpEchoFourthFifth ifc ss packet sentServer extra clientHandle out serverEnd)

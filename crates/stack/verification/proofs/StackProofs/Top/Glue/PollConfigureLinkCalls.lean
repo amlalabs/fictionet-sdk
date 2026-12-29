@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Address4
 import LinkLayer.Top.Address6
 import StackProofs.Effect.Stack.ConfigureLoops
@@ -15,11 +16,12 @@ loops pass on. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
 
 open LinkLayerForm
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -29,50 +31,50 @@ def asked6 (addrs6 : Array Cidr6 8#usize) (len6 : Usize) : List U128 :=
 
 /-- The run of `configure_loop2` from place `at_`, with the addresses it withdrew. -/
 inductive ConfigureWithdrawals (addrs6 : Array Cidr6 8#usize) (now : U64) (len6 : Usize) :
-    StackDriven.LinkState → Usize → List U128 → StackDriven.LinkState → Prop
-  | done {link : StackDriven.LinkState} {at_ : Usize} (last : ¬ at_ < link.nd.own_len) :
+    lm.State → Usize → List U128 → lm.State → Prop
+  | done {link : lm.State} {at_ : Usize} (last : ¬ at_ < link.nd.own_len) :
       ConfigureWithdrawals addrs6 now len6 link at_ [] link
-  | kept {link out : StackDriven.LinkState} {at_ next : Usize} {own : nd.Own} {gone : List U128}
+  | kept {link out : lm.State} {at_ next : Usize} {own : nd.Own} {gone : List U128}
       (more : at_ < link.nd.own_len) (read : Array.index_usize link.nd.own at_ = ok own)
       (wanted : contains_addr6 addrs6 len6 own.address = ok true) (step : at_ + 1#usize = ok next)
       (rest : ConfigureWithdrawals addrs6 now len6 link next gone out) :
       ConfigureWithdrawals addrs6 now len6 link at_ gone out
-  | withdrawn {link next out : StackDriven.LinkState} {at_ : Usize} {own : nd.Own} {gone : List U128}
+  | withdrawn {link next out : lm.State} {at_ : Usize} {own : nd.Own} {gone : List U128}
       (more : at_ < link.nd.own_len) (read : Array.index_usize link.nd.own at_ = ok own)
       (unwanted : contains_addr6 addrs6 len6 own.address = ok false)
-      (call : discovery.Link.request linkMem link now (.Withdraw own.address) = ok next)
+      (call : discovery.Link.request lm.mem link now (.Withdraw own.address) = ok next)
       (rest : ConfigureWithdrawals addrs6 now len6 next at_ gone out) :
       ConfigureWithdrawals addrs6 now len6 link at_ (own.address :: gone) out
 
 /-- The run of `configure_loop3` from place `j`, with the addresses it installed.
 An address the Link holds makes no call and leaves the same Link. -/
 inductive ConfigureInstalls (addrs6 : Array Cidr6 8#usize) (now : U64) (len6 : Usize) :
-    StackDriven.LinkState → Usize → List U128 → StackDriven.LinkState → Prop
-  | done {link : StackDriven.LinkState} {j : Usize} (last : ¬ j < len6) :
+    lm.State → Usize → List U128 → lm.State → Prop
+  | done {link : lm.State} {j : Usize} (last : ¬ j < len6) :
       ConfigureInstalls addrs6 now len6 link j [] link
-  | held {link out : StackDriven.LinkState} {j next slot : Usize} {cidr : Cidr6} {added : List U128}
+  | held {link out : lm.State} {j next slot : Usize} {cidr : Cidr6} {added : List U128}
       (more : j < len6) (read : Array.index_usize addrs6 j = ok cidr)
-      (place : nd.Nd.own_place linkMem link.nd cidr.address = ok slot) (found : slot ≠ link.nd.own_len)
+      (place : nd.Nd.own_place lm.mem link.nd cidr.address = ok slot) (found : slot ≠ link.nd.own_len)
       (step : j + 1#usize = ok next)
       (rest : ConfigureInstalls addrs6 now len6 link next added out) :
       ConfigureInstalls addrs6 now len6 link j added out
-  | installed {link after out : StackDriven.LinkState} {j next : Usize} {cidr : Cidr6} {added : List U128}
+  | installed {link after out : lm.State} {j next : Usize} {cidr : Cidr6} {added : List U128}
       (more : j < len6) (read : Array.index_usize addrs6 j = ok cidr)
-      (missing : nd.Nd.own_place linkMem link.nd cidr.address = ok link.nd.own_len)
-      (call : discovery.Link.request linkMem link now (.Install cidr.address false none none) = ok after)
+      (missing : nd.Nd.own_place lm.mem link.nd cidr.address = ok link.nd.own_len)
+      (call : discovery.Link.request lm.mem link now (.Install cidr.address false none none) = ok after)
       (step : j + 1#usize = ok next)
       (rest : ConfigureInstalls addrs6 now len6 after next added out) :
       ConfigureInstalls addrs6 now len6 link j (cidr.address :: added) out
 
 /-- A run of IPv4 address requests on the Link, in order. -/
-inductive LinkAddress4Run : StackDriven.LinkState → StackDriven.LinkState → Prop
-  | done (link : StackDriven.LinkState) : LinkAddress4Run link link
-  | call {link next out : StackDriven.LinkState} {request : fictionet_interface_packets.Address4Request}
-      (run : Link.address4 linkMem link request = ok next) (rest : LinkAddress4Run next out) :
+inductive LinkAddress4Run : lm.State → lm.State → Prop
+  | done (link : lm.State) : LinkAddress4Run link link
+  | call {link next out : lm.State} {request : fictionet_interface_packets.Address4Request}
+      (run : Link.address4 lm.mem link request = ok next) (rest : LinkAddress4Run next out) :
       LinkAddress4Run link out
 
 /-- IPv4 address requests leave Link no more than its four addresses. -/
-theorem LinkAddress4Run.few {link out : StackDriven.LinkState} (calls : LinkAddress4Run link out)
+theorem LinkAddress4Run.few {link out : lm.State} (calls : LinkAddress4Run link out)
     (rows : link.addresses_len.val ≤ 4) : out.addresses_len.val ≤ 4 := by
   induction calls with
   | done _ => exact rows
@@ -81,7 +83,7 @@ theorem LinkAddress4Run.few {link out : StackDriven.LinkState} (calls : LinkAddr
     | Install _ => exact ih (LinkAddress4.install_leaves rows run).2
     | Withdraw _ => exact ih (LinkAddress4.withdraw_leaves rows run).2
 
-variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The withdrawals and installs of one accepted configuration, between its
@@ -94,12 +96,12 @@ structure NativeStackConfigureStages.LinkCalls
     stages.linkInstalled
 
 theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
+    {link : lm.State} {t : _}
+    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
-    (motive := fun f => ∀ (link : StackDriven.LinkState) at_ t, f link at_ = ok t → LinkAddress4Run link (unpackLoop0 t))
-    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) _ t => LinkAddress4Run link (unpackLoop0 t))
+  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+    (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t → LinkAddress4Run link (unpackLoop0 t))
+    (Loop.answers_admissible2 fun (link : lm.State) _ t => LinkAddress4Run link (unpackLoop0 t))
     ?_ link at_ t
   intro rec ih link at_ t h
   dsimp only at h
@@ -119,9 +121,9 @@ theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     exact .done link
 
 theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {host host' : StackHost R MB} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
     LinkAddress4Run link link' := by
   replace run := StackEffect.configure_loop1_rounds.mp run
   induction run with
@@ -132,11 +134,11 @@ theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     · cases Library.ok_inj call; exact ih
 
 theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
+    {link : lm.State} {t : _}
+    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t) :
     ∃ gone, ConfigureWithdrawals addrs6 now len6 link at_ gone (unpackLoop3 t) := by
   revert run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop2.fixpoint_induct lm.mem addrs6 now len6
     (motive := fun f => ∀ link at_ t, f link at_ = ok t →
       ∃ gone, ConfigureWithdrawals addrs6 now len6 link at_ gone (unpackLoop3 t))
     (Loop.answers_admissible2 fun link at_ t =>
@@ -164,11 +166,11 @@ theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 a
     exact ⟨[], .done more⟩
 
 theorem configure_loop3_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState}
-    (run : Stack.configure_loop3 addrs6 now len6 link j = ok out) :
+    {link out : lm.State}
+    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok out) :
     ∃ added, ConfigureInstalls addrs6 now len6 link j added out := by
   revert run
-  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop3.fixpoint_induct lm.mem addrs6 now len6
     (motive := fun f => ∀ link j out, f link j = ok out →
       ∃ added, ConfigureInstalls addrs6 now len6 link j added out)
     (Loop.answers_admissible2 fun link j out =>
@@ -205,7 +207,7 @@ theorem NativeStackConfigureStages.linkCalls
 
 /-- With no address asked for, nothing is installed. -/
 theorem ConfigureInstalls.none_asked {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState} {added : List U128}
+    {link out : lm.State} {added : List U128}
     (installs : ConfigureInstalls addrs6 now len6 link j added out) (empty : len6.val ≤ j.val) :
     added = [] := by
   cases installs with
@@ -214,7 +216,7 @@ theorem ConfigureInstalls.none_asked {addrs6 : Array Cidr6 8#usize} {now : U64} 
 
 /-- With every address held, the Link comes back as it was. -/
 theorem ConfigureInstalls.none_added {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : StackDriven.LinkState} (installs : ConfigureInstalls addrs6 now len6 link j [] out) :
+    {link out : lm.State} (installs : ConfigureInstalls addrs6 now len6 link j [] out) :
     out = link := by
   generalize none : ([] : List U128) = added at installs
   induction installs with
@@ -247,7 +249,7 @@ theorem NativeStackConfigureStages.rows_before_withdrawals
 
 /-- Past the last row, nothing is withdrawn. -/
 theorem ConfigureWithdrawals.none_left {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link out : StackDriven.LinkState} {gone : List U128}
+    {link out : lm.State} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (stop : ¬ at_ < link.nd.own_len) :
     gone = [] := by
   cases calls with

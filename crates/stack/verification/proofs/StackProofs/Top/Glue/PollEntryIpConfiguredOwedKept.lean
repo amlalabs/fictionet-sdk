@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import IpLayer.Lemmas.NativeOwedAnswers
 import IpLayer.Lemmas.NativeOwedSourceAdmission
@@ -14,6 +15,8 @@ open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerV6 IpLayerReroute I
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
+
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
@@ -145,7 +148,7 @@ theorem native_recheck6_route {ip : StackDriven.IpState R MB} (ring)
 
 section Configuration
 
-variable {before out : Stack R MB}
+variable {before out : stackOn! lm R MB}
   {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 

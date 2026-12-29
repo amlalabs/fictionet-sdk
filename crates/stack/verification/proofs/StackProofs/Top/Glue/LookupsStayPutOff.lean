@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareTcpEth
@@ -18,16 +19,18 @@ open StackEffect.Tx
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {a b s s' : Stack R MB}
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {a b s s' : stackOn! lm R MB}
 
-abbrev LookupsStayPutOff (a b : Stack R MB) : Prop := a.lookups = .PutOff → b.lookups = .PutOff
+abbrev LookupsStayPutOff (a b : stackOn! lm R MB) : Prop := a.lookups = .PutOff → b.lookups = .PutOff
 
 /-- The turn of the lookups is as it was, or one was put off. -/
-def LookupsLeft (a b : Stack R MB) : Prop := b.lookups = a.lookups ∨ b.lookups = .PutOff
+def LookupsLeft (a b : stackOn! lm R MB) : Prop := b.lookups = a.lookups ∨ b.lookups = .PutOff
 
-theorem LookupsLeft.trans {c : Stack R MB} (first : LookupsLeft a b) (second : LookupsLeft b c) : LookupsLeft a c :=
+theorem LookupsLeft.trans {c : stackOn! lm R MB} (first : LookupsLeft a b) (second : LookupsLeft b c) : LookupsLeft a c :=
   second.elim (fun same => first.imp same.trans same.trans) .inr
 
 theorem LookupsLeft.put_off (left : LookupsLeft a b) : LookupsStayPutOff a b := fun off => left.elim (·.trans off) id
@@ -43,7 +46,7 @@ private theorem asked {now request} (ran : ask a now request = ok b) : LookupsLe
   · exact .inl rfl
   · exact .inr rfl
 
-private theorem synced (ran : Stack.sync_link_due a = ok b) : LookupsLeft a b := by
+private theorem synced (ran : Stack.sync_link_due lm.mem a = ok b) : LookupsLeft a b := by
   rw [StackEffect.sync_link_due_run] at ran
   cases Library.ok_inj ran
   exact .inl rfl
@@ -58,7 +61,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
 private theorem emit_tcp_ip {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_ip tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
+    (ran : tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsLeft s s' := by
   unfold tx.Stack.emit_tcp_ip at ran; dsimp only at ran
   split at ran
@@ -69,7 +72,7 @@ private theorem emit_tcp_ip {host host' plan out out'}
   · cases (Library.ok_pair_inj ran).1; exact .inl rfl
 
 private theorem emit_tcp_eth {host host' plan out out'}
-    (ran : tx.Stack.emit_tcp_eth tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
+    (ran : tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsLeft s s' := by
   unfold tx.Stack.emit_tcp_eth at ran; dsimp only at ran
   split at ran
@@ -92,7 +95,7 @@ private theorem emit_tcp_eth {host host' plan out out'}
   · cases (Library.ok_pair_inj ran).1; exact .inl rfl
 
 private theorem emit_udp_ip {host host' plan out out'}
-    (ran : tx.Stack.emit_udp_ip udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
+    (ran : tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsLeft s s' := by
   unfold tx.Stack.emit_udp_ip at ran; dsimp only at ran
   split at ran
@@ -100,7 +103,7 @@ private theorem emit_udp_ip {host host' plan out out'}
   · cases (Library.ok_pair_inj ran).1; exact .inl rfl
 
 private theorem emit_udp_eth {host host' plan out out'}
-    (ran : tx.Stack.emit_udp_eth udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
+    (ran : tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan out = ok (s', host', out')) :
     LookupsLeft s s' := by
   unfold tx.Stack.emit_udp_eth at ran; dsimp only at ran
   split at ran
@@ -117,10 +120,10 @@ private theorem emit_udp_eth {host host' plan out out'}
     · cases (Library.ok_pair_inj ran).1; exact kept
   · cases (Library.ok_pair_inj ran).1; exact .inl rfl
 
-variable {isIp : Bool} {i i' : iface.InterfaceOf R MB} {went : iface.Went}
+variable {isIp : Bool} {i i' : ifaceOn! lm R MB} {went : iface.Went}
 
 theorem tcp_step_lookups_left
-    (ran : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp i now dev set = ok (went, i', dev', set')) :
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp i now dev set = ok (went, i', dev', set')) :
     LookupsLeft i.stack i'.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at ran
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>
@@ -152,7 +155,7 @@ theorem tcp_step_lookups_left
       cases sent <;> cases Library.ok_inj ran <;> exact first.trans next
 
 theorem udp_step_lookups_left
-    (ran : iface.egress.InterfaceOf.udp_step isIp driver tcp udp i now dev set = ok (went, i', dev', set')) :
+    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp i now dev set = ok (went, i', dev', set')) :
     LookupsLeft i.stack i'.stack := by
   unfold iface.egress.InterfaceOf.udp_step at ran
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>
