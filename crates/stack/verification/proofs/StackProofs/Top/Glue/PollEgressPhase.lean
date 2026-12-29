@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.LastNow
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import Library

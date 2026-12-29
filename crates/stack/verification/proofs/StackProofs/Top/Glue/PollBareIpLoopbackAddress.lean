@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.Addresses
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.KeptAddrs4
@@ -261,8 +260,8 @@ first: asked for it, or holding it before. A /32 contributes no broadcast. -/
 theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
     (link : lm.State) (broadcasts : Array U32 4#usize)
     (hostEmpty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1)
-    (places : LoopbackAddressFits link)
-    (neighbours : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR) :
+    (places : LoopbackAddressFits link) (table : 0 < link.neighbours.val.length)
+    (neighbours : link.neighbours.val = List.replicate link.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR) :
     ∃ kept hostPlaces linkPlaces,
       kept_addrs4 lm.mem link bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 = ok kept ∧
       Stack.configure_loop1 lm.mem bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
@@ -282,7 +281,7 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
         ok { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
       linkPlaces.val[0]? = some bareIpLoopbackCidr.address := by
     split
-    · refine LinkAddress4.install_alone link bareIpLoopbackCidr.address (fun n member => ?_) places
+    · refine LinkAddress4.install_alone link bareIpLoopbackCidr.address table (fun n member => ?_) places
       rw [neighbours, List.mem_replicate] at member
       rw [member.2]
       unfold fictionet_layer_link.NO_NEIGHBOUR

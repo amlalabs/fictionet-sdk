@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import IpLayer.Effect.PathMtuClock
 import LinkLayer.Effect.Advance

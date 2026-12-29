@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Top.Glue.PollNetTraceReached
 import LinkLayer.Effect.ReceiveLimit.EgressPrepare

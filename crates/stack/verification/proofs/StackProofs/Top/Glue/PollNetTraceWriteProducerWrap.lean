@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
 import StackProofs.Top.Glue.PollNativeLowerFrame

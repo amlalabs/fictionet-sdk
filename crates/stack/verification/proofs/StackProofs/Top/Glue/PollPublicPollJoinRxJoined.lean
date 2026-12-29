@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinRxLayers
 import StackProofs.Top.Glue.PollEntryAdmittedClockReach
 import StackProofs.Top.Glue.PollEntryPrefixArrive

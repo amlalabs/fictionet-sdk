@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import IpLayer.Top.PutOffKept
 import LinkLayer.Top.LookupsKept
@@ -129,7 +128,7 @@ theorem notice (held : PutOffWaits medium l i off) {now : U64} {notice answer}
 
 theorem ipKeeper : IpKeeper (R := R) (MB := MB) (PutOffWaits medium l · off) := putOffKeeper (fun kept held => held.ip kept) .idle
 
-theorem linkKeeps : LinkSendKeeps fun _ link => PutOffWaits medium link i off where
+theorem linkKeeps : LinkSendKeeps (lm := lm) fun _ link => PutOffWaits medium link i off where
   send_to held ran := held.link (.send_to ran)
   want held ran := held.link (.want ran)
   wrap_resolved held ran := held.link (.wrap_resolved ran)

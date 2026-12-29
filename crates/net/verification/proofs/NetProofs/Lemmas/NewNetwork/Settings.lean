@@ -46,9 +46,12 @@ theorem settings_kept : SettingsKept native where
   udpQueueBytes _ _ := by
     unfold native fictionet_net.net.limits.Limits.udp_queue_bytes
     rfl
+  neighbours _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.neighbours
+    rfl
   builder _ _ _ := by
     unfold native
-      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU128471726080.builder
+      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed71726080.builder
       fictionet_net.net.builder.BuilderGlobalFalse71726080.new
     exact thenOk (a := .mk) rfl rfl
   synCookies _ _ := by

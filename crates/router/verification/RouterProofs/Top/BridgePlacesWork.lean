@@ -1,4 +1,5 @@
 import RouterProofs.Top.BridgePlacesLink
+import RouterProofs.Work.Interface.PlacesCallWork
 import FictionetLayerLinkCounted.Link_new
 import FictionetLayerLinkCounted.Link_call
 import FictionetLayerLinkCounted.Link_address4
@@ -16,11 +17,11 @@ import LinkWork.Loops.DropOwedNa
 import LinkWork.Loops.OwnPlacement
 import LinkWork.Loops.ShiftTable
 
-/-! # Router `Places` link counted work bounds for port setup and address updates
+/-! # Router `RouterLink` link counted work bounds for port setup and address updates
 
 Proves constant counted work bounds for `nd::Nd::new`, `Link::new`,
 `Link::address4`, `discovery::Link::request`, `Link::call` (address operations),
-and `Link::set_ipv4_broadcasts` on router `Places` arenas. -/
+and `Link::set_ipv4_broadcasts` on `RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_router fictionet_layer_link
 
@@ -149,7 +150,7 @@ private theorem places_place4_work_cur (s : PLink) (addr : U32) :
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, s.addresses.property]; decide
 
 noncomputable def placesAddr4Cost : Nat :=
-  fictionet_layer_link.Counted.Link.withdraw4Work 8
+  fictionet_layer_link.Counted.Link.withdraw4Work 8 8
 
 private theorem places_address4_work_cur (s : PLink)
     (req : fictionet_interface_packets.Address4Request) (held : s.owed_len.val ≤ 8) :
@@ -310,20 +311,13 @@ noncomputable def placesReq6Cost : Nat :=
           (fictionet_layer_link.Counted.nd.Nd.draw.cost +
             fictionet_layer_link.Counted.discovery.active_at.cost +
             fictionet_layer_link.Counted.Link.schedule.cost +
-            fictionet_layer_link.Counted.discovery.Link.new_own.cost + 1 + 5)))))))))
+            fictionet_layer_link.Counted.discovery.Link.new_own.cost + 1 + 6)))))))))
 
 private theorem places_request_work_cur (s : PLink) (now : U64)
     (req : fictionet_interface_packets.AddressRequest) (held : s.owed_len.val ≤ 8) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.request Effect.Places.placesMem s now req)
       placesReq6Cost := by
-  have howe : ∀ (l : PLink) item,
-      Bounded (fictionet_layer_link.Counted.Link.owe_up Effect.Places.placesMem l item) 5 := fun l item => by
-    have hcap : Bounded (fictionet_layer_link.Counted.Link.up_capacity Effect.Places.placesMem l) 2 := by
-      unfold fictionet_layer_link.Counted.Link.up_capacity; bound_done
-    have hqu : Bounded (fictionet_layer_link.Counted.Link.queue_up Effect.Places.placesMem l item
-        l.upward_notices) 4 := by
-      unfold fictionet_layer_link.Counted.Link.queue_up; bound_done
-    unfold fictionet_layer_link.Counted.Link.owe_up; bound_done
+  have howe := Work.Interface.places_owe_up_work
   unfold fictionet_layer_link.Counted.discovery.Link.request placesReq6Cost
   apply Bounded.bind_tick
   cases req with

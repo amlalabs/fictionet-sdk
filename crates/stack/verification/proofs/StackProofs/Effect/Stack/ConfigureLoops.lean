@@ -3,6 +3,7 @@ import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.link_layer
 import StackProofs.Effect.Tx.Memory
 import Library
+import LinkLayer.Inv.State.Memory
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack fictionet_layer_ip fictionet_layer_link
@@ -21,6 +22,13 @@ private abbrev StackHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
     (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize)
     (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
+
+/-- A place of an array, read through its slice. -/
+theorem read_place {α : Type} {n : Usize} (places : Array α n) (i : Usize) :
+    Slice.index_usize places.to_slice i = Array.index_usize places i := by
+  unfold Slice.index_usize Array.index_usize
+  simp only [Slice.getElem?_Usize_eq, Array.getElem?_Usize_eq, Std.Array.val_to_slice]
+  cases places.val[i.val]? <;> rfl
 
 theorem configure_loop0_eq
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
@@ -50,7 +58,7 @@ theorem configure_loop0_eq
       link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  exact Stack.configure_loop0.eq_def lm.mem addrs4 len4 link «at»
+  rw [Stack.configure_loop0.eq_def, LinkLayerState.mem_addrs_ref, Std.bind_ok, read_place]
 
 /-- The broadcast of a network IP took an address of is noted after the `count` noted before. A network of one or
 two addresses has none, and there is room for four. -/
@@ -180,7 +188,7 @@ theorem configure_loop2_eq
       link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  exact Stack.configure_loop2.eq_def lm.mem addrs6 now len6 link «at»
+  rw [Stack.configure_loop2.eq_def, LinkLayerState.mem_own_ref, Std.bind_ok, read_place]
 
 theorem configure_loop3_eq
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)

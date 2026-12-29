@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel
 import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 

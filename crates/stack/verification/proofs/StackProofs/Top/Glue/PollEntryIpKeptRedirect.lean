@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativePublicConfigureRedirect
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import StackProofs.Top.Glue.PollEntryIpConfigNative

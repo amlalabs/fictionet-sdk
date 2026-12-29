@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written

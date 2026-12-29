@@ -20,9 +20,9 @@ namespace StackGlue.Poll
 /-- `ParametricJoinedBundle.hand₁` for `DisabledV6EthConfigRel c₀`: an IPv6-disabled
 Ethernet link never hands an IPv6 packet up to IP (`LinkMtu.no_ipv6_up`), so
 `StackTcpHandOff.linkV6Ok deviceMtu` holds unconditionally for any `deviceMtu`. -/
-theorem disabledV6EthConfigRel_hands_v6_ok {c₀ : _root_.Link.Calls.Config}
+theorem disabledV6EthConfigRel_hands_v6_ok {lm : _root_.Link.Calls.LinkMemory} {c₀ : _root_.Link.Calls.Config}
     (deviceMtu : U32) :
-    HandsOff (fun s h => ∃ l, DisabledV6EthConfigRel c₀ s l h)
+    HandsOff (fun (s : lm.State) h => ∃ l, DisabledV6EthConfigRel c₀ s l h)
       (StackTcpHandOff.linkV6Ok deviceMtu) := by
   rintro s h x ⟨l, cs, body⟩ mem b m rfl
   have hc : c₀.deviceMtu < 1280 := by

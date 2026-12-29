@@ -36,7 +36,7 @@ theorem better_hop_ok {Ports Routes D : Type}
     (hHw : ∀ u : interface.Used D,
       ∃ o : Option (Array U8 6#usize),
         fictionet_layer_link.Link.hardware_addr
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           u.link = ok o)
     (hNbr : ∀ (u : interface.Used D) a, ∃ n : message.Neighbor, interface.Used.neighbor u a = ok n)
     (hNet : ∀ (u : interface.Used D) a, ∃ o : Option U8, interface.Used.network_of u a = ok o)

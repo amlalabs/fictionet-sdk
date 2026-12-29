@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.UdpPullAll
@@ -32,7 +31,8 @@ open iface.egress.InterfaceOf in
 local macro_rules | `(tactic| each_answer $g) => `(tactic| repeat' first
   | ((with_reducible refine Answers.ok_of ?_); first | rfl | assumption)
   | ((with_reducible refine Answers.pair ?_); intro _ _ same; try subst same)
-  | ((with_reducible refine Answers.bind (P := fun (r : Bool × Stack _ _ × sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) =>
+  | ((with_reducible refine Answers.bind (P := fun (r : Bool × Stack _ _ _ _ _ _ _ _ _ _ _ ×
+        sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) =>
         r.2.2.1.config_gen = $g) ?_ ?_)
      focus (first | unfold send_tcp_ip | unfold send_tcp_eth | unfold send_udp_ip | unfold send_udp_eth); each_answer $g; done
      intro _ _)

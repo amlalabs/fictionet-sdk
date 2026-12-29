@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import UdpLayer.Top.Returns
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollDeviceGrantLengths

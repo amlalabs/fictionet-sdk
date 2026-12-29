@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 import IpLayer.Top.IdleNotice
@@ -160,14 +159,14 @@ theorem PublicReached.told_tested {p : PublicProfile} {state : p.State} {m : Pub
   exact ⟨still, kept idle, at_, pull_phase_keeps_medium _ _ pull, context⟩
 
 /-- A new interface over that device at time 0. -/
-theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
+theorem tested_interface (room : StackEffect.LinkRoom arenas) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
     ∃ s : ifaceOn! lm 7172#usize standardMessages,
-      iface.InterfaceOf.new 7172#usize standardMessages p.link.mem testedDevice arenas (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
+      iface.InterfaceOf.new 7172#usize standardMessages lm.mem testedDevice arenas (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧
       s.stack.link.receive_limit = core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
-  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor testedDevice () false testedStation sources ports ipv4Ids
+  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor room testedDevice () false testedStation sources ports ipv4Ids
     ⟨0#i64⟩ rfl (by decide)
   have made := iface_new_initial_facts testedDevice (some testedStation) sources ports ipv4Ids _ _ _ s make
   have zero : s.stack.last_now = 0#u64 := by
@@ -176,7 +175,7 @@ theorem tested_interface (sources : fictionet_layer_link.Sources) (ports : entro
     obtain ⟨ms, run, value, _⟩ := micros_to_ms_spec 0#i64
     rw [Library.ok_inj (read.symm.trans run)]
     exact UScalar.eq_of_val_eq value
-  obtain ⟨_, medium, _, _, _, link, _, _, _, caps, ⟨_, linkOf⟩, _, linkNew, _, same, _⟩ := made.readback
+  obtain ⟨_, medium, _, _, link, _, _, _, caps, ⟨_, linkOf⟩, linkNew, _, same, _⟩ := made.readback
   cases Library.ok_inj caps
   have ethernet : medium = .Ethernet := by
     simp only [iface.link_of, lift, Std.bind_ok] at linkOf

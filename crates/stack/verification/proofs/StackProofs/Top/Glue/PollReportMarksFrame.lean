@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.FrameTold
 import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Top.Glue.PollPublicPollJoinRxDeliver

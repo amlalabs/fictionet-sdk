@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Effect.Tx.PrepareUdpIp

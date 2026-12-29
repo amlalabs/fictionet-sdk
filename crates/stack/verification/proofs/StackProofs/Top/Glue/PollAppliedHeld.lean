@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.PollConfigureGiven
 import StackProofs.Top.Glue.PollEntryIpConfiguredFields

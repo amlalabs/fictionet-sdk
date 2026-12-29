@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckTakeThree
 
 /-! # Fourth native bare-IP TCP poll with three allocated arena rows -/

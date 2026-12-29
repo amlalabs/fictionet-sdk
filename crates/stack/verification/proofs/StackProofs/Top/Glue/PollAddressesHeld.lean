@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 import StackProofs.Effect.Iface.Addresses

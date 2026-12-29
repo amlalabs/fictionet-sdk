@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import StackProofs.Top.Glue.PollEgressRound

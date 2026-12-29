@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
@@ -23,11 +22,9 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
-
 namespace StackGlue.Poll.TcpLoopback
 
-variable {R MB : Usize}
+variable {R MB : Usize} {arenas : Net.link.Arenas}
 
 theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {at_ : sockets.ListenEndpoint}
     (listen : ownedTcpListen ss server at_ = ok (.Ok (), ssListen)) :
@@ -40,7 +37,7 @@ theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {a
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj listened
   exact ⟨run, rfl⟩
 
-theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
+theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {i i' : ifaceOn! Net.link R MB}
     {remote : addresses.Endpoint} {local_ : sockets.ListenEndpoint}
     (connect : ownedTcpConnect ss client i remote local_ = ok (.Ok (), ssConnect, i')) :
     sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem ss.tcp client i remote local_ = ok (.Ok (), ssConnect.tcp, i') ∧
@@ -79,13 +76,13 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
     iface.InterfaceOf.poll Net.link.mem Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
 
 /-- The word of the address leaves the table of a connect that had the MTU: it is marked already. -/
-private theorem connected_synced {i : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets}
+private theorem connected_synced {i : ifaceOn! Net.link 7172#usize standardMessages} {ss : AppVecSockets}
     (quiet : BareIpLoopbackStackQuiet i.stack) (deviceMtu : i.cx.device_ip_mtu = 1500#u32)
     (hostMtu : ss.tcp.host.device_mtu = 1500#u32) (cold : ss.tcp.host.deferred_mask = 0#u8)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = true) (touched : ss.tcp.touched = true)
     (fresh : ss.config_gen = 0#u64) (noError : ss.udp.udp.send_error = none)
     (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX) (rows : ss.udp.udp.rows = loopbackUdpArenas.rows) :
-    ∃ synced, iface.InterfaceOf.sync_sockets_slow lm.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) i ss = ok synced ∧
+    ∃ synced, iface.InterfaceOf.sync_sockets_slow Net.link.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) i ss = ok synced ∧
       synced.tcp = ss.tcp ∧ synced.udp.count = ss.udp.count ∧ synced.udp.udp.send_error = none := by
   obtain ⟨_, sync, count, error, -⟩ := bare_ip_loopback_sync_sockets_slow_empty_udp i ss quiet deviceMtu hostMtu cold
     (by rw [fresh]; decide) noError udpCold rows
@@ -94,13 +91,13 @@ private theorem connected_synced {i : ifaceOn! lm 7172#usize standardMessages} {
 /-- The runs of a fixture, which has the MTU in TCP from the start, give the public ones. -/
 private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16} {server client : sockets.TcpHandle}
-    {iface0 iface1 : ifaceOn! lm 7172#usize standardMessages} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
+    {iface0 iface1 : ifaceOn! Net.link 7172#usize standardMessages} {tcp0 tcp1 : AppVecTcpHost} {udp0 : AppVecUdpState}
     {ss0 ss1 ss2 ssListen ssConnect : AppVecSockets} {cfg : fictionet_layer_tcp.memory.Config}
     {tcpArenas} {entries : alloc.vec.Vec sockets.TcpEntry}
     (sized : cfg.connections = rows ∧ cfg.receive_bytes = 8192#usize ∧ cfg.send_bytes = 8192#usize)
-    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids
+    (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages Net.link.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids
       ⟨[], none⟩ loopbackZeroInstant = ok (some iface0, ⟨[], none⟩))
-    (setIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem iface0 bareIpLoopbackCidrs = ok (true, iface1))
+    (setIpAddrs : iface.InterfaceOf.give_ip_addrs Net.link.mem iface0 bareIpLoopbackCidrs = ok (true, iface1))
     (tcpNew : fictionet_layer_tcp.Tcp.new vecTcpMemory cfg tcpArenas tcpKey = ok (some tcp0))
     (tcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1)
     (udpNew : fictionet_layer_udp.Udp.new (vecUdpMemory .Off) loopbackUdpConfig
@@ -113,7 +110,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     (connect : ownedTcpConnect ssListen client iface1 ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (), ssConnect, iface1))
     (quiet : BareIpLoopbackStackQuiet iface1.stack ∧ iface1.now = loopbackZeroInstant ∧ iface1.changed = false)
-    (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow lm.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
+    (synced : ∃ synced, iface.InterfaceOf.sync_sockets_slow Net.link.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) iface1
       ssConnect = ok synced ∧ synced.tcp = ssConnect.tcp ∧ synced.udp.count = ssConnect.udp.count ∧
       synced.udp.udp.send_error = none)
     (cold : ss2.tcp.host.deferred_mask = 0#u8) (noReports : ss2.tcp.host.reports_owed = false)
@@ -147,7 +144,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     connecting := ssConnect.tcp
     start := {
       address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := loopbackZeroInstant
-      fresh := iface0, receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := cfg, tcpArenas, tcpKey
+      linkArenas := arenas, fresh := iface0, receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := cfg, tcpArenas, tcpKey
       cookieKey := none, tcpFresh := tcp0, tcpHost := tcp0, tcpEntries := entries
       udpCfg := loopbackUdpConfig, udpHost := loopbackUdpHostCfg udpKey, udpArenas := loopbackUdpArenas
       udp := udp0, udpEntries := loopbackUdpEntriesTwo, caps := loopbackSocketCapacities

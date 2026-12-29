@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRefusedCalls
 import StackProofs.Top.Glue.PollAsksCalls
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
@@ -124,8 +123,10 @@ theorem lower_drain_last_step {s next : stackOn! lm R MB} {dev nextDev : D} {bef
     ∃ (stack : stackOn! lm R MB) (from_ : D) (went : iface.Went),
       iface.egress.InterfaceOf.lower_step lm.mem driver stack now from_ = ok (went, next, nextDev) ∧
       (went = .Nothing ∨ went = .Retry) := by
-  generalize continues : true = continued at run
-  induction run with
+  obtain ⟨continued, continues, again⟩ : ∃ continued, true = continued ∧
+      LowerDrain driver now s dev before next nextDev continued changed := ⟨_, rfl, run⟩
+  clear run
+  induction again with
   | idle step => exact ⟨_, _, _, step, .inl rfl⟩
   | retry step => exact ⟨_, _, _, step, .inr rfl⟩
   | blocked => cases continues

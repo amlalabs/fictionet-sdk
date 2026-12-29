@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem fitting_arrival_returns : FittingArrivalReturns := fun {link _ _ frame _} fits run =>
+theorem fitting_arrival_returns {p : PublicProfile} : FittingArrivalReturns p := fun {link _ _ frame _} fits run =>
   ⟨_, (LinkReceiveLimit.receive_fitting_of_run link.receive_limit
     (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame)) fits run).1⟩
 

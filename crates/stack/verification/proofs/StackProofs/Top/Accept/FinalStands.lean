@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.AssignedStand
 import StackProofs.Top.Accept.CauseStand

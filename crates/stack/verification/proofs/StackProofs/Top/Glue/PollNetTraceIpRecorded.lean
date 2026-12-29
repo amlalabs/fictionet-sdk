@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
 import StackProofs.Top.Glue.PollNetTraceIpPollsRan

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollPublicPollEquations

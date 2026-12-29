@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Lemmas.SampleRoom
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleStart
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleReleased
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRearmed
@@ -17,8 +17,6 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
-
-variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll.TcpLoopback
 
@@ -47,7 +45,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 2#usize false sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation sources ports ipv4Ids id
+  obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation StackEffect.sampleOwned_room sources ports ipv4Ids id
     tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions nofun
   obtain ⟨began⟩ := began_two opened
   have tag := tag_of_ne_zero f.tagEq (by decide)
@@ -111,7 +109,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
 
 /-- The rearm as native calls, from the accept that made it: the LISTEN was taken where the entry of the fresh row has
 a connection after it. -/
-private theorem rearm_of_accept {before after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState}
+private theorem rearm_of_accept {before after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState}
     {server fresh : sockets.TcpHandle} {listener next : sockets.listener.Listening} (port : U16)
     (endpoint : listener.«local» = ⟨none, port⟩) (options : listener.options = listenerOptions)
     (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets
@@ -155,7 +153,7 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 3#usize true sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨h⟩ := bare_ip_loopback_three_tcp_established sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort
+  obtain ⟨h⟩ := bare_ip_loopback_three_tcp_established StackEffect.sampleOwned_room sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort
     serverNonzero clientNonzero distinct
   obtain ⟨began⟩ := began_three h.opened
   have tag := tag_of_ne_zero h.fixture.tagEq (by decide)

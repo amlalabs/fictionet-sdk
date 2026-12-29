@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.LookupsStayPutOff

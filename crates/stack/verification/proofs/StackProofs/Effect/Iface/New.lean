@@ -17,7 +17,7 @@ variable {R MB : Usize}
 /-- `InterfaceOf::new` makes an interface exactly when the device tells what it can do, a link is picked for it
 and the stack is made on that link. The interface holds that stack with the device's loopback setting, at the
 time given, with no address, and the device is as it was. -/
-theorem iface_new_some_iff {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+theorem iface_new_some_iff {D : Type} {driver : device.Device D} {arenas : lm.Arenas} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : entropy.Ipv4IdKey}
     {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB} :
     iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev') ↔
@@ -38,8 +38,8 @@ theorem iface_new_some_iff {D : Type} {driver : device.Device D} {address : Opti
     obtain ⟨caps, capable, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_ | ⟨medium, mac, mtu⟩, linked, ran⟩ := Library.bind_ok_inv ran
     · cases (Prod.mk.inj (Library.ok_inj ran)).1
-    obtain ⟨most, arena, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨used, uses, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨used, held, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨most, arena, uses⟩ := Library.bind_ok_inv held
     obtain ⟨clock, timed, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_ | stack, made, ran⟩ := Library.bind_ok_inv ran
     · cases (Prod.mk.inj (Library.ok_inj ran)).1
@@ -52,7 +52,7 @@ theorem iface_new_some_iff {D : Type} {driver : device.Device D} {address : Opti
       loop, streamed, (Option.some.inj whole).symm, same.symm⟩
   · rintro ⟨caps, medium, mac, mtu, most, used, clock, stack, looped, stream, capable, linked, arena, uses, timed, made,
       loop, streamed, rfl, rfl⟩
-    simp only [capable, linked, arena, uses, timed, made, loop, streamed, Std.bind_ok, Std.uncurry, lift]
+    simp only [capable, linked, iface.held_mtu, arena, uses, timed, made, loop, streamed, Std.bind_ok, Std.uncurry, lift]
 
 #print axioms iface_new_some_iff
 

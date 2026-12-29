@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpRetryOperations
 import StackProofs.Top.Glue.PollLinkDeviceFramesSend
 
@@ -111,7 +110,7 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn
     ∃ (hd : layer.Header (Frame U32)) (address : Std.Array U8 16#usize) (index : Usize)
       (row : fictionet_layer_link.nd.Neighbour6),
       (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
-      index.val < 8 ∧ s'.link.nd.cache.val[index.val]? = some row ∧
+      index.val < s'.link.nd.cache.val.length ∧ s'.link.nd.cache.val[index.val]? = some row ∧
       row.address = core.num.U128.from_be_bytes address ∧ row.failed = false ∧
       row.entry.reach = .Incomplete ∧ core.num.U128.from_be_bytes address = hop ∧ hop ≠ 0#u128 := by
   cases crossed with
@@ -125,7 +124,7 @@ theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn
     obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s.link _
     obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
     obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
-    rw [← linkEq] at there
+    rw [← linkEq] at inside there
     exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
 
 end StackGlue.Poll

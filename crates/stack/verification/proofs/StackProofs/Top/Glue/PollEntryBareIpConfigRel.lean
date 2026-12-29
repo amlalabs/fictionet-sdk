@@ -17,8 +17,8 @@ namespace StackGlue.Poll
 
 /-- Literal, unguarded `LinkRoutesStep applyLinkRoutesCall (BareIpConfigRel c₀)`
 across all three `LinkRoutesCall` arms and arbitrary `now : U64`. -/
-theorem bareIpConfig_linkRoutesStep (c₀ : _root_.Link.Calls.Config) :
-    LinkRoutesStep applyLinkRoutesCall (BareIpConfigRel c₀) := by
+theorem bareIpConfig_linkRoutesStep {lm : _root_.Link.Calls.LinkMemory} (c₀ : _root_.Link.Calls.Config) :
+    LinkRoutesStep applyLinkRoutesCall (BareIpConfigRel (lm := lm) c₀) := by
   intro link g₁ h₁ lc hrel
   cases lc with
   | address4 rq =>

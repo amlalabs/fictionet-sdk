@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Sockets.FinishPoll
 import IpLayer.Top.RouteEnds
@@ -83,7 +82,7 @@ theorem looped_fragment_deliver {R MB : Usize} {U : Type} (upper : Upper U) (s :
 structure WaitsForRest (s : Lo.State) : Prop where
   clock : s.ifaceState.stack.ip.host.now = 0#u64
   waits : s.ifaceState.stack.ip.reasm.earliest ≠ core.num.U64.MAX
-  link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake lm.mem
+  link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Lo.link.mem
     s.ifaceState.stack.link = ok core.num.U64.MAX
   tcp : OwnedTcpIdle s.sockets.tcp.host
   udp : s.sockets.udp.count = 0#usize
@@ -109,7 +108,7 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm 7172#usi
     (generation : StackConfigGenMarked next.stack.config_gen) (noNotices : next.stack.link.owed_up_len = 0#usize)
     (linkLater : next.stack.last_now < next.stack.link_due)
     (sixCurrent : next.stack.ip.host.six.changes = next.stack.generation) :
-    ∃ told row, iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
+    ∃ told row, iface.InterfaceOf.set_ip_addrs lm.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       told.config_gen = next.stack.config_gen ∧ ToldIdle row told := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, udpCount, _, _, _, _, udpRowsEq, _, _, still⟩ := set
   obtain ⟨x, rowsNow, addr, empty⟩ : ∃ x : RoutedUdpRow,
@@ -125,18 +124,18 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm 7172#usi
     still.tcpReports, still.udpDeferred, still.udpError, { still.tcpIdle with }, still.tcpFacade, udpCount⟩
 
 /-- The interface gets its address, and then one call takes the fragment in. -/
-theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
+theorem looped_fragment_poll {arenas : Lo.link.Arenas} (room : StackEffect.LinkRoom arenas) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
-    ∃ (fresh next : ifaceOn! lm 7172#usize standardMessages) (told : AppVecSockets),
-      iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
+    ∃ (fresh next : ifaceOn! Lo.link 7172#usize standardMessages) (told : AppVecSockets),
+      iface.InterfaceOf.new 7172#usize standardMessages Lo.link.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids loopedDevice ⟨0#i64⟩ =
         ok (some fresh, loopedDevice) ∧
       iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       ∀ m, PublicReached Lo ⟨next, loopedDevice, told⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
         iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
           ok (answer, out.toTuple) ∧ WaitsForRest out := by
   obtain ⟨fresh, next, make, configured, _, mtu, source, medium, one, head, _, sizes, now, unchanged, generation, noNotices,
-    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids ⟨0#i64⟩
+    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure room sources ports ipv4Ids ⟨0#i64⟩
   have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids ⟨0#i64⟩ fresh next make configured mtu medium
     source sizes head one loopback_zero_instant_ms).1
   have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ _ fresh make
@@ -210,7 +209,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
       simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       refine ⟨clock, waits, ?_, ?_, idle.udpCount⟩
-      · exact LinkLayerTop.wake_never lm.mem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
+      · exact LinkLayerTop.wake_never Lo.link.mem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
           (by rw [quiet.linkNow]; decide)
       · exact { idle.tcpIdle with }
 

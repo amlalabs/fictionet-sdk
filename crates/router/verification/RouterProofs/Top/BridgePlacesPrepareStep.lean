@@ -2,11 +2,11 @@ import RouterProofs.Top.BridgePlacesTimersWork
 import FictionetLayerLinkCounted.discovery_Link_prune_owed
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 
-/-! # Router `Places` `Link::prepare` amortized work step
+/-! # Router `RouterLink` `Link::prepare` amortized work step
 
 Defines `sendOwnPot` (`≤ 145940`) and proves amortized step, invariant,
 header-length (`≤ 102`), and frame-kind theorems for `expire_anycast_owed`,
-`prune_owed`, `request_header`, and `Link::prepare` on router `Places`. -/
+`prune_owed`, `request_header`, and `Link::prepare` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result _root_.Counted fictionet_router fictionet_layer_link
 

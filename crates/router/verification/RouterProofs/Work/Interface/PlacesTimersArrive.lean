@@ -3,10 +3,10 @@ import LinkWork.Loops.AddressMaintenance
 import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
 
-/-! # Counted work bounds for router `Places` link timers and arrival
+/-! # Counted work bounds for `RouterLink` link timers and arrival
 
 Step bounds for `discovery::Link::timers` (loops 0, 1, 2 and outer entry)
-and `Link::arrive` on router `Places` arenas (`Own = 8`, `Neighbours6 = 8`,
+and `Link::arrive` on `RouterLink` arenas (`Own = 8`, `Neighbours6 = 8`,
 `Routers6 = 2`, `Destinations6 = 8`). -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_router fictionet_layer_link
@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace RouterProofs.Work.Interface
 
-/-- Step bound for `discovery::Link::timers_loop0` on router `Places`. -/
+/-- Step bound for `discovery::Link::timers_loop0` on `RouterLink`. -/
 theorem places_timers_loop0_work (self : PlacesLinkWork) (now : U64) (at_ : Usize) {Kdad : Nat}
     (hown : self.nd.own_len.val ≤ 8)
     (hdad : ∀ (l : PlacesLinkWork) idx,
@@ -69,7 +69,7 @@ theorem places_timers_loop0_work (self : PlacesLinkWork) (now : U64) (at_ : Usiz
         exact (ih _ (by scalar_tac) self nxt hown rfl).mono (by omega)
     · exact Bounded.pure_le _ _
 
-/-- Step bound for `discovery::Link::timers_loop1` on router `Places`. -/
+/-- Step bound for `discovery::Link::timers_loop1` on `RouterLink`. -/
 theorem places_timers_loop1_work (self : PlacesLinkWork) (now : U64) (place : Usize)
     {Knb Kuns : Nat}
     (hnb : ∀ (l : PlacesLinkWork) n,
@@ -128,11 +128,11 @@ theorem places_timers_loop1_work (self : PlacesLinkWork) (now : U64) (place : Us
         exact ih _ (by scalar_tac) s1 nxt rfl
     · exact Bounded.pure_le _ _
 
-/-- Step bound for `discovery::Link::timers_loop2` on router `Places`. -/
+/-- Step bound for `discovery::Link::timers_loop2` on `RouterLink`. -/
 theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.timers_loop2 Effect.Places.placesMem
       self now r)
-      (2 + (2 - r.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 84)) := by
+      (2 + (2 - r.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 85)) := by
   have hdrop : ∀ (n : PlacesNdWork) addr,
       Bounded (fictionet_layer_link.Counted.nd.Nd.drop_router Effect.Places.placesMem n addr) 10 := by
     intro n addr
@@ -156,10 +156,10 @@ theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize)
       exact (Bounded.bind (K₂ := 0) hloop fun _ => Bounded.pure _).mono (by omega)
   have hrc : ∀ (l : PlacesLinkWork) d,
       Bounded (fictionet_layer_link.Counted.discovery.Link.routers_changed Effect.Places.placesMem
-        l d) 84 := by
+        l d) 85 := by
     intro _ _
     unfold fictionet_layer_link.Counted.discovery.Link.routers_changed
-    change Bounded _ (1 + (38 + 45))
+    change Bounded _ (1 + (38 + 46))
     apply Bounded.bind_tick
     apply Bounded.bind_lift; intro _ _
     apply Bounded.bind (places_default_router_work _)
@@ -173,7 +173,7 @@ theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize)
     subst hk
     rw [fictionet_layer_link.Counted.discovery.Link.timers_loop2]
     refine Bounded.bind_dep (K₁ := 2)
-      (K₂ := (2 - r.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 84))
+      (K₂ := (2 - r.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 85))
       (places_routers_len_work self.nd) ?_
     intro cnt c run
     have native := (fictionet_layer_link.Counted.nd.Nd.routers_len.erase Effect.Places.placesMem
@@ -184,11 +184,11 @@ theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize)
     · obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next r 2#usize (by scalar_tac)
       have hrem : 2 - r.val = 1 + (2 - nxt.val) := by scalar_tac
       rw [hrem, Nat.add_mul, Nat.one_mul]
-      have hbud : (15 + fictionet_layer_link.Counted.elapsed.cost + 84) +
-          (2 - nxt.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 84) =
+      have hbud : (15 + fictionet_layer_link.Counted.elapsed.cost + 85) +
+          (2 - nxt.val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 85) =
           1 + (1 + (fictionet_layer_link.Counted.elapsed.cost +
-            (1 + 10 + 84 + (2 + (2 - nxt.val) *
-              (15 + fictionet_layer_link.Counted.elapsed.cost + 84)) + 0))) := by omega
+            (1 + 10 + 85 + (2 + (2 - nxt.val) *
+              (15 + fictionet_layer_link.Counted.elapsed.cost + 85)) + 0))) := by omega
       rw [hbud]
       apply Bounded.bind_tick
       apply Bounded.bind_storage
@@ -197,7 +197,7 @@ theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize)
       intro rtr _
       apply Bounded.bind (fictionet_layer_link.Counted.elapsed.bounded now rtr.since rtr.lifetime_ms)
       intro _
-      refine Bounded.bind_sub (K₁ := 1 + 10 + 84) ?_ ?_ (by omega)
+      refine Bounded.bind_sub (K₁ := 1 + 10 + 85) ?_ ?_ (by omega)
       · bound_ite
         · refine Bounded.bind_storage_sub ?_ (by omega)
           rintro ⟨_, _⟩ _; dsimp only
@@ -214,10 +214,10 @@ theorem places_timers_loop2_work (self : PlacesLinkWork) (now : U64) (r : Usize)
         exact (ih _ (by scalar_tac) s1 nxt rfl).mono (by omega)
     · exact Bounded.pure_le _ _
 
-/-- Step bound for `discovery::Link::timers` on router `Places`. -/
+/-- Step bound for `discovery::Link::timers` on `RouterLink`. -/
 noncomputable def placesTimersCost (Kdad Knb Kuns : Nat) : Nat :=
   1 + (8 * (2 + Kdad) + (2 + 8 * (4 + Knb + Kuns)) +
-    (2 + 2 * (15 + fictionet_layer_link.Counted.elapsed.cost + 84)) + placesDueCost)
+    (2 + 2 * (15 + fictionet_layer_link.Counted.elapsed.cost + 85)) + placesDueCost)
 
 theorem places_timers_work (self : PlacesLinkWork) (now : U64) {Kdad Knb Kuns : Nat}
     (hown : self.nd.own_len.val ≤ 8)
@@ -254,15 +254,15 @@ theorem places_timers_work (self : PlacesLinkWork) (now : U64) {Kdad Knb Kuns : 
   dsimp only
   refine Bounded.bind_sub
     ((places_timers_loop2_work _ now 0#usize).mono
-      (show 2 + (2 - (0#usize).val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 84) ≤
-          2 + 2 * (15 + fictionet_layer_link.Counted.elapsed.cost + 84) by
+      (show 2 + (2 - (0#usize).val) * (15 + fictionet_layer_link.Counted.elapsed.cost + 85) ≤
+          2 + 2 * (15 + fictionet_layer_link.Counted.elapsed.cost + 85) by
         simp only [hzero, Nat.sub_zero, Nat.le_refl])) ?_ (by omega)
   intro p2 _ _
   repeat (cases p2 with | mk _ p2 => ?_)
   dsimp only
   exact (Bounded.bind (places_next_due_work _) fun _ => Bounded.pure _).mono (by omega)
 
-/-- Step bound for `Link::arrive` on router `Places`, parameterized by `arrive_short` and
+/-- Step bound for `Link::arrive` on `RouterLink`, parameterized by `arrive_short` and
 `client` (each bounded on slices no longer than `below.bytes.length`). -/
 noncomputable def placesArriveCost (Kshort Kclient : Nat) : Nat :=
   1 + fictionet_core.Counted.layer.call_time.cost +

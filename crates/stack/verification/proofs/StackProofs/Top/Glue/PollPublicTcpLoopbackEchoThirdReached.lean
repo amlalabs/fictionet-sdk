@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplicationReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckReached
@@ -9,7 +8,7 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -220,7 +219,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -303,6 +302,7 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
   · intro spare same
     cases Option.some.inj same
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
+
 
 end Rearmed
 

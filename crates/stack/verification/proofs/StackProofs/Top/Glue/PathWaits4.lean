@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderHop4
 import LinkLayer.Top.StillAsks
 import StackProofs.Top.Glue.PollEndRestLink

@@ -10,7 +10,7 @@ import LinkWork.Loops.RingUpdate
 import LinkLayer.Effect.PopOwed
 import LinkLayer.Effect.Elapsed
 
-/-! # Router `Places` timer potentials and leaf maintenance steps
+/-! # Router `RouterLink` timer potentials and leaf maintenance steps
 
 Defines `sumFin`, array slice-access helpers, `places_timers_nd_place_spec`, the
 amortized potentials `timerPot` and `owedSupply`, the send-own counters
@@ -128,7 +128,7 @@ theorem places_array_index_mut_inv {α : Type} {n : Usize} {a : Std.Array α n}
       simp [Slice.set, Slice.setAtNat, Array.val_to_slice, a.property])]
     simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
 
-/-- Extra reachable invariants used by the router `Places` poll work proofs
+/-- Extra reachable invariants used by the `RouterLink` poll work proofs
 beyond the 20-field `PlacesLinkInv` (`nd.reachable_ms > 0` and unique nonzero
 `nd.cache` addresses; both are carried by `ExtraSettleInv`). -/
 structure PlacesPollWorkExtra (s : PLink) : Prop where
@@ -424,7 +424,7 @@ abbrev linkTuple (l : Effect.Interface.PlacesLink) :=
 private abbrev owedLoopFrom (l : PLink)
     (tup : Medium × Usize × U32 × Array U8 6#usize × Array U32 4#usize × Usize ×
       Array U32 4#usize × Usize × Usize × Array Neighbour 8#usize × Usize × NeighbourHint ×
-      U64 × U64 × nd.Nd places.Places (Array U32 4#usize) (Array Neighbour 8#usize)
+      U64 × U64 × nd.Nd memory.RouterLink (Array U32 4#usize) (Array Neighbour 8#usize)
       (Array nd.Own 8#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
       (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize) ×
       Array Owed 8#usize × Usize × Usize × Array OwedUp 32#usize × Usize × Usize × Usize ×
@@ -583,7 +583,7 @@ private theorem queue_up_step {s s' : PLink} {item : OwedUp} {lim : Usize} {b : 
     s'.owed_len = s.owed_len ∧ s'.now = s.now ∧ s'.addresses_len = s.addresses_len := by
   cases (LinkEffect.queue_up_effect Effect.Places.placesMem s item lim b s').mp h with
   | full => exact ⟨by omega, rfl, rfl, rfl, rfl, rfl⟩
-  | queued _ _ _ _ _ _ hc => exact ⟨by dsimp only; omega, rfl, rfl, rfl, rfl, rfl⟩
+  | queued _ _ _ _ _ hc => exact ⟨by dsimp only; omega, rfl, rfl, rfl, rfl, rfl⟩
 
 open Classical in
 theorem places_dad_timer_step {s s' : PLink} {now : U64} {at_ : Usize} {c : Nat}
@@ -595,7 +595,7 @@ theorem places_dad_timer_step {s s' : PLink} {now : U64} {at_ : Usize} {c : Nat}
     c ≤ 18 ∧ Effect.Interface.PlacesLinkInv s' ∧ PlacesPollWorkExtra s' ∧
     owedSupply s' ≤ owedSupply s ∧ timerPot s' now = timerPot s now ∧ SendOwnMono now s s' := by
   have hbd : c ≤ 18 := by
-    have hc : 1 + 1 + fictionet_layer_link.Counted.nd.dad_done.cost + 1 + 1 + 5 ≤ 18 := by
+    have hc : 1 + 1 + fictionet_layer_link.Counted.nd.dad_done.cost + 1 + 1 + 6 ≤ 18 := by
       cost_norm; omega
     have hb : Bounded (fictionet_layer_link.Counted.discovery.Link.dad_timer
         Effect.Places.placesMem s now at_) 18 := by

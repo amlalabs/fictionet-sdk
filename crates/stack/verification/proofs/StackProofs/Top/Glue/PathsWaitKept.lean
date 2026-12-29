@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PathsWait
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollTcpSetsNoLimit

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.SidesAnswered
 import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls

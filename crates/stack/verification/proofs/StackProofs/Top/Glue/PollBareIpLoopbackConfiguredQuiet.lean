@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Top.Glue.ClockedSockets
@@ -229,7 +228,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       exact UScalar.eq_of_val_eq (by rw [hMsVal, hZeroMs]; rfl)
     have hParts := stack_new_set_loopback_parts med0 addr0 mtu1 sources ipv4Ids initMs caps0.loopback hStackNew hSetLb
     exact hParts.2.1.trans hInitZero
-  obtain ⟨caps, medium, mac, n, arenas, link0, limits, ip0, ipCfg, capRead, linkOf, _,
+  obtain ⟨caps, medium, mac, n, link0, limits, ip0, ipCfg, capRead, linkOf,
     linkNew, _, linkZero, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, _, _⟩ := hInit.readback
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
   subst caps
@@ -246,7 +245,7 @@ theorem bare_ip_loopback_configured_interface_quiet
   obtain ⟨_, linkCall⟩ := linkOf
   have medEq : medium = .Ip := (link_of_picks linkCall).1
   have hLink0Eq : before.stack.link = link0 := linkZero hLastNow0
-  have hNb : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR :=
+  have hNb : link0.neighbours.val = List.replicate link0.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR :=
     (link_new_initial_fields arenas medium mac sources before.cx.device_ip_mtu link0 linkNew).2.2.2.2.2.1
   have hLinkFields :
       link0.medium = .Ip ∧ link0.device_mtu = 1500#u32 ∧
@@ -255,7 +254,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       link0.neighbours_used = 0#usize ∧ link0.nd.own_len = 0#usize ∧
       link0.owed_len = 0#usize ∧ link0.owed_up_len = 0#usize ∧
       link0.now = 0#u64 ∧ link0.due = core.num.U64.MAX ∧ link0.arp_due = core.num.U64.MAX := by
-    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
+    match LinkEffect.link_new_to_run lm.mem _
         arenas medium mac sources before.cx.device_ip_mtu (some link0) linkNew with
     | .created (ndCall := hnd) (fields := lf) .. =>
       obtain ⟨_, ndRun⟩ := LinkEffect.nd_new_to_run lm.mem sources.nd sources.dad
@@ -314,7 +313,8 @@ theorem bare_ip_loopback_configured_interface_quiet
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.1
-      (by rw [hIp0Fields.2.2.2.2.2.2.2.2.1]; decide) (.inl hLinkFields.2.2.2.1) hNb
+      (by rw [hIp0Fields.2.2.2.2.2.2.2.2.1]; decide) (.inl hLinkFields.2.2.2.1)
+      (LinkLayerState.new_places linkNew).room.neighbour hNb
   let h : StackHost R0 MB0 := { s.ip.host with
     v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }
   let link1 : lm.State :=

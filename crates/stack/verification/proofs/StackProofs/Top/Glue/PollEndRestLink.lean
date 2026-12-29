@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.NoneDue
 import LinkLayer.Top.TimersRest
@@ -25,8 +24,6 @@ open fictionet_layer_link (Link.send_to Link.wrap_resolved)
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
-
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
@@ -39,23 +36,23 @@ def LeftByPrepare (answer : Option (layer.Header fictionet_interface_frames.Devi
     (answer = none ∧ ¬ idle) ∧ ∃ rq sent, p.link.takes.LayerInst.header after rq = ok (sent, last)
 
 /-- Medium and MTU are those the `prepare` left. -/
-private theorem LeftByPrepare.same {answer after last} {idle : Prop} (left : LeftByPrepare answer after last idle) :
+private theorem LeftByPrepare.same {answer} {after last : p.link.State} {idle : Prop} (left : LeftByPrepare answer after last idle) :
     last.medium = after.medium ∧ last.device_mtu = after.device_mtu := by
   obtain ⟨rfl, _⟩ | ⟨_, _, _, header⟩ := left
   · exact ⟨rfl, rfl⟩
   · rw [LinkEffect.header_frame p.link.mem header]; exact ⟨rfl, rfl⟩
 
 /-- The last `prepare` of Link that a preparation of the lower layers made. -/
-private theorem last_link_prepare {R MB : Usize} {s mid : stackOn! lm R MB} {plan : Option tx.LowerStep}
+private theorem last_link_prepare {R MB : Usize} {s mid : stackOn! p.link R MB} {plan : Option tx.LowerStep}
     {lh : List PollLinkEv} {ih : List IpLayerTop.IpEv}
-    {c : _root_.Link.Calls.Config} {Rel : lm.State → List LinkConfigEv → LinkCrossed → Prop}
+    {c : _root_.Link.Calls.Config} {Rel : p.link.State → List LinkConfigEv → LinkCrossed → Prop}
     {l : List LinkConfigEv} {h : LinkCrossed} (logs : LogsOwn c _root_.Link.Calls.linkReading Rel)
     (prepared : ColdWildcardLowerPrepared s mid plan lh ih) (rel : Rel s.link l h) :
-    ∃ answer after link l' h', Rel link l' h' ∧ lm.takes.LayerInst.prepare link s.last_now = ok (answer, after) ∧
+    ∃ answer after link l' h', Rel link l' h' ∧ p.link.takes.LayerInst.prepare link s.last_now = ok (answer, after) ∧
       LeftByPrepare answer after mid.link (plan = none) := by
-  have asked {rq : fictionet_interface_packets.Frame U32} {link headed : lm.State} {answer}
-      (idle : lm.takes.LayerInst.prepare s.link s.last_now = ok (none, link))
-      (header : lm.takes.LayerInst.header link rq = ok (answer, headed)) : ∃ l' h', Rel headed l' h' := by
+  have asked {rq : fictionet_interface_packets.Frame U32} {link headed : p.link.State} {answer}
+      (idle : p.link.takes.LayerInst.prepare s.link s.last_now = ok (none, link))
+      (header : p.link.takes.LayerInst.header link rq = ok (answer, headed)) : ∃ l' h', Rel headed l' h' := by
     obtain ⟨_, _, _, ran, rel, -⟩ := logs.prepare s.last_now rel
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans idle)
     obtain ⟨_, _, ran, rel, -⟩ := logs.header rq rel

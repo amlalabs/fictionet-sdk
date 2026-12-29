@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
 import StackProofs.Top.Glue.PollReceiveUpperEffects

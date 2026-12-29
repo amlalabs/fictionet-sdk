@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
 
 /-! # Native receive of the first poll's SYN in the actual three-slot host -/

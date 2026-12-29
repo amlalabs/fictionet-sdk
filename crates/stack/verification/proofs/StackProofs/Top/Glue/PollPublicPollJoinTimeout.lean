@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Sockets.TcpConnect
@@ -31,7 +30,7 @@ variable {p : PublicProfile}
 theorem put_off_start {initial : p.State} (start : PublicNetStart p initial) (medium : fictionet_layer_link.Medium) :
     PutOffWaits medium initial.ifaceState.stack.link initial.ifaceState.stack.ip := by
   rw [start.iface]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew).readback
   rw [same]
   have none_ := configured_no_wait configured

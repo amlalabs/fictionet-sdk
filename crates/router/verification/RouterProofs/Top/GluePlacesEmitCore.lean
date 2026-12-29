@@ -3,7 +3,7 @@ import LinkLayer.Effect.WhenIs
 import LinkLayer.Lemmas.Arp.Emit
 import LinkLayer.Lemmas.Nd.Wire.Write
 
-/-! # Router `Places` `prepare` and `emit` totality, invariant, and clock proofs
+/-! # Router `RouterLink` `prepare` and `emit` totality, invariant, and clock proofs
 
 Proves totality of `ndwire::write`, `Link::write_arp`, `Link::wanted`,
 `discovery::Link::{ready_dad,ready_ns,ready_rs,nd_ready_len}`,

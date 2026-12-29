@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Program
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollPublicPollJoinGroups

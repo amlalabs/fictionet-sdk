@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec

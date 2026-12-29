@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPhases
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry

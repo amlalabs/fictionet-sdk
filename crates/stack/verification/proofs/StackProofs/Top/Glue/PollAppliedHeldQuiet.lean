@@ -19,6 +19,8 @@ open FictionetSpec.Ip.Host IpLayerTop LinkLayerForm Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 section Ip
@@ -66,7 +68,7 @@ end Ip
 section Link
 
 variable {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-  {s s' : p.link.State} {l more : List LinkConfigEv} {h h' : List PollLinkEv}
+  {s s' : lm.State} {l more : List LinkConfigEv} {h h' : List PollLinkEv}
 
 /-- Link keeps its addresses and its device's MTU while no setting is logged. -/
 private theorem link_given_kept (before : configuredLinkLogRelForMedium cfg mtu medium True s l h)

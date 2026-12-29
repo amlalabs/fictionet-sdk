@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec

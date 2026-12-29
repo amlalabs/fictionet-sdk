@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerRelease
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinTerminalReuse

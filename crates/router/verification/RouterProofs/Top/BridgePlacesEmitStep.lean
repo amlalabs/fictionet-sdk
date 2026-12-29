@@ -2,9 +2,9 @@ import RouterProofs.Top.BridgePlacesPrepareStep
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
 import LinkLayer.Lemmas.Arp.Rearm
 
-/-! # Router `Places` `Link::emit` rank-decrease and work step
+/-! # Router `RouterLink` `Link::emit` rank-decrease and work step
 
-Proves that every `Link::emit` on a router `Places` link at fixed effective
+Proves that every `Link::emit` on a `RouterLink` link at fixed effective
 time `t = s.now` preserves `PlacesLinkInv` and `timerPot`, and strictly
 decreases `sendOwnPot` by `5400` (owed), `4460` (ND ready), or `2600` (ARP
 wanted), matching its exact concrete step bound (`2540`, `2920`, or `475`). -/

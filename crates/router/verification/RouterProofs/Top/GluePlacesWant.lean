@@ -1,10 +1,10 @@
 import RouterProofs.Top.GluePlacesTimers
 
-/-! # Router `Places` `resolve4`, `resolve6`, and `want` proofs
+/-! # Router `RouterLink` `resolve4`, `resolve6`, and `want` proofs
 
 Proves totality, `PlacesLinkInv`, and clock preservation for
 `Link::resolve4`, `discovery::Link::{resolve6_now,resolve6}`, and `Link::want`
-on router `Places` arenas. -/
+on `RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -440,7 +440,7 @@ theorem places_resolve6_ok_inv_now (s : PLink) (now : U64) (addr : U128)
     · obtain ⟨s2, hr, h2inv, h2now⟩ := places_resolve6_now_ok_inv_now s now addr hinv
       exact ⟨s2, by rw [ite_eq_right hdue, Std.bind_ok, hr], h2inv, h2now⟩
 
-/-- Complete `want_ok` field of `PollPlacesContract` on router `Places` given `neighbour_hint.at < 8`. -/
+/-- Complete `want_ok` field of `PollPlacesContract` on `RouterLink` given `neighbour_hint.at < 8`. -/
 theorem places_want_ok (l : PLink) (ms : U64) (f : fictionet_interface_packets.Frame U32)
     (hinv : PlacesLinkInv l) (hhint : l.neighbour_hint.at.val < 8) :
     ∃ l',

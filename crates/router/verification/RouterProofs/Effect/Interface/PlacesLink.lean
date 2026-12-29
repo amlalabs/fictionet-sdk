@@ -7,10 +7,10 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
 
-/-! # Router `Places` link construction and length helpers
+/-! # Router `RouterLink` link construction and length helpers
 
 Instantiates the generic `Link` memory effect lemmas (`neighbours_len`,
-`nd::Nd::new`, and `Link::new`) on the router's `Places` arenas. -/
+`nd::Nd::new`, and `Link::new`) on the router's `RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -18,26 +18,26 @@ set_option autoImplicit false
 
 namespace RouterProofs.Effect.Interface
 
-/-- Link state parameterized by router `Places`. -/
+/-- Link state parameterized by `RouterLink`. -/
 abbrev PlacesLink := Places.PLink
 
-/-- Link arenas parameterized by router `Places`. -/
+/-- Link arenas parameterized by `RouterLink`. -/
 abbrev PlacesArenas :=
-  memory.Arenas places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  memory.Arenas memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
     (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
-/-- `Places::IS_ROUTER` is `true`. -/
+/-- `RouterLink::IS_ROUTER` is `true`. -/
 theorem places_is_router : Places.placesMem.IS_ROUTER = ok true := by
-  simp only [places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.IS_ROUTER]
+  simp only [memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.IS_ROUTER]
 
-/-- On router `Places`, `Link::neighbours_len` always returns `8`. -/
+/-- On `RouterLink`, `Link::neighbours_len` always returns `8`. -/
 theorem places_neighbours_len_eq (s : PlacesLink) :
     Link.neighbours_len Places.placesMem s = ok 8#usize := by
   rw [LinkEffect.neighbours_len_of Places.placesMem (LinkLayerState.array_as_ref_eq _)]
   exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.neighbours.property]))
 
-/-- `nd::Nd::new` on router `Places` arenas always succeeds with IPv6 enabled. -/
+/-- `nd::Nd::new` on `RouterLink` arenas always succeeds with IPv6 enabled. -/
 theorem nd_new_places_ok (arenas : PlacesArenas) (sources : Sources) (mtu : U32) :
     ∃ state, nd.Nd.new Places.placesMem sources.nd sources.dad arenas.own arenas.neighbours6
       arenas.routers6 arenas.destinations6 mtu = ok state := by
@@ -82,7 +82,7 @@ theorem nd_new_places_ok (arenas : PlacesArenas) (sources : Sources) (mtu : U32)
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, places_is_router⟩⟩
 
-/-- `Link::new` on router `Places` arenas with `places::CONFIG` always returns. -/
+/-- `Link::new` on `RouterLink` arenas with `places::CONFIG` always returns. -/
 theorem link_new_places_ok (arenas : PlacesArenas) (medium : Medium) (address : Std.Array U8 6#usize)
     (sources : Sources) (mtu : U32) :
     ∃ made, Link.new Places.placesMem Places.routerConfig arenas medium address sources mtu = ok made ∧

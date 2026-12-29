@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Refused
 import StackProofs.Effect.Sockets.ActiveEnds
 import StackProofs.Top.Accept.TcpConnectEnds

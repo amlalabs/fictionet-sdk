@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpPrepare
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.Host.IsDirect4

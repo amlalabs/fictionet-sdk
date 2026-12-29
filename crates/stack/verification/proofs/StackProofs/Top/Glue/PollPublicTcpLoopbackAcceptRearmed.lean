@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleHandshake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Three
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
@@ -11,7 +10,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -22,7 +21,7 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 variable {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
-structure BareIpLoopbackThreeHandshake (arenas : lm.Arenas)
+structure BareIpLoopbackThreeHandshake (arenas : _root_.Link.Calls.LinkMemory.owned.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (serverPort clientPort : U16) where
   fixture : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
@@ -35,14 +34,14 @@ structure BareIpLoopbackThreeHandshake (arenas : lm.Arenas)
 
 /-- Construct the actual arena and execute four consecutive public polls on
 the same reached bare-IP loopback states and exact queued frames. -/
-theorem bare_ip_loopback_three_tcp_established
+theorem bare_ip_loopback_three_tcp_established (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (serverPort clientPort : U16)
     (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16)
     (distinct : serverPort ≠ clientPort) :
     Nonempty (BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) := by
   obtain ⟨fixture, opened, wake, ⟨first⟩⟩ :=
-    bare_ip_loopback_three_tcp_construct_poll1 sources ports ipv4Ids id tcpKey udpKey serverPort clientPort
+    bare_ip_loopback_three_tcp_construct_poll1 room sources ports ipv4Ids id tcpKey udpKey serverPort clientPort
       serverNonzero clientNonzero
   obtain ⟨second, fields, early, keepAlive, storage⟩ :=
     bare_ip_loopback_three_tcp_poll2 first distinct wake
@@ -53,7 +52,7 @@ theorem bare_ip_loopback_three_tcp_established
 
 def BareIpLoopbackThreeHandshake.state
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
-    AppVecState lm 7172#usize standardMessages BareIpLoopbackState :=
+    AppVecState .owned 7172#usize standardMessages BareIpLoopbackState :=
   ⟨handshake.third.iface3, ⟨[], none⟩, handshake.established.polled.ss4⟩
 
 def BareIpLoopbackThreeHandshake.listener
@@ -101,7 +100,7 @@ private theorem three_open_client_entry_tag
 
 private theorem rearmed_accept_added_handle
     {handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState} {fresh : sockets.TcpHandle}
+    {after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState} {fresh : sockets.TcpHandle}
     (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
       handshake.listener =
       ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }))
@@ -128,7 +127,7 @@ two complete socket entries retained from the native open and a quiet fresh
 listener. -/
 structure LoopbackReachedListenerContinuity
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
-    (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState) (listening : LoopbackTcpRow) : Prop where
+    (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState) (listening : LoopbackTcpRow) : Prop where
   native : LoopbackListenerRearmContinuity handshake.state after handshake.fixture.closedRow listening
   firstEntry : after.sockets.tcp.entries.slice.val[0]? = handshake.opened.ssConnect.tcp.entries.slice.val[0]?
   secondEntry : after.sockets.tcp.entries.slice.val[1]? = handshake.opened.ssConnect.tcp.entries.slice.val[1]?
@@ -152,7 +151,7 @@ client rows, and exposes the new listener's native status. -/
 theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) :
-    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
+    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus) (first second : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -235,6 +234,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     have same : fresh = reportedFresh :=
       core.result.Result.Ok.inj (Prod.mk.inj (Result.ok_injective (add.symm.trans reportedAdd))).1
     exact ⟨first, second, actualEntries, same ▸ entriesAfter⟩
+
 
 #print axioms bare_ip_loopback_three_tcp_established
 end StackGlue.Poll

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn

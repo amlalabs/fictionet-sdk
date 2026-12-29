@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import IpLayer.Top.Given.Lists
 import StackProofs.Top.GivenTime.IpClock
@@ -45,7 +44,7 @@ private theorem millis_given {at_ : time.Instant} {now : U64} (ran : clock.micro
 
 /-- A poll passes on the time the program gave it, earlier or not. -/
 def pollTimeAsGiven : IpCaller where
-  toSetters := shippedSetters
+  setters := shippedSetters
   calls begun past _ _ call made := ∃ right, shippedCaller.calls begun past call right ∧
     match givenTime call with
     | none => made = right
@@ -53,14 +52,14 @@ def pollTimeAsGiven : IpCaller where
 
 /-- A setting passes on the time the network was built with. -/
 def settingTimeOfBuild : IpCaller where
-  toSetters := shippedSetters
+  setters := shippedSetters
   calls begun past _ _ call made := ∃ right, shippedCaller.calls begun past call right ∧
     if setsIp call then ∃ now, clock.micros_to_ms begun.micros = ok now ∧ made = allAt now right else made = right
 
 /-- A `poll_ingress_single` that finds no frame does not keep its time, so a setting right after
 it passes on the time before. -/
 def emptyIngressForgets : IpCaller where
-  toSetters := shippedSetters
+  setters := shippedSetters
   calls begun past _ _ call made := ∃ right, shippedCaller.calls begun past call right ∧
     match past with
     | ⟨_, _, .pollIngressSingle _ .None _ _⟩ :: earlier =>
@@ -208,21 +207,21 @@ theorem emptyIngressForgets_refused : ¬ MeetsIpClock emptyIngressForgets := by
   exact absurd same (by decide)
 
 /-- The list is right, and `set_any_ip` hands IP zero. -/
-def anyIpHandsZero : IpCaller := { shippedCaller with toSetters := anyIpAtZero }
+def anyIpHandsZero : IpCaller := { shippedCaller with setters := anyIpAtZero }
 
 /-- The list is right, and `configure` hands IP zero. -/
-def configureHandsZero : IpCaller := { shippedCaller with toSetters := configureAtZero }
+def configureHandsZero : IpCaller := { shippedCaller with setters := configureAtZero }
 
 theorem anyIpHandsZero_refused : ¬ MeetsIpClock anyIpHandsZero := by
   intro meets
   obtain ⟨fresh, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
-  exact anyIpAtZero_refused fresh.ifaceState.stack (by decide) meets.1
+  exact anyIpAtZero_refused _ fresh.ifaceState.stack (by decide) (meets.1 _)
 
 theorem configureHandsZero_refused : ¬ MeetsIpClock configureHandsZero := by
   intro meets
   obtain ⟨fresh, start, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
-  exact configureAtZero_refused fresh.ifaceState.stack (by decide) reached.ipRead.configReady meets.1
+  exact configureAtZero_refused _ fresh.ifaceState.stack (by decide) reached.ipRead.configReady (meets.1 _)
 
 end Runs
 

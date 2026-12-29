@@ -162,13 +162,13 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
       (cuts.piece octs s mtu).run = ok (piece, c) →
       piece.more = true → Dmin ≤ piece.data.val ∧ s.val + piece.data.val ≤ octs.length)
     (hadv : ∀ l, Bounded (fictionet_layer_link.Counted.Link.advance
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms) Kadv)
     (hhdr : ∀ l i2, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l { next_hop := nextHop, bytes := i2, tos := 0#u8 }) Khdr)
     (hwrap : ∀ l i2 out, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms { next_hop := nextHop, bytes := i2, tos := 0#u8 } out) Kwrap)
     (hwrite : ∀ octs piece s2, Bounded (cuts.write octs piece s2)
       (KwriteBase + piece.data.val * KwriteByte))
@@ -179,13 +179,13 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
       len = core.cmp.impls.OrdUsize.max end_ link.least →
       s4.length ≤ len.val - end_.val → s4.length ≤ Kpad)
     (hwant : ∀ l i2, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms { next_hop := nextHop, bytes := i2, tos := 0#u8 }) Kwant)
     (hres : ∀ l, Bounded (fictionet_layer_link.Counted.Link.resolving
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l nextHop) Kres)
     (hrf : ∀ l, Bounded (fictionet_layer_link.Counted.Link.resolution_failed
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l nextHop) Krf)
     {res : router.Sent} {t' : table.Table Ports Routes} {q' : queue.Queue Slots} {c : Nat}
     (hrun : (router.Router.send_from_loop portRoom routeRoom slotRoom dev
@@ -252,7 +252,7 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
           have hca := (run_lift_inv ha).2
           obtain ⟨l2, cc, cd, hc, hd, rfl⟩ := Counted.run_bind_inv_explicit hb
           have hcc := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.bounded
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             l1 ms).run_le hc
           obtain ⟨heq, hcd⟩ := run_pure_inv hd
           simp only [Prod.mk.injEq] at heq
@@ -348,7 +348,7 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
             have hca := (run_lift_inv ha).2
             obtain ⟨l2, cc, cd, hc, hd, rfl⟩ := Counted.run_bind_inv_explicit hb
             have hcc := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.bounded
-              places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
               l1 ms).run_le hc
             obtain ⟨heq, hcd⟩ := run_pure_inv hd
             simp only [Prod.mk.injEq] at heq
@@ -438,13 +438,13 @@ theorem router.Router.send_from.work_le {Ports Routes Slots R D : Type} {MTU : U
       (cuts.piece octs s mtu).run = ok (piece, c) →
       piece.more = true → Dmin ≤ piece.data.val ∧ s.val + piece.data.val ≤ octs.length)
     (hadv : ∀ l ms, Bounded (fictionet_layer_link.Counted.Link.advance
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms) Kadv)
     (hhdr : ∀ l nh i2, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l { next_hop := nh, bytes := i2, tos := 0#u8 }) Khdr)
     (hwrap : ∀ l ms nh i2 out, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms { next_hop := nh, bytes := i2, tos := 0#u8 } out) Kwrap)
     (hwrite : ∀ octs piece s2, Bounded (cuts.write octs piece s2)
       (KwriteBase + piece.data.val * KwriteByte))
@@ -455,13 +455,13 @@ theorem router.Router.send_from.work_le {Ports Routes Slots R D : Type} {MTU : U
       len = core.cmp.impls.OrdUsize.max end_ link.least →
       s4.length ≤ len.val - end_.val → s4.length ≤ Kpad)
     (hwant : ∀ l ms nh i2, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms { next_hop := nh, bytes := i2, tos := 0#u8 }) Kwant)
     (hres : ∀ l nh, Bounded (fictionet_layer_link.Counted.Link.resolving
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l nh) Kres)
     (hrf : ∀ l nh, Bounded (fictionet_layer_link.Counted.Link.resolution_failed
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l nh) Krf) :
     Bounded (router.Router.send_from portRoom routeRoom slotRoom rule dev self «at» held)
       (1 + table.Table.now_ms.cost +
@@ -655,17 +655,17 @@ theorem router.Router.send_own_loop.work_le {Ports Routes D : Type}
     (ms : U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
     {Kprep Kemit : Nat}
     (hprep : ∀ l, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms) Kprep)
     (hemit : ∀ l s, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms s) Kemit)
     (hemitDec : ∀ (u : interface.Used D) own l c1 s l1 s1 c2 d1,
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         u.link ms).run = ok ((some own, l), c1) →
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         l ms s).run = ok ((l1, s1), c2) →
       owed { u with device := d1, link := l1 } < owed u) :
     Bounded (router.Router.send_own_loop dev portMutBack ms now used)
@@ -692,7 +692,7 @@ theorem router.Router.send_own_loop.work_le {Ports Routes D : Type}
       | none =>
         obtain ⟨l1, c6, c7, h6, h7, rfl⟩ := Counted.run_bind_inv_explicit h5
         have hc6 := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.bounded
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           l ms).run_le h6
         obtain ⟨_, hc7⟩ := run_pure_inv h7
         unfold sendOwnExitCost; omega
@@ -715,7 +715,7 @@ theorem router.Router.send_own_loop.work_le {Ports Routes D : Type}
           unfold sendOwnStepCost sendOwnExitCost at *; omega
         · obtain ⟨l1, c6, c7, h6, h7, rfl⟩ := Counted.run_bind_inv_explicit h5
           have hc6 := (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.bounded
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             l ms).run_le h6
           obtain ⟨_, hc7⟩ := run_pure_inv h7
           unfold sendOwnExitCost; omega
@@ -729,17 +729,17 @@ theorem router.Router.send_own.work_le {Ports Routes Slots R D : Type} {MTU : Us
     (self : router.Router Ports Routes Slots R) (port : Usize) {N Kprep Kemit : Nat}
     (howed : ∀ u : interface.Used D, owed u ≤ N)
     (hprep : ∀ l ms, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms) Kprep)
     (hemit : ∀ l ms s, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l ms s) Kemit)
     (hemitDec : ∀ ms (u : interface.Used D) own l c1 s l1 s1 c2 d1,
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         u.link ms).run = ok ((some own, l), c1) →
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         l ms s).run = ok ((l1, s1), c2) →
       owed { u with device := d1, link := l1 } < owed u) :
     Bounded (router.Router.send_own portRoom routeRoom slotRoom rule dev self port)

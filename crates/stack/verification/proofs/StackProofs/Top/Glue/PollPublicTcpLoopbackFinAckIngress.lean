@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor

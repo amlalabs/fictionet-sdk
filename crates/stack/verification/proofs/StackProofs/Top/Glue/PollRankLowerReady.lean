@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Ready
 import StackProofs.Effect.Tx.PrepareLowerRetry
 import StackProofs.Top.Glue.PollRankLower

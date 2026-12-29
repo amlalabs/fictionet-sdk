@@ -1,9 +1,9 @@
 import RouterProofs.Top.GluePlacesDisc
 
-/-! # Router `Places` `Link::{client,arrive_short,arrive}` totality and invariant
+/-! # Router `RouterLink` `Link::{client,arrive_short,arrive}` totality and invariant
 
 Discharges `Link::arrive` totality, `PlacesLinkInv`, and clock bounds on
-router `Places` arenas. -/
+`RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -195,7 +195,7 @@ private theorem places_decode_up_to_ok (sl : Slice U8) (longest : Usize) :
     ∃ r, fictionet_proto_link.ethernet.decode_up_to sl longest = ok r :=
   let ⟨r, hr, _⟩ := LinkEthDecode.decode_up_to_refines sl longest; ⟨r, hr⟩
 
-/-- Complete `arrive_ok` field of `PollPlacesContract` on router `Places` given `neighbour_hint.at < 8`. -/
+/-- Complete `arrive_ok` field of `PollPlacesContract` on `RouterLink` given `neighbour_hint.at < 8`. -/
 theorem places_arrive_ok (l : PLink) (ms : U64) (bytes : Slice U8)
     (hinv : PlacesLinkInv l) (hhint : l.neighbour_hint.at.val < 8) :
     ∃ a l',

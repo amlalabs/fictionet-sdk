@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindShadow
@@ -36,6 +35,7 @@ set_option autoImplicit false
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
+
 
 /-- Copying current, valid IP addresses produces the native UDP source invariant
 independently of the device MTU and of `any_ip`. -/

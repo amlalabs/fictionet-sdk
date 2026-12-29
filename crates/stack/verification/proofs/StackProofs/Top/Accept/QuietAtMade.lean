@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.EgressRan
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.SettledPollDue

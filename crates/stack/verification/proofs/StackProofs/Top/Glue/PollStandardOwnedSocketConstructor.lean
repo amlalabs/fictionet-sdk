@@ -508,6 +508,7 @@ theorem StandardOwnedSocketStart.before_sync {id : U32} {tcpKey udpKey : Array U
   exact ⟨row, tcp, udp, makeTcp, makeUdp, made, fields.tcpHostEq, fields.udpLayerEq,
     mtu, fields.udpLayerEq ▸ source4, fields.udpLayerEq ▸ source6, udpEq ▸ addresses, fields.tcpCount, fields.udpCount, idle⟩
 
+
 /-- The two initialized native UDP rows have empty queues and no local port.
 The initial implicit source in either family is unspecified. -/
 theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#usize}

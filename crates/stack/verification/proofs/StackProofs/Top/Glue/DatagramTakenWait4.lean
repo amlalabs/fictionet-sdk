@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PathWaits4
 
 /-! # How a datagram from an IPv4 source taken by any-IP waits -/

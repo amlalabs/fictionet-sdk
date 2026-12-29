@@ -1,5 +1,5 @@
-import NetProofs.Lemmas.Calls.HeapMemory
-import NetProofs.Lemmas.NewNetwork.Conditions
+import NetProofs.Lemmas.Calls.OwnedOn
+import TcpLayer.Top.Limits
 
 /-! # How many octets a network needs
 
@@ -100,60 +100,67 @@ private theorem and_then {T Out : Type} {sum : Option Usize} {times places : Usi
   rw [run, bind_ok]
   exact rest more sums
 
+/-- The numbers `Needs` counts with are one of each. -/
+private theorem counts_one {limits : NetLimits} {a b c a' b' c' : Usize}
+    (first : a.val = 2 * (limits.tcp.send_bytes.val / 17 + 2) ∧ b.val = neighboursFor limits ∧ c.val = noticesFor limits)
+    (second : a'.val = 2 * (limits.tcp.send_bytes.val / 17 + 2) ∧ b'.val = neighboursFor limits ∧ c'.val = noticesFor limits) :
+    a = a' ∧ b = b' ∧ c = c' :=
+  ⟨UScalar.eq_of_val_eq (first.1.trans second.1.symm), UScalar.eq_of_val_eq (first.2.1.trans second.2.1.symm),
+    UScalar.eq_of_val_eq (first.2.2.trans second.2.2.symm)⟩
+
 /-- **The number is what the blocks of the network need together.** -/
-private theorem octets_sizes (cfg : sockets.layout.SocketConfig) :
-    ∃ sized, fictionet_net.iface.borrowed.octets Borrowed cfg = ok sized ∧ Sizes cfg sized := by
-  obtain ⟨answer, layout, meaning⟩ := StackTop.SocketLayout.socket_layout_spec cfg
+private theorem octets_sizes {limits : NetLimits} {need : fictionet_net.net.limits.Layout} (laid : Laid limits (.Ok need)) :
+    ∃ sized, fictionet_net.iface.borrowed.octets Borrowed (sizesOf limits) need = ok sized ∧ Sizes limits sized := by
+  obtain ⟨taken, fits, -, neighbours, notices⟩ := laid
+  obtain ⟨flights, counted, count⟩ := TcpTop.flight_runs_for_val limits.tcp.send_bytes
   unfold fictionet_net.iface.borrowed.octets
-  rw [layout, bind_ok]
-  cases answer with
-  | Err why =>
-    refine ⟨_, rfl, ?_⟩
-    cases why with
-    | InvalidConfig => exact meaning
-    | Overflow => exact ⟨meaning.1, fun fits => absurd ((fits_iff cfg).mpr fits) meaning.2⟩
-  | Ok need =>
-    obtain ⟨taken, fits, -⟩ := meaning
-    obtain ⟨flights, counted, count⟩ := TcpTop.flight_runs_for_val cfg.tcp.send_bytes
-    have sums : Sums [] (some 0#usize) := rfl
-    iterate 5 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes cfg sized) sums ?_; clear sums; intro _ sums)
-    rw [counted, bind_ok]
-    iterate 9 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes cfg sized) sums ?_; clear sums; intro _ sums)
-    rename_i sum
-    cases sum with
-    | some octets => exact ⟨_, rfl, taken, (fits_iff cfg).mp fits, flights, count, sums⟩
-    | none =>
-      refine ⟨_, rfl, taken, fun _ octets needs => ?_⟩
-      obtain ⟨flights', count', all⟩ := needs
-      obtain rfl : flights' = flights := UScalar.eq_of_val_eq (count'.trans count.symm)
-      exact sums octets all
+  have sums : Sums [] (some 0#usize) := rfl
+  iterate 8 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
+  rw [counted, bind_ok]
+  iterate 9 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
+  rename_i sum
+  cases sum with
+  | some octets => exact ⟨_, rfl, taken, fits, flights, _, _, count, neighbours, notices, sums⟩
+  | none =>
+    refine ⟨_, rfl, taken, fun _ octets needs => ?_⟩
+    obtain ⟨_, _, _, count', neighbours', notices', all⟩ := needs
+    obtain ⟨rfl, rfl, rfl⟩ := counts_one ⟨count', neighbours', notices'⟩ ⟨count, neighbours, notices⟩
+    exact sums octets all
 
 /-- And what `Limits::try_memory_bytes` answers. -/
 theorem limits_sizes (limits : NetLimits) :
-    ∃ sized, fictionet_net.iface.borrowed.octets Borrowed (sizesOf limits) = ok sized ∧
-      fictionet_net.net.limits.Limits.try_memory_bytes limits = ok sized ∧ Sizes (sizesOf limits) sized := by
-  obtain ⟨sized, run, sizes⟩ := octets_sizes (sizesOf limits)
-  refine ⟨sized, run, ?_, sizes⟩
-  unfold fictionet_net.net.limits.Limits.try_memory_bytes fictionet_net.net.limits.Limits.config
-  exact thenOk (a := sizesOf limits) rfl run
+    ∃ sized, fictionet_net.net.limits.Limits.try_memory_bytes limits = ok sized ∧ Sizes limits sized := by
+  obtain ⟨answer, laidRun, laid⟩ := limits_layout_answers limits
+  unfold fictionet_net.net.limits.Limits.try_memory_bytes
+  rw [laidRun, bind_ok]
+  cases answer with
+  | Ok need =>
+    simp only [sizes_run, bind_ok]
+    exact octets_sizes laid
+  | Err why =>
+    refine ⟨_, rfl, ?_⟩
+    cases why with
+    | InvalidConfig => exact laid
+    | Overflow => exact ⟨laid.1, fun fits => absurd fits laid.2⟩
 
 /-- `Limits::memory_bytes` gives the number `try_memory_bytes` does, or panics. -/
 theorem memory_bytes_iff (limits : NetLimits) (octets : Usize) :
     fictionet_net.net.limits.Limits.memory_bytes limits = ok octets ↔
       fictionet_net.net.limits.Limits.try_memory_bytes limits = ok (.Ok octets) := by
-  obtain ⟨sized, _, run, _⟩ := limits_sizes limits
+  obtain ⟨sized, run, _⟩ := limits_sizes limits
   unfold fictionet_net.net.limits.Limits.memory_bytes
   rw [run, bind_ok]
   rcases sized with _ | (_ | _) <;> simp
 
 /-- It is what making the network takes of the heap. -/
-theorem Needs.cost {cfg : sockets.layout.SocketConfig} {octets : Nat} (needs : Needs cfg octets) {flights : Usize}
-    (count : flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2)) : memoryCost Borrowed cfg flights = octets := by
-  obtain ⟨flights', count', all⟩ := needs
-  obtain rfl : flights' = flights := UScalar.eq_of_val_eq (count'.trans count.symm)
+theorem Needs.cost {limits : NetLimits} {octets : Nat} {cost : ℕ∞} (needs : Needs limits octets)
+    (is : NetworkCost Borrowed limits cost) : cost = octets := by
+  obtain ⟨_, _, _, count, neighbours, notices, all⟩ := needs
+  obtain ⟨_, _, _, count', neighbours', notices', rfl⟩ := is
+  obtain ⟨rfl, rfl, rfl⟩ := counts_one ⟨count, neighbours, notices⟩ ⟨count', neighbours', notices'⟩
   have one : (1#usize : Usize).val = 1 := rfl
   rw [← cost_all all]
-  simp only [memoryCost, tcpRowsCost, udpRowsCost, rowsCost, tcpRowCost, queueCost, List.map_cons, List.map_nil,
+  simp only [linkCost, memoryCost, tcpRowsCost, udpRowsCost, rowsCost, tcpRowCost, queueCost, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, one, one_nsmul, nsmul_add]
   abel
 

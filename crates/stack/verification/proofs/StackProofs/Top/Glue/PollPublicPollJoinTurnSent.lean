@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeTransportSentEmission
 import StackProofs.Top.Glue.PollDeviceGrantEmit
 

@@ -8,9 +8,9 @@ import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Effect.Prepare
 
-/-! # ND6 helper `ExtraSettleInv` preservation on router `Places`
+/-! # ND6 helper `ExtraSettleInv` preservation on `RouterLink`
 
-Proves `ExtraSettleInv` preservation across the router `Places` ND6 helpers:
+Proves `ExtraSettleInv` preservation across the `RouterLink` ND6 helpers:
 ring/router/eviction steps, `forget6`, `fail_resolution6`, `apply6`,
 `neighbour_timer`, `dad_timer`, and `unsendable6`. -/
 
@@ -90,7 +90,7 @@ private theorem routers_changed_owed_up_le {s s' : PLink} {count : U64}
     | full _ _ => exact Nat.le_refl _
     | told _ hqu =>
       cases hqu with
-      | queued _ _ _ _ _ _ hcnt => dsimp only [LinkEffect.newGeneration] at hcnt ⊢; omega
+      | queued _ _ _ _ _ hcnt => dsimp only [LinkEffect.newGeneration] at hcnt ⊢; omega
 
 theorem places_remove_router_extra_inv {s s' : PLink} {router : U128}
     (hextra : ExtraSettleInv s)
@@ -153,7 +153,7 @@ theorem places_give_up_place_extra_inv {s s' : PLink} {evicted : nd.Neighbour6} 
   | resolving _ _ _ hq =>
     cases (LinkEffect.queue_up_effect Effect.Places.placesMem s _ _ b s').mp hq with
     | full => exact ⟨hextra, rfl, Nat.le_refl _, rfl, rfl, rfl⟩
-    | queued _ _ _ _ _ _ _ =>
+    | queued _ _ _ _ _ _ =>
       exact ⟨extraSettleInv_copy hextra (h14 := hextra.now_lt_max), rfl,
         by dsimp only; omega, rfl, rfl, rfl⟩
 
@@ -290,7 +290,7 @@ theorem places_fail_resolution6_extra_inv {s s' : PLink} {now : U64} {address : 
     obtain rfl := Library.ok_inj h
     have h32 : 32 ≤ s.owed_up_len.val := hfull
     exact ⟨hextra, Nat.le_refl _, by omega, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | @queued _ _ len _ ring' qback _ _ _ _ _ _ hcnt =>
+  | @queued _ _ len _ ring' qback _ _ _ _ _ hcnt =>
     simp only [↓reduceIte] at h
     obtain ⟨s2, hdrop, h⟩ := Library.bind_ok_inv h
     have hex1 : ExtraSettleInv { s with owed_up := qback ring', owed_up_len := len } :=

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckRows
 import StackProofs.Top.Glue.PollInitialIface
@@ -283,7 +282,7 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
     (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     StackUdpSourcesValid s.stack := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨caps, _, _, mtu, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨caps, _, _, mtu, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, _,
     hIpNew, hIpCfg, hIpEq, _⟩ := f.readback
   have hLensS : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize := by
     match IpEffect.ip_new_to_run (StackEffect.Tx.ipMem R MB) _ _ _ _ hIpNew with

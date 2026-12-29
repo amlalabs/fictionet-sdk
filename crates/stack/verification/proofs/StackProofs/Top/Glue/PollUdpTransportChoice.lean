@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTransportChoice
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollTcpFallbackPrep

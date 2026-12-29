@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.Iface.TellsSockets
@@ -51,7 +50,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
           config := { before.ifaceState.stack.ip.host.config with any_ip := on } }
       | _ => programSet before.ifaceState.stack.ip.host := by
   have keep := programSetKeeper (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
-  have configure := configure_keeps (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
+  have configure := configure_keeps (lm := p.link) (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
   have deferral {medium} : DeferralKeeps medium (ProgramSetIs (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)) :=
     fun _ _ _ _ _ told => ((SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws told)).settled).keeps_program_set
   cases call

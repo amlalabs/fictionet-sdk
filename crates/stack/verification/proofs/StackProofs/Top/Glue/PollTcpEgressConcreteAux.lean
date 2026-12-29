@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import IpLayer.Effect.Host.HeaderFor

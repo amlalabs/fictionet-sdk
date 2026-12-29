@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Sent
 import LinkLayer.Top.NotLearned
 import StackProofs.Top.Accept.LinkOctets
@@ -77,7 +76,7 @@ theorem notLearned_of_prior_arp_refusal {state : p.State} {m : PublicModel p} {s
     {address : U32} {cs : LinkConfigState} (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
     (runs : Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs)
-    (refused : PriorArpRefusal m.base.linkCfg cs address) :
+    (refused : PriorArpRefusal s.neighbours m.base.linkCfg cs address) :
     NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
   rw [four_octets]
   obtain ⟨recorded, ⟨_, now, rfl⟩, callTick, behind, rfl⟩ := linkNow_of_run reached holds starts records runs
@@ -110,6 +109,7 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
     {address : U32} {mac : Std.Array U8 6#usize} {result : Bool} {target : U64}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
+    (places : state.ifaceState.stack.link.neighbours.val.length = s.neighbours)
     (ethernet : m.base.medium = .Ethernet) (early : target.val ≤ state.ifaceState.stack.last_now.val)
     (stage : m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents)
     (pairs : LinkArpTableHeld m.base.linkCfg
@@ -125,10 +125,10 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
     obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
-    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
+    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore (places ▸ why)
   · rw [configuredLinkStage_disabledV6 ipv6] at stage
     obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
-    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
+    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore (places ▸ why)
 
 /-- On Ethernet the log so far is a stage of Link not past the stack's clock, and at its clock Link's table is on the
 record. -/
@@ -154,6 +154,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
     {address : U32} {mac : Std.Array U8 6#usize} {out : stackOn! p.link p.R p.MB} {set : p.Sockets}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
+    (places : state.ifaceState.stack.link.neighbours.val.length = s.neighbours)
     (ran : Stack.learn_neighbour4 p.link.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
       state.ifaceState.stack state.sockets address mac = ok (out, set))
     {events : List LinkConfigEv}
@@ -173,7 +174,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
       change fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
         address mac state.ifaceState.stack.last_now .Yes .No = ok (result, (unlimitedStack out).link) at readback
       rw [sameWide] at readback
-      exact .inr (notLearned_of_ethernet_readback reached holds starts records medium early stage
+      exact .inr (notLearned_of_ethernet_readback reached holds starts records places medium early stage
         record.1 (by exact record.2) readback)
     · exact .inl (List.mem_map_of_mem (f := linkEventOf)
         (List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton_self _))))

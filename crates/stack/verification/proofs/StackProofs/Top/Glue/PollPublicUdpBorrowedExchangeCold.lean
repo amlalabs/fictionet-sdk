@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdSync
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngress
@@ -154,7 +153,7 @@ theorem borrowed_udp_told_poll1_egress
       hOpts, hPay, hUdpEnc⟩⟩
 
 /-- The exchange, for any keys, any two ports and any data that fits. -/
-theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
+theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (portA portB : U16)
@@ -209,7 +208,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
         ⟨⟨.V4 borrowedBareIpLoopbackOctets, portA⟩, some (.V4 borrowedBareIpLoopbackOctets)⟩
         data.val ∧
       borrowedUdpRecv s₈ hB out = ok (.Err .WouldBlock, s₈, out) := by
-  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports ipv4Ids stamp
+  obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured room sources ports ipv4Ids stamp
   obtain ⟨tcpHost, udpState, ss, start⟩ := standard_borrowed_socket_start_before_sync id tcpKey udpKey
   obtain ⟨s₁, s₂, s₃, s₄, hA, hB, pair⟩ :=
     standard_borrowed_cold_udp_pair_bind start portA portB nonzeroA nonzeroB distinctPorts

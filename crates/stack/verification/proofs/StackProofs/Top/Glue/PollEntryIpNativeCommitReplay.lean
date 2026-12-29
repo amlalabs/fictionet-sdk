@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpNativeCommit
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
@@ -138,7 +137,7 @@ theorem stack_configure_native_readback
 theorem ipConfigureCommitStep_native
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} :
-    IpConfigureCommitStep (R := R) (MB := MB) (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) := by
+    IpConfigureCommitStep (lm := lm) (R := R) (MB := MB) (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   obtain ⟨_, _, _, after⟩ := related.commit_step returned
   exact ⟨_, after⟩

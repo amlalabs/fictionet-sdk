@@ -237,7 +237,7 @@ private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {l
     rw [held4, List.length_take, show link.addresses.val.length = 4 from link.addresses.property]
     omega
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte] at run
+  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at run
     have below : at_.val < link.addresses_len.val := more
     obtain ⟨address, read, run⟩ := Library.bind_ok_inv run
     obtain ⟨wanted, scan, run⟩ := Library.bind_ok_inv run
@@ -320,7 +320,7 @@ private theorem course_held4 {now : U64} {link out : lm.State}
 variable {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 
-private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 t := rfl
+private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 (lm := lm) t := rfl
 
 /-- The addresses that stay in front of Link are the first ones asked for, and the rest are what it is asked for. -/
 private theorem NativeStackConfigureStages.asked_rest

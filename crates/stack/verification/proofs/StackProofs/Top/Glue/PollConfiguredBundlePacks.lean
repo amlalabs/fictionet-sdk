@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Lemmas.StackStorageSliceVec

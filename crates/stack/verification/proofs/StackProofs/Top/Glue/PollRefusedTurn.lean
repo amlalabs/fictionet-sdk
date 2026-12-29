@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRefusedRun
 import StackProofs.Top.Glue.PollTurnDispatch
 

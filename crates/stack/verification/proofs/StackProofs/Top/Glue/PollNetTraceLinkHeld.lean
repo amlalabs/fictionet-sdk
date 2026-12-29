@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.PacketsUp
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import LinkLayer.Top.StateReads

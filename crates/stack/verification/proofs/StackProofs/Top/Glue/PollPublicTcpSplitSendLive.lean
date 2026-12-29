@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReach
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows

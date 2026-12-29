@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.AssignedAsks
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.RecordHop

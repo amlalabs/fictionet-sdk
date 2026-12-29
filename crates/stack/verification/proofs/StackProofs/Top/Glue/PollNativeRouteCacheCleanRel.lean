@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpConfiguredV6Origin
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync

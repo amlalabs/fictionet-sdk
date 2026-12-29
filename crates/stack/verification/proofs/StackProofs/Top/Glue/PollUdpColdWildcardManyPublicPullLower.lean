@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLinkDeviceFramesReceive
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicReceive
 import StackProofs.Top.Glue.PollNativeUnifiedIpNoticeFailure

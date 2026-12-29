@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.WrapResolved
 import StackProofs.Top.Glue.IpWrapReading
 import LinkLayer.Top.NextHop

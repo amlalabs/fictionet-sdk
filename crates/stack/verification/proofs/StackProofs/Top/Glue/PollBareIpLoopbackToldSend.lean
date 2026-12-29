@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollStandardOwnedUdpSend

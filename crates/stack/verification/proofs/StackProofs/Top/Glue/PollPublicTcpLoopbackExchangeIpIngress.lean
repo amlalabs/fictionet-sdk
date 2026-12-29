@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynEgress
 import IpLayer.Lemmas.V4.Base.Taken

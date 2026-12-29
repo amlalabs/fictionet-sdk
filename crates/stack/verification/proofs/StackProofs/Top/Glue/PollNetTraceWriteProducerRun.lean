@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceWriteProducerSteps
 import StackProofs.Top.Glue.PollNetTraceWriteProducerLower
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn

@@ -22,6 +22,8 @@ open LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-! ## Section 1: Link-to-IP notice MTU evidence predicates -/
@@ -364,7 +366,7 @@ theorem linkReading_up_of_record {u : _root_.Link.Calls.Up}
 reached link states rule out `ToIp.Parameters`, `ToIp.Address`, and
 `ToIp.Packet (.Ipv6 ..)` completely. -/
 theorem disabledV6EthConfigRel_hands_no_six_notices {c₀ : _root_.Link.Calls.Config} :
-    HandsOff (fun s h => ∃ l, DisabledV6EthConfigRel c₀ s l h) disabledV6NoticeOk := by
+    HandsOff (fun (s : lm.State) h => ∃ l, DisabledV6EthConfigRel c₀ s l h) disabledV6NoticeOk := by
   rintro s h x ⟨l, cs, body⟩ mem
   have hc : c₀.deviceMtu < 1280 := by
     change (effectiveConfig c₀ cs).deviceMtu < 1280

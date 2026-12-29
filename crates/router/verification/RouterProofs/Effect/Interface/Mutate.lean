@@ -74,7 +74,7 @@ theorem source_for_ok {D : Type _} (ports : Slice (interface.Port D)) (port : Us
   | none => exact ⟨none, rfl⟩
   | some used => exact used_source_for_ok used to_
 
-/-- `Used::neighbor` always returns given `nd::Nd::resolved` totality on `Places`. -/
+/-- `Used::neighbor` always returns given `nd::Nd::resolved` totality on `RouterLink`. -/
 theorem used_neighbor_ok {D : Type _} (self : interface.Used D)
     (address : fictionet_core.addresses.Address)
     (hres : ∀ a : U128, ∃ hw,
@@ -88,7 +88,7 @@ theorem used_neighbor_ok {D : Type _} (self : interface.Used D)
     obtain ⟨hw, hhw⟩ := hres (core.num.U128.from_be_bytes a)
     exact ⟨⟨.V6 a, hw⟩, by simp only [hhw, Std.bind_ok], rfl⟩
 
-/-- `Used::may_ask` always returns given `nd::Nd::assigned_source` totality on `Places`. -/
+/-- `Used::may_ask` always returns given `nd::Nd::assigned_source` totality on `RouterLink`. -/
 theorem used_may_ask_ok {D : Type _} (self : interface.Used D)
     (hop : fictionet_core.addresses.Address)
     (has : ∃ src, fictionet_layer_link.nd.Nd.assigned_source Places.placesMem self.link.nd = ok src) :
@@ -102,7 +102,7 @@ theorem used_may_ask_ok {D : Type _} (self : interface.Used D)
     obtain ⟨src, hsrc⟩ := has
     exact ⟨src != 0#u128, by simp only [hsrc, Std.bind_ok]⟩
 
-/-- `Used::withdraw` updates only `self.link`, given `Link::call` totality on `Places`. -/
+/-- `Used::withdraw` updates only `self.link`, given `Link::call` totality on `RouterLink`. -/
 theorem used_withdraw_ok {D : Type _} (self : interface.Used D) (now : U64)
     (address : fictionet_core.addresses.Address)
     (hcall : ∀ call, ∃ ans l',
@@ -119,7 +119,7 @@ theorem used_withdraw_ok {D : Type _} (self : interface.Used D) (now : U64)
     obtain ⟨_, l', hl⟩ := hcall (.Address (.Withdraw (core.num.U128.from_be_bytes a)))
     exact ⟨l', by simp only [hl, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
-/-- `Used::install` updates only `self.link`, given `Link::call` totality on `Places`. -/
+/-- `Used::install` updates only `self.link`, given `Link::call` totality on `RouterLink`. -/
 theorem used_install_ok {D : Type _} (self : interface.Used D) (now : U64)
     (address : fictionet_core.addresses.Address) (anycast : Bool)
     (hcall : ∀ call, ∃ ans l',

@@ -1,6 +1,6 @@
 import RouterProofs.Top.GlueSettleRing
 
-/-! # `discovery::Link::apply6` `ExtraSettleInv` preservation on router `Places`
+/-! # `discovery::Link::apply6` `ExtraSettleInv` preservation on `RouterLink`
 
 Proves `places_apply6_extra_inv`: `discovery::Link::apply6` preserves
 `ExtraSettleInv` and `medium` on Ethernet links, and never decreases `owed_up_len`. -/

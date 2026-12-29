@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 
 /-! # Where a refused `listen` and a refused `connect` stopped

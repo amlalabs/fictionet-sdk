@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 
 /-! `Stack::set_any_ip` on the unified native IP relation: the one event `.anyIp`. The

@@ -12,9 +12,9 @@ import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Emptied
 
-/-! # Extra settling invariant for router `Places` links
+/-! # Extra settling invariant for `RouterLink` links
 
-Defines `ExtraSettleInv` and `NdTimersQuiet` for router `Places` links,
+Defines `ExtraSettleInv` and `NdTimersQuiet` for `RouterLink` links,
 provides core arithmetic and array lookup helpers, and establishes
 `ExtraSettleInv` on `Link::new`. -/
 
@@ -28,7 +28,7 @@ namespace RouterProofs.Top
 
 /-! ## 1. `ExtraSettleInv` and `NdTimersQuiet` -/
 
-/-- Settling-side structural invariant for a router `Places` link. -/
+/-- Settling-side structural invariant for a `RouterLink` link. -/
 structure ExtraSettleInv (s : PLink) : Prop where
   enabled_yes : s.nd.enabled = .Yes
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
@@ -489,7 +489,7 @@ private theorem places_nd_place_loop_spec (addr : U128) (cache : Slice nd.Neighb
       · subst hmj; rw [hjget] at hget; obtain rfl := Option.some.inj hget; exact heq
       · exact hskip m (by omega) hm2 e hget
 
-/-- Specification of `nd::Nd::place` on router `Places`. -/
+/-- Specification of `nd::Nd::place` on `RouterLink`. -/
 theorem places_nd_place_spec {n : PNd} {addr : U128} {idx : Usize}
     (h : nd.Nd.place Effect.Places.placesMem n addr = ok idx) :
     idx.val ≤ 8 ∧
@@ -535,7 +535,7 @@ theorem places_nd_place_eq_of_nodup {s : PLink} {j : Usize} {row : nd.Neighbour6
   · have h8 : idx.val = 8 := by omega
     exact absurd rfl (hskip hne j.val (by omega) row hget)
 
-/-- Under `ExtraSettleInv`, `ready_rs` is always `false` on router `Places`. -/
+/-- Under `ExtraSettleInv`, `ready_rs` is always `false` on `RouterLink`. -/
 theorem places_ready_rs_false {s : PLink} {now : U64} (hextra : ExtraSettleInv s) :
     discovery.Link.ready_rs Effect.Places.placesMem s now = ok false := by
   unfold discovery.Link.ready_rs
@@ -544,7 +544,7 @@ theorem places_ready_rs_false {s : PLink} {now : U64} (hextra : ExtraSettleInv s
 
 /-! ## 3. `Link::new` establishes `ExtraSettleInv` -/
 
-/-- A router `Places` link constructed by `Link::new` satisfies `ExtraSettleInv`. -/
+/-- A `RouterLink` link constructed by `Link::new` satisfies `ExtraSettleInv`. -/
 theorem places_link_new_extra_inv (arenas : Effect.Interface.PlacesArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32) {link : PLink}
     (h : Link.new Effect.Places.placesMem Effect.Places.routerConfig arenas medium address sources mtu =

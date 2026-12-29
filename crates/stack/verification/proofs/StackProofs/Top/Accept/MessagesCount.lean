@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.PacketCounts
 import IpLayer.Top.RefusedCounts
 import LinkLayer.Top.BareArrive

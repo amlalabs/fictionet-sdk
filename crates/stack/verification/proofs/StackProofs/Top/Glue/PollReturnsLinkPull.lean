@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Step.DisabledV6Eth.Output
 import LinkLayer.Step.Driven.Plan.PullsEnd
 import LinkLayer.Top.BarePull

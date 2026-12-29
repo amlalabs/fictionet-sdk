@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderHop6
 import LinkLayer.Top.LooksUp6
 import StackProofs.Top.Glue.PathWaits4

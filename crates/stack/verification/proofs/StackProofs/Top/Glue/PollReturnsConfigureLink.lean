@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Stack.ConfigureLoops
 import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollConfigureBareIpLink
@@ -51,12 +51,12 @@ theorem LinkRequestsRun.withdraw4 (runs : LinkRequestsRun now Takes) (asked : Ar
   induction left with
   | zero =>
     intro link at_ bound takes
-    rw [Stack.configure_loop0.eq_def, ite_eq_right (by
+    rw [StackEffect.configure_loop0_eq, ite_eq_right (by
       intro more; change at_.val < link.addresses_len.val at more; omega)]
     exact ⟨_, rfl, takes⟩
   | succ left ih =>
     intro link at_ bound takes
-    rw [Stack.configure_loop0.eq_def]
+    rw [StackEffect.configure_loop0_eq]
     split
     · rename_i more
       have more : at_.val < link.addresses_len.val := more
@@ -128,12 +128,12 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
   induction left with
   | zero =>
     intro link at_ bound takes
-    rw [Stack.configure_loop2.eq_def, ite_eq_right (by
+    rw [StackEffect.configure_loop2_eq, ite_eq_right (by
       intro more; change at_.val < link.nd.own_len.val at more; omega)]
     exact ⟨_, rfl, takes⟩
   | succ left ih =>
     intro link at_ bound takes
-    rw [Stack.configure_loop2.eq_def]
+    rw [StackEffect.configure_loop2_eq]
     split
     · rename_i more
       have more : at_.val < link.nd.own_len.val := more
@@ -198,7 +198,7 @@ theorem LinkRequestsRun.install6 (runs : LinkRequestsRun now Takes) (asked : Arr
 The configuration does not read it, so the laws of a Link without one are those of this Link. -/
 
 theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
-    LinkRequestsRun now fun link => Takes (unboundedReceive link) where
+    LinkRequestsRun (lm := lm) now fun link => Takes (unboundedReceive link) where
   address4 := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.address4 request takes
     exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
@@ -223,7 +223,7 @@ theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
 /-! ## The three media -/
 
 theorem linkRequestsRun_ethernet (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ target l h, target.val ≤ now.val ∧
+    LinkRequestsRun (lm := lm) now fun link => ∃ target l h, target.val ≤ now.val ∧
       LinkClockRel c₀ link target l h where
   address4 := fun request ⟨target, _, _, early, rel⟩ =>
     let ⟨next, run, _, after⟩ := rel.address4_step request
@@ -238,7 +238,7 @@ theorem linkRequestsRun_ethernet (c₀ : _root_.Link.Calls.Config) (now : U64) :
   own := fun ⟨_, _, _, _, rel⟩ => rel.rows_fit
 
 theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ target l h,
+    LinkRequestsRun (lm := lm) now fun link => ∃ target l h,
       DisabledV6EthClockRel c₀ link target l h where
   address4 := fun request ⟨target, _, _, rel⟩ =>
     let ⟨next, run, after, _⟩ := rel.address4_step request
@@ -251,7 +251,7 @@ theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
   own := fun ⟨_, _, _, rel⟩ => rel.at_target.rows_fit
 
 theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ l h, BareIpLogRel ahead c₀ link l h where
+    LinkRequestsRun (lm := lm) now fun link => ∃ l h, BareIpLogRel ahead c₀ link l h where
   address4 := fun request ⟨_, _, rel⟩ =>
     let ⟨next, run, after, _⟩ := rel.address4_step request
     ⟨next, run, _, _, after⟩
@@ -265,7 +265,7 @@ theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Confi
   own := fun ⟨_, _, _, body⟩ => ⟨body.inv.own_len_le, body.inv.own_nodup⟩
 
 theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=
+    LinkRequestsRun (lm := lm) now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=
   linkRequestsRun_bareIpLog c₀ now
 
 end StackGlue.Poll

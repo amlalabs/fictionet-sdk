@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
 import StackProofs.Top.Glue.PollReturnsLowerWrite
@@ -66,7 +65,7 @@ theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (ho
 
 section Chosen
 
-variable {E : Type} {linkBase : p.link.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
+variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
 variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
@@ -74,9 +73,9 @@ variable {six : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 packet, and refuses one longer than the MTU. -/
 structure BareLinkFacts (pack : LinkBundlePack linkBase mtu E) (medium : fictionet_layer_link.Medium) : Prop where
   silent : medium = .Ip → ∀ {link ll lh now hd next}, pack.Rel₁ link ll lh →
-    p.link.takes.LayerInst.prepare link now = ok (some hd, next) → False
+    lm.takes.LayerInst.prepare link now = ok (some hd, next) → False
   plain : medium = .Ip → ∀ {link ll lh rq hd next}, pack.Rel₁ link ll lh →
-    p.link.takes.LayerInst.header link rq = ok (.Now hd, next) → hd.len.val = 0 ∧ hd.least.val = 0 ∧ rq.bytes.val ≤ mtu.val
+    lm.takes.LayerInst.header link rq = ok (.Now hd, next) → hd.len.val = 0 ∧ hd.least.val = 0 ∧ rq.bytes.val ≤ mtu.val
 
 /-- What is known of a chosen frame: its length, and that it is written. -/
 def LowerWritable (mtu : U32) (medium : fictionet_layer_link.Medium) (s : stackOn! lm R MB) (plan : tx.LowerStep) : Prop :=

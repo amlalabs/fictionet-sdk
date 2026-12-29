@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
 import StackProofs.Effect.Tx.PrepareUdpIp

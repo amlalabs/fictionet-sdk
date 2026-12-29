@@ -78,7 +78,7 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize
     exact ⟨data, limits, config, hdata, hlimits, lok.reassemblesCall, hconfig, hnew⟩
 
 theorem new_eq
-  (R MB : Usize)
+  (R MB : Usize) (arenas : lm.Arenas)
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
   (mtu : Std.Usize) (sources : fictionet_layer_link.Sources) (ipv4_ids : fictionet_core.entropy.Ipv4IdKey)
   (initial_now_ms : Std.U64) :
@@ -90,7 +90,7 @@ theorem new_eq
     then ok none
     else
       let i2 ← lift (UScalar.cast .U32 mtu)
-      let o ← link_layer lm.mem medium address i2 sources
+      let o ← link_layer lm.mem arenas medium address i2 sources
       match o with
       | none => ok none
       | some link =>
@@ -123,6 +123,8 @@ theorem new_eq
           ok (some { stack with last_now := initial_now_ms, link := link1 })) := by
   unfold Stack.new
   simp only [CoreEffect.Entropy.ipv4_id_key_into_key_eq, Std.bind_ok]
-  rfl
+  congr! 12
+  funext _ made _ _
+  cases made <;> rfl
 
 end StackEffect

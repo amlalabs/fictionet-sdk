@@ -135,12 +135,12 @@ theorem ip_lessons (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   JoinLessons.of_quiet q (told_recorded rec)
 
 /-- The chain of Link and IP's lesson instance: telling it tells IP. -/
-abbrev linkIpTold (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+abbrev linkIpTold (lm : _root_.Link.Calls.LinkMemory) (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   layer.Chain.Insts.Fictionet_coreLayerTold linkTold (ipTakes mem) (ipTakes mem).LayerInst lm.takes
     (ipLearns mem) (ipTold mem)
 
 /-- The chain of Link and IP. -/
-abbrev linkIpTakes (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+abbrev linkIpTakes (lm : _root_.Link.Calls.LinkMemory) (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   chainT (ipTakes mem) lm.takes linkTold (ipLearns mem)
 
 /-- **The Link-IP chain's lessons below a quiet upper layer**: the chain
@@ -185,7 +185,7 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     (q : LearnsQuiet up learns I₂ valid lesson g)
     (rec : ∀ {s h now x}, okT now → I s h → valid x → ∃ s' q a, (ipTold mem).told s now x = ok s' ∧
       I s' (h ++ [.above (.call q), .up (.answer a)]) ∧ ipLessonCall q = true ∧ ipLessonAnswer a = true) :
-    JoinLessons (linkIpTakes mem) up (linkIpTold mem) learns
+    JoinLessons (linkIpTakes lm mem) up (linkIpTold lm mem) learns
       (Unlessoned ipLessonCall ipLessonAnswer (ChainInv lm.takes (ipTakes mem) I₁ I)) I₂
       backM backU okT valid :=
   JoinLessons.of_quiet q (told_recorded (chain_told_recorded rec))

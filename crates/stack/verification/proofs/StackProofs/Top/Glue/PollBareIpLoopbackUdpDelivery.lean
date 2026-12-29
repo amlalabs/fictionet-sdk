@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpReceive
 

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_receive_limit
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage

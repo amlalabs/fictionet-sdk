@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.GroupAtomic4
 import IpLayer.Top.Runs.GroupHop4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival

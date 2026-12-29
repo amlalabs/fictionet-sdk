@@ -1,10 +1,10 @@
 import RouterProofs.Top.GluePlacesArp
 
-/-! # Router `Places` ND receive (`ndwire::read`, `discovery`) totality and invariant
+/-! # Router `RouterLink` ND receive (`ndwire::read`, `discovery`) totality and invariant
 
 Proves totality, `PlacesLinkInv`, and clock preservation for `ndwire::read`,
 `nd::Nd::listens`, `discovery::Link::{found_duplicate,owe_nd,discovery}`
-on router `Places` arenas (`IS_ROUTER = true`). -/
+on `RouterLink` arenas (`IS_ROUTER = true`). -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -499,7 +499,7 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
                         | none => exact places_nd_resolved_ok s2b.nd rep.destination
                     obtain ⟨o1, ho1⟩ := hrl
                     simp only [heo, haf1, happ,
-                      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.IS_ROUTER,
+                      memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.IS_ROUTER,
                       hrep, ho1, Std.bind_ok]
                     cases o1 with
                     | none => exact ⟨s2b, rfl, h2binv, h2bnow.trans h2anow⟩

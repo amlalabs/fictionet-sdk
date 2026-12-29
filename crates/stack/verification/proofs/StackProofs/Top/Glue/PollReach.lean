@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LayerRfc.Calls
 import LayerJoin.Pair.Merge
 import LayerJoin.ChainIdle

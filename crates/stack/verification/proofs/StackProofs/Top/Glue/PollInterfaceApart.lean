@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollPublicRun
 

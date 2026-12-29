@@ -3,7 +3,7 @@ import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 import FictionetLayerLinkCounted.Link_pull_owed
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_pull
 
-/-! # Router `Places` `timers`, `fail_due_arp`, and `Link::pull` amortized steps
+/-! # Router `RouterLink` `timers`, `fail_due_arp`, and `Link::pull` amortized steps
 
 Composes the leaf timer bounds from `Top/BridgePlacesTimersNd` into full
 amortized work, invariant, notice-supply, and send-own monotonicity theorems
@@ -353,7 +353,7 @@ theorem places_fail_due_arp_step {s s' : PLink} {t : U64} {c : Nat}
                       lq.nd = l.nd ∧ lq.owed_len = l.owed_len ∧ lq.now = l.now ∧
                       lq.addresses_len = l.addresses_len := by
                     cases (LinkEffect.queue_up_effect Effect.Places.placesMem l _ 32#usize true lq).mp hqu with
-                    | queued _ _ _ _ _ _ hc => exact ⟨hc, rfl, rfl, rfl, rfl, rfl⟩
+                    | queued _ _ _ _ _ hc => exact ⟨hc, rfl, rfl, rfl, rfl, rfl⟩
                   obtain ⟨⟨ms, ab⟩, hm, hstep⟩ := Library.bind_ok_inv hstep
                   simp only [Std.uncurry_apply_pair] at hstep
                   obtain ⟨⟨n1, ib⟩, hi, hstep⟩ := Library.bind_ok_inv hstep

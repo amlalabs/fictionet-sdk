@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 

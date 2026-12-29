@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice

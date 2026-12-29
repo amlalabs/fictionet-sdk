@@ -36,7 +36,7 @@ private theorem wait_recorded (reached : PublicReached p state m)
     (ethernet : m.base.medium = .Ethernet) (late : state.ifaceState.stack.last_now.val ≤ t.val) {address : U32}
     (waits : Waits4 state.ifaceState.stack.link address t) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
-      WaitRecorded cs.state (bytes4 address) t.val := by
+      WaitRecorded state.ifaceState.stack.link.neighbours.val.length cs.state (bytes4 address) t.val := by
   obtain ⟨_, early, stage, record⟩ := reached.arp_stage ethernet
   rw [m.base.linkClock_stage, ethernet] at stage
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
@@ -64,10 +64,10 @@ theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest state t
   | Ip => exact ((reached.lower.bare_link (reached.lower.medium.trans medium)).quiet.not_waits waits).elim
   | Ethernet =>
     obtain ⟨q, runs, asked | ⟨noPair, kept⟩⟩ := reached.linkNow holds stood.starts stood.with_.records
-      (P := (WaitRecorded · _ t.val)) (wait_recorded reached medium rest.clock waits) fun _ _ => id
+      (P := (WaitRecorded _ · _ t.val)) (wait_recorded reached medium rest.clock waits) fun _ _ => id
     · exact .inl ⟨q, runs, .inl asked⟩
     · exact .inr (.inl ⟨by rw [← four_octets]; rfl, q, runs, fun entry there same => (noPair entry there same).elim,
-        kept⟩)
+        kept.imp_right stood.sizes.neighbours.ge.trans⟩)
 
 /-- A hop Link still asks for has a lookup that waits at rest. -/
 theorem still_asked_waits (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}

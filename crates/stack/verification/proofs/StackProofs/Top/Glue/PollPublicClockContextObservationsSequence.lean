@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollInterfaceConstructor

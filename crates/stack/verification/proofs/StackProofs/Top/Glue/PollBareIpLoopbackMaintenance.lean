@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.TcpPullQuiet

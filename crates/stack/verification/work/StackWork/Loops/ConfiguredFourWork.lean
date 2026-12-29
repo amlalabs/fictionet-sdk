@@ -28,19 +28,6 @@ theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fi
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, host.v4.property]
   decide
 
-theorem Stack.configure_loop1_configured_work {R MB : Usize}
-    (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
-    (broadcastCount at_ : Usize) (requestWork : Nat)
-    (requestCost : ∀ (link : lm.State) (address : U32), Bounded
-      (fictionet_layer_link.Counted.Link.address4 lm.mem link
-        (fictionet_interface_packets.Address4Request.Install address)) requestWork) :
-    Bounded (Stack.configure_loop1 lm.mem addrs limit host link kept broadcasts broadcastCount at_)
-      ((limit.val - at_.val) *
-        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 + requestWork)) :=
-  Stack.configure_loop1_work addrs limit host link kept broadcasts broadcastCount at_ 43 requestWork
-    configured_add4_work requestCost
-
 theorem Stack.configure_loop1_fixed_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
     (host : AddressHost R MB) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
@@ -48,9 +35,9 @@ theorem Stack.configure_loop1_fixed_work {R MB : Usize}
     Bounded (Stack.configure_loop1 lm.mem addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
         (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 +
-          (8 + fictionet_layer_link.Counted.Link.rearmWork 8))) :=
-  Stack.configure_loop1_configured_work addrs limit host link kept broadcasts broadcastCount at_
-    (8 + fictionet_layer_link.Counted.Link.rearmWork 8)
-    fictionet_layer_link.Counted.Link.install4_configured_work
+          (8 + fictionet_layer_link.Counted.Link.rearmWork link.neighbours.val.length))) :=
+  Stack.configure_loop1_work addrs limit host link kept broadcasts broadcastCount at_ link.neighbours.val.length 43 _
+    configured_add4_work
+    (fun next address size => size ▸ fictionet_layer_link.Counted.Link.install4_configured_work next address) rfl
 
 end fictionet_stack.Counted

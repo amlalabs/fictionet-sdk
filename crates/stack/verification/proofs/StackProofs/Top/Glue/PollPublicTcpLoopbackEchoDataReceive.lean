@@ -23,6 +23,8 @@ open TcpLayerTopHandshakeDiscardedHelpers
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst

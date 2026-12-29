@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Top.Accept.MessagesFrame
 import StackProofs.Top.Accept.TcpReads

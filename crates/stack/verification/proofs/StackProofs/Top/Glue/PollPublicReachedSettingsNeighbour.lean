@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Stack.LearnNeighbour4
 import IpLayer.Effect.Ip.Unblocked
@@ -49,17 +48,17 @@ inductive InterfaceStep (before : ifaceOn! lm R MB) : ifaceOn! lm R MB → Prop 
       (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp before timestamp dev set =
         ok (answer, out.toTuple)) : InterfaceStep before out.ifaceState
 
-theorem InterfaceStep.keeps_linkCalled {before after : ifaceOn! lm R MB} (step : InterfaceStep before after)
-    (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
+theorem InterfaceStep.keeps_link {P : lm.State → Prop} (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB}
+    (step : InterfaceStep before after) (ready : P before.stack.link) : P after.stack.link := by
   cases step with
-  | stack call => exact call.keeps_linkCalled ready
-  | untouched same => unfold IfaceLinkCalled; rw [same]; exact ready
+  | stack call => exact call.keeps_link K ready
+  | untouched same => rw [same]; exact ready
   | @poll _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
-    exact poll_linkCalled (start := ⟨before, dev, set⟩) ran ready
+    exact poll_keeps_link K (start := ⟨before, dev, set⟩) ran ready
   | @poll_ingress_single _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
-    exact poll_ingress_single_linkCalled (start := ⟨before, dev, set⟩) ran ready
+    exact poll_ingress_single_keeps_link K (start := ⟨before, dev, set⟩) ran ready
   | @poll_egress _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ dev set _ _ ran =>
-    exact poll_egress_linkCalled (start := ⟨before, dev, set⟩) ran ready
+    exact poll_egress_keeps_link K (start := ⟨before, dev, set⟩) ran ready
 
-#print axioms InterfaceStep.keeps_linkCalled
+#print axioms InterfaceStep.keeps_link
 end StackGlue.Poll

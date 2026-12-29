@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Lemmas.StandardMessages
@@ -31,7 +30,7 @@ structure LoopbackReady (s : ifaceOn! lm 7172#usize standardMessages) (stamp : t
   loopback : s.stack.ip.host.config.loopback = true
 
 /-- The constructor and the first addresses make such an interface. -/
-theorem bare_ip_loopback_ready (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+theorem bare_ip_loopback_ready (room : StackEffect.LinkRoom arenas) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
     ∃ fresh s : ifaceOn! lm 7172#usize standardMessages,
       iface.InterfaceOf.new 7172#usize standardMessages lm.mem bareIpLoopbackDevice arenas none sources ports ipv4Ids ⟨[],
@@ -41,7 +40,7 @@ theorem bare_ip_loopback_ready (sources : fictionet_layer_link.Sources) (ports :
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ s.stack.sizes = (1480#usize, 1460#usize) ∧
       BareIpLoopbackIpv4Ready s.stack.ip.host ∧ LoopbackReady s stamp := by
   obtain ⟨fresh, s, make, gives, _, _, sources, medium, one, head, _, sizes, now, unchanged, generation, _, _, sixCurrent,
-    ip, turn, lower, limit, due⟩ := bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
+    ip, turn, lower, limit, due⟩ := bare_ip_loopback_interface_configure room sources ports ipv4Ids stamp
   exact ⟨fresh, s, make, gives, sources, sizes, ip,
     { now, unchanged, medium, generation, sixCurrent, turn, lower, limit, due, one, head
       loopback := by rw [ip.config]; rfl }⟩

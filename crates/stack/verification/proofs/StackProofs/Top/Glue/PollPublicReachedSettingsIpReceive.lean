@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper

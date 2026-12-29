@@ -10,11 +10,11 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Inv.State.Memory
 import Library
 
-/-! # Router `Places` adapter for `Link::set_ipv4_broadcasts` and `Link::next_arp`
+/-! # Router `RouterLink` adapter for `Link::set_ipv4_broadcasts` and `Link::next_arp`
 
 Proves totality and frame preservation of `Link::next_arp` and
-`Link::set_ipv4_broadcasts` on router `Places` links (`neighbours_used ≤ 8`),
-mirroring `LinkLayerTop.set_ipv4_broadcasts_returns` for `Places`. -/
+`Link::set_ipv4_broadcasts` on `RouterLink` links (`neighbours_used ≤ 8`),
+mirroring `LinkLayerTop.set_ipv4_broadcasts_returns` for `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -67,7 +67,7 @@ private theorem places_next_arp_loop_ok (s : PlacesLink) :
       unfold pending; cases n.kept <;> exact ⟨_, rfl⟩
     rw [Link.next_arp_loop.eq_1]
     simp only [hlt, ↓reduceIte, Places.placesMem,
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32,
+      memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32,
       LinkLayerState.array_as_ref_eq, hn, hb, Std.bind_ok]
     cases n.want with
     | No =>
@@ -119,7 +119,7 @@ private theorem places_next_arp_loop_ok (s : PlacesLink) :
         · simp only [hcmp, ↓reduceIte, hat1, Std.bind_ok]; exact hstep rdy2
         · simp only [hcmp, ↓reduceIte, hat1, Std.bind_ok]; exact hstep due
 
-/-- `Link::next_arp` always returns on a router `Places` link. -/
+/-- `Link::next_arp` always returns on a `RouterLink` link. -/
 theorem places_next_arp_ok (s : PlacesLink) :
     ∃ due, Link.next_arp Places.placesMem s = ok due := by
   unfold Link.next_arp
@@ -175,7 +175,7 @@ private theorem places_freed_at_fold_ok (s : PlacesLink) :
     obtain ⟨res, hrest⟩ := ih earliest' at1 (by scalar_tac) (by scalar_tac)
     exact ⟨res, .step hlt hstep hat1 hrest⟩
 
-/-- `Link::freed_at` always returns on a router `Places` link. -/
+/-- `Link::freed_at` always returns on a `RouterLink` link. -/
 theorem places_freed_at_ok (s : PlacesLink) :
     ∃ res, Link.freed_at Places.placesMem s = ok res := by
   obtain ⟨res, hfold⟩ := places_freed_at_fold_ok s 8 core.num.U64.MAX 0#usize rfl (by decide)
@@ -202,7 +202,7 @@ private theorem places_ask_at_ok (s : PlacesLink) (at_ : U64) :
   · exact ⟨at1, by simp [hlt]⟩
   · exact ⟨s.arp_due, by simp [hlt]⟩
 
-/-- `Link::rearm_arp` always returns on a router `Places` link, updating only `arp_due`. -/
+/-- `Link::rearm_arp` always returns on a `RouterLink` link, updating only `arp_due`. -/
 theorem places_rearm_arp_ok (s : PlacesLink) :
     ∃ due, Link.rearm_arp Places.placesMem s = ok { s with arp_due := due } := by
   obtain ⟨next, hnext⟩ := places_next_arp_ok s
@@ -290,7 +290,7 @@ private theorem places_broadcasts_loop_ok :
         exact ⟨final, .keep inside forgot (LinkLayerState.array_as_ref_eq start.neighbours) read test add last⟩
     · exact ⟨cur, .done inside⟩
 
-/-- `Link::set_ipv4_broadcasts` always returns on a router `Places` link when
+/-- `Link::set_ipv4_broadcasts` always returns on a `RouterLink` link when
 `s.neighbours_used ≤ 8`, preserving `neighbours_used ≤ 8`, `now`, `nd`, `owed_up_len`, and
 `upward_notices`. -/
 theorem link_set_ipv4_broadcasts_places_ok (s : PlacesLink) (broadcasts : Slice U32)
@@ -309,9 +309,8 @@ theorem link_set_ipv4_broadcasts_places_ok (s : PlacesLink) (broadcasts : Slice 
     (Nat.le_trans (Nat.sub_le _ _) small)
   have hframe := places_broadcasts_loop_frame loop
   have hused : afterLoop.neighbours_used.val ≤ 8 := by rw [hframe]; exact small
-  obtain ⟨final, trim⟩ := LinkLayerBroadcasts.trim_returns afterLoop.neighbours.to_slice
-    (by simp [Array.val_to_slice, afterLoop.neighbours.property]) 8 afterLoop.neighbours_used
-    hused hused
+  obtain ⟨final, trim⟩ := LinkLayerBroadcasts.trim_returns afterLoop.neighbours.to_slice 8
+    afterLoop.neighbours_used (by simpa [Array.val_to_slice, afterLoop.neighbours.property] using hused) hused
   have hfinal_le : final.val ≤ afterLoop.neighbours_used.val :=
     (LinkLayerBroadcasts.trim_loop trim).1
   obtain ⟨due, rearm⟩ := places_rearm_arp_ok { afterLoop with neighbours_used := final }

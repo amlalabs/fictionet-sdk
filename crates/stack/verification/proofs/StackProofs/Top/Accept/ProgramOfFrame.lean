@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Top.Accept.SameUdpRows
 

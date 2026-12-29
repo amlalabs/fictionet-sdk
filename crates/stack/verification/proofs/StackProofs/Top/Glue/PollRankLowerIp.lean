@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import IpLayer.Top.Routed.Work
@@ -38,7 +37,7 @@ def IpReached {R MB : Usize} (ip : StackDriven.IpState R MB) (now : U64) : Prop 
     ip.host.now.val ≤ (Machines.callNow now).val
 
 /-- No call of a lower step gives Link more frames to send. -/
-theorem link_frames (n : Nat) : LinkDrains fun now link => LinkCalled .DEFAULT False link ∧ framesLeft now link ≤ n where
+theorem link_frames (n : Nat) : LinkDrains (lm := lm) fun now link => LinkCalled .DEFAULT False link ∧ framesLeft now link ≤ n where
   advance before ran := ⟨before.1.advance ran, (advance_no_more before.1 ran).trans before.2⟩
   prepare before ran := ⟨before.1.prepare ran, (prepare_no_more before.1 ran).trans before.2⟩
   emit before ran := ⟨before.1.emit ran, (emit_no_more before.1 ran).trans before.2⟩

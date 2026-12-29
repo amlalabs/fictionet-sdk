@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.ArriveRedirect4
 import IpLayer.Top.Held4
 import IpLayer.Top.ReasmKept
@@ -139,7 +138,7 @@ theorem frames_tell_configure (read : List (List U8)) : ConfigureKeepsIp lm R MB
     ⟨by rw [stack_configure_keeps_limit4 ran]; exact (held whole).1, brought_configure read _ _ _ _ _ _ _ _ ran (held whole).2.1,
       configure_no_wait _ _ _ _ _ _ _ _ ran (held whole).2.2⟩
 
-theorem frames_tell : IpAlong (R := R) (MB := MB) tcp udp .Ip FramesTell where
+theorem frames_tell : IpAlong (lm := lm) (R := R) (MB := MB) tcp udp .Ip FramesTell where
   quiet read := ((quiet_errors _).and ((brought_quiet read).toIpQuietKeeper.and noWaitKeeper.toIpQuietKeeper)).under _
   frame {read} _ _ _ _ frame bare ran held whole := by
     have last := whole _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))

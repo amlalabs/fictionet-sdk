@@ -10,7 +10,7 @@ import LinkLayer.Effect.Nd.PlaceAge
 import LinkLayer.Effect.Nd.RetransTimeout
 import LinkLayer.Lemmas.Arp.Rearm
 
-/-! # Base router `Places` totality, clock, and header/wrap proofs
+/-! # Base `RouterLink` totality, clock, and header/wrap proofs
 
 Discharges:
 - `places_set_ip_addrs_now_limit` (`Used::set_ip_addrs` clock and limit preservation),
@@ -18,7 +18,7 @@ Discharges:
 - `Link::header`, `Link::destination_slot`, `Link::destination_for_send`,
   `discovery::Link::apply6`, `discovery::Link::neighbour_timer`,
   `discovery::Link::sending6`, `Link::wrapping6`, and `Link::wrap` totality,
-  `PlacesLinkInv`, and clock bounds on router `Places`. -/
+  `PlacesLinkInv`, and clock bounds on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -367,9 +367,9 @@ theorem places_set_ip_addrs_now_limit {D : Type} (u u' : interface.Used D) (now 
         exact ⟨by change l'.now.val ≤ now.val; rw [hbcast_now hl']; exact hu1.1, hu1.2⟩
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact ⟨hnow, rfl⟩
 
-/-! ## 2. `supports_family`, `destination_slot`, `header` totality on router `Places` -/
+/-! ## 2. `supports_family`, `destination_slot`, `header` totality on `RouterLink` -/
 
-/-- `Link::supports_family` is total on router `Places`. -/
+/-- `Link::supports_family` is total on `RouterLink`. -/
 theorem places_supports_family_ok (s : PLink) (a : fictionet_core.addresses.Address) :
     ∃ b, Link.supports_family Effect.Places.placesMem s a = ok b :=
   ⟨_, LinkEffect.supports_family_eq Effect.Places.placesMem s a⟩
@@ -453,7 +453,7 @@ theorem places_place_of_ok_le (s : PLink) (addr : U32)
       (by omega) s.neighbours_used.val 0#usize (by scalar_tac) (by scalar_tac)
     exact ⟨idx, hidx, by omega⟩
 
-/-- `Link::held` is total on router `Places` and implies `at_ < 8` when `true`. -/
+/-- `Link::held` is total on `RouterLink` and implies `at_ < 8` when `true`. -/
 theorem places_held_ok (s : PLink) (at_ : Usize) (now : U64) :
     ∃ b, Link.held Effect.Places.placesMem s at_ now = ok b ∧ (b = true → at_.val < 8) := by
   have h8 : s.neighbours.to_slice.length = 8 := by

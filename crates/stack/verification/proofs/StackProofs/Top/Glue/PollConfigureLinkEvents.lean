@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollNetTraceModel
@@ -122,7 +121,7 @@ theorem ConfigurationLogged.settingAt (logged : ConfigurationLogged cfg prior ti
 end Logged
 
 /-- No call of a configuration changes how many broadcast addresses Link has room for. -/
-theorem ConfigureLinkCall.keeps_places {now : U64} {link next : p.link.State} :
+theorem ConfigureLinkCall.keeps_places {now : U64} {link next : lm.State} :
     ∀ {call : ConfigureLinkCall}, call.run now link = ok next → next.broadcasts_capacity = link.broadcasts_capacity
   | .address4 _, run => congrArg (·.broadcasts_capacity) (LinkAddress4.address4_frame _ run)
   | .broadcasts _, run => congrArg (·.broadcasts_capacity) (LinkLayerTop.set_ipv4_broadcasts_frame run)
@@ -211,10 +210,10 @@ private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {
       exact ⟨by rw [state]; exact ht, by rw [state]; exact ha⟩
 
 /-- A relation that follows each call by a chunk follows the whole course. -/
-theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : p.link.State → List LinkConfigEv → Prop}
+theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : lm.State → List LinkConfigEv → Prop}
     (one : ∀ {link events} (call : ConfigureLinkCall), Rel link events → ∃ next event, call.run now link = ok next ∧
       Rel next (events ++ event) ∧ call.LogChunk places time event)
-    {link out : p.link.State} {steps : List (ConfigureLinkCall × p.link.State)}
+    {link out : lm.State} {steps : List (ConfigureLinkCall × lm.State)}
     (course : ConfigureLinkCourse now link steps out) {events : List LinkConfigEv} (rel : Rel link events) :
     ∃ asked, Rel out (events ++ asked.flatten) ∧
       List.Forall₂ (ConfigureLinkCall.LogChunk places time) (steps.map Prod.fst) asked := by
@@ -229,7 +228,7 @@ theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : p.link
 section One
 
 variable {c₀ : _root_.Link.Calls.Config} {lh : LinkCrossed} {now : U64} {places : Usize}
-  {link : p.link.State} {ll events : List LinkConfigEv}
+  {link : lm.State} {ll events : List LinkConfigEv}
 
 private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall)
     (rel : LinkClockRel c₀ link now (ll ++ events) lh ∧ link.broadcasts_capacity = places ∧
@@ -246,9 +245,9 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
   cases call with
   | address4 request =>
     obtain ⟨next, native, _, after⟩ := rel.address4_step request
-    have rows : ({ next with now := now } : p.link.State).neighbours =
-        ({ link with now := now } : p.link.State).neighbours :=
-      congrArg (·.neighbours) (LinkAddress4.address4_frame p.link.mem native)
+    have rows : ({ next with now := now } : lm.State).neighbours =
+        ({ link with now := now } : lm.State).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame lm.mem native)
     refine ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),
@@ -331,9 +330,9 @@ private theorem disabledV6_logs {Origin Requests : Prop} (call : ConfigureLinkCa
   cases call with
   | address4 request =>
     obtain ⟨next, native, after, _⟩ := rel.address4_step request
-    have rows : ({ next with now := now } : p.link.State).neighbours =
-        ({ link with now := now } : p.link.State).neighbours :=
-      congrArg (·.neighbours) (LinkAddress4.address4_frame p.link.mem native)
+    have rows : ({ next with now := now } : lm.State).neighbours =
+        ({ link with now := now } : lm.State).neighbours :=
+      congrArg (·.neighbours) (LinkAddress4.address4_frame lm.mem native)
     exact ⟨next, _, native, ⟨by simpa [List.append_assoc] using after,
       ConfigureLinkCall.keeps_places (now := now) (call := .address4 request) native,
       requestsPutOff_append putOff (requestsPutOff_of_no_request6 (by simp)),

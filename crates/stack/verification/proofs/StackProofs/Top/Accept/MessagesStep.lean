@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RingSize
 import StackProofs.Top.Accept.MessagesCount
 import StackProofs.Top.Accept.MessagesFrame

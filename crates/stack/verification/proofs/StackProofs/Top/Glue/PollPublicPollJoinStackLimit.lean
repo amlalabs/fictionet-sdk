@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # The copy of IP's addresses does not read the receive limit -/

@@ -51,14 +51,6 @@ theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware :
     · have := whole6 six
       omega
 
-theorem fits_iff (cfg : sockets.layout.SocketConfig) : StackTop.SocketLayout.Fits cfg ↔ Fits cfg := by
-  unfold StackTop.SocketLayout.Fits StackTop.SocketLayout.rowRuns Fits
-  constructor
-  · rintro ⟨bytes, allBytes, _, runs, allRuns, queues, metas, octets⟩
-    exact ⟨allBytes, allRuns, bytes, runs, queues, metas, octets⟩
-  · rintro ⟨allBytes, allRuns, bytes, runs, queues, metas, octets⟩
-    exact ⟨bytes, allBytes, by omega, runs, allRuns, queues, metas, octets⟩
-
 theorem numbered_iff (cfg : sockets.layout.SocketConfig) : NetCalls.Numbered cfg ↔ RowsNumbered cfg :=
   ⟨fun ⟨resets, connections, sockets⟩ => ⟨connections, sockets, resets⟩,
     fun ⟨connections, sockets, resets⟩ => ⟨resets, connections, sockets⟩⟩

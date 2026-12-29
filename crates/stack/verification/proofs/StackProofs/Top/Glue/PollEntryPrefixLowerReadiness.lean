@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -48,12 +47,12 @@ theorem stack_new_lowerStackReady
     {st : stackOn! lm R MB}
     (hNew : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
     LowerStackReady st := by
-  obtain ⟨⟨larenas, link0, _, hLinkNew, hLinkEq⟩, hLastNow, _, hDue, hLDue, hArp,
+  obtain ⟨⟨link0, hLinkNew, hLinkEq⟩, hLastNow, _, hDue, hLDue, hArp,
       _, _, _, _, _, _, _, _, _, _, _, _, _, hIpNow⟩ :=
     stack_new_initial_parts medium address mtu sources ipv4Ids initMs st hNew
   have hLink0Now : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium address sources (UScalar.cast .U32 mtu) (some link0) hLinkNew with
+    match LinkEffect.link_new_to_run lm.mem _
+        arenas medium address sources (UScalar.cast .U32 mtu) (some link0) hLinkNew with
     | .created (fields := f) .. => exact f.nowEq
   refine
     { linkDue := by rw [hDue, hLDue, hArp, min_self]
@@ -71,11 +70,11 @@ theorem iface_new_lowerStackReady
     (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
     LowerStackReady s.stack := by
   have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨_, medium, linkAddr, _, larenas, link0, _, _, _, _, _, _, hLinkNew, hLinkEq,
+  obtain ⟨_, medium, linkAddr, _, link0, _, _, _, _, _, hLinkNew, hLinkEq,
       _, _, _, _, _, _, _, _, _, hIpNow⟩ := facts.readback
   have hLink0Now : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
+    match LinkEffect.link_new_to_run lm.mem _
+        arenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (fields := f) .. => exact f.nowEq
   refine
     { linkDue := facts.ifaceInvariants.linkDue

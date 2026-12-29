@@ -20,7 +20,10 @@ namespace NetCalls
 
 /-- The network of a profile. -/
 abbrev NetOf (p : PublicProfile) : Type :=
-  fictionet_net.net.Net p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr p.R p.MB
+  fictionet_net.net.Net p.TM p.UM p.link.M p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr
+    (Std.Array U32 4#usize) p.link.Neighbours (Std.Array fictionet_layer_link.nd.Own 4#usize) p.link.Neighbours6
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize) p.link.Notices p.R p.MB
 
 /-- `n` with the device `dev` its caller holds, as the stack's state. -/
 def stateOf {p : PublicProfile} (n : NetOf p) (dev : p.D) : p.State :=

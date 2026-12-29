@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule

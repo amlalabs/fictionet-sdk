@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
 /-! # What a step shows in which UDP alone took the interface's settings -/

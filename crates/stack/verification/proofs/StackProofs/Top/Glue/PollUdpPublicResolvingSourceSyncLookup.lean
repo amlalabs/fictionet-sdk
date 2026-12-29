@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLift
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupCheck
 import UdpLayer.Top.Returns

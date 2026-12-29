@@ -143,7 +143,7 @@ theorem portMade_now_limit (hPlaces : PollPlacesContract)
               let i ← fictionet_stack.device.DeviceCapabilities.ip_mtu caps
               let i1 ← lift (UScalar.cast .U32 i)
               let c ← places.CONFIG
-              let a1 ← places.empty
+              let a1 ← fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
               let s ← interface.LinkSecrets.into_sources set.random
               let o ← fictionet_layer_link.Link.new placesMem c a1 med addr s i1
               match o with

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinUdpSilent
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookup
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.FrameOffered
 import StackProofs.Top.Glue.PollEndLeaves
 import StackProofs.Top.Glue.PollEndRestLink

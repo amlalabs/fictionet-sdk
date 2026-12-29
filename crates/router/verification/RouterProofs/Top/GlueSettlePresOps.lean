@@ -12,7 +12,7 @@ import LinkLayer.Effect.Wrap
 
 Proves `ExtraSettleInv` preservation across `advance`, `deferred`, `unblocked`,
 `remember_neighbour`, `forget_neighbour_hint`, `header`, `wrap`, `resolve4`,
-`want`, `pull`, `prepare`, `set_ipv4_broadcasts`, and `emit` on router `Places`. -/
+`want`, `pull`, `prepare`, `set_ipv4_broadcasts`, and `emit` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 open RouterProofs.Effect.Interface (PlacesLinkInv)

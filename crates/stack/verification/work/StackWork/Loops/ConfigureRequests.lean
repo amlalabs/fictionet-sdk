@@ -5,6 +5,8 @@ import StackWork.Loops.AddressScan
 import LinkWork.ReportQuery
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
+import StackProofs.Effect.Stack.ConfigureLoops
+import LinkLayer.Effect.Discovery.Install
 
 /-! # The address request traversal
 
@@ -17,6 +19,13 @@ set_option autoImplicit false
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
+
+/-- An IPv6 address request leaves the number of places of the Neighbor Cache. -/
+theorem request_places {link next : lm.State} {now : U64} {request : fictionet_interface_packets.AddressRequest}
+    (run : ∃ cost, (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now request).run = ok (next, cost)) :
+    next.nd.cache.val.length = link.nd.cache.val.length :=
+  (tablePlaces_eq.mp (LinkLayerArp.request_step_kept
+    ((fictionet_layer_link.Counted.discovery.Link.request.erase lm.mem link now request next).mpr run)).places).2.1
 
 /-- Withdrawing the held IPv4 addresses `addrs` leaves out, from `at_`. -/
 theorem Stack.configure_loop0_work
@@ -33,7 +42,7 @@ theorem Stack.configure_loop0_work
         (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
       valid next ∧ next.addresses_len.val < link.addresses_len.val) (holds : valid link) :
     Bounded (Stack.configure_loop0 lm.mem addrs limit link at_)
-      ((link.addresses_len.val - at_.val) * (3 + limit.val + requestWork)) := by
+      ((link.addresses_len.val - at_.val) * (4 + limit.val + requestWork)) := by
   generalize hk : link.addresses_len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with
   | _ k ih =>
@@ -44,17 +53,21 @@ theorem Stack.configure_loop0_work
       have hp : at_.val < link.addresses_len.val := by scalar_tac
       have remain : link.addresses_len.val - at_.val =
           (link.addresses_len.val - at_.val - 1) + 1 := by omega
-      have costEq : (link.addresses_len.val - at_.val) * (3 + limit.val + requestWork) =
-          1 + ((2 + limit.val) + (requestWork +
-            (link.addresses_len.val - at_.val - 1) * (3 + limit.val + requestWork))) := by
+      have costEq : (link.addresses_len.val - at_.val) * (4 + limit.val + requestWork) =
+          1 + (1 + ((2 + limit.val) + (requestWork +
+            (link.addresses_len.val - at_.val - 1) * (4 + limit.val + requestWork)))) := by
         calc
-          _ = ((link.addresses_len.val - at_.val - 1) + 1) * (3 + limit.val + requestWork) :=
-            congrArg (fun n => n * (3 + limit.val + requestWork)) remain
+          _ = ((link.addresses_len.val - at_.val - 1) + 1) * (4 + limit.val + requestWork) :=
+            congrArg (fun n => n * (4 + limit.val + requestWork)) remain
           _ = _ := by rw [Nat.add_mul, Nat.one_mul]; omega
       rw [costEq]
       apply Bounded.bind_tick
+      apply Bounded.bind_storage
+      intro rows read
+      cases Library.ok_inj ((mem_addrs_ref _).symm.trans read)
       apply Bounded.bind_lift
       intro address held
+      rw [StackEffect.read_place] at held
       apply Bounded.bind (contains_addr4_work addrs limit address)
       intro present
       bound_ite
@@ -66,7 +79,7 @@ theorem Stack.configure_loop0_work
         subst nxt
         have dec : link.addresses_len.val - expected.val < link.addresses_len.val - at_.val := by omega
         apply (ih _ dec link expected holds rfl).mono
-        have le := Nat.mul_le_mul_right (3 + limit.val + requestWork)
+        have le := Nat.mul_le_mul_right (4 + limit.val + requestWork)
           (show link.addresses_len.val - expected.val ≤ link.addresses_len.val - at_.val - 1 by omega)
         omega
       · apply Bounded.bind_dep (withdrawCost link address holds)
@@ -93,7 +106,7 @@ theorem Stack.configure_loop2_work
         (fictionet_interface_packets.AddressRequest.Withdraw own.address)).run = ok (next, c) →
       valid next ∧ next.nd.own_len.val < link.nd.own_len.val) (holds : valid link) :
     Bounded (Stack.configure_loop2 lm.mem addrs now limit link at_)
-      ((link.nd.own_len.val - at_.val) * (3 + limit.val + requestWork)) := by
+      ((link.nd.own_len.val - at_.val) * (4 + limit.val + requestWork)) := by
   generalize hk : link.nd.own_len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with
   | _ k ih =>
@@ -104,17 +117,21 @@ theorem Stack.configure_loop2_work
       have hp : at_.val < link.nd.own_len.val := by scalar_tac
       have remain : link.nd.own_len.val - at_.val =
           (link.nd.own_len.val - at_.val - 1) + 1 := by omega
-      have costEq : (link.nd.own_len.val - at_.val) * (3 + limit.val + requestWork) =
-          1 + ((2 + limit.val) + (requestWork +
-            (link.nd.own_len.val - at_.val - 1) * (3 + limit.val + requestWork))) := by
+      have costEq : (link.nd.own_len.val - at_.val) * (4 + limit.val + requestWork) =
+          1 + (1 + ((2 + limit.val) + (requestWork +
+            (link.nd.own_len.val - at_.val - 1) * (4 + limit.val + requestWork)))) := by
         calc
-          _ = ((link.nd.own_len.val - at_.val - 1) + 1) * (3 + limit.val + requestWork) :=
-            congrArg (fun n => n * (3 + limit.val + requestWork)) remain
+          _ = ((link.nd.own_len.val - at_.val - 1) + 1) * (4 + limit.val + requestWork) :=
+            congrArg (fun n => n * (4 + limit.val + requestWork)) remain
           _ = _ := by rw [Nat.add_mul, Nat.one_mul]; omega
       rw [costEq]
       apply Bounded.bind_tick
+      apply Bounded.bind_storage
+      intro rows read
+      cases Library.ok_inj ((mem_own_ref _).symm.trans read)
       apply Bounded.bind_lift
       intro own held
+      rw [StackEffect.read_place] at held
       apply Bounded.bind (contains_addr6_work addrs limit own.address)
       intro present
       bound_ite
@@ -126,7 +143,7 @@ theorem Stack.configure_loop2_work
         subst nxt
         have dec : link.nd.own_len.val - expected.val < link.nd.own_len.val - at_.val := by omega
         apply (ih _ dec link expected holds rfl).mono
-        have le := Nat.mul_le_mul_right (3 + limit.val + requestWork)
+        have le := Nat.mul_le_mul_right (4 + limit.val + requestWork)
           (show link.nd.own_len.val - expected.val ≤ link.nd.own_len.val - at_.val - 1 by omega)
         omega
       · apply Bounded.bind_dep (withdrawCost link own.address holds)

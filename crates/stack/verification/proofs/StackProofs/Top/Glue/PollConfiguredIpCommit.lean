@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.AnyStart
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import StackProofs.Top.Glue.PollReceivePrep

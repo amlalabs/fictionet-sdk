@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Stack.SetReceiveLimit

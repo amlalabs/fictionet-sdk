@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Refused
 import TcpLayer.Top.Join.NumbersKept
 import StackProofs.Top.Accept.RunAhead

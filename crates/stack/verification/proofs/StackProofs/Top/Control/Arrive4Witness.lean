@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Lemmas.SampleRoom
 import StackProofs.Top.Control.Answered4Witness
 import StackProofs.Top.Control.Without6
 import StackProofs.Top.Glue.PollInterfaceConstructor
@@ -20,8 +20,6 @@ open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
-
 namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
@@ -32,14 +30,14 @@ not held, leaves a record of IP that reads the packet and in which every event i
 theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (made_ : time.Instant) (p : Slice U8)
     (link : fictionet_interface_packets.LinkCast) :
-    ∃ (driver : device.Device Unit) (s : ifaceOn! lm R0 MB0) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
-      iface.InterfaceOf.new R0 MB0 lm.mem driver arenas none sources ports ipv4Ids () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
+    ∃ (driver : device.Device Unit) (s : ifaceOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
+      iface.InterfaceOf.new R0 MB0 _root_.Link.Calls.LinkMemory.owned.mem driver LinkLayerAcceptance.ownedArenas none sources ports ipv4Ids () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
       ∀ now : U64, from_ ≤ callTime now →
         ∃ a s', (ipTakes R0 MB0).arrive s.stack.ip now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
           (a ≠ .Held → ∃ es xs st, ControlRun c₀ (ipEvolvedStart c₀ [] [] [] publicInitialSix ctor) es st ∧
             Kept (ipNativeRoutedRfc c₀ [] [] [] publicInitialSix) RfcFormIpReading.ipReading es xs ∧
             (xs = .below (.Packet (.Ipv4 p link)) :: answer a ∨ xs = [.offered (.Packet (.Ipv4 p link))])) := by
-  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources ports ipv4Ids made_
+  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room sources ports ipv4Ids made_
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources ports ipv4Ids () () made_ s made
   obtain ⟨c₀, ctor, rel⟩ : ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := ⟨_, _, rel⟩

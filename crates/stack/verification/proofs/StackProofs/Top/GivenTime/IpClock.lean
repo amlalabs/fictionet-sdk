@@ -51,13 +51,14 @@ def clockAfter {p : PublicProfile} (begun : time.Instant) : Past p → Nat
 
 /-- Which calls of IP a stack makes in a public call, in order, each with the time it was given, and
 its two settings that hand IP a time. -/
-structure IpCaller extends Setters where
+structure IpCaller where
+  setters : ∀ lm : _root_.Link.Calls.LinkMemory, Setters lm
   calls : ∀ {p : PublicProfile} (_begun : time.Instant) (_past : Past p) {before after : p.State},
     PublicCall p before after → List (IpCallAt p.R p.MB) → Prop
 
 /-- The stack that ships. `PublicCall.IpSteps` follows the native code, and has one list a call. -/
 def shippedCaller : IpCaller where
-  toSetters := shippedSetters
+  setters := shippedSetters
   calls _ _ _ _ call made := ∃ steps, call.IpSteps steps ∧ made = ipCallsOf steps
 
 /-- What is asked of one public call, made after those of `past`. -/
@@ -85,7 +86,7 @@ def IpClockThrough (stack : IpCaller) {p : PublicProfile} (begun : time.Instant)
 
 /-- **The statement**, for every device, memory and size a network can have, and every run. -/
 def MeetsIpClock (stack : IpCaller) : Prop :=
-  PassesClock stack.toSetters ∧
+  (∀ lm, PassesClock (stack.setters lm)) ∧
     ∀ (p : PublicProfile) (fresh last : p.State) (start : PublicNetStart p fresh) (run : PublicTrace p fresh last),
       IpClockThrough stack start.now [] run
 

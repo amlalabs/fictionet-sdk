@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource

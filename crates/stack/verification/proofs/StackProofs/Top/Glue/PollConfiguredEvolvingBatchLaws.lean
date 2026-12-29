@@ -12,14 +12,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize}
 
 /-- The native whole-configuration batch law follows from the exact evolved
 IP commit replay. -/
 theorem ipConfigureCommitStep_of_evolvedRel
     (c : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six : StartSix) (ctor : Whole.State → Prop) :
-    IpConfigureCommitStep (R := R) (MB := MB) (IpEvolvedRel c e4 g4 g6 six ctor) := by
+    IpConfigureCommitStep (lm := lm) (R := R) (MB := MB) (IpEvolvedRel c e4 g4 g6 six ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   obtain ⟨_, _, _, _, _, _, after⟩ := related.configure_result returned
   exact ⟨_, after⟩

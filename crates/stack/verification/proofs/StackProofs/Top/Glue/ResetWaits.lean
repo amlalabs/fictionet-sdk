@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReplyReoffer
 import StackProofs.Top.Glue.Settles
 import TcpLayer.Top.Wake.OwedRequest

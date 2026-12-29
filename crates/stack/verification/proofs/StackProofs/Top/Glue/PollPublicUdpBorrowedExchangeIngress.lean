@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.TcpPullQuiet
 import IpLayer.Top.RouteEnds
 import StackProofs.Effect.Iface.Quiet

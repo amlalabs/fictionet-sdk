@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Lemmas.StandardMessages
@@ -234,14 +233,14 @@ theorem bare_ip_loopback_three_tcp_poll1
 
 /-- Construct the native three-slot interface and socket set, open both
 endpoints, then execute the first public poll and return its exact output. -/
-theorem bare_ip_loopback_three_tcp_construct_poll1
+theorem bare_ip_loopback_three_tcp_construct_poll1 (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16) :
     ∃ (f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey)
       (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort),
       f.closedRow.incarnation.timers.wake = seq.FAR ∧ Nonempty (BareIpLoopbackThreePoll1Outcome opened) := by
-  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
+  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake room sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_three f serverPort clientPort serverNonzero clientNonzero
   exact ⟨f, opened, wake, bare_ip_loopback_three_tcp_poll1 opened wake⟩
 

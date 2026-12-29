@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.InstallRoutes
@@ -100,7 +99,8 @@ structure RoutedRestackReady (s : stackOn! lm R0 MB0) : Prop where
   linkIdle : s.link.due = core.num.U64.MAX
   deviceMtu : s.link.device_mtu = 1500#u32
   noBroadcasts : s.link.broadcasts_len = 0#usize
-  neighbours : s.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
+  table : 0 < s.link.neighbours.val.length
+  neighbours : s.link.neighbours.val = List.replicate s.link.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR
   neighboursUsed : s.link.neighbours_used = 0#usize
   ndEmpty : s.link.nd.own_len = 0#usize
   addressLimit : s.ip.host.address_limits.1 = 4#usize
@@ -136,7 +136,8 @@ structure RoutedConfigureInput (s : stackOn! lm R0 MB0) (link0 : lm.State) : Pro
   idleLink : link0.due = core.num.U64.MAX
   linkFits : LoopbackAddressFits link0
   noBroadcasts : link0.broadcasts_len = 0#usize
-  neighbours : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
+  table : 0 < link0.neighbours.val.length
+  neighbours : link0.neighbours.val = List.replicate link0.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR
   neighboursUsed : link0.neighbours_used = 0#usize
   ndEmpty : link0.nd.own_len = 0#usize
   turn : s.turn = .First
@@ -157,5 +158,6 @@ structure RoutedConfigureInput (s : stackOn! lm R0 MB0) (link0 : lm.State) : Pro
   sixEmpty : s.ip.host.six.len = 0#usize
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128
+
 
 end StackGlue.Poll

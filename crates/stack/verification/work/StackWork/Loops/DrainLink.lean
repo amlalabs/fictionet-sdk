@@ -118,7 +118,7 @@ private theorem top_pull_decreases (now : U64) (l : lm.State)
 theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
     (l : lm.State) (ip : StackEffect.DrainIp RA MB)
     (upper : U) (now : U64) (done : Bool) (pullWork deliveryWork : Nat)
-    (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l now) pullWork)
+    (pullCost : ∀ (l : lm.State), LinkDriven.TopLinks l → Bounded (pullLink l now) pullWork)
     (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
     (holds : LinkDriven.TopLinks l) :
     Bounded (Stack.drain_link_up_loop lm.mem UpperInst l ip upper now done)
@@ -129,7 +129,7 @@ theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} {U : Type} (UpperInst 
 
 theorem Stack.drain_link_up_top_work {RA MB : Usize} {U : Type} (UpperInst : Upper U)
     (self : stackOn! lm RA MB) (upper : U) (pullWork deliveryWork : Nat)
-    (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l self.last_now) pullWork)
+    (pullCost : ∀ (l : lm.State), LinkDriven.TopLinks l → Bounded (pullLink l self.last_now) pullWork)
     (deliveryCost : ∀ (ip : StackEffect.DrainIp RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
     (holds : LinkDriven.TopLinks self.link) :
     Bounded (Stack.drain_link_up lm.mem UpperInst self upper)

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Lemmas.LimitsValid
@@ -409,12 +408,12 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
       ReasmV6Inv (hostOf cfg [] ⟨[], []⟩ [] []) [] ∧
       (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s.stack.ip q₀) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
-      _, _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
+  obtain ⟨caps, medium, linkAddr, mtu, link0, limits, ip0, ipCfg,
+      _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
   have hMtuBounds : 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 := by
-    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
+    match LinkEffect.link_new_to_run lm.mem _
+        arenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (mtuMin := hLo) (mtuLe := hHi) .. => exact ⟨hLo, hHi⟩
   have hMtu68 : 68 ≤ mtu.val := by omega
   have hMtuHi : mtu.val ≤ 65535 := by omega

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Glue.PollTcpEphemeralTries
 import StackProofs.Top.Glue.PollTcpListenHeld
@@ -26,7 +25,7 @@ variable {cx : iface.context.Context} {remote : addresses.Endpoint} {from_ : soc
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
 
 /-- The last test of `active_ends` let these ends pass. -/
-theorem active_ends_pair (run : sockets.tcp_calls.active_ends p.link.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
+theorem active_ends_pair (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
     remote.port ≠ 0#u16 ∧ sockets.tcp_calls.bad_remote remote.address = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
   repeat' first
@@ -35,7 +34,7 @@ theorem active_ends_pair (run : sockets.tcp_calls.active_ends p.link.mem cx stac
     | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
 
 theorem mayConnect_of_active_ends (device : cx.device_ip_mtu = mtu)
-    (run : sockets.tcp_calls.active_ends p.link.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
+    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn))) :
     ∃ net, MayConnect mtu source remote net := by
   obtain ⟨port, good⟩ := active_ends_pair run
   have family := (active_ends_chosen run).2.1

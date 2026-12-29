@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.BareArrive
 import LinkLayer.Top.BareQuiet
 import StackProofs.Top.Glue.PollNetTraceIpPartsRan

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.UntoldRouted
 import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.SettledPull
@@ -53,7 +52,7 @@ private theorem routing_sends (start : StackEffect.StackIp R MB) :
   wrap ran := (wrap_keeps_routing ran).routing.trans
 
 /-- Every call of the sending side keeps a settled link so. -/
-private theorem settled_sends {start : p.link.State} :
+private theorem settled_sends {start : lm.State} :
     LinkSends fun now => LinkSettled now start where
   want := LinkLayerArp.want_preserves LinkSettled.keeper
   send_to := LinkSettled.send_to
@@ -96,7 +95,7 @@ theorem of_routing (link : LookupsKept a.link b.link) (ip : routing b.ip.host = 
     (settled : ∀ {start}, LinkSettled a.last_now start a.link → LinkSettled b.last_now start b.link) : Untold a b :=
   ⟨link, keeps_routed StackDriven.ipMem_laws ip, clock, lookups, congrArg (·.2.2.2.2.2.1) ip, settled⟩
 
-theorem sync6 {changed : Bool} (ran : Stack.sync6 p.link.mem a = ok (changed, b)) : Untold a b := by
+theorem sync6 {changed : Bool} (ran : Stack.sync6 lm.mem a = ok (changed, b)) : Untold a b := by
   unfold Stack.sync6 at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   split at ran
@@ -106,7 +105,7 @@ theorem sync6 {changed : Bool} (ran : Stack.sync6 p.link.mem a = ok (changed, b)
     have same := copied_preserves_layers copied
     exact .copy same.1 same.2.1 same.2.2.2.1 same.2.2.2.2.2.1
 
-theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 p.link.mem a active = ok b) : Untold a b := by
+theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 lm.mem a active = ok b) : Untold a b := by
   unfold Stack.set_acquiring4 at ran
   cases medium : a.link.medium <;>
     (rw [medium] at ran
@@ -229,7 +228,7 @@ theorem deliver_frame {octets} (ran : Stack.deliver_frame lm.mem upper a u octet
 
 end Frame
 
-private theorem linkKeeper (start : p.link.State) : LinkSendKeeps fun _ => LookupsKept start where
+private theorem linkKeeper (start : lm.State) : LinkSendKeeps fun _ => LookupsKept start where
   send_to kept ran := kept.trans (.send_to ran)
   want kept ran := kept.trans (.want ran)
   wrap_resolved kept ran := kept.trans (.wrap_resolved ran)

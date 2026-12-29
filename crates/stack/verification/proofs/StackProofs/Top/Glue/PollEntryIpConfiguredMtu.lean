@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 

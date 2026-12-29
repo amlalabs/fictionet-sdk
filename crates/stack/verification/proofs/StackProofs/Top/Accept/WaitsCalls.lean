@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RecordHop4
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Lemmas.Wire
 import IpLayer.Top.Runs.Addresses
 import IpLayer.Top.SourceHeld

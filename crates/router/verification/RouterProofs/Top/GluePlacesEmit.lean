@@ -1,9 +1,9 @@
 import RouterProofs.Top.GluePlacesEmitCore
 
-/-! # Router `Places` `prepare` and `emit` combined totality, invariant, and clock
+/-! # Router `RouterLink` `prepare` and `emit` combined totality, invariant, and clock
 
 Discharges `Link::prepare` and `Link::emit` totality, `PlacesLinkInv`, and
-clock bounds on router `Places` arenas. -/
+clock bounds on `RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -690,7 +690,7 @@ theorem places_prepare_emit_ok_inv_now (l : PLink) (ms : U64) (hinv : PlacesLink
           rw [LinkLayerState.array_as_ref_eq] at asRef; obtain rfl := Library.ok_inj asRef
           have h8len : Slice.len s3.owed.to_slice = 8#usize := UScalar.eq_of_val_eq (by rw [Slice.len_val, h8o]; rfl)
           rw [h8len] at ringAt
-          obtain ⟨p0, hp0, hp0v⟩ := LinkLayerArp.ring_at_spec s3.owed_start 0#usize 8#usize h3inv.owed_start_lt (by decide) (by decide)
+          obtain ⟨p0, hp0, hp0v⟩ := LinkLayerState.ring_at_spec s3.owed_start 0#usize 8#usize h3inv.owed_start_lt (by decide)
           have hpeq := Library.ok_inj (ringAt.symm.trans hp0)
           have hps : p0 = s3.owed_start := UScalar.eq_of_val_eq (by rw [hp0v]; simp [Nat.mod_eq_of_lt h3inv.owed_start_lt])
           rw [hpeq, hps] at read; exact Library.ok_inj (read.symm.trans hitem)

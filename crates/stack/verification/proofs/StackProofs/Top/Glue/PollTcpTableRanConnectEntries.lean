@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 

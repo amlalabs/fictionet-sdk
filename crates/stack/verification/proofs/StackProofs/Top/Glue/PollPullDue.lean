@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Top.Glue.PollReceivePrepPull
 

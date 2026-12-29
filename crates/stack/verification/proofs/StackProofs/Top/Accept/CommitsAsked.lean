@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.Addresses
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.TellsSockets

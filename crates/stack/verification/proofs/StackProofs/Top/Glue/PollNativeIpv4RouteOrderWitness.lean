@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay

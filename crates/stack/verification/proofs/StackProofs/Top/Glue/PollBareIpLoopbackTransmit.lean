@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackIpv4Wrap
 import StackProofs.Top.Glue.PollTurnLending
 import UdpLayer.Lemmas.Rfc.RangeMut

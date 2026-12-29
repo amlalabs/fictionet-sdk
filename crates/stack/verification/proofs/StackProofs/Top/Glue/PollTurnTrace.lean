@@ -44,6 +44,7 @@ inductive TransportRetryNetworkWrite (before after : stackOn! lm R MB) : Prop
       (ip : after.ip = before.ip)
       (run : lm.takes.LayerInst.want before.link before.last_now request = ok after.link)
 
+
 end TurnTraces
 
 end StackGlue.Poll

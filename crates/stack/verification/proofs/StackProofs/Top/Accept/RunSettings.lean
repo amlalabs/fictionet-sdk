@@ -61,13 +61,13 @@ interface was given, for the base of 30 s. -/
 def drawnReachableTime (start : PublicNetStart p state) (medium : fictionet_layer_link.Medium) (mtu : U32) : Nat :=
   (_root_.Link.Calls.linkLayerConfig (givenAddress start medium) start.linkSources.nd
     (match medium with | .Ethernet => false | .Ip => true) fictionet_layer_link.nd.sample_from
-    60000#u64 3000#u64 16#usize 30000#u64 2 mtu).vars₀.reachableTime
+    60000#u64 3000#u64 16#usize 30000#u64 2 start.linkArenas.owed_up.val.length mtu).vars₀.reachableTime
 
 /-- The settings are the ones the constructors were given, with the hardware address and the reachable
 time of the run. -/
 structure MadeAsRun (o : Offsets) (start : PublicNetStart p state) (s : Settings) : Prop where
   asked : MadeAsAsked o start s
   link : s.link = linkSettings s.medium (givenAddress start s.medium) s.mtu.val
-    (drawnReachableTime start s.medium s.mtu)
+    (drawnReachableTime start s.medium s.mtu) start.linkArenas.owed_up.val.length
 
 end StackAccept

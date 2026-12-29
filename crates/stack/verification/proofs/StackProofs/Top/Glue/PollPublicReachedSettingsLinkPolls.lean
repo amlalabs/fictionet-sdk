@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkConfigure
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
@@ -294,87 +293,90 @@ theorem resume_keeps_link (K : LinkSends Kept) {isIp : Bool} {start out : State}
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
   EgressLoopKeep.resume ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K.pull) run
 
-private theorem cfg_ready {s timed cfg : ifaceOn! lm R MB} {timestamp eff}
+variable {P : lm.State → Prop}
+
+/-- The settings and the clock, with which a poll begins. -/
+private theorem cfg_ready (K : LinkKeepsAll P) {s timed cfg : ifaceOn! lm R MB} {timestamp eff}
     (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg)
-    (ready : IfaceLinkCalled s) : IfaceLinkCalled cfg := by
-  refine routes_due_linkCalled routes ?_
+    (ready : P s.stack.link) : P cfg.stack.link := by
+  refine routes_due_keeps_link K routes ?_
   rw [advance_time_link advance]
   exact ready
 
 /-- The public poll. -/
-theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
-    IfaceLinkCalled out.ifaceState := by
+      ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
+    P out.ifaceState.stack.link := by
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   rw [← same]
-  refine egress_loop_keeps_link linkCalled_keeps.toLinkSends egress ?_
+  refine egress_loop_keeps_link K.toLinkSends egress ?_
   obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
-  have configured := cfg_ready advance routes ready
+  have configured := cfg_ready K advance routes ready
   cases rest with
   | regular firstPull rx pull =>
-    exact pull_phase_keeps_link linkCalled_keeps.pull pull (receive_frames_keeps_link linkCalled_keeps rx
-      (pull_phase_keeps_link linkCalled_keeps.pull firstPull configured))
+    exact pull_phase_keeps_link K.pull pull (receive_frames_keeps_link K.toLinkKeeps rx
+      (pull_phase_keeps_link K.pull firstPull configured))
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
-    have first := pull_phase_keeps_link linkCalled_keeps.pull firstPull configured
-    refine pull_phase_keeps_link linkCalled_keeps.pull lastPull ?_
+    have first := pull_phase_keeps_link K.pull firstPull configured
+    refine pull_phase_keeps_link K.pull lastPull ?_
     rw [acquiring_link clear]
-    refine receive_frames_keeps_link linkCalled_keeps rx ?_
+    refine receive_frames_keeps_link K.toLinkKeeps rx ?_
     rw [acquiring_link acquire]
     exact first
 
-theorem poll_egress_linkCalled {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
-    IfaceLinkCalled out.ifaceState := by
+      ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
+    P out.ifaceState.stack.link := by
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
   rw [final]
   dsimp only
-  refine egress_loop_keeps_link linkCalled_keeps.toLinkSends loop ?_
-  have configured := cfg_ready advance routes ready
+  refine egress_loop_keeps_link K.toLinkSends loop ?_
+  have configured := cfg_ready K advance routes ready
   cases entered with
-  | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
-  | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
-  | acquiring _ _ _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+  | matched _ pull => exact pull_phase_keeps_link K.pull pull configured
+  | regular _ _ _ pull => exact pull_phase_keeps_link K.pull pull configured
+  | acquiring _ _ _ _ _ pull _ => exact pull_phase_keeps_link K.pull pull configured
 
-theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Instant}
+theorem poll_ingress_single_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
-      start.sockets = ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
-    IfaceLinkCalled out.ifaceState := by
+      start.sockets = ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
+    P out.ifaceState.stack.link := by
   obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 run
-  have configured := cfg_ready advance routes ready
-  have first : IfaceLinkCalled asked.ifaceState := by
+  have configured := cfg_ready K advance routes ready
+  have first : P asked.ifaceState.stack.link := by
     cases entry with
-    | matched _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
-    | regular _ _ _ pull => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
-    | acquiring _ _ _ pull _ => exact pull_phase_keeps_link linkCalled_keeps.pull pull configured
+    | matched _ pull => exact pull_phase_keeps_link K.pull pull configured
+    | regular _ _ _ pull => exact pull_phase_keeps_link K.pull pull configured
+    | acquiring _ _ _ pull _ => exact pull_phase_keeps_link K.pull pull configured
   cases receive with
   | empty _ => exact first
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
-    refine pull_phase_keeps_link linkCalled_keeps.pull pull ?_
-    change LinkCalled .DEFAULT False cleared.link
-    have into : LinkCalled .DEFAULT False entered.link := by
+    refine pull_phase_keeps_link K.pull pull ?_
+    change P cleared.link
+    have into : P entered.link := by
       split at enter
       · rw [acquiring_link enter]; exact first
       · cases Library.ok_inj enter; exact first
-    have got := deliver_frame_keeps_link linkCalled_keeps deliver into
+    have got := deliver_frame_keeps_link K.toLinkKeeps deliver into
     split at leave
     · rw [acquiring_link leave]; exact got
     · cases Library.ok_inj leave; exact got
 
-theorem tell_ip_addrs_linkCalled {before after : ifaceOn! lm R MB}
+theorem tell_ip_addrs_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB}
     {ss ss' : Socks} (run : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp before ss = ok (after, ss'))
-    (ready : IfaceLinkCalled before) : IfaceLinkCalled after := by
+    (ready : P before.stack.link) : P after.stack.link := by
   obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
-  exact pull_phase_keeps_link linkCalled_keeps.pull pull ready
+  exact pull_phase_keeps_link K.pull pull ready
 
-#print axioms poll_linkCalled
-#print axioms poll_egress_linkCalled
-#print axioms poll_ingress_single_linkCalled
-#print axioms tell_ip_addrs_linkCalled
+#print axioms poll_keeps_link
+#print axioms poll_egress_keeps_link
+#print axioms poll_ingress_single_keeps_link
+#print axioms tell_ip_addrs_keeps_link
 
 end StackGlue.Poll

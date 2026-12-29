@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.SendKeepsRouting
 import StackProofs.Top.Glue.PollEgressStepsKeep
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpSend

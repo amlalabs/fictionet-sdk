@@ -66,6 +66,7 @@ theorem standard_owned_udp_pair_occupied {id : U32} {tcpKey udpKey : Array U8 32
   exact ⟨table, socketSet_two_udp_adds_occupied (vecUdpStorageLaws .Off).rows (vecUdpEntriesLawful .Off)
     table pair.first pair.second⟩
 
+
 /-- The public indexed lookup recovers each returned handle, and the
 lookup used by UDP socket calls resolves each handle to its own row. -/
 theorem standard_owned_udp_pair_lookup {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}

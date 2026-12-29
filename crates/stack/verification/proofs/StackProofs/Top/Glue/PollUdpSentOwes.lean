@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves

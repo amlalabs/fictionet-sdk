@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -101,7 +100,7 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
     s.stack.ip.host.address_limits.2 = 4#usize ∧
     SixFitBounds s.stack.ip := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
-  obtain ⟨_, _, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
   have hLim6 : limits.addresses6 = 4#usize := by
     unfold StackDifftest.configuredIpLimits at hLimCfg

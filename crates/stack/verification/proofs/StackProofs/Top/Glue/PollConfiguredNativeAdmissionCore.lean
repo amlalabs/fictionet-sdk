@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryAddressedConfig
@@ -99,7 +98,7 @@ structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
 /-- Direct (zero-lag) instance of `LinkStagedClockLaws` for any Link relation
 whose `Stack.configure` stays directly inside `Rel₁` (such as bare IP or
 disabled-IPv6 Ethernet). -/
-def linkStagedClockLaws_of_direct (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
+def linkStagedClockLaws_of_direct (R MB : Usize)
     (configureDirect : ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
       {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
       {g : List E₁} {h : List PollLinkEv},

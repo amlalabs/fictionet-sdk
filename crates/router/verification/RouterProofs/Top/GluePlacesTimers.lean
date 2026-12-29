@@ -6,7 +6,7 @@ import LinkLayer.Effect.AskAt
 import LinkLayer.Effect.Emptied
 import LinkLayer.Effect.Discovery.Timers
 
-/-! # Router `Places` timers, `pull`, `resolve4`, `resolve6`, and `want` proofs
+/-! # Router `RouterLink` timers, `pull`, `resolve4`, `resolve6`, and `want` proofs
 
 Proves totality, `PlacesLinkInv`, and clock preservation for:
 - `discovery::Link::{dad_timer,unsendable6,timers,expire_anycast_owed,prune_owed}`,
@@ -426,26 +426,9 @@ theorem places_fail_due_arp_ok_inv_now (s : PLink) (now : U64) (hinv : PlacesLin
                 obtain ⟨b2, s2, hq, hs2inv, hs2now⟩ : ∃ b2 s2,
                     Link.queue_up Effect.Places.placesMem cur (OwedUp.Unreachable4 n.address) 32#usize = ok (b2, s2) ∧
                     PlacesLinkInv s2 ∧ s2.now = cur.now := by
-                  by_cases hroom : cur.owed_up_len.val < 32
-                  · have hfits : cur.owed_up_start.val + cur.owed_up_len.val ≤ Usize.max := by
-                      have := hcur.owed_up_start_lt; have := hcur.owed_up_len_le; scalar_tac
-                    let pval := if 32 ≤ cur.owed_up_start.val + cur.owed_up_len.val
-                      then cur.owed_up_start.val + cur.owed_up_len.val - 32
-                      else cur.owed_up_start.val + cur.owed_up_len.val
-                    have hp32 : pval < 32 := by dsimp only [pval]; have := hcur.owed_up_start_lt; split <;> omega
-                    let place : Usize := UScalar.ofNatCore pval (by scalar_tac)
-                    have h32 : cur.owed_up.to_slice.length = 32 := by
-                      simp [Slice.length, Array.val_to_slice, cur.owed_up.property]
-                    obtain ⟨ring', hwrite, _⟩ := LinkStationSend.ok_of_spec
-                      (Slice.update_spec cur.owed_up.to_slice place (OwedUp.Unreachable4 n.address) (by rw [h32]; exact hp32))
-                    let len : Usize := UScalar.ofNatCore (cur.owed_up_len.val + 1) (by scalar_tac)
-                    exact ⟨true, { cur with owed_up := LinkLayerState.arrayMutBack cur.owed_up ring', owed_up_len := len },
-                      (LinkEffect.queue_up_effect Effect.Places.placesMem cur _ 32#usize true _).mpr
-                        (.queued hroom (Effect.Interface.places_up_capacity_eq cur) hfits rfl
-                          (LinkLayerState.array_as_mut_eq cur.owed_up) hwrite rfl),
-                      { hcur with owed_up_len_le := by change cur.owed_up_len.val + 1 ≤ 32; omega }, rfl⟩
-                  · exact ⟨false, cur, (LinkEffect.queue_up_effect Effect.Places.placesMem cur _ 32#usize false cur).mpr
-                      (.full (Nat.le_of_not_lt hroom)), hcur, rfl⟩
+                  obtain ⟨b2, s2, hq, hinv2, _, hnow⟩ := places_queue_up_ok cur (.Unreachable4 n.address) 32#usize hcur
+                    (Nat.le_refl _)
+                  exact ⟨b2, s2, hq, hinv2, hnow⟩
                 rw [hq, Std.bind_ok]; simp only [Std.uncurry_apply_pair]
                 cases b2 with
                 | false => exact ⟨s2, rfl, hs2inv, hs2now⟩

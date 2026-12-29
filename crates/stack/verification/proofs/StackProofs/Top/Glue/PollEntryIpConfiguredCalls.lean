@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import IpLayer.Step.PathReport4
 import IpLayer.Step.PathReport6

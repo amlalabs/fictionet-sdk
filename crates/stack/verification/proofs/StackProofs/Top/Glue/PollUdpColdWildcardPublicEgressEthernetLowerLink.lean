@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import LinkLayer.Lemmas.Arp.Hint.Entry
 import LinkLayer.Lemmas.Arp.Hint.Header

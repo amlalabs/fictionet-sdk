@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Lemmas.StandardMessages
@@ -11,7 +10,7 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 

@@ -1,6 +1,6 @@
 import RouterProofs.Top.GlueSettleNdStep
 
-/-! # `discovery::Link::timers` preservation and quiescence on router `Places`
+/-! # `discovery::Link::timers` preservation and quiescence on `RouterLink`
 
 Proves `places_timers_extra_inv`: `discovery::Link::timers` preserves
 `ExtraSettleInv` (including `due_le_dad` and `due_le_ns` via `next_due`),

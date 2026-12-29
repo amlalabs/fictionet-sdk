@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called.TakesKnown
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts

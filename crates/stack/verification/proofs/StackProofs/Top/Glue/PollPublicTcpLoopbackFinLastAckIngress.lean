@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckPredicted
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFourthPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable

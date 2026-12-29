@@ -16,7 +16,10 @@ open LinkLayerTop (LinkAsks)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAcceptJoin
+
 
 /-- What the state of the rules behind Link's tables says, but for the clock, Link's record says too: it leaves out only the
 ticks that the link starts with. -/

@@ -232,7 +232,7 @@ theorem places_timers_noop_of_quiet {s s' : PLink} {now : U64} {ms : Nat}
       exact ih r1 res (by omega) (by omega) hrun
   exact ⟨due, by dsimp only; rw [hloop2 2 0#usize routers rfl (by decide) hl2]⟩
 
-/-! ## 2. `claim_of` on router `Places` and `nd::Nd::victim` with `.Send` -/
+/-! ## 2. `claim_of` on `RouterLink` and `nd::Nd::victim` with `.Send` -/
 
 private theorem places_is_router_loop_false_quiet (addr : U128) (rows : Slice nd.Router6)
     (hemp : ∀ j < rows.length, (rows.val[j]?).map (·.address) = some 0#u128) :

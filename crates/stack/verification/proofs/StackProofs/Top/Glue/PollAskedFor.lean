@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.FrameLength
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Effect.Tx.FrameLen

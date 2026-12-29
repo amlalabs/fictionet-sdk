@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import AddressOctets
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 import StackProofs.Top.Glue.UdpSourced

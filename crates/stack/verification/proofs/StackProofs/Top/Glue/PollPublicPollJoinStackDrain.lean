@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Deps.Wrap
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.LowerDrain
@@ -130,8 +129,10 @@ theorem _root_.StackGlue.LowerDrain.last_step {D : Type} {driver : device.Device
     {dev nextDev : D} {marked changed : Bool} (run : LowerDrain driver now s dev marked next nextDev true changed)
     (ready : LowerStackReady s) : ∃ mid midDev, LowerStackReady mid ∧ mid.last_now = s.last_now ∧
       iface.egress.InterfaceOf.lower_step lm.mem driver mid now midDev = ok (.Nothing, next, nextDev) := by
-  generalize going : true = continued at run
-  induction run with
+  obtain ⟨continued, going, again⟩ : ∃ continued, true = continued ∧
+      LowerDrain driver now s dev marked next nextDev continued changed := ⟨_, rfl, run⟩
+  clear run
+  induction again with
   | idle step => exact ⟨_, _, ready, rfl, step⟩
   | retry step => exact absurd rfl (lower_step_ne_retry step)
   | blocked => cases going

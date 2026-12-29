@@ -73,13 +73,13 @@ theorem fresh_ip_configured {mtu : Usize} (ip : StackEffect.StackIp R0 MB0) (sho
   refine ⟨witness, _, by rw [mtuHeld]; exact bounds, ?_, bounds, rfl⟩
   simp [fictionet_layer_ip.Host.mtu6, IpEffect.clearedHost, witness, mtuHeld, mtu6]
 
-/-- `Stack::new` always answers. It makes a stack exactly at an MTU of 68 octets or more that the data
-room of its arenas suits, with a hardware address a station may have; the starting time does not
+/-- `Stack::new` always answers. It makes a stack exactly on memory with room for its link, at an MTU of 68 octets or
+more that the data room of its arenas suits, with a hardware address a station may have; the starting time does not
 matter. -/
-theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
+theorem stack_new_answers (R0 MB0 : Usize) (arenas : lm.Arenas) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64) :
     ∃ made, Stack.new R0 MB0 lm.mem arenas medium address mtu sources ipv4Ids now = ok made ∧
-      (made.isSome ↔ 68 ≤ mtu.val ∧ LinkEffect.isInvalidEthAddress medium address = false ∧
+      (made.isSome ↔ StackEffect.LinkRoom arenas ∧ 68 ≤ mtu.val ∧ LinkEffect.isInvalidEthAddress medium address = false ∧
         RoomSuits (StackDifftest.arenaData R0 MB0) mtu.val) := by
   rw [StackEffect.new_eq, LinkEffect.max_device_mtu_eq, Std.bind_ok]
   have most : (UScalar.cast .Usize 65535#u32 : Usize).val = 65535 := by rw [U32.cast_Usize_val_eq]; rfl
@@ -87,7 +87,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
   · have long' : 65535 < mtu.val := by rw [← most]; exact long
     refine ⟨none, by simp only [lift, Std.bind_ok, long, ↓reduceIte], ?_⟩
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
-    exact fun ⟨_, _, room⟩ => absurd room.longest (Nat.not_le.mpr long')
+    exact fun ⟨_, _, _, room⟩ => absurd room.longest (Nat.not_le.mpr long')
   have short : mtu.val ≤ 65535 := by
     have : ¬ (UScalar.cast .Usize 65535#u32 : Usize).val < mtu.val := long
     omega
@@ -95,28 +95,28 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     rw [UScalar.cast_val_eq]
     exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
   simp only [lift, Std.bind_ok, long, ↓reduceIte]
-  obtain ⟨made, linkRun, linkMade⟩ := StackEffect.link_layer_answers medium address (UScalar.cast .U32 mtu) sources
+  obtain ⟨made, linkRun, linkMade⟩ := StackEffect.link_layer_answers arenas medium address (UScalar.cast .U32 mtu) sources
   rw [cast] at linkMade
   rw [linkRun, Std.bind_ok]
   cases made with
   | none =>
     refine ⟨none, rfl, ?_⟩
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at linkMade ⊢
-    exact fun ⟨low, station, _⟩ => linkMade ⟨low, short, station⟩
+    exact fun ⟨room, low, station, _⟩ => linkMade ⟨room, low, short, station⟩
   | some link =>
-  obtain ⟨low, _, station⟩ := linkMade.mp rfl
+  obtain ⟨room, low, _, station⟩ := linkMade.mp rfl
   obtain ⟨made, ipRun, ipMade⟩ := StackDifftest.ip_layer_answers R0 MB0 mtu ipv4Ids.seed
   simp only [ipRun, Std.bind_ok]
   cases made with
   | none =>
     refine ⟨none, rfl, ?_⟩
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff] at ipMade ⊢
-    exact fun ⟨_, _, rooms⟩ => ipMade ⟨low, rooms⟩
+    exact fun ⟨_, _, _, rooms⟩ => ipMade ⟨low, rooms⟩
   | some ip =>
   have rooms := (ipMade.mp rfl).2
-  obtain ⟨arenas, _, linkNew⟩ := StackEffect.link_layer_new linkRun
+  rw [StackEffect.link_layer_eq] at linkRun
   obtain ⟨_, _, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, noArp⟩ :=
-    link_new_initial_fields arenas medium address sources _ link linkNew
+    link_new_initial_fields arenas medium address sources _ link linkRun
   obtain ⟨_, config, _, _, readConfig, ipNew⟩ := StackDifftest.configuredIpLimits_of_ip_layer ipRun
   have configEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
     Result.ok_injective (readConfig.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
@@ -222,7 +222,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
         (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl))))))
   obtain ⟨stack, setupRun⟩ := setup
   refine ⟨some { stack with last_now := now, link := LinkEffect.advancedLink stack.link now }, ?_,
-    by simp [low, station, rooms]⟩
+    by simp [room, low, station, rooms]⟩
   change (do
     let (_, st) ← Stack.configure lm.mem before (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#usize fictionet_layer_ip.given.Routing.NONE
@@ -233,15 +233,15 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
 
 /-- On the default arenas (7172 octets of reassembly, `standardMessages` of messages) `Stack::new` makes a stack at every MTU
 of 68 to 1500 octets, with a hardware address a station may have. -/
-theorem standard_stack_constructor (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
+theorem standard_stack_constructor (room : StackEffect.LinkRoom arenas) (medium : fictionet_layer_link.Medium) (address : Array U8 6#usize)
     {mtu : Usize} (low : 68 ≤ mtu.val) (high : mtu.val ≤ 1500) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : U64)
     (valid : LinkEffect.isInvalidEthAddress medium address = false) :
     ∃ stack, Stack.new 7172#usize standardMessages lm.mem arenas medium address mtu sources ipv4Ids now = ok (some stack) := by
   have data : StackDifftest.arenaData 7172#usize standardMessages = 1480 := by decide
-  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages medium address mtu sources ipv4Ids now
+  obtain ⟨made, run, suits⟩ := stack_new_answers 7172#usize standardMessages arenas medium address mtu sources ipv4Ids now
   rw [data] at suits
   obtain ⟨stack, rfl⟩ := Option.isSome_iff_exists.mp
-    (suits.mpr ⟨low, valid, by omega, by omega, fun _ => by decide⟩)
+    (suits.mpr ⟨room, low, valid, by omega, by omega, fun _ => by decide⟩)
   exact ⟨stack, run⟩
 
 end StackGlue.Poll

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt

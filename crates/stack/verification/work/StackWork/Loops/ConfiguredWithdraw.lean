@@ -16,14 +16,18 @@ theorem Stack.configure_ipv4_withdraw_work (addrs : Array fictionet_layer_ip.Cid
     (link : lm.State) :
     Bounded (Stack.configure_loop0 lm.mem addrs limit link 0#usize)
       (link.addresses_len.val *
-        (3 + limit.val + fictionet_layer_link.Counted.Link.withdraw4Work link.owed_len.val)) :=
-  Stack.configure_loop0_work addrs limit link 0#usize (fun next => next.owed_len.val ≤ link.owed_len.val) _
-    (fun next address fewer =>
-      fictionet_layer_link.Counted.Link.withdraw4_configured_work next address _ fewer)
-    (fun next at_ address after cost fewer active held run =>
+        (4 + limit.val + fictionet_layer_link.Counted.Link.withdraw4Work
+          link.owed_len.val link.neighbours.val.length)) :=
+  Stack.configure_loop0_work addrs limit link 0#usize 
+    (fun next => next.owed_len.val ≤ link.owed_len.val ∧ next.neighbours = link.neighbours) _
+    (fun next address held => held.2 ▸
+      fictionet_layer_link.Counted.Link.withdraw4_configured_work next address _ held.1)
+    (fun next at_ address after cost before active held run =>
       have both := fictionet_layer_link.Counted.Link.withdraw_address_decreases next at_ address after cost
         active held run
-      ⟨both.2.trans fewer, both.1⟩)
-    (le_refl _)
+      have frame := LinkAddress4.address4_frame lm.mem
+        ((fictionet_layer_link.Counted.Link.address4.erase lm.mem next (.Withdraw address) after).mpr ⟨cost, run⟩)
+      ⟨⟨both.2.trans before.1, by rw [frame]; exact before.2⟩, both.1⟩)
+    ⟨le_refl _, rfl⟩
 
 end fictionet_stack.Counted

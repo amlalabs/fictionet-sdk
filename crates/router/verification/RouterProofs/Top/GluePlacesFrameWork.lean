@@ -1,9 +1,9 @@
 import RouterProofs.Top.GluePlacesArpWork
 
-/-! # Discharge of `PlacesFrameWorkContract` on router `Places`
+/-! # Discharge of `PlacesFrameWorkContract` on `RouterLink`
 
 Proves `discovery::Link::discovery` and `Link::arrive` work bounds on router
-`Places`, discharging `Top.PlacesFrameWorkContract 2000 400 10000 150 24000 48`
+`RouterLink`, discharging `Top.PlacesFrameWorkContract 2000 400 10000 150 24000 48`
 and verifying all five leaf headroom inequalities. -/
 
 open Aeneas Aeneas.Std Result _root_.Counted fictionet_router fictionet_layer_link
@@ -352,7 +352,7 @@ private theorem places_client_work (self : PLink) (from_ : Array U8 6#usize) (ki
         obtain ⟨ha, _⟩ := Prod.mk.inj heq; subst a
         cases inp <;> dsimp only <;> omega
 
-/-- Tight `Link::arrive` step bound on router `Places`, separating packet arrivals
+/-- Tight `Link::arrive` step bound on `RouterLink`, separating packet arrivals
 (`≤ 150 + 48 * bytes.length`) from non-packet arrivals (`≤ 24000 + 48 * bytes.length`). -/
 theorem places_arrive_frame_work (l : PLink) (ms : U64) (bytes : Slice U8)
     (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
@@ -645,7 +645,7 @@ theorem places_arrive_frame_work (l : PLink) (ms : U64) (bytes : Slice U8)
 
 /-! ## 3. Discharge of `Top.PlacesFrameWorkContract` and headroom verification -/
 
-/-- Discharges `Top.PlacesFrameWorkContract` for router `Places` at concrete bounds
+/-- Discharges `Top.PlacesFrameWorkContract` for `RouterLink` at concrete bounds
 `(K_wrap6, K_want4, K_want6, K_arrive_up, K_arrive_done, K_arrive_b) = (2000, 400, 10000, 150, 24000, 48)`. -/
 theorem placesFrameWorkContract : PlacesFrameWorkContract 2000 400 10000 150 24000 48 :=
   { wrap_v6_work := places_wrap_v6_work

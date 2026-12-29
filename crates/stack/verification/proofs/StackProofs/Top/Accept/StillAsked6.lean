@@ -42,11 +42,11 @@ theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.va
   have asks := (LookupsKept.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX)).asks6 asks
   refine (stage.1.wait_recorded6 (early.trans rest.clock) due told reached.lower.ready.linkClock asks).imp_right fun waits => ?_
   obtain ⟨q, runs, waits⟩ := reached.linkNow stood.with_.holds stood.starts stood.with_.records
-    (P := (WaitRecorded6 ·.nd (ip6Of hop) t.val)) waits fun _ _ => id
-  rcases waits with ⟨e, cached, reach⟩ | ⟨uncached, unlisted, others, nodup, eight, kept⟩
+    (P := (WaitRecorded6 state.ifaceState.stack.link.nd.cache.val.length ·.nd (ip6Of hop) t.val)) waits fun _ _ => id
+  rcases waits with ⟨e, cached, reach⟩ | ⟨uncached, unlisted, others, nodup, most, kept⟩
   · exact .inl ⟨q, runs, .inr ⟨_, e, ip6Of_toList hop, cached, reach⟩⟩
   · refine .inr (.inr ⟨stood.medium ▸ ethernet, q, runs,
-      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, eight, fun b other => ?_⟩⟩)
+      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, stood.sizes.neighbours6.ge.trans most, fun b other => ?_⟩⟩)
     obtain ⟨e, cached, warm, listed | ⟨reach, place⟩⟩ := kept b other
     · exact ⟨e, cached, .inl listed⟩
     · exact ⟨e, cached, .inr (.inl

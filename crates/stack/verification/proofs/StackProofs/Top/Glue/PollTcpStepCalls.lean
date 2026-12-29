@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.DeferUdpEth

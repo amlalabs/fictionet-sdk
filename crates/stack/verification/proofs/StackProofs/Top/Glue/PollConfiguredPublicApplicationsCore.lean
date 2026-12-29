@@ -32,7 +32,7 @@ namespace StackGlue.Poll
 
 section EmptyRouteIpOperations
 
-variable {R MB : Usize}
+variable {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize}
 
 /-- Live empty-route predicate for an IP state (both IPv4 and IPv6 static route
 tables empty). -/
@@ -56,7 +56,7 @@ theorem routes4_len_eq_zero_of_liveRoutes4_nil {s : StackDriven.IpState R MB}
 theorem configuredLinkRelForMedium_eth_v6
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hEth : medium = .Ethernet) (h1280 : 1280 ≤ deviceMtu.val) :
-    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (LinkConfigRel cfg) := by
+    configuredLinkRelForMedium (lm := lm) cfg deviceMtu medium = Unlimited (LinkConfigRel cfg) := by
   subst hEth
   simp only [configuredLinkRelForMedium, h1280, ↓reduceIte]
 
@@ -64,7 +64,7 @@ theorem configuredLinkRelForMedium_eth_v6
 theorem configuredLinkRelForMedium_eth_disabled_v6
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hEth : medium = .Ethernet) (hLt : deviceMtu.val < 1280) :
-    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (DisabledV6EthConfigRel cfg) := by
+    configuredLinkRelForMedium (lm := lm) cfg deviceMtu medium = Unlimited (DisabledV6EthConfigRel cfg) := by
   subst hEth
   have hNot : ¬ 1280 ≤ deviceMtu.val := by omega
   simp only [configuredLinkRelForMedium, hNot, ↓reduceIte]
@@ -73,7 +73,7 @@ theorem configuredLinkRelForMedium_eth_disabled_v6
 theorem configuredLinkRelForMedium_bare_ip
     {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {medium : fictionet_layer_link.Medium}
     (hIp : medium = .Ip) :
-    configuredLinkRelForMedium cfg deviceMtu medium = Unlimited (BareIpConfigRel cfg) := by
+    configuredLinkRelForMedium (lm := lm) cfg deviceMtu medium = Unlimited (BareIpConfigRel cfg) := by
   subst hIp
   rfl
 

@@ -13,9 +13,9 @@ import LinkWork.Tables
 import LinkWork.Loops.RingScan
 import LinkWork.Loops.Select
 
-/-! # Router `Places` prepare/emit leaf work bounds
+/-! # Router `RouterLink` prepare/emit leaf work bounds
 
-Provides concrete counted work bounds on router `Places` arenas for
+Provides concrete counted work bounds on `RouterLink` arenas for
 `ready_dad`, `ready_ns`, `nd_ready_len`, `write_nd_ready`, `Link::emit`
 (split by owed / ND / ARP-only paths), `expire_anycast_owed`, `request_header`,
 and `deferred`. -/

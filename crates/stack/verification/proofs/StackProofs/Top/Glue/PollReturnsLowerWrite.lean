@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReturnsLowerPrepare
 
 /-! # A lower frame is written into any room that is long enough

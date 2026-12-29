@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
@@ -260,7 +259,7 @@ theorem LowerStackReady.ip_call_clock {s : stackOn! lm R MB} (ready : LowerStack
 
 theorem boundedReady_expires :
     StackReadyExpires (R := R) (MB := MB)
-      (fun stack => LowerStackReady stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
+      (fun stack => LowerStackReady (lm := lm) stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
   fun ready ended => ⟨ready.1.ip_call_clock ready.2, ready.1.expire ended, ready.2⟩
 
 /-- A phase up to its last call keeps the lower stack ready, and both clocks. -/

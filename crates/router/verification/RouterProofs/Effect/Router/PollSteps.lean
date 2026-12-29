@@ -180,7 +180,7 @@ theorem serve_ok {Inv : router.Router Ports Routes Slots R → Prop}
       (o = none → Inv { self with table := back none }) ∧
       (∀ used, o = some used →
         ∃ l, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           used.link = ok l ∧
         Inv { self with table := back (some { used with link := l }) }))
     (hwait : ∀ s1, Inv s1 →
@@ -281,10 +281,10 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
               cuts.piece octs sent mtu = ok piece ∧
               piece.header + piece.data = ok i1 ∧
               fictionet_layer_link.Link.advance
-                places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                 used.link ms = ok l ∧
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-                places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                 l { next_hop := nextHop, bytes := UScalar.cast .U32 i1, tos := 0#u8 } = ok (s1, l1) ∧
               (∀ link, s1 = .Now link →
                 ∃ i3 «end» o1 tback,
@@ -293,19 +293,19 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
                   dev.transmit used.device now (core.cmp.impls.OrdUsize.max «end» link.least) = ok (o1, tback) ∧
                   (o1 = none → ∃ l2,
                     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
-                      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                       l1 ms = ok l2 ∧
                     InvTQ (back (some { used with device := tback none, link := l2, wake := core.num.U64.saturating_add ms 1#u64, is_blocked := true })) q) ∧
                   (∀ out, o1 = some out →
                     (¬ Slice.len out >= core.cmp.impls.OrdUsize.max «end» link.least → ∃ l2,
                       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
-                        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                         l1 ms = ok l2 ∧
                       InvTQ (back (some { used with device := tback (some out), link := l2, wake := core.num.U64.saturating_add ms 1#u64, is_blocked := true })) q) ∧
                     (Slice.len out >= core.cmp.impls.OrdUsize.max «end» link.least →
                       ∃ l2 out1,
                         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-                          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                           l1 ms { next_hop := nextHop, bytes := UScalar.cast .U32 i1, tos := 0#u8 } out = ok (l2, out1) ∧
                         link.len.val ≤ «end».val ∧
                         «end».val ≤ (core.cmp.impls.OrdUsize.max «end» link.least).val ∧
@@ -327,10 +327,10 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
                 ∃ l2 b1,
                   (if b then ok l1 else
                     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-                      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                       l1 ms { next_hop := nextHop, bytes := UScalar.cast .U32 i1, tos := 0#u8 }) = ok l2 ∧
                   fictionet_layer_link.Link.resolving
-                    places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                    fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                     l2 nextHop = ok b1 ∧
                   (b1 = false → InvTQ (back (some { used with link := l2 })) q) ∧
                   (b1 = true → ∃ q1, queue.Queue.is_asked slotRoom q «at» = ok q1 ∧
@@ -338,7 +338,7 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
               (∀ err, s1 = .Never err →
                 ∃ b1,
                   fictionet_layer_link.Link.resolution_failed
-                    places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                    fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                     l1 nextHop = ok b1 ∧
                   (b1 = false → InvTQ (back (some { used with link := l1 })) q) ∧
                   (b1 = true → InvTQ (back (some { used with link := l1, wake := core.num.U64.saturating_add ms 1#u64 })) q))))
@@ -450,7 +450,7 @@ theorem send_own_loop_ok {InvU : interface.Used D → Prop}
     (hstep : ∀ used, InvU used →
       ∃ o l,
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           used.link ms = ok (o, l) ∧
         (o = none → InvU { used with link := l }) ∧
         (∀ own, o = some own →
@@ -458,20 +458,20 @@ theorem send_own_loop_ok {InvU : interface.Used D → Prop}
             dev.transmit used.device now own.len = ok (o1, tback) ∧
             (o1 = none → ∃ l1,
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
-                places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                 l ms = ok l1 ∧
               InvU { used with device := tback none, link := l1 }) ∧
             (∀ out, o1 = some out →
               (¬ Slice.len out >= own.len → ∃ l1,
                 fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
-                  places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                  fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                   l ms = ok l1 ∧
                 InvU { used with device := tback (some out), link := l1 }) ∧
               (Slice.len out >= own.len →
                 ∀ s : Slice U8, s.length = own.len.val →
                   ∃ l1 s1,
                     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-                      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                       l ms s = ok (l1, s1) ∧
                     ∀ d0 : D, ∃ d1, dev.send d0 = ok d1 ∧
                       InvU { used with device := d1, link := l1 } ∧

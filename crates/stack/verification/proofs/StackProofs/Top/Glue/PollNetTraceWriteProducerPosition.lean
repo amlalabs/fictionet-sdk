@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPoll
 
 /-! # The producer of a frame, read by position

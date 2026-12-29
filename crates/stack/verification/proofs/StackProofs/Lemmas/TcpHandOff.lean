@@ -42,14 +42,14 @@ theorem link_hands_v6_ok {S : Type}
     (sample : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Aeneas.Std.U64 →
       Aeneas.Std.Result (Aeneas.Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Aeneas.Std.U64) (upwardNotices : Aeneas.Std.Usize) (reachableBase : Aeneas.Std.U64)
-    (routerPlaces : Nat) (deviceMtu : Aeneas.Std.U32)
+    (routerPlaces noticePlaces : Nat) (deviceMtu : Aeneas.Std.U32)
     {Rel : S → List _root_.Link.Calls.Ev → LinkMtu.Crossed → Prop}
     (kept : ∀ ⦃s l h⦄, Rel s l h →
       Kept (_root_.Link.Calls.rfc (_root_.Link.Calls.linkLayerConfig address source bareIp sample keepMs
-        unreachableMs upwardNotices reachableBase routerPlaces deviceMtu)) _root_.Link.Calls.linkReading l h) :
+        unreachableMs upwardNotices reachableBase routerPlaces noticePlaces deviceMtu)) _root_.Link.Calls.linkReading l h) :
     HandsOff (fun s h => ∃ l, Rel s l h) (linkV6Ok deviceMtu) :=
   LinkMtu.link_hands_ipv6_device_mtu address source bareIp sample keepMs unreachableMs upwardNotices
-    reachableBase routerPlaces deviceMtu kept
+    reachableBase routerPlaces noticePlaces deviceMtu kept
 
 /-- **TCP's evidence from IP and the link.** Every record IP hands up, in a
 state IP's relation relates, where every record IP took from below is an

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollStackConfigGen
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources

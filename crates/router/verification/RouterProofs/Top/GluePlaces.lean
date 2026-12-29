@@ -1,9 +1,9 @@
 import RouterProofs.Top.GluePlacesArrive
 import RouterProofs.Top.GlueSettlePres
 
-/-! # Top-level `PollPlacesContract` assembly on router `Places`
+/-! # Top-level `PollPlacesContract` assembly on `RouterLink`
 
-Assembles all fields of `Top.PollPlacesContract` from the router-`Places`
+Assembles all fields of `Top.PollPlacesContract` from the router-`RouterLink`
 totality, invariant, `ExtraSettleInv` preservation, and clock proofs in
 `Top/GluePlaces*` and `Top/GlueSettle*`, taking only `PlacesPollMeasures`
 (the two termination measures `unansweredMeasure` and `ownMeasure` from
@@ -90,7 +90,7 @@ theorem places_used_unanswered_ok_inv_now {D : Type} (hm : PlacesPollMeasures)
   unfold interface.Used.unanswered
   simp only [hrun, Std.bind_ok, Std.uncurry_apply_pair]
 
-/-- Discharges all 11 fields of `Top.PollPlacesContract` on router `Places`. -/
+/-- Discharges all 11 fields of `Top.PollPlacesContract` on `RouterLink`. -/
 def pollPlacesContract_of_measures (hm : PlacesPollMeasures) :
     PollPlacesContract where
   unansweredMeasure := hm.unansweredMeasure

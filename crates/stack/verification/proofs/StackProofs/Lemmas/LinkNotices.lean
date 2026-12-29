@@ -9,7 +9,7 @@ bare-IP invariant (`LinkLayerBareIp.BareIpInv`) both hold the ordinary
 notice limit to at most sixteen (`upward_notices_le`): `Link::new` sets it
 from the configuration and no step changes it. The drain's router retry
 writes one place past a full ring of `upward_notices` notices, which fits
-the 32-place ring under that limit. -/
+the ring under that limit. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_link
@@ -27,10 +27,10 @@ def LinkInvOf (s : lm.State) : Prop :=
 /-- Every state the link's invariant holds of keeps the notice limit the
 drain's router retry needs. -/
 theorem upward_notices_le_of_inv {s : lm.State} (h : LinkInvOf s) :
-    s.upward_notices.val ≤ 32 := by
+    s.upward_notices.val ≤ s.owed_up.val.length := by
   rcases h with ⟨_, _, inv⟩ | ⟨_, _, inv⟩
-  · have := inv.upward_notices_le; omega
-  · have := inv.upward_notices_le; omega
+  · exact inv.notice_places.room.notices
+  · exact inv.enough_places.notices
 
 /-- Every state the link's invariant holds of starts its search for a
 router in turn at a place of the two-place Default Router List

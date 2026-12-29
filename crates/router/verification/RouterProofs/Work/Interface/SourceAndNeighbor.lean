@@ -606,9 +606,9 @@ theorem source_for_none_work {D : Type _} (ports : Slice (interface.Port D)) (po
     have hc2 := used_source_for_none_work used to_ hrun
     omega
 
-/-- Constant step bound for `nd::Nd::entry` on router `Places` arenas (`cache` has 8 slots). -/
+/-- Constant step bound for `nd::Nd::entry` on `RouterLink` arenas (`cache` has 8 slots). -/
 theorem nd_entry_places_work
-    (self : fictionet_layer_link.nd.Nd places.Places (Std.Array U32 4#usize)
+    (self : fictionet_layer_link.nd.Nd fictionet_layer_link.memory.RouterLink (Std.Array U32 4#usize)
       (Std.Array fictionet_layer_link.Neighbour 8#usize)
       (Std.Array fictionet_layer_link.nd.Own 8#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
@@ -633,9 +633,9 @@ theorem nd_entry_places_work
   intro at_
   bound_done
 
-/-- Constant step bound for `nd::Nd::resolved` on router `Places` arenas. -/
+/-- Constant step bound for `nd::Nd::resolved` on `RouterLink` arenas. -/
 theorem nd_resolved_places_work
-    (self : fictionet_layer_link.nd.Nd places.Places (Std.Array U32 4#usize)
+    (self : fictionet_layer_link.nd.Nd fictionet_layer_link.memory.RouterLink (Std.Array U32 4#usize)
       (Std.Array fictionet_layer_link.Neighbour 8#usize)
       (Std.Array fictionet_layer_link.nd.Own 8#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
@@ -651,9 +651,9 @@ theorem nd_resolved_places_work
   intro entry
   bound_done_split
 
-/-- Constant step bound for `nd::Nd::assigned_source` on router `Places` arenas (`own` has 8 slots). -/
+/-- Constant step bound for `nd::Nd::assigned_source` on `RouterLink` arenas (`own` has 8 slots). -/
 theorem nd_assigned_source_places_work
-    (self : fictionet_layer_link.nd.Nd places.Places (Std.Array U32 4#usize)
+    (self : fictionet_layer_link.nd.Nd fictionet_layer_link.memory.RouterLink (Std.Array U32 4#usize)
       (Std.Array fictionet_layer_link.Neighbour 8#usize)
       (Std.Array fictionet_layer_link.nd.Own 8#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)

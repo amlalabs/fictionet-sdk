@@ -22,13 +22,14 @@ variable {p : PublicProfile} {state : p.State}
 private theorem ok_one {α : Type} {a b : α} (h : Aeneas.Std.Result.ok a = Aeneas.Std.Result.ok b) : a = b := by
   simpa using h
 
-/-- Two settings with the same fourteen fields are one. -/
+/-- Two settings with the same sixteen fields are one. -/
 private theorem settings_one {s t : Settings} (mtu : s.mtu = t.mtu) (medium : s.medium = t.medium)
     (link : s.link = t.link) (ip : s.ip = t.ip) (tcp : s.tcp = t.tcp) (tcpPlaces : s.tcpPlaces = t.tcpPlaces)
     (tcpKey : s.tcpKey = t.tcpKey) (cookieKey : s.cookieKey = t.cookieKey) (udp : s.udp = t.udp)
     (udpPlaces : s.udpPlaces = t.udpPlaces) (udpStart : s.udpStart = t.udpStart)
     (udpFacts : s.udpFacts = t.udpFacts) (receiveLimit : s.receiveLimit = t.receiveLimit)
-    (started : s.started = t.started) : s = t := by
+    (started : s.started = t.started) (neighbours : s.neighbours = t.neighbours)
+    (neighbours6 : s.neighbours6 = t.neighbours6) : s = t := by
   cases s; cases t; simp_all
 
 /-- Two UDP configurations with the same nine fields are one. -/
@@ -92,6 +93,7 @@ theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Sett
   have link : s.link = t.link := by rw [a.link, b.link, medium, mtu]
   exact settings_one mtu medium link ip tcp tcpPlaces tcpKey cookieKey udp udpPlaces udpStart udpFacts
     (a.asked.receiveLimit.trans b.asked.receiveLimit.symm) (a.asked.started.trans b.asked.started.symm)
+    (a.asked.neighbours.trans b.asked.neighbours.symm) (a.asked.neighbours6.trans b.asked.neighbours6.symm)
 
 #print axioms MadeAsRun.one
 

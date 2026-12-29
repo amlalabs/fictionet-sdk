@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.BareQuiet
 import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Top.Glue.PollEgressIpOwesFirstSend

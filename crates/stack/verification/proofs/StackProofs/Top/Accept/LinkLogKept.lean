@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.LinkLog
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 

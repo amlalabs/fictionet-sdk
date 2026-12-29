@@ -34,7 +34,7 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
     iface.InterfaceOf.new 1024#usize 1024#usize lm.mem driver arenas address linkSources ports ipv4Ids dev now ≠
       ok (some s, dev') := by
   intro ifaceNew
-  obtain ⟨_, _, suits, _⟩ := interface_new_some ifaceNew
+  obtain ⟨_, _, _, suits, _⟩ := interface_new_some ifaceNew
   have least := suits.room.reassembled
   have data : StackDifftest.arenaData 1024#usize 1024#usize = 112 := by decide
   omega

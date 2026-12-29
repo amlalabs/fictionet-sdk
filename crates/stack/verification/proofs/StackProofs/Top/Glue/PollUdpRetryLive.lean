@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollTurnOrder

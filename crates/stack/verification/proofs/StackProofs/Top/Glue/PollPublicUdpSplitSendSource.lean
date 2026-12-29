@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpEndsRefused
 import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.Sim.Readings

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollRankTcpCore
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressState

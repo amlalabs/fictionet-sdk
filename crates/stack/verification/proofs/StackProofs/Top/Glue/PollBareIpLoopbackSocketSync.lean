@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.PollReceivePrepBootstrap

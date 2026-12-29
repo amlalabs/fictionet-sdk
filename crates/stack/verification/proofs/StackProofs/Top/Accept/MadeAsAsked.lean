@@ -53,6 +53,8 @@ def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlace
   udpStart := m.base.udpCfg
   udpFacts := m.base.udpFacts
   receiveLimit := state.ifaceState.stack.link.receive_limit
+  neighbours := start.linkArenas.neighbours.val.length
+  neighbours6 := start.linkArenas.neighbours6.val.length
   started := state.ifaceState.now.micros.val
 
 /-- Seven fields of `MadeAsAsked` for the settings of a fresh network: the IP MTU is the device's, TCP's
@@ -107,7 +109,7 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
         path_mtu_expiry_ms := (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms
         reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := caps.loopback, ipv4_id_key := start.ipv4Ids.seed }) ∧
       (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
-  obtain ⟨caps, mac, _, arenas, capable, linked, _, _⟩ := initial.linkCfg
+  obtain ⟨caps, mac, _, capable, linked, _⟩ := initial.linkCfg
   have medium := link_picks_medium caps start.address m.base.medium ⟨_, _, linked⟩
   obtain ⟨caps', capable', used⟩ := initial.usedMtu
   cases Library.ok_inj (capable.symm.trans capable')
@@ -146,16 +148,15 @@ private theorem given_of_picked (caps : device.DeviceCapabilities) (address : Op
 the one `Link::new` was given and the reachable time the one it drew, between 15 and 45 seconds. -/
 theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m) :
     m.base.linkCfg = linkSettings m.base.medium (givenAddress start m.base.medium) m.base.mtu.val
-        (drawnReachableTime start m.base.medium m.base.mtu) ∧
+        (drawnReachableTime start m.base.medium m.base.mtu) start.linkArenas.owed_up.val.length ∧
       15000 ≤ drawnReachableTime start m.base.medium m.base.mtu ∧
       drawnReachableTime start m.base.medium m.base.mtu ≤ 45000 ∧
       (m.base.medium = .Ethernet → start.address = some (givenAddress start m.base.medium)) := by
   have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.ipv4Ids
     start.device state.dev start.now start.fresh start.ifaceNew
-  obtain ⟨caps, medium, mac, _, arenas, link, _, _, _, capable, ⟨_, linked⟩, arrays, new, _⟩ := facts.readback
-  obtain ⟨caps', mac', _, arenas', capable', linked', arrays', cfg⟩ := initial.linkCfg
+  obtain ⟨caps, medium, mac, _, link, _, _, _, capable, ⟨_, linked⟩, new, _⟩ := facts.readback
+  obtain ⟨caps', mac', _, capable', linked', cfg⟩ := initial.linkCfg
   cases Library.ok_inj (capable.symm.trans capable')
-  cases Library.ok_inj (arrays.symm.trans arrays')
   have same := Option.some.inj (Library.ok_inj (linked.symm.trans linked'))
   simp only [Prod.mk.injEq] at same
   obtain ⟨rfl, rfl, -⟩ := same
@@ -177,13 +178,13 @@ theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initi
   replace cfg := cfg.trans numbers
   rw [numbers] at vars
   have held : (_root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
-      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu).vars₀ =
+      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 start.linkArenas.owed_up.val.length m.base.mtu).vars₀ =
       ⟨m.base.mtu.val, 0, 30000, reachable, 1000⟩ := vars
   have drawn : drawnReachableTime start m.base.medium m.base.mtu = reachable := by
     have read : drawnReachableTime start m.base.medium m.base.mtu =
         (_root_.Link.Calls.linkLayerConfig (givenAddress start m.base.medium) start.linkSources.nd
           (isIpMediumBool m.base.medium) fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2
-          m.base.mtu).vars₀.reachableTime := by
+          start.linkArenas.owed_up.val.length m.base.mtu).vars₀.reachableTime := by
       unfold drawnReachableTime
       cases m.base.medium <;> rfl
     rw [given, held] at read
@@ -191,9 +192,9 @@ theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initi
   rw [drawn, given]
   refine ⟨?_, low, high, ether⟩
   have eta : _root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
-      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu =
+      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 start.linkArenas.owed_up.val.length m.base.mtu =
       { _root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
-          fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu with
+          fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 start.linkArenas.owed_up.val.length m.base.mtu with
         vars₀ := ⟨m.base.mtu.val, 0, 30000, reachable, 1000⟩ } := by
     rw [← held]
   refine cfg.trans (Eq.trans eta ?_)
@@ -238,6 +239,8 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
     { asked :=
         { device, ipMtu, expiry
           link := ⟨_, _, link, low, high, ether⟩
+          neighbours := rfl
+          neighbours6 := rfl
           tcp, tcpKey, cookieKey, udp
           tcpPlaces := ⟨tcpRows, tcpCounted, rfl, tcpEnough⟩
           udpPlaces := ⟨udpRows, udpCounted, rfl, udpEnough⟩

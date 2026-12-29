@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.BareArrive
 import StackProofs.Top.Accept.MessagesLeft
 import StackProofs.Top.Accept.MessagesUpper

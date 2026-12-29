@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.Decide
 import StackProofs.Top.Glue.PollReturnsRoom
 import StackProofs.Top.Glue.PollReturnsUnitSends

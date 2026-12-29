@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-- `Link::call` preserves `PlacesLinkInv` on router `Places` across every `LinkCall` variant. -/
+/-- `Link::call` preserves `PlacesLinkInv` on `RouterLink` across every `LinkCall` variant. -/
 theorem places_call_inv (now : U64) (l : Effect.Interface.PlacesLink)
     (call : fictionet_interface_packets.LinkCall) (ans : fictionet_interface_packets.LinkAnswer)
     (l' : Effect.Interface.PlacesLink)

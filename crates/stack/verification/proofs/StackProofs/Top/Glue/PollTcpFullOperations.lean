@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import LinkLayer.Effect.HeaderFrame
 import StackProofs.Top.Glue.BareNetwork

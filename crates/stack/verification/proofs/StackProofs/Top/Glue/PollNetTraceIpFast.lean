@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.ArriveReads
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.PollNetTraceIpParts

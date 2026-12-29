@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Lemmas.Queue.Front
 import LinkLayer.Top.HeaderLength
 import LinkLayer.Top.WantRetry

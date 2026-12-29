@@ -13,10 +13,12 @@ open LinkLayerTop (LinkCalled)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-    {s t : p.link.State} {l h} {ahead : Prop} (called : LinkCalled .DEFAULT False s)
+    {s t : lm.State} {l h} {ahead : Prop} (called : LinkCalled .DEFAULT False s)
     (rel : configuredLinkLogRelForMedium cfg mtu medium ahead t l h) (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s := by
   unfold configuredLinkLogRelForMedium at rel
@@ -34,7 +36,7 @@ theorem PublicReached.link_counted {p : PublicProfile} {s : p.State} {m : Public
   exact Poll.link_counted reached.lower.called held rfl now
 
 /-- The calls of an egress loop raise no count of notices. -/
-theorem link_counts (n : Nat) : LinkSends fun now link => NoticesLeft now n link :=
+theorem link_counts (n : Nat) : LinkSends fun now (link : lm.State) => NoticesLeft now n link :=
   ⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩
 
 end StackGlue.Poll

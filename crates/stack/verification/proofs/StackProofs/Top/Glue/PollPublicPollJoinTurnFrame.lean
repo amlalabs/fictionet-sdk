@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv

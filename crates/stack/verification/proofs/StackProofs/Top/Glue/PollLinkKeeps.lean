@@ -7,7 +7,7 @@ import FictionetLayerLink.Groups.Link_takes_known
 
 `P t link` is a fact of the link while the stack's clock is `t`, the time the stack gives in each call. `LinkSends P`:
 each call the stack makes of its link outside a setting and a frame's arrival leaves `P` true; `LinkKeeps P`: an arrival
-does too. `LinkSendKeeps P` says it of the calls a transport makes to send, `LinkDrains P` of the ones a
+does too; `LinkKeepsAll P`: the settings of a program do too. `LinkSendKeeps P` says it of the calls a transport makes to send, `LinkDrains P` of the ones a
 lower step makes. `LinkSendLeads first P Q` says of the calls to send that they lead from `P` to `Q`. The walks through the native code (`PollPublicReachedSettingsLinkSend`, `PollPublicReachedSettingsLinkPolls`)
 are stated once, for every such `P`. -/
 
@@ -58,12 +58,24 @@ structure LinkSends (P : U64 → lm.State → Prop) : Prop extends LinkSendKeeps
 structure LinkKeeps (P : U64 → lm.State → Prop) : Prop extends LinkSends P where
   arrive {s now frame answer s'} (before : P now s) (ran : lm.takes.arrive s now frame = ok (answer, s')) : P now s'
 
+/-- Every call the stack makes of the link leaves `P` true. -/
+structure LinkKeepsAll (P : lm.State → Prop) : Prop extends LinkKeeps fun _ => P where
+  learn {s address mac now insert announced merged s'} (before : P s)
+    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) : P s'
+  address4 {s request s'} (before : P s) (ran : Link.address4 lm.mem s request = ok s') : P s'
+  request {s now request s'} (before : P s) (ran : discovery.Link.request lm.mem s now request = ok s') : P s'
+  set_ipv4_broadcasts {s broadcasts s'} (before : P s) (ran : Link.set_ipv4_broadcasts lm.mem s broadcasts = ok s') : P s'
+  set_hardware_addr {s address taken s'} (before : P s)
+    (ran : Link.set_hardware_addr lm.mem s address = ok (taken, s')) : P s'
+  set_receive_limit {s limit s'} (before : P s) (ran : Link.set_receive_limit lm.mem s limit = ok s') : P s'
+
 /-- That calls lead to the link is such a fact. -/
-theorem linkCalled_keeps {config : fictionet_layer_link.memory.Config} {defers : Prop} : LinkKeeps fun _ => LinkCalled config defers :=
-  ⟨⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩, .arrive⟩
+theorem linkCalled_calls {config : fictionet_layer_link.memory.Config} {defers : Prop} : LinkKeepsAll (lm := lm) (LinkCalled config defers) :=
+  ⟨⟨⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩, .arrive⟩,
+    .learn, .address4, .request, .set_ipv4_broadcasts, .set_hardware_addr, .set_receive_limit⟩
 
 /-- So is the medium of the link. -/
-theorem medium_keeps (medium : Medium) : LinkKeeps fun _ link => link.medium = medium where
+theorem medium_keeps (medium : Medium) : LinkKeeps (lm := lm) fun _ link => link.medium = medium where
   want before ran := (StationLater.want ran).medium.trans before
   send_to before ran := (StationLater.send_to ran).medium.trans before
   wrap_resolved before ran := (StationLater.wrap_resolved ran).medium.trans before

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import Library
 import StackProofs.Acceptance.PublicProfile
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn

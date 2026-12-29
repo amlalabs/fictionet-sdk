@@ -70,7 +70,7 @@ theorem IpClockThrough.shipped {begun : time.Instant} {before after : p.State} (
 /-- **The stack that ships meets the statement**: in every run of public calls from the constructors,
 each call of IP is given the latest time the program gave. -/
 theorem shipped_meets : MeetsIpClock shippedCaller := by
-  refine And.intro shipped_passes fun p fresh last start run => ?_
+  refine And.intro (fun _ => shipped_passes) fun p fresh last start run => ?_
   obtain ⟨m, _, reached⟩ := public_net_constructed_reached start
   exact IpClockThrough.shipped run reached (start_clock start reached)
 

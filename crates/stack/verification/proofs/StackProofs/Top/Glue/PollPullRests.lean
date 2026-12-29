@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.PlacesKept
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -28,7 +27,7 @@ abbrev LinkRests {R MB : Usize} (s : ifaceOn! lm R MB) : Prop := TestsRest s.sta
 abbrev LinkPulled {R MB : Usize} (s : ifaceOn! lm R MB) : Prop :=
   PlacesRest s.stack.last_now s.stack.link ∧ s.stack.link.owed_up_len = 0#usize
 
-theorem link_rests_sends {owed : Prop} : LinkSends fun now link => TestsRest now owed link :=
+theorem link_rests_sends {owed : Prop} : LinkSends fun now (link : lm.State) => TestsRest now owed link :=
   ⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advanced, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}

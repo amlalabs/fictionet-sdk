@@ -1,10 +1,10 @@
 import RouterProofs.Top.BridgePlacesNd6Core
 import LinkLayer.Effect.Nd.NudStep
 
-/-! # Router `Places` `sending6` frame and full IPv6 `Link` invariant corollaries
+/-! # Router `RouterLink` `sending6` frame and full IPv6 `Link` invariant corollaries
 
 Proves `PlacesLinkInv`, `owed_up_len`, and `now` preservation for
-`discovery::Link::sending6` on router `Places`, and discharges the full
+`discovery::Link::sending6` on `RouterLink`, and discharges the full
 `PlacesLinkInv` preservation corollaries for `Link::{wrap,want,pull,prepare}`
 and `Used::unanswered`, plus the non-due `Link::pull` `owed_up_len` decrease. -/
 
@@ -230,7 +230,7 @@ private theorem places_apply6_keep_owed_up {s s' : PLink} {now : U64} {address :
           exact ⟨h1, hup1, hnow1, fun _ _ => haddr⟩
 
 /-- `discovery::Link::sending6` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on router
-`Places`. -/
+`RouterLink`. -/
 theorem places_sending6_inv_owed_up {s s' : PLink} {now : U64} {address destination : U128}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.sending6 Effect.Places.placesMem s now address destination = ok s') :
@@ -529,7 +529,7 @@ private theorem places_victim_send_safe {s : PLink} {v : Usize} {sl : Slice nd.N
       (fun h => absurd rfl h) hv hne before hrow)
 
 /-- `discovery::Link::resolve6_now` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on router
-`Places` (since `routers_empty` forces `Claim::Send`, which never evicts a resolving row). -/
+`RouterLink` (since `routers_empty` forces `Claim::Send`, which never evicts a resolving row). -/
 theorem places_resolve6_now_inv_owed_up {s s' : PLink} {now : U64} {address : U128}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.resolve6_now Effect.Places.placesMem s now address = ok s') :
@@ -586,10 +586,10 @@ theorem places_resolve6_now_inv_owed_up {s s' : PLink} {now : U64} {address : U1
           | note hbad _ _ _ => cases hbad
           | keep _ => exact places_finish_apply6_inv hinv finish
 
-/-! ## 3. Fully discharged `Places` `Link` invariant corollaries -/
+/-! ## 3. Fully discharged `RouterLink` `Link` invariant corollaries -/
 
 /-- `Link::wrap` unconditionally preserves `PlacesLinkInv`, `owed_up_len`, and `now ≤ s'.now`
-on router `Places`. -/
+on `RouterLink`. -/
 theorem places_wrap_inv_owed_up_full {s s' : PLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {out out' : Slice U8}
     (hinv : PlacesLinkInv s)
@@ -599,7 +599,7 @@ theorem places_wrap_inv_owed_up_full {s s' : PLink} {now : U64}
   places_wrap_inv_owed_up hinv (fun _ _ _ _ _ hl hs6 => places_sending6_inv_owed_up hl hs6) h
 
 /-- `discovery::Link::resolve6` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on router
-`Places` whenever IPv6 timers are not due at `now`. -/
+`RouterLink` whenever IPv6 timers are not due at `now`. -/
 theorem places_resolve6_inv_owed_up_when_not_due {s s' : PLink} {now : U64} {address : U128}
     (hinv : PlacesLinkInv s) (hdue : now.val < s.due.val)
     (h : discovery.Link.resolve6 Effect.Places.placesMem s now address = ok s') :
@@ -615,7 +615,7 @@ theorem places_resolve6_inv_owed_up_when_not_due {s s' : PLink} {now : U64} {add
     obtain rfl := Library.ok_inj hs1
     exact places_resolve6_now_inv_owed_up hinv hnow
 
-/-- `Link::want` preserves `PlacesLinkInv`, `owed_up_len`, and `now ≤ s'.now` on router `Places`
+/-- `Link::want` preserves `PlacesLinkInv`, `owed_up_len`, and `now ≤ s'.now` on `RouterLink`
 whenever IPv6 timers are not due at `advancedNow s.now now`. -/
 theorem places_want_inv_owed_up_when_not_due {s s' : PLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32}
@@ -652,7 +652,7 @@ theorem places_want_inv_owed_up_when_not_due {s s' : PLink} {now : U64}
       obtain ⟨hinv', hup', hnow'⟩ := places_resolve6_inv_owed_up_when_not_due hs1inv hs1due h
       exact ⟨hinv', hup'.trans hs1up, by rw [hnow']; exact hs1now⟩
 
-/-- `Link::want` unconditionally preserves `PlacesLinkInv` and `now ≤ s'.now` on router `Places`. -/
+/-- `Link::want` unconditionally preserves `PlacesLinkInv` and `now ≤ s'.now` on `RouterLink`. -/
 theorem places_want_inv_full {s s' : PLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32}
     (hinv : PlacesLinkInv s)
@@ -685,7 +685,7 @@ theorem places_want_inv_full {s s' : PLink} {now : U64}
       obtain ⟨hinv', hnow'⟩ := places_resolve6_inv hs1inv h
       exact ⟨hinv', by rw [hnow']; exact hs1now⟩
 
-/-- `Link::pull` unconditionally preserves `PlacesLinkInv` on router `Places`. -/
+/-- `Link::pull` unconditionally preserves `PlacesLinkInv` on `RouterLink`. -/
 theorem places_pull_inv_full {s s' : PLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
     (hinv : PlacesLinkInv s)
@@ -694,7 +694,7 @@ theorem places_pull_inv_full {s s' : PLink} {now : U64}
     PlacesLinkInv s' :=
   places_pull_inv_of_timers hinv (fun _ _ _ hl ht => (places_timers_inv hl ht).1) h
 
-/-- `Link::prepare` unconditionally preserves `PlacesLinkInv` on router `Places`. -/
+/-- `Link::prepare` unconditionally preserves `PlacesLinkInv` on `RouterLink`. -/
 theorem places_prepare_inv_full {s s' : PLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (hinv : PlacesLinkInv s)
@@ -705,7 +705,7 @@ theorem places_prepare_inv_full {s s' : PLink} {now : U64}
     (fun _ _ _ hl ht => (places_timers_inv hl ht).1)
     (fun _ _ _ hl hp => (places_prune_owed_inv hl hp).1) h
 
-/-- `Used::unanswered` unconditionally preserves `PlacesLinkInv` on router `Places`. -/
+/-- `Used::unanswered` unconditionally preserves `PlacesLinkInv` on `RouterLink`. -/
 theorem places_used_unanswered_inv_full {D : Type _} {self after : interface.Used D} {now : U64}
     {o : Option fictionet_core.addresses.Address}
     (hinv : PlacesLinkInv self.link)

@@ -133,7 +133,7 @@ theorem PublicStepFrame.lower {before after : p.State} {m : PublicModel p} (fram
   { frame with
     lower := .inr lower
     medium := frame.medium.trans at_.medium
-    called := frame.link linkCalled_keeps at_.called
+    called := frame.link linkCalled_calls.toLinkKeeps at_.called
     deviceMtu := (congrArg (·.device_ip_mtu) frame.context).trans at_.deviceMtu
     owed := ⟨rfl⟩
     held := .quiet (m := m) at_ (target := m.linkTarget) (.inr lower) (frame.link (held4_keeps _) rfl) normal linked quiet

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollReturnsDeliver
@@ -201,7 +200,7 @@ private theorem due_again (s : stackOn! p.link p.R p.MB) : ∃ s', Stack.sync_li
 
 /-- A delivery without a limit is one within the limit. -/
 private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stackOn! p.link p.R p.MB} {u u' : U} {frame : Slice U8}
-    (fits : frame.length ≤ s.link.receive_limit.val) (fitting : FittingArrivalReturns)
+    (fits : frame.length ≤ s.link.receive_limit.val) (fitting : FittingArrivalReturns p)
     (free : Stack.deliver_frame p.link.mem above (unlimitedStack s) u frame = ok (next, u')) :
     ∃ out, Stack.deliver_frame p.link.mem above s u frame = ok (out, u') := by
   unfold Stack.deliver_frame at free ⊢
@@ -257,7 +256,7 @@ variable {before : p.State} {m : PublicModel p}
 
 /-- **A frame is delivered from every reached state inside a poll.** -/
 theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m) (synced : PublicSynced p before m)
-    (fitting : FittingArrivalReturns) (frame : Slice U8) : ∃ stack set,
+    (fitting : FittingArrivalReturns p) (frame : Slice U8) : ∃ stack set,
       Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) := by
   by_cases fits : frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   · obtain ⟨cap, _, callTime_⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime

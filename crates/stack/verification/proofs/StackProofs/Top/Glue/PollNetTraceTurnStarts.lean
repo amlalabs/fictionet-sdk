@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollFixedDeviceContext
 import StackProofs.Top.Glue.PollNetTraceIpSteps
 

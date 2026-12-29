@@ -16,13 +16,13 @@ import LinkLayer.Effect.Discovery.Resolve6Now
 import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Nd.DropRouter
 
-/-! # Core router `Places` IPv6 Neighbor Discovery invariant lemmas
+/-! # Core `RouterLink` IPv6 Neighbor Discovery invariant lemmas
 
 Proves `PlacesLinkInv` and `now` preservation across `Link::pop_owed`,
 `drop_owed_na_to`, `expire_anycast_owed`, `resolve_owed_na`, `finish_apply6`,
 `routers_changed`, `remove_router`, `pass_router`, `forget6`, `give_up_place`,
 `fail_resolution6`, `apply6`, `neighbour_timer`, `dad_timer`, `unsendable6`,
-`timers`, `prune_owed`, `resolve6_now`, and `resolve6` on router `Places`. -/
+`timers`, `prune_owed`, `resolve6_now`, and `resolve6` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 open RouterProofs.Effect.Interface (PlacesLinkInv)
@@ -451,7 +451,7 @@ private theorem places_timers_loop0_inv (now : U64) :
       PlacesLinkInv s →
       discovery.Link.timers_loop0 Effect.Places.placesMem s now at_ = ok res →
       PlacesLinkInv (LinkEffect.linkOfRow49 res) ∧
-        (LinkEffect.linkOfRow49 (M := places.Places) res).now = s.now := by
+        (LinkEffect.linkOfRow49 (M := memory.RouterLink) res).now = s.now := by
   intro k
   induction k with
   | zero =>
@@ -555,7 +555,7 @@ private theorem places_timers_loop2_inv (now : U64) :
     have hr1v := Library.add_val hr1; have hone : (1#usize).val = 1 := rfl
     exact ih s r1 res (by omega) (by omega) hinv hrun
 
-/-- `discovery::Link::timers` preserves `PlacesLinkInv` and `now` on router `Places`. -/
+/-- `discovery::Link::timers` preserves `PlacesLinkInv` and `now` on `RouterLink`. -/
 theorem places_timers_inv {s s' : PLink} {now : U64}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.timers Effect.Places.placesMem s now = ok s') :
@@ -570,7 +570,7 @@ theorem places_timers_inv {s s' : PLink} {now : U64}
     (by decide) (by decide) h1 hl2
   rw [h2]; exact ⟨placesLinkInv_copy h1, hnow1.trans hnow0⟩
 
-/-- `discovery::Link::prune_owed` preserves `PlacesLinkInv` and `now` on router `Places`. -/
+/-- `discovery::Link::prune_owed` preserves `PlacesLinkInv` and `now` on `RouterLink`. -/
 theorem places_prune_owed_inv {s s' : PLink} {now : U64}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.prune_owed Effect.Places.placesMem s now = ok s') :
@@ -584,7 +584,7 @@ theorem places_prune_owed_inv {s s' : PLink} {now : U64}
   obtain ⟨h2, _, hnow2⟩ := places_expire_anycast_owed_inv h1.1 hexp
   exact ⟨h2, hnow2.trans h1.2⟩
 
-/-- `discovery::Link::resolve6_now` preserves `PlacesLinkInv` and `now` on router `Places`. -/
+/-- `discovery::Link::resolve6_now` preserves `PlacesLinkInv` and `now` on `RouterLink`. -/
 theorem places_resolve6_now_inv {s s' : PLink} {now : U64} {address : U128}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.resolve6_now Effect.Places.placesMem s now address = ok s') :
@@ -593,7 +593,7 @@ theorem places_resolve6_now_inv {s s' : PLink} {now : U64} {address : U128}
   | stays => exact ⟨hinv, rfl⟩
   | asks _ _ _ _ _ run => exact places_apply6_inv hinv run
 
-/-- `discovery::Link::resolve6` preserves `PlacesLinkInv` and `now` on router `Places`. -/
+/-- `discovery::Link::resolve6` preserves `PlacesLinkInv` and `now` on `RouterLink`. -/
 theorem places_resolve6_inv {s s' : PLink} {now : U64} {address : U128}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.resolve6 Effect.Places.placesMem s now address = ok s') :

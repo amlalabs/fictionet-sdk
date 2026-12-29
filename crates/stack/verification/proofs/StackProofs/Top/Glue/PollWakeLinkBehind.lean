@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LayerOnTime
 import LinkLayer.Top.WakeClock
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws

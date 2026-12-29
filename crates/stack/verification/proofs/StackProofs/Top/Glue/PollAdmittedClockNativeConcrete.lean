@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 
 /-! The constructor-selected Link relation fixes the medium. -/

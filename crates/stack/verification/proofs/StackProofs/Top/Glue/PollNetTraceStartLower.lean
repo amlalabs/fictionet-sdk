@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Constants
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
@@ -56,7 +55,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address sources ports ipv4Ids dev dev' now s made
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made
-  obtain ⟨caps, _, _, _, _, _, _, _, _, capable, _, _, _, _, _, _, _, _, _, _, _, _, given, _⟩ :=
+  obtain ⟨caps, _, _, _, _, _, _, _, capable, _, _, _, _, _, _, _, _, _, _, _, given, _⟩ :=
     facts.readback
   obtain rfl : loopback = caps.loopback := by
     obtain ⟨c, _, _, _, _, st, atStart⟩ := live
@@ -88,7 +87,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   let base : PublicBase p :=
     { mtu := start.fresh.cx.device_ip_mtu, medium := start.fresh.stack.link.medium, freshLink := link
       linkCfg, linkMtu, linkHold := by
-        obtain ⟨_, _, _, _, -, -, -, made⟩ := id linkMade
+        obtain ⟨_, _, _, -, -, made⟩ := id linkMade
         rw [made]
         simp [_root_.Link.Calls.linkLayerConfig, LinkConstants.default_unreachable]
       link := pack, linkRfc := form, linkRel := related
@@ -118,7 +117,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     have read := congrArg (fun s : stackOn! p.link p.R p.MB => s.link.medium) fresh
     exact read
   have valid := iface_new_udpSourcesValid start.ifaceNew
-  obtain ⟨caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
+  obtain ⟨_, caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
   refine ⟨m, ?_, ?_⟩
   · exact
       { mtu := by rw [cxEq], usedMtu := ⟨caps', capable', used⟩
@@ -137,7 +136,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
         { lower := by
             rw [fresh]
             exact .inr ⟨linkLive, ⟨_, _, _, _, _, _, ipAt⟩, by
-              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ipNow⟩ := facts.readback
+              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ipNow⟩ := facts.readback
               rw [ipNow]; exact Nat.zero_le _⟩
           ready := ready
           sources := by rw [← fresh] at valid; exact ⟨valid.1, valid.2, valid.3, valid.4⟩

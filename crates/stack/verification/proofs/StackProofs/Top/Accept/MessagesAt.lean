@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.SettersKept
 import StackProofs.Top.Accept.MessagesStep
 import StackProofs.Top.Glue.PollBareSilent

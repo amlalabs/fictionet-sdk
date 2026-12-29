@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.SocketViewCalls

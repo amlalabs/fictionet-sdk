@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
@@ -29,7 +28,7 @@ theorem udpSockets_send_slice_occupied {udp : sockets.UdpMemory UM UE U P Rows A
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
     {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp p.link.mem before i handle data to_ = ok (answer, after)) :
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
     UdpSocketOccupiedTable udp after capacity := by
   obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with

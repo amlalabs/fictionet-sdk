@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Accept.LinkDuties
 

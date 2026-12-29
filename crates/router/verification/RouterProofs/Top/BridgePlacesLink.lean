@@ -7,7 +7,7 @@ import LinkLayer.Effect.Nd.DrawNonceFrom
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue.Scheduling
 
-/-! # Router `Places` ND, address-call, and settling helpers
+/-! # Router `RouterLink` ND, address-call, and settling helpers
 
 Discharges totality and `Effect.Interface.PlacesLinkInv` preservation for
 `nd::Nd` queries, `discovery::Link::request`, and `Link::call` on address
@@ -25,7 +25,7 @@ namespace RouterProofs.Top
 private theorem u64_max_val_num : core.num.U64.MAX.val = 18446744073709551615 := by
   simp [core.num.U64.MAX, U64.rMax]
 
-/-! ## 3. `nd::Nd` queries and `discovery::Link::request` totality on router `Places` -/
+/-! ## 3. `nd::Nd` queries and `discovery::Link::request` totality on `RouterLink` -/
 
 theorem places_nd_owned_ok (n : PNd) (hown : n.own_len.val ≤ 8) :
     ∃ s, nd.Nd.owned Effect.Places.placesMem n = ok s ∧ s.length = n.own_len.val := by
@@ -353,35 +353,9 @@ theorem places_owe_up_ok_inv (s : PLink) (item : OwedUp)
     (hinv : Effect.Interface.PlacesLinkInv s) :
     ∃ b s', Link.owe_up Effect.Places.placesMem s item = ok (b, s') ∧
       Effect.Interface.PlacesLinkInv s' ∧ s'.owed_len = s.owed_len := by
-  have hlim : s.upward_notices.val ≤ 32 := by rw [hinv.upward_notices_eq]; decide
-  by_cases hroom : s.owed_up_len.val < s.upward_notices.val
-  · have hfits : s.owed_up_start.val + s.owed_up_len.val ≤ Usize.max := by
-      have := hinv.owed_up_start_lt; have := hinv.owed_up_len_le; scalar_tac
-    let pval := if 32 ≤ s.owed_up_start.val + s.owed_up_len.val
-      then s.owed_up_start.val + s.owed_up_len.val - 32
-      else s.owed_up_start.val + s.owed_up_len.val
-    have hp32 : pval < 32 := by
-      dsimp only [pval]; have := hinv.owed_up_start_lt; split <;> omega
-    let place : Usize := UScalar.ofNatCore pval (by scalar_tac)
-    have hplacev : place.val = pval := rfl
-    have h32 : s.owed_up.to_slice.length = 32 := by
-      simp [Slice.length, Array.val_to_slice, s.owed_up.property]
-    obtain ⟨ring', hwrite, _⟩ := LinkStationSend.ok_of_spec
-      (Slice.update_spec s.owed_up.to_slice place item (by rw [h32, hplacev]; exact hp32))
-    let len : Usize := UScalar.ofNatCore (s.owed_up_len.val + 1) (by scalar_tac)
-    have hqu : Link.queue_up Effect.Places.placesMem s item s.upward_notices =
-        ok (true, { s with
-                    owed_up := LinkLayerState.arrayMutBack s.owed_up ring',
-                    owed_up_len := len }) :=
-      (LinkEffect.queue_up_effect Effect.Places.placesMem s item s.upward_notices true _).mpr
-        (.queued hroom (Effect.Interface.places_up_capacity_eq s) hfits hplacev
-          (LinkLayerState.array_as_mut_eq s.owed_up) hwrite rfl)
-    exact ⟨true, _, (LinkEffect.owe_up_run Effect.Places.placesMem).mpr hqu,
-      { hinv with owed_up_len_le := (show s.owed_up_len.val + 1 ≤ 32 by omega) }, rfl⟩
-  · have hqu : Link.queue_up Effect.Places.placesMem s item s.upward_notices = ok (false, s) :=
-      (LinkEffect.queue_up_effect Effect.Places.placesMem s item s.upward_notices false s).mpr
-        (.full (Nat.le_of_not_lt hroom))
-    exact ⟨false, s, (LinkEffect.owe_up_run Effect.Places.placesMem).mpr hqu, hinv, rfl⟩
+  obtain ⟨b, s', run, inv, owed, _⟩ := places_queue_up_ok s item s.upward_notices hinv
+    (by rw [hinv.upward_notices_eq]; decide)
+  exact ⟨b, s', (LinkEffect.owe_up_run Effect.Places.placesMem).mpr run, inv, owed⟩
 
 theorem places_install6_ok_inv (s : PLink) (now : U64) (address : U128) (anycast : Bool)
     (hinv : Effect.Interface.PlacesLinkInv s) :
@@ -555,7 +529,7 @@ theorem places_request_ok_inv (s : PLink) (now : U64)
     obtain ⟨s2, hs2, hs2inv, hs2owed⟩ := places_withdraw_own_ok_inv s1 address hs1inv
     exact ⟨s2, by simp only [hs1, hs2, Std.bind_ok], hs2inv, by rw [hs2owed]; exact hs1owed⟩
 
-/-- `Link::call` on address requests (`Address4` and `Address`) is total on router `Places`
+/-- `Link::call` on address requests (`Address4` and `Address`) is total on `RouterLink`
 and preserves `Effect.Interface.PlacesLinkInv` without increasing `owed_len`. -/
 theorem places_call_address_ok_inv (s : PLink) (now : U64)
     (call : fictionet_interface_packets.LinkCall)

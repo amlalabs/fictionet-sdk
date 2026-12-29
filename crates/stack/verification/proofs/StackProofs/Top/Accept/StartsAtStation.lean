@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetStartInterface
 import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Settings
@@ -46,10 +45,10 @@ theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {addre
     {now : time.Instant} {s : ifaceOn! lm R MB} {medium : fictionet_layer_link.Medium} {mtu : U32}
     {cfg : _root_.Link.Calls.Config}
     (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev'))
-    (given : LinkMadeWith driver address sources dev medium mtu cfg) :
+    (given : LinkMadeWith driver arenas address sources dev medium mtu cfg) :
     cfg.station.st.hw = s.stack.link.address.val.map _root_.Link.ofWire := by
-  obtain ⟨caps, mac, _, _, capable, linked, _, rfl⟩ := given
-  obtain ⟨caps', medium', mac', _, arenas, link, _, _, _, capable', ⟨_, linked'⟩, _, linkNew, linkEq, _, _⟩ :=
+  obtain ⟨caps, mac, _, capable, linked, rfl⟩ := given
+  obtain ⟨caps', medium', mac', _, link, _, _, _, capable', ⟨_, linked'⟩, linkNew, linkEq, _, _⟩ :=
     (iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made).readback
   obtain rfl := Library.ok_inj (capable.symm.trans capable')
   obtain rfl : mac = mac' := congrArg (·.2.1) (Option.some.inj (Library.ok_inj (linked.symm.trans linked')))

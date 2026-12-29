@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import FictionetStack.Groups.arena_mtu
 import IpLayer.Top.Rfc.Reasm6Delivers
@@ -72,11 +71,11 @@ theorem stack_new_own {R MB : Usize}
     {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (up : StackDriven.Transports M UX Bf Rn Rw Ow UM UP UR UAD) :
     StackDriven.Own ⟨st, up⟩ := by
-  obtain ⟨⟨larenas, link0, _, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
+  obtain ⟨⟨link0, hlinkNew, hlinkEq⟩, hnow, _, hdue, hldue, harp,
       _, hdmtu, hlmtu, hcast, _, _, _, _, _, _, _, _, hcfgEq, hipNow⟩ :=
     stack_new_set_loopback_parts medium address mtu sources ipv4Ids initMs loopback start setLb
   have hlink0Now : link0.now = 0#u64 :=
-    (link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew).2.2.2.2.2.2.2.2.1
+    (link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew).2.2.2.2.2.2.2.2.1
   refine ⟨?_, ?_, ?_, ?_⟩
   · dsimp only
     rw [hdue, hldue, harp, min_self]
@@ -100,25 +99,25 @@ theorem stack_new_own {R MB : Usize}
 MTUs), `StackDifftest.LinkInvOf` on bare-IP or IPv6-capable Ethernet, and
 `DisabledV6EthInv` on Ethernet with `deviceMtu < 1280`. -/
 theorem link_advanced_driven_and_inv
-    (arenas : lm.Arenas) (medium : fictionet_layer_link.Medium)
+    {config : fictionet_layer_link.memory.Config} (arenas : lm.Arenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources)
     (deviceMtu : U32) (initMs : U64) (link0 : lm.State)
-    (start : fictionet_layer_link.Link.new lm.mem fictionet_layer_link.memory.Config.DEFAULT
+    (start : fictionet_layer_link.Link.new lm.mem config
       arenas medium address sources deviceMtu = ok (some link0)) :
     let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd
       (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
-      fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms
-      fictionet_layer_link.memory.Config.DEFAULT.upward_notices
+      config.unreachable_ms
+      config.upward_notices
       fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
         lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-      deviceMtu
+      arenas.owed_up.val.length deviceMtu
     (∃ (Rel : List _root_.Link.Bytes → lm.State →
           List _root_.Link.Calls.Ev → LinkDriven.Crossed → Prop)
        (es : List _root_.Link.Calls.Ev),
       Rel [] (LinkEffect.advancedLink link0 initMs) es [] ∧
-      ∀ bc, Machines.Calls.MeetsRfc LinkLayerState.lm.takes LinkLayerState.linkApi
+      ∀ bc, Machines.Calls.MeetsRfc lm.takes LinkLayerState.linkApi
         (_root_.Link.Calls.rfc (LinkDriven.withBroadcasts cfg bc))
         _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) (Rel bc)
@@ -131,17 +130,17 @@ theorem link_advanced_driven_and_inv
   intro cfg
   refine ⟨?_, ?_, ?_⟩
   · obtain ⟨Rel, hStart, hMeets, hAdv, _⟩ :=
-      LinkDriven.link_driven_meets_rfc fictionet_layer_link.memory.Config.DEFAULT
+      LinkDriven.link_driven_meets_rfc config
         arenas medium address sources deviceMtu link0 start
     obtain ⟨es, hRel, _, _⟩ := hAdv [] initMs hStart
     exact ⟨Rel, es, by simpa using hRel, hMeets⟩
   · intro hCase
     cases medium with
     | Ip =>
-      have hRel0 := LinkLayerBareIp.new_ok_bare_ip_rel fictionet_layer_link.memory.Config.DEFAULT
+      have hRel0 := LinkLayerBareIp.new_ok_bare_ip_rel config
         arenas address sources deviceMtu link0
         (_root_.Link.Calls.linkRouterPlaces
-          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) start
+          lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) arenas.owed_up.val.length start
       obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_bare initMs hRel0
       obtain ⟨q, _, _, hInv⟩ := hRel1
       exact Or.inr ⟨_, q, hInv⟩
@@ -151,7 +150,7 @@ theorem link_advanced_driven_and_inv
         · cases hImp
         · exact hGe
       obtain ⟨_, _, _, _, q0, _, _, hInv0⟩ :=
-        LinkLayerState.new_ok_refines_eth fictionet_layer_link.memory.Config.DEFAULT
+        LinkLayerState.new_ok_refines_eth config
           arenas address sources deviceMtu h1280 link0 start
       have hNow0 : link0.now = 0#u64 :=
         (link_new_initial_fields arenas .Ethernet address sources deviceMtu link0 start).2.2.2.2.2.2.2.2.1
@@ -166,7 +165,7 @@ theorem link_advanced_driven_and_inv
       change max 2 (max 2 arenas.routers6.to_slice.val.length) = 2
       simp [Std.Array.val_to_slice, arenas.routers6.property]
     have hRel0 := LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel
-      fictionet_layer_link.memory.Config.DEFAULT arenas address sources
+      config arenas address sources
       _ hRouters deviceMtu link0 start hLt
     obtain ⟨_, hRel1, _, _⟩ := LinkDriven.advance_keeps_disabled_v6 initMs hRel0
     obtain ⟨q, _, _, hInv⟩ := hRel1
@@ -262,19 +261,17 @@ theorem stack_ip_rel_hosts_of_build {R MB : Usize}
 
 /-- Constructor readback witnesses for `InterfaceOf::new`. -/
 def InitialIfaceReadback {R MB : Usize} {D : Type}
-    (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
+    (arenas : lm.Arenas) (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev : D) (s : ifaceOn! lm R MB) : Prop :=
   ∃ (caps : device.DeviceCapabilities) (medium : fictionet_layer_link.Medium)
     (linkAddr : Std.Array U8 6#usize) (mtu : Usize)
-    (larenas : lm.Arenas) (link0 : lm.State)
+    (link0 : lm.State)
     (limits : fictionet_layer_ip.memory.Limits) (ip0 ipCfg : StackEffect.StackIp R MB),
     driver.capabilities dev = ok caps ∧
     (∃ mtu0, iface.link_of caps address = ok (some (medium, linkAddr, mtu0))) ∧
-    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
-      ok larenas ∧
-    fictionet_layer_link.Link.new lm.mem fictionet_layer_link.memory.Config.DEFAULT
-      larenas medium linkAddr linkSources s.cx.device_ip_mtu = ok (some link0) ∧
+    fictionet_layer_link.Link.new lm.mem (StackEffect.linkConfig arenas)
+      arenas medium linkAddr linkSources s.cx.device_ip_mtu = ok (some link0) ∧
     s.stack.link = LinkEffect.advancedLink link0 s.stack.last_now ∧
     (s.stack.last_now = 0#u64 → s.stack.link = link0) ∧
     s.cx.device_ip_mtu = UScalar.cast .U32 mtu ∧
@@ -291,7 +288,7 @@ def InitialIfaceReadback {R MB : Usize} {D : Type}
 
 /-- Complete initial interface and network facts produced by `InterfaceOf::new`. -/
 structure InitialIfaceFacts {R MB : Usize} {D : Type}
-    (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
+    (arenas : lm.Arenas) (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev : D) (now : time.Instant) (s : ifaceOn! lm R MB) (dev' : D) : Prop where
   devEq : dev' = dev
@@ -304,7 +301,7 @@ structure InitialIfaceFacts {R MB : Usize} {D : Type}
   own : ∀ {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (up : StackDriven.Transports M UX Bf Rn Rw Ow UM UP UR UAD),
     StackDriven.Own ⟨s.stack, up⟩
-  readback : InitialIfaceReadback driver address linkSources ipv4Ids dev s
+  readback : InitialIfaceReadback arenas driver address linkSources ipv4Ids dev s
 
 /-- Unconditional readback of `InterfaceOf::new` for arbitrary `now : time.Instant`
 and both Ethernet and bare-IP media. -/
@@ -313,7 +310,7 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
     (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
-    InitialIfaceFacts driver address linkSources ipv4Ids dev now s dev' := by
+    InitialIfaceFacts arenas driver address linkSources ipv4Ids dev now s dev' := by
   obtain ⟨caps, medium, linkAddr, mtu0, _, mtu1, initMs, st0, st1, _, hCaps, hLinkOf, _, _, hInstMs, hStackNew,
     hSetLb, _, rfl, rfl⟩ := StackEffect.iface_new_some_iff.mp hNew
   have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
@@ -323,11 +320,11 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
   obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
   have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)
   subst msSpec
-  obtain ⟨⟨larenas, link0, hArenas, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
+  obtain ⟨⟨link0, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
       _, _, _, hCast, ip0, ipCfg, limits, hLim, hValid, hIpNew, hIpCfg, hIpEq, hIpCfgEq, hIpNow⟩ :=
     stack_new_set_loopback_parts medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback hStackNew hSetLb
   have hLink0Now : link0.now = 0#u64 :=
-    (link_new_initial_fields larenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) link0 hLinkNew).2.2.2.2.2.2.2.2.1
+    (link_new_initial_fields arenas medium linkAddr linkSources (UScalar.cast .U32 mtu1) link0 hLinkNew).2.2.2.2.2.2.2.2.1
   refine
     { devEq := rfl
       nowEq := rfl
@@ -341,8 +338,8 @@ theorem iface_new_initial_facts {R MB : Usize} {D : Type}
       isIpMedium := (stack_is_ip_medium_spec st1).1
       own := fun up => stack_new_own medium linkAddr mtu1 linkSources ipv4Ids initMs caps.loopback
         hStackNew hSetLb up
-      readback := ⟨caps, medium, linkAddr, mtu1, larenas, link0, limits, ip0, ipCfg,
-        hCaps, ⟨mtu0, hLinkOf⟩, hArenas, hLinkNew,
+      readback := ⟨caps, medium, linkAddr, mtu1, link0, limits, ip0, ipCfg,
+        hCaps, ⟨mtu0, hLinkOf⟩, hLinkNew,
         by dsimp only; rw [hNow]; exact hLinkEq,
         fun hZero => by
           dsimp only at hZero ⊢
@@ -401,10 +398,10 @@ theorem iface_new_network_invariants {R MB : Usize} {D : Type}
         (RfcFormIpReading.ipHostsOf 0#u32 0#u128 64#u8 mtu 60000#u64 loopback [] [] [] [] limits.slots.val)
         (initStackIpConfig mtu loopback ipv4Ids.seed) [] g4 g6 (fun _ => True) s.stack.ip [] [] := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, limits, ip0, ipCfg,
-      _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
+  obtain ⟨caps, medium, linkAddr, mtu, link0, limits, ip0, ipCfg,
+      _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
-  obtain ⟨_, hLinkInv, hDisInv⟩ := link_advanced_driven_and_inv larenas medium linkAddr
+  obtain ⟨_, hLinkInv, hDisInv⟩ := link_advanced_driven_and_inv arenas medium linkAddr
     linkSources s.cx.device_ip_mtu s.stack.last_now link0 hLinkNew
   have hLinkMed : s.stack.link.medium = medium := by
     rw [hLinkEq]

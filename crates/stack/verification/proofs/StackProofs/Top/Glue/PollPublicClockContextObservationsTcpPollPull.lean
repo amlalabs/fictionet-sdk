@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollClosingSweepRows

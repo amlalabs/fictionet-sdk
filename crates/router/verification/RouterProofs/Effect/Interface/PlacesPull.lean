@@ -5,10 +5,10 @@ import LinkLayer.Effect.Advance
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
 
-/-! # Router `Places` adapters for `Link::pull` and table sizes
+/-! # Router `RouterLink` adapters for `Link::pull` and table sizes
 
 Instantiates the generic `LinkEffect` table-size and `Link::pull` lemmas on
-router `Places` links (`Own = 8`, `Neighbours = 8`, `Routers = 2`,
+`RouterLink` links (`Own = 8`, `Neighbours = 8`, `Routers = 2`,
 `OwedUp = 32`), including the quiet-state fixpoint and the upward-queue drain
 step used by `Used::unanswered` and `Router::poll`. -/
 
@@ -18,25 +18,25 @@ set_option autoImplicit false
 
 namespace RouterProofs.Effect.Interface
 
-/-- On router `Places`, `Link::up_capacity` always returns `32`. -/
+/-- On `RouterLink`, `Link::up_capacity` always returns `32`. -/
 theorem places_up_capacity_eq (s : PlacesLink) :
     Link.up_capacity Places.placesMem s = ok 32#usize := by
   rw [LinkEffect.up_capacity_of Places.placesMem (LinkLayerState.array_as_ref_eq _)]
   exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed_up.property]))
 
-/-- On router `Places`, `nd::Nd::cache_len` always returns `8`. -/
+/-- On `RouterLink`, `nd::Nd::cache_len` always returns `8`. -/
 theorem places_cache_len_eq (n : Places.PNd) :
     nd.Nd.cache_len Places.placesMem n = ok 8#usize := by
   rw [LinkEffect.cache_len_of Places.placesMem (LinkLayerState.array_as_ref_eq _)]
   exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.cache.property]))
 
-/-- On router `Places`, `nd::Nd::routers_len` always returns `2`. -/
+/-- On `RouterLink`, `nd::Nd::routers_len` always returns `2`. -/
 theorem places_routers_len_eq (n : Places.PNd) :
     nd.Nd.routers_len Places.placesMem n = ok 2#usize := by
   rw [LinkEffect.routers_len_of Places.placesMem (LinkLayerState.array_as_ref_eq _)]
   exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, n.routers.property]))
 
-/-- When nothing is owed up and no timer is due at `now`, `Link::pull` on `Places`
+/-- When nothing is owed up and no timer is due at `now`, `Link::pull` on `RouterLink`
 immediately returns `Nothing` without modifying the link. -/
 theorem places_pull_quiet (s : PlacesLink)
     (now : U64) (quiet : LinkEffect.Quiet s now) :
@@ -44,7 +44,7 @@ theorem places_pull_quiet (s : PlacesLink)
       Places.placesMem s now = ok (.Nothing, s) :=
   LinkEffect.pull_quiet Places.placesMem quiet
 
-/-- Every `.Up` output produced by `Link::pull` on `Places` is a notice (never a `.Packet`). -/
+/-- Every `.Up` output produced by `Link::pull` on `RouterLink` is a notice (never a `.Packet`). -/
 theorem places_pull_up_notice (s s' : PlacesLink)
     (now : U64) {x : fictionet_interface_packets.ToIp (Slice U8)}
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
 import UdpLayer.Lemmas.Queue
 import UdpLayer.Step.Receive

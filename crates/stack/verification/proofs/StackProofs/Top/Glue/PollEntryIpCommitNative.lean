@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollNativeIpAdmissionView
 import IpLayer.Top.Form.Commit

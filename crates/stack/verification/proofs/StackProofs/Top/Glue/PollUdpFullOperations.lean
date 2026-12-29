@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.PollLowerMatch

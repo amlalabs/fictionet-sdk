@@ -26,11 +26,11 @@ noncomputable def memoryCost (A : Type) (cfg : sockets.layout.SocketConfig) (fli
 others went back. -/
 theorem set_memory_gives (keeps : Keeps heap log) (acquire : Bool) {cfg : sockets.layout.SocketConfig}
     {need : sockets.layout.SocketLayout} (tcp : need.tcp_entries = cfg.tcp.connections)
-    (udp : need.udp_entries = cfg.udp.sockets) (start : H) :
-    ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ Gives heap log start (memoryCost A cfg flights)
+    (udp : need.udp_entries = cfg.udp.sockets) :
+    ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ ∀ start : H, Gives heap log start (memoryCost A cfg flights)
       (fictionet_net.iface.owned.set_memory acquire heap start cfg need) (FreshMemory cfg) := by
   obtain ⟨row, flights, new, count, rows⟩ := tcp_rows_gives keeps cfg.tcp
-  refine ⟨flights, count, ?_⟩
+  refine ⟨flights, count, fun start => ?_⟩
   unfold fictionet_net.iface.owned.set_memory
   rw [tcp, udp]
   refine (rows start).next (fun _ => rfl) ?_

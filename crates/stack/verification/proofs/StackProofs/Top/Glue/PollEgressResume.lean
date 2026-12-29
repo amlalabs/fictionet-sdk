@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
 import StackProofs.Top.Glue.PollEgressBlocked

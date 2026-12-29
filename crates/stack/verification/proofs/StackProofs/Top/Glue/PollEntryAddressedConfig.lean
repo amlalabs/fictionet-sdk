@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollUdpTransportChoice

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Written
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HeaderNever
 import StackProofs.Top.Glue.PathWaits6
 import StackProofs.Top.Glue.PathsWaitSockets

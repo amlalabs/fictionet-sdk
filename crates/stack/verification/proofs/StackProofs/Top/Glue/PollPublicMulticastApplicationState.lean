@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Top.Multicast.MessageOctets
 import Ip.Spec.RouterAlert

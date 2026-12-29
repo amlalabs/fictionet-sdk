@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Effect.Sockets.TcpListen
 import StackProofs.Effect.Sockets.TcpOpen

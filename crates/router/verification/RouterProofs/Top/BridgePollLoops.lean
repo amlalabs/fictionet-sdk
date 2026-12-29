@@ -85,7 +85,7 @@ private theorem used_may_ask_tight_work {D : Type _} (self : interface.Used D)
 private theorem endWaitsExtraCost_le : Counted.endWaitsExtraCost ≤ 16 := by
   unfold Counted.endWaitsExtraCost; cost_norm; omega
 
-/-! ## 2. Leaf work contracts for `Places` link operations and poll/send amortization -/
+/-! ## 2. Leaf work contracts for `RouterLink` link operations and poll/send amortization -/
 
 section PollLoops
 
@@ -100,7 +100,7 @@ variable {D R Ports Routes Slots : Type} {MTU : Usize}
   (slots : Slots)
   (rule : rules.Rule R)
 
-/-- Reachable-port amortized work bounds for router-`Places` link operations used by
+/-- Reachable-port amortized work bounds for router-`RouterLink` link operations used by
 `run_timers` (`pullPot` telescopes across every `Used::unanswered` call on a port)
 and `serve` (`send_own_loop`), guarded by `PlacesLinkInv` and `ExtraSettleInv`. -/
 structure PlacesPollWorkContract (K_pull_total K_pull_exit K_own : Nat) : Type where

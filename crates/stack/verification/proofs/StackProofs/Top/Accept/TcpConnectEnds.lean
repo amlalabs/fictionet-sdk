@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.Tells
 import FictionetStack.Groups.sockets_tcp_ConnectError
 import FictionetStack.Groups.sockets_tcp_next_ephemeral

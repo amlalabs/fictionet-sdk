@@ -57,7 +57,7 @@ theorem router.Router.receive_frame.work_le {Ports Routes Slots R D : Type} {MTU
     (hlink : ∀ (used : interface.Used D) ms (bytes : Slice U8),
       bytes.length ≤ L →
       Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         used.link ms { bytes }) Klink)
     (hkeep : ∀ (sl : memory.Slot MTU)
       (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
@@ -311,7 +311,7 @@ theorem router.Router.serve.work_le {Ports Routes Slots R D : Type} {MTU : Usize
   | some used =>
     refine Bounded.bind_sub
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked.bounded
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         used.link)
       (fun l _ _ => ?_) (by omega)
     refine Bounded.bind_sub (hwait { self with table := back (some { used with link := l }) })

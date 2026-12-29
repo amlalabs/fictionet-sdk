@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.ImplNow
 import StackProofs.Top.Accept.DeviceShown
 import StackProofs.Top.Glue.PollEgressLowerReadiness

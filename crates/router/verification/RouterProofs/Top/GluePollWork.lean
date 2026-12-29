@@ -16,7 +16,7 @@ import RouterProofs.Effect.Header.Read
 
 Provides:
 - `PlacesFrameWorkContract`: reachable-port work bounds for IPv6 `Link::wrap`,
-  `Link::want`, and `Link::arrive` on router `Places` arenas (guarded by `PlacesLinkInv`).
+  `Link::want`, and `Link::arrive` on `RouterLink` arenas (guarded by `PlacesLinkInv`).
 - Tight numeral bounds for `holdsCost`, `wayBound`, IPv4/IPv6 `Used::source_for`,
   IPv4 `Link::wrap`, `placesHeaderCost`, `placesResolvingCost`, and `message.write`.
 - Family-specific tight bounds for non-IPv4 `header.read`, IPv4 `header.may_be_told`,
@@ -33,9 +33,9 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 1. Reachable-port frame-operation work contract on `Places` -/
+/-! ## 1. Reachable-port frame-operation work contract on `RouterLink` -/
 
-/-- Reachable-port work bounds for router-`Places` link frame operations used by
+/-- Reachable-port work bounds for router-`RouterLink` link frame operations used by
 `send_from` (IPv6 `Link::wrap`, IPv4/IPv6 `Link::want`) and `receive_frame`
 (`Link::arrive`), all guarded by `PlacesLinkInv`. `arrive_work` separates packet
 arrivals (which bypass ARP/NDP and proceed into `pass`) from non-packet arrivals
@@ -64,7 +64,7 @@ structure PlacesFrameWorkContract (K_wrap6 K_want4 K_want6 K_arrive_up K_arrive_
       | .Up (.Packet (.Ipv4 _ _)) | .Up (.Packet (.Ipv6 _ _)) => K_arrive_up
       | _ => K_arrive_done) + K_arrive_b * bytes.length
 
-/-! ## 2. Tight numeral bounds for table, interface, and `Places` helpers -/
+/-! ## 2. Tight numeral bounds for table, interface, and `RouterLink` helpers -/
 
 theorem holdsCost_tight : Work.Interface.holdsCost ≤ 88 := by
   unfold Work.Interface.holdsCost Work.Interface.givenAddrsHoldsCost
@@ -156,7 +156,7 @@ theorem placesHeaderCost_le : Work.Interface.placesHeaderCost ≤ 96 := by
 theorem placesResolvingCost_le : Work.Interface.placesResolvingCost ≤ 48 := by
   unfold Work.Interface.placesResolvingCost; cost_norm; omega
 
-/-- Tight IPv4 `Link::wrap` step bound on router `Places` (never enters `wrapping6`/`sending6`). -/
+/-- Tight IPv4 `Link::wrap` step bound on `RouterLink` (never enters `wrapping6`/`sending6`). -/
 theorem places_wrap_v4_work (self : PlacesLink) (now : U64)
     (a : Array U8 4#usize) (bytes : U32) (out : Slice U8) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap

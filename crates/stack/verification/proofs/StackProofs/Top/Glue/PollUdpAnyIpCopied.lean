@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollStackConstructorConfigured
 

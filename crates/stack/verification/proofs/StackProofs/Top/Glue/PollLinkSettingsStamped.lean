@@ -10,6 +10,8 @@ open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- No solicitation deferrals are required when the suffix has no IPv6 address request. -/
@@ -39,7 +41,7 @@ theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s
       exact after.1.onTime _ _
 
 /-- On Ethernet the last event of Link's log is at Link's clock. -/
-theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s : p.link.State}
+theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s : lm.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg mtu .Ethernet s l h) :
     (linkConfigRfc cfg).latest l = s.now.val := by
   unfold configuredLinkRelForMedium at rel

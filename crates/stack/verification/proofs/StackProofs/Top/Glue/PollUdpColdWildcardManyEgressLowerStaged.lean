@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerDrain
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 

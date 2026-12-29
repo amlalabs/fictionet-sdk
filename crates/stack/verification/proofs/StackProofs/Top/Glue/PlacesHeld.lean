@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.ClockBound
 import LinkLayer.Top.PlacesKept

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.TcpConnect

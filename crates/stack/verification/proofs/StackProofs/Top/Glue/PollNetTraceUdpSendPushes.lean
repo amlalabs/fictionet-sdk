@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
@@ -32,7 +31,7 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp p.link.mem before i handle data to_ = ok (.Ok (), after)) :
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (.Ok (), after)) :
     ∃ slot row entry loc sc tx', UdpReadySendInput udp before i.stack handle data to_ slot row entry loc sc ∧
       Queue.push (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst

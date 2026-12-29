@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
@@ -278,12 +277,12 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas)
 /-- Constructive two-TCP-row owned `SocketSet` and configured bare-IP loopback
 interface (`192.0.2.1/32`, MTU 1500) with both server and client handles added
 and zero caller setup premises. -/
-theorem bare_ip_loopback_tcp_pair_fixture
+theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     Nonempty (BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
-    bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
+    bare_ip_loopback_interface_configure room sources ports ipv4Ids stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
     hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hMask⟩ :=
@@ -543,13 +542,13 @@ structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas)
 interface (`192.0.2.1/32`, MTU 1500) with server and client handles added.
 The third TCP row is allocated and reset by `Tcp.new`, and its native socket
 entry remains free after both `add_tcp` calls. -/
-theorem bare_ip_loopback_tcp_three_fixture_with_wake
+theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey,
       f.closedRow.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
-    bare_ip_loopback_interface_configure sources ports ipv4Ids stamp
+    bare_ip_loopback_interface_configure room sources ports ipv4Ids stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
     hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hSendStart, hSendLen, hWake, hMask⟩ :=
@@ -681,6 +680,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
     closedSendStart := hSendStart, closedSendLen := hSendLen,
     closedNextRtt := hNextRtt, closedResend := hResend,
     udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }, hWake⟩
+
 
 #print axioms loopbackTcpEntriesTwo
 #print axioms loopbackUdpEntriesTwo

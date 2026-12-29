@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Form.BareIp.Clock
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.StartTick
@@ -40,13 +39,14 @@ private theorem bareIpLogBundlePack_of_new_ticks
     let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
-      routerPlaces deviceMtu
+      routerPlaces arenas.owed_up.val.length deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpLogRel ahead cfg) ∧
       ∀ now : U64, ∃ events,
         LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now events ∧ OnlyTicks events := by
   intro routerPlaces cfg
-  have made := new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed
+  have made := new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces
+    arenas.owed_up.val.length constructed
   have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
     ⟨BareIpConfigRel.to_log made, LinkLayerTop.new_receive_limit constructed⟩
   have meets : MeetsRfc lm.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
@@ -85,7 +85,7 @@ theorem bareIpConfigBundlePack_of_new
     let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd true
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
-      routerPlaces deviceMtu
+      routerPlaces arenas.owed_up.val.length deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpConfigRel cfg) ∧
       ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpConfigRel cfg)) link now events :=
@@ -108,7 +108,8 @@ private theorem disabledV6EthConfigBundlePack_of_new_ticks
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) deviceMtu
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      arenas.owed_up.val.length deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (DisabledV6EthConfigRel cfg) ∧
       ∀ now : U64, ∃ events,
@@ -150,7 +151,8 @@ theorem disabledV6EthConfigBundlePack_of_new
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
       config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
-        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) deviceMtu
+        lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+      arenas.owed_up.val.length deviceMtu
     ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
       pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (DisabledV6EthConfigRel cfg) ∧
       ∀ now : U64, ∃ events,
@@ -181,22 +183,20 @@ def configuredLinkLogRelForMedium
     if 1280 ≤ deviceMtu.val then Unlimited (LinkConfigRel cfg) else Unlimited (DisabledV6EthConfigRel cfg)
 
 /-- Link's configuration `cfg` is the one `InterfaceOf::new` makes it with: the medium and the station it picks for the
-device's answer and the hardware address, the secrets given, Link's default settings, and the device's IP MTU. -/
-def LinkMadeWith {D : Type} (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
+device's answer and the hardware address, the secrets given, Link's default settings, the places of the memory it is given, and the device's IP MTU. -/
+def LinkMadeWith {D : Type} (driver : device.Device D) (arenas : lm.Arenas) (address : Option (Std.Array U8 6#usize))
     (sources : fictionet_layer_link.Sources) (dev : D) (medium : fictionet_layer_link.Medium) (mtu : U32)
     (cfg : _root_.Link.Calls.Config) : Prop :=
-  let config := fictionet_layer_link.memory.Config.DEFAULT
-  ∃ caps mac deviceMtu arenas,
+  ∃ caps mac deviceMtu,
     driver.capabilities dev = ok caps ∧
     iface.link_of caps address = ok (some (medium, mac, deviceMtu)) ∧
-    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
-      ok arenas ∧
     cfg = _root_.Link.Calls.linkLayerConfig mac sources.nd (isIpMediumBool medium)
       fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
-      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms
+      fictionet_layer_link.memory.Config.DEFAULT.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
         lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-      mtu
+      arenas.owed_up.val.length mtu
 
 /-- The evolving Link bundle of the interface `InterfaceOf::new` made, for its medium and on the configuration it was
 made with, and Link's silent advance to the start time. -/
@@ -208,7 +208,7 @@ theorem made_link_log_pack_of_iface_new_ticks
     (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
-      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
@@ -216,23 +216,23 @@ theorem made_link_log_pack_of_iface_new_ticks
       pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events ∧ OnlyTicks events := by
   have ifaceFacts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s constructed
-  obtain ⟨caps, medium, linkAddr, _, arenas, link, _, _, _, capable, ⟨deviceMtu, linked⟩, arrays, linkNew, linkEq,
+  obtain ⟨caps, medium, linkAddr, _, link, _, _, _, capable, ⟨deviceMtu, linked⟩, linkNew, linkEq,
       linkZero, _⟩ :=
     ifaceFacts.readback
-  let config := fictionet_layer_link.memory.Config.DEFAULT
+  let config := StackEffect.linkConfig arenas
   let cfg (bare : Bool) := _root_.Link.Calls.linkLayerConfig linkAddr sources.nd bare
     fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
     config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
     (_root_.Link.Calls.linkRouterPlaces
       lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
-    s.cx.device_ip_mtu
+    arenas.owed_up.val.length s.cx.device_ip_mtu
   have actualMedium : s.stack.link.medium = medium := by
     rw [linkEq]
     exact (LinkLayerTop.link_new_settings linkNew).1
-  have madeWith : LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu
+  have madeWith : LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu
       (cfg (isIpMediumBool medium)) := by
     rw [actualMedium]
-    exact ⟨caps, linkAddr, deviceMtu, arenas, capable, linked, arrays, rfl⟩
+    exact ⟨caps, linkAddr, deviceMtu, capable, linked, rfl⟩
   cases medium with
   | Ip =>
     obtain ⟨pack, form, related, advance⟩ :=
@@ -266,7 +266,7 @@ theorem made_link_log_pack_of_iface_new
     (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
-      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
@@ -279,7 +279,7 @@ theorem made_link_log_pack_of_iface_new
 
 private theorem configuredLinkLogRelForMedium_exact (cfg : _root_.Link.Calls.Config)
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
-    configuredLinkLogRelForMedium cfg deviceMtu medium False = configuredLinkRelForMedium cfg deviceMtu medium := by
+    configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu medium False = configuredLinkRelForMedium cfg deviceMtu medium := by
   cases medium <;> rfl
 
 theorem made_link_pack_of_iface_new
@@ -290,7 +290,7 @@ theorem made_link_pack_of_iface_new
     (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
-      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧

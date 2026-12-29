@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import IpLayer.Top.Ready
 import StackProofs.Top.Glue.PollRankUdpFrame

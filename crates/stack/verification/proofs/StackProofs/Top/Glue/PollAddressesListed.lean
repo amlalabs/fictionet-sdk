@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.For
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollStandardStackCopy

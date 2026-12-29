@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Lemmas.StandardMessages
 
@@ -39,7 +38,8 @@ structure RoutedFreshStack (s : stackOn! lm R0 MB0) : Prop where
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
   linkEmpty : s.link.addresses_len = 0#usize
   noBroadcasts : s.link.broadcasts_len = 0#usize
-  neighbours : s.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
+  table : 0 < s.link.neighbours.val.length
+  neighbours : s.link.neighbours.val = List.replicate s.link.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR
   neighboursUsed : s.link.neighbours_used = 0#usize
   ndEmpty : s.link.nd.own_len = 0#usize
   host4Empty : s.ip.host.v4_len = 0#usize
@@ -58,5 +58,6 @@ structure RoutedFreshStack (s : stackOn! lm R0 MB0) : Prop where
   sixEmpty : s.ip.host.six.len = 0#usize
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128
+
 
 end StackGlue.Poll

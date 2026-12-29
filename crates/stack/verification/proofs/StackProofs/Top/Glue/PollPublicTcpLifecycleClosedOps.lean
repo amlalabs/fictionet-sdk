@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall

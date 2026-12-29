@@ -106,7 +106,7 @@ structure PollInv {Ports Routes Slots R D : Type} {MTU : Usize}
   ports_len : (portsIn s.table.ports).length = numPorts
   routes_eq : s.table.routes = routes
 
-/-- Minimal router-`Places` link totality, invariant preservation, clock bound,
+/-- Minimal router-`RouterLink` link totality, invariant preservation, clock bound,
 and loop-measure contract needed by `Router::poll` and `Device::send`. -/
 structure PollPlacesContract : Type where
   unansweredMeasure : Effect.Interface.PlacesLink → Nat

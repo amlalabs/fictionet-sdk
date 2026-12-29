@@ -1,13 +1,14 @@
 import RouterProofs.Top.GlueSettlePresOps
 import LinkLayer.Effect.ForgetFailure
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.Owe
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Discovery.AdmitSolicited
 
-/-! # `ExtraSettleInv` preservation for `Link::arrive` on router `Places`
+/-! # `ExtraSettleInv` preservation for `Link::arrive` on `RouterLink`
 
 Proves `ExtraSettleInv` preservation across `forget_failure`, `learn`,
-`found_duplicate`, `discovery`, and `Link::arrive` on router `Places`. -/
+`found_duplicate`, `discovery`, and `Link::arrive` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 open RouterProofs.Effect.Interface (PlacesLinkInv)
@@ -112,143 +113,97 @@ private theorem places_learn_extra_inv {s s' : PLink} {address : U32} {link : St
     (hextra : ExtraSettleInv s)
     (h : Link.learn Effect.Places.placesMem s address link now ins ann = ok (b, s')) :
     ExtraSettleInv s' := by
-  unfold Link.learn at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact hextra
-  · simp only [lift, Std.bind_ok] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨at_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · obtain ⟨⟨_, back⟩, hmut, h⟩ := Library.bind_ok_inv h
-      change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok _ at hmut
-      rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
-      simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨⟨n, put⟩, himut, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      have hlt := slice_index_mut_lt himut
-      obtain ⟨⟨n', put'⟩, him', hn'v, hput'v⟩ :=
-        LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice at_ hlt)
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (himut.symm.trans him')
-      have hn_get : s.neighbours.val[at_.val]? = some n := by
-        have hl : at_.val < s.neighbours.val.length := by simpa [Slice.length, Array.val_to_slice] using hlt
-        rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hn'v.symm
-      have hn_sent : n.sent.val ≤ 3 :=
-        hextra.arp_sent_le at_.val (by rw [Slice.length, Array.val_to_slice, s.neighbours.property] at hlt; scalar_tac) n hn_get
-      have hupd : ∀ new : Neighbour,
-          new.sent = n.sent → new.kept = n.kept → new.want = n.want →
-          new.asked = n.asked → new.failed = n.failed →
-          ExtraSettleInv { s with neighbours := LinkLayerState.arrayMutBack s.neighbours (put new) } := by
-        intro new hsent hkept hwant hasked hfailed
-        have hputval : (put new).val = s.neighbours.val.set at_.val new := by
-          rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
-        have hback : (LinkLayerState.arrayMutBack s.neighbours (put new)).val = s.neighbours.val.set at_.val new := by
-          rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s.neighbours.property), hputval]
-        exact { hextra with
-          arp_sent_le := by
-            intro j hj r hget; rw [hback] at hget
-            by_cases hja : j = at_.val
-            · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-              obtain rfl := Option.some.inj hget; rw [hsent]; exact hn_sent
-            · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_sent_le j hj r hget
-          arp_sent_want := by
-            intro j hj r hget hp hpos; rw [hback] at hget
-            by_cases hja : j = at_.val
-            · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-              obtain rfl := Option.some.inj hget
-              rw [hkept] at hp; rw [hsent] at hpos; rw [hwant]
-              exact hextra.arp_sent_want at_.val hj n hn_get hp hpos
-            · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_sent_want j hj r hget hp hpos
-          arp_due_le_pending := by
-            intro haddr j hj r hget hp hw; rw [hback] at hget
-            by_cases hja : j = at_.val
-            · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-              obtain rfl := Option.some.inj hget
-              have hrt : LinkEffect.readyTime new = LinkEffect.readyTime n := by
-                unfold LinkEffect.readyTime; rw [hasked]
-              rw [hkept] at hp; rw [hwant] at hw; rw [hrt, hsent, hfailed]
-              exact hextra.arp_due_le_pending haddr at_.val hj n hn_get hp hw
-            · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_due_le_pending haddr j hj r hget hp hw }
-      split at h
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact hupd n rfl rfl rfl rfl rfl
-      · obtain ⟨s1, hrem, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj h
-        exact places_remember_neighbour_extra_inv
-          (hupd { n with link := link, «until» := core.num.U64.saturating_add now s.keep_ms, updated := now }
-            rfl rfl rfl rfl rfl) hrem
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      split at h
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact hextra
-      · obtain ⟨s1, hff, h⟩ := Library.bind_ok_inv h
-        have hx1 := places_forget_failure_extra_inv hextra hff
-        obtain ⟨⟨s2, asked, origin⟩, hs2, h2⟩ := Library.bind_ok_inv h
-        simp only [Std.uncurry_apply_pair] at h2
-        have hs2eq : s2 = s1 := by
-          split at hs2
-          · obtain ⟨_, _, hs2⟩ := Library.bind_ok_inv hs2
-            obtain ⟨_, _, hs2⟩ := Library.bind_ok_inv hs2
-            exact (Prod.mk.inj (Library.ok_inj hs2)).1.symm
-          · exact (Prod.mk.inj (Library.ok_inj hs2)).1.symm
-        subst s2
-        obtain ⟨at1, _, h2⟩ := Library.bind_ok_inv h2
-        split at h2
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h2; exact hx1
-        · obtain ⟨_, _, h2⟩ := Library.bind_ok_inv h2
-          obtain ⟨used1, _, h2⟩ := Library.bind_ok_inv h2
-          obtain ⟨⟨_, back⟩, hmut, h2⟩ := Library.bind_ok_inv h2
-          change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok _ at hmut
-          rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
-          simp only [Std.uncurry_apply_pair] at h2
-          obtain ⟨⟨n, put⟩, himut, h2⟩ := Library.bind_ok_inv h2; simp only [Std.uncurry_apply_pair] at h2
-          obtain ⟨s3, hrem, h2⟩ := Library.bind_ok_inv h2
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj h2
-          have hlt := slice_index_mut_lt himut
-          obtain ⟨⟨_, put'⟩, him', _, hput'v⟩ :=
-            LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s1.neighbours.to_slice at1 hlt)
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (himut.symm.trans him')
-          have hback : ∀ x : Neighbour, (LinkLayerState.arrayMutBack s1.neighbours (put x)).val =
-              s1.neighbours.val.set at1.val x := by
-            intro x
-            have hputval : (put x).val = s1.neighbours.val.set at1.val x := by
-              rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
-            rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s1.neighbours.property), hputval]
-          let newRow : Neighbour :=
-            { n with
-              kept := .Resolved
-              address := address
-              link := link
-              «until» := core.num.U64.saturating_add now s.keep_ms
-              updated := now
-              sent := 0#u8
-              want := .No
-              asked := asked
-              origin := origin }
-          have hxMid : ExtraSettleInv
-              { s1 with
-                neighbours := LinkLayerState.arrayMutBack s1.neighbours (put newRow)
-                neighbours_used := used1 } :=
-            { hx1 with
-              arp_sent_le := by
-                intro j hj r hget; rw [hback] at hget
-                by_cases hja : j = at1.val
-                · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-                  obtain rfl := Option.some.inj hget; dsimp only [newRow]; decide
-                · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_le j hj r hget
-              arp_sent_want := by
-                intro j hj r hget hp hpos; rw [hback] at hget
-                by_cases hja : j = at1.val
-                · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-                  obtain rfl := Option.some.inj hget; dsimp only [newRow] at hp; simp [LinkEffect.isPending] at hp
-                · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_want j hj r hget hp hpos
-              arp_due_le_pending := by
-                intro haddr j hj r hget hp hw; rw [hback] at hget
-                by_cases hja : j = at1.val
-                · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-                  obtain rfl := Option.some.inj hget; dsimp only [newRow] at hp; simp [LinkEffect.isPending] at hp
-                · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_due_le_pending haddr j hj r hget hp hw }
-          exact places_remember_neighbour_extra_inv hxMid hrem
+  cases (LinkEffect.learn_effect Effect.Places.placesMem ..).mp h with
+  | group | locked | refused => exact hextra
+  | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ hmut himut hrem =>
+    change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok _ at hmut
+    rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
+    have hlt := slice_index_mut_lt himut
+    obtain ⟨⟨n', put'⟩, him', hn'v, hput'v⟩ :=
+      LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice at_ hlt)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (himut.symm.trans him')
+    have hn_get : s.neighbours.val[at_.val]? = some n := by
+      have hl : at_.val < s.neighbours.val.length := by simpa [Slice.length, Array.val_to_slice] using hlt
+      rw [List.getElem?_eq_getElem hl]; simpa [Array.val_to_slice] using congrArg some hn'v.symm
+    have hn_sent : n.sent.val ≤ 3 :=
+      hextra.arp_sent_le at_.val (by rw [Slice.length, Array.val_to_slice, s.neighbours.property] at hlt; scalar_tac) n hn_get
+    have hupd : ∀ new : Neighbour,
+        new.sent = n.sent → new.kept = n.kept → new.want = n.want →
+        new.asked = n.asked → new.failed = n.failed →
+        ExtraSettleInv { s with neighbours := LinkLayerState.arrayMutBack s.neighbours (put new) } := by
+      intro new hsent hkept hwant hasked hfailed
+      have hputval : (put new).val = s.neighbours.val.set at_.val new := by
+        rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
+      have hback : (LinkLayerState.arrayMutBack s.neighbours (put new)).val = s.neighbours.val.set at_.val new := by
+        rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s.neighbours.property), hputval]
+      exact { hextra with
+        arp_sent_le := by
+          intro j hj r hget; rw [hback] at hget
+          by_cases hja : j = at_.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget; rw [hsent]; exact hn_sent
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_sent_le j hj r hget
+        arp_sent_want := by
+          intro j hj r hget hp hpos; rw [hback] at hget
+          by_cases hja : j = at_.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget
+            rw [hkept] at hp; rw [hsent] at hpos; rw [hwant]
+            exact hextra.arp_sent_want at_.val hj n hn_get hp hpos
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_sent_want j hj r hget hp hpos
+        arp_due_le_pending := by
+          intro haddr j hj r hget hp hw; rw [hback] at hget
+          by_cases hja : j = at_.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget
+            have hrt : LinkEffect.readyTime new = LinkEffect.readyTime n := by
+              unfold LinkEffect.readyTime; rw [hasked]
+            rw [hkept] at hp; rw [hwant] at hw; rw [hrt, hsent, hfailed]
+            exact hextra.arp_due_le_pending haddr at_.val hj n hn_get hp hw
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_due_le_pending haddr j hj r hget hp hw }
+    exact places_remember_neighbour_extra_inv
+      (hupd { n with link := link, «until» := LinkEffect.learnUntil now s.keep_ms, updated := now }
+        rfl rfl rfl rfl rfl) hrem
+  | full _ _ _ _ _ hff => exact places_forget_failure_extra_inv hextra hff
+  | @added _ _ at1 used1 before _ _ n put s1 _ _ _ _ _ _ hff _ _ _ _ hmut himut hrem =>
+    have hx1 := places_forget_failure_extra_inv hextra hff
+    change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok _ at hmut
+    rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut
+    have hlt := slice_index_mut_lt himut
+    obtain ⟨⟨_, put'⟩, him', _, hput'v⟩ :=
+      LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s1.neighbours.to_slice at1 hlt)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (himut.symm.trans him')
+    have hback : ∀ x : Neighbour, (LinkLayerState.arrayMutBack s1.neighbours (put x)).val =
+        s1.neighbours.val.set at1.val x := by
+      intro x
+      have hputval : (put x).val = s1.neighbours.val.set at1.val x := by
+        rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
+      rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s1.neighbours.property), hputval]
+    let newRow := LinkEffect.learnedRow n address link (LinkEffect.learnUntil now s.keep_ms) now before.1 before.2
+    have hxMid : ExtraSettleInv
+        { s1 with
+          neighbours := LinkLayerState.arrayMutBack s1.neighbours (put newRow)
+          neighbours_used := LinkEffect.grownUsed s1.neighbours_used used1 } :=
+      { hx1 with
+        arp_sent_le := by
+          intro j hj r hget; rw [hback] at hget
+          by_cases hja : j = at1.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow]; decide
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_le j hj r hget
+        arp_sent_want := by
+          intro j hj r hget hp hpos; rw [hback] at hget
+          by_cases hja : j = at1.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow] at hp; simp [LinkEffect.isPending] at hp
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_want j hj r hget hp hpos
+        arp_due_le_pending := by
+          intro haddr j hj r hget hp hw; rw [hback] at hget
+          by_cases hja : j = at1.val
+          · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow] at hp; simp [LinkEffect.isPending] at hp
+          · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_due_le_pending haddr j hj r hget hp hw }
+    exact places_remember_neighbour_extra_inv hxMid hrem
 
 private theorem places_found_duplicate_extra_inv {s s' : PLink} {at_ : Usize}
     (hinv : PlacesLinkInv s) (hextra : ExtraSettleInv s)

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
@@ -33,11 +32,11 @@ structure IpAlong (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemo
     Stack.deliver_frame lm.mem (socketUpper tcp udp) s set frame = ok (s', set') → I read s.ip → I (read ++ [frame.val]) s'.ip
 
 theorem IpKeeper.along {Q : StackEffect.StackIp R MB → Prop} (keep : IpKeeper Q) :
-    IpAlong tcp udp medium fun _ => Q :=
+    IpAlong (lm := lm) tcp udp medium fun _ => Q :=
   ⟨fun _ => keep.toIpQuietKeeper, fun _ ran =>
     deliver_frame_keeps_ip_property keep.toIpAnswerKeeper _ (fun _ => keep.arrive) ran⟩
 
-private theorem receive_frames_along (along : IpAlong tcp udp medium I) {isIp acquiring received : Bool}
+private theorem receive_frames_along (along : IpAlong (lm := lm) tcp udp medium I) {isIp acquiring received : Bool}
     {s : ifaceOn! lm R MB} {now : time.Instant} {dev : D} {set : Socks} {out}
     (run : ReceiveLoopRun isIp acquiring driver tcp udp now s dev set received out) (on : s.stack.link.medium = medium) (branch : acquiring = false → isIp = isIpMediumBool medium) (ready : I read s.stack.ip) :
     ∃ frames, RxDeviceTrace driver now dev frames out.2.2.1 ∧ I (read ++ frames.map (·.val)) out.2.1.stack.ip := by
@@ -54,7 +53,7 @@ private theorem receive_frames_along (along : IpAlong tcp udp medium I) {isIp ac
     exact ⟨frame :: frames, .frame some_ release trace, by simpa using there⟩
 
 /-- What a poll does before it sends goes along the frames it read. -/
-theorem before_egress_ip_along {start : State} (along : IpAlong tcp udp start.ifaceState.stack.link.medium I)
+theorem before_egress_ip_along {start : State} (along : IpAlong (lm := lm) tcp udp start.ifaceState.stack.link.medium I)
     {timestamp : time.Instant} {input : PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr}
     (prepared : pollBeforeEgress driver tcp udp start timestamp = ok input)
     (begun : BegunWith start.ifaceState timestamp (I read)) :
@@ -78,7 +77,7 @@ theorem before_egress_ip_along {start : State} (along : IpAlong tcp udp start.if
       (set_acquiring4_keeps_ip_property (along.quiet _) clear there)⟩
 
 /-- **`poll` goes along the frames it read.** -/
-theorem poll_ip_along {start out : State} (along : IpAlong tcp udp start.ifaceState.stack.link.medium I)
+theorem poll_ip_along {start out : State} (along : IpAlong (lm := lm) tcp udp start.ifaceState.stack.link.medium I)
     (deferral : ∀ read, DeferralKeeps start.ifaceState.stack.link.medium (I read))
     {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
@@ -94,7 +93,7 @@ theorem poll_ip_along {start out : State} (along : IpAlong tcp udp start.ifaceSt
   exact (egress_loop_keeps_ip_property (along.quiet _) ((pollBeforeEgress_medium_and_isIp prepared).1 ▸ deferral _) egress).1 there
 
 /-- **`poll_ingress_single` goes along the frame it read.** -/
-theorem poll_ingress_single_ip_along {start out : State} (along : IpAlong tcp udp start.ifaceState.stack.link.medium I)
+theorem poll_ingress_single_ip_along {start out : State} (along : IpAlong (lm := lm) tcp udp start.ifaceState.stack.link.medium I)
     {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (begun : BegunWith start.ifaceState timestamp (I read)) :

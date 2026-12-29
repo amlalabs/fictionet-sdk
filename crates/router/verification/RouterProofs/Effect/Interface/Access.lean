@@ -122,7 +122,7 @@ theorem next_poll_ok {D : Type _} (self : interface.Used D) :
   | true => exact ⟨0#u64, rfl, fun _ => rfl, fun h => by cases h⟩
   | false =>
     obtain ⟨w, hw, _⟩ := LinkEffect.wake_effect
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link
     simp only [hw, Std.bind_ok]
     refine ⟨core.cmp.impls.OrdU64.min self.wake w, rfl, (fun h => by cases h), fun _ => ?_⟩

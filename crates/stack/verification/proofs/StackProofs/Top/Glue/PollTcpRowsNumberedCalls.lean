@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.Sockets.TcpAdd
 import StackProofs.Effect.Sockets.TcpGiveUp
@@ -161,7 +160,7 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
 
 theorem TcpTableLive.numbered_connect (live : TcpTableLive p m one) (counted : TcpEntriesCounted p.tcp one)
     (numbered : TcpRowsNumbered p.tcp one) {handle : sockets.TcpHandle} (tag : handle.tag ≠ 0#u64)
-    {i i' : ifaceOn! lm R MB} {remote endpoint answer} (device : i.cx.device_ip_mtu = m.base.mtu)
+    {i i' : ifaceOn! p.link R MB} {remote endpoint answer} (device : i.cx.device_ip_mtu = m.base.mtu)
     (run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem one handle i remote endpoint = ok (answer, two, i')) :
     TcpRowsNumbered p.tcp two := by
   have entries := p.storage.tcpEntries

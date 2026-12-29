@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Acceptance.PublicNetStart

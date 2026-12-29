@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.ReachedClock

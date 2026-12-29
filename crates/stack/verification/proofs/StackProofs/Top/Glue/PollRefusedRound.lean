@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressRound
 import StackProofs.Top.Glue.LowerDrain
 

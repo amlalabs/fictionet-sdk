@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Effect.Iface.Full
 import StackProofs.Effect.Iface.Quiet

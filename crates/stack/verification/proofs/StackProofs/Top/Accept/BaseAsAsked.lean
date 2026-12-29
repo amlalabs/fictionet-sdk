@@ -34,7 +34,7 @@ theorem MadeAsAsked.base_mtu {o : Offsets} (asked : MadeAsAsked o start s) (init
   obtain ⟨caps, most, capable, medium, arena, mtu, _⟩ := asked.device
   obtain ⟨caps', capable', used⟩ := initial.usedMtu
   cases Library.ok_inj (capable.symm.trans capable')
-  obtain ⟨caps', _, _, _, capable', linked, _⟩ := initial.linkCfg
+  obtain ⟨caps', _, _, capable', linked, _⟩ := initial.linkCfg
   cases Library.ok_inj (capable.symm.trans capable')
   have addressed := link_of_addressed linked
   obtain ⟨most', arena', mostVal⟩ := StackDifftest.arena_mtu_val p.R p.MB

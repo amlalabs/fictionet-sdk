@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPullDue
 import StackProofs.Top.Glue.PollClosingSweep
 import TcpLayer.Top.Join.ReportPullReadback
@@ -71,11 +70,11 @@ theorem iface_new_device_mtu_eq_ip_mtu {R MB : Usize} {D : Type}
     (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev₀ now₀ = ok (some s₀, dev₀')) :
     s₀.stack.link.device_mtu.val = s₀.stack.ip.host.config.mtu.val := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev₀ dev₀' now₀ s₀ hNew
-  obtain ⟨caps, medium, linkAddr, mtu, larenas, link0, _, _, _,
-      _, _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, _, _, _, _, hIpCfgEq, _⟩ := f.readback
+  obtain ⟨caps, medium, linkAddr, mtu, link0, _, _, _,
+      _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, _, _, _, _, hIpCfgEq, _⟩ := f.readback
   have hLink0Mtu : link0.device_mtu = s₀.cx.device_ip_mtu := by
-    match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium linkAddr linkSources s₀.cx.device_ip_mtu (some link0) hLinkNew with
+    match LinkEffect.link_new_to_run lm.mem _
+        arenas medium linkAddr linkSources s₀.cx.device_ip_mtu (some link0) hLinkNew with
     | .created (fields := lf) .. => exact lf.deviceMtuEq
   have hLinkMtu : s₀.stack.link.device_mtu = link0.device_mtu := by
     rw [hLinkEq]

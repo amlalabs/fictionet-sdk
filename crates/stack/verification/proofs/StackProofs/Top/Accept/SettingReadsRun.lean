@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Accept.GivenHeld

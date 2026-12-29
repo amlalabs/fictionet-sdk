@@ -6,7 +6,7 @@ import LinkLayer.Effect.Discovery.DropOwedNa
 
 Proves `ExtraSettleInv` preservation across `Link::call` (`Address4`, `Address`,
 `Confirm`, `Report`, `Parameters`), `Used::unanswered`, `Used::set_ip_addrs`,
-and `Port::new` on router `Places`. -/
+and `Port::new` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 open RouterProofs.Effect.Interface (PlacesLinkInv)
@@ -696,7 +696,7 @@ theorem places_port_new_extra_inv {D : Type _} (driver : fictionet_stack.device.
           let i ← caps.ip_mtu
           let mtu ← lift (UScalar.cast UScalarTy.U32 i)
           let c ← places.CONFIG
-          let a1 ← places.empty
+          let a1 ← memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
           let s ← interface.LinkSecrets.into_sources secrets
           let link ← Link.new Effect.Places.placesMem c a1 m a s mtu
           match link with

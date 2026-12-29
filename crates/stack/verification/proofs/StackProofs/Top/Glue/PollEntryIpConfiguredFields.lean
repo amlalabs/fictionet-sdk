@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryIpConfiguredStageFields
 import StackProofs.Top.Glue.PollEntryIpKeptRedirect

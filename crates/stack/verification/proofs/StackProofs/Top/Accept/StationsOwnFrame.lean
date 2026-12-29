@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Written
 import IpLayer.Top.FrontWritten
 import LinkLayer.Top.LookupsKept

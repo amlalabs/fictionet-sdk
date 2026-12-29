@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import UdpLayer.Top.EgressWork
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Effect.Stack.SyncLinkDue

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.PollPublicPollJoinLinkArp
@@ -391,7 +390,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed := ⟨rfl⟩
-      called := lower_step_keeps_link linkCalled_keeps.toLinkDrains run at_.lower.called
+      called := lower_step_keeps_link linkCalled_calls.toLinkDrains run at_.lower.called
       held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _).toLinkDrains run rfl)
         linkedNormal crossed.alone.linked ip.2.extract
       arp := PublicArpRecorded.of_aligned linkedRel arp }

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import TcpLayer.Top.Calls.Unblocked
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.Unblocked

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.InterfaceSettings
 import LinkLayer.Top.ArpReads
 import StackProofs.Effect.Stack.LearnNeighbour4

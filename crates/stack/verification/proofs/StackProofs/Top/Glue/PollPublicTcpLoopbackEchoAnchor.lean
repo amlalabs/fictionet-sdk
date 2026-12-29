@@ -362,6 +362,7 @@ def LoopbackListenerReplenishTail.extraEntry {serverPort : U16} :
   | .fullUnarmed => none
   | .withRearm _ e _ _ _ _ _ _ _ _ _ _ _ _ => some e
 
+
 #print axioms finish_egress_poll_no_pending
 #print axioms finish_egress_poll_leaving_slot0_open
 #print axioms finish_egress_poll_leaving_slot0_settles

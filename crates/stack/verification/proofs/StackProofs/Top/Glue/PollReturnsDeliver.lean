@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinRxWent
 
 /-! # A native delivery returns when the joined layers' arrival does

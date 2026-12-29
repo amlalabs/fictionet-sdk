@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import LinkLayer.Top.Form.Ethernet.Rel
 
@@ -36,7 +35,7 @@ def applyDirectLinkConfig (link : lm.State) :
 and `LinkConfigRel c₀`: every unchanged-clock direct Link configuration step appends
 only silent direct events to `g₁` and leaves Link-to-IP history `h₁` verbatim. -/
 theorem directLinkConfig_linkRoutesStep (c₀ : _root_.Link.Calls.Config) :
-    LinkRoutesStep applyDirectLinkConfig (LinkConfigRel c₀) := by
+    LinkRoutesStep applyDirectLinkConfig (LinkConfigRel (lm := lm) c₀) := by
   intro link g₁ h₁ dc hrel
   cases dc with
   | address4 rq =>

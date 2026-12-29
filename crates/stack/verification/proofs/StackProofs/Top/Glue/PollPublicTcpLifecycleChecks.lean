@@ -61,7 +61,7 @@ theorem standard_arena_interface_new_mtu_le {D : Type} {driver : device.Device D
     (ifaceNew : iface.InterfaceOf.new 7172#usize standardMessages lm.mem driver arenas address linkSources ports ipv4Ids dev now =
       ok (some s, dev')) :
     s.cx.device_ip_mtu.val ≤ 1500 := by
-  obtain ⟨_, _, _, _, _, mtu⟩ := interface_new_some ifaceNew
+  obtain ⟨_, _, _, _, _, _, mtu⟩ := interface_new_some ifaceNew
   rw [mtu]
   exact (Nat.min_le_right _ _).trans (by decide)
 

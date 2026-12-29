@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeIpIngress
@@ -387,6 +386,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     ipTtl := hTtl2, ipProto := hPr2, ipSrc := hSrc2, ipDst := hDst2, ipOptions := hOpts2,
     ipPayloadSynAck := hPay2 }, hServer, hServer.earlyLen.trans hEarly,
     hServer.lastKeepAlive.trans hKeepAlive, hAfterStorage hStorage⟩
+
 
 #print axioms ipv4_encodes_drop20_eq_payload
 #print axioms bare_ip_loopback_receive_one_tcp_frame

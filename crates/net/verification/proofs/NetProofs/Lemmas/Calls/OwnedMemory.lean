@@ -1,9 +1,11 @@
+import BlockProofs.Storage
 import NetProofs.Lemmas.Calls.Base
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 
 /-! # Net's heap memory is the stack proofs' heap memory -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open BlockProofs (block_as_mut)
 open StackGlue.Poll StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -17,13 +19,6 @@ def bootstrapOf (acquire : Bool) : fictionet_layer_udp.Bootstrap :=
 /-- The profile of a network on the heap. -/
 abbrev heap {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D) : PublicProfile :=
   .owned R MB driver (bootstrapOf acquire)
-
-/-- A `Block` is written to as a `Vec` is. -/
-private theorem block_as_mut (T A : Type) : fictionet_block.block.Block.Insts.CoreConvertAsMutSlice T A =
-    alloc.vec.Vec.Insts.CoreConvertAsMutSlice T := by
-  refine congrArg core.convert.AsMut.mk (funext fun values => ?_)
-  unfold fictionet_block.block.Block.Insts.CoreConvertAsMutSlice.as_mut
-  exact Std.bind_ok _ _
 
 /-- `OwnedTcp`'s memory. -/
 theorem owned_tcp (A : Type) :

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollPublicUdpSplitSendPublic
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
@@ -75,7 +74,7 @@ interface (`set_addressing`, `configure`, a group) or a read of a deadline. -/
 inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : State) : Type where
   | splitSend (call : NativeUdpSplitSend udp before after)
-  | table (call : NativeUdpRoomTableCall udp before.sockets.udp after.sockets.udp)
+  | table (call : NativeUdpRoomTableCall (lm := lm) udp before.sockets.udp after.sockets.udp)
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } })
   | read (call : NativeUdpObservation udp before) (same_ : after = before)
   | permit (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.BootstrapError)
@@ -97,14 +96,14 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
 
 /-- The handle a call was given. -/
 def NativeUdpRoomTableCall.handle {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} :
-    NativeUdpRoomTableCall udp before after → Option sockets.UdpHandle
+    NativeUdpRoomTableCall (lm := lm) udp before after → Option sockets.UdpHandle
   | .sendSlice handle _ _ _ _ | .bind handle _ _ _ | .close handle _ _ | .setOptions handle _ _ _
   | .takeIcmpError handle _ _ | .recv handle _ _ | .recvSlice handle _ _ _ _ => some handle
   | .add _ _ => none
 
 /-- `send_slice` and `close` end a room, whatever they answer. -/
 def NativeUdpRoomTableCall.Ends {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
-    (call : NativeUdpRoomTableCall udp before after) (handle : sockets.UdpHandle) : Prop :=
+    (call : NativeUdpRoomTableCall (lm := lm) udp before after) (handle : sockets.UdpHandle) : Prop :=
   match call with
   | .sendSlice h _ _ _ _ | .close h _ _ => h = handle
   | .bind .. | .setOptions .. | .takeIcmpError .. | .recv .. | .recvSlice .. | .add .. => False

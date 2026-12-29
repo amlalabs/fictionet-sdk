@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPull
 import StackProofs.Top.Glue.PollUdpTcpFrame

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.ProgramSetKept

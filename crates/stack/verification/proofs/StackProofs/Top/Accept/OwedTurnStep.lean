@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.WrapProtocol
 import StackProofs.Top.Accept.OwedLowerStep
 import StackProofs.Top.Glue.PollEgressBareLinkKept

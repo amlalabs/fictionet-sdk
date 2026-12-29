@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.ErrorRate
 import IpLayer.Top.Runs.CountersNew
 import StackProofs.Top.Glue.PollInitialIface
@@ -22,7 +21,7 @@ theorem errorsCounted_of_iface_new {R MB : Usize} {D : Type} {driver : device.De
     (made : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev'))
     (clock : Nat) : IpLayerTop.ErrorsCounted s.stack.ip.host.limit4 clock [] := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s made
-  obtain ⟨_, _, _, _, _, _, limits, ip0, config, _, _, _, _, _, _, _, _, _, _, ipNew, configured, ipIs, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, limits, ip0, config, _, _, _, _, _, _, _, _, _, ipNew, configured, ipIs, _, _⟩ :=
     f.readback
   rw [ipIs]
   exact .new ipNew configured clock
@@ -35,7 +34,7 @@ theorem counters_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device 
     (made : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) (b : Nat) :
     (IpLayerId4.hostIds s.stack.ip.host).counters b = (0, 0) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s made
-  obtain ⟨_, _, _, _, _, _, limits, ip0, config, _, _, _, _, _, _, _, _, _, _, ipNew, configured, ipIs, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, limits, ip0, config, _, _, _, _, _, _, _, _, _, ipNew, configured, ipIs, _, _⟩ :=
     f.readback
   rw [ipIs]
   exact IpLayerTop.counters_of_new ipNew configured b

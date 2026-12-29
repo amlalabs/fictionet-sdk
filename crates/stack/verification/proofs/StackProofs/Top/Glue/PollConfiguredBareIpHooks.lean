@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
 import LinkLayer.Top.Form.BareIp.Rel

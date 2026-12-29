@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.DatagramPathWaits6
 import StackProofs.Top.Glue.DatagramTakenWait4
 import StackProofs.Top.Glue.DatagramsOffered

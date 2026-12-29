@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerAckReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
 import StackProofs.Lemmas.StandardMessages
@@ -8,7 +7,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -165,7 +164,7 @@ theorem bare_ip_loopback_tcp_echo_server_app_after_rearm
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

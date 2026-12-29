@@ -1,13 +1,14 @@
 import RouterProofs.Top.GluePlacesEmit
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArriveIp
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.LongestFrame
 import LinkLayer.Lemmas.Eth.Arrive
 import LinkLayer.Lemmas.Receive.Read.NdpFeed
 
-/-! # Router `Places` `Link::arrive` totality, invariant, and clock proofs
+/-! # Router `RouterLink` `Link::arrive` totality, invariant, and clock proofs
 
-Proves totality, `PlacesLinkInv`, and clock bounds on router `Places` for:
+Proves totality, `PlacesLinkInv`, and clock bounds on `RouterLink` for:
 - `Link::{learn,owe,arp,arp_frame}`,
 - `ndwire::read`, `nd::Nd::listens`, `discovery::Link::{solicited,advertised,discovery}`
   (with `router_advertised` and `redirected` immediate no-ops since `IS_ROUTER = true`),
@@ -160,66 +161,39 @@ theorem places_learn_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
     (hinv : PlacesLinkInv s) (hhint : s.neighbour_hint.at.val < 8) :
     ∃ b s', Link.learn Effect.Places.placesMem s addr link now ins ann = ok (b, s') ∧
       PlacesLinkInv s' ∧ s'.now = s.now ∧ s'.neighbour_hint.at.val < 8 := by
-  unfold Link.learn
   obtain ⟨grp, hgrp⟩ := places_arp_group4_ok s addr
-  rw [hgrp, Std.bind_ok]
   cases grp with
-  | true => exact ⟨false, s, rfl, hinv, rfl, hhint⟩
+  | true => exact ⟨false, s, (LinkEffect.learn_effect Effect.Places.placesMem ..).mpr (.group hgrp), hinv, rfl, hhint⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok, Effect.Interface.places_neighbours_len_eq]
     obtain ⟨at_, hat, hatle⟩ := places_place_of_ok_le s addr hinv.neighbours_used_le hhint
     obtain ⟨bh, hbh, hbhlt⟩ := places_held_ok s at_ now
-    rw [hat, Std.bind_ok, hbh, Std.bind_ok]
     cases bh with
     | true =>
-      simp only [↓reduceIte]
       have hatlt := hbhlt rfl
       have h8 : s.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.neighbours.property]
-      obtain ⟨⟨n, put⟩, hmut, _, _⟩ := LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice at_ (by omega))
-      have hne : core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 n.link link =
-          ok (decide (n.link.val ≠ link.val)) := LinkStationSend.array_ne n.link link
-      rw [LinkLayerState.array_as_mut_eq, Std.bind_ok]
-      simp only [Std.uncurry_apply_pair, hmut, Std.bind_ok]
-      have hcond_step : ∀ (b2 : Bool),
-          ∃ b s',
-            (do
-              let b3 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 n.link link
-              if (b2 && b3 && decide (now < core.num.U64.saturating_add n.updated LOCK_MS)) = true then
-                ok (true, { s with neighbours := LinkLayerState.arrayMutBack s.neighbours (put n) })
-              else do
-                let self1 ← Link.remember_neighbour Effect.Places.placesMem
-                  { s with
-                    neighbours := LinkLayerState.arrayMutBack s.neighbours
-                      (put { n with
-                        link := link,
-                        «until» := core.num.U64.saturating_add now s.keep_ms,
-                        updated := now }) } at_
-                ok (true, self1)) = ok (b, s') ∧
-            PlacesLinkInv s' ∧ s'.now = s.now ∧ s'.neighbour_hint.at.val < 8 := by
-        intro b2
-        rw [hne, Std.bind_ok]
-        by_cases hlock : (b2 && decide (n.link.val ≠ link.val) &&
-            decide (now < core.num.U64.saturating_add n.updated LOCK_MS)) = true
-        · exact ⟨true, { s with neighbours := LinkLayerState.arrayMutBack s.neighbours (put n) },
-            by rw [ite_eq_left hlock], placesLinkInv_copy hinv, rfl, hhint⟩
-        · rw [ite_eq_right hlock]
-          obtain ⟨s1, hrem, hfr⟩ := places_remember_neighbour_ok
-            { s with
-              neighbours := LinkLayerState.arrayMutBack s.neighbours
-                (put { n with
-                  link := link,
-                  «until» := core.num.U64.saturating_add now s.keep_ms,
-                  updated := now }) } at_ hatlt
-          have h1hint : s1.neighbour_hint.at.val < 8 := by
-            cases (LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp hrem
-            exact hatlt
-          exact ⟨true, s1, by rw [hrem, Std.bind_ok], by rw [hfr]; exact placesLinkInv_copy hinv,
-            by rw [hfr], h1hint⟩
-      cases ann with
-      | No => rw [Std.bind_ok]; exact hcond_step true
-      | Yes => rw [Std.bind_ok]; exact hcond_step false
+      obtain ⟨row, hrow, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice at_ (by omega))
+      cases hlock : LinkEffect.learnLocks ann row link now with
+      | true =>
+        exact ⟨true, s, (LinkEffect.learn_effect Effect.Places.placesMem ..).mpr
+          (.locked hgrp (Effect.Interface.places_neighbours_len_eq s) hat hbh (LinkLayerState.array_as_ref_eq _) hrow hlock),
+          hinv, rfl, hhint⟩
+      | false =>
+        obtain ⟨⟨n, put⟩, hmut, _, _⟩ := LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice at_ (by omega))
+        obtain ⟨s1, hrem, hfr⟩ := places_remember_neighbour_ok
+          { s with
+            neighbours := LinkLayerState.arrayMutBack s.neighbours
+              (put { n with link := link, «until» := LinkEffect.learnUntil now s.keep_ms, updated := now }) } at_ hatlt
+        have h1hint : s1.neighbour_hint.at.val < 8 := by
+          cases (LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp hrem
+          exact hatlt
+        exact ⟨true, s1, (LinkEffect.learn_effect Effect.Places.placesMem ..).mpr
+          (.merged hgrp (Effect.Interface.places_neighbours_len_eq s) hat hbh (LinkLayerState.array_as_ref_eq _) hrow hlock
+            (LinkLayerState.array_as_mut_eq _) hmut hrem),
+          by rw [hfr]; exact placesLinkInv_copy hinv, by rw [hfr], h1hint⟩
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      unfold Link.learn
+      simp only [hgrp, hat, hbh, Effect.Interface.places_neighbours_len_eq, lift, Std.bind_ok, Bool.false_eq_true,
+        ↓reduceIte]
       have hnot_no : ∀ (at1 : Usize) (s1 : PLink) (asked : When) (orig : Origin),
           PlacesLinkInv s1 → s1.now = s.now → s1.neighbour_hint.at.val < 8 → at1.val ≤ 8 →
           ∃ b s',
@@ -580,7 +554,7 @@ private theorem places_timers_hint {s s' : PLink} {now : U64}
       PlacesLinkInv x →
       discovery.Link.timers_loop0 Effect.Places.placesMem x now at_ = ok res →
       PlacesLinkInv (LinkEffect.linkOfRow49 res) ∧
-        (LinkEffect.linkOfRow49 (M := places.Places) res).neighbour_hint = x.neighbour_hint := by
+        (LinkEffect.linkOfRow49 (M := memory.RouterLink) res).neighbour_hint = x.neighbour_hint := by
     intro k; induction k with
     | zero =>
       intro x at_ res _ _ hx hrun

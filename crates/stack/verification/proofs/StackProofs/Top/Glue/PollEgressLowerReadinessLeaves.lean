@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.ClockBound

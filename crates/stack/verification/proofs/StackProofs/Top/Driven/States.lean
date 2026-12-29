@@ -6,9 +6,9 @@ import RfcFormTcpInPlace
 
 /-! # The layers and the state the stack holds them in
 
-`LinkState` and `IpState` are the link and IP as the stack holds them,
-`udpTakes` is UDP's calls as translated, `Transports` is the TCP and the UDP
-layer a socket set holds, and `State` is the stack with these two. -/
+`IpState` is IP as the stack holds it, `udpTakes` is UDP's calls as
+translated, `Transports` is the TCP and the UDP layer a socket set holds, and
+`State` is the stack with these two. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack

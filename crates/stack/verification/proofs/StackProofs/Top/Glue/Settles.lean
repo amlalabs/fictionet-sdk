@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.CalledTables
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.PollPublicLinkPrepared
@@ -49,7 +48,7 @@ private theorem reached_ethernet (reached : PublicLowerReached p i m)
 theorem Settles.start (lower : PublicLowerReached p i m)
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (owes : i.stack.link.owed_up_len.val = 0) :
     Settles i.stack i.stack := by
-  have room : 8 < i.stack.link.upward_notices.val := by rw [lower.called.notices_val]; decide
+  have room : 2 < i.stack.link.upward_notices.val := by rw [lower.called.notices_val]; decide
   have reached := (Nat.min_le_left i.stack.last_now.val (U64.max - 1)).trans none_.1
   refine ⟨?_, .refl _, rfl, rfl⟩
   cases medium : i.stack.link.medium with
@@ -63,7 +62,7 @@ theorem Settles.later (held : Settles start a) : StaysLater start.link a.link :=
 
 /-- Link carries the families it carried. -/
 theorem Settles.family (held : Settles start a) (address : addresses.Address) :
-    fictionet_layer_link.Link.supports_family p.link.mem a.link address = fictionet_layer_link.Link.supports_family p.link.mem start.link address :=
+    fictionet_layer_link.Link.supports_family lm.mem a.link address = fictionet_layer_link.Link.supports_family lm.mem start.link address :=
   held.link.supports_family address
 
 #print axioms Untold.settles

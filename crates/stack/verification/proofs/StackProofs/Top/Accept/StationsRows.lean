@@ -9,10 +9,12 @@ open LinkLayerForm (LinkConfigEv)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackAccept
 
 /-- The rows in date at the clock of Link hold pairs that the log names. -/
-theorem row_named {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : p.link.State}
+theorem row_named {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : lm.State}
     {l : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkLogRelForMedium cfg mtu .Ethernet True link l h)
     {row : fictionet_layer_link.Neighbour} (member : row ∈ LinkLearn.rows link) (live : LinkLearn.Live row link.now) :
     LinkLayerForm.Named l h (row.address.val, row.link.val) := by
@@ -32,7 +34,8 @@ theorem _root_.StackGlue.Poll.PublicReached.row_named {p : PublicProfile} {state
       (member : row ∈ LinkLearn.rows link) (live : LinkLearn.Live row link.now) :=
     StackAccept.row_named (by rwa [m.base.linkRel, ethernet] at at_) member live
   rcases reached.lower.lower with ⟨stage, soon, -, -⟩ | ⟨link, -, -⟩
-  · refine named (m.base.linkClock.at_target stage) (by rw [LinkLearn.rows, m.base.linkClock.atTarget_rows stage]; exact member)
+  · refine named (m.base.linkClock.at_target stage) (by
+      simpa only [LinkLearn.rows, _root_.Link.Calls.LinkMemory.rows, m.base.linkClock.atTarget_rows stage] using member)
       ⟨live.1, lt_of_le_of_lt ?_ live.2⟩
     rw [m.base.linkClock.atTarget_clock stage, clock, ← Machines.callNow_val]
     exact soon.trans (le_max_left ..)

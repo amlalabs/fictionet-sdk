@@ -33,9 +33,9 @@ import FictionetLayerLinkCounted.nd_Nd_entry
 import FictionetLayerLinkCounted.nd_Nd_listens_loop
 import FictionetLayerLinkCounted.Link_owes_failure_loop
 
-/-! # Router `Places` Neighbor Discovery, `wrap` (IPv6), and `want` (IPv6) work bounds
+/-! # Router `RouterLink` Neighbor Discovery, `wrap` (IPv6), and `want` (IPv6) work bounds
 
-Provides tight concrete step bounds for router `Places` ND maintenance,
+Provides tight concrete step bounds for `RouterLink` ND maintenance,
 `discovery::Link::timers`, `discovery::Link::prune_owed`, `Link::wrap` on IPv6
 (`≤ 2000`), and `Link::want` on IPv6 (`≤ 10000`), all guarded by `PlacesLinkInv`. -/
 
@@ -48,7 +48,7 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 1. Router `Places` table capacity helpers and small ND bounds -/
+/-! ## 1. Router `RouterLink` table capacity helpers and small ND bounds -/
 
 theorem places_cache_len_le (self : PNd) (rows : Slice nd.Neighbour6)
     (h : Effect.Places.placesMem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
@@ -216,9 +216,9 @@ theorem places_drop_router_work (self : PNd) (addr : U128) :
     exact (Bounded.bind (K₂ := 0) hloop fun _ => Bounded.pure _).mono (by omega)
 
 theorem places_routers_changed_work (self : PLink) (d : U64) :
-    Bounded (fictionet_layer_link.Counted.discovery.Link.routers_changed Effect.Places.placesMem self d) 84 := by
+    Bounded (fictionet_layer_link.Counted.discovery.Link.routers_changed Effect.Places.placesMem self d) 85 := by
   unfold fictionet_layer_link.Counted.discovery.Link.routers_changed
-  change Bounded _ (1 + (38 + 45))
+  change Bounded _ (1 + (38 + 46))
   apply Bounded.bind_tick
   apply Bounded.bind_lift; intro _ _
   apply Bounded.bind (Work.Interface.places_default_router_work _)
@@ -228,9 +228,9 @@ theorem places_routers_changed_work (self : PLink) (d : U64) :
   · exact Bounded.pure_le _ _
 
 theorem places_remove_router_work (self : PLink) (addr : U128) :
-    Bounded (fictionet_layer_link.Counted.discovery.Link.remove_router Effect.Places.placesMem self addr) 98 := by
+    Bounded (fictionet_layer_link.Counted.discovery.Link.remove_router Effect.Places.placesMem self addr) 99 := by
   unfold fictionet_layer_link.Counted.discovery.Link.remove_router
-  change Bounded _ (1 + (1 + (2 + (10 + 84))))
+  change Bounded _ (1 + (1 + (2 + (10 + 85))))
   apply Bounded.bind_tick
   bound_ite
   · exact Bounded.pure_le _ _
@@ -247,7 +247,7 @@ theorem places_remove_router_work (self : PLink) (addr : U128) :
     rw [h2] at hloop
     apply Bounded.bind hloop
     rintro ⟨_, count⟩; dsimp only
-    apply Bounded.bind (K₂ := 84) (places_drop_router_work _ addr)
+    apply Bounded.bind (K₂ := 85) (places_drop_router_work _ addr)
     intro _
     exact places_routers_changed_work _ count
 
@@ -348,8 +348,9 @@ theorem places_has_resolution_credit_work (self : PLink) (ipv6 : Bool) :
   refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same
     (fun _ => Bounded.pure_le _ 0) (fun _ => Bounded.pure_le _ 0)) (fun _ _ _ => ?_) (by omega)
   apply Bounded.bind_lift; intro _ _
+  refine Bounded.bind_sub (Work.Interface.places_up_capacity_work self) (fun _ _ _ => ?_) (by omega)
   apply Bounded.bind_lift; intro _ _
-  exact (Bounded.bind (Work.Interface.places_up_capacity_work self) fun _ => Bounded.pure _).mono (by omega)
+  exact Bounded.pure_le _ _
 
 /-! ## 2. Owed-ring sweeps, `fail_resolution6`, `finish_apply6`, and `apply6` -/
 
@@ -472,7 +473,7 @@ theorem places_finish_apply6_work (self : PLink) (now : U64) (at_ : Usize) (plac
       split at hn <;> (obtain rfl := Library.ok_inj hn; exact hs1owed)
   refine (places_resolve_owed_na_work s2 now place.address place.entry hs2owed).mono ?_; omega
 
-/-- Tight branch-aware step bound for `discovery::Link::apply6` on router `Places` (`≤ 800`). -/
+/-- Tight branch-aware step bound for `discovery::Link::apply6` on `RouterLink` (`≤ 800`). -/
 theorem places_apply6_work (self : PLink) (now : U64) (addr : U128)
     (after1 : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (hinv : PlacesLinkInv self) :
@@ -487,7 +488,7 @@ theorem places_apply6_work (self : PLink) (now : U64) (addr : U128)
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (by cases actions.routers <;> exact Bounded.pure_le _ 0)
     (fun _ _ _ => ?_) (by omega)
-  refine Bounded.bind_sub (K₁ := 98) (Bounded.ite_same
+  refine Bounded.bind_sub (K₁ := 99) (Bounded.ite_same
     (fun _ => places_remove_router_work self addr)
     (fun _ => Bounded.pure_le _ _)) (fun s1 c1 h1 => ?_) (by omega)
   have hs1inv : PlacesLinkInv s1 := by

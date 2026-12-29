@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LayerLinkAcceptance.InUse.Unwraps
 import StackProofs.Top.Accept.AddressesShown
 import StackProofs.Top.Accept.IntactArrives

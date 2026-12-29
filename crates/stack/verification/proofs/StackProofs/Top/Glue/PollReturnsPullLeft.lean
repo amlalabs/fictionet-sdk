@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.PullTransports
 import LinkLayer.Top.Driven.Counted
 import StackProofs.Effect.Sockets.TcpPullReports

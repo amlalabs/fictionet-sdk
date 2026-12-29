@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalNative
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietHead
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietTracked

@@ -1,11 +1,11 @@
 import RouterProofs.Top.GluePlacesNdCore
 
-/-! # Router `Places` `apply6`, `neighbour_timer`, `sending6`, and `header`/`wrap` proofs
+/-! # Router `RouterLink` `apply6`, `neighbour_timer`, `sending6`, and `header`/`wrap` proofs
 
 Proves totality, `PlacesLinkInv`, and clock preservation for
 `discovery::Link::{fail_resolution6,resolve_owed_na,finish_apply6,apply6,
 neighbour_timer,sending6}` and discharges `PollPlacesContract.header_wrap_ok`
-on router `Places`. -/
+on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -58,27 +58,7 @@ private theorem places_deferred_before_ok (s : PLink) (now : U64) :
 theorem places_fail_resolution6_ok (s : PLink) (now : U64) (addr : U128) (hinv : PlacesLinkInv s) :
     ∃ s', discovery.Link.fail_resolution6 Effect.Places.placesMem s now addr = ok s' := by
   obtain ⟨at_, hat, _⟩ := places_nd_place_ok s.nd addr
-  obtain ⟨b, s1, hq⟩ : ∃ b s1, Link.queue_up Effect.Places.placesMem s (OwedUp.Unreachable addr) 32#usize = ok (b, s1) := by
-    by_cases hroom : s.owed_up_len.val < 32
-    · have hfits : s.owed_up_start.val + s.owed_up_len.val ≤ Usize.max := by
-        have := hinv.owed_up_start_lt; have := hinv.owed_up_len_le; scalar_tac
-      let pval := if 32 ≤ s.owed_up_start.val + s.owed_up_len.val
-        then s.owed_up_start.val + s.owed_up_len.val - 32
-        else s.owed_up_start.val + s.owed_up_len.val
-      have hp32 : pval < 32 := by dsimp only [pval]; have := hinv.owed_up_start_lt; split <;> omega
-      let place : Usize := UScalar.ofNatCore pval (by scalar_tac)
-      have h32 : s.owed_up.to_slice.length = 32 := by
-        simp [Slice.length, Array.val_to_slice, s.owed_up.property]
-      obtain ⟨ring', hwrite, _⟩ := LinkStationSend.ok_of_spec
-        (Slice.update_spec s.owed_up.to_slice place (OwedUp.Unreachable addr) (by rw [h32]; exact hp32))
-      let len : Usize := UScalar.ofNatCore (s.owed_up_len.val + 1) (by scalar_tac)
-      exact ⟨true, { s with owed_up := LinkLayerState.arrayMutBack s.owed_up ring', owed_up_len := len },
-        (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize true _).mpr
-          (.queued hroom (Effect.Interface.places_up_capacity_eq s) hfits rfl
-            (LinkLayerState.array_as_mut_eq s.owed_up) hwrite rfl)⟩
-    · exact ⟨false, s, (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize false s).mpr
-        (.full (Nat.le_of_not_lt hroom))⟩
-  have h1inv : PlacesLinkInv s1 := Effect.Interface.places_queue_up_inv hinv (by decide) hq
+  obtain ⟨b, s1, hq, h1inv, _⟩ := places_queue_up_ok s (.Unreachable addr) 32#usize hinv (Nat.le_refl _)
   unfold discovery.Link.fail_resolution6
   rw [hat, Std.bind_ok, Effect.Interface.places_up_capacity_eq, Std.bind_ok, hq, Std.bind_ok]
   simp only [Std.uncurry_apply_pair]
@@ -151,7 +131,7 @@ theorem places_resolve_owed_na_ok (s : PLink) (now : U64) (dst : U128) (en : nd.
         by_cases hlt : k < cur.owed_len
         · have h8c : cur.owed.to_slice.length = 8 := by
             simp [Slice.length, Array.val_to_slice, cur.owed.property]
-          obtain ⟨pl, hpl, hplv⟩ := LinkLayerArp.ring_at_spec cur.owed_start k 8#usize hs (by scalar_tac) (by decide)
+          obtain ⟨pl, hpl, hplv⟩ := LinkLayerState.ring_at_spec cur.owed_start k 8#usize hs (by scalar_tac)
           have hp8 : pl.val < cur.owed.to_slice.length := by rw [h8c, hplv]; exact Nat.mod_lt _ (by decide)
           obtain ⟨item, hitem, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec cur.owed.to_slice pl hp8)
           have hat : LinkEffect.OwedAt Effect.Places.placesMem 8#usize cur k item :=
@@ -236,7 +216,7 @@ theorem places_finish_apply6_ok (s : PLink) (now : U64) (at_ : Usize) (place : n
     rw [hr, Std.bind_ok, hl2, Std.bind_ok]
     exact places_resolve_owed_na_ok l2 now place.address place.entry hl2inv
 
-/-- `discovery::Link::apply6` is total and preserves `PlacesLinkInv` and `now` on router `Places`. -/
+/-- `discovery::Link::apply6` is total and preserves `PlacesLinkInv` and `now` on `RouterLink`. -/
 theorem places_apply6_ok_inv_now (s : PLink) (now : U64) (addr : U128)
     (after1 : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (hinv : PlacesLinkInv s) :
@@ -571,7 +551,7 @@ theorem places_sending6_ok_inv_now (s : PLink) (now : U64) (addr dst : U128)
   obtain ⟨hinv', _, hnow'⟩ := places_sending6_inv_owed_up hinv hs'
   exact ⟨s', hs', hinv', hnow'⟩
 
-/-- Complete `header_wrap_ok` field of `PollPlacesContract` on router `Places`. -/
+/-- Complete `header_wrap_ok` field of `PollPlacesContract` on `RouterLink`. -/
 theorem places_header_wrap_ok (l : PLink) (f : fictionet_interface_packets.Frame U32)
     (hinv : PlacesLinkInv l) :
     ∃ s1 l',

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpEgress
 
 /-! # One native run has one list of steps: the parts of a poll

@@ -4,7 +4,7 @@ import RouterProofs.Top.GlueSettleApply
 
 Proves `ExtraSettleInv` preservation and per-slot postconditions for
 `discovery::Link::neighbour_timer`, `discovery::Link::dad_timer`, and
-`discovery::Link::unsendable6` on router `Places`. -/
+`discovery::Link::unsendable6` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -257,7 +257,7 @@ theorem places_dad_timer_extra_inv {s s' : PLink} {now : U64} {at_ : Usize}
         intro b' s1' hq
         cases hq with
         | full => exact ⟨hmid, Nat.le_refl _, rfl, rfl⟩
-        | queued _ _ _ _ _ _ hcnt =>
+        | queued _ _ _ _ _ hcnt =>
           exact ⟨extraSettleInv_copy hmid (h14 := hmid.now_lt_max),
             by dsimp only [midLink] at hcnt ⊢; omega, rfl, rfl⟩
       exact hq hqeff

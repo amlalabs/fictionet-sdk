@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.PreparedReady
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Driven.PrepareLower

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 import StackProofs.Top.Glue.PollNativeConfigureRefused
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
@@ -74,36 +73,41 @@ inductive StackStep (before : stackOn! lm R MB) : stackOn! lm R MB → Prop wher
       {layer layer' plan out out'} {after : stackOn! lm R MB}
       (ran : tx.Stack.emit_udp_eth lm.mem mem before layer plan out = ok (after, layer', out')) : StackStep before after
 
-theorem StackStep.keeps_linkCalled {before after : stackOn! lm R MB} (step : StackStep before after)
-    (ready : LinkCalled .DEFAULT False before.link) : LinkCalled .DEFAULT False after.link := by
+theorem StackStep.keeps_link {P : lm.State → Prop} (K : LinkKeepsAll P) {before after : stackOn! lm R MB} (step : StackStep before after)
+    (ready : P before.link) : P after.link := by
   cases step with
   | untouched same => rw [same]; exact ready
   | configure ran =>
     rename_i applied
     cases applied with
     | false => rw [stack_configure_false_eq ran]; exact ready
-    | true => exact stack_configure_linkCalled ran ready
+    | true => exact K.stack_configure ran ready
   | learn ran =>
     obtain ⟨_, learned⟩ := stack_learn_neighbour4_call ran
-    exact LinkCalled.learn ready learned
-  | set_receive_limit ran => exact LinkCalled.set_receive_limit ready (stack_set_receive_limit_call ran)
-  | set_hardware_addr ran => exact LinkCalled.set_hardware_addr ready (stack_set_hardware_addr_call ran)
-  | deliver_frame ran => exact deliver_frame_keeps_link linkCalled_keeps ran ready
-  | deliver_frame_ip ran => exact deliver_frame_ip_keeps_link linkCalled_keeps ran ready
-  | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link linkCalled_keeps ran ready
-  | pull ran => exact pull_keeps_link linkCalled_keeps.pull ran ready
-  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps.pull ran ready
-  | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps.toLinkDrains ran ready
-  | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps.toLinkDrains ran ready
-  | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | prepare_tcp_eth ran => exact (prepare_tcp_eth_leads_link linkCalled_keeps.leads nofun ran ready).1
-  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps.leads ran ready
-  | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | emit_udp_ip ran => exact emit_udp_ip_keeps_link (Kept := fun _ => LinkCalled .DEFAULT False) ran ready
-  | prepare_udp_eth ran => exact (prepare_udp_eth_leads_link linkCalled_keeps.leads nofun ran ready).1
-  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps.leads ran ready
+    exact K.learn ready learned
+  | set_receive_limit ran => exact K.set_receive_limit ready (stack_set_receive_limit_call ran)
+  | set_hardware_addr ran => exact K.set_hardware_addr ready (stack_set_hardware_addr_call ran)
+  | deliver_frame ran => exact deliver_frame_keeps_link K.toLinkKeeps ran ready
+  | deliver_frame_ip ran => exact deliver_frame_ip_keeps_link K.toLinkKeeps ran ready
+  | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link K.toLinkKeeps ran ready
+  | pull ran => exact pull_keeps_link K.pull ran ready
+  | poll_maintenance_now ran => exact maintenance_now_keeps_link K.pull ran ready
+  | prepare_lower ran => exact prepare_lower_keeps_link K.toLinkDrains ran ready
+  | emit_lower ran => exact emit_lower_keeps_link K.toLinkDrains ran ready
+  | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link (Kept := fun _ => P) ran ready
+  | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link (Kept := fun _ => P) ran ready
+  | prepare_tcp_eth ran => exact (prepare_tcp_eth_leads_link K.leads nofun ran ready).1
+  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link K.leads ran ready
+  | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link (Kept := fun _ => P) ran ready
+  | emit_udp_ip ran => exact emit_udp_ip_keeps_link (Kept := fun _ => P) ran ready
+  | prepare_udp_eth ran => exact (prepare_udp_eth_leads_link K.leads nofun ran ready).1
+  | emit_udp_eth ran => exact emit_udp_eth_keeps_link K.leads ran ready
 
-#print axioms StackStep.keeps_linkCalled
+/-- Calls lead to the link that is left. -/
+theorem StackStep.keeps_linkCalled {before after : stackOn! lm R MB} (step : StackStep before after)
+    (ready : LinkCalled .DEFAULT False before.link) : LinkCalled .DEFAULT False after.link :=
+  step.keeps_link linkCalled_calls ready
+
+#print axioms StackStep.keeps_link
 
 end StackGlue.Poll

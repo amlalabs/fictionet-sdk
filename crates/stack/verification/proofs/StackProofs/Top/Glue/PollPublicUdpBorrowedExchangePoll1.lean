@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Top.Glue.PollUdpSentOwes
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeEgressCore

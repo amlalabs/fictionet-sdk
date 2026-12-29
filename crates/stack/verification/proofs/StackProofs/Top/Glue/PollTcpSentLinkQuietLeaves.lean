@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Discovery.SendingQuiet

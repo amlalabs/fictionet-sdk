@@ -18,11 +18,11 @@ import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32Devi
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
 
-/-! # Counted work bounds for router `Places` link operations
+/-! # Counted work bounds for `RouterLink` link operations
 
 Step bounds for `Link::resolving`, `Link::resolution_failed`, `Link::header`,
 `Link::wrap`, `Link::want`, `Link::prepare`, and `Link::emit` on router
-`Places` arenas (`Addresses = 4`, `Neighbours = 8`, `Own = 8`,
+`RouterLink` arenas (`Addresses = 4`, `Neighbours = 8`, `Own = 8`,
 `Neighbours6 = 8`, `Routers6 = 2`, `Destinations6 = 8`, `Owed = 8`,
 `OwedUp = 32`). -/
 
@@ -32,7 +32,7 @@ set_option autoImplicit false
 
 namespace RouterProofs.Work.Interface
 
-/-- Constant step bound for `Link::place_of` on router `Places` when `neighbours_used ≤ 8`. -/
+/-- Constant step bound for `Link::place_of` on `RouterLink` when `neighbours_used ≤ 8`. -/
 theorem places_place_of_work (self : PlacesLinkWork) (address : U32)
     (hused : self.neighbours_used.val ≤ 8) :
     Bounded (fictionet_layer_link.Counted.Link.place_of Effect.Places.placesMem self address) 18 := by
@@ -50,7 +50,7 @@ theorem places_place_of_work (self : PlacesLinkWork) (address : U32)
   · exact (fictionet_layer_link.Counted.Link.place_of_loop1_rounds_le self.neighbours_used address
       rows 0#usize).mono (by simp only [hzero, Nat.sub_zero]; omega)
 
-/-- Constant step bound for `Link::lookup_slot` on router `Places` when `neighbours_used ≤ 8`. -/
+/-- Constant step bound for `Link::lookup_slot` on `RouterLink` when `neighbours_used ≤ 8`. -/
 noncomputable def placesLookupSlotCost : Nat :=
   1 + (18 + (fictionet_layer_link.Counted.Link.held.cost + 1))
 
@@ -73,7 +73,7 @@ theorem places_lookup_slot_work (self : PlacesLinkWork) (address : U32) (now : U
     exact Bounded.pure_le _ _
   · exact Bounded.pure_le _ _
 
-/-- Constant step bound for `Link::broadcast4` on router `Places` when `broadcasts_len ≤ 4`. -/
+/-- Constant step bound for `Link::broadcast4` on `RouterLink` when `broadcasts_len ≤ 4`. -/
 theorem places_broadcast4_work (self : PlacesLinkWork) (address : U32)
     (hbcast : self.broadcasts_len.val ≤ 4) :
     Bounded (fictionet_layer_link.Counted.Link.broadcast4 Effect.Places.placesMem self address) 6 := by
@@ -92,7 +92,7 @@ theorem places_broadcast4_work (self : PlacesLinkWork) (address : U32)
       exact (fictionet_layer_link.Counted.Link.broadcast4_loop_rounds_le self.broadcasts_len address
         bcasts 0#usize).mono (by simp only [hzero, Nat.sub_zero]; omega)
 
-/-- Constant step bound for `Link::remember_neighbour` on router `Places`. -/
+/-- Constant step bound for `Link::remember_neighbour` on `RouterLink`. -/
 theorem places_remember_neighbour_work (self : PlacesLinkWork) (slot : Usize) :
     Bounded (fictionet_layer_link.Counted.Link.remember_neighbour Effect.Places.placesMem self slot) 2 := by
   unfold fictionet_layer_link.Counted.Link.remember_neighbour
@@ -104,7 +104,7 @@ theorem places_remember_neighbour_work (self : PlacesLinkWork) (slot : Usize) :
   intro _ _
   exact Bounded.pure_le _ _
 
-/-- Constant step bound for `nd::Nd::has_tentative` on router `Places` (`own` has 8 slots). -/
+/-- Constant step bound for `nd::Nd::has_tentative` on `RouterLink` (`own` has 8 slots). -/
 theorem places_has_tentative_work (self : PlacesNdWork) :
     Bounded (fictionet_layer_link.Counted.nd.Nd.has_tentative Effect.Places.placesMem self)
       (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) := by
@@ -112,7 +112,7 @@ theorem places_has_tentative_work (self : PlacesNdWork) :
   intro rows run
   exact (places_owned_success_bounds self rows run).2
 
-/-- Constant step bound for `Link::resolving` on router `Places` when `neighbours_used ≤ 8`. -/
+/-- Constant step bound for `Link::resolving` on `RouterLink` when `neighbours_used ≤ 8`. -/
 noncomputable def placesResolvingCost : Nat :=
   1 + max (18 + fictionet_layer_link.Counted.Link.neighbours_len.cost + 1 +
     fictionet_layer_link.Counted.pending.cost) 12
@@ -150,7 +150,7 @@ theorem places_resolving_work (self : PlacesLinkWork)
       | none => exact Bounded.pure _
       | some en => dsimp only; cases en.reach <;> exact Bounded.pure _).mono (by omega)
 
-/-- Constant step bound for `Link::resolution_failed` on router `Places`. -/
+/-- Constant step bound for `Link::resolution_failed` on `RouterLink`. -/
 theorem places_resolution_failed_work (self : PlacesLinkWork)
     (hop : fictionet_core.addresses.Address) :
     Bounded (fictionet_layer_link.Counted.Link.resolution_failed Effect.Places.placesMem self hop) 12 := by
@@ -192,7 +192,7 @@ theorem places_resolution_failed_work (self : PlacesLinkWork)
     intro _ _
     bound_done
 
-/-- Constant step bound for `Link::destination_slot` on router `Places`. -/
+/-- Constant step bound for `Link::destination_slot` on `RouterLink`. -/
 noncomputable def placesDestinationSlotCost : Nat :=
   1 + max (fictionet_layer_link.Counted.Link.cached_link.cost + placesLookupSlotCost + 6)
     (fictionet_layer_link.Counted.Link.ipv6_disabled.cost + 13)
@@ -261,7 +261,7 @@ theorem places_destination_slot_work (self : PlacesLinkWork)
         exact (Bounded.bind (nd_resolved_places_work self.nd i1)
           fun _ => Bounded.pure _).mono (by omega)
 
-/-- Constant step bound for `Link::unresolved` on router `Places`. -/
+/-- Constant step bound for `Link::unresolved` on `RouterLink`. -/
 noncomputable def placesUnresolvedCost : Nat :=
   1 + (12 + 2 * (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)))
 
@@ -284,7 +284,7 @@ theorem places_unresolved_work (self : PlacesLinkWork)
       intro _ _ _
       bound_ite <;> exact Bounded.pure_le _ _
 
-/-- Constant step bound for `Link::decide` on router `Places`. -/
+/-- Constant step bound for `Link::decide` on `RouterLink`. -/
 noncomputable def placesDecideCost : Nat :=
   1 + (fictionet_layer_link.Counted.Link.supports_family.cost +
     fictionet_layer_link.Counted.Link.fits_mtu.cost +
@@ -346,7 +346,7 @@ theorem places_decide_work (self : PlacesLinkWork)
           request.next_hop) fun _ => Bounded.pure _).mono (by omega)
   · exact Bounded.pure_le _ _
 
-/-- Constant step bound for `Link::header` on router `Places`. -/
+/-- Constant step bound for `Link::header` on `RouterLink`. -/
 noncomputable def placesHeaderCost : Nat := 1 + (1 + (placesDecideCost + 2))
 
 theorem places_header_work (self : PlacesLinkWork)
@@ -377,7 +377,7 @@ theorem places_header_work (self : PlacesLinkWork)
   dsimp only
   cases ans <;> exact Bounded.pure _
 
-/-- Constant step bound for `Link::destination_for_send` on router `Places`. -/
+/-- Constant step bound for `Link::destination_for_send` on `RouterLink`. -/
 noncomputable def placesDestinationForSendCost : Nat :=
   1 + (placesDestinationSlotCost + 2)
 
@@ -456,7 +456,7 @@ theorem places_wrapping6_loop_work (out : Slice U8) (dst : U128) (i : Usize) :
         exact ih _ (by scalar_tac) dst1 nxt rfl
     · exact Bounded.pure_le _ _
 
-/-- Step bound for `Link::wrap` on router `Places`, parameterized by `sending6`. -/
+/-- Step bound for `Link::wrap` on `RouterLink`, parameterized by `sending6`. -/
 noncomputable def placesWrapCost (Ksending6 : Nat) : Nat :=
   1 + (placesDestinationForSendCost +
     (1 + fictionet_core.Counted.layer.call_time.cost +
@@ -529,7 +529,7 @@ theorem places_wrap_work (self : PlacesLinkWork) (now : U64)
           exact (Bounded.bind (places_write_header_work out to_ s2.address kind)
             fun _ => Bounded.pure _).mono (by omega)
 
-/-- Step bound for `Link::want` on router `Places`, parameterized by `resolve4` and `resolve6`. -/
+/-- Step bound for `Link::want` on `RouterLink`, parameterized by `resolve4` and `resolve6`. -/
 theorem places_want_work (self : PlacesLinkWork) (now : U64)
     (request : fictionet_interface_packets.Frame U32) {Kres4 Kres6 : Nat}
     (hres4 : ∀ (l : PlacesLinkWork) t a,
@@ -559,7 +559,7 @@ theorem places_want_work (self : PlacesLinkWork) (now : U64)
       apply Bounded.bind_lift; intro i _
       exact (hres6 s1 s1.now i).mono (Nat.le_max_right _ _)
 
-/-- Step bound for `Link::prepare` on router `Places`, parameterized by `timers`, `prune_owed`,
+/-- Step bound for `Link::prepare` on `RouterLink`, parameterized by `timers`, `prune_owed`,
 `nd_ready_len`, and `request_header`. -/
 noncomputable def placesPrepareCost (Ktimers Kprune KndReady KreqHdr : Nat) : Nat :=
   1 + (fictionet_layer_link.Counted.Link.advance.cost + (Ktimers + (Kprune +
@@ -632,7 +632,7 @@ theorem places_prepare_work (self : PlacesLinkWork) (now : U64)
         (fictionet_layer_link.Counted.Link.owed_len_of.bounded Effect.Places.placesMem o)
         fun _ => Bounded.pure _).mono (by omega)
 
-/-- Step bound for `Link::emit` on router `Places`, parameterized by `write_nd_ready`,
+/-- Step bound for `Link::emit` on `RouterLink`, parameterized by `write_nd_ready`,
 `write_request`, `write_arp`, and `ndwire::write`. -/
 noncomputable def placesEmitCost (N KndWrite KwriteReq KwriteArp Kndwire : Nat) : Nat :=
   1 + (fictionet_layer_link.Counted.Link.advance.cost +

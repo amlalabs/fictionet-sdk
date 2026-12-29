@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Top.Glue.PollReplyIpHeader

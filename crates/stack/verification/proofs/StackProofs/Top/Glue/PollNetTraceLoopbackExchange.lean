@@ -1,4 +1,5 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Lemmas.SampleRoom
+
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Effect.SocketSetMut
@@ -26,8 +27,6 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
-
 namespace StackGlue.Poll
 
 /-- Borrowed storage over the bare-IP loopback. -/
@@ -46,7 +45,7 @@ private theorem bind_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {port
   exact ⟨next, run, rfl⟩
 
 private theorem send_run {s s' : AppBorrowSockets} {h : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError} {RS MS : Std.Usize} {i : ifaceOn! LoopbackNet.link RS MS}
     (ran : borrowedUdpSend s i h data to_ = ok (answer, s')) :
     ∃ next, sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp LoopbackNet.link.mem s.udp i h data to_ = ok (answer, next) ∧
       s' = { s with udp := next } := by
@@ -179,7 +178,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, told, queued, s₆, s₇, s₈, hA, hB, pkt,
     udpOut, buf, count, d, cfg, start, pair, tells, send, addresses, picked, earlyA, earlyB, poll1, _, encodes, src, dst,
     proto, payload, _, _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
-    standard_borrowed_cold_udp_bare_ip_loopback_exchange sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
+    standard_borrowed_cold_udp_bare_ip_loopback_exchange StackEffect.sampleOwned_room sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits
   have cold {table : LoopbackNet.UdpTable} {rows} (same : table.udp = { ss.udp.udp with rows })
       (each : ∀ row ∈ rows.val, UdpLayerTop.Unsourced row) : UnsourcedTable LoopbackNet.udp table :=
@@ -201,7 +200,8 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1 addresses picked (loopback_send_fits cfg.sizesEq fits))
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
-    { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp, fresh := iface0
+    { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp
+      linkArenas := _, fresh := iface0
       receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := concreteTcpCfg, tcpArenas := concreteTcpArenas
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState

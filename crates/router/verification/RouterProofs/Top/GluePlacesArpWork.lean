@@ -26,7 +26,7 @@ import FictionetLayerLinkCounted.discovery_Link_found_duplicate
 import FictionetLayerLinkCounted.discovery_Link_owe_nd
 import FictionetLayerLinkCounted.discovery_Link_reply_link
 
-/-! # Discharge of `PlacesFrameWorkContract` on router `Places`
+/-! # Discharge of `PlacesFrameWorkContract` on `RouterLink`
 
 Proves concrete step bounds for IPv4 `Link::want` (`≤ 400`), `Link::arp_frame`
 (`≤ 18500`), `discovery::Link::discovery` (`≤ 10 + 2 * p.length` when returning
@@ -395,7 +395,7 @@ private theorem places_resolve4_work (self : PLink) (now : U64) (addr : U32) (hi
     · exact Bounded.pure_le _ _
     · refine (hbranch at_ count).mono ?_; rw [ite_eq_right hNe]; omega
 
-/-- Tight IPv4 `Link::want` step bound on router `Places` (`≤ 400`). -/
+/-- Tight IPv4 `Link::want` step bound on `RouterLink` (`≤ 400`). -/
 theorem places_want_v4_work (self : PLink) (now : U64)
     (nh : Array U8 4#usize) (bytes : U32) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
@@ -449,15 +449,17 @@ private theorem places_learn_work (self : PLink) (addr : U32) (mac : Array U8 6#
   refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.held.bounded Effect.Places.placesMem self _ now)
     (fun _ _ _ => ?_) (by omega)
   bound_ite
-  · refine Bounded.bind_storage_sub (fun p _ => ?_) (by omega)
-    rcases p with ⟨_, _⟩; dsimp only
-    apply Bounded.bind_lift; rintro ⟨_, _⟩ _; dsimp only
+  · refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
+    apply Bounded.bind_lift; intro _ _
     refine Bounded.bind_sub (by cases ann <;> exact Bounded.pure_le _ 0) (fun _ _ _ => ?_) (by omega)
     apply Bounded.bind_lift; intro _ _
     apply Bounded.bind_lift; intro _ _
     bound_ite
     · exact Bounded.pure_le _ _
-    · exact (Bounded.bind (Work.Interface.places_remember_neighbour_work _ _) fun _ => Bounded.pure _).mono (by omega)
+    · refine Bounded.bind_storage_sub (fun p _ => ?_) (by omega)
+      rcases p with ⟨_, _⟩; dsimp only
+      apply Bounded.bind_lift; rintro ⟨_, _⟩ _; dsimp only
+      exact (Bounded.bind (Work.Interface.places_remember_neighbour_work _ _) fun _ => Bounded.pure _).mono (by omega)
   · refine Bounded.bind_sub (by cases ins <;> exact Bounded.pure_le _ 0) (fun _ _ _ => ?_) (by omega)
     bound_ite; · exact Bounded.pure_le _ _
     refine Bounded.bind_sub (places_forget_failure_work self addr) (fun s1 c1 h1 => ?_) (by omega)
@@ -535,32 +537,12 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
     have hs1inv : PlacesLinkInv s1 := by
       have hn := (fictionet_layer_link.Counted.Link.learn.erase Effect.Places.placesMem
         self sender sl now Insert.No ann (merged, s1)).mpr ⟨c1, h1⟩
-      unfold Link.learn at hn
-      obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-      split at hn
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hn; exact hinv
-      · obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-        obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-        obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-        obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-        split at hn
-        · obtain ⟨⟨_, _⟩, _, hn⟩ := Library.bind_ok_inv hn; simp only [Std.uncurry_apply_pair] at hn
-          obtain ⟨⟨_, _⟩, _, hn⟩ := Library.bind_ok_inv hn; simp only [Std.uncurry_apply_pair] at hn
-          obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-          obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-          obtain ⟨_, _, hn⟩ := Library.bind_ok_inv hn
-          split at hn
-          · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hn; exact placesLinkInv_copy hinv
-          · obtain ⟨s', hrem, hn⟩ := Library.bind_ok_inv hn
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj hn
-            unfold Link.remember_neighbour at hrem
-            obtain ⟨_, _, hrem⟩ := Library.bind_ok_inv hrem
-            obtain ⟨_, _, hrem⟩ := Library.bind_ok_inv hrem
-            obtain rfl := Library.ok_inj hrem; exact placesLinkInv_copy hinv
-        · obtain ⟨b2, hb2, hn⟩ := Library.bind_ok_inv hn
-          have hb2t : b2 = true := by obtain rfl := Library.ok_inj hb2; rfl
-          subst hb2t; simp only [↓reduceIte] at hn
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hn; exact hinv
+      cases (LinkEffect.learn_effect Effect.Places.placesMem ..).mp hn with
+      | group | locked | refused => exact hinv
+      | full _ _ _ _ add | added _ _ _ _ add => exact absurd rfl add
+      | merged _ _ _ _ _ _ _ _ _ remember =>
+        cases (LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp remember
+        exact placesLinkInv_copy hinv
     refine Bounded.bind_sub (places_ours_work s1 target hs1inv.addresses_len_le) (fun _ _ _ => ?_) (by omega)
     bound_ite
     · refine Bounded.bind_sub (K₁ := 300) (Bounded.ite_same

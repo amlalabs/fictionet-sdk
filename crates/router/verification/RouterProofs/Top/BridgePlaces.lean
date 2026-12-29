@@ -3,9 +3,9 @@ import RouterProofs.Top.BridgeSimple
 import RouterProofs.Work.Interface.Mutate
 import RouterProofs.Work.Kinds
 
-/-! # Top-level `Places` contract bridge for `Port::new` and `Used::set_ip_addrs`
+/-! # Top-level `RouterLink` contract bridge for `Port::new` and `Used::set_ip_addrs`
 
-Discharges `Top.SimplePlacesContract` on router `Places` arenas:
+Discharges `Top.SimplePlacesContract` on `RouterLink` arenas:
 - totality and `PlacesLinkInv` preservation for `Used::set_ip_addrs` and `Port::new`,
 - counted work bounds for `Used::set_ip_addrs` and `Port::new`,
 - numeric budget proofs showing `placesSetIpAddrsCost + 128 ≤ 131072` and
@@ -172,7 +172,7 @@ private theorem array_range_to_ok {T : Type _} {N : Usize} (a : Std.Array T N) (
   simp only [Slice.length, Slice.from_val, List.slice_length, Array.val_to_slice, a.property]
   scalar_tac
 
-/-- `Used::set_ip_addrs` is total and preserves `PlacesLinkInv` on router `Places`. -/
+/-- `Used::set_ip_addrs` is total and preserves `PlacesLinkInv` on `RouterLink`. -/
 theorem places_used_set_ip_addrs_ok_inv {D : Type} (self : interface.Used D) (now : U64)
     (cidrs : Slice IpCidr) (hinv : PlacesLinkInv self.link) :
     ∃ ok_ after, interface.Used.set_ip_addrs self now cidrs = ok (ok_, after) ∧
@@ -588,7 +588,7 @@ noncomputable def placesSetIpAddrsCost : Nat :=
   Work.Interface.usedSetIpAddrsCost (2 + 4 * (2 + 4 * 2) + 4) placesCallAddressCost
     placesSetBroadcastsCost
 
-/-- Constant step bound for `Used::set_ip_addrs` on router `Places`. -/
+/-- Constant step bound for `Used::set_ip_addrs` on `RouterLink`. -/
 theorem places_used_set_ip_addrs_work {D : Type} (self : interface.Used D) (now : U64)
     (cidrs : Slice IpCidr) (hinv : PlacesLinkInv self.link) :
     Bounded (Counted.interface.Used.set_ip_addrs self now cidrs) placesSetIpAddrsCost := by
@@ -690,7 +690,7 @@ theorem places_used_set_ip_addrs_work {D : Type} (self : interface.Used D) (now 
 noncomputable def placesPortNewCost : Nat :=
   Work.Interface.portNewCost placesLinkNewCost placesSetIpAddrsCost
 
-/-- Constant step bound for `Port::new` on router `Places`. -/
+/-- Constant step bound for `Port::new` on `RouterLink`. -/
 theorem places_port_new_work {D : Type} (driver : fictionet_stack.device.Device D)
     (device : D) (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets)
     (ip_addrs : Slice IpCidr) :
@@ -712,7 +712,7 @@ theorem places_port_new_work {D : Type} (driver : fictionet_stack.device.Device 
       have hcfgNat := (Counted.places.CONFIG.erase cfg).mpr ⟨ccfg, hcfg⟩
       rw [Effect.Places.places_config_ok] at hcfgNat
       obtain rfl := Library.ok_inj hcfgNat
-      refine Bounded.bind_sub Counted.places.empty.bounded (fun arenas _ _ => ?_) (by omega)
+      refine Bounded.bind_sub fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.bounded (fun arenas _ _ => ?_) (by omega)
       refine Bounded.bind_sub (Counted.interface.LinkSecrets.into_sources.bounded secrets)
         (fun srcs _ _ => ?_) (by omega)
       refine Bounded.bind_sub (places_link_new_work Effect.Places.routerConfig arenas _ _ srcs mtu)
@@ -755,7 +755,7 @@ theorem placesSetIpAddrsCost_le : placesSetIpAddrsCost + 128 ≤ 131072 := by
 theorem placesPortNewCost_le : placesPortNewCost + 128 ≤ 131072 := by
   have hnew : placesLinkNewCost + 1 + 1 + fictionet_layer_link.Counted.station_allowed.cost +
       fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.cost +
-      Counted.places.CONFIG.cost + Counted.places.empty.cost +
+      Counted.places.CONFIG.cost + fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.cost +
       Counted.interface.LinkSecrets.into_sources.cost +
       fictionet_layer_ip.Counted.icmp.Limit.new.cost ≤ 4096 := by
     unfold placesLinkNewCost placesNdNewCost
@@ -764,7 +764,7 @@ theorem placesPortNewCost_le : placesPortNewCost + 128 ≤ 131072 := by
   unfold placesPortNewCost Work.Interface.portNewCost
   omega
 
-/-- Complete `SimplePlacesContract` on router `Places` arenas with concrete constant budgets
+/-- Complete `SimplePlacesContract` on `RouterLink` arenas with concrete constant budgets
 well below `131072 - 128`. -/
 theorem simplePlacesContract {D : Type} (driver : fictionet_stack.device.Device D) :
     SimplePlacesContract driver placesPortNewCost placesSetIpAddrsCost where

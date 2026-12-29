@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.KeptAddrs4

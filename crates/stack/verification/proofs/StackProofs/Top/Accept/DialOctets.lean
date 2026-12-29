@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.PolledRecords
 import StackProofs.Top.Glue.PollTcpRowsRuns

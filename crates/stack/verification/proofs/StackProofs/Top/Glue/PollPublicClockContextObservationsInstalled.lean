@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollDeferredRouteConfig
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4

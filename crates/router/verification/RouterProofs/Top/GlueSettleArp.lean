@@ -3,7 +3,7 @@ import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.AskAt
 
-/-! # ARP settling for router `Places` links
+/-! # ARP settling for `RouterLink` links
 
 Proves `Link::fail_due_arp` preservation of `ExtraSettleInv` and shows that
 `Link::request_header = ok (none, s')` with `owed_up_len = 0` settles `arp_due`
@@ -105,7 +105,7 @@ theorem places_fail_due_arp_loop_spec (now : U64) :
                 obtain rfl := Library.ok_inj hstep
                 have h32 : 32 ≤ s.owed_up_len.val := hfull
                 exact ⟨hinv, Nat.le_refl _, hsent, fun _ _ _ h _ => h, fun h0 => by omega⟩
-              | @queued _ _ _ _ _ _ hroom _ _ _ _ _ hcnt =>
+              | @queued _ _ _ _ _ _ hroom _ _ _ _ hcnt =>
                 simp only [↓reduceIte] at hstep
                 obtain ⟨⟨s1, back⟩, hmut, hstep⟩ := Library.bind_ok_inv hstep
                 change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (s1, back) at hmut
@@ -436,7 +436,7 @@ theorem places_ask_at_due_le {s s' : PLink} {at_ : U64}
     have hge : s.arp_due.val ≤ r.val := by scalar_tac
     exact ⟨Nat.le_refl _, Nat.le_trans hge hrv⟩
 
-/-- `Link::request_header` preserves `ExtraSettleInv` on router `Places`. -/
+/-- `Link::request_header` preserves `ExtraSettleInv` on `RouterLink`. -/
 theorem places_request_header_extra_inv {s s' : PLink}
     {hd : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (hinv : PlacesLinkInv s) (hextra : ExtraSettleInv s)

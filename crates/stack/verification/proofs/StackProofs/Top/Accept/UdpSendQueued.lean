@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.UdpSendRefused
 
 /-! # A datagram a UDP send queued is the one the program asked for

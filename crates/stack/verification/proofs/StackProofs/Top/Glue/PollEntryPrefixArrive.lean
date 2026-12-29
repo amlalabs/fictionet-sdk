@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.SocketDispatch

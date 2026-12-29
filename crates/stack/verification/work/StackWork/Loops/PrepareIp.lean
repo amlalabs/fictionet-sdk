@@ -38,8 +38,8 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : stackOn! lm RA MB)
     (P H K W U : Nat)
     (prepareCost : Bounded (prepare RA MB self.ip self.last_now) P)
     (headerCost : ∀ request, Bounded (header self.link request) H)
-    (knownCost : ∀ link hop, Bounded (fictionet_layer_link.Counted.Link.takes_known lm.mem link hop) K)
-    (wantCost : ∀ link request, Bounded (wantRetry link self.last_now request) W)
+    (knownCost : ∀ (link : lm.State) hop, Bounded (fictionet_layer_link.Counted.Link.takes_known lm.mem link hop) K)
+    (wantCost : ∀ (link : lm.State) request, Bounded (wantRetry link self.last_now request) W)
     (unsentCost : ∀ (ip : StackEffect.StackIp RA MB) why,
       Bounded (unsent RA MB ip self.last_now why) U) :
     Bounded (tx.Stack.prepare_ip lm.mem self)
@@ -78,7 +78,7 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : stackOn! lm RA MB)
         apply (Bounded.bind (K₂ := 0) (unsentCost ip why) (fun _ => Bounded.pure _)).mono
         omega
     · rintro ⟨stack, result⟩
-      apply Bounded.bind (K₂ := 0) (Stack.sync_link_due.bounded _)
+      apply Bounded.bind (K₂ := 0) (Stack.sync_link_due.bounded lm.mem _)
       intro final
       exact Bounded.pure _
 

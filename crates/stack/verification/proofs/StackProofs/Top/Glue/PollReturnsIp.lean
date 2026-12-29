@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import IpLayer.Top.MaxSizes6
 import StackProofs.Effect.UdpMaxSizes

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicPollJoinTurnSent
 
 /-! # A transport turn that sends, for both transports on both media -/

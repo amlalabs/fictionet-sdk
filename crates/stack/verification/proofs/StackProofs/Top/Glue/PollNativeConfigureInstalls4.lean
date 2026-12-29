@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Effect.Stack.ConfigureLoops
 import IpLayer.Top.HostAddresses

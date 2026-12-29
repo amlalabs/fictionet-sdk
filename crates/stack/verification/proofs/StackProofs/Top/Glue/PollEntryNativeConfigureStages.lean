@@ -3,6 +3,7 @@ import FictionetStack.Groups.Stack_configure_loop0
 import IpLayer.Top.SetNow
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
+import LinkLayer.Lemmas.Places
 import Library
 
 open Aeneas Aeneas.Std Result
@@ -22,9 +23,9 @@ private abbrev ConfigureHost (R MB : Usize) :=
 
 def unpackConfigureKept4
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
-      (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × (lm.NdState) ×
-      (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
+      (Array U32 4#usize) × Usize × Usize × lm.Neighbours × Usize × NeighbourHint ×
+      U64 × U64 × lm.NdState ×
+      (Array Owed 8#usize) × Usize × Usize × lm.Notices × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i9, i10,
@@ -41,12 +42,12 @@ def unpackConfigureKept4
 /-- Read the Link state returned by the native IPv6 withdrawal loop. -/
 def unpackConfigureWithdrawals
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
-      (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
-      U64 × U64 × (Array nd.Own 4#usize) × Usize × (Array nd.Neighbour6 8#usize) ×
+      (Array U32 4#usize) × Usize × Usize × lm.Neighbours × Usize × NeighbourHint ×
+      U64 × U64 × (Array nd.Own 4#usize) × Usize × lm.Neighbours6 ×
       (Array nd.Router6 2#usize) × U64 × U64 × U64 × U8 × U32 × U8 × U8 × U64 ×
       (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
       Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × unheld.Unheld × Usize ×
-      (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
+      (Array Owed 8#usize) × Usize × Usize × lm.Notices × Usize × Usize ×
       Usize × U64 × U64 × U64 × When × When × When) : lm.State :=
   match t with
   | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24,

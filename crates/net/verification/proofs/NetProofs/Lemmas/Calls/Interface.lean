@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.Base
+import NetProofs.Lemmas.Calls.InterfaceCore
 import StackProofs.Lemmas.SameVec
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
@@ -14,6 +15,8 @@ open SameVec (thenOk)
 set_option autoImplicit false
 
 namespace NetCalls
+
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 /-- The Ethernet address of the user's hardware address, none on bare IP. -/
 def macOf : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usize)
@@ -38,18 +41,18 @@ def keysOf {A : Type} {acquire : Bool} {R MB : Usize} (b : fictionet_net.net.bui
 
 /-- The stack's constructor and its receive limit, behind Net's `InterfaceOf::new`. -/
 theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {config : fictionet_net.iface.types.Config}
-    {device dev : D} {now : time.Instant} {on : fictionet_net.iface.InterfaceOf R MB}
-    (ran : fictionet_net.iface.InterfaceOf.new R MB driver config device now = ok (.Ok on, dev)) :
+    {device dev : D} {now : time.Instant} {on : InterfaceOn lm R MB}
+    (ran : fictionet_net.iface.InterfaceOf.new R MB lm.mem driver arenas config device now = ok (.Ok on, dev)) :
     ∃ fresh,
-      iface.InterfaceOf.new R MB driver (macOf config.hardware_addr) config.link_sources config.ports config.ipv4_ids
+      iface.InterfaceOf.new R MB lm.mem driver arenas (macOf config.hardware_addr) config.link_sources config.ports config.ipv4_ids
         device now =
         ok (some fresh, dev) ∧
-      iface.settings.InterfaceOf.set_receive_limit fresh config.receive_limit = ok on.core := by
+      iface.settings.InterfaceOf.set_receive_limit lm.mem fresh config.receive_limit = ok on.core := by
   unfold fictionet_net.iface.InterfaceOf.new at ran
   obtain ⟨address, hardware, ran⟩ := Counted.bind_ok_inv ran
   have same : address = macOf config.hardware_addr := by
     revert hardware
-    cases config.hardware_addr <;> simp only [macOf, ok.injEq] <;> exact Eq.symm
+    cases config.hardware_addr <;> simp only [macOf, fictionet_net.iface.station, ok.injEq] <;> exact Eq.symm
   subst same
   obtain ⟨⟨made, left⟩, new, ran⟩ := Counted.bind_ok_inv ran
   cases made with
@@ -63,8 +66,8 @@ theorem iface_new_ok {D : Type} {R MB : Usize} {driver : device.Device D} {confi
 /-- `Builder::interface` is Net's constructor of the interface on the builder's settings, and its keys. -/
 private theorem interface_runs {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
     (b : fictionet_net.net.builder.Builder A acquire R MB) (device : D) (now : time.Instant) :
-    fictionet_net.net.builder.Builder.interface driver b device now = (do
-      let (made, dev) ← fictionet_net.iface.InterfaceOf.new R MB driver (configOf b) device now
+    fictionet_net.net.builder.Builder.interface lm.mem driver b arenas device now = (do
+      let (made, dev) ← fictionet_net.iface.InterfaceOf.new R MB lm.mem driver arenas (configOf b) device now
       ok (match made with
         | .Ok on => .Ok (on, keysOf b)
         | .Err _ => .Err .Device, dev)) := by
@@ -78,12 +81,12 @@ private theorem interface_runs {D : Type} {A : Type} {acquire : Bool} {R MB : Us
 receive limit, on the user's settings. -/
 theorem interface_ok {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
     {b : fictionet_net.net.builder.Builder A acquire R MB} {device dev : D} {now : time.Instant}
-    {on : fictionet_net.iface.InterfaceOf R MB} {keys : fictionet_net.iface.build.SetKeys}
-    (ran : fictionet_net.net.builder.Builder.interface driver b device now = ok (.Ok (on, keys), dev)) :
+    {on : InterfaceOn lm R MB} {keys : fictionet_net.iface.build.SetKeys}
+    (ran : fictionet_net.net.builder.Builder.interface lm.mem driver b arenas device now = ok (.Ok (on, keys), dev)) :
     ∃ fresh,
-      iface.InterfaceOf.new R MB driver (macOf b.hardware) (configOf b).link_sources (configOf b).ports
+      iface.InterfaceOf.new R MB lm.mem driver arenas (macOf b.hardware) (configOf b).link_sources (configOf b).ports
         (configOf b).ipv4_ids device now = ok (some fresh, dev) ∧
-      iface.settings.InterfaceOf.set_receive_limit fresh b.receive_limit = ok on.core ∧ keys = keysOf b := by
+      iface.settings.InterfaceOf.set_receive_limit lm.mem fresh b.receive_limit = ok on.core ∧ keys = keysOf b := by
   rw [interface_runs] at ran
   obtain ⟨⟨made, left⟩, new, ran⟩ := Counted.bind_ok_inv ran
   cases made <;> cases Library.ok_inj ran
@@ -91,19 +94,20 @@ theorem interface_ok {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driv
   exact ⟨fresh, made, limit, rfl⟩
 
 /-- Net's constructor of the interface always answers, and leaves the device as it was: an interface exactly when
-the device, the hardware address and the arenas suit each other. -/
+the link has room on its arenas, and the device, the hardware address and the IP arenas suit each other. -/
 private theorem iface_new_answers {D : Type} {R MB : Usize} {driver : device.Device D} {dev : D}
     {caps : device.DeviceCapabilities} (capable : driver.capabilities dev = ok caps)
     (config : fictionet_net.iface.types.Config) (now : time.Instant) :
-    (DeviceSuits R MB caps (macOf config.hardware_addr) ∧ ∃ on,
-        fictionet_net.iface.InterfaceOf.new R MB driver config dev now = ok (.Ok on, dev)) ∨
-      (¬ DeviceSuits R MB caps (macOf config.hardware_addr) ∧
-        fictionet_net.iface.InterfaceOf.new R MB driver config dev now = ok (.Err (), dev)) := by
-  obtain ⟨made, run, suits, _⟩ := interface_new_answers R MB capable (macOf config.hardware_addr)
+    ((StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf config.hardware_addr)) ∧ ∃ on,
+        fictionet_net.iface.InterfaceOf.new R MB lm.mem driver arenas config dev now = ok (.Ok on, dev)) ∨
+      (¬ (StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf config.hardware_addr)) ∧
+        fictionet_net.iface.InterfaceOf.new R MB lm.mem driver arenas config dev now = ok (.Err (), dev)) := by
+  obtain ⟨made, run, suits, _⟩ := interface_new_answers R MB arenas capable (macOf config.hardware_addr)
     config.link_sources config.ports config.ipv4_ids now
   unfold fictionet_net.iface.InterfaceOf.new
   generalize config.hardware_addr = hardware at run suits ⊢
-  cases hardware <;> simp only [macOf] at run suits ⊢ <;> simp only [Std.bind_ok, run] <;> cases made with
+  cases hardware <;> simp only [macOf] at run suits ⊢ <;>
+    simp only [fictionet_net.iface.station, Std.bind_ok, run] <;> cases made with
   | none => exact .inr ⟨by simpa using suits, rfl⟩
   | some below =>
     refine .inl ⟨by simpa using suits, ?_⟩
@@ -113,12 +117,12 @@ private theorem iface_new_answers {D : Type} {R MB : Usize} {driver : device.Dev
 theorem interface_cases {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
     {caps : device.DeviceCapabilities} (capable : driver.capabilities dev = ok caps)
     (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
-    (¬ DeviceSuits R MB caps (macOf b.hardware) ∧
-        fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Err .Device, dev)) ∨
-      (DeviceSuits R MB caps (macOf b.hardware) ∧ ∃ on,
-        fictionet_net.net.builder.Builder.interface driver b dev now = ok (.Ok (on, keysOf b), dev)) := by
+    (¬ (StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf b.hardware)) ∧
+        fictionet_net.net.builder.Builder.interface lm.mem driver b arenas dev now = ok (.Err .Device, dev)) ∨
+      ((StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf b.hardware)) ∧ ∃ on,
+        fictionet_net.net.builder.Builder.interface lm.mem driver b arenas dev now = ok (.Ok (on, keysOf b), dev)) := by
   rw [interface_runs]
-  rcases iface_new_answers (R := R) (MB := MB) capable (configOf b) now with ⟨suits, on, run⟩ | ⟨refused, run⟩
+  rcases iface_new_answers (R := R) (MB := MB) (arenas := arenas) capable (configOf b) now with ⟨suits, on, run⟩ | ⟨refused, run⟩
   · exact .inr ⟨suits, on, thenOk run rfl⟩
   · exact .inl ⟨refused, thenOk run rfl⟩
 

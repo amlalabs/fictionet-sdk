@@ -1,11 +1,12 @@
 import FictionetRouter.Groups.places_CONFIG
-import FictionetRouter.Groups.places_empty
-import FictionetRouter.Groups.places_Places
-import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
+import FictionetLayerLink.Groups.memory_ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_router
+import FictionetLayerLink.Groups.memory_RouterLink
+import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 import FictionetLayerLink.Groups.Medium
 import FictionetLayerLink.Groups.nd_Enabled
 import FictionetLayerLink.Groups.memory_Config
 import FictionetLayerLink.Groups.memory_Layout
+import CodecMeaning
 import Library
 
 /-! # Effect lemmas for `places`
@@ -29,17 +30,17 @@ def routerLayout : memory.Layout :=
 
 /-- The `Memory` instance for router ports. -/
 abbrev placesMem :=
-  places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+  memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
-/-- Link state parameterized by router `Places`. -/
+/-- Link state parameterized by `RouterLink`. -/
 abbrev PLink :=
-  Link places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  Link memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
     (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
-/-- Neighbor Discovery state parameterized by router `Places`. -/
+/-- Neighbor Discovery state parameterized by `RouterLink`. -/
 abbrev PNd :=
-  nd.Nd places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  nd.Nd memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
     (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
@@ -55,13 +56,10 @@ theorem places_config_ok : places.CONFIG = ok routerConfig := by
     exact hr
   simp only [hmul, Std.bind_ok]
 
-/-- `places::empty` returns empty link arenas for a router port. -/
+/-- `Arenas::router` returns empty link arenas for a router port. -/
 theorem places_empty_ok :
-    ∃ arenas, places.empty = ok arenas := by
-  unfold places.empty
-    memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays
-  simp only [Std.bind_ok]
-  exact ⟨_, rfl⟩
+    ∃ arenas, memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router = ok arenas :=
+  ⟨_, rfl⟩
 
 private theorem router_owed_places : memory.owed_up_places 16#usize 8#usize 8#usize = ok 32#usize := by
   have hplaces : core.num.Usize.saturating_add
@@ -73,27 +71,35 @@ private theorem router_owed_places : memory.owed_up_places 16#usize 8#usize 8#us
     omega
   simp only [memory.owed_up_places, lift, Std.bind_ok, hplaces]
 
+private theorem router_neighbours_beside : memory.at_least_one_beside 8#usize 2#usize = ok 8#usize := by
+  have three := core.num.Usize.saturating_add_val_eq 2#usize 1#usize
+  unfold memory.at_least_one_beside
+  simp only [lift, Std.bind_ok]
+  exact ite_eq_right (by scalar_tac)
+
 /-- `memory::layout` succeeds on `routerConfig`. -/
 theorem router_layout_ok : memory.layout routerConfig = ok routerLayout := by
   simp only [memory.layout, routerConfig, memory.Config.DEFAULT, ADDRESSES, NEIGHBOURS,
     nd.NEIGHBOURS6, nd.ROUTERS6, nd.DESTS6, OWED, OWED_UP, memory.at_least_one, memory.at_least_two,
     ↓reduceIte, show (8#usize : Usize) ≠ 0#usize by decide,
-    show ¬ (2#usize : Usize) < 2#usize by decide, Std.bind_ok, router_owed_places, routerLayout]
+    show ¬ (2#usize : Usize) < 2#usize by decide, Std.bind_ok, router_neighbours_beside, router_owed_places, routerLayout]
 
 private theorem array_as_ref_ok {α : Type} {n : Usize} (a : Std.Array α n) :
     Array.Insts.CoreConvertAsRefSlice.as_ref a = ok a.to_slice := rfl
 
-/-- Every `Arenas Places` fits `routerLayout`. -/
+/-- Every `Arenas RouterLink` fits `routerLayout`. -/
 theorem places_arenas_fit
-    (arenas : memory.Arenas places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+    (arenas : memory.Arenas memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
       (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
       (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)) :
     memory.Arenas.fit placesMem arenas routerLayout = ok true := by
   have hlen {α : Type} {n : Usize} (a : Std.Array α n) : a.to_slice.len = n := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice, a.property]
-  simp only [memory.Arenas.fit, array_as_ref_ok, Std.bind_ok, hlen, routerLayout,
-    router_owed_places]
+  obtain ⟨failures, sum, failuresVal⟩ := CodecMeaning.checked_add_ok 8#usize 8#usize (by scalar_tac)
+  obtain ⟨needed, total, neededVal⟩ := CodecMeaning.checked_add_ok failures 16#usize (by scalar_tac)
+  simp only [memory.Arenas.fit, array_as_ref_ok, lift, Std.bind_ok, hlen, routerLayout, sum, total]
   simp
+  scalar_tac
 
 end RouterProofs.Effect.Places

@@ -20,6 +20,8 @@ open LinkLayerTop (arrive_keeps_receive_limit refused_keeps_receive_limit)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- Link's `LeftOnly` clause: every frame Link left alone is a control frame left while Link's
@@ -32,15 +34,15 @@ abbrev LinkLeftOnly (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Ca
 /-- Normal-tail Link relation together with `LinkLeftOnly`. -/
 abbrev LinkLeftNormalFrom (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down)
-    (Rel : p.link.State → List LinkConfigEv → List PollLinkEv → Prop) (l₀ : List LinkConfigEv) :
-    p.link.State → List LinkConfigEv → List PollLinkEv → Prop :=
+    (Rel : lm.State → List LinkConfigEv → List PollLinkEv → Prop) (l₀ : List LinkConfigEv) :
+    lm.State → List LinkConfigEv → List PollLinkEv → Prop :=
   fun s l h => LinkNormalFrom Rel l₀ s l h ∧ LinkLeftOnly r l h
 
 /-- Normal-tail `MeetsRfc` with `LinkLeftOnly` for every Link medium. -/
 theorem configuredLinkRelForMedium_leftNormal_meets_rfc
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (hmtu : cfg.deviceMtu = deviceMtu.val)
     (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) (ahead : Prop := False) :
-    MeetsRfc p.link.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
+    MeetsRfc lm.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (LinkLeftNormalFrom (linkConfigRfc cfg) (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
@@ -75,7 +77,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       · exact absurd held (bare.nothing_held_back now)
   | Ethernet =>
     by_cases h1280 : 1280 ≤ deviceMtu.val
-    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
+    · have hrel : configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
         simp [configuredLinkLogRelForMedium, h1280]
       simp only [hrel] at rel ⊢
       obtain ⟨⟨eth, lim⟩, tail⟩ := rel
@@ -92,7 +94,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
           ⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
           fun left => left.append_log.leave (StackAccept.kept_of_offered ((linkConfigRel_logsOwn cfg).kept after)) control
             (after.not_finished waits), at_, on⟩
-    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
+    · have hrel : configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
         simp [configuredLinkLogRelForMedium, h1280]
       simp only [hrel] at rel ⊢
       obtain ⟨⟨eth, lim⟩, tail⟩ := rel

@@ -60,16 +60,16 @@ abbrev ipTransportsLearn (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R
     (transportsT tcpMem udpMem).LayerInst (ipTakes ipMem) (ipTold ipMem) (transportsLearn tcpMem udpMem)
 
 /-- The stack's own shape, `Chain Link (Chain Ip (Pair Tcp Udp))`. -/
-abbrev stackShapeT (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+abbrev stackShapeT (lm : _root_.Link.Calls.LinkMemory) (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU) :=
   chainT (ipTransportsT ipMem tcpMem udpMem) lm.takes linkTold (ipTransportsLearn ipMem tcpMem udpMem)
 
 /-- The interface's shape, `Chain (Chain Link Ip) (Pair Tcp Udp)`. -/
-abbrev ifaceShapeT (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+abbrev ifaceShapeT (lm : _root_.Link.Calls.LinkMemory) (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU) :=
-  chainT (transportsT tcpMem udpMem) (linkIpTakes ipMem) (linkIpTold ipMem) (transportsLearn tcpMem udpMem)
+  chainT (transportsT tcpMem udpMem) (linkIpTakes lm ipMem) (linkIpTold lm ipMem) (transportsLearn tcpMem udpMem)
 
 /-- The open TCP API on a device of IP MTU `deviceMtu`: the calls TCP
 admits there (`TcpProtoSpec.HostCalls.tcpAdmits`). -/
@@ -118,7 +118,7 @@ theorem linkIp_transports_calls
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU) {H : Type}
     {inv : _ → H → Prop} :
-    JoinCalls (linkIpTakes ipMem).LayerInst (transportsT tcpMem udpMem).LayerInst inv :=
+    JoinCalls (linkIpTakes lm ipMem).LayerInst (transportsT tcpMem udpMem).LayerInst inv :=
   JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
 
 section Hands

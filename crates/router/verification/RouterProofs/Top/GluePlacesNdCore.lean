@@ -1,11 +1,11 @@
 import RouterProofs.Top.GluePlacesBase
 
-/-! # Router `Places` IPv6 ND query, victim, unheld, and ring-sweep totality
+/-! # Router `RouterLink` IPv6 ND query, victim, unheld, and ring-sweep totality
 
 Proves totality of `nd::Nd::{set_dest,is_router,victim}`,
 `Link::{owes_failure,has_resolution_credit}`,
 `discovery::Link::{claim_of,remove_router,pass_router,forget6,give_up_place,drop_owed_na_to}`,
-and `unheld::Unheld::note` on router `Places`. -/
+and `unheld::Unheld::note` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -110,7 +110,7 @@ private theorem places_owes_failure_loop_ok (start len : Usize)
     intro k hm hk
     have hlt : k < len := by scalar_tac
     have h32u : Slice.len owed = 32#usize := UScalar.eq_of_val_eq (by simpa [Slice.len_val] using h32)
-    obtain ⟨pl, hpl, hplv⟩ := LinkLayerArp.ring_at_spec start k 32#usize hs (by scalar_tac) (by decide)
+    obtain ⟨pl, hpl, hplv⟩ := LinkLayerState.ring_at_spec start k 32#usize hs (by scalar_tac)
     have hplt : pl.val < owed.length := by rw [h32, hplv]; exact Nat.mod_lt _ (by decide)
     obtain ⟨ou, hou, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec owed pl hplt)
     obtain ⟨k1, hk1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
@@ -221,8 +221,8 @@ theorem places_has_resolution_credit_ok (s : PLink) (ipv6 : Bool) (hinv : Places
     dsimp only [res]; split <;> rfl
   have hresle : res.val ≤ 1 := by dsimp only [res]; split <;> decide
   have hup := hinv.owed_up_len_le
-  obtain ⟨i, hi, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := s.owed_up_len) (y := p1) (by scalar_tac))
-  obtain ⟨i1, hi1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := res) (by scalar_tac))
+  obtain ⟨i, hi, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := p1) (y := res) (by scalar_tac))
+  obtain ⟨left, hleft, _⟩ := Library.sub_ok 32#usize s.owed_up_len hup
   change ∃ (b : Bool), (do
     let nbs ← Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours
     let ipv4_pending ← Link.has_resolution_credit_loop0 nbs 0#usize 0#usize
@@ -230,11 +230,11 @@ theorem places_has_resolution_credit_ok (s : PLink) (ipv6 : Bool) (hinv : Places
     let ipv6_pending ← Link.has_resolution_credit_loop1 cache 0#usize 0#usize
     let pending1 ← ipv4_pending + ipv6_pending
     let reserve ← if (¬ ipv6) && (ipv6_pending = 0#usize) then ok 1#usize else ok 0#usize
-    let i ← s.owed_up_len + pending1
-    let i1 ← i + reserve
-    let i2 ← Link.up_capacity Effect.Places.placesMem s
-    ok (decide (i1 < i2))) = ok b
-  exact ⟨decide (i1 < 32#usize), by simp only [LinkLayerState.array_as_ref_eq, hp4, hp6, hp1, hres, hi, hi1,
+    let i ← pending1 + reserve
+    let i1 ← Link.up_capacity Effect.Places.placesMem s
+    let i2 ← i1 - s.owed_up_len
+    ok (decide (i < i2))) = ok b
+  exact ⟨decide (i < left), by simp only [LinkLayerState.array_as_ref_eq, hp4, hp6, hp1, hres, hi, hleft,
     Effect.Interface.places_up_capacity_eq, Std.bind_ok]⟩
 
 theorem places_nd_is_router_false (s : PLink) (addr : U128) (hinv : PlacesLinkInv s) :
@@ -621,25 +621,8 @@ theorem places_give_up_place_ok (s : PLink) (ev : nd.Neighbour6) (hinv : PlacesL
     | true => exact ⟨true, s, by simp [Std.bind_ok]⟩
     | false =>
       simp only [Effect.Interface.places_up_capacity_eq, Std.bind_ok]
-      by_cases hroom : s.owed_up_len.val < 32
-      · have hfits : s.owed_up_start.val + s.owed_up_len.val ≤ Usize.max := by
-          have := hinv.owed_up_start_lt; have := hinv.owed_up_len_le; scalar_tac
-        let pval := if 32 ≤ s.owed_up_start.val + s.owed_up_len.val
-          then s.owed_up_start.val + s.owed_up_len.val - 32
-          else s.owed_up_start.val + s.owed_up_len.val
-        have hp32 : pval < 32 := by dsimp only [pval]; have := hinv.owed_up_start_lt; split <;> omega
-        let place : Usize := UScalar.ofNatCore pval (by scalar_tac)
-        have h32 : s.owed_up.to_slice.length = 32 := by
-          simp [Slice.length, Array.val_to_slice, s.owed_up.property]
-        obtain ⟨ring', hwrite, _⟩ := LinkStationSend.ok_of_spec
-          (Slice.update_spec s.owed_up.to_slice place (OwedUp.GivenUp ev.address) (by rw [h32]; exact hp32))
-        let len : Usize := UScalar.ofNatCore (s.owed_up_len.val + 1) (by scalar_tac)
-        exact ⟨true, { s with owed_up := LinkLayerState.arrayMutBack s.owed_up ring', owed_up_len := len },
-          (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize true _).mpr
-            (.queued hroom (Effect.Interface.places_up_capacity_eq s) hfits rfl
-              (LinkLayerState.array_as_mut_eq s.owed_up) hwrite rfl)⟩
-      · exact ⟨false, s, (LinkEffect.queue_up_effect Effect.Places.placesMem s _ 32#usize false s).mpr
-          (.full (Nat.le_of_not_lt hroom))⟩
+      obtain ⟨b, s', run, _⟩ := places_queue_up_ok s (.GivenUp ev.address) 32#usize hinv (Nat.le_refl _)
+      exact ⟨b, s', run⟩
 
 theorem places_drop_owed_na_to_ok (s : PLink) (dst : U128) (hinv : PlacesLinkInv s) :
     ∃ s', discovery.Link.drop_owed_na_to Effect.Places.placesMem s dst = ok s' := by

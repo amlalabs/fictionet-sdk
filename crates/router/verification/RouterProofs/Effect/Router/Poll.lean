@@ -36,7 +36,7 @@ theorem receive_frame_ok (self : router.Router Ports Routes Slots R) (port : Usi
     (hhand : ∃ sl back, queue.Queue.at_hand_mut slotRoom self.queue = ok (sl, back))
     (hlink : ∀ (used : interface.Used D) ms bytes,
       ∃ a l, fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         used.link ms { bytes } = ok (a, l))
     (hkeep : ∀ (sl : memory.Slot MTU)
       (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))

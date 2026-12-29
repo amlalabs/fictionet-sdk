@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.BindUdp
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 import StackProofs.Top.Glue.PollStandardStackCopy

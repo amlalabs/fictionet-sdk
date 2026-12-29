@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.OwedTurnStep
 import StackProofs.Top.Accept.RecordedOrder
 import StackProofs.Top.Glue.LowerDrain
@@ -80,7 +79,7 @@ private def Silent (driver : device.Device D) (dev₀ : D) (s : ifaceOn! lm R MB
   BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
 
 private theorem silent_kept (dev₀ : D) :
-    EgressPhaseKeep (R := R) (MB := MB) (Silent driver dev₀) true driver now tcp udp where
+    EgressPhaseKeep (R := R) (MB := MB) (Silent (lm := lm) driver dev₀) true driver now tcp udp where
   lower_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨_, more, left, order, ⟨sent, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
@@ -118,7 +117,7 @@ private theorem owed_loop_on {start out : State}
     obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
-      have kept := silent_kept (R := R) (MB := MB) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
+      have kept := silent_kept (lm := lm) (R := R) (MB := MB) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
       have first := kept.lookups (EgressEnd.settle_iface settled) (kept.rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
       rw [← device] at first
       cases resume with

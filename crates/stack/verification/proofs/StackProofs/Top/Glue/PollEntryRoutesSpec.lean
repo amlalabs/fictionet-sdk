@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollReach
 import UdpLayer.Top.Join.ReportPullReadback
 import StackProofs.Top.Glue.PollEntryRoutesFactor

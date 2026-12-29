@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached

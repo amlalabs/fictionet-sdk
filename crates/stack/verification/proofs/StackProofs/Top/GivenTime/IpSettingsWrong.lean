@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Configure6.Answers
 import StackProofs.Top.GivenTime.IpOwing
 import StackProofs.Effect.Stack.FreshIp
@@ -19,22 +18,22 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable (lm : _root_.Link.Calls.LinkMemory)
 
 namespace StackAccept
 
 variable {R MB : Usize}
 
 /-- The setters that ship, but `set_any_ip` hands IP zero for the stack's clock. -/
-def anyIpAtZero : Setters :=
-  { shippedSetters with
+def anyIpAtZero : Setters lm :=
+  { shippedSetters lm with
     setAnyIp := fun s on => do
       let ip ← Ip.set_any_ip (ipMem _ _) s.ip 0#u64 on
       Stack.copied lm.mem { s with ip := ip } }
 
 /-- The setters that ship, but `configure` hands IP zero for the stack's clock. -/
-def configureAtZero : Setters :=
-  { shippedSetters with
+def configureAtZero : Setters lm :=
+  { shippedSetters lm with
     configure := fun s v4 n4 v6 n6 routing => do
       let (accepted, ip) ← configureAt 0#u64 s.ip v4 n4 v6 n6 routing
       let s ← Stack.copied lm.mem { s with ip := ip }
@@ -62,13 +61,13 @@ private theorem any_ip_off_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (now : U
   rw [run4, bind_tc_ok, run6, bind_tc_ok]
 
 /-- **Refused**: at 5 seconds the message must go no more, and that stack leaves it. -/
-theorem anyIpAtZero_refused (s : stackOn! lm R MB) (room : 40 ≤ MB.val) : ¬ PassesClock anyIpAtZero := by
+theorem anyIpAtZero_refused (s : stackOn! lm R MB) (room : 40 ≤ MB.val) : ¬ PassesClock (anyIpAtZero lm) := by
   intro passes
   let before : stackOn! lm R MB := { s with last_now := 5000#u64, ip := { s.ip with host := owing room s.ip.host } }
   obtain ⟨wrong, gave, left⟩ := any_ip_off_at room s.ip 0#u64
   obtain ⟨right, due, none_⟩ := any_ip_off_at room s.ip 5000#u64
   obtain ⟨after, copied⟩ := stack_copied_returns { before with ip := wrong }
-  have ran : anyIpAtZero.setAnyIp before false = ok after := by
+  have ran : (anyIpAtZero lm).setAnyIp before false = ok after := by
     change (do let ip ← Ip.set_any_ip (ipMem R MB) before.ip 0#u64 false; Stack.copied lm.mem { before with ip := ip }) = _
     rw [gave, bind_tc_ok]
     exact copied
@@ -219,13 +218,13 @@ private theorem configured_at (room : 40 ≤ MB.val) (ip : IpHeld R MB) (ready :
 
 /-- **Refused**, for the same reason, when the addresses and routes are set. -/
 theorem configureAtZero_refused (s : stackOn! lm R MB) (room : 40 ≤ MB.val) (ready : IpConfigReady s.ip) :
-    ¬ PassesClock configureAtZero := by
+    ¬ PassesClock (configureAtZero lm) := by
   intro passes
   let before : stackOn! lm R MB := { s with last_now := 5000#u64, ip := { s.ip with host := owing room s.ip.host } }
   obtain ⟨wrong, gave, left⟩ := configured_at room s.ip ready 0#u64
   obtain ⟨right, due, none_⟩ := configured_at room s.ip ready 5000#u64
   obtain ⟨after, copied⟩ := stack_copied_returns { before with ip := wrong }
-  have ran : configureAtZero.configure before noFour 0#usize oneSix 1#usize again = ok (true, after) := by
+  have ran : (configureAtZero lm).configure before noFour 0#usize oneSix 1#usize again = ok (true, after) := by
     change (do
       let (accepted, ip) ← configureAt 0#u64 before.ip noFour 0#usize oneSix 1#usize again
       let s ← Stack.copied lm.mem { before with ip := ip }

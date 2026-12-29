@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryFailedV6
 import StackProofs.Top.Glue.PollPublicPollJoinReportsJoined
 import StackProofs.Top.Glue.PollPublicPollJoinReportsUdp

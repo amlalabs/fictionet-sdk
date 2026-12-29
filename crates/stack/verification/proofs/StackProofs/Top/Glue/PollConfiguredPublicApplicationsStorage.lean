@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsCore
 
 /-! # Types of the two standard storage forms

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.AddressesShown
 import StackProofs.Top.Accept.CommitsAsked
@@ -56,7 +55,7 @@ theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : Address
 /-- When `active_ends` accepts a named local address, that address passed `unspecified = false`. -/
 private theorem active_ends_named_not_unspecified {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool} {a : addresses.Address}
-    (run : sockets.tcp_calls.active_ends p.link.mem cx stack remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn)))
     (asked : from_.address = some a) : sockets.udp_calls.unspecified a = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok, asked] at run
   repeat' first

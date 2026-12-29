@@ -19,16 +19,16 @@ noncomputable def discovery.Link.absent_install_cost (N : Nat) : Nat :=
   1 + (Link.ipv6_disabled.cost + (nd.is_multicast.cost + (8 +
     ((2 + N * (9 + 3 * N)) + (9 + (nd.Nd.own_capacity.cost +
       (nd.Nd.draw.cost + discovery.active_at.cost + Link.schedule.cost +
-        discovery.Link.new_own.cost + 1 + 5)))))))
+        discovery.Link.new_own.cost + 1 + 6)))))))
 
 /-- The place read of `configure` fits in what an absent address saves. -/
-theorem discovery.Link.absent_install_cost_fits (N : Nat) :
-    8 + discovery.Link.absent_install_cost N ≤ discovery.Link.configured_install_cost N := by
-  have whole : discovery.Link.configured_install_cost N =
+theorem discovery.Link.absent_install_cost_fits (N P : Nat) :
+    8 + discovery.Link.absent_install_cost N ≤ discovery.Link.configured_install_cost N P := by
+  have whole : discovery.Link.configured_install_cost N P =
     1 + (Link.ipv6_disabled.cost + (nd.is_multicast.cost + (8 + (1 +
-      ((2 + N * (9 + 3 * N)) + ((1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))) +
+      ((2 + N * (9 + 3 * N)) + ((1 + (8 + (12 + (1 + discovery.Link.configured_due_cost P)))) +
         (nd.Nd.own_capacity.cost + (nd.Nd.draw.cost + discovery.active_at.cost +
-          Link.schedule.cost + discovery.Link.new_own.cost + 1 + 5)))))))) := rfl
+          Link.schedule.cost + discovery.Link.new_own.cost + 1 + 6)))))))) := rfl
   rw [whole]
   unfold discovery.Link.absent_install_cost
   omega
@@ -88,7 +88,7 @@ theorem discovery.Link.install_absent_work (self : lm.State) (now : U64)
     apply Bounded.bind (nd.Nd.own_capacity.bounded lm.mem updated.nd)
     intro capacity
     clear frame outRun ndEq dropRun run native absent
-    have owe := Link.owe_up_configured_work
+    have owe := Link.owe_up_configured_work (lm := lm)
     bound_done_split
 
 theorem discovery.Link.request_install_absent_work (self : lm.State) (now : U64)

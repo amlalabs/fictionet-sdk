@@ -1,6 +1,6 @@
 import RouterProofs.Top.GlueSettleInv
 
-/-! # ND6 `next_due` bounds and `due` soundness for router `Places` links
+/-! # ND6 `next_due` bounds and `due` soundness for `RouterLink` links
 
 Proves:
 1. `places_next_due_le_dad_and_ns`: `discovery::Link::next_due` produces a `due`

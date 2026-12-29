@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HeaderReady
 import IpLayer.Top.HeaderReplay6
 import StackProofs.Top.Glue.PollNetworkMost

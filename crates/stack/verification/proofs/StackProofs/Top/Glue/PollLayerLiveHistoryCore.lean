@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.PollTcpRowsAgree
 import LinkLayer.Top.Nd.Bridge

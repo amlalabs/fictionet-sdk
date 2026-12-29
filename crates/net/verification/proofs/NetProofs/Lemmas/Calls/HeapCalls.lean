@@ -158,6 +158,15 @@ theorem join {x : X} {As : Multiset (Type × Usize) → Prop} {run : Result (Opt
     rw [back, bind_ok, bind_ok, left]
     exact .inr ⟨last, rfl, gone, short.mono part⟩
 
+/-- A last step while `x` is held: both, or neither. -/
+theorem both {x : X} {run : Result (Option Y × H)} {goodY : Y → Prop} (keeps : Keeps heap log)
+    (held : Holding heap log start h one x (Owns x)) (is : good x) (second : Gives heap log h two run goodY) :
+    Gives heap log start (one + two) (do let (y, h) ← run; fictionet_net.iface.heap.with heap h x y)
+      (fun xy => good xy.1 ∧ goodY xy.2) := by
+  have steps := join (f := ok) (good' := fun xy => good xy.1 ∧ goodY xy.2) keeps held second (fun _ => rfl) fun isY own =>
+    .done rfl ⟨is, isY⟩ (own.as fun ⟨_, _, one, two, all⟩ => all ▸ .pair one two)
+  simpa using steps
+
 end Gives
 
 /-- `places`: a block of `n` times `value`. -/

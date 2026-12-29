@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.HeadlineJoin
 import StackProofs.Lemmas.StackStorageSliceVec
 
@@ -70,7 +69,7 @@ theorem iface_reach_joined_open_api_borrowed
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ deviceMtu = ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new (borrowUdpMemory boot) udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
-    (run : Reach (ifaceShapeT borrowIpMemory borrowTcpMemory (borrowUdpMemory boot))
+    (run : Reach (ifaceShapeT lm borrowIpMemory borrowTcpMemory (borrowUdpMemory boot))
       (chainApi (pairApi (tcpHostApiOn borrowTcpMemory deviceMtu) (udpApi (borrowUdpMemory boot))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
@@ -84,7 +83,7 @@ theorem iface_reach_joined_open_api_borrowed
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
           lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-        deviceMtu)
+        linkArenas.owed_up.val.length deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -172,7 +171,7 @@ theorem stack_reach_joined_open_api_borrowed
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory tcp₁ deviceMtu = ok s₀.upper.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new (borrowUdpMemory boot) udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
-    (run : Reach (stackShapeT borrowIpMemory borrowTcpMemory (borrowUdpMemory boot))
+    (run : Reach (stackShapeT lm borrowIpMemory borrowTcpMemory (borrowUdpMemory boot))
       (chainApi (chainApi (pairApi (tcpHostApiOn borrowTcpMemory deviceMtu) (udpApi (borrowUdpMemory boot)))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
@@ -186,7 +185,7 @@ theorem stack_reach_joined_open_api_borrowed
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
           lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-        deviceMtu)
+        linkArenas.owed_up.val.length deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -274,7 +273,7 @@ theorem iface_reach_joined_open_api_vec
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ deviceMtu = ok s₀.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new (vecUdpMemory boot) udpCfg udpHost udpArenas =
       ok (some s₀.upper.second))
-    (run : Reach (ifaceShapeT vecIpMemory vecTcpMemory (vecUdpMemory boot))
+    (run : Reach (ifaceShapeT lm vecIpMemory vecTcpMemory (vecUdpMemory boot))
       (chainApi (pairApi (tcpHostApiOn vecTcpMemory deviceMtu) (udpApi (vecUdpMemory boot))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
@@ -288,7 +287,7 @@ theorem iface_reach_joined_open_api_vec
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
           lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-        deviceMtu)
+        linkArenas.owed_up.val.length deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -376,7 +375,7 @@ theorem stack_reach_joined_open_api_vec
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp₁ deviceMtu = ok s₀.upper.upper.first)
     (startUdp : fictionet_layer_udp.Udp.new (vecUdpMemory boot) udpCfg udpHost udpArenas =
       ok (some s₀.upper.upper.second))
-    (run : Reach (stackShapeT vecIpMemory vecTcpMemory (vecUdpMemory boot))
+    (run : Reach (stackShapeT lm vecIpMemory vecTcpMemory (vecUdpMemory boot))
       (chainApi (chainApi (pairApi (tcpHostApiOn vecTcpMemory deviceMtu) (udpApi (vecUdpMemory boot)))))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
       s₀ (pairSized (fun _ _ => True) (fun _ _ => True)) s) :
@@ -390,7 +389,7 @@ theorem stack_reach_joined_open_api_vec
         fictionet_layer_link.nd.REACHABLE_TIME_MS
         (_root_.Link.Calls.linkRouterPlaces
           lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst linkArenas.routers6)
-        deviceMtu)
+        linkArenas.owed_up.val.length deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
       (FictionetSpec.Ip.Ipv4IdentificationCounted (IpLayerTop.ipIdCounter ipCfg))
       (RfcFormIpReading.ipHostsOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu

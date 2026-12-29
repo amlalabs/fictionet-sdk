@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.ClockedAdvance
 import StackProofs.Top.Accept.DeviceClock
 import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
@@ -48,7 +47,7 @@ theorem poll_egress_now {driver : device.Device D} {tcp : sockets.TcpMemory TM T
     (ready : LowerStackReady start.ifaceState.stack)
     (most : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (run : iface.egress.InterfaceOf.poll_egress p.link.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     out.ifaceState.now.micros.val = max start.ifaceState.now.micros.val timestamp.micros.val := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, native⟩ :=
@@ -64,7 +63,7 @@ theorem poll_ingress_single_now {driver : device.Device D} {tcp : sockets.TcpMem
     (ready : LowerStackReady start.ifaceState.stack)
     (most : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     out.ifaceState.now.micros.val = max start.ifaceState.now.micros.val timestamp.micros.val := by
   obtain ⟨eff, timed, cfg, acquiring, active, prepared, frame, native⟩ := ingress_single_run_iff.mp run

@@ -9,6 +9,7 @@ import StackProofs.Effect.Tx.PrepareIp
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
@@ -41,13 +42,13 @@ variable {R MB : Usize}
     `tx.Stack.needs_ip_drain s` returns `ok true`. With no queued ICMP
     or expiring reassembly or routes, preparation clears a due send retry
     and leaves no IP deadline. -/
-theorem needs_ip_drain_complete_rfc (s : stackOn! lm R MB) :
+theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip = ok w →
       w.val ≤ s.last_now.val →
-      tx.Stack.needs_ip_drain lm.mem s = ok true) ∧
+      tx.Stack.needs_ip_drain m.mem s = ok true) ∧
     (0 < s.ip.host.want_wake.val →
       s.ip.host.want_wake.val ≤ s.last_now.val →
       s.ip.host.icmp.len = 0#usize →
@@ -55,7 +56,7 @@ theorem needs_ip_drain_complete_rfc (s : stackOn! lm R MB) :
       s.ip.host.routes6_len = 0#usize →
       s.ip.reasm.earliest = core.num.U64.MAX →
       FictionetSpec.Ip.ipv6MinMtu ≤ s.ip.host.config.mtu.val →
-      ∃ s', tx.Stack.prepare_ip lm.mem s = ok (none, s') ∧
+      ∃ s', tx.Stack.prepare_ip m.mem s = ok (none, s') ∧
         s'.ip.host.want_wake = core.num.U64.MAX ∧
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         ∃ deadline,
@@ -149,8 +150,8 @@ theorem needs_ip_drain_complete_rfc (s : stackOn! lm R MB) :
       rw [show { s.ip.host with want_wake := core.num.U64.MAX } = h0 from rfl]
       change (fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) >>= _) = _
       simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
-    let s' : stackOn! lm R MB := { s with ip := ip1 }
-    have hstack_prep : tx.Stack.prepare_ip lm.mem s = ok (none, s') :=
+    let s' : stackOn! m R MB := { s with ip := ip1 }
+    have hstack_prep : tx.Stack.prepare_ip m.mem s = ok (none, s') :=
       StackEffect.Tx.prepare_ip_empty s ip1 hprep
     refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
       by change _ ≤ h1.config.mtu.val; rw [hclk_frame]; exact hmtu, ?_⟩

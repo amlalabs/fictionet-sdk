@@ -10,7 +10,7 @@ import CoreProofs.Lemmas.Counted
 
 A quiet poll leaves every active port with `has_more = false`, `wake > ms`,
 and a link whose `wake` is strictly past `ms` (`ms = table.now_ms()`).
-Because `Places::IS_ROUTER = true`, `Router::poll` runs `run_timers` on all
+Because `RouterLink::IS_ROUTER = true`, `Router::poll` runs `run_timers` on all
 ports (draining `owed_up` to zero and running all due timers) before
 `take_all` (which sets `has_more = false` when no frame arrives) and before
 `serve` (which resets `wake` past `ms` and drains or defers `owed` without
@@ -23,7 +23,7 @@ blocking): one quiet poll already settles `poll_at`, and since
 with a quiet poll that leaves every active port settled.
 
 This module proves unconditionally:
-- `places_link_wake_gt_of_settled`: a settled `Places` link answers `wake > ms`.
+- `places_link_wake_gt_of_settled`: a settled `RouterLink` link answers `wake > ms`.
 - `used_next_poll_gt_of_settled`: a settled active port answers `next_poll > ms`.
 - `poll_at_gt_of_ports_settled` / `poll_at_counted_gt_of_ports_settled`: when
   every active port answers `next_poll > micros_to_ms now`, `poll_at` answers

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error

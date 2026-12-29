@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.StateReads
 import LinkLayer.Top.ToldAll
 import StackProofs.Effect.Iface.TellsSockets

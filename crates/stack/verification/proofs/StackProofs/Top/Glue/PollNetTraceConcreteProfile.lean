@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 
-/-! Public trace profiles for the concrete owned and borrowed socket storage. -/
+/-! Public trace profiles for the concrete owned and borrowed storage of the sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open StackEffect.StorageSliceVec
@@ -16,12 +16,13 @@ private theorem address_list_reads (addresses : UdpAddresses) :
       ⟨addresses.v4.to_slice, addresses.v6.to_slice, addresses.any_ip⟩ :=
   ⟨rfl, rfl, rfl⟩
 
-/-- The socket tables backed by owned vectors. The boot dictionary is the
+/-- The link's and the sockets' tables backed by owned vectors. The boot dictionary is the
 one used by the constructor for this profile. -/
 def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
     (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
   R := R
   MB := MB
+  link := .owned
   D := D
   TM := Unit
   UM := Unit
@@ -51,11 +52,12 @@ def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
       exact address_list_reads next
   }
 
-/-- The socket tables backed by caller-owned mutable slices. -/
+/-- The sockets' tables backed by caller-owned mutable slices, the link's by owned vectors. -/
 def PublicProfile.borrowed {D : Type} (R MB : Usize) (driver : device.Device D)
     (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
   R := R
   MB := MB
+  link := .owned
   D := D
   TM := Unit
   UM := Unit

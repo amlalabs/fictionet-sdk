@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Effect.Iface.Addresses
@@ -41,7 +40,7 @@ private theorem prelude_keeps_context {before timed cfg : ifaceOn! lm R MB} {tim
 
 /-- `poll_egress` keeps the context. -/
 theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress p.link.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
   obtain ⟨_, _, _, _, _, entry, mid, _, _, native⟩ := (standalone_egress_run_iff driver tcp udp).mp run
   have entered : entry.ifaceState.cx = start.ifaceState.cx := by
@@ -54,7 +53,7 @@ theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.I
 /-- `poll_ingress_single` keeps the context. -/
 theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
   obtain ⟨_, _, _, _, _, ready, _, native⟩ := ingress_single_run_iff.mp run
   have entered : ready.ifaceState.cx = start.ifaceState.cx := by

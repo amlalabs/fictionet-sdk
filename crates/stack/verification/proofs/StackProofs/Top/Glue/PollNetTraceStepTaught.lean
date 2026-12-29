@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
 /-! # Each pair a call teaches Link comes after an event with a time

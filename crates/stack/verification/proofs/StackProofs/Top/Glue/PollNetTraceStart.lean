@@ -40,7 +40,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   cookieKey : m.base.cookieKey = start.cookieKey
   udpRows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok m.base.udpRows
   /-- Link, IP and UDP as the constructors were asked for them. -/
-  linkCfg : LinkMadeWith p.driver start.address start.linkSources start.device m.base.medium m.base.mtu m.base.linkCfg
+  linkCfg : LinkMadeWith p.driver start.linkArenas start.address start.linkSources start.device m.base.medium m.base.mtu m.base.linkCfg
   ipCfg : ∃ caps mtu, p.driver.capabilities start.device = ok caps ∧ mtu.val = m.base.mtu.val ∧
     m.base.ipCfg = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed
   udpMade : UdpLayerTop.UdpNewMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpCfg start.udpHost
@@ -63,6 +63,6 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
 /-- Calls lead to the link of a new network. -/
 theorem PublicNetStart.linkCalled {p : PublicProfile} {state : p.State} (start : PublicNetStart p state) :
     IfaceLinkCalled state.ifaceState :=
-  (StackStep.set_receive_limit start.stackLimited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
+  (StackStep.set_receive_limit start.stackLimited).keeps_linkCalled (iface_new_keeps_link linkCalled_calls .new start.ifaceNew)
 
 end StackGlue.Poll

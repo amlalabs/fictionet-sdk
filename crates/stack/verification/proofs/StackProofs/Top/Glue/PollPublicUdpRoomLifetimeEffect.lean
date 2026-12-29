@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
@@ -195,7 +194,7 @@ theorem udpSplitSend_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
   | written => exact udpSendWritten_effect seen set count table minted
 
 theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : UdpSocks} (call : NativeUdpRoomTableCall udp before after) {capacity : Usize}
+    {before after : UdpSocks} (call : NativeUdpRoomTableCall (lm := lm) udp before after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : ∀ h, call.handle = some h → h.tag ≠ 0#u64) :
     UdpCallEffect udp before after capacity (fun handle => call.Ends handle) (fun _ => False) := by
   cases call with

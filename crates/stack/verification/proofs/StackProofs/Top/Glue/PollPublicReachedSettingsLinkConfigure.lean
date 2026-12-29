@@ -1,10 +1,11 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollConfigureLinkReplay
+import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollRankLowerIp
 import FictionetStack
 import StackProofs.Effect.SetLoopback
+import StackProofs.Effect.Stack.LinkLayer
 import StackProofs.Effect.Stack.New
 
 /-! # A new interface, a configuration and the clock are sequences of link calls -/
@@ -21,33 +22,33 @@ namespace StackGlue.Poll
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {R MB : Usize}
+variable {R MB : Usize} {P : lm.State → Prop}
 
 /-- `Stack.configure`, accepted or refused. -/
-private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
+private theorem stack_configure_keeps (K : LinkKeepsAll P) {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
     (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after))
-    (ready : LinkCalled .DEFAULT False before.link) : LinkCalled .DEFAULT False after.link := by
+    (ready : P before.link) : P after.link := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact ready
-  | true => exact stack_configure_linkCalled ran ready
+  | true => exact K.stack_configure ran ready
 
-theorem iface_configure_linkCalled {before after : ifaceOn! lm R MB} {addressing applied}
+theorem iface_configure_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB} {addressing applied}
     (ran : iface.InterfaceOf.configure lm.mem before addressing = ok (applied, after))
-    (ready : LinkCalled .DEFAULT False before.stack.link) : LinkCalled .DEFAULT False after.stack.link := by
+    (ready : P before.stack.link) : P after.stack.link := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨done, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
-  have kept := stack_configure_keeps configured ready
+  have kept := stack_configure_keeps K configured ready
   cases done <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
 /-- The route changes a poll applies first. -/
-theorem routes_due_linkCalled {before after : ifaceOn! lm R MB}
+theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB}
     (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem before else ok before) = ok after)
-    (ready : LinkCalled .DEFAULT False before.stack.link) : LinkCalled .DEFAULT False after.stack.link := by
+    (ready : P before.stack.link) : P after.stack.link := by
   split at ran
   · unfold iface.InterfaceOf.routes_due at ran
     obtain ⟨⟨_, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact stack_configure_keeps configured ready
+    exact stack_configure_keeps K configured ready
   · cases Library.ok_inj ran; exact ready
 
 /-- The stack's clock moves and nothing of the link does. -/
@@ -71,16 +72,18 @@ theorem advance_time_link {before after : ifaceOn! lm R MB} {timestamp now}
       rfl
     · cases Library.ok_inj clock; rfl
 
-/-- Calls lead to the link of a new interface. -/
-theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
+/-- What every new link has and the settings keep, the link of a new interface has. -/
+theorem iface_new_keeps_link (K : LinkKeepsAll P)
+    (new : ∀ {neighbours neighbours6 medium address sources deviceMtu s}, Link.new lm.mem { memory.Config.DEFAULT with neighbours, neighbours6 }
+      arenas medium address sources deviceMtu = ok (some s) → P s) {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
     {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm R MB}
     (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some made, dev')) :
-    LinkCalled .DEFAULT False made.stack.link := by
+    P made.stack.link := by
   obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp ran
   rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
   subst loopback
-  change LinkCalled .DEFAULT False stack.link
+  change P stack.link
   rw [StackEffect.new_eq] at stacked
   pop stacked; pop stacked
   split at stacked
@@ -97,12 +100,11 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
         obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
         obtain ⟨_, advanced, stacked⟩ := Library.bind_ok_inv stacked
         cases Library.ok_inj stacked
-        unfold link_layer at linked
-        pop linked
-        exact (stack_configure_keeps configured (LinkCalled.new linked)).advance advanced
+        rw [StackEffect.link_layer_eq] at linked
+        exact K.advance (stack_configure_keeps K configured (new linked)) advanced
 
-#print axioms iface_configure_linkCalled
+#print axioms iface_configure_keeps_link
 #print axioms advance_time_link
-#print axioms iface_new_linkCalled
+#print axioms iface_new_keeps_link
 
 end StackGlue.Poll

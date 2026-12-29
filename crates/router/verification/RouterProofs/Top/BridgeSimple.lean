@@ -38,9 +38,9 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 1. Minimal `Places`-link contract and small helpers -/
+/-! ## 1. Minimal `RouterLink`-link contract and small helpers -/
 
-/-- Minimal `Places`-link obligations for `Port::new` and `Used::set_ip_addrs`
+/-- Minimal `RouterLink`-link obligations for `Port::new` and `Used::set_ip_addrs`
 over reachable `PlacesLinkInv` ports. -/
 structure SimplePlacesContract {D : Type} (driver : fictionet_stack.device.Device D)
     (KportNew Kset : Nat) : Prop where

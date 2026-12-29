@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLayerLiveHistoryCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLive
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp

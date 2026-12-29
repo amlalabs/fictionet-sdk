@@ -1,10 +1,10 @@
 import RouterProofs.Top.GluePlacesNdWork
 
-/-! # Router `Places` ND timers, `wrap` (IPv6), and `want` (IPv6) work bounds
+/-! # Router `RouterLink` ND timers, `wrap` (IPv6), and `want` (IPv6) work bounds
 
 Provides tight concrete step bounds for `discovery::Link::timers` (`≤ 8300`),
 `discovery::Link::prune_owed` (`≤ 8600`), `Link::wrap` on IPv6 (`≤ 2000`), and
-`Link::want` on IPv6 (`≤ 10000`) on router `Places`, all guarded by `PlacesLinkInv`. -/
+`Link::want` on IPv6 (`≤ 10000`) on `RouterLink`, all guarded by `PlacesLinkInv`. -/
 
 open Aeneas Aeneas.Std Result _root_.Counted fictionet_router fictionet_layer_link
 open RouterProofs.Effect.Interface (PlacesLinkInv)
@@ -17,7 +17,7 @@ namespace RouterProofs.Top
 
 theorem places_dad_timer_work (self : PLink) (now : U64) (at_ : Usize) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.dad_timer Effect.Places.placesMem self now at_) 25 := by
-  have hcost : 9 + fictionet_layer_link.Counted.nd.dad_done.cost ≤ 25 := by cost_norm; omega
+  have hcost : 10 + fictionet_layer_link.Counted.nd.dad_done.cost ≤ 25 := by cost_norm; omega
   refine Bounded.mono ?_ hcost
   have owe := Work.Interface.places_owe_up_work
   unfold fictionet_layer_link.Counted.discovery.Link.dad_timer
@@ -208,7 +208,7 @@ theorem places_timers_inv_work (self : PLink) (now : U64) (hinv : PlacesLinkInv 
   repeat (cases p1 with | mk _ p1 => ?_)
   dsimp only
   refine Bounded.bind_sub
-    ((Work.Interface.places_timers_loop2_work _ now 0#usize).mono (K' := 208) (by
+    ((Work.Interface.places_timers_loop2_work _ now 0#usize).mono (K' := 210) (by
       have h0 : (0#usize : Usize).val = 0 := rfl; rw [h0]; omega))
     (fun p2 _ _ => ?_) (by omega)
   repeat (cases p2 with | mk _ p2 => ?_)
@@ -322,7 +322,7 @@ theorem places_sending6_work (self : PLink) (now : U64) (addr dst : U128)
         refine (places_apply6_work s2 now addr after1 acts .No hs2inv).mono ?_; omega
       · exact Bounded.pure_le _ _
 
-/-- Tight IPv6 `Link::wrap` step bound on router `Places` (`≤ 2000`). -/
+/-- Tight IPv6 `Link::wrap` step bound on `RouterLink` (`≤ 2000`). -/
 theorem places_wrap_v6_work (self : PLink) (now : U64)
     (nh : Array U8 16#usize) (bytes : U32) (out : Slice U8) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
@@ -460,7 +460,7 @@ theorem places_resolve6_work (self : PLink) (now : U64) (addr : U128)
       · obtain ⟨rfl, _⟩ := _root_.Counted.run_pure_value_ok h1; exact hinv
     refine (places_resolve6_now_work s1 now addr hs1inv).mono ?_; omega
 
-/-- Tight IPv6 `Link::want` step bound on router `Places` (`≤ 10000`). -/
+/-- Tight IPv6 `Link::want` step bound on `RouterLink` (`≤ 10000`). -/
 theorem places_want_v6_work (self : PLink) (now : U64)
     (nh : Array U8 16#usize) (bytes : U32) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.ConfigureClock
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollNativeGivenSetters

@@ -126,8 +126,8 @@ the ring, and lowers the ring length plus `untoldRouter` by one with the
 pop. The search for a router in turn starts at a place of the two-place
 list (`place`), as the link's invariant keeps it (`router_next_lt`). -/
 theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
-    (length : ln.val + 1 = before.owed_up_len.val) (head : st.val < 32)
-    (fits : before.owed_up_len.val = before.upward_notices.val → before.upward_notices.val ≤ 32)
+    (length : ln.val + 1 = before.owed_up_len.val) (head : st.val < before.owed_up.val.length)
+    (fits : before.owed_up_len.val = before.upward_notices.val → before.upward_notices.val ≤ before.owed_up.val.length)
     (place : before.nd.router_next.val < 2) :
     ∃ out, LinkEffect.retryAfterPop lm.mem before
         { before with now := t, owed_up_start := st, owed_up_len := ln } = ok out ∧
@@ -137,8 +137,8 @@ theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
       (retried before = [] → out.owed_up = before.owed_up) ∧
       out.owed_up_len.val = ln.val + (retried before).length ∧
       untoldRouter out + (retried before).length = untoldRouter before ∧
-      ringElems out.owed_up.val st.val out.owed_up_len.val 32 =
-        ringElems before.owed_up.val st.val ln.val 32 ++ retried before := by
+      ringElems out.owed_up.val st.val out.owed_up_len.val out.owed_up.val.length =
+        ringElems before.owed_up.val st.val ln.val before.owed_up.val.length ++ retried before := by
   let popped : lm.State := { before with now := t, owed_up_start := st, owed_up_len := ln }
   have untoldPopped : untoldRouter popped = untoldRouter before := untoldRouter_congr rfl rfl
   -- No retry: the pull keeps `popped`.
@@ -150,8 +150,8 @@ theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
       (retried before = [] → out.owed_up = before.owed_up) ∧
       out.owed_up_len.val = ln.val + (retried before).length ∧
       untoldRouter out + (retried before).length = untoldRouter before ∧
-      ringElems out.owed_up.val st.val out.owed_up_len.val 32 =
-        ringElems before.owed_up.val st.val ln.val 32 ++ retried before := by
+      ringElems out.owed_up.val st.val out.owed_up_len.val out.owed_up.val.length =
+        ringElems before.owed_up.val st.val ln.val before.owed_up.val.length ++ retried before := by
     intro none run
     rw [none]
     exact ⟨popped, run, rfl, fun _ => rfl, rfl, by rw [untoldPopped]; rfl, by rw [List.append_nil]⟩
@@ -181,7 +181,7 @@ theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
           simp [changed, fullVal]
         have active : (selectedRouter before.nd != before.nd.router_told) = true := by simp [changed]
         rw [active, ite_eq_left rfl] at eth
-        have bound : popped.upward_notices.val ≤ 32 := fits fullVal
+        have bound : popped.upward_notices.val ≤ popped.owed_up.val.length := fits fullVal
         have room : popped.owed_up_len.val < popped.upward_notices.val := by
           change ln.val < before.upward_notices.val
           omega
@@ -224,7 +224,7 @@ theorem retry_spec (before : lm.State) (t : U64) (st ln : Usize)
           rfl
         · have ring := post.ring
           rw [post.start_eq] at ring
-          change ringElems queued.owed_up.val st.val queued.owed_up_len.val 32 = _
+          change ringElems queued.owed_up.val st.val queued.owed_up_len.val queued.owed_up.val.length = _
           rw [some, ← report]
           exact ring
     · have none : retried before = [] := by

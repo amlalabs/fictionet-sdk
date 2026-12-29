@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEndRest
 
 /-! # What the egress loop leaves, the device full or not

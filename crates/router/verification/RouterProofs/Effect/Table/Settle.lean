@@ -65,7 +65,7 @@ theorem why_not_out_ok {Ports Routes D : Type}
     (hSupp : ∀ u : interface.Used D,
       ∃ b : Bool,
         fictionet_layer_link.Link.supports_family
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           u.link address = ok b)
     (hMtu : ∀ u : interface.Used D, ∃ m : U32, interface.Used.mtu u address = ok m)
     (hCut : ∃ b : Bool, header.may_be_cut seen.octets = ok b) :

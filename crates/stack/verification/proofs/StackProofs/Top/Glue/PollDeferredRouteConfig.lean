@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
@@ -231,6 +230,7 @@ structure DeferredPollCommitRefused
   routesUnchanged : SameSettled before.stack.ip after.stack.ip
   afterCx : after.cx = before.cx
   afterChanged : after.changed = false
+
 
 /-- Direct readback for a completed `InterfaceOf.configure` call (`applied = true`)
 retaining full `IpNativePostCommit`, `InstalledContextRoutes`, and capped route counts. -/

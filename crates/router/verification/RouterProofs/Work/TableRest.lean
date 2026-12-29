@@ -431,7 +431,7 @@ theorem table_why_not_out_bounded {Ports Routes D : Type}
     (hBcast : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.broadcasts s p seen.source) B)
     (hSupp : ∀ u : interface.Used D,
       Bounded (fictionet_layer_link.Counted.Link.supports_family
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         u.link address) L)
     (hCut : Bounded (Counted.header.may_be_cut seen.octets) C) :
     Bounded (Counted.table.Table.why_not_out portRoom routeRoom t arrival seen port address)
@@ -665,7 +665,7 @@ theorem table_better_hop_bounded {Ports Routes D : Type}
     (hHas : ∀ hdr, Bounded (Counted.options.has_route hdr) R)
     (hHw : ∀ u : interface.Used D,
       Bounded (fictionet_layer_link.Counted.Link.hardware_addr
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         u.link) Hw)
     (hNbr : ∀ (u : interface.Used D) a, Bounded (Counted.interface.Used.neighbor u a) Nbr)
     (hNet : ∀ (u : interface.Used D) a, Bounded (Counted.interface.Used.network_of u a) Net)

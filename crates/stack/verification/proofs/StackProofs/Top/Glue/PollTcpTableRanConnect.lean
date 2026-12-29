@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Top.Glue.PollTcpTableRanOpen

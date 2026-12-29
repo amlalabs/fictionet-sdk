@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollStandardOwnedUdpBind
 import StackProofs.Top.Glue.PollUdpSizesUnread
 

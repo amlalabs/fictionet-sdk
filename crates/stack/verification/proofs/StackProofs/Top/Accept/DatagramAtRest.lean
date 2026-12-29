@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.RoutesRest
 import LinkLayer.Top.OpenLookup
 import StackProofs.Top.Accept.AtRestLower

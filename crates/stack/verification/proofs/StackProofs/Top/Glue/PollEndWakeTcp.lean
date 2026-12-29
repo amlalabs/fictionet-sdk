@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollEgressSkipped

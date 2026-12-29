@@ -63,7 +63,7 @@ private theorem part_value {v4 : Array Cidr4 8#usize} {limit : Usize} {part : Sl
   simpa [List.slice, Array.val_to_slice] using value
 
 /-- **The settings that ship hand IP the stack's clock.** -/
-theorem shipped_passes : PassesClock shippedSetters where
+theorem shipped_passes : PassesClock (shippedSetters lm) where
   anyIp := by
     intro R MB before after on run
     have run : Stack.set_any_ip lm.mem before on = ok after := run

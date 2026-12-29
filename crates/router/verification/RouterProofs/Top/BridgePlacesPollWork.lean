@@ -4,9 +4,9 @@ import RouterProofs.Top.GluePlaces
 import FictionetRouterCounted.interface_Used_unanswered_loop
 import FictionetRouterCounted.router_Router_send_own_loop
 
-/-! # Router `Places` poll work contract (`PlacesPollWorkContract`)
+/-! # Router `RouterLink` poll work contract (`PlacesPollWorkContract`)
 
-Discharges `Top.PlacesPollWorkContract` for router `Places` links with concrete
+Discharges `Top.PlacesPollWorkContract` for `RouterLink` links with concrete
 constants `K_pull_total = 82500`, `K_pull_exit = 1370`, and `K_own = 148000`
 (`82500 + 1370 + 148000 = 231870 ≤ 240000`), leaving `RouterAccept.stepsOf`
 untouched. Also exports `placesPullPot`, `places_unanswered_amortized`,
@@ -232,7 +232,7 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
           obtain ⟨_, hcp⟩ := _root_.Counted.run_pure_value_ok hp
           have := hdefExit hd; omega
 
-/-- Concrete step bound (`≤ 148000`) for `Router::send_own_loop` on router `Places`. -/
+/-- Concrete step bound (`≤ 148000`) for `Router::send_own_loop` on `RouterLink`. -/
 theorem places_send_own_loop_work {D Ports Routes : Type}
     (dev : fictionet_stack.device.Device D)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
@@ -306,7 +306,7 @@ theorem places_own_measure_step {s l l' : PLink} {ms : U64}
     · exact absurd hnoNd hnotAll
     · have := hdrop hw; omega
 
-/-- Discharges `Top.PlacesPollWorkContract` for router `Places` links at
+/-- Discharges `Top.PlacesPollWorkContract` for `RouterLink` links at
 `(K_pull_total, K_pull_exit, K_own) = (82500, 1370, 148000)`. -/
 noncomputable def placesPollWorkContract {D Ports Routes : Type}
     (driver : fictionet_stack.device.Device D) :
@@ -319,7 +319,7 @@ noncomputable def placesPollWorkContract {D Ports Routes : Type}
       places_send_own_loop_work (RouterAccept.recording driver) portMutBack ms now u hinv
         ⟨hextra.reachable_pos, hextra.cache_nodup⟩ }
 
-/-- Discharges `Top.PlacesPollMeasures` for router `Places` links using
+/-- Discharges `Top.PlacesPollMeasures` for `RouterLink` links using
 `owedSupply` and `sendOwnPot`. -/
 noncomputable def placesPollMeasures : PlacesPollMeasures :=
   { unansweredMeasure := owedSupply

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEntryIpSettingNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc

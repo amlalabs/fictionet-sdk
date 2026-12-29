@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicMulticastApplicationEmit
 import IpLayer.Top.Multicast.Group4Calls
 import IpLayer.Top.Multicast.Group6Calls

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.UnreachableRedirect4
 import LinkLayer.Top.CalledTables
 import StackProofs.Top.Glue.PollNetTraceLinkStage
@@ -23,7 +22,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {start : p.link.State}
 
 /-- What Link hands up to IP is that an IPv6 address is unreachable, which changes no routing. -/
-private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} {link link' : lm.State}
+private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} {link link' : p.link.State}
     {ip ip' : StackEffect.StackIp R MB} {u u' : V}
     (run : StackEffect.DrainRun upper now link ip u (link', ip', u')) (kept : LinkSettled now start link) :
     routing ip'.host = routing ip.host := by

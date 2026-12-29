@@ -131,6 +131,6 @@ theorem no_request_yet4_at_ceiling (stood : Stood o s n state m g r)
     simp [notRecent]
   have zero : (([] : List _root_.Link.Bytes).eraseDups).length = 0 := rfl
   simp only [askedNil, List.map_nil, List.not_mem_nil, List.filter_nil, zero, false_or] at blocked
-  omega
+  exact Nat.not_le_of_lt stood.sizes.neighbour blocked
 
 end StackAccept

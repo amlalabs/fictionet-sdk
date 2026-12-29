@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HostView
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEntryIpConfigNative

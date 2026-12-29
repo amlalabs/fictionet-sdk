@@ -3,11 +3,11 @@ import LinkLayer.Effect.DropOwedArp
 import LinkLayer.Effect.Discovery.DropOwedNa
 import LinkLayer.Lemmas.Arp.Ring
 
-/-! # Router `Places` owed-ring and IPv4 address totality helpers
+/-! # Router `RouterLink` owed-ring and IPv4 address totality helpers
 
 Discharges totality and `Effect.Interface.PlacesLinkInv` preservation for
 `Link::pop_owed`, `SweepOwed`, `Link::drop_owed_arp`, `discovery::Link::drop_owed_na`,
-and `Link::address4` on router `Places` arenas. -/
+and `Link::address4` on `RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
 
@@ -17,9 +17,9 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 1. Owed-ring pop and sweep totality on router `Places` -/
+/-! ## 1. Owed-ring pop and sweep totality on `RouterLink` -/
 
-/-- `Link::pop_owed` succeeds on router `Places` whenever `owed_start < 8`,
+/-- `Link::pop_owed` succeeds on `RouterLink` whenever `owed_start < 8`,
 `owed_len ≤ 8`, and `offset < owed_len`, preserving `owed_start < 8` and
 decrementing `owed_len` by 1. -/
 theorem places_pop_owed_ok (s : PLink) (offset : Usize)
@@ -32,7 +32,7 @@ theorem places_pop_owed_ok (s : PLink) (offset : Usize)
   have h8len : s.owed.to_slice.len = 8#usize :=
     UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.owed.property])
   obtain ⟨place, hplace, hplacev⟩ :=
-    LinkLayerArp.ring_at_spec s.owed_start offset 8#usize hs (by scalar_tac) (by decide)
+    LinkLayerState.ring_at_spec s.owed_start offset 8#usize hs (by scalar_tac)
   have hp8 : place.val < s.owed.to_slice.length := by
     rw [h8, hplacev]; exact Nat.mod_lt _ (by decide)
   obtain ⟨item, hitem, _⟩ := LinkStationSend.ok_of_spec
@@ -61,7 +61,7 @@ theorem places_pop_owed_ok (s : PLink) (offset : Usize)
           hshift hcount)
     exact ⟨item, _, hrun, hs, hcount, rfl⟩
 
-/-- Generic totality of `LinkEffect.SweepOwed` on router `Places` for any total predicate. -/
+/-- Generic totality of `LinkEffect.SweepOwed` on `RouterLink` for any total predicate. -/
 theorem places_sweep_owed_ok {gone : PLink → Owed → Result Bool}
     (htotal : ∀ s item, ∃ b, gone s item = ok b) :
     ∀ (n : Nat) (s : PLink) (k : Usize),
@@ -82,7 +82,7 @@ theorem places_sweep_owed_ok {gone : PLink → Owed → Result Bool}
       have h8 : s.owed.to_slice.length = 8 := by
         simp [Slice.length, Array.val_to_slice, s.owed.property]
       obtain ⟨place, hplace, hplacev⟩ :=
-        LinkLayerArp.ring_at_spec s.owed_start k 8#usize hs (by scalar_tac) (by decide)
+        LinkLayerState.ring_at_spec s.owed_start k 8#usize hs (by scalar_tac)
       have hp8 : place.val < s.owed.to_slice.length := by
         rw [h8, hplacev]; exact Nat.mod_lt _ (by decide)
       obtain ⟨item, hitem, _⟩ := LinkStationSend.ok_of_spec
@@ -103,6 +103,23 @@ theorem places_sweep_owed_ok {gone : PLink → Owed → Result Bool}
           ih s k1 hs hlen (by scalar_tac) (by scalar_tac)
         exact ⟨s', .keep hat hb hk1 hsweep, hs's, hs'len⟩
     · exact ⟨s, .past hlt, hs, le_refl _⟩
+
+/-- `Link::queue_up` always returns on `RouterLink` and changes only the ring of owed notices. -/
+theorem places_queue_up_ok (s : PLink) (item : OwedUp) (limit : Usize) (hinv : Effect.Interface.PlacesLinkInv s)
+    (small : limit.val ≤ 32) :
+    ∃ b s', Link.queue_up Effect.Places.placesMem s item limit = ok (b, s') ∧
+      Effect.Interface.PlacesLinkInv s' ∧ s'.owed_len = s.owed_len ∧ s'.now = s.now := by
+  by_cases room : s.owed_up_len.val < limit.val
+  · obtain ⟨place, next, placeVal⟩ := LinkLayerState.ring_at_spec s.owed_up_start s.owed_up_len 32#usize
+      hinv.owed_up_start_lt (Nat.lt_of_lt_of_le room small)
+    obtain ⟨ring, write, _⟩ := LinkStationSend.ok_of_spec (Slice.update_spec s.owed_up.to_slice place item (by
+      rw [Slice.length, Array.val_to_slice, s.owed_up.property, placeVal]; exact Nat.mod_lt _ (by decide)))
+    obtain ⟨len, _, count⟩ := Library.usize_add_ok s.owed_up_len 1#usize (by scalar_tac)
+    exact ⟨true, _, (LinkEffect.queue_up_effect Effect.Places.placesMem s item limit true _).mpr
+        (.queued room (Effect.Interface.places_up_capacity_eq s) next (LinkLayerState.array_as_mut_eq s.owed_up) write count),
+      { hinv with owed_up_len_le := by dsimp only; scalar_tac }, rfl, rfl⟩
+  · exact ⟨false, s, (LinkEffect.queue_up_effect Effect.Places.placesMem s item limit false s).mpr
+      (.full (Nat.le_of_not_lt room)), hinv, rfl, rfl⟩
 
 theorem places_drop_owed_arp_ok_inv (s : PLink) (address : U32)
     (hinv : Effect.Interface.PlacesLinkInv s) :
@@ -140,7 +157,7 @@ theorem places_drop_owed_na_ok_inv (s : PLink) (address : U128)
   rw [hfr]
   exact { hinv with owed_start_lt := hs's, owed_len_le := Nat.le_trans hs'len hinv.owed_len_le }
 
-/-! ## 2. `Link::address4` totality and invariant preservation on router `Places` -/
+/-! ## 2. `Link::address4` totality and invariant preservation on `RouterLink` -/
 
 private theorem close_up_loop_ok (limit : Usize) :
     ∀ (k : Nat) (places : Slice U32) (at_ : Usize),

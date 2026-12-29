@@ -6,9 +6,9 @@ import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Effect.Wrap
 import LinkLayer.Effect.WrapResolved
 
-/-! # Router `Places` poll-path link totality, invariant, and settling lemmas
+/-! # Router `RouterLink` poll-path link totality, invariant, and settling lemmas
 
-Supplies router-`Places` link totality, `PlacesLinkInv` preservation, and
+Supplies router-`RouterLink` link totality, `PlacesLinkInv` preservation, and
 `owed_up_len = 0` / settling helpers for `Link::{resolving,resolution_failed,
 header,destination_for_send,resolve4,want,wrap,pull}`, `nd::Nd::default_router`,
 and `Used::{neighbor,may_ask}` feeding `Top/BridgePollInv`. -/
@@ -22,15 +22,15 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 1. `Used::neighbor`, `Used::may_ask`, and `nd::Nd::default_router` on `Places` -/
+/-! ## 1. `Used::neighbor`, `Used::may_ask`, and `nd::Nd::default_router` on `RouterLink` -/
 
-/-- `Used::neighbor` is total on router `Places`. -/
+/-- `Used::neighbor` is total on `RouterLink`. -/
 theorem places_used_neighbor_ok {D : Type} (self : interface.Used D)
     (address : fictionet_core.addresses.Address) :
     ∃ n, interface.Used.neighbor self address = ok n ∧ n.address = address :=
   Effect.Interface.used_neighbor_ok self address (places_nd_resolved_ok self.link.nd)
 
-/-- `Used::may_ask` is total on router `Places` under `PlacesLinkInv`. -/
+/-- `Used::may_ask` is total on `RouterLink` under `PlacesLinkInv`. -/
 theorem places_used_may_ask_ok {D : Type} (self : interface.Used D)
     (hop : fictionet_core.addresses.Address) (hinv : PlacesLinkInv self.link) :
     ∃ b, interface.Used.may_ask self hop = ok b :=
@@ -252,7 +252,7 @@ theorem places_nd_place_ok (n : PNd) (addr : U128) :
     exact places_nd_place_loop_ok addr n.cache.to_slice n.cache.to_slice.length 0#usize
       (by scalar_tac) (by scalar_tac)
 
-/-- `Link::resolving` is total on router `Places` when `neighbours_used ≤ 8`. -/
+/-- `Link::resolving` is total on `RouterLink` when `neighbours_used ≤ 8`. -/
 theorem places_resolving_ok (s : PLink) (hop : fictionet_core.addresses.Address)
     (hused : s.neighbours_used.val ≤ 8) :
     ∃ b, Link.resolving Effect.Places.placesMem s hop = ok b := by
@@ -319,7 +319,7 @@ private theorem places_failed4_loop_ok (now : U64) (addr : U32) (nbs : Slice Nei
       · simp only [hnow, ↓reduceIte, hnxt, Std.bind_ok]; exact ih nxt (by scalar_tac) (by scalar_tac)
     · simp only [heq, ↓reduceIte, hnxt, Std.bind_ok]; exact ih nxt (by scalar_tac) (by scalar_tac)
 
-/-- `Link::resolution_failed` is total on router `Places`. -/
+/-- `Link::resolution_failed` is total on `RouterLink`. -/
 theorem places_resolution_failed_ok (s : PLink) (hop : fictionet_core.addresses.Address) :
     ∃ b, Link.resolution_failed Effect.Places.placesMem s hop = ok b := by
   unfold Link.resolution_failed
@@ -347,7 +347,7 @@ theorem places_resolution_failed_ok (s : PLink) (hop : fictionet_core.addresses.
         Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool.call_once]
       split <;> exact ⟨_, rfl⟩
 
-/-! ## 3. `Places` `Link` invariant, `owed_up_len = 0`, and `pull` rank helpers -/
+/-! ## 3. `RouterLink` `Link` invariant, `owed_up_len = 0`, and `pull` rank helpers -/
 
 private theorem places_ask_at_frame {s s' : PLink} {at_ : U64}
     (h : Link.ask_at Effect.Places.placesMem s at_ = ok s') :
@@ -372,7 +372,7 @@ theorem places_header_inv_frame {s s' : PLink}
   rw [hfr]
   exact ⟨{ hinv with own_len_le := hinv.own_len_le }, rfl⟩
 
-/-- `Link::resolve4` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on router `Places`. -/
+/-- `Link::resolve4` preserves `PlacesLinkInv`, `owed_up_len`, and `now` on `RouterLink`. -/
 theorem places_resolve4_inv_owed_up {s s' : PLink} {now : U64} {addr : U32}
     (hinv : PlacesLinkInv s)
     (h : Link.resolve4 Effect.Places.placesMem s now addr = ok s') :
@@ -486,7 +486,7 @@ theorem places_wrap_inv_owed_up {s s' : PLink} {now : U64}
       exact ⟨hinv', by rw [hup']; change next.owed_up_len = s.owed_up_len; rw [hfr],
         by rw [hnow']; exact hnow_le⟩
 
-/-- `Link::pull` preserves `PlacesLinkInv` on router `Places` given only `discovery::Link::timers`
+/-- `Link::pull` preserves `PlacesLinkInv` on `RouterLink` given only `discovery::Link::timers`
 preservation (discharging `owe_parameters` automatically via `places_default_router_zero`). -/
 theorem places_pull_inv_of_timers {s s' : PLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}

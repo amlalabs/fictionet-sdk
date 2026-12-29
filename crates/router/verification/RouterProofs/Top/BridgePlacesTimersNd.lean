@@ -6,7 +6,7 @@ import FictionetLayerLinkCounted.discovery_Link_apply6
 import FictionetLayerLinkCounted.discovery_Link_unsendable6
 import FictionetLayerLinkCounted.discovery_Link_neighbour_timer
 
-/-! # Router `Places` IPv6 neighbour timer amortized work steps
+/-! # Router `RouterLink` IPv6 neighbour timer amortized work steps
 
 Proves amortized step bounds, invariant preservation, notice-supply
 monotonicity, and send-own monotonicity for `pass_router`, `fail_resolution6`,
@@ -30,7 +30,7 @@ private theorem queue_up_true_fields {s s1 : PLink} {item : OwedUp} {lim : Usize
     s1.neighbours = s.neighbours ∧ s1.owed_len = s.owed_len ∧
     s1.now = s.now ∧ s1.addresses_len = s.addresses_len := by
   cases (LinkEffect.queue_up_effect Effect.Places.placesMem s item lim true s1).mp h with
-  | queued _ _ _ _ _ _ hc => exact ⟨by dsimp only; exact hc, rfl, rfl, rfl, rfl, rfl⟩
+  | queued _ _ _ _ _ hc => exact ⟨by dsimp only; exact hc, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem places_pass_router_empty_step {s s' : PLink} {router : U128} {c : Nat}
     (hinv : Effect.Interface.PlacesLinkInv s) (hrouter : router ≠ 0#u128)

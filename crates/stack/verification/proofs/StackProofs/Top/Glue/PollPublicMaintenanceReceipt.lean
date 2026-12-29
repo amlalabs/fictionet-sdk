@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Effect.Facade.Clock
 import StackProofs.Effect.Stack.ClampedNow

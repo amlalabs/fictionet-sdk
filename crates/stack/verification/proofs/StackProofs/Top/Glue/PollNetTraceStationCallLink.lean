@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 import StackProofs.Top.Glue.PollNetTraceLinkStationModelReads
 import LinkLayer.Top.Form.Setters.StationAddress

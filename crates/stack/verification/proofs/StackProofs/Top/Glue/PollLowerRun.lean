@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import Admission.Run
 import Library
 import StackProofs.Top.Glue.LowerDrain

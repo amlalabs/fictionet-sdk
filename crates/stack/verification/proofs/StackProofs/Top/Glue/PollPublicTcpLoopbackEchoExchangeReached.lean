@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedPlan
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsTable
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleaseReached
@@ -13,7 +12,7 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -139,7 +138,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -265,6 +264,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
   exact ⟨after, fresh, listening, a, b, accepted, continuity, listenState, serverRun, clientRun,
     socket, first, received, second, app, hostRx, clientAcked, read, cookie, third, clientReady,
     echo, two, release, plan⟩
+
 
 end Rearmed
 

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureGiven
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
 

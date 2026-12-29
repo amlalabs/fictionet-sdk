@@ -83,6 +83,13 @@ theorem LinkAddress4Run.few {link out : lm.State} (calls : LinkAddress4Run link 
     | Install _ => exact ih (LinkAddress4.install_leaves rows run).2
     | Withdraw _ => exact ih (LinkAddress4.withdraw_leaves rows run).2
 
+/-- IPv4 address requests leave the ARP table as it is. -/
+theorem LinkAddress4Run.neighbours {link out : lm.State} (calls : LinkAddress4Run link out) :
+    out.neighbours = link.neighbours := by
+  induction calls with
+  | done _ => rfl
+  | call run _ ih => rw [ih, LinkAddress4.address4_frame lm.mem run]
+
 variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
@@ -106,7 +113,7 @@ theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
   intro rec ih link at_ t h
   dsimp only at h
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte] at h
+  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, _, h⟩ := Library.bind_ok_inv h
     cases asked with
@@ -147,7 +154,7 @@ theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 a
   intro rec ih link at_ t h
   dsimp only at h
   by_cases more : at_ < link.nd.own_len
-  · simp only [more, ↓reduceIte] at h
+  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h
     obtain ⟨own, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨wanted, asked, h⟩ := Library.bind_ok_inv h
     cases wanted with

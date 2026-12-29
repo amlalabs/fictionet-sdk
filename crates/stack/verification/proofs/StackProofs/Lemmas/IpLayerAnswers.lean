@@ -1,4 +1,5 @@
 import FictionetStack.Groups.arena_mtu
+import FictionetStack.Groups.iface_held_mtu
 import IpLayer.Top.ArenaParts
 import IpLayer.Top.LimitsNew
 import StackProofs.Lemmas.IpLayerNew
@@ -29,6 +30,16 @@ theorem arena_mtu_val (R MB : Usize) : ∃ most, arena_mtu R MB = ok most ∧ mo
   unfold arena_mtu arenaMtu
   rw [dataRun, Std.bind_ok, IpLayerTop.v4_header_eq, run, Std.bind_ok, IpLayerTop.length_max_eq, ← dataVal]
   split <;> exact ⟨_, rfl, by scalar_tac⟩
+
+/-- `held_mtu` always answers: the MTU given, up to what the arenas take. -/
+theorem held_mtu_val (mtu R MB : Usize) :
+    ∃ used, iface.held_mtu mtu R MB = ok used ∧ used.val = min mtu.val (arenaMtu R MB) := by
+  obtain ⟨most, run, value⟩ := arena_mtu_val R MB
+  unfold iface.held_mtu
+  rw [run, Std.bind_ok, ← value]
+  split
+  · next less => exact ⟨mtu, rfl, (Nat.min_eq_left (Nat.le_of_lt less)).symm⟩
+  · next more => exact ⟨most, rfl, (Nat.min_eq_right (Nat.le_of_not_lt more)).symm⟩
 
 /-- `ip_layer` always answers, and makes the layer exactly at an MTU of 68 octets or more that the data
 room of its arenas suits. -/

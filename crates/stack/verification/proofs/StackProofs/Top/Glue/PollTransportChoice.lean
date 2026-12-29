@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import CallTime
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.PollEgressPhase

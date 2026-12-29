@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackToldReceive
 import StackProofs.Top.Glue.PollStandardOwnedUdpReceive
 import StackProofs.Lemmas.StandardMessages
@@ -21,7 +20,7 @@ namespace StackGlue.Poll
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 
-theorem bare_ip_loopback_owned_exchange
+theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) (portA portB : U16) (nonzeroA : portA ≠ 0#u16)
     (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB) (data : Slice U8) (fits : data.length ≤ 1452) (mtu : U32) :
@@ -45,7 +44,7 @@ theorem bare_ip_loopback_owned_exchange
       iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
         ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
-  obtain ⟨fresh, s, make, gives, source, sizes, ip, ready⟩ := bare_ip_loopback_ready sources ports ipv4Ids stamp
+  obtain ⟨fresh, s, make, gives, source, sizes, ip, ready⟩ := bare_ip_loopback_ready room sources ports ipv4Ids stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey mtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, m, met, pay, bindA, bindB, sent⟩ :=
@@ -81,7 +80,7 @@ theorem LoopbackDelivered.lookup {queued delivered : AppVecSockets} {portA : U16
 /-- The complete owned loopback exchange through the public socket and
 interface calls at the standard 1500-byte device MTU. An unset TCP host MTU
 follows the builder order and is written when the sockets are told of the addresses. -/
-theorem bare_ip_loopback_owned_udp_exchange
+theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
@@ -121,7 +120,7 @@ theorem bare_ip_loopback_owned_udp_exchange
         ownedUdpRecv received a output = ok (.Err .WouldBlock, received, output) := by
   obtain ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, _, _, sender, receiver, _, m, _, met,
     _, pay, frame, _, make, gives, addresses, picked, _, ready, _, start, pair, bindA, bindB, sent, first, _, went, second,
-    got⟩ := bare_ip_loopback_owned_exchange sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
+    got⟩ := bare_ip_loopback_owned_exchange room sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
       differentPorts data fits initialTcpMtu
   refine ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, frame, make, start,
     fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct, bindA, bindB,

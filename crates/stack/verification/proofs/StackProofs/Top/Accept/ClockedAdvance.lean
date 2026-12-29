@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! # The clock a poll sets (for the clause `Clocked` of the whole-stack statement)

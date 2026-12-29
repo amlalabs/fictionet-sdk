@@ -1,6 +1,6 @@
 import RouterProofs.Effect.Interface.PlacesInv
 
-/-! # Router `Places` port-level invariant preservation, `Used::unanswered` frame, and settling
+/-! # Router `RouterLink` port-level invariant preservation, `Used::unanswered` frame, and settling
 
 Proves the unconditional `Used::unanswered` device/metadata frame lemma,
 `PlacesLinkInv` preservation across `Used::unanswered`, `Used::set_ip_addrs`,
@@ -326,7 +326,7 @@ theorem port_new_inv {D : Type _} (driver : fictionet_stack.device.Device D) (de
           · obtain hbad := Library.ok_inj h; cases hbad
       · obtain hbad := Library.ok_inj h; cases hbad
 
-/-- A settled `Places` link asks to wake strictly after `ms`. -/
+/-- A settled `RouterLink` link asks to wake strictly after `ms`. -/
 theorem places_wake_gt_of_settled {ms : Nat} {s : PlacesLink} (hs : PlacesLinkSettled ms s) :
     ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Places.placesMem s =
       ok w ∧ ms < w.val := by

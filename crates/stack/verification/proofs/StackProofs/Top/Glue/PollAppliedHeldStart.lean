@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Runs.Addresses
 import StackProofs.Effect.ArrayPrefix
 import StackProofs.Top.Glue.PollAppliedHeld
@@ -45,7 +44,7 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     (new : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     AppliedHeld s iface.Addressing.NONE := by
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s new
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
   obtain ⟨_, _, _, addresses, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ip, _⟩ :=
     ip_native_evolved_inv_of_iface_new driver address sources ports ipv4Ids dev dev' now s new

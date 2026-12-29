@@ -19,13 +19,15 @@ open LinkReceiveLimit (Unlimited)
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 /-- Normal-tail `MeetsRfc` for the Link relation selected by `medium` and `deviceMtu`. -/
 theorem configuredLinkRelForMedium_normal_meets_rfc
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (hmtu : cfg.deviceMtu = deviceMtu.val)
     (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) (ahead : Prop := False) :
-    MeetsRfc p.link.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
+    MeetsRfc lm.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
       (LinkNormalFrom (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
@@ -34,11 +36,11 @@ theorem configuredLinkRelForMedium_normal_meets_rfc
   | Ip => exact bareIpLog_normal_meets_rfc_for_bundle (ahead := ahead) (c₀ := cfg) deviceMtu hmtu l₀
   | Ethernet =>
     by_cases h1280 : 1280 ≤ deviceMtu.val
-    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
+    · have hrel : configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
         simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact linkConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
-    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
+    · have hrel : configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
         simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact disabledV6EthConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀

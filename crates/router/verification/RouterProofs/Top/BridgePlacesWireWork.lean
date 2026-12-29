@@ -12,7 +12,7 @@ import FictionetProtoLinkCounted.ndp_PutMessage_Insts_Fictionet_codecEmitEmit_em
 import LinkLayer.Effect.FrameType
 import LinkWork.Capacity
 
-/-! # Router `Places` wire encoding work bounds for NDP and ARP frames
+/-! # Router `RouterLink` wire encoding work bounds for NDP and ARP frames
 
 Concrete constant counted step bounds on buffers of length `≤ 102` for
 `ndp.PutMessage.{new,emit}`, `ndwire::write`, `Link::write_arp`, and
@@ -489,7 +489,7 @@ theorem places_write_arp_work (s : PLink) (arp : ArpOut) (out : Slice U8) (hout 
   exact (Bounded.bind ((Bounded.fill core.clone.CloneU8 s4 0#u8).mono (K' := 103) (by omega))
     fun _ => Bounded.pure _).mono (by omega)
 
-/-- Constant work bound for `Link::write_request` on router `Places` (`out.length ≤ 102`). -/
+/-- Constant work bound for `Link::write_request` on `RouterLink` (`out.length ≤ 102`). -/
 theorem places_write_request_work (s : PLink) (out : Slice U8) (hout : out.length ≤ 102) :
     Bounded (fictionet_layer_link.Counted.Link.write_request Effect.Places.placesMem s out) 345 := by
   have hw := fictionet_layer_link.Counted.Link.wanted.work (N := 8) Effect.Places.placesMem s s.now

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.PreparedReady
 import LinkLayer.Top.Written
 import Batteries.Tactic.OpenPrivate

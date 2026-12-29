@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollLinkClockLawsUnlimited
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
@@ -30,7 +29,7 @@ def configuredLinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Us
     (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (ahead : Prop := False) :
     LinkStagedClockLaws lm R MB (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) :=
   match medium with
-  | .Ip => (linkStagedClockLaws_of_direct lm R MB fun related _ returned => by
+  | .Ip => (linkStagedClockLaws_of_direct R MB fun related _ returned => by
       obtain ⟨events, kept, _⟩ := stack_configure_link_preserves_bareIpConfigRel returned related
       exact ⟨events, kept⟩).unlimited fun _ _ => rfl
   | .Ethernet =>

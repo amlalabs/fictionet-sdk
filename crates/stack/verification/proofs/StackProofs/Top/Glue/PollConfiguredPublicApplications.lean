@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollInterfaceConstructor
 
@@ -30,7 +29,7 @@ theorem compile_time_applications_small_arenas_rejected
     (s : ifaceOn! lm 1024#usize 1024#usize) :
     iface.InterfaceOf.new 1024#usize 1024#usize lm.mem driver arenas address sources ports ipv4Ids dev now ≠ ok (some s, dev') := by
   intro made
-  obtain ⟨_, _, suits, _⟩ := interface_new_some made
+  obtain ⟨_, _, _, suits, _⟩ := interface_new_some made
   have least := suits.room.reassembled
   have data : StackDifftest.arenaData 1024#usize 1024#usize = 112 := by decide
   omega

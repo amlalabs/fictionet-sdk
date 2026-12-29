@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicMulticastApplicationCall
 import StackProofs.Top.Glue.PollPublicMulticastApplicationMembers
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel

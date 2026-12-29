@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Accept.SourceHeldNow
 import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.UdpSourced

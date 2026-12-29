@@ -1,7 +1,7 @@
 import RouterProofs.Top.GlueSettleQuietOps
 import RouterProofs.Effect.Router.PollSettleBase
 
-/-! # Router `Places` settling contract and `PlacesLinkExtra` proofs
+/-! # Router `RouterLink` settling contract and `PlacesLinkExtra` proofs
 
 Defines `PlacesTimersSettled` and discharges all 11 settling obligations of
 `PlacesSettleLinkContract` (carrying `ExtraSettleInv` alongside `PlacesLinkInv`
@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace RouterProofs.Top
 
 /-- Settling state carried between `Used::unanswered = none` and `send_own` / `send_from`
-for router `Places` links. -/
+for `RouterLink` links. -/
 structure PlacesTimersSettled (ms : Nat) (l : PLink) : Prop where
   inv : PlacesLinkInv l
   extra : ExtraSettleInv l
@@ -45,7 +45,7 @@ theorem places_extra_due_sound {l : PLink} {t : U64}
     discovery.Link.ready_rs Effect.Places.placesMem l t = ok false :=
   places_due_sound_of_le_now hinv hextra hge hlt
 
-/-! ## 2. All 11 settling obligations on router `Places` -/
+/-! ## 2. All 11 settling obligations on `RouterLink` -/
 
 private theorem places_pull_not_taken {s s' : PLink} {now : U64}
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -663,7 +663,7 @@ structure PlacesSettleExtraLinkContract
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Effect.Places.placesMem l ms s = ok (l', s') →
     TimersSettled ms.val l'
 
-/-- Full router `Places` settling contract discharged from `PlacesLinkInv ∧ ExtraSettleInv`. -/
+/-- Full `RouterLink` settling contract discharged from `PlacesLinkInv ∧ ExtraSettleInv`. -/
 theorem placesSettleExtraLinkContract :
     PlacesSettleExtraLinkContract PlacesTimersSettled where
   unanswered_none := places_unanswered_none_settled

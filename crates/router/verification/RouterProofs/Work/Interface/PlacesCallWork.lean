@@ -30,10 +30,10 @@ import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import Library
 
-/-! # Counted work bounds for `Link::call` and `Link::pull` on router `Places`
+/-! # Counted work bounds for `Link::call` and `Link::pull` on `RouterLink`
 
 Adapts the `LinkWork` `ConfiguredCall` / `AddressCalls` / `AddressSixCalls` /
-`AddressSixInstall` / `ArpMaintenance` bounds to router `Places`
+`AddressSixInstall` / `ArpMaintenance` bounds to `RouterLink`
 (`Own = [nd::Own; 8]`, `Neighbours = 8`, `Routers = 2`, `Addresses = 4`,
 `Owed = 8`, `OwedUp = 32`). -/
 
@@ -43,15 +43,15 @@ set_option autoImplicit false
 
 namespace RouterProofs.Work.Interface
 
-/-- Link state parameterized by router `Places`. -/
+/-- Link state parameterized by `RouterLink`. -/
 abbrev PlacesLinkWork :=
-  Link places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  Link memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
     (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
-/-- ND state parameterized by router `Places`. -/
+/-- ND state parameterized by `RouterLink`. -/
 abbrev PlacesNdWork :=
-  nd.Nd places.Places (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
+  nd.Nd memory.RouterLink (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 8#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
     (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
@@ -61,13 +61,13 @@ theorem places_up_capacity_work (self : PlacesLinkWork) :
   bound_done
 
 theorem places_queue_up_work (self : PlacesLinkWork) (item : OwedUp) (limit : Usize) :
-    Bounded (fictionet_layer_link.Counted.Link.queue_up Effect.Places.placesMem self item limit) 4 := by
+    Bounded (fictionet_layer_link.Counted.Link.queue_up Effect.Places.placesMem self item limit) 5 := by
   unfold fictionet_layer_link.Counted.Link.queue_up
   have cap := places_up_capacity_work self
   bound_done
 
 theorem places_owe_up_work (self : PlacesLinkWork) (item : OwedUp) :
-    Bounded (fictionet_layer_link.Counted.Link.owe_up Effect.Places.placesMem self item) 5 := by
+    Bounded (fictionet_layer_link.Counted.Link.owe_up Effect.Places.placesMem self item) 6 := by
   unfold fictionet_layer_link.Counted.Link.owe_up
   have queue := places_queue_up_work self item self.upward_notices
   bound_done
@@ -110,7 +110,7 @@ theorem places_rearm_arp_work (self : PlacesLinkWork) :
   decide
 
 private noncomputable def placesIpv4Work (N : Nat) : Nat :=
-  fictionet_layer_link.Counted.Link.withdraw4Work N
+  fictionet_layer_link.Counted.Link.withdraw4Work N 8
 
 theorem places_install4_work (self : PlacesLinkWork) (address : U32) :
     Bounded (fictionet_layer_link.Counted.Link.address4 Effect.Places.placesMem self
@@ -348,7 +348,7 @@ private noncomputable def placesInstallTail : Nat :=
   fictionet_layer_link.Counted.nd.Nd.draw.cost +
     fictionet_layer_link.Counted.discovery.active_at.cost +
     fictionet_layer_link.Counted.Link.schedule.cost +
-    fictionet_layer_link.Counted.discovery.Link.new_own.cost + 1 + 5
+    fictionet_layer_link.Counted.discovery.Link.new_own.cost + 1 + 6
 
 noncomputable def placesInstall6Cost (N : Nat) : Nat :=
   1 + (fictionet_layer_link.Counted.Link.ipv6_disabled.cost +
@@ -486,7 +486,7 @@ theorem places_parameters_work (self : PlacesLinkWork) :
   bound_done
 
 theorem places_owe_parameters_work (self : PlacesLinkWork) :
-    Bounded (fictionet_layer_link.Counted.discovery.Link.owe_parameters Effect.Places.placesMem self) 45 := by
+    Bounded (fictionet_layer_link.Counted.discovery.Link.owe_parameters Effect.Places.placesMem self) 46 := by
   unfold fictionet_layer_link.Counted.discovery.Link.owe_parameters
   have params := places_parameters_work self
   have queue := places_owe_up_work self
@@ -527,7 +527,7 @@ private theorem places_advance_owed_len (self : PlacesLinkWork) (now : U64) (nex
     subst next
     rfl
 
-/-- Constant work bound for `Link::call` on router `Places`, given `self.owed_len ≤ N` and a
+/-- Constant work bound for `Link::call` on `RouterLink`, given `self.owed_len ≤ N` and a
 bound `A` on `discovery.Link.apply6` (needed only for `LinkCall.Confirm`). -/
 theorem places_call_work (self : PlacesLinkWork) (now : U64)
     (call : fictionet_interface_packets.LinkCall) (N A : Nat)
@@ -624,7 +624,7 @@ theorem places_fail_due_arp_loop_work (self : PlacesLinkWork) (now : U64) (at_ :
       bound_done
     · bound_done
 
-/-- Step bound for `Link::fail_due_arp` on router `Places`. -/
+/-- Step bound for `Link::fail_due_arp` on `RouterLink`. -/
 noncomputable def placesFailDueArpCost : Nat :=
   1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
     8 * (fictionet_layer_link.Counted.Link.neighbours_len.cost + 12 +
@@ -642,11 +642,11 @@ theorem places_fail_due_arp_work (self : PlacesLinkWork) (now : U64) :
     simp only [hzero, Nat.sub_zero]
     omega)
 
-/-- Step bound for `Link::pull_owed` on router `Places`, given a bound `T` on
+/-- Step bound for `Link::pull_owed` on `RouterLink`, given a bound `T` on
 `discovery.Link.timers`. -/
 noncomputable def placesPullOwedCost (T : Nat) : Nat :=
   1 + (fictionet_layer_link.Counted.Link.advance.cost + (T + (placesFailDueArpCost +
-    (1 + 2 + fictionet_layer_link.Counted.after.cost + 38 + 45))))
+    (1 + 2 + fictionet_layer_link.Counted.after.cost + 38 + 46))))
 
 theorem places_pull_owed_work (self : PlacesLinkWork) (now : U64) {T : Nat}
     (htimers : ∀ l t, Bounded
@@ -670,7 +670,7 @@ theorem places_pull_owed_work (self : PlacesLinkWork) (now : U64) {T : Nat}
   have af := fictionet_layer_link.Counted.after.bounded
   bound_done_split
 
-/-- Step bound for `Link::pull` on router `Places`, given a bound `T` on
+/-- Step bound for `Link::pull` on `RouterLink`, given a bound `T` on
 `discovery.Link.timers`. -/
 theorem places_pull_work (self : PlacesLinkWork) (now : U64) {T : Nat}
     (htimers : ∀ l t, Bounded

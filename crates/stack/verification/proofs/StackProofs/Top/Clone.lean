@@ -10,7 +10,7 @@ import FictionetStack
 /-! # `clone` of the stack
 
 `interface_copies` and `owned_copies` are about the two halves of a `Net`:
-the interface, on arrays, with no hypothesis, and the socket set, on vectors
+the interface, given a clone of its link, and the socket set, on vectors
 as `OwnedNet` keeps it. A clone of either returns and is equal to the
 original. So the same calls give the same results on both, the random values
 drawn included.
@@ -23,22 +23,16 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackClone
 
-/-- A clone of the stack under an interface is the stack. -/
-theorem stack_copies (R MB : Usize) : Copies (Stack.Insts.CoreCloneClone R MB) := by
+/-- A clone of the stack under an interface is the stack, when a clone of its link is the link. -/
+theorem stack_copies (R MB : Usize) {link : core.clone.Clone lm.State} (copies : Copies link) :
+    Copies (Stack.Insts.CoreCloneClone R MB lm.mem link) := by
   intro x
-  have ha := UdpClone.addresses_copies
-    (copies_array (c := core.clone.CloneU32) (fun _ => rfl) 4#usize)
-    (copies_array (c := core.clone.CloneU128) (fun _ => rfl) 4#usize) x.addresses
-  have hl := LinkClone.arrays_copies x.link
+  have hl := copies x.link
   have hi := IpClone.arrays_copies (m := IpArena.Insts.CoreCloneClone R MB)
     (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) x.ip
-  have ht := TurnClone.turn_copies x.turn
-  dsimp only [fictionet_layer_udp.memory.Addresses.Insts.CoreCloneClone] at ha
-  dsimp only [fictionet_layer_link.Link.Insts.CoreCloneClone] at hl
   dsimp only [fictionet_layer_ip.Ip.Insts.CoreCloneClone] at hi
-  dsimp only [fictionet_core.layer.Turn.Insts.CoreCloneClone] at ht
-  simp [Stack.Insts.CoreCloneClone.clone, Lookups.Insts.CoreCloneClone.clone, ha, hl, hi, ht, BuiltinClone, lift]
+  simp [Stack.Insts.CoreCloneClone.clone, hl, hi]
 
 theorem addressing_copies : Copies iface.Addressing.Insts.CoreCloneClone := fun _ => rfl
 
@@ -65,13 +59,13 @@ theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
   simp [iface.context.Context.Insts.CoreCloneClone.clone, EntropyProofs.clone_spec, ha, hr, hg,
     lift]
 
-/-- A clone of the interface is the interface. -/
-theorem interface_copies (R MB : Usize) : Copies (iface.InterfaceOf.Insts.CoreCloneClone R MB) := by
+/-- A clone of the interface is the interface, when a clone of its link is the link. -/
+theorem interface_copies (R MB : Usize) {link : core.clone.Clone lm.State} (copies : Copies link) :
+    Copies (iface.InterfaceOf.Insts.CoreCloneClone R MB lm.mem link) := by
   intro x
   have hc : iface.context.Context.Insts.CoreCloneClone.clone x.cx = ok x.cx := context_copies x.cx
-  have hs : Stack.Insts.CoreCloneClone.clone lm.mem x.stack = ok x.stack := stack_copies R MB x.stack
-  have hi : time.Instant.Insts.CoreCloneClone.clone x.now = ok x.now := instant_copies x.now
-  simp [iface.InterfaceOf.Insts.CoreCloneClone.clone, hc, hs, hi, lift]
+  have hs : Stack.Insts.CoreCloneClone.clone lm.mem link x.stack = ok x.stack := stack_copies R MB copies x.stack
+  simp [iface.InterfaceOf.Insts.CoreCloneClone.clone, hc, hs]
 
 variable {TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses : Type}
   (tcpMemory : sockets.TcpMemory TM Entries Buffer RunRows Rows Owes)

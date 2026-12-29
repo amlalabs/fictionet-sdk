@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmedEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
 import StackProofs.Lemmas.StandardMessages
@@ -8,7 +7,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -147,7 +146,7 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =
@@ -200,6 +199,7 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
   · intro spare same
     cases Option.some.inj same
     exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩
+
 
 end Rearmed
 

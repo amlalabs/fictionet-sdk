@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
@@ -146,7 +145,7 @@ end ChainHooks
 /-- IPv6 arrival-evidence handoff (`hand₁`) for `BareIpConfigRel c₀` over `linkConfigRfc c₀`. -/
 theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}
     (hMtu : c₀.deviceMtu = deviceMtu.val) :
-    HandsOff (fun s h => ∃ l, BareIpLogRel ahead c₀ s l h) (StackTcpHandOff.linkV6Ok deviceMtu) := by
+    HandsOff (fun s h => ∃ l, BareIpLogRel (lm := lm) ahead c₀ s l h) (StackTcpHandOff.linkV6Ok deviceMtu) := by
   intro s h x ⟨l, cs, body⟩ hx b m heq
   subst heq
   have hmem : Told.record (fictionet_interface_packets.ToIp.Packet (.Ipv6 b m)) ∈ Machines.Calls.ups h :=
@@ -246,5 +245,6 @@ theorem bareIpConfig_ip_fits_link
   obtain ⟨_, _, _, -, -, hIpMtu, -⟩ := ipInv_of_ipRelHosts live₂
   rw [hDmtu, hLmtu, hIpMtu]
   exact ⟨initMtu, initMtu⟩
+
 
 end StackGlue.Poll

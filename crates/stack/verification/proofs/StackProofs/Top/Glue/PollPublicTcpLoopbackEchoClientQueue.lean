@@ -10,6 +10,8 @@ open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 namespace StackGlue.Poll
 
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst

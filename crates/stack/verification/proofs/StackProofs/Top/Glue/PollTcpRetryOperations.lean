@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTcpRetryLive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
@@ -43,7 +42,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 private theorem tx_ip_header_inv {stack : stackOn! lm R MB} {req : IpSend U32 Unit}
     {decision : layer.Sending (Frame U32) SendRefusal}
     (ran : tx.Stack.tx_ip_header lm.mem { stack with turn := .First } req = ok decision) :
-    match decision with
+    match (generalizing := false) decision with
     | .Now ipHdr =>
         Link.supports_family lm.mem stack.link req.destination = ok true ∧
         (ipLayer R MB).header stack.ip req = ok (.Now ipHdr, stack.ip)

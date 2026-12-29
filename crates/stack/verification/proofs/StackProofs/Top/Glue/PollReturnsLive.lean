@@ -32,7 +32,7 @@ def PollEntered (b : PublicBase p) (s : p.State) : Prop := ∃ m, m.base = b ∧
 structure PollPremises (p : PublicProfile) : Prop where
   addresses : AddressesSet p
   routes : RoutesReturn p
-  fitting : FittingArrivalReturns
+  fitting : FittingArrivalReturns p
 
 private theorem live_after {s next : p.State} {m : PublicModel p} {d} {e : PublicModel p → Prop} {told : Prop}
     (base : m.base = b) (ran : PublicPollRan (told := told) p s next m d fun after => PublicSynced p next after ∧

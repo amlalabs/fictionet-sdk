@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Resolving
 import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -191,7 +190,7 @@ theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : stackOn! l
       exact emit_lower_keeps_link K emitted first
 
 /-- The clock of the calls is no matter of theirs. -/
-private theorem clock_keeps (tick : U64) : LinkDrains fun now _ => now = tick :=
+private theorem clock_keeps (tick : U64) : LinkDrains (lm := lm) fun now _ => now = tick :=
   ⟨fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same, fun same _ => same⟩
 
 theorem prepare_lower_keeps_last_now {s mid : stackOn! lm R MB} {step : Option tx.LowerStep}

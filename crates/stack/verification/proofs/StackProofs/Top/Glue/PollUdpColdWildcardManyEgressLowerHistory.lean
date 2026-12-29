@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import IpLayer.Top.Rfc.NoticeDone
 import LinkLayer.Top.WantRetry

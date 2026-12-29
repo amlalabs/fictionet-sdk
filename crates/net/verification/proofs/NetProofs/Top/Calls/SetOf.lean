@@ -31,7 +31,7 @@ structure Numbered (cfg : sockets.layout.SocketConfig) : Prop where
   sockets : cfg.udp.sockets.val ≤ U32.max
 
 /-- **`set_of` answers on new heap memory for any `cfg` whose layout fits `usize`**: a socket set exactly when
-the layers take the sizes and the rows can be numbered. Without the layout, `owned_on` refuses first. -/
+the layers take the sizes and the rows can be numbered. Without the layout, `Builder::layout` refuses first. -/
 theorem set_of_answers (A : Type) (acquire : Bool) {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
     (fresh : FreshMemory cfg memory) (fits : Fits cfg) (keys : fictionet_net.iface.build.SetKeys) :
     ∃ made, fictionet_net.iface.build.set_of

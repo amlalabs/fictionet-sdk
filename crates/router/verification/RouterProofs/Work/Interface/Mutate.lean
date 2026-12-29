@@ -25,7 +25,7 @@ import CoreProofs.Lemmas.Loop.For
 Counted step bounds for `Used::withdraw`, `Used::install`, `Used::replace`,
 `Used::answer_broadcasts`, `Used::set_ip_addrs`, `Port::new`, and
 `Used::unanswered`, parameterized cleanly by the `Link` layer step bounds on
-router `Places` arenas. -/
+`RouterLink` arenas. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_router
 
@@ -35,7 +35,7 @@ namespace RouterProofs.Work.Interface
 
 /-- Type alias for a router port's `Link` state. -/
 abbrev PlacesLink :=
-  fictionet_layer_link.Link places.Places (Std.Array U32 4#usize)
+  fictionet_layer_link.Link fictionet_layer_link.memory.RouterLink (Std.Array U32 4#usize)
     (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 8#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
@@ -446,7 +446,7 @@ theorem used_set_ip_addrs_work {D : Type _} (self : interface.Used D) (now : U64
 noncomputable def portNewCost (Knew Kset : Nat) : Nat :=
   1 + (1 + (fictionet_layer_link.Counted.station_allowed.cost +
     fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.cost +
-    Counted.places.CONFIG.cost + Counted.places.empty.cost +
+    Counted.places.CONFIG.cost + fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.cost +
     Counted.interface.LinkSecrets.into_sources.cost +
     Knew + fictionet_layer_ip.Counted.icmp.Limit.new.cost + Kset))
 
@@ -468,7 +468,7 @@ theorem port_new_work {D : Type _} (driver : fictionet_stack.device.Device D)
   have hsa := fictionet_layer_link.Counted.station_allowed.bounded
   have him := fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.bounded caps
   have hcfg := Counted.places.CONFIG.bounded
-  have hemp := Counted.places.empty.bounded
+  have hemp := fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.bounded
   have hsec := Counted.interface.LinkSecrets.into_sources.bounded secrets
   have hlim := fictionet_layer_ip.Counted.icmp.Limit.new.bounded
   cases caps.medium <;> cases hw <;> bound_done_split

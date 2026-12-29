@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
 import StackProofs.Lemmas.StandardMessages
@@ -10,7 +9,7 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -133,7 +132,7 @@ theorem BareIpLoopbackThreeHandshake.entry_identity
 the original first and second entries from the actual public handshake. -/
 theorem LoopbackReachedListenerContinuity.entry_identity
     {handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState lm 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
+    {after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
     (continuity : LoopbackReachedListenerContinuity handshake after listening)
     {first second third : sockets.TcpEntry}
     (entries : after.sockets.tcp.entries.slice.val = [first, second, third]) :

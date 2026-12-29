@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import Library
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory

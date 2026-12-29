@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.AfterQuiet
 import StackProofs.Top.Glue.QuietReplyClock
 

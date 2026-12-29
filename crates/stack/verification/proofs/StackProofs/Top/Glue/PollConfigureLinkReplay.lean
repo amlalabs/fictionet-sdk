@@ -1,8 +1,9 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkCalls
+import StackProofs.Top.Glue.PollLinkKeeps
 import LinkLayer.Top.Called
 import LinkLayer.Top.Form.Station
-import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Clock
 import LinkLayer.Top.Form.Broadcasts
 import LinkLayer.Top.Form.Rule
 import LinkLayer.Top.Form.Normal
@@ -155,12 +156,10 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : stackOn! lm R MB
 
 end Keeps
 
-theorem stack_configure_linkCalled {R MB : Usize} {before out : stackOn! lm R MB}
+theorem LinkKeepsAll.stack_configure {P : lm.State → Prop} (K : LinkKeepsAll P) {R MB : Usize} {before out : stackOn! lm R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (called : LinkCalled .DEFAULT False before.link) :
-    LinkCalled .DEFAULT False out.link :=
-  stack_configure_keeps_link (fun held ran => held.address4 ran) (fun held ran => held.set_ipv4_broadcasts ran)
-    (fun _ held ran => held.request ran) run called
+    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (held : P before.link) : P out.link :=
+  stack_configure_keeps_link K.address4 K.set_ipv4_broadcasts (fun _ => K.request) run held
 
 /-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
 theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : stackOn! lm R MB}
@@ -193,7 +192,7 @@ theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {be
 
 #print axioms LinkAddress4Run.replay
 #print axioms NativeStackConfigureStages.LinkCalls.replay_withdrawn
-#print axioms stack_configure_linkCalled
+#print axioms LinkKeepsAll.stack_configure
 #print axioms ConfigureWithdrawals.replay
 #print axioms ConfigureInstalls.replay
 

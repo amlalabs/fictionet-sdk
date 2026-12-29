@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.HostAddresses
 import LinkLayer.Top.Address4
 import LinkLayer.Top.Address6

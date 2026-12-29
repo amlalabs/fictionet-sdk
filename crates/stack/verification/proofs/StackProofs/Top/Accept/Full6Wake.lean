@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.NeighbourWake
 import LinkLayer.Top.NotCooling
 import StackProofs.Top.Accept.Full6Keeps
@@ -21,15 +20,15 @@ theorem wake_by_full6_release
     (rel : LinkClockRelBody c₀ s clock log crossed cs)
     (called : LinkCalled config False s) (assigned : ∃ a, cs.state.nd.assigned a = true)
     (asks : ∀ b, AsksFirst cs.state.nd b)
-    {hop : U128} (nonzero : hop ≠ 0#u128) {from_ t : Nat} (clock_le : clock.val ≤ from_)
+    {places : Nat} {hop : U128} (nonzero : hop ≠ 0#u128) {from_ t : Nat} (clock_le : clock.val ≤ from_)
     (time : from_ < t)
-    (full : Full6 cs.state.nd from_ (ip6Of hop).toList)
-    (room : ¬ Full6 cs.state.nd t (ip6Of hop).toList) :
+    (full : Full6 places cs.state.nd from_ (ip6Of hop).toList)
+    (room : ¬ Full6 places cs.state.nd t (ip6Of hop).toList) :
     ∃ w, lm.layer.wake s = ok w ∧ w.val ≠ U64.max ∧ w.val ≤ t := by
   by_contra later
-  obtain ⟨a, named, missing, unlisted, others, distinct, eight, held⟩ := full
+  obtain ⟨a, named, missing, unlisted, others, distinct, most, held⟩ := full
   obtain rfl : a = ip6Of hop := Vector.toList_inj.mp named
-  refine room ⟨_, rfl, missing, unlisted, others, distinct, eight, fun b member => ?_⟩
+  refine room ⟨_, rfl, missing, unlisted, others, distinct, most, fun b member => ?_⟩
   obtain ⟨e, cached, listed | ⟨looks, -⟩ | ⟨answers, cooling, -⟩⟩ := held b member
   · exact ⟨e, cached, .inl listed⟩
   all_goals have warm := rel.not_cooling cached (clock_le.trans time.le)

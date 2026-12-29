@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpNativePrepareCache
 import StackProofs.Top.Glue.PollRankLowerIp

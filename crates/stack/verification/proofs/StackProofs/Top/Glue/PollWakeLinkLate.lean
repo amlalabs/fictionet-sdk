@@ -21,8 +21,8 @@ namespace StackGlue.Poll
 Neighbor Discovery; its clock may be behind the log. -/
 theorem PublicReached.link_by_medium {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) :
-    (∃ s h, BareIpLogRel True m.base.linkCfg s m.linkLog h) ∨
-      (∃ s h, DisabledV6EthConfigRel m.base.linkCfg s m.linkLog h) ∨
+    (∃ (s : p.link.State) (h : List PollLinkEv), BareIpLogRel True m.base.linkCfg s m.linkLog h) ∨
+      (∃ (s : p.link.State) (h : List PollLinkEv), DisabledV6EthConfigRel m.base.linkCfg s m.linkLog h) ∨
       ∃ clock h, LinkClockRel m.base.linkCfg (unlimitedStack state.ifaceState.stack).link clock m.linkLog h := by
   have staged : ∃ clock h, (configuredLinkStagedClockLaws p.link p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).Stage
       (unlimitedStack state.ifaceState.stack).link clock m.linkLog h := by

@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollNetTraceIpOp
 

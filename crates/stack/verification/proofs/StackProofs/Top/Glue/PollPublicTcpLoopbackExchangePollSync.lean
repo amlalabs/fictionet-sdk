@@ -8,6 +8,8 @@ open fictionet_core fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
+variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+
 namespace StackGlue.Poll
 
 theorem bare_ip_loopback_configured_quiet

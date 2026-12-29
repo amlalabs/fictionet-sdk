@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.UdpSourced

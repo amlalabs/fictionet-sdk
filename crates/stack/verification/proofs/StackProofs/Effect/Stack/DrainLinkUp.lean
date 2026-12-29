@@ -28,6 +28,7 @@ import FictionetStack.Groups.Stack_pull
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
@@ -43,9 +44,9 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
     ∀ (n : Nat) (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64),
-      ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
+      ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
       l.now.val < l.due.val → now.val < l.due.val →
-      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ 32 → l.nd.router_next.val < 2 →
+      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ l.owed_up.val.length → l.nd.router_next.val < 2 →
       ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
@@ -72,16 +73,15 @@ The ARP premise is needed: with the ARP timer due and nothing else owed,
 the drain leaves the timer due and the stack polls at once (native run
 2026-12-13: all other premises held, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
 answered 5).
-The premise `upward_notices ≤ 32` (the ordinary notice limit fits the link's
-32-place ring, as `Link::new` requires) is new: a pull from a ring at the
+The ordinary notice limit fits the link's ring of notices, as `Link::new` requires: a pull from a ring at the
 ordinary limit with an untold router retries the router report
 (`Link::pull_owed`), and past the ring that write fails, so without it the
 drain fails (Lean check: link owed_up_len = upward_notices = 49,
 owed_up_start = 15, Ethernet, untold router, neither timer due). -/
-theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
+theorem drain_link_up_quiescent_rfc {m : LinkMemory} {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
-    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') (s : stackOn! lm R MB)
-    (hstart : s.link.owed_up_start.val < 16)
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') (s : stackOn! m R MB)
+    (hstart : s.link.owed_up_start.val < (LinkMemory.notices s.link).length)
     (hlnow : s.link.now.val < s.link.due.val)
     (hnow : s.last_now.val < s.link.due.val)
     (harp : s.last_now.val < s.link.arp_due.val)
@@ -90,9 +90,9 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     (hsix : s.ip.host.six.len.val ≤ 8)
-    (hnotices : s.link.upward_notices.val ≤ 32)
+    (hnotices : s.link.upward_notices.val ≤ (LinkMemory.notices s.link).length)
     (hnext : s.link.nd.router_next.val < 2) :
-    ∃ s' upper', Stack.drain_link_up lm.mem UpperInst s upper = ok (s', upper') ∧
+    ∃ s' upper', Stack.drain_link_up m.mem UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
       Link.Nd.Host.Variables.parameters
@@ -103,7 +103,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
         ⟨s.link.nd.link_mtu.val, s.link.nd.cur_hop_limit.val,
          s.link.nd.base_reachable_ms.val, s.link.nd.reachable_ms.val,
          s.link.nd.retrans_ms.val⟩ ∧
-      (∀ w, Stack.next_poll_ms lm.mem s' s'.last_now core.num.U64.MAX = ok (some w) →
+      (∀ w, Stack.next_poll_ms m.mem s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
           (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
@@ -111,10 +111,10 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix harp hnotices hnext
+      hicmp rfl hstart hlnow hnow hsix harp hnotices hnext
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
-  let s' : stackOn! lm R MB := { s with link := l', ip := ip', link_due := ld }
-  have hsync : Stack.sync_link_due lm.mem { s with link := l', ip := ip' } = ok s' := by
+  let s' : stackOn! m R MB := { s with link := l', ip := ip', link_due := ld }
+  have hsync : Stack.sync_link_due m.mem { s with link := l', ip := ip' } = ok s' := by
     rw [StackEffect.sync_link_due_eq]
     by_cases hlt : l'.due < l'.arp_due <;> simp [s', ld, hlt]
   have hld_val : s'.link_due.val = min s'.link.due.val s'.link.arp_due.val := by
@@ -124,12 +124,12 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
       simp [hlt]; omega
     · have : ¬ (l'.due.val < l'.arp_due.val) := hlt
       simp [hlt]; omega
-  have hdrain : Stack.drain_link_up lm.mem UpperInst s upper = ok (s', upper') := by
+  have hdrain : Stack.drain_link_up m.mem UpperInst s upper = ok (s', upper') := by
     unfold Stack.drain_link_up
     rw [hl']
     simp only [Std.bind_ok, Std.uncurry_apply_pair, hsync]
   -- The link's wake is after the stack's clock: nothing is owed and both timers are after it.
-  obtain ⟨lw, hlw, hlw_gt⟩ := LinkLayerTop.wake_later lm.mem (s := s'.link) (t := s'.last_now.val)
+  obtain ⟨lw, hlw, hlw_gt⟩ := LinkLayerTop.wake_later m.mem (s := s'.link) (t := s'.last_now.val)
     (holen.trans howed) hup0 (hdue ▸ hnow) (harp_eq ▸ harp) (.inr (lnow.trans_le (by scalar_tac)))
   -- With no ICMP message owed, a time is before IP's wake when it is before the routes' ends.
   obtain ⟨iw, iwRun, ends⟩ := IpLayerTop.before_wake_iff (StackEffect.stackMem R MB) (s := s'.ip) rfl rfl ipQuiet
@@ -139,7 +139,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
   have lowerVal : lower.val = min lw.val iw.val := by
     dsimp only [lower]
     split <;> scalar_tac
-  have hlower : Stack.lower_wake lm.mem s' = ok lower := by
+  have hlower : Stack.lower_wake m.mem s' = ok lower := by
     rw [StackEffect.lower_wake_eq, hlw, Std.bind_ok, iwRun, Std.bind_ok]
     dsimp only [lower]
     by_cases hlt : lw < iw <;> simp [hlt]
@@ -186,10 +186,10 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
 /-- `drain_link_up_quiescent_rfc` for an IP the IP relation relates: the
 relation gives IP's bound on its IPv6 addresses. 
 The link's invariant gives the notice limit (`upward_notices_le_of_inv`). -/
-theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper : U)
+theorem drain_link_up_quiescent_of_rel {m : LinkMemory} {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
-    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') (s : stackOn! lm R MB)
-    (hstart : s.link.owed_up_start.val < 16)
+    (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') (s : stackOn! m R MB)
+    (hstart : s.link.owed_up_start.val < (LinkMemory.notices s.link).length)
     (hlnow : s.link.now.val < s.link.due.val)
     (hnow : s.last_now.val < s.link.due.val)
     (harp : s.last_now.val < s.link.arp_due.val)
@@ -203,7 +203,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
     {h : List IpLayerTop.IpEv}
     (hip : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct s.ip l h)
     (hlink : LinkInvOf s.link) :
-    ∃ s' upper', Stack.drain_link_up lm.mem UpperInst s upper = ok (s', upper') ∧
+    ∃ s' upper', Stack.drain_link_up m.mem UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
       Link.Nd.Host.Variables.parameters
@@ -214,7 +214,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
         ⟨s.link.nd.link_mtu.val, s.link.nd.cur_hop_limit.val,
          s.link.nd.base_reachable_ms.val, s.link.nd.reachable_ms.val,
          s.link.nd.retrans_ms.val⟩ ∧
-      (∀ w, Stack.next_poll_ms lm.mem s' s'.last_now core.num.U64.MAX = ok (some w) →
+      (∀ w, Stack.next_poll_ms m.mem s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
           (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
             s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧

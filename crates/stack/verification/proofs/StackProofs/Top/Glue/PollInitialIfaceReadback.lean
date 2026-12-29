@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Arp.Hint.Coherent
 import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HasIpv4Broadcasts
 import Library
@@ -12,6 +13,7 @@ import LinkLayer.Effect.Advance
 import LinkLayer.Effect.NdNew
 import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
+import StackProofs.Effect.AddressCount
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.SetLoopback
 import FictionetStack.Groups.Stack_configure_loop0
@@ -86,44 +88,29 @@ theorem initStackIpConfig_own {config : fictionet_layer_ip.Config} {mtu : Usize}
   rfl
 
 theorem link_new_initial_fields
-    (arenas : LinkLayerState.ArrayArenas) (medium : fictionet_layer_link.Medium)
+    {config : fictionet_layer_link.memory.Config} (arenas : lm.Arenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources)
     (deviceMtu : U32) (link : lm.State)
-    (hnew : fictionet_layer_link.Link.new lm.mem fictionet_layer_link.memory.Config.DEFAULT
+    (hnew : fictionet_layer_link.Link.new lm.mem config
       arenas medium address sources deviceMtu = ok (some link)) :
     link.medium = medium ∧
     link.device_mtu = deviceMtu ∧
     link.nd.link_mtu = deviceMtu ∧
     link.addresses_len = 0#usize ∧
     link.broadcasts_len = 0#usize ∧
-    link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR ∧
+    link.neighbours.val = List.replicate link.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR ∧
     link.neighbours_used = 0#usize ∧
     link.nd.own_len = 0#usize ∧
     link.now = 0#u64 ∧
     link.due = core.num.U64.MAX ∧
     link.arp_due = core.num.U64.MAX := by
-  match LinkEffect.link_new_to_run lm.mem fictionet_layer_link.memory.Config.DEFAULT
+  match LinkEffect.link_new_to_run lm.mem _
       arenas medium address sources deviceMtu (some link) hnew with
-  | .created (nbSlice := nbSlice) (nbFilled := nbFilled) (nbBack := nbBack)
-      (ndCall := hnd) (nbMut := hmut) (nbFill := hfill) (fields := f) .. =>
+  | .created (ndCall := hnd) (fields := f) .. =>
     obtain ⟨_, ndRun⟩ := LinkEffect.nd_new_to_run lm.mem sources.nd sources.dad
       arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
-    have hmutEq : (nbSlice, nbBack) = (arenas.neighbours.to_slice, LinkLayerState.arrayMutBack arenas.neighbours) := by
-      rw [LinkLayerState.mem_nb_mut, LinkLayerState.array_as_mut_eq arenas.neighbours, ok.injEq] at hmut
-      exact hmut.symm
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hmutEq
-    obtain ⟨nbFilled', hnbOk, _, hnbVal⟩ := ok_of_spec
-      (core.slice.Slice.fill.spec fictionet_layer_link.Neighbour.Insts.CoreCloneClone
-        arenas.neighbours.to_slice fictionet_layer_link.NO_NEIGHBOUR
-        (LinkLayerState.nb_clone_eq fictionet_layer_link.NO_NEIGHBOUR))
-    rw [hnbOk, ok.injEq] at hfill
-    subst nbFilled
-    simp only [Slice.length, Std.Array.val_to_slice, arenas.neighbours.property] at hnbVal
-    have hnbRep : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by
-      rw [f.neighboursEq, LinkLayerState.arrayMutBack_val _ _ (by rw [hnbVal]; simp)]
-      simpa using hnbVal
     exact ⟨f.mediumEq, f.deviceMtuEq, by rw [f.ndEq]; exact ndRun.linkMtuEq,
-      f.addressesLenEq, f.broadcastsLenEq, hnbRep, f.neighboursUsedEq,
+      f.addressesLenEq, f.broadcastsLenEq, LinkLayerArp.link_new_rows _ _ _ _ _ _ _ hnew, f.neighboursUsedEq,
       by rw [f.ndEq]; exact ndRun.ownLenEq, f.nowEq, f.dueEq, f.arpDueEq⟩
 
 theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB) (now : U64)
@@ -243,11 +230,9 @@ theorem stack_new_initial_parts {R MB : Usize}
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64)
     (st : stackOn! lm R MB)
     (start : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
-    (∃ larenas link0,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
-        ok larenas ∧
-      fictionet_layer_link.Link.new lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
+    (∃ link0,
+      fictionet_layer_link.Link.new lm.mem (StackEffect.linkConfig arenas)
+        arenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
       st.link = LinkEffect.advancedLink link0 initMs) ∧
     st.last_now = initMs ∧
     st.turn = fictionet_core.layer.Turn.First ∧
@@ -295,9 +280,9 @@ theorem stack_new_initial_parts {R MB : Usize}
       | none => simp at start
       | some ip =>
         simp only at start
-        obtain ⟨larenas, hlarenas, hlinkNew⟩ := StackEffect.link_layer_new hll
+        rw [StackEffect.link_layer_eq] at hll
         obtain ⟨hlMed, hlDmtu, hlLmtu, hlAlen, hlBlen, hlNb, hlNbu, hlOwn, hlNow, hlDue, hlArp⟩ :=
-          link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link0 hlinkNew
+          link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) link0 hll
         obtain ⟨limitsV, hlimV, hvalid⟩ := StackDifftest.configuredIpLimits_valid_of_ip_layer hipl
         obtain ⟨limits, config, hlimC, _, hcfgRead, hipNew⟩ :=
           StackDifftest.configuredIpLimits_of_ip_layer hipl
@@ -313,12 +298,8 @@ theorem stack_new_initial_parts {R MB : Usize}
         simp only [LinkEffect.advance_eq, Std.bind_ok] at start
         obtain rfl := Option.some.inj (Library.ok_inj start)
         rw [fictionet_stack.Stack.configure] at hconf
-        have himaxEq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
-          unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
-          obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-          rw [hv, ok.injEq]; exact UScalar.eq_of_val_eq (by simpa using hvv)
         have hcount0 : address_count 0#usize = ok 0#usize := by
-          unfold address_count; rw [himaxEq, Std.bind_ok]
+          unfold address_count; rw [StackEffect.iface_max_addr_count_eq, Std.bind_ok]
           simp only [show (0#usize < 8#usize) = true by decide, ↓reduceIte]
         have hidxEmpty : ∀ {α : Type} (a : Std.Array α 8#usize),
             core.array.Array.index (core.ops.index.IndexSlice
@@ -469,7 +450,7 @@ theorem stack_new_initial_parts {R MB : Usize}
           rw [hd1, ha1] at hconf
           simp only [lt_irrefl, ↓reduceIte, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hconf
           rw [← hconf.2]; exact ⟨rfl, rfl, rfl, rfl⟩
-        refine ⟨⟨larenas, link0, hlarenas, hlinkNew, congrArg (LinkEffect.advancedLink · initMs) (hsync.1.trans hs1Link)⟩,
+        refine ⟨⟨link0, hll, congrArg (LinkEffect.advancedLink · initMs) (hsync.1.trans hs1Link)⟩,
           rfl, hsync.2.2.1.trans hs1Turn, hsync.2.2.2,
           by rw [hsync.1, hs1Link]; exact hlDue,
           by rw [hsync.1, hs1Link]; exact hlArp,
@@ -489,11 +470,9 @@ theorem stack_new_set_loopback_parts {R MB : Usize}
     {st0 st : stackOn! lm R MB}
     (start : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st0))
     (setLb : Stack.set_loopback lm.mem st0 loopback = ok st) :
-    (∃ larenas link0,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
-        ok larenas ∧
-      fictionet_layer_link.Link.new lm.mem fictionet_layer_link.memory.Config.DEFAULT
-        larenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
+    (∃ link0,
+      fictionet_layer_link.Link.new lm.mem (StackEffect.linkConfig arenas)
+        arenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
       st.link = LinkEffect.advancedLink link0 initMs) ∧
     st.last_now = initMs ∧
     st.turn = fictionet_core.layer.Turn.First ∧

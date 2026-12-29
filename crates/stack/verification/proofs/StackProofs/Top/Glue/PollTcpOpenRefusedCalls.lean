@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollTcpOpenErrCases
 import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 import TcpLayer.Top.Join.OpensWithin

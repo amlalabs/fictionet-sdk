@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.NoneDue
 import StackProofs.Top.Glue.PollNetTraceModel

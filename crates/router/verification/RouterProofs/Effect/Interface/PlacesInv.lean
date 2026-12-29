@@ -17,10 +17,10 @@ import LinkLayer.Effect.Wrap
 import LinkLayer.Effect.Wake
 import CoreProofs.Lemmas.Counted
 
-/-! # Router `Places` link invariant, frame, and settling lemmas
+/-! # Router `RouterLink` link invariant, frame, and settling lemmas
 
-Defines `PlacesLinkInv` for router `Places` links, establishes it on
-`Link::new` and `Port::new`, proves preservation across router `Places` link
+Defines `PlacesLinkInv` for `RouterLink` links, establishes it on
+`Link::new` and `Port::new`, proves preservation across `RouterLink` link
 and `Used` operations, provides the unconditional `Used::unanswered` frame
 lemma, and proves `PlacesLinkSettled` facts for `Link::deferred`,
 `Link::pull`, `Link::prepare`, and `Link::wake`. -/
@@ -31,7 +31,7 @@ set_option autoImplicit false
 
 namespace RouterProofs.Effect.Interface
 
-/-- Structural invariant for a router port's `Places` link state. -/
+/-- Structural invariant for a router port's `RouterLink` link state. -/
 structure PlacesLinkInv (s : PlacesLink) : Prop where
   device_mtu_min : 68 ≤ s.device_mtu.val
   device_mtu_max : s.device_mtu.val ≤ 65535
@@ -54,7 +54,7 @@ structure PlacesLinkInv (s : PlacesLink) : Prop where
   random_ok : LinkEffect.Nd.StreamOk s.nd.random
   nonces_ok : LinkEffect.Nd.StreamOk s.nd.nonces
 
-/-- Settled state of a router `Places` link at millisecond `ms`. -/
+/-- Settled state of a `RouterLink` link at millisecond `ms`. -/
 structure PlacesLinkSettled (ms : Nat) (s : PlacesLink) : Prop where
   now_eq : s.now.val = ms
   now_lt_max : ms < U64.max - 1
@@ -63,7 +63,7 @@ structure PlacesLinkSettled (ms : Nat) (s : PlacesLink) : Prop where
     LinkEffect.deferredAt s.deferred s.now = true ∨
       (s.owed_len.val = 0 ∧ ms < s.arp_due.val ∧ ms < s.due.val)
 
-/-- A router `Places` link constructed by `Link::new` with `places::CONFIG` satisfies
+/-- A `RouterLink` link constructed by `Link::new` with `places::CONFIG` satisfies
 `PlacesLinkInv`. -/
 theorem places_link_new_inv (arenas : PlacesArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32) {link : PlacesLink}
@@ -169,7 +169,7 @@ theorem places_queue_up_inv {s s' : PlacesLink} {item : OwedUp} {limit : Usize} 
     PlacesLinkInv s' := by
   cases (LinkEffect.queue_up_effect Places.placesMem s item limit b s').mp h with
   | full => exact hinv
-  | queued room _ _ _ _ _ count =>
+  | queued room _ _ _ _ count =>
     exact { hinv with owed_up_len_le := by dsimp only; omega }
 
 /-- `Link::owe_up` preserves `PlacesLinkInv`. -/

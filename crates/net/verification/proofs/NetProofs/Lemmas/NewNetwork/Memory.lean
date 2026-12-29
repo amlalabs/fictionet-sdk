@@ -35,9 +35,9 @@ theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
 
 theorem on_settings {A : Type} {b : Builder A acquire R MB} {memory : HeapMemory} {dev : D}
     {now : time.Instant} {state : (NetCalls.heap acquire R MB driver).State}
-    {start : PublicNetStart (NetCalls.heap acquire R MB driver) state}
-    (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) b (sizesOf b.limits) memory dev now start) :
-    OnSettings (p := heapOf acquire R MB driver) b memory dev now start where
+    {link : (NetCalls.heap acquire R MB driver).link.Arenas} {start : PublicNetStart (NetCalls.heap acquire R MB driver) state}
+    (asked : NetCalls.Asked (p := NetCalls.heap acquire R MB driver) b link (sizesOf b.limits) memory dev now start) :
+    OnSettings (p := heapOf acquire R MB driver) b link memory dev now start where
   now := asked.now
   device := asked.device
   address := asked.address.trans (by cases b.hardware <;> rfl)
@@ -49,6 +49,7 @@ theorem on_settings {A : Type} {b : Builder A acquire R MB} {memory : HeapMemory
   cookieKey := asked.cookieKey
   udpHost := asked.udpHost.trans (UdpLayerTop.zero_host _)
   id := asked.id
+  linkArenas := asked.linkArenas
   tcpSizes := asked.tcpCfg
   udpSizes := asked.udpCfg
   tcpRows := asked.tcpArenas

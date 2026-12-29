@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollUdpEgressRuns
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEntry
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryLog

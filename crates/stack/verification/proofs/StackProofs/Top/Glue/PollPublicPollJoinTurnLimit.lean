@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkLayer.Effect.ReceiveLimit.EgressHeader
 import LinkLayer.Effect.ReceiveLimit.TakesKnown
 import LinkLayer.Effect.ReceiveLimit.EgressResolving

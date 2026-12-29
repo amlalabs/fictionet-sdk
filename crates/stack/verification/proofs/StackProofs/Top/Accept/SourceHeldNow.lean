@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_holds_source
 import IpLayer.Lemmas.Wire
 import StackProofs.Acceptance.Refused

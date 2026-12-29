@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNativeLowerDrainCache
 import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
