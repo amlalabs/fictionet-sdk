@@ -16,8 +16,9 @@ definitions it rests on there, outside the translation of the Rust. A change to 
 pin goes in with the commit that changes the text. -/
 
 /--
-info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Top.Calls.Accept 3734454875679387092
+info: NetProofs.Acceptance.SocketCalls 11233424607317018664
+NetProofs.Lemmas.Calls.Base 1480232071177741104
+NetProofs.Top.Calls.Accept 2660022393204123887
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -30,7 +31,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 5922103452320944284
-NetProofs.Top.Calls.Accept 17922309068364149168
+NetProofs.Top.Calls.Accept 15867029452835299374
 StackProofs.Acceptance.PublicProfile 12252419869700276688
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -41,7 +42,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 5922103452320944284
-NetProofs.Top.Calls.Accept 5527911251446189882
+NetProofs.Top.Calls.Accept 6319420864470269179
 StackProofs.Acceptance.PublicProfile 12252419869700276688
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -51,9 +52,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.accept_stream
 
 /--
-info: NetProofs.Lemmas.Calls.Base 3460701301856684840
-NetProofs.Lemmas.Calls.SettingsError 13147840593125410899
-NetProofs.Top.Calls.BindUdp 18253625206986002379
+info: NetProofs.Acceptance.OpenCalls 10308898495796378383
+NetProofs.Acceptance.SocketCalls 4605253988572776734
+NetProofs.Lemmas.Calls.Base 3460701301856684840
+NetProofs.Top.Calls.BindUdp 14051936134721423725
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -66,8 +68,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 13014260437788541808
-NetProofs.Top.Calls.Broadcast 14829111494259389411
+NetProofs.Top.Calls.Broadcast 6907740019742232483
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -79,8 +80,9 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.send_broadcast
 
 /--
-info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Top.Calls.Close 17260042441235918767
+info: NetProofs.Acceptance.SocketCalls 10941157057246052361
+NetProofs.Lemmas.Calls.Base 1480232071177741104
+NetProofs.Top.Calls.Close 17690550919074415460
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -93,7 +95,7 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 15201650440610798752
-NetProofs.Top.Calls.Close 4557651662703756230
+NetProofs.Top.Calls.Close 13148312868341446684
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -105,8 +107,9 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.close_listener_none
 
 /--
-info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Top.Calls.Close 8817303806279942294
+info: NetProofs.Acceptance.SocketCalls 10941157057246052361
+NetProofs.Lemmas.Calls.Base 1480232071177741104
+NetProofs.Top.Calls.Close 168617113509697248
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -118,8 +121,9 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.close_listener_some
 
 /--
-info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Top.Calls.Close 1025660994114307836
+info: NetProofs.Acceptance.SocketCalls 10941157057246052361
+NetProofs.Lemmas.Calls.Base 1480232071177741104
+NetProofs.Top.Calls.Close 1445341550514681939
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -131,8 +135,9 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.close_stream
 
 /--
-info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Top.Calls.Close 5725052938719320349
+info: NetProofs.Acceptance.SocketCalls 10941157057246052361
+NetProofs.Lemmas.Calls.Base 1480232071177741104
+NetProofs.Top.Calls.Close 744170426211659235
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -144,9 +149,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.close_udp
 
 /--
-info: NetProofs.Lemmas.Calls.Base 3460701301856684840
-NetProofs.Lemmas.Calls.SettingsError 7596407938105952115
-NetProofs.Top.Calls.Connect 120154318490684288
+info: NetProofs.Acceptance.OpenCalls 5172477616884570103
+NetProofs.Acceptance.SocketCalls 17707865737602705828
+NetProofs.Lemmas.Calls.Base 3460701301856684840
+NetProofs.Top.Calls.Connect 9916975191134761174
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -158,9 +164,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.connect_with
 
 /--
-info: NetProofs.Lemmas.Calls.Base 3460701301856684840
-NetProofs.Lemmas.Calls.SettingsError 7596407938105952115
-NetProofs.Top.Calls.Listen 12610601209471678658
+info: NetProofs.Acceptance.OpenCalls 10224598874696530564
+NetProofs.Acceptance.SocketCalls 163702697248179026
+NetProofs.Lemmas.Calls.Base 3460701301856684840
+NetProofs.Top.Calls.Listen 12289814549995492232
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -172,9 +179,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.listen_with
 
 /--
-info: NetProofs.Lemmas.Calls.Base 5922103452320944284
+info: NetProofs.Acceptance.OpenCalls 8866278559829522452
+NetProofs.Lemmas.Calls.Base 5922103452320944284
 NetProofs.Lemmas.Calls.TcpNames 3706918751957672845
-NetProofs.Top.Calls.OpenNames 1304576942055688028
+NetProofs.Top.Calls.OpenNames 7552783486497909014
 StackProofs.Acceptance.PublicProfile 15850534880229915102
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -184,9 +192,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.connect_with_names
 
 /--
-info: NetProofs.Lemmas.Calls.Base 5922103452320944284
+info: NetProofs.Acceptance.OpenCalls 14556065405602107292
+NetProofs.Lemmas.Calls.Base 5922103452320944284
 NetProofs.Lemmas.Calls.TcpNames 3706918751957672845
-NetProofs.Top.Calls.OpenNames 12881015078287222009
+NetProofs.Top.Calls.OpenNames 2983432040376936820
 StackProofs.Acceptance.PublicProfile 15850534880229915102
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -197,9 +206,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 815483766544030298
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpRead 11917142738253448802
+NetProofs.Top.Calls.TcpRead 6246020058651974603
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -212,9 +220,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 815483766544030298
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpRead 9998432148694677951
+NetProofs.Top.Calls.TcpRead 10744336791763985579
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -227,9 +234,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 11927071956445493371
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpRead 17838891841150170321
+NetProofs.Top.Calls.TcpRead 12799927949503067984
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -242,9 +248,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 8195358994066337632
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpWrite 9956053005471397186
+NetProofs.Top.Calls.TcpWrite 9308964724091124052
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -257,9 +262,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 8195358994066337632
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpWrite 9713455487768282137
+NetProofs.Top.Calls.TcpWrite 6570853167012237742
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Effect.SocketViewCalls 7377460835303236838
@@ -273,9 +277,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 8195358994066337632
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.TcpWrite 3282281481653834026
+NetProofs.Top.Calls.TcpWrite 5013953599085003574
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -288,9 +291,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 6883511023633225205
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.UdpRead 7900861740680533012
+NetProofs.Top.Calls.UdpRead 10939124158494375720
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -303,9 +305,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 6905717801594237408
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.UdpRead 9051275829488464986
+NetProofs.Top.Calls.UdpRead 14026886811094029680
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -318,9 +319,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 13014260437788541808
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.UdpWrite 17557535038652078322
+NetProofs.Top.Calls.UdpWrite 17075496209162704398
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
@@ -333,9 +333,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 13014260437788541808
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.UdpWrite 1111526573648935970
+NetProofs.Top.Calls.UdpWrite 12673378165684722666
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Effect.SocketViewCalls 10191342843428969905
@@ -349,9 +348,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: NetProofs.Lemmas.Calls.Base 1480232071177741104
-NetProofs.Lemmas.Calls.DataAnswers 13014260437788541808
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.Calls.UdpWrite 17849834966372605686
+NetProofs.Top.Calls.UdpWrite 18025492097891379055
 StackProofs.Acceptance.PublicCall 2309930758918579793
 StackProofs.Acceptance.PublicProfile 6906229543919053089
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
