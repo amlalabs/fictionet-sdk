@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -383,8 +384,10 @@ fn run_from(w: &mut World, o: &Opts) {
                             let n = (1 + rng.below(3000) as usize).min(o.bytes - st.sent);
                             let data: Vec<u8> =
                                 (0..n).map(|k| pattern(ci, dir, st.sent + k)).collect();
-                            let put = s.send(&data).unwrap();
-                            st.sent += put;
+                            match s.send(&data) {
+                                Ok(put) => st.sent += put,
+                                Err(e) => assert_eq!(e, SendError::WouldBlock),
+                            }
                         }
                     }
                     let mut r = dst.tcp_mut(dh);

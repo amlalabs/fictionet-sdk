@@ -84,15 +84,14 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
 }
 
 /// What each read of the stack's socket `row` answers: `recv_slice`,
-/// `peek_slice`, `peek` (how many octets) and `readable`.
-fn reads(n: &mut OwnedNet, row: TcpHandle) -> [Result<usize, RecvError>; 4] {
+/// `peek_slice` and `peek` (how many octets).
+fn reads(n: &mut OwnedNet, row: TcpHandle) -> [Result<usize, RecvError>; 3] {
     let (_, set) = n.split();
     let mut tcp = set.tcp_mut();
     [
         tcp.by_ref().recv_slice(row, &mut [0; 4]),
         tcp.by_ref().peek_slice(row, &mut [0; 4]),
         tcp.peek(row, 4).map(<[u8]>::len),
-        tcp.readable(row).map(<[u8]>::len),
     ]
 }
 
@@ -105,7 +104,7 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     let row = sb.add_tcp().unwrap();
     sb.tcp_mut().listen(row, 80.into()).unwrap();
     assert_eq!(sb.tcp().status(row).unwrap().state, State::Listen);
-    assert_eq!(reads(&mut nb, row), [Err(RecvError::InvalidState); 4]);
+    assert_eq!(reads(&mut nb, row), [Err(RecvError::InvalidState); 3]);
 
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = na.connect(remote, LocalPort::Any).unwrap();
@@ -116,8 +115,7 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     assert_eq!(sb.tcp().status(row).unwrap().state, State::SynReceived);
     // RFC 9293 section 3.10.3: "Queue for processing after entering
     // ESTABLISHED state."
-    let waits = [Ok(0), Ok(0), Ok(0), Err(RecvError::WouldBlock)];
-    assert_eq!(reads(&mut nb, row), waits);
+    assert_eq!(reads(&mut nb, row), [Err(RecvError::WouldBlock); 3]);
 }
 
 /// Two rows, the first with the connection of a client.

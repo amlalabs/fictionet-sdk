@@ -107,18 +107,18 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     room[..5].copy_from_slice(b"hello");
     sender.commit(5).unwrap();
     assert_eq!(
-        nb.tcp(&server).fill_buf().err(),
+        nb.tcp(&server).peek(usize::MAX).err(),
         Some(RecvError::WouldBlock),
         "nothing yet"
     );
     run((&mut na, &mut a), (&mut nb, &mut b), t + 2, |_, nb| {
-        nb.tcp(&server).fill_buf().is_ok()
+        nb.tcp(&server).peek(usize::MAX).is_ok()
     });
     let mut reader = nb.tcp_mut(&server);
-    assert_eq!(reader.fill_buf().unwrap(), b"hello");
+    assert_eq!(reader.peek(usize::MAX).unwrap(), b"hello");
     assert_eq!(reader.consume(6), Err(RecvError::InvalidCount));
     reader.consume(2).unwrap();
-    assert_eq!(reader.fill_buf().unwrap(), b"llo");
+    assert_eq!(reader.peek(usize::MAX).unwrap(), b"llo");
 }
 
 #[test]

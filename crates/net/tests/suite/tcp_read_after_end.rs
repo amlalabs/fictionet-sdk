@@ -170,7 +170,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> World<TM, UM, LM> {
         assert_eq!(s.peek_slice(&mut copy), Ok(data.len()));
         assert_eq!(copy, data);
         assert_eq!(
-            s.fill_buf().map(|d| d[..8].to_vec()),
+            s.peek(usize::MAX).map(|d| d[..8].to_vec()),
             Ok(data[..8].to_vec())
         );
         assert_eq!(s.consume(2), Ok(()));
@@ -215,7 +215,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> World<TM, UM, LM> {
                 assert_eq!(s.recv(&mut [0; 4]), Err(end));
                 assert_eq!(s.recv(&mut []), Err(end));
                 assert_eq!(s.recv_with(|d| (d.len(), ())), Err(end));
-                assert_eq!(s.fill_buf(), Err(end));
+                assert_eq!(s.peek(usize::MAX), Err(end));
                 assert_eq!(s.peek(4), Err(end));
                 assert_eq!(s.peek_slice(&mut [0; 4]), Err(end));
             }
@@ -354,7 +354,7 @@ mod rules {
         w.peer.abort(theirs).unwrap();
         w.settle();
         assert!(
-            w.net.tcp_mut(&ours).fill_buf().unwrap().len() < 3001,
+            w.net.tcp_mut(&ours).peek(usize::MAX).unwrap().len() < 3001,
             "two runs"
         );
         assert_eq!(w.net.tcp_mut(&ours).recv(&mut out), Ok(3001));
@@ -467,7 +467,10 @@ mod rules {
         let ours = w.net.connect(to, LocalPort::Any).unwrap();
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
         // entering ESTABLISHED state."
-        assert_eq!(w.net.tcp_mut(&ours).recv(&mut [0; 4]), Ok(0));
+        assert_eq!(
+            w.net.tcp_mut(&ours).recv(&mut [0; 4]),
+            Err(RecvError::WouldBlock)
+        );
         w.settle();
         w.ended(&ours, RecvError::Refused);
     }
@@ -573,7 +576,10 @@ mod rules {
         let (first, _a) = w.connected();
         let (second, theirs) = w.connected();
         for s in [&first, &second] {
-            assert_eq!(w.net.tcp_mut(s).recv(&mut [0; 4]), Ok(0));
+            assert_eq!(
+                w.net.tcp_mut(s).recv(&mut [0; 4]),
+                Err(RecvError::WouldBlock)
+            );
         }
         w.deliver(&theirs, b"new");
         assert_eq!(w.net.tcp_mut(&second).peek(8), Ok(&b"new"[..]));

@@ -416,9 +416,10 @@ fn accept_wire_user_timeout_waits_while_probes_are_answered() {
                 host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 0, b""));
             }
             let read = host.net.tcp_mut(&stream).recv(&mut [0; 4]);
-            assert!(
-                read.is_ok(),
-                "timeout {timeout} ms, at {t} ms after {probes} probes: {read:?}"
+            assert_eq!(
+                read,
+                Err(RecvError::WouldBlock),
+                "timeout {timeout} ms, at {t} ms after {probes} probes"
             );
         }
         // The peer answers the seventh probe, and none after it.

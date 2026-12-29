@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
@@ -525,8 +526,10 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     let mut sink = vec![0; 65535];
     for _ in 0..20 {
         w.settle();
-        let n = w.b.tcp_mut(&w.server).recv(&mut sink).unwrap();
-        got.extend_from_slice(&sink[..n]);
+        match w.b.tcp_mut(&w.server).recv(&mut sink) {
+            Ok(n) => got.extend_from_slice(&sink[..n]),
+            Err(e) => assert_eq!(e, RecvError::WouldBlock),
+        }
         w.now += 1000;
     }
     let mut want = vec![1; 100];

@@ -53,8 +53,13 @@ fn accept_data_calls_move_the_octets_in_order() {
         }
         let sent = match dice.below(8) {
             0 => {
-                let sent = stream.send(&data).unwrap();
-                assert_eq!(sent, wish.min(room), "all there is room for");
+                let sent = wish.min(room);
+                let answer = if sent == 0 && wish > 0 {
+                    Err(SendError::WouldBlock)
+                } else {
+                    Ok(sent)
+                };
+                assert_eq!(stream.send(&data), answer, "all there is room for");
                 short += usize::from(sent < wish);
                 sent
             }
@@ -109,7 +114,7 @@ fn accept_data_calls_move_the_octets_in_order() {
         }
 
         let ready = w.b.tcp(&server).status().unwrap().recv_queue;
-        let first = match w.b.tcp(&server).fill_buf() {
+        let first = match w.b.tcp(&server).peek(usize::MAX) {
             Ok(lent) => lent.to_vec(),
             Err(e) => {
                 assert_eq!((e, ready), (RecvError::WouldBlock, 0));
@@ -117,21 +122,26 @@ fn accept_data_calls_move_the_octets_in_order() {
             }
         };
         let again = w.b.tcp_mut(&server);
-        assert_eq!(again.fill_buf().unwrap_or(&[]), first);
+        assert_eq!(again.peek(usize::MAX).unwrap_or(&[]), first);
         assert_eq!(first.is_empty(), ready == 0);
         wrapped += usize::from(first.len() < ready);
         assert!(first.iter().eq(under_way.iter().take(first.len())));
         let most = dice.below(3000);
-        let peeked = w.b.tcp(&server).peek(most).unwrap().to_vec();
-        assert_eq!(w.b.tcp_mut(&server).peek(most).unwrap(), peeked);
-        assert_eq!(peeked, first[..most.min(first.len())]);
+        let arrived = |answer| match ready {
+            0 => Err(RecvError::WouldBlock),
+            _ => Ok(answer),
+        };
+        let peeked = arrived(&first[..most.min(first.len())]);
+        assert_eq!(w.b.tcp(&server).peek(most), peeked);
+        assert_eq!(w.b.tcp_mut(&server).peek(most), peeked);
         let mut out = vec![0xcc; most];
-        let copied = w.b.tcp_mut(&server).peek_slice(&mut out).unwrap();
-        assert_eq!(copied, most.min(ready));
+        let copied = most.min(ready);
+        let answer = arrived(&[]).map(|_| copied);
+        assert_eq!(w.b.tcp_mut(&server).peek_slice(&mut out), answer);
         assert!(out[..copied].iter().eq(under_way.iter().take(copied)));
         assert!(out[copied..].iter().all(|&x| x == 0xcc));
         let mut again = vec![0xcc; most];
-        assert_eq!(w.b.tcp_mut(&server).peek_slice(&mut again), Ok(copied));
+        assert_eq!(w.b.tcp_mut(&server).peek_slice(&mut again), answer);
         assert_eq!(out, again);
         shown = shown.max(copied);
 
@@ -140,7 +150,7 @@ fn accept_data_calls_move_the_octets_in_order() {
         let taken = match dice.below(8) {
             0 | 1 => {
                 let mut again = vec![0xcc; most];
-                assert_eq!(stream.recv(&mut again), Ok(copied), "as the peek said");
+                assert_eq!(stream.recv(&mut again), answer, "as the peek said");
                 assert_eq!(out, again);
                 empty += usize::from(copied == 0);
                 copied
@@ -193,7 +203,7 @@ fn accept_data_calls_move_the_octets_in_order() {
 /// Every call that reads the stream answers `why`; the octets of a buffer stay.
 fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: RecvError) {
     let mut out = [7; 9];
-    assert_eq!(net.tcp(stream).fill_buf(), Err(why));
+    assert_eq!(net.tcp(stream).peek(usize::MAX), Err(why));
     assert_eq!(net.tcp(stream).peek(3), Err(why));
     assert_eq!(net.tcp_mut(stream).peek_slice(&mut out), Err(why));
     assert_eq!(net.tcp_mut(stream).recv(&mut out), Err(why));
@@ -205,10 +215,16 @@ fn no_read(net: &mut fictionet_net::OwnedNet, stream: &TcpStream, why: RecvError
 /// octets of a buffer stay, and no function is called.
 fn nothing_yet(net: &mut fictionet_net::OwnedNet, stream: &TcpStream) {
     let mut out = [7; 9];
-    assert_eq!(net.tcp(stream).fill_buf(), Err(RecvError::WouldBlock));
-    assert_eq!(net.tcp(stream).peek(3), Ok(&[][..]));
-    assert_eq!(net.tcp_mut(stream).peek_slice(&mut out), Ok(0));
-    assert_eq!(net.tcp_mut(stream).recv(&mut out), Ok(0));
+    assert_eq!(net.tcp(stream).peek(usize::MAX), Err(RecvError::WouldBlock));
+    assert_eq!(net.tcp(stream).peek(0), Err(RecvError::WouldBlock));
+    for most in [9, 0] {
+        let out = &mut out[..most];
+        assert_eq!(
+            net.tcp_mut(stream).peek_slice(out),
+            Err(RecvError::WouldBlock)
+        );
+        assert_eq!(net.tcp_mut(stream).recv(out), Err(RecvError::WouldBlock));
+    }
     let lent = net
         .tcp_mut(stream)
         .recv_with(|_| -> (usize, ()) { panic!("nothing to lend") });

@@ -35,8 +35,8 @@ fn sockets_work_and_every_block_goes_back() {
     }
     until(&mut h, at, |h| {
         let r = unsafe { fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), 8, &raw mut n) };
-        assert_eq!(r, OK);
-        n != 0
+        assert!(r == OK || r == c(Code::WouldBlock));
+        r == OK
     });
     assert_eq!(&buf[..n], b"tcp");
     let from = ptr::null_mut();

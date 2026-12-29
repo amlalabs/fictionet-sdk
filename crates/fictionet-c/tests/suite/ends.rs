@@ -77,7 +77,7 @@ impl World {
         // In two reads, with a look at the whole before each.
         for part in data.chunks(4) {
             unsafe {
-                let r = fnet_tcp_peek(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
+                let r = fnet_tcp_peek_slice(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
                 assert_eq!(r, OK);
                 assert!(data.ends_with(&buf[..n]) && n >= part.len());
                 let r = fnet_tcp_recv(net, stream, buf.as_mut_ptr(), part.len(), &raw mut n);
@@ -92,9 +92,9 @@ impl World {
             unsafe {
                 let r = fnet_tcp_recv(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
                 assert_eq!(r, c(code));
-                let r = fnet_tcp_peek(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
+                let r = fnet_tcp_peek_slice(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
                 assert_eq!(r, c(code));
-                let r = fnet_tcp_fill_buf(net, stream, &raw mut run, &raw mut n);
+                let r = fnet_tcp_peek(net, stream, usize::MAX, &raw mut run, &raw mut n);
                 assert_eq!(r, c(code));
             }
             assert_eq!((buf, n), ([0xa5; 16], 23), "{code:?}");
@@ -161,14 +161,13 @@ fn a_refused_connection_gives_refused() {
     // No socket of the peer listens on port 81.
     let to = endpoint(ipv4(10, 0, 0, 2), 81);
     assert_eq!(connect(&w.ours, to, &mut stream), OK);
-    for read in [fnet_tcp_recv, fnet_tcp_peek] {
+    for read in [fnet_tcp_recv, fnet_tcp_peek_slice] {
         let (mut buf, mut n) = ([0xa5; 4], 23);
         let r = unsafe { read(w.ours.net, stream, buf.as_mut_ptr(), 4, &raw mut n) };
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
-        // entering ESTABLISHED state." The call is not refused, so it writes
-        // the buffer, as on an open connection with nothing ready.
-        assert_eq!((r, n), (OK, 0), "before the handshake is done");
-        assert_eq!(buf, [0; 4]);
+        // entering ESTABLISHED state."
+        assert_eq!(r, c(Code::WouldBlock), "before the handshake is done");
+        assert_eq!((buf, n), ([0xa5; 4], 23));
     }
     w.run(10);
     w.reads(stream, b"", Code::Refused);

@@ -4,7 +4,9 @@
 
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr, Endpoint};
-use fictionet_net::error::{BindError, ConnectError, UdpRecvError, UdpSendError};
+use fictionet_net::error::{
+    BindError, ConnectError, RecvError, SendError, UdpRecvError, UdpSendError,
+};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
@@ -418,9 +420,13 @@ fn accept_settings_calls_with_nothing_to_give() {
     let local = net.tcp(&stream).status().unwrap().local.unwrap();
     assert_eq!(local.address, Address::V4([10, 0, 0, 1]));
     assert_eq!(net.tcp_mut(&stream).send(&[1; 5000]), Ok(4096));
-    assert_eq!(net.tcp_mut(&stream).send(&[1]), Ok(0));
+    assert_eq!(net.tcp_mut(&stream).send(&[1]), Err(SendError::WouldBlock));
+    assert_eq!(net.tcp_mut(&stream).send(&[]), Ok(0));
     // The connection is not open yet: the read finds nothing (RFC 9293 3.10.3, "Queue for processing").
-    assert_eq!(net.tcp_mut(&stream).recv(&mut out), Ok(0));
+    assert_eq!(
+        net.tcp_mut(&stream).recv(&mut out),
+        Err(RecvError::WouldBlock)
+    );
     // Nothing goes from an address the interface does not hold, or gave up.
     net.set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9))])
         .unwrap();

@@ -244,10 +244,15 @@ fn a_connection_through_every_tcp_call() {
     // Before the handshake a receive waits. RFC 9293 section 3.10.3,
     // SYN-SENT: "Queue for processing after entering ESTABLISHED state."
     assert_eq!(a.tcp(&client).status().unwrap().state, State::SynSent);
-    assert_eq!(a.tcp_mut(&client).recv(&mut [0; 4]), Ok(0));
-    assert_eq!(a.tcp_mut(&client).peek_slice(&mut [0; 4]), Ok(0));
-    assert_eq!(a.tcp(&client).peek(4), Ok(&[][..]));
-    assert_eq!(a.tcp(&client).fill_buf(), Err(RecvError::WouldBlock));
+    assert_eq!(
+        a.tcp_mut(&client).recv(&mut [0; 4]),
+        Err(RecvError::WouldBlock)
+    );
+    assert_eq!(
+        a.tcp_mut(&client).peek_slice(&mut [0; 4]),
+        Err(RecvError::WouldBlock)
+    );
+    assert_eq!(a.tcp(&client).peek(usize::MAX), Err(RecvError::WouldBlock));
     assert_eq!(
         a.tcp_mut(&client).recv_with(|d| (d.len(), ())),
         Err(RecvError::WouldBlock)
@@ -263,8 +268,11 @@ fn a_connection_through_every_tcp_call() {
     assert!(a.tcp(&client).status().unwrap().may_send);
 
     // An open connection with nothing ready.
-    assert_eq!(b.tcp_mut(&server).recv(&mut [0; 4]), Ok(0));
-    assert_eq!(b.tcp(&server).peek(4), Ok(&[][..]));
+    assert_eq!(
+        b.tcp_mut(&server).recv(&mut [0; 4]),
+        Err(RecvError::WouldBlock)
+    );
+    assert_eq!(b.tcp(&server).peek(4), Err(RecvError::WouldBlock));
     assert_eq!(
         b.tcp_mut(&server).recv_with(|d| (d.len(), ())),
         Err(RecvError::WouldBlock)
@@ -306,7 +314,7 @@ fn a_connection_through_every_tcp_call() {
         Err(RecvError::InvalidCount)
     );
     assert_eq!(s.recv_with(|d| (4, d[..4].to_vec())).unwrap(), b"llo ");
-    assert_eq!(s.fill_buf().unwrap(), b"world!");
+    assert_eq!(s.peek(usize::MAX).unwrap(), b"world!");
     let mut rest = [0; 16];
     assert_eq!(s.recv(&mut rest).unwrap(), 6);
     assert_eq!(s.take_error().unwrap(), None);
@@ -347,7 +355,7 @@ fn consume_takes_what_was_shown_and_no_more() {
 
     // The first run alone was shown.
     let mut s = b.tcp_mut(&server);
-    assert_eq!(s.fill_buf().unwrap(), &data[2500..4096]);
+    assert_eq!(s.peek(usize::MAX).unwrap(), &data[2500..4096]);
     assert_eq!(s.consume(1597), Err(RecvError::InvalidCount));
     assert_eq!(
         s.recv_with(|d| (d.len() + 1, ())),
@@ -1082,12 +1090,12 @@ fn views_read_through_a_shared_borrow() {
         )
     );
     assert!(net.listener(&listener).is_listening().unwrap());
-    assert_eq!(net.tcp(&server).peek(16).unwrap(), b"");
+    assert_eq!(net.tcp(&server).peek(16), Err(RecvError::WouldBlock));
     assert_eq!(a.tcp_mut(&client).send(b"hi").unwrap(), 2);
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     let net: &OwnedNet = &b;
     assert_eq!(net.tcp(&server).peek(16).unwrap(), b"hi");
-    assert_eq!(net.tcp(&server).fill_buf().unwrap(), b"hi");
+    assert_eq!(net.tcp(&server).peek(usize::MAX).unwrap(), b"hi");
     let mut out = [0; 4];
     assert_eq!(b.tcp_mut(&server).peek_slice(&mut out).unwrap(), 2);
 }

@@ -92,7 +92,7 @@ fn echo_over_loopback() {
     let mut n = 0;
     unsafe {
         assert_eq!(
-            fnet_tcp_peek(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
+            fnet_tcp_peek_slice(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
             OK
         );
         assert_eq!(&buf[..n], b"hello\n");
@@ -108,9 +108,9 @@ fn echo_over_loopback() {
         assert_eq!(&buf[..n], b"lo\n");
         assert_eq!(
             fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
-            OK
+            c(Code::WouldBlock),
+            "nothing ready on an open connection"
         );
-        assert_eq!(n, 0, "nothing ready on an open connection is zero");
         assert_eq!(
             fnet_tcp_send(h.net, conn, b"hello\n".as_ptr(), 6, &raw mut sent),
             OK
@@ -445,7 +445,7 @@ fn data_out_holds_the_network() {
     let mut st = TcpStatus::default();
     unsafe {
         assert_eq!(
-            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut data, &raw mut len),
             OK
         );
         assert_eq!(std::slice::from_raw_parts(data, len), b"ping");
@@ -468,7 +468,7 @@ fn data_out_holds_the_network() {
         assert_eq!(fnet_cancel(h.net), OK, "nothing out is fine");
         // Data given back by fnet_cancel stays ready.
         assert_eq!(
-            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut data, &raw mut len),
             OK
         );
         assert_eq!(fnet_cancel(h.net), OK);
@@ -477,13 +477,13 @@ fn data_out_holds_the_network() {
         // Consume needs no buffer out, after a peek.
         assert_eq!(fnet_tcp_consume(h.net, conn, 2), OK);
         assert_eq!(
-            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut data, &raw mut len),
             c(Code::WouldBlock)
         );
         assert_eq!(
             fnet_tcp_status(h.net, conn, &raw mut st),
             OK,
-            "a refused fill_buf leaves nothing out"
+            "a refused peek leaves nothing out"
         );
     }
 }
@@ -593,7 +593,7 @@ fn null_pointers_are_refused_for_streams() {
             null_code
         );
         assert_eq!(
-            fnet_tcp_peek(h.net, client, ptr::null_mut(), 0, ptr::null_mut()),
+            fnet_tcp_peek_slice(h.net, client, ptr::null_mut(), 0, ptr::null_mut()),
             null_code
         );
         assert_eq!(fnet_tcp_status(h.net, client, ptr::null_mut()), null_code);
@@ -606,7 +606,7 @@ fn null_pointers_are_refused_for_streams() {
             null_code
         );
         assert_eq!(
-            fnet_tcp_fill_buf(h.net, client, ptr::null_mut(), &raw mut n),
+            fnet_tcp_peek(h.net, client, usize::MAX, ptr::null_mut(), &raw mut n),
             null_code
         );
         assert_eq!(fnet_tcp_status(h.net, client, &raw mut st), OK);
@@ -659,7 +659,7 @@ fn commit_checks_handle_when_idle_and_consume_clears_on_invalid_count() {
         // Past the first run of ready octets: refused, nothing taken, and the
         // data buffer is given back, matching fnet_tcp_commit.
         assert_eq!(
-            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut data, &raw mut len),
             OK
         );
         assert_eq!(len, 4);
@@ -739,7 +739,7 @@ fn a_room_reserved_before_the_handshake_is_sent_after_it() {
     let mut got = Vec::new();
     until(&mut h, at, |h| {
         let (mut data, mut len) = (ptr::null(), 0);
-        let r = unsafe { fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len) };
+        let r = unsafe { fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut data, &raw mut len) };
         if r == OK {
             got.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
             assert_eq!(unsafe { fnet_tcp_consume(h.net, conn, len) }, OK);
@@ -752,7 +752,7 @@ fn a_room_reserved_before_the_handshake_is_sent_after_it() {
 }
 
 /// 1,400 octets ready, 948 of them before the end of the receive buffer:
-/// `fnet_tcp_peek` gives them all and `fnet_tcp_consume` takes them, but not
+/// `fnet_tcp_peek_slice` gives them all and `fnet_tcp_consume` takes them, but not
 /// one more than were given.
 #[test]
 fn consume_takes_what_peek_gave_across_the_buffer_end() {
@@ -777,12 +777,15 @@ fn consume_takes_what_peek_gave_across_the_buffer_end() {
     }
     until(&mut h, at, |h| status(h, conn).recv_queue == 1400);
     unsafe {
-        assert_eq!(fnet_tcp_fill_buf(h.net, conn, &raw mut run, &raw mut n), OK);
+        assert_eq!(
+            fnet_tcp_peek(h.net, conn, usize::MAX, &raw mut run, &raw mut n),
+            OK
+        );
         assert_eq!(n, 948, "up to the end of the buffer");
         let r = fnet_tcp_consume(h.net, conn, 949);
         assert_eq!(r, c(Code::InvalidCount), "one octet not given");
 
-        let r = fnet_tcp_peek(h.net, conn, buf.as_mut_ptr(), 1300, &raw mut n);
+        let r = fnet_tcp_peek_slice(h.net, conn, buf.as_mut_ptr(), 1300, &raw mut n);
         assert_eq!((r, n), (OK, 1300));
         assert_eq!(buf[..n], data[1100..2400]);
         let r = fnet_tcp_consume(h.net, conn, 1301);

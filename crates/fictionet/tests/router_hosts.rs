@@ -1,7 +1,7 @@
 //! Integration tests joining `fictionet::net::Net` and `fictionet::wire::Network`
 //! across two and three hosts through a simulated router.
 //!
-//! Uses only in-place socket calls (`reserve`/`commit`, `fill_buf`/`consume`,
+//! Uses only in-place socket calls (`reserve`/`commit`, `peek`/`consume`,
 //! `peek`, `recv_from_with`), never the copying socket methods.
 
 use std::collections::VecDeque;
@@ -335,7 +335,7 @@ fn tcp_send_in_place(
     Ok(written)
 }
 
-/// Receives all currently readable bytes using strictly in-place `fill_buf` + `consume`.
+/// Receives all currently readable bytes using strictly in-place `peek` + `consume`.
 fn tcp_recv_in_place(
     net: &mut OwnedNet,
     stream: &TcpStream,
@@ -345,8 +345,8 @@ fn tcp_recv_in_place(
     loop {
         let chunk_len = {
             let tcp = net.tcp(stream);
-            match tcp.fill_buf() {
-                Ok([]) | Err(RecvError::WouldBlock) => break,
+            match tcp.peek(usize::MAX) {
+                Err(RecvError::WouldBlock) => break,
                 Ok(ready) => {
                     out.extend_from_slice(ready);
                     ready.len()

@@ -135,7 +135,7 @@ fn reply_written_and_read_in_place() {
     let mut data: *const u8 = ptr::null();
     let (mut n, mut sender) = (0, Endpoint::default());
     unsafe {
-        let r = fnet_udp_fill_buf(t.a.net, t.ua, &raw mut data, &raw mut n, &raw mut sender);
+        let r = fnet_udp_peek(t.a.net, t.ua, &raw mut data, &raw mut n, &raw mut sender);
         assert_eq!(r, OK);
         assert_eq!(std::slice::from_raw_parts(data, n), b"pong");
         assert_eq!(sender, TO_B);
@@ -405,7 +405,7 @@ fn null_pointers_are_refused() {
             null
         );
         assert_eq!(fnet_udp_reserve(net, u, 1, &TO_B, ptr::null_mut()), null);
-        let r = fnet_udp_fill_buf(net, u, ptr::null_mut(), &raw mut n, ptr::null_mut());
+        let r = fnet_udp_peek(net, u, ptr::null_mut(), &raw mut n, ptr::null_mut());
         assert_eq!(r, null);
         let r = fnet_start_bootstrap(net, ptr::null_mut(), &mut BootstrapSocket::default());
         assert_eq!(r, null);
