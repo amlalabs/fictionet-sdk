@@ -1,5 +1,5 @@
 theorem Http1EngineLengthBody.length_body_rfc
-statement 1033339214
+statement 525446224
 spec Http1Connection.Stop Http1Spec.LengthBodyEvent 15573861037055453541
 spec Http1Connection.Stop Http1Spec.LengthBodyTraceOk 13720092294757721592
 own Http1Engine.Top.LengthBodyRfc Http1EngineLengthBody.length_body_rfc._sparseCasesOn_10 14383632603379756853
@@ -38,7 +38,7 @@ spec Http1Connection.Stop Http1Spec.LengthBodyEvent.received._sparseCasesOn_1 97
 spec Http1Connection.Stop Http1Spec.LengthBodyEvent.received.match_1 13836723199023985662
 
 theorem Http1EngineOverPipe.http1_over_pipe
-statement 1873371811
+statement 3528011082
 spec Http1Connection.Stop Http1Spec.LengthBodyEvent 15573861037055453541
 spec Http1Connection.Stop Http1Spec.LengthBodyTraceOk 13720092294757721592
 own Http1Engine.Top.OverPipe Http1EngineOverPipe.http1_over_pipe._sparseCasesOn_10 4971075994659307904
@@ -84,7 +84,7 @@ spec Http1Connection.Stop Http1Spec.LengthBodyEvent.received._sparseCasesOn_1 97
 spec Http1Connection.Stop Http1Spec.LengthBodyEvent.received.match_1 13836723199023985662
 
 theorem Http1EngineRuns.http1_client_meets_rfc
-statement 1611288930
+statement 3876272392
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Byte 10489156751211244857
 spec Http1ProtoSpec Http1Spec.Bytes 12941251537485941222
@@ -205,7 +205,7 @@ spec Http1Reference.ClientOk Http1Spec.Ref.StrictClient.mk 1830974677905226830
 spec Http1Reference.FieldSection Http1Spec.Ref.StrictLines.mk 9318005801090139795
 
 theorem Http1EngineRuns.http1_server_meets_rfc
-statement 3382047426
+statement 1618041691
 spec Http1ProtoSpec Http1Spec.BWS 5360835933713023459
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.BodyKind 8557324239710489644
