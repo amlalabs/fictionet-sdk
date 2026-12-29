@@ -297,15 +297,21 @@ lake build +StackProofs.Top.Accept.Final
 ```
 
 The last command checks the final theorem and all it uses, and prints the axioms
-it rests on.
+it rests on. It is a large build, of about 14,000 Lean files, for a machine with
+many cores. Clone, Lean, Mathlib and build take about 30 GB of disk.
 
 `lake build` checks every proof in the repository, and `lake build layerTcp` (or
 `layerIp`, `layerUdp`, `layerLink`) one layer.
 
 To check also that the Lean code is the translation of the Rust code, install
-[rustup](https://rustup.rs) and OCaml 5 with [opam](https://opam.ocaml.org), and
-the packages [Aeneas](https://github.com/AeneasVerif/aeneas#installation--build)
-asks for. Then:
+[rustup](https://rustup.rs), a C compiler and OCaml 5 with
+[opam](https://opam.ocaml.org), and the packages
+[Aeneas](https://github.com/AeneasVerif/aeneas#installation--build) asks for.
+The first `cargo xtask` command fetches Aeneas and Charon and builds them. `verify`
+also needs [Go](https://go.dev/dl/) 1.27.3 or later, for the tests against gVisor, and
+about 100 GB of disk in all. Its speed check counts instructions: where
+`/proc/sys/kernel/perf_event_paranoid` is above 2, it runs `sudo setcap` on the
+benchmarks, and fails if `sudo` asks for a password. Then:
 
 ```sh
 export CARGO_TARGET_DIR=$PWD/target
