@@ -288,9 +288,9 @@ struct Endpoint {
 }
 
 impl Endpoint {
-    fn new(server: bool, segment: usize) -> Self {
+    fn new(now: Time, server: bool, segment: usize) -> Self {
         Self {
-            engine: Engine::new(http_config(segment), server, Knowledge, NoClock)
+            engine: Engine::new(now, http_config(segment), server, Knowledge, NoClock)
                 .expect("valid http1 config"),
             stream: Stream::builder(Segment {
                 bytes: segment,
@@ -518,8 +518,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     let mut net = NetPair::new(8192);
     let (client_handle, server_handle) = connect_pair(&mut net, 40001);
 
-    let mut client = Endpoint::new(false, SEGMENT);
-    let mut server = Endpoint::new(true, SEGMENT);
+    let mut client = Endpoint::new(net.time(), false, SEGMENT);
+    let mut server = Endpoint::new(net.time(), true, SEGMENT);
 
     // 1. First keep-alive GET.
     client.pending.push_back(get_request(b"/one", false));
@@ -652,8 +652,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     }
     let (client2_handle, server_handle) = connect_pair(&mut net, 40002);
 
-    let mut client2 = Endpoint::new(false, SEGMENT);
-    let mut server2 = Endpoint::new(true, SEGMENT);
+    let mut client2 = Endpoint::new(net.time(), false, SEGMENT);
+    let mut server2 = Endpoint::new(net.time(), true, SEGMENT);
     client2.pending.push_back(get_request(b"/again", true));
     drive_both_until(
         &mut net,
@@ -692,7 +692,7 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
     let mut net = NetPair::new(4096);
     let (client_handle, server_handle) = connect_pair(&mut net, 40010);
 
-    let mut server = Endpoint::new(true, SEGMENT);
+    let mut server = Endpoint::new(net.time(), true, SEGMENT);
 
     // HTTP/1.1 request without a required Host header.
     let raw = b"GET / HTTP/1.1\r\n\r\n";
@@ -801,8 +801,8 @@ fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
     let mut net = NetPair::new(512);
     let (client_handle, server_handle) = connect_pair(&mut net, 40030);
 
-    let mut client = Endpoint::new(false, 256);
-    let mut server = Endpoint::new(true, 256);
+    let mut client = Endpoint::new(net.time(), false, 256);
+    let mut server = Endpoint::new(net.time(), true, 256);
 
     let payload: Vec<u8> = (0..12_288).map(|i| (i % 251) as u8).collect();
     client.pending.push_back(get_request(b"/big", true));

@@ -164,7 +164,7 @@ pub fn config() -> Config {
 }
 
 pub fn engine(server: bool) -> Engine {
-    Engine::new(config(), server, Knowledge, NoClock).expect("the configuration fits")
+    Engine::new(Time(0), config(), server, Knowledge, NoClock).expect("the configuration fits")
 }
 
 /// `GET /` to `example.test`.

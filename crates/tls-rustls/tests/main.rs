@@ -1196,7 +1196,7 @@ const TEST_LINES: usize = TEST_LIMITS.max_header / 3 + 1;
 
 type TestHttp1 = Http1<Vec<u8>, TestHead, TEST_HEAD, TEST_LINES, 4, 16, 16, proto::Known, NoClock>;
 
-fn make_http1_server() -> TestHttp1 {
+fn make_http1_server(now: Time) -> TestHttp1 {
     let config = HttpConfig {
         decoder: proto::Config {
             limits: TEST_LIMITS,
@@ -1212,7 +1212,7 @@ fn make_http1_server() -> TestHttp1 {
         stream_backing: 8192,
         failed_pipeline: false,
     };
-    Http1::new(config, true, proto::Known, NoClock).expect("http1 server")
+    Http1::new(now, config, true, proto::Known, NoClock).expect("http1 server")
 }
 
 fn pump_client_socket(
@@ -1347,7 +1347,7 @@ fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_request
         {
             assert_eq!(session.alpn_protocol(), Some(&b"http/1.1"[..]));
             assert_eq!(session.server_name(), Some("example.test"));
-            http = Some(make_http1_server());
+            http = Some(make_http1_server(now));
         }
 
         if let Some(engine) = http.as_mut() {

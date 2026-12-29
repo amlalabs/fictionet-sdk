@@ -50,7 +50,7 @@ impl Head for NoContent {
     }
 }
 
-fn server() -> Engine {
+fn server(now: Time) -> Engine {
     let limits = http1::Limits {
         max_target: 256,
         max_header: 128,
@@ -74,7 +74,7 @@ fn server() -> Engine {
         stream_backing: SEGMENT.backing_bytes,
         failed_pipeline: false,
     };
-    Engine::new(config, true, Known, NoClock).expect("HTTP config")
+    Engine::new(now, config, true, Known, NoClock).expect("HTTP config")
 }
 
 fn serve(
@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut listener = net.listen(80)?;
     let client = net.connect((address, 80), LocalPort::Any)?;
     let mut tcp = None;
-    let mut http = server();
+    let mut http = server(Time(0));
     let mut transport = Transport::builder(SEGMENT).build()?;
     let mut sent = 0;
     let mut response = Vec::new();

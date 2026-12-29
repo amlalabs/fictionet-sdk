@@ -142,6 +142,7 @@ fn a_valid_request_with_short_room_is_retryable() {
         let mut config = common::config();
         config.idle_timeout = Some(50);
         let mut client = Engine::new(
+            Time(0),
             config,
             false,
             common::Knowledge,
@@ -262,4 +263,69 @@ fn a_response_and_its_trailers_report_the_exact_room() {
         matches!(server.give_below(), Some(StreamCommand::Write { span })
         if span.bytes() == b"0\r\n\r\n")
     );
+}
+
+#[test]
+fn the_first_idle_timeout_starts_when_the_connection_opens() {
+    let mut config = common::config();
+    config.idle_timeout = Some(30);
+    let opened = Time(10_000);
+    let mut server = Engine::new(
+        opened,
+        config,
+        true,
+        common::Knowledge,
+        fictionet_engine_http1::NoClock,
+    )
+    .expect("the configuration fits");
+
+    assert_eq!(server.wake(), Some(Time(10_030)));
+    assert!(!server.step(opened));
+    assert!(!server.step(Time(1)));
+    let due = server.wake().expect("the connection has an idle timeout");
+    assert_eq!(due, Time(10_030));
+    assert!(!server.step(Time(due.0 - 1)));
+    assert!(server.give_below().is_none());
+    assert_eq!(server.wake(), Some(due));
+    assert!(server.step(due));
+    assert!(matches!(
+        server.give_below(),
+        Some(fictionet_interface_byte_stream::Command::FinishWrite)
+    ));
+
+    // Finishing the write side starts one last wait for the peer.
+    let close = server.wake().expect("the peer has not closed");
+    assert_eq!(close, Time(10_060));
+    assert!(!server.step(due));
+    assert!(!server.step(Time(close.0 - 1)));
+    assert!(server.live());
+    assert!(server.step(close));
+    assert!(!server.live());
+    assert_eq!(server.wake(), None);
+}
+
+#[test]
+fn an_idle_deadline_at_the_last_tick_does_not_wrap() {
+    let mut config = common::config();
+    config.idle_timeout = Some(30);
+    let server = |now| {
+        Engine::new(
+            now,
+            config,
+            true,
+            common::Knowledge,
+            fictionet_engine_http1::NoClock,
+        )
+        .expect("the configuration fits")
+    };
+    let mut last = server(Time(u64::MAX - 30));
+    let at = last.wake().expect("the last tick is representable");
+    assert_eq!(at, Time(u64::MAX));
+    assert!(last.step(at));
+    assert!(last.holds_down());
+    assert_eq!(last.wake(), None);
+
+    let mut later = server(Time(u64::MAX - 29));
+    assert_eq!(later.wake(), None);
+    assert!(!later.step(Time(u64::MAX)));
 }

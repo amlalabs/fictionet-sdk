@@ -2629,10 +2629,11 @@ impl<
 
     // ---- The answers a stack asks for without stepping ----
 
-    /// The earliest moment at which a step does something with no new
-    /// input: the first moment there is when a rule is enabled now,
-    /// otherwise the end of the wait for 100 or the idle timeout, when the
-    /// rule they enable has room. `None` is never.
+    /// When to call `step` without new input, on the clock passed to `new`.
+    /// Zero means work is ready now. Otherwise this is the earlier of the
+    /// idle deadline and the end of the wait for 100 Continue, counting
+    /// only rules with room to run. `None` means no timer needs a step.
+    /// Check again after giving or taking an item, which can free room.
     pub const fn wake(&self) -> Option<Time> {
         if self.enabled() {
             return Some(Time(0));

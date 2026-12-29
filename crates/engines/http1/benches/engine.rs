@@ -180,7 +180,7 @@ struct World {
 // any response head a client reads (`LINES`), past clippy's frame limit.
 #[allow(clippy::large_stack_frames)]
 fn new_engine(config: Config, server: bool) -> Box<Engine> {
-    Engine::new(config, server, proto::Known, NoClock)
+    Engine::new(Time(0), config, server, proto::Known, NoClock)
         .map(Box::new)
         .expect("the engine configuration fits")
 }

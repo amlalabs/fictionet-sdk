@@ -184,7 +184,10 @@ fn config() -> Config {
 }
 
 fn engine(config: Config, server: bool) -> Box<Engine> {
-    Box::new(Engine::new(config, server, AppKnowledge, NoClock).expect("the configuration fits"))
+    Box::new(
+        Engine::new(Time(0), config, server, AppKnowledge, NoClock)
+            .expect("the configuration fits"),
+    )
 }
 
 /// What an application saw, with every span resolved and adjacent content
@@ -1990,7 +1993,7 @@ fn utc_clock_controls_application_and_generated_response_dates() {
     }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Utc>;
     for malformed in [false, true] {
-        let mut server = Server::new(config(), true, AppKnowledge, Utc).unwrap();
+        let mut server = Server::new(Time(0), config(), true, AppKnowledge, Utc).unwrap();
         let request = if malformed {
             b"GET / HTTP/1.1\r\n\r\n".as_slice()
         } else {
@@ -2649,7 +2652,7 @@ fn refuses_with(config: Config, date: [u8; 29]) -> Option<Vec<u8>> {
         }
     }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Gives>;
-    let mut server = Server::new(config, true, AppKnowledge, Gives(date))?;
+    let mut server = Server::new(Time(0), config, true, AppKnowledge, Gives(date))?;
     let request = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
     assert!(
         server
@@ -2675,8 +2678,8 @@ fn a_server_takes_no_limits_its_error_response_is_over() {
         let answer = refuses_with(config, *b"Mon, 27 Jul 2009 12:28:53 GMT").unwrap();
         assert_eq!(status_of(&answer), b"400");
         *limit(&mut config.decoder.limits) = least - 1;
-        assert!(Engine::new(config, true, AppKnowledge, NoClock).is_none());
-        assert!(Engine::new(config, false, AppKnowledge, NoClock).is_some());
+        assert!(Engine::new(Time(0), config, true, AppKnowledge, NoClock).is_none());
+        assert!(Engine::new(Time(0), config, false, AppKnowledge, NoClock).is_some());
     }
 }
 

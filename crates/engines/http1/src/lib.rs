@@ -658,12 +658,13 @@ impl<
     C: Clock,
 > Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
-    /// A connection just established (`initial`). There is none unless the
+    /// A connection established at `now` on the same clock as `step` and
+    /// `wake`. The first idle interval starts here. There is none unless the
     /// decoder fits its limits, the queues have room for one exchange,
     /// `PENDING + 5` events, one command's writes plus the input response
     /// reservation, and one content piece, and a server's limits take the
     /// response to a request it can't read.
-    pub fn new(config: Config, server: bool, knowledge: K, clock: C) -> Option<Self> {
+    pub fn new(now: Time, config: Config, server: bool, knowledge: K, clock: C) -> Option<Self> {
         if !Self::fits(config, server) {
             return None;
         }
@@ -686,8 +687,8 @@ impl<
             oldest: 0,
             handed: false,
             pending_handoff: None,
-            now: 0,
-            last_activity: 0,
+            now: now.0,
+            last_activity: now.0,
             wire: Queue::new(),
             front: None,
             wire_octets: 0,
