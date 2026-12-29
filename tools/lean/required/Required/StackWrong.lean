@@ -42,6 +42,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
 #rests_on_foundations
   StackAccept.real_use
   StackAccept.right_answers
+  StackAccept.waits_without_room
   StackAccept.right_with_one_kept
   StackAccept.blames_answers
   StackAccept.right_station
@@ -71,6 +72,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.refusesEvery_refuted
   StackAccept.refused_router_refuted
   StackAccept.readsZeros_refuted
+  StackAccept.readsNone_refuted
+  StackAccept.tookNone_refuted
   StackAccept.tookEverything_refuted
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
