@@ -1,7 +1,7 @@
 import RfcAcceptance
 import StatementPin
 import Http1Engine.Top.LengthBodyRfc
-import Http1Engine.Top.PortIntake
+import Http1Engine.Top.RetryReturns
 import Http1Engine.Accept.InlineHead
 import Http1Engine.Accept.RequestHead
 import Http1Engine.Accept.RequestFields
@@ -1597,3 +1597,11 @@ Http1Engine.Top.PortIntake 6206617990174175938
 -/
 #guard_msgs in
 #statement_pin Http1EnginePorts.intake_room
+
+/--
+info: Http1Engine.PortIntakeSpec 6313563899182717846
+Http1Engine.Top.PortIntake 17682286932565683896
+Http1Engine.Top.RetryReturns 16314666326059702192
+-/
+#guard_msgs in
+#statement_pin Http1EnginePorts.intake_room_retry_returns
