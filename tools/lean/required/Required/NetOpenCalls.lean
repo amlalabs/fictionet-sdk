@@ -16,12 +16,10 @@ import NetProofs.Acceptance.OptionsWrong
 public trace each one is, the tag of every handle a program gets, and the wrong calls their statement refuses. Each
 rests on Lean's foundations alone (`RestsOnFoundations`).
 
-`NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts the first, what each call runs, is proved whole. Of
-the second, `OpensMeet`, the clauses `listens`, `connectRefuses`, `binds`, `bindRefuses`, `listenReturns`,
-`connectReturns`, `connectDrawsReturns` and `bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp` and the second half of `listen` and of `connect`:
-`Full` is answered only when no row is free. Not proved: `listenRefuses`, `connects` (a connect to an IPv4 remote
-without a way to it is taken), and the first half of `listen` and of `connect` of `RefusalsMeet`, what a refusal other
-than `Full` leaves. -/
+`NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts two are proved whole: `RunsMeet`, what each call
+runs (`native_runs_meet`), and `OpensMeet`, what each answer means (`native_opens_meet`). Of the third,
+`RefusalsMeet`, `bindUdp` is, and the second half of `listen` and of `connect`: `Full` is answered only when no row is
+free. Not proved: their first half, what a refusal other than `Full` leaves. -/
 
 #rests_on_foundations
   NetAccept.native_options_meet
