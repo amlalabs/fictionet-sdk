@@ -14,6 +14,8 @@ satisfiability witness and a real behavioral mutant of the translated engine
 function that fails the RFC rule. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
+open DnsEngineNotation
 
 namespace DnsEngineAcceptance
 
@@ -25,14 +27,12 @@ set_option linter.unusedTactic false
 
 #rfc_acceptance DnsEngineConfig.endpoint_valid_rfc
   (witness := ⟨ep53, trivial⟩)
-  (mutant Endpoint.valid := fun e => ok (e.port > 1#u16))
+  (mutant lookup.server_valid := fun e => ok (e.port > 1#u16))
   (refutes := by
     intro h
     obtain ⟨r, hr, hiff⟩ := h ep1
     rw [ok.injEq] at hr; subst hr
-    have hval : Dns.Endpoint.Valid (Dns.Endpoint.mk
-        ((ep1.addr.val.take (if ep1.wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-        (Fin.mk ep1.port.bv.toNat ep1.port.bv.isLt)) := by
+    have hval : Dns.Endpoint.Valid epOf(ep1) := by
       refine ⟨Or.inl (by decide), by decide⟩
     exact absurd (hiff.mpr hval) (by decide))
   (pin := 2053405694166622112)
@@ -389,9 +389,7 @@ private theorem tcDnsMsg_rows :
     · exact hnt (by decide)
     · have hel1 : lookup.eligible samplePending2Tried0 (UScalar.ofNatCore 1 (by scalar_tac)) 1#u32 = ok true :=
         samplePending2_eligible 1#usize (by decide)
-      have hbad := hall (Dns.Endpoint.mk
-        ((epSrv2.addr.val.take (if epSrv2.wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-        (Fin.mk epSrv2.port.bv.toNat epSrv2.port.bv.isLt)) (by
+      have hbad := hall epOf(epSrv2) (by
         rw [List.mem_map]
         refine ⟨1, ?_, by simp [samplePending2Tried0, sampleLookup2, Array.make_val]⟩
         rw [List.mem_filter, List.mem_range]

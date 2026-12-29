@@ -23,21 +23,13 @@ import DnsEngine.Effect.Responder.Udp.UdpReply
   addresses or the query's source is a group address (`Dns.Run.isGroupAddress`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
+open DnsEngineNotation
 
 namespace DnsResponderUdp
 
--- The spec's view of an endpoint and of an address: the address's four or
--- sixteen octets, and the port. Macros, so the accepted statement names only
--- the spec and the translation.
-local macro "epOf(" e:term ")" : term =>
-  `(Dns.Endpoint.mk
-    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
-    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
-
-local macro "addrOf(" a:term ")" : term =>
-  `(((($a).addr.val.take (if ($a).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) :
-    Dns.Bytes))
-
+-- The server's addresses as the spec's. A macro, so the accepted statement
+-- names only the spec and the translation.
 local macro "ownOf(" s:term ")" : term =>
   `((($s).val.map (fun a : Address => addrOf(a)) : List Dns.Bytes))
 

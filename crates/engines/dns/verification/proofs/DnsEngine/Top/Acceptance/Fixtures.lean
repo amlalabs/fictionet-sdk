@@ -31,6 +31,7 @@ import DnsEngine.Lemmas.Resolver.QueryWire
 import DnsEngine.Top.Resolver.QueryWire
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsEngineAcceptance
 
@@ -44,35 +45,18 @@ def sl {T : Type} (l : List T) (h : l.length ≤ Usize.max := by decide) : Slice
     (sl l h).val = l := by
   simp only [sl, Slice.val, Aeneas.Data.ListN.ListN.from_to_inverse]
 
-def addr192Bytes : Array U8 16#usize :=
-  Array.make 16#usize
-    [192#u8, 0#u8, 2#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
+def addr192 : Address := .V4 (Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide))
 
-def addr198Bytes : Array U8 16#usize :=
-  Array.make 16#usize
-    [198#u8, 51#u8, 100#u8, 2#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
-
-def addr203Bytes : Array U8 16#usize :=
-  Array.make 16#usize
-    [203#u8, 0#u8, 113#u8, 3#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
-
-def ep53 : Endpoint := { Endpoint.ZERO with addr := addr192Bytes, wide := false, port := 53#u16 }
-def ep1 : Endpoint := { Endpoint.ZERO with addr := addr192Bytes, wide := false, port := 1#u16 }
-def epSrv : Endpoint := { Endpoint.ZERO with addr := addr198Bytes, wide := false, port := 53#u16 }
-def epSrv2 : Endpoint := { Endpoint.ZERO with addr := addr203Bytes, wide := false, port := 53#u16 }
-def addr192 : Address := { Address.ZERO with addr := addr192Bytes, wide := false }
-
-def addrBcastBytes : Array U8 16#usize :=
-  Array.make 16#usize
-    [192#u8, 0#u8, 2#u8, 255#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
+def ep53 : Endpoint := ⟨addr192, 53#u16⟩
+def ep1 : Endpoint := ⟨addr192, 1#u16⟩
+def epSrv : Endpoint :=
+  ⟨.V4 (Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] (by decide)), 53#u16⟩
+def epSrv2 : Endpoint :=
+  ⟨.V4 (Array.make 4#usize [203#u8, 0#u8, 113#u8, 3#u8] (by decide)), 53#u16⟩
 
 /-- A query to the broadcast address of 192.0.2.0/24, port 53. -/
 def epBcast : Endpoint :=
-  { Endpoint.ZERO with addr := addrBcastBytes, wide := false, port := 53#u16 }
+  ⟨.V4 (Array.make 4#usize [192#u8, 0#u8, 2#u8, 255#u8] (by decide)), 53#u16⟩
 
 /-- A server holding only 192.0.2.1. -/
 def ownSl : Slice Address := sl [addr192] (by simp; scalar_tac)

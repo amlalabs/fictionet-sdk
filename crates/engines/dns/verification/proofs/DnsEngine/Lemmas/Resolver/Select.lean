@@ -58,10 +58,10 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
                 have := S.hBounds; omega) : Std.Usize) retry) with
               | some true => true | _ => false
             else false)).map
-          (fun i => match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)))
+          (fun i => match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(NO_ENDPOINT)))
       ((p.round.val.take p.round_count.val).map
-          (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)))
-      (match p.request.servers.val[srv.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) := by
+          (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(NO_ENDPOINT)))
+      (match p.request.servers.val[srv.val]? with | some e => epOf(e) | none => epOf(NO_ENDPOINT)) := by
   have hcv := DnsEffect.Lookup.serverCount_val p.request
   have hsv : srv.val = DnsEffect.Lookup.firstNext p retry all_in :=
     (DnsEffect.Lookup.first_next_effect _ _ _ _).mp hfirst
@@ -72,9 +72,9 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
   have hel : lookup.eligible p srv retry = ok true := by
     rw [DnsEffect.Lookup.eligible_eq, hel_b]
   have hin_mem : ∀ (i : Nat) (hi : i < min p.request.server_count.val S.val),
-      (match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ∈
+      (match p.request.servers.val[i]? with | some e => epOf(e) | none => epOf(NO_ENDPOINT)) ∈
         (p.round.val.take p.round_count.val).map
-          (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(Endpoint.ZERO)) ↔
+          (fun idx : Std.U8 => match p.request.servers.val[idx.val]? with | some e => epOf(e) | none => epOf(NO_ENDPOINT)) ↔
       DnsEffect.Lookup.inRound p i = true := by
     intro i hi
     have hiS : i < S.val := by omega
