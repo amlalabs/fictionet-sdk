@@ -142,16 +142,20 @@ structure HeadCalls (head : fields.Head H) : Prop where
   count : ∀ h, ∃ n, head.fields h = ok n
   field : ∀ h i, ∃ line, head.field h i = ok line
 
-private theorem part_returns (bytes : Slice U8) (start stop : Usize) :
+theorem part_returns (bytes : Slice U8) (start stop : Usize) :
     ∃ v, fields.part bytes start stop = ok v := by
   simp only [fields.part, core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get]
   split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
 
-private theorem write_loop_returns (head : fields.Head H) (calls : HeadCalls head)
+theorem write_loop_preserves (head : fields.Head H) (calls : HeadCalls head)
+    (valid : Encoder K L → Slice U8 → Prop)
+    (mode : ∀ {e out}, valid e out → e.state = .Head ∨ e.state = .Trailers)
+    (keeps : ∀ {e out nm v next buf}, valid e out →
+      Encoder.field api e out nm v = ok (.Ok (), next, buf) → valid next buf)
     (h : H) (octets : Slice U8) (count i : Usize) (e : Encoder K L) (out : Slice U8)
-    (written : TrailersWritten e out) :
+    (written : valid e out) :
     ∃ answer, rules.write_fields_loop head api e out h octets count true i = ok answer ∧
-      (answer.1 = true → TrailersWritten answer.2.1 answer.2.2) := by
+      (answer.1 = true → valid answer.2.1 answer.2.2) := by
   rw [rules.write_fields_loop.eq_1]
   simp only [↓reduceIte]
   split
@@ -160,17 +164,20 @@ private theorem write_loop_returns (head : fields.Head H) (calls : HeadCalls hea
     rw [read, bind_ok]
     have fieldRun (nm v : Slice U8) :
         ∃ result, Encoder.field api e out nm v = ok result := by
-      obtain ⟨_, _, _, rest⟩ := field_spec api e true (.inr ⟨written.state, rfl⟩) out nm v
+      have allowed : (e.state = .Head ∧ (match e.state with | .Trailers => true | _ => false) = false) ∨
+          (e.state = .Trailers ∧ (match e.state with | .Trailers => true | _ => false) = true) := by
+        rcases mode written with st | st <;> simp [st]
+      obtain ⟨_, _, _, rest⟩ := field_spec api e _ allowed out nm v
       exact rest.elim fun _ proof => ⟨_, proof.left⟩
     have resume (nm v : Slice U8) (result : core.result.Result Unit http1.encoder.Refused ×
         Encoder K L × Slice U8) (run : Encoder.field api e out nm v = ok result) :
         ∃ answer, (do
           let good ← core.result.Result.is_ok result.1
           rules.write_fields_loop head api result.2.1 result.2.2 h octets count good j) = ok answer ∧
-          (answer.1 = true → TrailersWritten answer.2.1 answer.2.2) := by
+          (answer.1 = true → valid answer.2.1 answer.2.2) := by
       rcases result with ⟨(_ | err), next, buf⟩
       · simp only [core.result.Result.is_ok, bind_ok]
-        exact write_loop_returns head calls h octets count j next buf (field_keeps api written run)
+        exact write_loop_preserves head calls valid mode keeps h octets count j next buf (keeps written run)
       · simp only [core.result.Result.is_ok, bind_ok]
         rw [rules.write_fields_loop.eq_1]
         exact ⟨_, rfl, by simp⟩
@@ -289,7 +296,8 @@ theorem write_trailers_returns (calls : TrailerCalls api) (head : fields.Head H)
     · cases size
   obtain ⟨octets, read⟩ := reads.octets h
   obtain ⟨n, count⟩ := reads.count h
-  obtain ⟨result, run, kept⟩ := write_loop_returns api head reads h octets n 0#usize start buf written
+  obtain ⟨result, run, kept⟩ := write_loop_preserves api head reads TrailersWritten
+    (fun w => .inr w.state) (field_keeps api) h octets n 0#usize start buf written
   simp only [rules.write_fields, read, count, bind_ok]
   exact ⟨result, run, fun good => finish_returns api calls (kept good)⟩
 

@@ -25,6 +25,23 @@ private theorem copied {A : Type} (clone : core.clone.Clone A) (same : ∀ x, cl
   simp only [alloc.vec.Vec.extend_from_slice, fits, ↓reduceDIte, copy, bind_tc_ok]
   exact ⟨_, clear, rfl, by simp [eq, zero]⟩
 
+/-- Saving a chunked message copies the written bytes and just the
+populated rows. Both vectors have been cleared before they grow. -/
+theorem kept_returns (old : Kept) (h : Headers) (fits : h.count.val ≤ h.rows.val.length) :
+    ∃ saved, Kept.keep old h = ok saved := by
+  refine (copied core.clone.CloneU8 (fun _ => rfl) old.bytes 0#u8 h.bytes).elim fun _ spec => ?_
+  obtain ⟨_, reset, extend, _⟩ := spec
+  have bound : h.count ≤ h.rows.length := fits
+  simp only [Kept.keep, reset, extend, bind_ok, core.slice.Slice.get,
+    core.slice.index.SliceIndexRangeToUsizeSlice.get, bound, ↓reduceIte]
+  let lines := Slice.from (h.rows.val.slice 0 h.count.val) (by scalar_tac)
+  refine (copied http1.lines.Row.Insts.CoreCloneClone (fun _ => rfl)
+    old.rows http1.lines.Row.EMPTY lines).elim fun _ spec => ?_
+  obtain ⟨_, clear, fill, _⟩ := spec
+  simp only [lines] at fill
+  rw [clear, bind_ok, fill, bind_ok]
+  exact ⟨_, rfl⟩
+
 private theorem kept_data {old saved : Kept} {h view : Headers}
     (fits : h.count.val ≤ h.rows.val.length)
     (keep : Kept.keep old h = ok saved) (read : Kept.view saved = ok view) :
