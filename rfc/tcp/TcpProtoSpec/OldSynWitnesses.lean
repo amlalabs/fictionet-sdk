@@ -132,7 +132,7 @@ theorem sentAcks_width {a : Agreed} (shift : a.rcvShift ≤ 14) (p : List Event)
 
 /-- A SYN at RCV.NXT - 1, where the peer's opening SYN lies, is never in the window: not in the
 current one, which begins at RCV.NXT, and not in what is left of one this side announced, which
-begins at RCV.NXT or after it. `RecvOk` has the width: RCV.WND < 65536 * 2 ^ shift. -/
+begins at RCV.NXT or after it. `RecvOk` has the width: RCV.WND ≤ 65535 * 2 ^ shift. -/
 theorem syn_before_rcvNxt_not_in_window {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Rx} (recv : RecvOk net cfg a p x) (sync : synced a p = true)
     (shift : a.rcvShift ≤ 14) (old : x.seg.header.seq = x.d.rcvNxt - 1) :

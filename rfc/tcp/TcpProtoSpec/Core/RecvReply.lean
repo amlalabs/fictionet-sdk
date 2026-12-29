@@ -551,6 +551,13 @@ abbrev InWindowOkWith (cfg : LocalConfig) (rw : RcvWindow) (s : Segment)
     (inWindow : Bool) : Prop :=
   InWindowOkFlags cfg.acceptWindowOverlap cfg.acceptRightEdgeEmpty rw s inWindow
 
+/- RFC 7323 §2.3, verbatim:
+
+  Since the max window is 2^S (where S is the scaling shift count)
+  times at most 2^16 - 1 (the maximum unscaled window), the maximum
+  window is guaranteed to be < 2^30 if S <= 14.
+-/
+
 /-- The decision on an arriving segment `x` after the log `p` is allowed.
 
 * The octets decode as the segment (`Received`).
@@ -569,9 +576,9 @@ abbrev InWindowOkWith (cfg : LocalConfig) (rw : RcvWindow) (s : Segment)
 * In SYN-RECEIVED and the synchronized states: the window verdict meets
   `InWindowOk` against RCV.NXT, RCV.WND and every <ACK> this side sent
   (RFC 7323 §2.4 rule 1, RFC 9293 Table 6); RCV.NXT is one the log allows
-  (`RcvNxtOk`); RCV.WND is one the window field can announce (RFC 7323
-  §2.3, SEG.WND = RCV.WND >> Rcv.Wind.Shift in 16 bits). Before them a
-  segment is in window exactly when it is a SYN.
+  (`RcvNxtOk`); RCV.WND is at most the max window (RFC 7323 §2.3), 2^16 - 1
+  times 2^Rcv.Wind.Shift. Before them a segment is in window exactly when it
+  is a SYN.
 * ECN (RFC 3168 §6.1.1, §6.1.3, §6.1.5; RFC 5961 §§3.2, 4.2, 5.2): a CE mark
   can be honored only if present on a non-RST segment; on an accepted and
   processed (`action = .process`) data segment it MUST be honored when
@@ -598,7 +605,7 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     InWindowOkWith cfg { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
       x.seg x.d.inWindow ∧
     RcvNxtOk a p x.d.rcvNxt ∧
-    x.d.rcvWnd < 65536 * 2 ^ rcvShiftNow a p ∧
+    x.d.rcvWnd ≤ 65535 * 2 ^ rcvShiftNow a p ∧
     (x.ce = true → x.d.verdict = .accept → x.d.action = .process → x.seg.data ≠ [] →
       ecnRequired p = true → x.d.ceHonored = true))
 
