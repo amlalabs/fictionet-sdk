@@ -19,6 +19,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{self, TcpOptions, TcpStatus};
@@ -558,4 +559,63 @@ fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
     w.b.poll_ingress_single(now, &mut w.db);
     let dialed = w.b.connect(peer, LocalPort::Any).unwrap();
     assert_ne!(w.sb_(&dialed).local.unwrap().port, port);
+}
+
+/// The peer of the connection `kept` gave it up, its reset was lost, and its
+/// SYN for a new connection on the pair waits. The program aborts the old
+/// connection and keeps its socket. Gives the flags of what the server sends
+/// then, and the state of the peer's new connection.
+fn redial_during_an_abort(
+    w: &mut World,
+    old: TcpStream,
+    kept: &TcpStream,
+) -> (Vec<u8>, tcp::State) {
+    let now = Instant::from_millis(w.now);
+    w.a.abort(old).unwrap();
+    w.a.poll(now, &mut w.da);
+    w.db.rx.borrow_mut().clear();
+    let new = w.client(10001);
+    w.a.poll(now, &mut w.da);
+    w.b.tcp_mut(kept).abort();
+    w.b.poll(now, &mut w.db);
+    let sent = w.da.rx.borrow().iter().map(|p| p[33] & 0x3f).collect();
+    w.settle();
+    (sent, w.ca(&new).state)
+}
+
+/// The reset of the old connection leaves before the SYN,ACK of the new one:
+/// after it, it would end the new connection at the peer.
+#[test]
+fn a_syn_ack_leaves_after_the_reset_of_its_pair() {
+    let mut w = World::new();
+    let first = w.listener(80);
+    let _second = w.listener(80);
+    let old = w.client(10001);
+    w.settle();
+    let kept = w.accept_only(first);
+    let (sent, new) = redial_during_an_abort(&mut w, old, &kept);
+    assert_eq!(
+        (&sent[..], new),
+        (&[0x04, 0x12][..], tcp::State::Established)
+    );
+}
+
+/// As above, where no socket is left and the SYN,ACK carries a cookie.
+#[test]
+fn a_cookie_leaves_after_the_reset_of_its_pair() {
+    let mut w = World::with_server_cookie_key(Some([23; 32]));
+    let mut listener = w.listener(80);
+    let old = w.client(10001);
+    w.settle();
+    let kept = w.accept(&mut listener);
+    let _others = [10002, 10003].map(|port| {
+        let client = w.client(port);
+        w.settle();
+        (client, w.accept(&mut listener))
+    });
+    let (sent, new) = redial_during_an_abort(&mut w, old, &kept);
+    assert_eq!(
+        (&sent[..], new),
+        (&[0x04, 0x12][..], tcp::State::Established)
+    );
 }

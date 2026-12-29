@@ -1,12 +1,13 @@
 //! A dial of a pair a reset is still owed for opens, and the reset leaves
-//! before its SYN (RFC 9293 section 3.5.2, group 1; section 3.10.1).
+//! before its SYN (RFC 9293 section 3.5.2, group 1; section 3.10.1). A SYN of
+//! the peer for such a pair is answered after the reset (section 3.10.5).
 
 use crate::common::two_hosts::{World, address};
 use crate::common::{A, F_ACK, F_RST, F_SYN, bytes_of, flags_of, prepare, seq_of};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{
-    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState,
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::Syns;
 use fictionet_proto_tcp::segment::{Network, Outgoing, Summary};
@@ -146,17 +147,17 @@ fn a_dial_in_another_place_leaves_after_the_reset() {
     assert_eq!(w.hosts[1].row_state(1), Some(TcpState::Established));
 }
 
-/// Two closed places owe a reset for the pair: the peer's SYN reached a
-/// listener twice, and each connection was aborted.
+/// Two closed places owe a reset for the pair. The first aborted a connection
+/// of the pair; the second is given what the first owes.
 fn two_resets() -> World {
     let mut w = World::new(5);
     named(dial(&mut w, 1, 0));
     let syn = w.send_one(1).expect("the peer's SYN");
-    for row in 1..3 {
-        let name = named(listen(&mut w, 0, row));
-        w.arrive(0, &syn);
-        abort(&mut w, 0, name);
-    }
+    let name = named(listen(&mut w, 0, 1));
+    w.arrive(0, &syn);
+    abort(&mut w, 0, name);
+    let rows = &mut w.hosts[0].rows;
+    (rows[2].reset, rows[2].owes) = (rows[1].reset, rows[1].owes);
     w
 }
 
@@ -182,4 +183,69 @@ fn a_dial_without_room_for_the_resets_of_its_pair_is_refused() {
     assert_eq!(w.hosts[0].owed_len + 1, places);
     assert!(w.send_one(0).is_some());
     named(dial(&mut w, 0, 0));
+}
+
+/// The peer aborts its connection `old` with the host 0, the reset of that is
+/// lost, and the peer dials again. Its SYN.
+fn redial(w: &mut World, old: TcpName) -> Vec<u8> {
+    abort(w, 1, old);
+    let lost = w.send_one(1).expect("the peer's reset");
+    assert_eq!(flags_of(&lost) & F_RST, F_RST);
+    named(dial(w, 1, 0));
+    w.send_one(1).expect("the peer's SYN")
+}
+
+/// The peer's SYN arrives when the keep-alives of the old connection have
+/// gone unanswered: its timer ends it then, and owes its reset.
+#[test]
+fn a_syn_ack_leaves_after_the_reset_of_a_connection_its_syn_finds_dead() {
+    let mut w = World::new(5);
+    let kept = named(listen(&mut w, 0, 0));
+    let old = named(dial(&mut w, 1, 0));
+    exchange(&mut w);
+    for setting in [
+        TcpSetting::KeepAliveMs(1000),
+        TcpSetting::KeepAliveIntvlMs(1000),
+        TcpSetting::KeepAliveProbes(2),
+    ] {
+        let set = TcpHostCall::Set {
+            name: kept,
+            setting,
+        };
+        assert_eq!(w.call(0, set), TcpHostAnswer::Taken);
+    }
+    for _ in 0..2 {
+        w.now += 1001;
+        w.send_one(0).expect("a keep-alive");
+    }
+    w.now += 1001;
+    let syn = redial(&mut w, old);
+    named(listen(&mut w, 0, 1));
+    assert_eq!(w.hosts[0].row_state(0), Some(TcpState::Established));
+    w.arrive(0, &syn);
+    assert_eq!(w.hosts[0].row_state(0), None);
+    let sent = [(); 2].map(|()| w.send_one(0).map(|s| flags_of(&s) & (F_RST | F_SYN)));
+    assert_eq!(sent, [Some(F_RST), Some(F_SYN)]);
+}
+
+/// The queue has room for one of the two resets: the peer's SYN is not taken.
+/// Sent again when there is room, it is answered after them.
+#[test]
+fn a_syn_without_room_for_the_resets_of_its_pair_is_not_taken() {
+    let mut w = two_resets();
+    let syn = w.sent[1].clone().expect("the peer's SYN");
+    named(listen(&mut w, 0, 0));
+    let places = w.hosts[0].owed.len();
+    while w.hosts[0].owed_len + 1 < places {
+        stray(&mut w);
+    }
+    w.arrive(0, &syn);
+    assert_eq!(w.hosts[0].row_state(0), Some(TcpState::Listen));
+    assert_eq!(w.hosts[0].owed_len + 1, places);
+    assert!(w.send_one(0).is_some());
+    w.arrive(0, &syn);
+    let sent: Vec<_> = std::iter::from_fn(|| w.send_one(0))
+        .map(|s| flags_of(&s) & (F_RST | F_SYN))
+        .collect();
+    assert_eq!(sent[sent.len() - 3..], [F_RST, F_RST, F_SYN]);
 }
