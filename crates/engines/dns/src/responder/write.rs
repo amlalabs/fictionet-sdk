@@ -344,12 +344,12 @@ impl<M: Memory> Server<M> {
         let head = self.head_size(&reply);
         let full = head.saturating_add(self.section_size(&reply, 0, reply.records()));
         if full <= room {
-            return self.emit(query, &reply, false, reply.records(), out);
+            return self.emit(query, &reply, false, reply.records(), full, out);
         }
         let required = reply.records() - reply.extra;
         let part = head.saturating_add(self.section_size(&reply, 0, required));
         if part <= room {
-            return self.emit(query, &reply, false, required, out);
+            return self.emit(query, &reply, false, required, part, out);
         }
         self.emit_truncated(query, &reply, out)
     }
@@ -393,18 +393,23 @@ impl<M: Memory> Server<M> {
             extra: 0,
             ..*reply
         };
-        self.emit(query, &minimal, true, minimal.records(), out)
+        let count = minimal.records();
+        let size = self
+            .head_size(&minimal)
+            .saturating_add(self.section_size(&minimal, 0, count));
+        self.emit(query, &minimal, true, count, size, out)
     }
 
     /// Encodes the header, the question and the first `count` records of
     /// `reply` (rows past the answers and authority records are
-    /// additional) into `out`.
+    /// additional) into `out`: `size` octets.
     fn emit(
         &mut self,
         query: &Query,
         reply: &Reply,
         tc: bool,
         count: usize,
+        size: usize,
         out: &mut [u8],
     ) -> Outcome {
         let question = [Question {
@@ -444,7 +449,7 @@ impl<M: Memory> Server<M> {
         if done {
             Outcome::Reply { length }
         } else {
-            Outcome::Dropped
+            Outcome::NoRoom { length: size }
         }
     }
 }

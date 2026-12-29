@@ -313,7 +313,7 @@ fn run(s: &mut Server<Heap>, on: Transport, q: &[u8]) -> Option<Msg> {
     match s.answer(on, q, &mut out, Ask::Never) {
         Outcome::Reply { length } => Some(parse(&out[..length]).expect("reply parses")),
         Outcome::Dropped => None,
-        Outcome::Missing { .. } => panic!("missing with Ask::Never"),
+        other => panic!("{other:?} with Ask::Never and 70,000 octets"),
     }
 }
 
@@ -1210,7 +1210,7 @@ fn random_queries_against_random_zones() {
                         .entry(format!("qtype {} on {:?}", q.qtype, on))
                         .or_default() += 1;
                 }
-                Outcome::Missing { .. } => panic!("missing"),
+                other => panic!("{other:?}"),
             }
         }
     }
@@ -1281,7 +1281,7 @@ fn random_octets_no_panic() {
                     println!("dropped (QR clear, >=12 octets): {qw:02x?}");
                 }
             }
-            Outcome::Missing { .. } => panic!(),
+            other => panic!("{other:?}"),
         }
     }
     println!("replies {replies} dropped {drops} bad {bad}");

@@ -251,9 +251,14 @@ pub enum Ask {
 /// What one query did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// No reply: not a query (RFC 1035 section 4.1.1, QR set), shorter than
-    /// a header, or an output buffer too small for the reply.
+    /// No reply: not a query (RFC 1035 section 4.1.1, QR set), or shorter
+    /// than a header.
     Dropped,
+    /// Nothing was answered: the output buffer is too small, and `length`
+    /// octets are enough. Ask again with more room, or over UDP with
+    /// [`Server::answer_truncated`], which tells the client to come back
+    /// over TCP.
+    NoRoom { length: usize },
     /// Send the first `length` octets of the output buffer back on the
     /// transport and between the endpoints the query came on.
     Reply { length: usize },

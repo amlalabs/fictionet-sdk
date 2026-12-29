@@ -142,7 +142,8 @@ impl<M: Memory> Server<M> {
             return self.unsupported(&q, on, out);
         }
         if !q.whole {
-            return self.malformed(&q, query, on, out);
+            // FORMERR (RFC 1035 section 4.1.1).
+            return self.error(&q, query, FORMERR, on, out);
         }
         let opt = q.opt.is_some();
         let version_ok = match q.opt {
@@ -225,13 +226,34 @@ impl<M: Memory> Server<M> {
         self.finish(q, reply, on, out)
     }
 
-    /// A query the reader refused, with a whole header and QR clear: FORMERR
-    /// (RFC 1035 section 4.1.1), with the ID, OPCODE and RD copied, the one
-    /// question of a standard query echoed when the question section was
-    /// read whole, and OPT when the query carried one (RFC 6891 section 7).
-    fn malformed(&mut self, q: &Query, query: &[u8], on: Transport, out: &mut [u8]) -> Outcome {
+    /// Answers a query that came over TCP, with a server failure when the
+    /// reply has no room in `out` (RFC 1035 section 4.1.1: "The name server
+    /// was unable to process this query due to a problem with the name
+    /// server"). The failure is at most a header, a question of 259 octets
+    /// and an OPT record of 11.
+    pub(super) fn answer_or_fail(&mut self, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
+        let outcome = self.answer(Transport::Tcp, query, out, ask);
+        if let Outcome::NoRoom { .. } = outcome {
+            let q = read::read(query);
+            return self.error(&q, query, SERVFAIL, Transport::Tcp, out);
+        }
+        outcome
+    }
+
+    /// The error `rcode` for a query with a whole header and QR clear, with
+    /// the ID, OPCODE and RD copied, the one question of a standard query
+    /// echoed when the question section was read whole, and OPT when the
+    /// query carried one (RFC 6891 section 7).
+    fn error(
+        &mut self,
+        q: &Query,
+        query: &[u8],
+        rcode: u16,
+        on: Transport,
+        out: &mut [u8],
+    ) -> Outcome {
         let mut reply = Reply {
-            rcode: FORMERR,
+            rcode,
             ..Reply::empty(q.opt_present)
         };
         let all_read = q.questions == q.qdcount as usize;
@@ -270,7 +292,7 @@ impl<M: Memory> Server<M> {
                 if names::copy(stage, at, len, out, 0) {
                     return Outcome::Missing { length: len };
                 }
-                Outcome::Dropped
+                Outcome::NoRoom { length: len }
             }
             Ok(_) => {
                 // The lookup leaves the OPT record its room in the stage,

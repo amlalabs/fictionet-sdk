@@ -5,25 +5,44 @@
 //! with its two-octet length (`StreamMessage::write_to_prefix`) on the same
 //! connection (RFC 7766 section 5).
 
-use super::{Ask, Memory, Outcome, Server, Transport};
+use super::{Ask, Memory, Outcome, Server};
 use fictionet_proto_dns::dns_framing::StreamMessage;
 
 /// What one call took and wrote.
 #[derive(Clone, Copy, Debug)]
 pub struct Served {
     /// Octets of the stream taken: whole frames only, each answered or
-    /// dropped. The rest is an incomplete frame, or frames left for a later
-    /// call when `out` had no room or a name was missing.
+    /// dropped. The rest is for a later call.
     pub consumed: usize,
     /// Octets of reply frames written to the front of `out`.
     pub written: usize,
-    /// The frame at `consumed` asks about a missing name, which is in the
-    /// first `missing` octets of `buffer` ([`Ask::Missing`]).
-    pub missing: Option<usize>,
+    /// Why the call ended at `consumed`.
+    pub stop: Stop,
+}
+
+/// Why [`serve`] took no more of the stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// The rest of the stream is not a whole frame. Call again when more of it
+    /// has come.
+    Incomplete,
+    /// The next frame's reply needs `length` octets of `out` after those
+    /// `written`. Send those first.
+    OutFull { length: usize },
+    /// `buffer` has no room for a server failure, which needs `length` octets.
+    BufferFull { length: usize },
+    /// The next frame asks about a missing name, which is in the first
+    /// `length` octets of `buffer` ([`Ask::Missing`]).
+    Missing { length: usize },
 }
 
 /// Answers the whole frames at the front of `stream`. `buffer` holds one
-/// reply before it is framed: 65,535 octets hold any.
+/// reply before it is framed.
+///
+/// With 65,535 octets of `buffer` every client gets its answer. A reply that
+/// is longer than `buffer` becomes a server failure, at most 282 octets long.
+/// To learn how long that reply is, ask [`Server::answer`]: its
+/// [`Outcome::NoRoom`] has the `length`.
 pub fn serve<M: Memory>(
     server: &mut Server<M>,
     stream: &[u8],
@@ -34,7 +53,7 @@ pub fn serve<M: Memory>(
     let mut served = Served {
         consumed: 0,
         written: 0,
-        missing: None,
+        stop: Stop::Incomplete,
     };
     let mut turn = 0;
     while turn <= stream.len() {
@@ -43,10 +62,14 @@ pub fn serve<M: Memory>(
             return served;
         };
         let taken = frame.message.len() + 2;
-        match server.answer(Transport::Tcp, frame.message, buffer, ask) {
+        match server.answer_or_fail(frame.message, buffer, ask) {
             Outcome::Dropped => {}
+            Outcome::NoRoom { length } => {
+                served.stop = Stop::BufferFull { length };
+                return served;
+            }
             Outcome::Missing { length } => {
-                served.missing = Some(length);
+                served.stop = Stop::Missing { length };
                 return served;
             }
             Outcome::Reply { length } => {
@@ -55,7 +78,10 @@ pub fn serve<M: Memory>(
                 };
                 match reply.write_to_prefix(&mut out[served.written..]) {
                     Ok(n) => served.written += n,
-                    Err(_) => return served,
+                    Err(_) => {
+                        served.stop = Stop::OutFull { length: length + 2 };
+                        return served;
+                    }
                 }
             }
         }

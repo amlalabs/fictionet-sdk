@@ -5,7 +5,7 @@
 //! Every reply is also decoded by hickory-proto.
 
 use fictionet_core::{Address, Endpoint};
-use fictionet_engine_dns::responder::stream::{Served, serve};
+use fictionet_engine_dns::responder::stream::{Served, Stop, serve};
 use fictionet_engine_dns::responder::{
     Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Refusal, Server,
     Transport, ZoneRow, layout,
@@ -725,8 +725,8 @@ fn a_reply_longer_than_the_buffer_is_a_server_failure() {
     assert_eq!((answer.id, answer.rcode()), (2, 0));
 }
 
-/// A reply that `out` has no room for is told from a stream that has no whole
-/// query yet.
+/// A reply that `out` or `buffer` has no room for is told from a stream that
+/// has no whole query yet, with the length it needs.
 #[test]
 fn a_full_out_is_not_a_wait_for_octets() {
     let mut s = server();
@@ -734,11 +734,87 @@ fn a_full_out_is_not_a_wait_for_octets() {
     let m = query(1, "www.example.", A, None);
     let mut stream = (m.len() as u16).to_be_bytes().to_vec();
     stream.extend(m);
-    let mut buffer = [0; 512];
-    let full = serve(&mut s, &stream, &mut [0; 20], &mut buffer, Ask::Never);
-    let waiting = serve(&mut s, &stream[..9], &mut [0; 512], &mut buffer, Ask::Never);
-    assert_eq!((full.consumed, waiting.consumed), (0, 0));
-    assert_ne!(format!("{full:?}"), format!("{waiting:?}"));
+    let mut stopped = |stream: &[u8], out: usize, buffer: usize| {
+        let (mut out, mut buffer) = (vec![0; out], vec![0; buffer]);
+        serve(&mut s, stream, &mut out, &mut buffer, Ask::Never)
+    };
+    let waiting = stopped(&stream[..9], 512, 512);
+    assert_eq!((waiting.consumed, waiting.stop), (0, Stop::Incomplete));
+    let full = stopped(&stream, 20, 512);
+    let Stop::OutFull { length } = full.stop else {
+        panic!("a reply in 20 octets: {full:?}");
+    };
+    assert_eq!((full.consumed, full.written), (0, 0));
+    assert_eq!(stopped(&stream, length - 1, 512).stop, full.stop);
+    let whole = stopped(&stream, length, 512);
+    assert_eq!((whole.consumed, whole.written), (stream.len(), length));
+    let crowded = stopped(&stream, 512, 20);
+    let Stop::BufferFull { length } = crowded.stop else {
+        panic!("a server failure in 20 octets: {crowded:?}");
+    };
+    assert_eq!(crowded.consumed, 0);
+    assert_eq!(stopped(&stream, 512, length).consumed, stream.len());
+}
+
+/// The server failure for the longest name fits in 282 octets.
+#[test]
+fn the_longest_server_failure_fits() {
+    let mut s = server();
+    let label = "a".repeat(63);
+    let long = format!("{label}.{label}.{label}.{}.", "a".repeat(61));
+    let z = s
+        .add_zone(
+            &name("."),
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&name("."), NS, 3600, &name("ns1.example.")),
+        )
+        .unwrap();
+    s.add_record(z, rec(&name(&long), A, 60, &[192, 0, 2, 1]))
+        .unwrap();
+    let m = query(1, &long, A, Some(1232));
+    let mut stream = (m.len() as u16).to_be_bytes().to_vec();
+    stream.extend(m);
+    let mut out = vec![0; 4096];
+    let mut buffer = vec![0; 282];
+    let served = serve(&mut s, &stream, &mut out, &mut buffer, Ask::Never);
+    assert_eq!((served.consumed, served.written), (stream.len(), 284));
+    assert_eq!(decode(&out[2..served.written]).rcode(), 2);
+}
+
+/// A buffer too small says how many octets are enough, and that many are.
+#[test]
+fn a_small_buffer_is_told_the_length_it_needs() {
+    let mut s = server();
+    example(&mut s);
+    let q = query(1, "www.example.", A, None);
+    for on in [Transport::Udp, Transport::Tcp] {
+        let Outcome::NoRoom { length } = s.answer(on, &q, &mut [0; 20], Ask::Never) else {
+            panic!("no room in 20 octets");
+        };
+        assert_eq!(
+            s.answer(on, &q, &mut vec![0; length - 1], Ask::Never),
+            Outcome::NoRoom { length }
+        );
+        assert_eq!(
+            s.answer(on, &q, &mut vec![0; length], Ask::Never),
+            Outcome::Reply { length }
+        );
+        if on == Transport::Udp {
+            let mut out = vec![0; length - 1];
+            let Outcome::Reply { length: cut } = s.answer_truncated(&q, &mut out, Ask::Never)
+            else {
+                panic!("no room for a truncated reply");
+            };
+            assert!(decode(&out[..cut]).tc());
+        }
+    }
+    let q = query(2, "new.example.", A, None);
+    assert_eq!(
+        s.answer(Transport::Udp, &q, &mut [0; 4], Ask::Missing),
+        Outcome::NoRoom { length: 13 }
+    );
 }
 
 #[test]
