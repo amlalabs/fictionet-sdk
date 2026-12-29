@@ -609,6 +609,12 @@ const fn destination_group(endpoints: DatagramEndpoints) -> bool {
     }
 }
 
+/// Whether the segment asks to open a connection: SYN, without RST and without ACK.
+#[inline]
+const fn asks_to_open(segment: &[u8]) -> bool {
+    segment.len() >= segment::FIXED_LEN && segment[13] & (SYN | RST | ACK) == SYN
+}
+
 /// The logical pair used for connection lookup and the segment checksum.
 #[inline]
 const fn transport_network(endpoints: DatagramEndpoints) -> Network {
@@ -2843,8 +2849,8 @@ impl<M: Memory> Tcp<M> {
         );
     }
 
-    /// Whether row `i` owes a reset that leaves before the SYN of an active
-    /// OPEN of `ends` in row `at`: that row's own, or one for `ends`.
+    /// Whether row `i` owes a reset that leaves before a SYN for `ends` is
+    /// sent from row `at`, or answered: that row's own, or one for `ends`.
     #[inline]
     fn reset_first(rows: &M::Rows, i: usize, at: usize, ends: &Ends) -> bool {
         let Some(row) = rows.row(i) else {
@@ -2856,8 +2862,8 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The number of the resets that leave before the SYN of an active OPEN
-    /// of `ends` in row `at`.
+    /// The number of the resets that leave before a SYN for `ends` is sent from
+    /// row `at`, or answered (`at` is then past the last row).
     fn resets_first(&self, at: usize, ends: &Ends) -> usize {
         let count = self.rows.count();
         let mut resets = 0;
@@ -2881,6 +2887,35 @@ impl<M: Memory> Tcp<M> {
             }
             i += 1;
         }
+    }
+
+    /// Before a SYN from the peer is answered: runs the timers due at `now` of
+    /// the connection it is for, and moves the resets owed for its pair to
+    /// `self.owed`, so that they leave before the answer. ABORT sends its reset
+    /// in the call (RFC 9293 section 3.10.5). Without room for them all, moves
+    /// none and answers false.
+    #[cold]
+    #[inline(never)]
+    fn resets_before_answer(
+        &mut self,
+        now: u64,
+        endpoints: DatagramEndpoints,
+        segment: &[u8],
+    ) -> bool {
+        let source_port = u16::from_be_bytes([segment[0], segment[1]]);
+        let destination_port = u16::from_be_bytes([segment[2], segment[3]]);
+        let network = transport_network(endpoints);
+        let ends = ends_of(&network, source_port, destination_port);
+        let now = self.step_clock(now);
+        if let Some(at) = self.find_for(&network, source_port, destination_port) {
+            let _ = self.tick_row_for_take(at, now);
+        }
+        let no_row = self.rows.count();
+        if self.resets_first(no_row, &ends) > self.owed.as_ref().len() - self.owed_len {
+            return false;
+        }
+        self.flush_resets_first(no_row, &ends);
+        true
     }
 
     /// What the application's calls left waits from `now` at the latest, since
@@ -4032,6 +4067,47 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
 impl<M: Memory> Tcp<M> {
+    /// A datagram from IP: the segment it carries, read where it lies in
+    /// the packet, over the addresses of its header; or an ICMP error, for
+    /// the connection it reports on. A passive open, including a SYN
+    /// handed from TIME-WAIT, offers the MSS of the device TCP is on
+    /// (`set_device_mtu`); zero selects the standalone MSS defaults.
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn arrive_ready<'a>(
+        &mut self,
+        now: u64,
+        below: FromIp<'a>,
+    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
+        let mtu = self.device_mtu;
+        match below {
+            Up::Upward(Upward::Transport { protocol, d }) => {
+                if let DatagramEndpoints::V4 {
+                    source,
+                    destination,
+                } = d.endpoints
+                    && matches!(d.delivery, DatagramDelivery::Unicast)
+                    && (destination >> 28 != 14)
+                    && (destination != u32::MAX)
+                    && d.traffic_class & 3 != 3
+                {
+                    let network = Network::V4 {
+                        source,
+                        destination,
+                    };
+                    let syns = source_syns(d.source_class);
+                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                    return Arrival::Done;
+                }
+                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
+            }
+            other => self.arrive_slow(now, other, mtu),
+        }
+    }
+
     /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast
     /// delivery or destination,
     /// ICMP errors, and probe notifications.
@@ -4078,11 +4154,8 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = TcpError;
 
-    /// A datagram from IP: the segment it carries, read where it lies in
-    /// the packet, over the addresses of its header; or an ICMP error, for
-    /// the connection it reports on. A passive open, including a SYN
-    /// handed from TIME-WAIT, offers the MSS of the device TCP is on
-    /// (`set_device_mtu`); zero selects the standalone MSS defaults.
+    /// A datagram from IP (`Tcp::arrive_ready`). A SYN waits for the resets
+    /// owed for its pair: without room for them it is not taken, as if lost.
     #[allow(
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
@@ -4093,30 +4166,13 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         now: u64,
         below: FromIp<'a>,
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
-        let mtu = self.device_mtu;
-        match below {
-            Up::Upward(Upward::Transport { protocol, d }) => {
-                if let DatagramEndpoints::V4 {
-                    source,
-                    destination,
-                } = d.endpoints
-                    && matches!(d.delivery, DatagramDelivery::Unicast)
-                    && (destination >> 28 != 14)
-                    && (destination != u32::MAX)
-                    && d.traffic_class & 3 != 3
-                {
-                    let network = Network::V4 {
-                        source,
-                        destination,
-                    };
-                    let syns = source_syns(d.source_class);
-                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
-                    return Arrival::Done;
-                }
-                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
+        if let Up::Upward(Upward::Transport { d, .. }) = &below {
+            let segment = d.datagram();
+            if asks_to_open(segment) && !self.resets_before_answer(now, d.endpoints, segment) {
+                return Arrival::Done;
             }
-            other => self.arrive_slow(now, other, mtu),
         }
+        self.arrive_ready(now, below)
     }
 
     fn refused(&mut self, _now: u64, _why: TcpError) {}
