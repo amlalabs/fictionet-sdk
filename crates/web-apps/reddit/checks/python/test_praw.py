@@ -1,5 +1,7 @@
 """PRAW, the best known client of Reddit, against this site.
 
+It needs the TUN device and the names that `examples/serve.rs` says how to make.
+
     cargo build -p fictionet-web-app-reddit --example serve
     cd crates/web-apps/reddit/checks/python
     python -m venv venv && venv/bin/pip install -r requirements.txt

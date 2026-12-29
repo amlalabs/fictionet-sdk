@@ -16,3 +16,11 @@ libm = "0.2"
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 time = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+fictionet-core = { path = "../../base/core" }
+fictionet-net = { path = "../../net" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { version = "0.31", features = ["poll"] }
+tappers = "0.4"

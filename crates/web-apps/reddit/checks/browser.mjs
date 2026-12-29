@@ -1,5 +1,7 @@
 // Clicks through the site in Chromium, as a reader does.
 //
+// It needs the TUN device and the names that `examples/serve.rs` says how to make.
+//
 //   cargo build -p fictionet-web-app-reddit --example serve
 //   cd crates/web-apps/reddit/checks && npm ci && npm run browser
 //
@@ -11,7 +13,7 @@ import { chromium } from 'playwright-core';
 import { serve } from './serve.mjs';
 
 const PORT = 8123;
-const SITE = `http://localhost:${PORT}`;
+const SITE = `http://reddit.test:${PORT}`;
 
 let server;
 let browser;
@@ -20,6 +22,11 @@ before(async () => {
   server = await serve(PORT);
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',
+    args: [
+      '--host-resolver-rules=MAP *.reddit.test 10.7.0.2',
+      // As with HTTPS, so that a page has the clipboard.
+      `--unsafely-treat-insecure-origin-as-secure=${SITE}`,
+    ],
   });
 });
 
@@ -36,7 +43,7 @@ async function visit(name, path, options = {}) {
   page.loads = 0;
   page.on('pageerror', (error) => page.errors.push(error.message));
   page.on('load', () => (page.loads += 1));
-  const site = name ? SITE.replace('localhost', `${name}.localhost`) : SITE;
+  const site = name ? SITE.replace('reddit', `${name}.reddit`) : SITE;
   await page.goto(site + path);
   page.loads = 0;
   return page;
@@ -269,6 +276,7 @@ test('a guest who votes logs in over the page, and comes back to it', async () =
   assert.equal(page.loads, 0);
   await dialog.locator('.primary').click();
   await page.getByLabel('Expand user menu').waitFor();
+  await page.waitForLoadState();
   assert.equal(new URL(page.url()).pathname, '/r/BreadFails/new');
   await done(page, 1);
 });

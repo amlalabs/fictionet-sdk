@@ -11,8 +11,8 @@ import urllib.parse
 from pathlib import Path
 
 PORT = 8124
-SITE = f"http://localhost:{PORT}"
-API = f"http://api.localhost:{PORT}"
+SITE = f"http://reddit.test:{PORT}"
+API = f"http://api.reddit.test:{PORT}"
 PASSWORD = "pass word 1"
 CALLBACK = "http://localhost:9/callback"
 
@@ -63,8 +63,8 @@ class Browser:
         self.cookie = headers["Set-Cookie"].split(";")[0]
 
     def send(self, method, path, form=None):
-        connection = http.client.HTTPConnection("127.0.0.1", PORT)
-        headers = {"Host": f"localhost:{PORT}", "Cookie": self.cookie}
+        connection = http.client.HTTPConnection("reddit.test", PORT)
+        headers = {"Host": f"reddit.test:{PORT}", "Cookie": self.cookie}
         body = urllib.parse.urlencode(form or {})
         connection.request(method, path, body, headers)
         reply = connection.getresponse()

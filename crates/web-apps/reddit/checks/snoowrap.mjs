@@ -1,5 +1,7 @@
 // snoowrap, the best known client of Reddit for JavaScript, against this site.
 //
+// It needs the TUN device and the names that `examples/serve.rs` says how to make.
+//
 //   cargo build -p fictionet-web-app-reddit --example serve
 //   cd crates/web-apps/reddit/checks && npm ci && npm run snoowrap
 
@@ -15,9 +17,9 @@ const PASSWORD = 'pass word 1';
 // snoowrap only knows the addresses of Reddit, so its connections are led here.
 https.request = ({ method, path, headers = {}, host, hostname }, take) => {
   const others = Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'host');
-  const site = (host ?? hostname).startsWith('oauth') ? 'api.localhost' : 'localhost';
+  const site = (host ?? hostname).startsWith('oauth') ? 'api.reddit.test' : 'reddit.test';
   const to = { ...Object.fromEntries(others), host: `${site}:${PORT}` };
-  return http.request({ method, path, headers: to, host: '127.0.0.1', port: PORT }, take);
+  return http.request({ method, path, headers: to, host: 'reddit.test', port: PORT }, take);
 };
 const { default: Snoowrap } = await import('snoowrap');
 
@@ -30,7 +32,7 @@ after(() => server?.kill());
 
 /** What a browser gets for a form that it sends, or for a page. */
 async function browse(path, cookie = '', form = undefined) {
-  const reply = await fetch(`http://localhost:${PORT}${path}`, {
+  const reply = await fetch(`http://reddit.test:${PORT}${path}`, {
     method: form ? 'POST' : 'GET',
     headers: { cookie },
     body: form && new URLSearchParams(form),
