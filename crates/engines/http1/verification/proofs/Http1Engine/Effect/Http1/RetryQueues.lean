@@ -42,7 +42,7 @@ theorem new_retryQueues {config : Config} {server : Bool} {knowledge : K} {clock
       Result.ok_injective (user.symm.trans userNew), Result.ok_injective (wire.symm.trans wireNew)]
     exact ⟨⟨[], userHeld⟩, ⟨[], wireHeld⟩⟩
 
-private theorem pop_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
+theorem pop_queue_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
     {item : Option T} (held : ∃ items, QueueProofs.Holds q items)
     (popped : fictionet_core.queue.Queue.pop q = ok (item, q')) :
     ∃ items, QueueProofs.Holds q' items := by
@@ -55,7 +55,7 @@ theorem give_above_retryQueues {out : Option (Event B)} (held : RetryQueues s)
     (run : Http1.give_above aR aM cB hH kK cC s = ok (out, next)) : RetryQueues next := by
   unfold Http1.give_above at run
   obtain ⟨⟨item, q⟩, popped, run⟩ := bind_eq_ok.mp run
-  have userHeld := pop_holds held.1 popped
+  have userHeld := pop_queue_holds held.1 popped
   have keepUnpark (unpark : rules.Http1.unpark aR aM cB hH kK cC { s with user := q } = ok next) :
       RetryQueues next := by
     cases (Http1EngineRuns.unpark_iff aR aM cB hH kK cC _ _).mp unpark with
@@ -100,7 +100,7 @@ theorem give_below_retryQueues {out : Option (fictionet_interface_byte_stream.Co
   | octetsWhole _ _ _ _ _ _ _ _ _ _ popped _ same
   | finish _ _ _ popped _ same | close _ _ _ popped _ same =>
     subst next
-    exact ⟨held.1, pop_holds held.2 popped⟩
+    exact ⟨held.1, pop_queue_holds held.2 popped⟩
 
 private theorem time_retryQueues {now : fictionet_core.Time} (held : RetryQueues s)
     (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) : RetryQueues next := by
