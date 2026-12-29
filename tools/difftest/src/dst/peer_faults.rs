@@ -129,7 +129,8 @@ fn open_given_up(
 }
 
 /// The peer acknowledged what the stack under test sent only on segments
-/// below the window, which the first check drops, their ACK unread.
+/// wholly below the window, empty or with text it sent before, which the
+/// first check drops, their ACK unread.
 pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
     let mut rcv_nxt: Option<u32> = None;
     let (mut taken, mut dropped): (Option<u32>, Option<(u32, u32, i64)>) = (None, None);
@@ -141,7 +142,7 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
             }
         } else if x.way == Direction::In && !x.sent && t.has(flag::ACK) && !t.has(flag::RST) {
             let Some(rcv) = rcv_nxt else { continue };
-            if t.is_empty() && lt(t.seq, rcv) {
+            if lt(t.seq, rcv) && !lt(rcv, t.seq.wrapping_add(t.len())) {
                 if dropped.is_none_or(|(_, a, _)| lt(a, t.ack)) {
                     dropped = Some((t.seq, t.ack, x.at));
                 }
@@ -155,7 +156,7 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
         return None;
     }
     Some(format!(
-        "the peer acknowledged {ack} only on empty segments below RCV.NXT (SEQ {seq} first at {at} us), where its SND.NXT was acknowledged before: an ACK is <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>, and one that fails the sequence check is dropped"
+        "the peer acknowledged {ack} only on segments wholly below RCV.NXT (SEQ {seq} first at {at} us), where its SND.NXT was acknowledged before: an ACK is <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>, and one that fails the sequence check is dropped"
     ))
 }
 
@@ -1783,6 +1784,28 @@ mod tests {
         let mut kept = run(101);
         kept.push(seen(3, In, false, (100, 529, flag::ACK, 0)));
         assert!(acks_below_its_sequence(&kept).is_none());
+    }
+
+    #[test]
+    fn an_ack_on_text_wholly_below_the_window_is_not_heard() {
+        // 300020000118 (ours>smol): smoltcp's timer sets its SND.NXT back,
+        // and every ACK of our octets comes on empty segments or on resends
+        // below our RCV.NXT 4286342668.
+        let run = |len: usize| {
+            vec![
+                seen(
+                    1,
+                    Out,
+                    true,
+                    (3_218_777_951, 4_286_342_668, flag::ACK, 3912),
+                ),
+                seen(2, In, false, (4_286_342_589, 3_218_781_863, flag::ACK, 0)),
+                seen(3, In, false, (4_286_342_589, 3_218_781_863, flag::ACK, len)),
+            ]
+        };
+        assert!(acks_below_its_sequence(&run(79)).is_some());
+        // One octet past RCV.NXT is acceptable: its ACK is heard.
+        assert!(acks_below_its_sequence(&run(80)).is_none());
     }
 
     #[test]
