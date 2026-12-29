@@ -644,6 +644,7 @@ public import FictionetLayerTcp.Groups.same_remote_address
 public import FictionetLayerTcp.Groups.ISN_TICK_MICROS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.destination_group
+public import FictionetLayerTcp.Groups.asks_to_open
 public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
@@ -811,6 +812,7 @@ public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_reset_first
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
+public import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.listening_network
@@ -864,6 +866,7 @@ public import FictionetLayerTcp.Groups.Tcp_pull_report_at
 public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
 public import FictionetLayerTcp.Groups.Tcp_arrive_slow
+public import FictionetLayerTcp.Groups.Tcp_arrive_ready
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
