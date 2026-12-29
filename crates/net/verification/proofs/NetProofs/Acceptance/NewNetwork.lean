@@ -27,11 +27,10 @@ and `built_sockets.rs`.
 
 What it names beside the calls:
 
-* Of `net`, private: `NewMemory` says a new UDP row by `iface::build::unbound`, and the memory has
-  the type `iface::build::SetMemory`. No clause is about another private function.
+* Of `net`, private: `iface::build::SetMemory`, the type of the memory. A new UDP row is written out.
 * Of the stack and the layers: `arena_mtu`, for the longest IPv4 datagram the arenas take;
   the device's `capabilities`; TCP's `Conn.closed_with_flight`, `Run.EMPTY` and `NO_RESET`, UDP's
-  `Queue.new`, `Meta.EMPTY` and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
+  `Queue.new`, `Meta.EMPTY`, a socket's fields and its addresses' `NONE`, and the set's `TcpEntry.EMPTY` and
   `UdpEntry.EMPTY`, for new memory; `usize::MAX` for a receive limit the user did not give.
 * `PublicNetStart`, the start of the whole-stack statement. It names the constructors of the layers,
   the interface's `set_receive_limit`, and `TcpLayerTopStart.InstallsCookieKey`.

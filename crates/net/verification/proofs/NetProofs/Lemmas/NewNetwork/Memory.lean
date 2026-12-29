@@ -27,13 +27,11 @@ theorem new_memory {cfg : sockets.layout.SocketConfig} {memory : HeapMemory}
   obtain ⟨⟨row, ⟨runs, count, made⟩, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := fresh
   refine ⟨⟨_, _, _, _, _, row, times_same _ _, times_same _ _, times_same _ _, times_same _ _, ?_, made,
     times_same _ _⟩,
-    times_same _ _, times_same _ _, ⟨_, _, _, _, _, _, _, times_same _ _, times_same _ _, times_same _ _,
-      times_same _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _, ?_,
+    times_same _ _, times_same _ _, ⟨_, _, _, _, _, _, times_same _ _, times_same _ _, times_same _ _,
+      times_same _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _, UdpLayerTop.queue_new_eq _ _ _ _ _ _,
       times_same _ _⟩, rfl, times_same _ _⟩
-  · rw [← count]
-    exact times_same _ _
-  · unfold fictionet_net.iface.build.unbound
-    rfl
+  rw [← count]
+  exact times_same _ _
 
 theorem on_settings {A : Type} {b : Builder A acquire R MB} {memory : HeapMemory} {dev : D}
     {now : time.Instant} {state : (NetCalls.heap acquire R MB driver).State}

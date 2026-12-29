@@ -29,11 +29,11 @@ structure NewMemory {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.
     Times cfg.tcp.connections row memory.tcp_rows
   tcpOwed : Times cfg.tcp.resets fictionet_layer_tcp.NO_RESET memory.tcp_owed
   tcpEntries : Times cfg.tcp.connections sockets.TcpEntry.EMPTY memory.tcp_entries
-  udpRows : ∃ rxMeta txMeta rx tx rxQueue txQueue row,
+  udpRows : ∃ rxMeta txMeta rx tx rxQueue txQueue,
     Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY rxMeta ∧ Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY txMeta ∧
     Times cfg.udp.payload_bytes 0#u8 rx ∧ Times cfg.udp.payload_bytes 0#u8 tx ∧
     newQueue rxMeta rx = ok rxQueue ∧ newQueue txMeta tx = ok txQueue ∧
-    fictionet_net.iface.build.unbound rxQueue txQueue = ok row ∧ Times cfg.udp.sockets row memory.udp_rows
+    Times cfg.udp.sockets (unboundRow rxQueue txQueue) memory.udp_rows
   udpAddresses : memory.udp_addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
   udpEntries : Times cfg.udp.sockets sockets.UdpEntry.EMPTY memory.udp_entries
 

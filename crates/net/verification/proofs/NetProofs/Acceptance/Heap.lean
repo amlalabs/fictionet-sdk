@@ -73,6 +73,19 @@ def newQueue := fictionet_layer_udp.Queue.new
   (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_udp.Meta)
   (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
 
+/-- A UDP socket on two queues that is not bound: no port, no address, no peer, and no datagram waits. -/
+def unboundRow (rx tx : fictionet_layer_udp.Queue (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)) :
+    HeapUdpRow where
+  port := 0#u16
+  waiting := 0#usize
+  address := none
+  checked4 := .Unchecked
+  checked6 := .Unchecked
+  remote := none
+  bootstrap := .Off
+  rx := rx
+  tx := tx
+
 /-- The memory of a socket set on the heap. -/
 abbrev HeapMemory := fictionet_net.iface.build.SetMemory Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
   (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec HeapTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed)
@@ -109,8 +122,7 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
       closedRow rx tx early sacked flights = ok row → Owns row (a + b + c + d + e)
   | queue {entries octets queue} {a b : Multiset (Type × Usize)} :
       Owns entries a → Owns octets b → newQueue entries octets = ok queue → Owns queue (a + b)
-  | udpRow {rx tx} {row : HeapUdpRow} {a b : Multiset (Type × Usize)} :
-      Owns rx a → Owns tx b → fictionet_net.iface.build.unbound rx tx = ok row → Owns row (a + b)
+  | udpRow {rx tx} {a b : Multiset (Type × Usize)} : Owns rx a → Owns tx b → Owns (unboundRow rx tx) (a + b)
   | memory {memory : HeapMemory} {a b c d e : Multiset (Type × Usize)} :
       Owns memory.tcp_rows a → Owns memory.tcp_owed b → Owns memory.tcp_entries c → Owns memory.udp_rows d →
       Owns memory.udp_entries e → Owns memory (a + b + c + d + e)

@@ -42,7 +42,7 @@ private theorem udp_row_gives (keeps : Keeps heap log) (cfg : fictionet_layer_ud
   have made : fictionet_net.iface.build.unbound (emptyQueue cfg) (emptyQueue cfg) = ok (emptySocket cfg) := by
     unfold fictionet_net.iface.build.unbound
     rfl
-  exact .done (thenOk made rfl) rfl (held.as (by rintro _ ⟨_, _, rx, tx, rfl⟩; exact .udpRow rx tx made))
+  exact .done (thenOk made rfl) rfl (held.as (by rintro _ ⟨_, _, rx, tx, rfl⟩; exact .udpRow rx tx))
 
 /-- The steps of `fill_udp_rows`. -/
 private theorem fills_rows (cfg : fictionet_layer_udp.memory.Config) :

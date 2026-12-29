@@ -19,8 +19,8 @@ pin goes in with the commit that changes the text. -/
 
 /--
 info: NetProofs.Acceptance.Builder 5851761314496451464
-NetProofs.Acceptance.Heap 7712999249750972014
-NetProofs.Acceptance.NewMemory 4905458247973747854
+NetProofs.Acceptance.Heap 17030667858895201213
+NetProofs.Acceptance.NewMemory 4512374052693646593
 NetProofs.Acceptance.RowsRead 16708928950665388894
 StackProofs.Acceptance.PublicNetStart 14887024854524333276
 StackProofs.Acceptance.PublicProfile 12740375059526885723
@@ -71,8 +71,8 @@ UdpLayer.Top.AddressList 16667402201526275333
 /--
 info: BlockModels.Room 8429917742599781140
 NetProofs.Acceptance.Builder 8258453880649838196
-NetProofs.Acceptance.Heap 10764197479796913062
-NetProofs.Acceptance.NewMemory 1771919429692891519
+NetProofs.Acceptance.Heap 16588419886383305399
+NetProofs.Acceptance.NewMemory 2032959860034629144
 NetProofs.Acceptance.NewNetwork 8002272201314886891
 NetProofs.Top.NewNetwork 9235179224611108504
 StackProofs.Acceptance.PublicNetStart 16846199822280830466
