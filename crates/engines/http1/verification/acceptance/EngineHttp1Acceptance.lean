@@ -5,6 +5,7 @@ import Http1Engine.Accept.InlineHead
 import Http1Engine.Accept.RequestHead
 import Http1Engine.Accept.RequestFields
 import Http1Engine.Effect.Http1.New
+import Http1Engine.Effect.Http1.Emit
 import Http1Engine.Effect.Http1.RoomBelow
 import Http1Engine.Accept.HeadRun
 import Http1Engine.Accept.FirstExchange
@@ -1009,6 +1010,28 @@ private def sliceClone : core.clone.Clone (Slice U8) := { clone := ok }
 private abbrev trailerCommand : Command (Slice U8) Unit :=
   .FinishWith () (Slice.new U8)
 
+private def trailerRetryBytes : Slice U8 :=
+  Slice.from [0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+
+private theorem trailer_preflight
+    {s : Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize}
+    (live : s.connection.live = true) (bytes : Slice U8) :
+    rules.Http1.short_room sliceRef sliceMut sliceClone hHU kKU
+      NoClock.Insts.Fictionet_engine_http1Clock s (.FinishWith () bytes) =
+      ok (if bytes.len < 5#usize then some 5#usize else none) := by
+  have fieldsRoom : rules.fields_room hHU () 270#usize = ok (some 2#usize) := by
+    simp only [rules.fields_room, hHU, bind_ok, lift]
+    rw [rules.fields_room_loop.eq_1]
+    rfl
+  have chunkWidth : (Array.to_slice (Array.make 3#usize [48#u8, 13#u8, 10#u8])).len =
+      3#usize := rfl
+  obtain ⟨count, added, sum⟩ := CodecMeaning.checked_add_ok 3#usize 2#usize (by scalar_tac)
+  have countEq : count = 5#usize := UScalar.eq_of_val_eq sum
+  subst count
+  simp only [rules.Http1.short_room, live, fieldsRoom, lift, bind_ok, sliceRef, chunkWidth, added,
+    ↓reduceIte]
+  split <;> rfl
+
 /-- No octets fit in the caller's empty buffer, so the upper port returns the command with its size. -/
 theorem intake_upper_room_witness :
     ∃ s : Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
@@ -1025,21 +1048,9 @@ theorem intake_upper_room_witness :
   | created _ _ _ _ _ _ _ _ _ _ _ _ _ root same fields =>
     have chosen := Option.some.inj same
     subst root
-    have fieldsRoom : rules.fields_room hHU () 270#usize = ok (some 2#usize) := by
-      simp only [rules.fields_room, hHU, bind_ok, lift]
-      rw [rules.fields_room_loop.eq_1]
-      rfl
     have short : rules.Http1.short_room sliceRef sliceMut sliceClone hHU kKU
         NoClock.Insts.Fictionet_engine_http1Clock s trailerCommand = ok (some 5#usize) := by
-      have chunkWidth : (Array.to_slice (Array.make 3#usize [48#u8, 13#u8, 10#u8])).len =
-          3#usize := rfl
-      obtain ⟨count, added, sum⟩ := CodecMeaning.checked_add_ok 3#usize 2#usize (by scalar_tac)
-      have countEq : count = 5#usize := UScalar.eq_of_val_eq sum
-      subst count
-      have empty : (Slice.new U8).len = 0#usize := rfl
-      have short : 0#usize < 5#usize := by decide
-      simp only [rules.Http1.short_room, fields.live_eq, fieldsRoom, lift, bind_ok, sliceRef,
-        chunkWidth, added, empty, short, ↓reduceIte]
+      rw [trailer_preflight fields.live_eq, ite_eq_left (by decide : (Slice.new U8).len < 5#usize)]
     unfold Http1.take_above
     rw [rules.Http1.room_above, room]
     simp only [bind_ok, ↓reduceIte, short]
@@ -1065,8 +1076,7 @@ theorem intake_room_retry_callbacks :
           returns (kKU.honors_request knowledge proto)) ∧
         (∀ below above, returns (kKU.layer_below knowledge below above)) ∧
         (∀ actual offered, returns (kKU.prefers knowledge actual offered))) := by
-  let bytes := Slice.from [0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
-  refine ⟨bytes, rfl, by simp [bytes], ⟨(bytes, id), rfl⟩,
+  refine ⟨trailerRetryBytes, rfl, by simp [trailerRetryBytes], ⟨(trailerRetryBytes, id), rfl⟩,
     (fun b => ⟨b, rfl⟩), (fun b => ⟨b, rfl⟩), ?_, ?_, ?_⟩
   · exact fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩⟩
   · exact fun _ _ => ⟨_, rfl⟩
@@ -1074,6 +1084,62 @@ theorem intake_room_retry_callbacks :
     exact ⟨fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩,
       fun _ _ => ⟨_, rfl⟩, fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩,
       fun _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
+
+/-- The replacement reaches the command handler and its application refusal. -/
+theorem intake_room_retry_run :
+    ∃ s after : Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
+        s 0#u64 (.FinishWith () trailerRetryBytes) = ok (.Ok (), after) ∧
+      after.user.len.val = 1 ∧ after.segment = none := by
+  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone
+  have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone hHU kKU
+    NoClock.Insts.Fictionet_engine_http1Clock cfg true () () (some s)).1 newCall
+  cases created with
+  | unfit _ impossible | noDecoder _ _ impossible => cases impossible
+  | created _ _ _ _ encoderCall _ _ _ _ _ _ _ userCall root same fields =>
+    have chosen := Option.some.inj same
+    subst root
+    obtain ⟨_, encoderNew, _, _, idle, _⟩ :=
+      Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
+    have encoderIdle : s.encoder.state = .Idle := by
+      rw [fields.encoder_eq, Library.ok_inj (encoderCall.symm.trans encoderNew)]
+      exact idle
+    obtain ⟨_, userNew, empty⟩ := QueueProofs.new_spec (Event (Slice U8)) 6#usize
+    have emptyUser : QueueProofs.Holds s.user [] := by
+      rw [fields.user_eq, Library.ok_inj (userCall.symm.trans userNew)]
+      exact empty
+    let ev : Event (Slice U8) := .Refused .Invalid
+    obtain ⟨result, user, pushed, taken | full⟩ := QueueProofs.push_spec s.user [] emptyUser ev
+    · obtain ⟨_, rfl, userHeld⟩ := taken
+      let after := { s with user := user }
+      have emitted : rules.Http1.emit sliceRef sliceMut sliceClone hHU kKU
+          NoClock.Insts.Fictionet_engine_http1Clock s ev = ok after := by
+        have add : s.user_octets + 0#usize = ok s.user_octets :=
+          usize_add_eq _ _ _ (by simp)
+        exact (Http1EngineRuns.emit_iff sliceRef sliceMut sliceClone hHU kKU
+          NoClock.Insts.Fictionet_engine_http1Clock s after ev).2
+          (.unparked 0#usize rfl user pushed s.user_octets add rfl rfl)
+      have cancelled : fictionet_proto_http1.http1.encoder.Encoder.cancel_pending kKU s.encoder = ok s.encoder := by
+        simp only [Http1Bridge.Encoder.cancel_pending_spec, encoderIdle]
+      have command : rules.Http1.command sliceRef sliceMut sliceClone hHU kKU
+          NoClock.Insts.Fictionet_engine_http1Clock s (.FinishWith () trailerRetryBytes) = ok after := by
+        simp only [rules.Http1.command, fields.live_eq, ↓reduceIte, rules.Http1.send_end,
+          fields.write_eq, bind_ok, uncurry_apply_pair, Bool.false_eq_true, cancelled]
+        have same : { s with write := .Ready, encoder := s.encoder } = s := by
+          rw [← fields.write_eq]
+        change rules.Http1.emit sliceRef sliceMut sliceClone hHU kKU
+          NoClock.Insts.Fictionet_engine_http1Clock { s with write := .Ready, encoder := s.encoder }
+          ev = ok after
+        rw [same]
+        exact emitted
+      have enough : ¬ trailerRetryBytes.len < 5#usize := by decide
+      refine ⟨s, after, newCall, ?_, userHeld.1, fields.segment_eq⟩
+      simp only [Http1.take_above, rules.Http1.room_above, room, bind_ok, ↓reduceIte,
+        trailer_preflight fields.live_eq, enough, rules.Http1.time, fields.now_eq,
+        lt_irrefl, command]
+    · exact (False.elim (by have := full.1; simp at this))
 
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
