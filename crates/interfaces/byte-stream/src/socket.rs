@@ -646,6 +646,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const N: usize> SocketStream<B, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Segment;
     use alloc::{collections::VecDeque, vec, vec::Vec};
 
     struct VecMake;
@@ -738,9 +739,22 @@ mod tests {
         Octets::new(bytes.to_vec())
     }
 
+    fn open<const N: usize>(
+        queue: usize,
+        bytes: usize,
+        backing_bytes: usize,
+    ) -> SocketStream<Vec<u8>, N> {
+        let largest = Segment {
+            bytes,
+            backing_bytes,
+        };
+        let builder = SocketStream::builder(largest).queue_bytes(queue);
+        builder.build().unwrap()
+    }
+
     #[test]
     fn write_and_partial_send_preserve_every_byte_under_backpressure() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(3);
         let mut make = VecMake;
 
@@ -773,7 +787,7 @@ mod tests {
 
     #[test]
     fn finish_write_waits_for_all_writes_and_close_before_write_finished() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(2);
         let mut make = VecMake;
 
@@ -803,7 +817,7 @@ mod tests {
 
     #[test]
     fn close_emits_write_finished_then_closed_and_becomes_terminal() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(16);
         let mut make = VecMake;
 
@@ -829,7 +843,7 @@ mod tests {
 
     #[test]
     fn abort_calls_socket_abort_and_emits_closed_without_write_finished() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(0);
         let mut make = VecMake;
 
@@ -853,7 +867,7 @@ mod tests {
 
     #[test]
     fn peer_fin_delivers_all_buffered_data_before_ended_normal() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 4, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 4, 16);
         let mut sock = MockSocket::open(16);
         let mut make = VecMake;
 
@@ -878,7 +892,7 @@ mod tests {
 
     #[test]
     fn peer_reset_emits_failed_and_clears_queues() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(0);
         let mut make = VecMake;
 
@@ -902,7 +916,7 @@ mod tests {
 
     #[test]
     fn normal_bidirectional_close_to_socket_closed_does_not_fail() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(16);
         let mut make = VecMake;
 
@@ -925,7 +939,7 @@ mod tests {
 
     #[test]
     fn close_while_peer_closes_to_socket_closed_does_not_fail() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 8, 16).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 4> = open(16, 8, 16);
         let mut sock = MockSocket::open(16);
         let mut make = VecMake;
 
@@ -944,7 +958,7 @@ mod tests {
 
     #[test]
     fn receive_backpressure_leaves_bytes_in_socket_until_drained() {
-        let mut stream: SocketStream<Vec<u8>, 2> = SocketStream::new(8, 4, 8).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 2> = open(8, 4, 8);
         let mut sock = MockSocket::open(16);
         let mut make = VecMake;
 
@@ -975,7 +989,7 @@ mod tests {
 
     #[test]
     fn control_is_accepted_even_when_send_queue_is_full() {
-        let mut stream: SocketStream<Vec<u8>, 1> = SocketStream::new(4, 4, 4).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 1> = open(4, 4, 4);
         let mut sock = MockSocket::open(0);
         let mut make = VecMake;
 
@@ -998,29 +1012,61 @@ mod tests {
 
     #[test]
     fn refused_write_returns_span_without_changing_state() {
-        let mut stream: SocketStream<Vec<u8>, 1> = SocketStream::new(4, 4, 4).unwrap();
+        let mut stream: SocketStream<Vec<u8>, 1> = open(4, 4, 4);
         assert!(stream.take(Command::FinishWrite).is_ok());
 
-        let Err(Command::Write { span: back }) = stream.take(Command::Write { span: span(b"xy") })
+        let Err(Refused {
+            command: Command::Write { span: back },
+            why: Refusal::Ended,
+        }) = stream.take(Command::Write { span: span(b"xy") })
         else {
             panic!("write after FinishWrite must be refused");
         };
         assert_eq!(back.bytes(), b"xy");
-        assert!(!stream.invalid_input());
         assert!(stream.give().is_none());
     }
 
     #[test]
-    fn invalid_write_marks_invalid_input_and_fails() {
-        let mut stream: SocketStream<Vec<u8>, 2> = SocketStream::new(8, 4, 8).unwrap();
-        assert!(stream.command_room());
-        stream.command(Command::Write {
-            span: span(b"oversized"),
-        });
-        assert!(stream.invalid_input());
-        assert!(matches!(
-            stream.give(),
-            Some(Event::Failed(Failure { code: 3 }))
-        ));
+    fn a_segment_too_long_is_refused_with_its_length_and_the_connection_goes_on() {
+        let mut stream: SocketStream<Vec<u8>, 2> = open(4, 4, 8);
+        let mut sock = MockSocket::open(16);
+        let why = |stream: &mut SocketStream<Vec<u8>, 2>, span| {
+            stream.take(Command::Write { span }).err().map(|r| r.why)
+        };
+        let long = Refusal::Segment { bytes: 5, most: 4 };
+        assert_eq!(why(&mut stream, span(b"12345")), Some(long));
+        let large = Refusal::Backing { bytes: 9, most: 8 };
+        assert_eq!(why(&mut stream, span(b"123456789").part(0, 4)), Some(large));
+        assert_eq!(why(&mut stream, span(b"")), Some(Refusal::Empty));
+        assert_eq!(why(&mut stream, span(b"1234")), None);
+        assert_eq!(why(&mut stream, span(b"5")), Some(Refusal::Full));
+
+        assert!(stream.drive(&mut sock, &mut VecMake));
+        assert_eq!(why(&mut stream, span(b"5")), None);
+        sock.rx.extend(b"ok");
+        assert!(stream.drive(&mut sock, &mut VecMake));
+        assert_eq!(sock.tx, b"12345");
+        assert!(matches!(stream.give(), Some(Event::Data { span }) if span.bytes() == b"ok"));
+        assert!(stream.give().is_none());
+    }
+
+    #[test]
+    fn sizes_that_do_not_fit_are_refused_by_name() {
+        let why = |bytes, backing_bytes, queue| {
+            let largest = Segment {
+                bytes,
+                backing_bytes,
+            };
+            let builder = SocketStream::<Vec<u8>, 1>::builder(largest).queue_bytes(queue);
+            builder.build().err()
+        };
+        assert_eq!(why(4, 4, 4), None);
+        assert_eq!(why(0, 4, 4), Some(SizeError::NoSegment));
+        let backing = SizeError::Backing { bytes: 3, least: 4 };
+        assert_eq!(why(4, 3, 4), Some(backing));
+        let queue = SizeError::Queue { bytes: 3, least: 4 };
+        assert_eq!(why(4, 4, 3), Some(queue));
+        let none = SocketStream::<Vec<u8>, 0>::builder(Segment::new(4)).build();
+        assert_eq!(none.err(), Some(SizeError::NoSlots));
     }
 }

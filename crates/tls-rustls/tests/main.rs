@@ -1315,8 +1315,9 @@ fn engine_down(engine: &mut TestHttp1, tls: &mut TlsServer<Vec<u8>, VecMake>) {
 #[test]
 fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_requests() {
     let (mut tls, mut client) = make_pair();
-    let mut stream: SocketStream<Vec<u8>, 16> =
-        SocketStream::new(32 * 1024, 8192, 8192).expect("socket stream");
+    let mut stream: SocketStream<Vec<u8>, 16> = SocketStream::builder(tls.largest_segment())
+        .build()
+        .expect("socket stream");
     let mut sock = MockTcpSocket::new();
     let mut make = VecMake;
     let mut http: Option<TestHttp1> = None;

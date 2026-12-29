@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use fictionet_interface_byte_stream::socket::{
     MakeBuffer, RecvOutcome, SendOutcome, SocketStream, TcpSocketFacade,
 };
-use fictionet_interface_byte_stream::{Control, Event, ReceiveEnd};
+use fictionet_interface_byte_stream::{Control, Event, ReceiveEnd, Segment};
 
 /// The socket: `rx` holds the octets the peer sent before its FIN. Our
 /// FIN is acknowledged at once, so the state is CLOSED from `close` on
@@ -67,7 +67,9 @@ struct Seen {
 }
 
 fn run(closes: bool) -> Seen {
-    let mut stream: SocketStream<Vec<u8>, 1> = SocketStream::new(4, 4, 4).expect("limits");
+    let mut stream: SocketStream<Vec<u8>, 1> = SocketStream::builder(Segment::new(4))
+        .build()
+        .expect("limits");
     let mut sock = Sock {
         rx: (1..=12u8).collect(),
         closes,

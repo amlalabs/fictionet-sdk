@@ -15,8 +15,8 @@ use fictionet_core::{Time, byte_stream::octets::Octets};
 use fictionet_engine_http1::{
     Command, Config as HttpConfig, Event, Head, Http1, NoClock, RequestContext, ResponseContext,
 };
-use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream, TcpSocketFacade};
+use fictionet_interface_byte_stream::{Event as ByteEvent, Segment};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -292,7 +292,13 @@ impl Endpoint {
         Self {
             engine: Engine::new(http_config(segment), server, Knowledge, NoClock)
                 .expect("valid http1 config"),
-            stream: Stream::new(segment * 8, segment, 4096).expect("valid stream config"),
+            stream: Stream::builder(Segment {
+                bytes: segment,
+                backing_bytes: 4096,
+            })
+            .queue_bytes(segment * 8)
+            .build()
+            .expect("valid stream config"),
             pending: VecDeque::new(),
             seen: Seen::default(),
         }
@@ -339,7 +345,7 @@ impl Endpoint {
             let Some(command) = self.engine.stream_command() else {
                 break;
             };
-            self.stream.command(command);
+            self.stream.take(command).expect("the stream takes it");
             remaining -= 1;
         }
     }
@@ -736,7 +742,13 @@ fn byte_stream_abort_survives_immediate_close_and_releases_the_slot() {
     let (client, server) = connect_pair(&mut net, 40021);
     assert!(matches!(net.server.listen(81), Err(ListenError::Full)));
 
-    let mut transport = Stream::new(4096, 1024, 4096).expect("valid stream");
+    let mut transport = Stream::builder(Segment {
+        bytes: 1024,
+        backing_bytes: 4096,
+    })
+    .queue_bytes(4096)
+    .build()
+    .expect("valid stream");
     assert!(
         transport
             .take(fictionet_interface_byte_stream::Command::Abort)
@@ -761,7 +773,13 @@ fn peer_abort_surfaces_failed_event_through_socket_stream() {
     let mut net = NetPair::new(2048);
     let (client_handle, server_handle) = connect_pair(&mut net, 40020);
 
-    let mut stream: Stream = Stream::new(4096, 1024, 4096).expect("valid stream");
+    let mut stream: Stream = Stream::builder(Segment {
+        bytes: 1024,
+        backing_bytes: 4096,
+    })
+    .queue_bytes(4096)
+    .build()
+    .expect("valid stream");
 
     net.client.abort(client_handle).unwrap();
 
