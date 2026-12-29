@@ -1433,6 +1433,61 @@ fn stepping_only_at_wake_sees_continue_then_idle() {
     ));
 }
 
+#[test]
+fn a_reply_beats_the_idle_timeout_only_before_the_deadline() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let opened = Time(10_000);
+    for at in [Time(10_029), Time(10_030)] {
+        let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
+        let get = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
+        assert!(client.take_above(opened, get).is_ok());
+        assert!(matches!(
+            client.give_below(),
+            Some(StreamCommand::Write { .. })
+        ));
+        let due = client.wake().expect("waiting for a reply");
+        assert_eq!(due, Time(10_030));
+        let reply = StreamEvent::Data {
+            span: Octets::new(Buf::of(b"HTTP/1.1 204 No Content\r\n\r\n")),
+        };
+        assert!(client.take_below(at, reply).is_ok());
+        if at < due {
+            assert!(matches!(
+                client.give_above(),
+                Some(Event::ResponseHead {
+                    number: 0,
+                    status: 204,
+                    ..
+                })
+            ));
+            assert!(client.give_below().is_none());
+            assert_eq!(client.wake(), Some(Time(0)));
+            assert!(client.step(at));
+            assert_eq!(client.wake(), Some(Time(10_059)));
+        } else {
+            // Intake runs the timeout first. The half-closed client drains the reply.
+            assert!(matches!(
+                client.give_below(),
+                Some(StreamCommand::FinishWrite)
+            ));
+            assert!(client.give_above().is_none());
+            assert!(!client.step(due));
+            let close = client.wake().expect("waiting for the peer to close");
+            assert_eq!(close, Time(10_060));
+            assert!(client.step(close));
+            assert!(matches!(
+                client.give_above(),
+                Some(Event::Recovery {
+                    from: 0,
+                    until: 1,
+                    ..
+                })
+            ));
+        }
+    }
+}
+
 /// RFC 9112 9.5: an idle connection closes at the configured time.
 #[test]
 fn an_idle_connection_times_out() {
