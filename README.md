@@ -164,6 +164,10 @@ list.
 [docs/proofs.md](docs/proofs.md) says what it covers, what it does not, and
 how to check it yourself.
 
+We also test the stack against Linux and other TCP/IP stacks.
+[What that found in the others](tools/difftest/other-stacks.md) lists each fault
+with the command that shows it.
+
 ## Test it
 
 ```sh
