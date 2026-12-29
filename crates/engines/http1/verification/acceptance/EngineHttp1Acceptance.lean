@@ -1,5 +1,6 @@
 import RfcAcceptance
 import Http1Engine.Top.LengthBodyRfc
+import Http1Engine.Top.PortIntake
 import Http1Engine.Accept.InlineHead
 import Http1Engine.Accept.RequestHead
 import Http1Engine.Accept.RequestFields
@@ -130,11 +131,18 @@ theorem usize_sub_eq (a b c : Usize) (h : b.val ≤ a.val) (hc : a.val - b.val =
   have : z = c := UScalar.eq_of_val_eq (by omega)
   rwa [this] at hz
 
-theorem fits_ok (isServer : Bool) :
-    Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
-      aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true := by
+private theorem fits_with_buffers {B : Type}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (clone : core.clone.Clone B) (isServer : Bool) :
+    Http1.fits (B := B) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
+      aR aM clone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true := by
   cases isServer <;> simp [Http1.fits, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.ERROR_LINE, rules.ERROR_FIELDS,
     usize_add_eq 4#usize 2#usize 6#usize (by simp), usize_sub_eq 6#usize 5#usize 1#usize (by simp) (by simp)]
+
+theorem fits_ok (isServer : Bool) :
+    Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
+      aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true :=
+  fits_with_buffers aRU aMU cBU isServer
 
 theorem server_ok :
     ∃ d, fictionet_proto_http1.http1.decoder.Decoder.impl.server 1024#usize 270#usize cfg.decoder
@@ -306,35 +314,71 @@ private def mutTakeBelow {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
   | .Err returned => ok (.Err returned, { after with handed := !after.handed })
   | .Ok () => ok (.Ok (), after)
 
-/-- The refusal contract with its lower intake replaced by the mutant is false. -/
-theorem intake_refusal_mutant_refuted :
-    ¬ (∀ {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
-      (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
-      (cB : core.clone.Clone B) (hH : fields.Head H)
-      (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-      (s next : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time),
-      (∀ ev returned, mutTakeBelow aR aM cB hH kK cC s now ev = ok (.Err returned, next) →
-        returned = ev ∧ next = s ∧ next.now = s.now) ∧
-      (∀ cmd returned, Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err returned, next) →
-        next = s ∧ next.now = s.now ∧
-        (returned = .Busy cmd ∨ ∃ needed, returned = .Room cmd needed))) := by
-  intro claim
+private abbrev LowerTake :=
+  ∀ {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize},
+    core.convert.AsRef B (Slice U8) → core.convert.AsMut B (Slice U8) →
+    core.clone.Clone B → fields.Head H → fictionet_proto_http1.http1.send.Knowledge K →
+    Clock C → Http1 B H K C HEAD LINES PENDING USER WIRE → fictionet_core.Time →
+    fictionet_interface_byte_stream.Event B →
+    Result (core.result.Result Unit (fictionet_interface_byte_stream.Event B) ×
+      Http1 B H K C HEAD LINES PENDING USER WIRE)
+
+private def IntakeRefusalWith (takeBelow : LowerTake) : Prop :=
+  ∀ {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (s next : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time),
+    (∀ ev returned, takeBelow aR aM cB hH kK cC s now ev = ok (.Err returned, next) →
+      returned = ev ∧ next = s ∧ next.now = s.now) ∧
+    (∀ cmd returned, Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err returned, next) →
+      next = s ∧ next.now = s.now ∧
+      (returned = .Busy cmd ∨ ∃ needed, returned = .Room cmd needed))
+
+private def offeredData : fictionet_interface_byte_stream.Event Unit :=
+  .Data Http1AcceptanceInlineHead.headOctets
+
+private theorem refused_data_fixture :
+    ∃ blocked : FixtureEngine,
+      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+        ok (.Err offeredData, blocked) := by
   obtain ⟨fresh, held, returned, priorAfter, _, _, refused, sameItem, sameState, _⟩ :=
     intake_refusal_witness
   subst returned
   subst priorAfter
-  let blocked := { fresh with segment := some held }
+  exact ⟨{ fresh with segment := some held }, refused⟩
+
+/-- The refusal contract with its lower intake replaced by the mutant is false. -/
+theorem intake_refusal_mutant_refuted : ¬ IntakeRefusalWith @mutTakeBelow := by
+  intro claim
+  obtain ⟨blocked, run⟩ := refused_data_fixture
   let after := { blocked with handed := !blocked.handed }
-  let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
-  have mutated : mutTakeBelow aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
-      ok (.Err offered, after) := by
-    have run : Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
-        ok (.Err offered, blocked) := refused
+  have mutated : mutTakeBelow aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+      ok (.Err offeredData, after) := by
     simp [mutTakeBelow, run, after]
   have unchanged := ((claim aRU aMU cBU hHU kKU fixtureClock blocked after 1#u64).1
-    offered offered mutated).2.1
+    offeredData offeredData mutated).2.1
   have handed : (!blocked.handed) = blocked.handed := congrArg (·.handed) unchanged
   exact (Bool.not_eq_self _).mp handed
+
+/-- Change only the returned item of an actual lower refusal. -/
+private def mutReturnOther : LowerTake :=
+  fun aR aM cB hH kK cC s now ev => do
+    let (answer, after) ← Http1.take_below aR aM cB hH kK cC s now ev
+    match answer with
+    | .Err _ => ok (.Err .Closed, after)
+    | .Ok () => ok (.Ok (), after)
+
+/-- Returning a close event for a refused data event violates the same contract. -/
+theorem intake_refusal_wrong_item_refuted : ¬ IntakeRefusalWith mutReturnOther := by
+  intro claim
+  obtain ⟨blocked, run⟩ := refused_data_fixture
+  have mutated : mutReturnOther aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+      ok (.Err .Closed, blocked) := by
+    simp [mutReturnOther, run]
+  have same := ((claim aRU aMU cBU hHU kKU fixtureClock blocked blocked 1#u64).1
+    offeredData .Closed mutated).1
+  cases same
 
 private theorem room_for_head (s : FixtureEngine) (needsUser needsWire : Usize)
     (userLen : s.user.len = 0#usize) (wireLen : s.wire.len = 0#usize)
@@ -923,19 +967,21 @@ theorem strictServer_serverChoices : Http1Spec.Ref.StrictServer Http1Spec.Ref.se
 theorem strictClient_clientChoices : Http1Spec.Ref.StrictClient Http1Spec.Ref.clientChoices :=
   ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem server_new_cmd_ok :
-    ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
-      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+private theorem server_new_with_buffers {B : Type}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (clone : core.clone.Clone B) :
+    ∃ s0 : Http1 B Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aR aM clone hHU kKU
         NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
-      rules.Http1.takes_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
+      rules.Http1.takes_command aR aM clone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
       s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
-  obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
-  obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
+  obtain ⟨q, hq⟩ := queue_new_ok (Wire B) 6#usize
+  obtain ⟨u, hu⟩ := queue_new_ok (Event B) 6#usize
   unfold Http1.new
-  rw [fits_ok]
+  rw [fits_with_buffers]
   simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   refine ⟨_, rfl, ?_, by simp⟩
   unfold rules.Http1.takes_command rules.Http1.command_room rules.Http1.room
@@ -944,6 +990,88 @@ theorem server_new_cmd_ok :
     usize_add_eq 4#usize 2#usize 6#usize (by simp),
     usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),
     usize_sub_eq 128#usize 0#usize 128#usize (by simp) (by simp)]
+
+theorem server_new_cmd_ok :
+    ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
+      rules.Http1.takes_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
+      s0.user.len.val = 0 :=
+  server_new_with_buffers aRU aMU cBU
+
+private def sliceRef : core.convert.AsRef (Slice U8) (Slice U8) := ⟨ok⟩
+
+private def sliceMut : core.convert.AsMut (Slice U8) (Slice U8) :=
+  ⟨fun bytes => ok (bytes, id)⟩
+
+private def sliceClone : core.clone.Clone (Slice U8) := { clone := ok }
+
+private abbrev trailerCommand : Command (Slice U8) Unit :=
+  .FinishWith () (Slice.new U8)
+
+/-- No octets fit in the caller's empty buffer, so the upper port returns the command with its size. -/
+theorem intake_upper_room_witness :
+    ∃ s : Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
+        s 1#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) := by
+  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone
+  refine ⟨s, newCall, ?_⟩
+  have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone hHU kKU
+    NoClock.Insts.Fictionet_engine_http1Clock cfg true () () (some s)).1 newCall
+  cases created with
+  | unfit _ impossible | noDecoder _ _ impossible => cases impossible
+  | created _ _ _ _ _ _ _ _ _ _ _ _ _ root same fields =>
+    have chosen := Option.some.inj same
+    subst root
+    have fieldsRoom : rules.fields_room hHU () 270#usize = ok (some 2#usize) := by
+      simp only [rules.fields_room, hHU, bind_ok, lift]
+      rw [rules.fields_room_loop.eq_1]
+      rfl
+    have short : rules.Http1.short_room sliceRef sliceMut sliceClone hHU kKU
+        NoClock.Insts.Fictionet_engine_http1Clock s trailerCommand = ok (some 5#usize) := by
+      have chunkWidth : (Array.to_slice (Array.make 3#usize [48#u8, 13#u8, 10#u8])).len =
+          3#usize := rfl
+      obtain ⟨count, added, sum⟩ := CodecMeaning.checked_add_ok 3#usize 2#usize (by scalar_tac)
+      have countEq : count = 5#usize := UScalar.eq_of_val_eq sum
+      subst count
+      have empty : (Slice.new U8).len = 0#usize := rfl
+      have short : 0#usize < 5#usize := by decide
+      simp only [rules.Http1.short_room, fields.live_eq, fieldsRoom, lift, bind_ok, sliceRef,
+        chunkWidth, added, empty, short, ↓reduceIte]
+    unfold Http1.take_above
+    rw [rules.Http1.room_above, room]
+    simp only [bind_ok, ↓reduceIte, short]
+
+/-- A five-octet replacement and the caller operations used by the room retry. -/
+theorem intake_room_retry_callbacks :
+    let returns := fun {A : Type} (call : Result A) => ∃ value, call = ok value
+    ∃ bytes : Slice U8,
+      sliceRef.as_ref bytes = ok bytes ∧ 5 ≤ bytes.length ∧
+      returns (sliceMut.as_mut bytes) ∧
+      (∀ b, returns (sliceClone.clone b)) ∧
+      (∀ head, returns (hHU.octets head) ∧ returns (hHU.fields head) ∧
+        ∀ i, returns (hHU.field head i)) ∧
+      (∀ clock time, returns (NoClock.Insts.Fictionet_engine_http1Clock.date clock time)) ∧
+      (∀ knowledge,
+        (∀ fieldName, returns (kKU.list_based knowledge fieldName) ∧
+          returns (kKU.connection_specific knowledge fieldName) ∧
+          returns (kKU.end_to_end knowledge fieldName) ∧
+          returns (kKU.trailer_allowed knowledge fieldName)) ∧
+        (∀ fieldName value, returns (kKU.sensitive_field knowledge fieldName value)) ∧
+        (∀ proto, returns (kKU.other_default_port knowledge proto) ∧
+          returns (kKU.honors_request knowledge proto)) ∧
+        (∀ below above, returns (kKU.layer_below knowledge below above)) ∧
+        (∀ actual offered, returns (kKU.prefers knowledge actual offered))) := by
+  let bytes := Slice.from [0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
+  refine ⟨bytes, rfl, by simp [bytes], ⟨(bytes, id), rfl⟩, fun b => ⟨b, rfl⟩, ?_, ?_, ?_⟩
+  · exact fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩⟩
+  · exact fun _ _ => ⟨_, rfl⟩
+  · intro _
+    exact ⟨fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩,
+      fun _ _ => ⟨_, rfl⟩, fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩,
+      fun _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
 
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
