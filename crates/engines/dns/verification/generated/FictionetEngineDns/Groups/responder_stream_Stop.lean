@@ -18,13 +18,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::responder::stream::Stop]
+    Source: 'crates/engines/dns/src/responder/stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive responder.stream.Stop where
+| Incomplete : responder.stream.Stop
+| OutFull : Std.Usize → responder.stream.Stop
+| BufferFull : Std.Usize → responder.stream.Stop
+| Missing : Std.Usize → responder.stream.Stop
+
 /-- [fictionet_engine_dns::responder::stream::Served]
     Source: 'crates/engines/dns/src/responder/stream.rs'
     Visibility: public -/
 structure responder.stream.Served where
   consumed : Std.Usize
   written : Std.Usize
-  missing : Option Std.Usize
+  stop : responder.stream.Stop
 
 /-- [fictionet_engine_dns::responder::stream::{impl core::clone::Clone for fictionet_engine_dns::responder::stream::Served}::clone]:
     Source: 'crates/engines/dns/src/responder/stream.rs'

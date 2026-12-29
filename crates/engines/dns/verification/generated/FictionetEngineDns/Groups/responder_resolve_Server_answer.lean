@@ -18,7 +18,7 @@ public import FictionetEngineDns.Groups.responder_write_BADVERS
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_write_FORMERR
 public import FictionetEngineDns.Groups.responder_resolve_Server_standard
-public import FictionetEngineDns.Groups.responder_resolve_Server_malformed
+public import FictionetEngineDns.Groups.responder_resolve_Server_error
 public import FictionetEngineDns.Groups.responder_write_NOTIMP
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -152,6 +152,8 @@ def responder.resolve.Server.answer
                       staged := len,
                       any := aa
                   } on out
-      else responder.resolve.Server.malformed MemoryInst self q query on out
+      else
+        responder.resolve.Server.error MemoryInst self q query
+          responder.write.FORMERR on out
 
 end fictionet_engine_dns

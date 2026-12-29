@@ -38,7 +38,7 @@ def responder.write.Server.emit
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (query : responder.read.Query)
   (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize)
-  (out : Slice Std.U8) :
+  (size : Std.Usize) (out : Slice Std.U8) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
@@ -114,7 +114,8 @@ def responder.write.Server.emit
       if done1
       then
         ok (responder.Outcome.Reply length, { self with scratch := s4 }, out1)
-      else ok (responder.Outcome.Dropped, { self with scratch := s4 }, out1)
+      else
+        ok (responder.Outcome.NoRoom size, { self with scratch := s4 }, out1)
     | core.result.Result.Err _ =>
       ok (responder.Outcome.Dropped, { self with scratch := s4 }, out)
 

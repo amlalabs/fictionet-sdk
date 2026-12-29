@@ -6,10 +6,9 @@ public import FictionetProtoDns.Groups.dns_framing_StreamMessage_write_to_prefix
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
-public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_resolve_Server_answer
-public import FictionetEngineDns.Groups.responder_stream_Served
+public import FictionetEngineDns.Groups.responder_resolve_Server_answer_or_fail
+public import FictionetEngineDns.Groups.responder_stream_Stop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,9 +40,9 @@ def responder.stream.serve_loop
   Clause0_Octets Clause0_Stage Clause0_Sections) (stream : Slice Std.U8)
   (out : Slice Std.U8) (buffer : Slice Std.U8) (ask : responder.Ask)
   (i : Std.Usize) (i1 : Std.Usize) (turn : Std.Usize) :
-  Result (Std.Usize × Std.Usize × (Option Std.Usize) × (responder.Server M
-    Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
-    Clause0_Sections) × (Slice Std.U8) × (Slice Std.U8))
+  Result (Std.Usize × Std.Usize × responder.stream.Stop × (responder.Server
+    M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
+    Clause0_Stage Clause0_Sections) × (Slice Std.U8) × (Slice Std.U8))
   := do
   let i2 := Slice.len stream
   if turn <= i2
@@ -54,20 +53,23 @@ def responder.stream.serve_loop
         { start := i }
     let o ← fictionet_proto_dns.dns_framing.StreamMessage.parse rest
     match o with
-    | none => ok (i, i1, none, server, out, buffer)
+    | none => ok (i, i1, responder.stream.Stop.Incomplete, server, out, buffer)
     | some p =>
       let (sm, _) := p
       let i3 := Slice.len sm.message
       let taken ← i3 + 2#usize
       let (o1, server1, buffer1) ←
-        responder.resolve.Server.answer MemoryInst server
-          responder.Transport.Tcp sm.message buffer ask
+        responder.resolve.Server.answer_or_fail MemoryInst server sm.message
+          buffer ask
       match o1 with
       | responder.Outcome.Dropped =>
         let i4 ← i + taken
         let turn1 ← turn + 1#usize
         responder.stream.serve_loop MemoryInst server1 stream out buffer1 ask
           i4 i1 turn1
+      | responder.Outcome.NoRoom length =>
+        ok (i, i1, responder.stream.Stop.BufferFull length, server1, out,
+          buffer1)
       | responder.Outcome.Reply length =>
         let s ←
           core.slice.index.Slice.index
@@ -89,11 +91,12 @@ def responder.stream.serve_loop
           responder.stream.serve_loop MemoryInst server1 stream out1 buffer1
             ask i5 i4 turn1
         | core.result.Result.Err _ =>
+          let i4 ← length + 2#usize
           let out1 := index_mut_back s2
-          ok (i, i1, none, server1, out1, buffer1)
+          ok (i, i1, responder.stream.Stop.OutFull i4, server1, out1, buffer1)
       | responder.Outcome.Missing length =>
-        ok (i, i1, some length, server1, out, buffer1)
-  else ok (i, i1, none, server, out, buffer)
+        ok (i, i1, responder.stream.Stop.Missing length, server1, out, buffer1)
+  else ok (i, i1, responder.stream.Stop.Incomplete, server, out, buffer)
 partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::stream::serve]:
@@ -112,9 +115,9 @@ def responder.stream.serve
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8) × (Slice Std.U8))
   := do
-  let (i, i1, o, server1, out1, buffer1) ←
+  let (i, i1, s, server1, out1, buffer1) ←
     responder.stream.serve_loop MemoryInst server stream out buffer ask 0#usize
       0#usize 0#usize
-  ok ({ consumed := i, written := i1, missing := o }, server1, out1, buffer1)
+  ok ({ consumed := i, written := i1, stop := s }, server1, out1, buffer1)
 
 end fictionet_engine_dns

@@ -24,6 +24,7 @@ namespace fictionet_engine_dns
 @[discriminant isize]
 inductive responder.Outcome where
 | Dropped : responder.Outcome
+| NoRoom : Std.Usize → responder.Outcome
 | Reply : Std.Usize → responder.Outcome
 | Missing : Std.Usize → responder.Outcome
 

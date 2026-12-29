@@ -8,6 +8,8 @@ public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_Server_emit
 public import FictionetEngineDns.Groups.responder_write_Server_row
+public import FictionetEngineDns.Groups.responder_write_Server_section_size_loop
+public import FictionetEngineDns.Groups.responder_write_Server_head_size
 public import FictionetEngineDns.Groups.responder_write_Server_put
 public import FictionetEngineDns.Groups.responder_write_Reply_records
 public section
@@ -47,7 +49,7 @@ def responder.write.Server.emit_truncated
   let (b, self1) ← responder.write.Server.put MemoryInst self 0#usize opt
   if b
   then
-    let i ←
+    let count ←
       responder.write.Reply.records
         {
           reply
@@ -57,6 +59,27 @@ def responder.write.Server.emit_truncated
             glue := 0#usize,
             extra := 0#usize
         }
+    let i ←
+      responder.write.Server.head_size MemoryInst self1
+        {
+          reply
+            with
+            answers := 0#usize,
+            authorities := 0#usize,
+            glue := 0#usize,
+            extra := 0#usize
+        }
+    let i1 ←
+      responder.write.Server.section_size MemoryInst self1
+        {
+          reply
+            with
+            answers := 0#usize,
+            authorities := 0#usize,
+            glue := 0#usize,
+            extra := 0#usize
+        } 0#usize count
+    let size ← lift (core.num.Usize.saturating_add i i1)
     responder.write.Server.emit MemoryInst self1 query
       {
         reply
@@ -65,7 +88,7 @@ def responder.write.Server.emit_truncated
           authorities := 0#usize,
           glue := 0#usize,
           extra := 0#usize
-      } true i out
+      } true count size out
   else ok (responder.Outcome.Dropped, self1, out)
 
 end fictionet_engine_dns

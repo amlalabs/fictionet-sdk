@@ -10,7 +10,6 @@ public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_Server_finish
 public import FictionetEngineDns.Groups.responder_write_NOERROR
-public import FictionetEngineDns.Groups.responder_write_FORMERR
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,9 +27,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::malformed]:
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::error]:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
-def responder.resolve.Server.malformed
+def responder.resolve.Server.error
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
@@ -38,7 +37,8 @@ def responder.resolve.Server.malformed
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (q : responder.read.Query)
-  (query : Slice Std.U8) (on : responder.Transport) (out : Slice Std.U8) :
+  (query : Slice Std.U8) (rcode : Std.U16) (on : responder.Transport)
+  (out : Slice Std.U8) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
@@ -73,7 +73,7 @@ def responder.resolve.Server.malformed
     {
       r
         with
-        rcode := responder.write.FORMERR,
+        rcode,
         echo := b,
         qname_len := i2,
         qtype := i3,

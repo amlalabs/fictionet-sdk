@@ -87,7 +87,7 @@ def responder.resolve.Server.standard
         let (b, out1) ← responder.names.copy stage «at» len out 0#usize
         if b
         then ok (responder.Outcome.Missing len, self1, out1)
-        else ok (responder.Outcome.Dropped, self1, out1)
+        else ok (responder.Outcome.NoRoom len, self1, out1)
     | core.result.Result.Err _ =>
       let r1 ← responder.resolve.failed reply1
       responder.write.Server.finish MemoryInst self1 q r1 on out

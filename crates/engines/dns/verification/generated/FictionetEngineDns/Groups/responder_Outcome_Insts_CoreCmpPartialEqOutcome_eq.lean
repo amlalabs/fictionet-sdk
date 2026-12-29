@@ -30,15 +30,24 @@ def responder.Outcome.Insts.CoreCmpPartialEqOutcome.eq
   then
     match self with
     | responder.Outcome.Dropped => ok true
+    | responder.Outcome.NoRoom __self_0 =>
+      match other with
+      | responder.Outcome.Dropped => ok true
+      | responder.Outcome.NoRoom __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | responder.Outcome.Reply _ => ok true
+      | responder.Outcome.Missing _ => ok true
     | responder.Outcome.Reply __self_0 =>
       match other with
       | responder.Outcome.Dropped => ok true
+      | responder.Outcome.NoRoom _ => ok true
       | responder.Outcome.Reply __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | responder.Outcome.Missing _ => ok true
     | responder.Outcome.Missing __self_0 =>
       match other with
       | responder.Outcome.Dropped => ok true
+      | responder.Outcome.NoRoom _ => ok true
       | responder.Outcome.Reply _ => ok true
       | responder.Outcome.Missing __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)

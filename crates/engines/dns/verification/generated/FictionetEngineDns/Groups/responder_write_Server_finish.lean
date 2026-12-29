@@ -9,11 +9,11 @@ public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_Server_emit
+public import FictionetEngineDns.Groups.responder_write_Server_section_size_loop
+public import FictionetEngineDns.Groups.responder_write_Server_head_size
 public import FictionetEngineDns.Groups.responder_write_Server_put
 public import FictionetEngineDns.Groups.responder_write_Reply_records
 public import FictionetEngineDns.Groups.responder_write_Server_emit_truncated
-public import FictionetEngineDns.Groups.responder_write_Server_section_size_loop
-public import FictionetEngineDns.Groups.responder_write_Server_head_size
 public import FictionetEngineDns.Groups.responder_write_Server_stage_opt
 public import FictionetEngineDns.Groups.responder_write_limit
 public section
@@ -81,7 +81,8 @@ def responder.write.Server.finish
         if full <= room
         then
           responder.write.Server.emit MemoryInst
-            { self2 with config := c, truncate := t } query reply1 false i out
+            { self2 with config := c, truncate := t } query reply1 false i full
+            out
         else
           let required ← i - reply1.extra
           let i2 ←
@@ -92,7 +93,7 @@ def responder.write.Server.finish
           then
             responder.write.Server.emit MemoryInst
               { self2 with config := c, truncate := t } query reply1 false
-              required out
+              required part out
           else
             responder.write.Server.emit_truncated MemoryInst
               { self2 with config := c, truncate := t } query reply1 out
@@ -119,7 +120,7 @@ def responder.write.Server.finish
     if full <= room
     then
       responder.write.Server.emit MemoryInst
-        { self with config := c, truncate := t } query reply false i out
+        { self with config := c, truncate := t } query reply false i full out
     else
       let required ← i - reply.extra
       let i2 ←
@@ -130,7 +131,7 @@ def responder.write.Server.finish
       then
         responder.write.Server.emit MemoryInst
           { self with config := c, truncate := t } query reply false required
-          out
+          part out
       else
         responder.write.Server.emit_truncated MemoryInst
           { self with config := c, truncate := t } query reply out
