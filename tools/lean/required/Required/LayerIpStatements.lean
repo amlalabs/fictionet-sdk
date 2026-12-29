@@ -1,0 +1,89 @@
+import IpLayer.Top.Rfc.Reasm6Delivers
+import IpLayer.Top.Runs.SentTwice
+import StatementPin
+
+/-! The statement pins of the IP layer: for each statement, and for each file that has a part of its text, the hash of the
+definitions it rests on there, outside the translation of the Rust. A change to one of them fails this file, and the new
+pin goes in with the commit that changes the text. -/
+
+/--
+info: Endpoints 3208451612632724505
+Endpoints.Ipv4Id 9517740564829084043
+Ip.Spec.HostPaths 5400666994751779038
+Ip.Spec.HostRules 11672963997817362303
+Ip.Spec.IcmpErrorKinds 10484369190087321067
+Ip.Spec.Identification4 924229892881319525
+Ip.Spec.Identification6 8695737929923216703
+Ip.Spec.ProtoSpec 16817629442316533601
+Ip.Spec.SendPolicy 3410596832060143434
+Ip.Spec.Transport 7432046349816754886
+Ip.Spec.WireSpec 13100414490644036641
+IpLayer.Top.Rfc.IpMeetsRfcAux 1538562994606899254
+IpLayer.Top.Rfc.Reasm6Delivers 5791019373736389249
+LayerRfc.Form 8369752706388573354
+LayerRfc.Items 15767755387944455379
+RfcFormIpHost 17013356904696554893
+RfcFormIpHost.Pmtu4 5740387523884133257
+RfcFormIpHost.State 7063991259268765455
+RfcFormIpHostAnyIds4 6589161656846951900
+RfcFormIpHostDraws4 10418888044092074925
+RfcFormIpReading 15093576350137274192
+RfcRefines 9823237689947494023
+StackBoundary 11261765725936151779
+StorageLaws 2801115541096138724
+WirePrelude 13251195220214442266
+-/
+#guard_msgs in
+#statement_pin IpLayerTop.ip_meets_rfc
+
+/--
+info: Endpoints 3208451612632724505
+Endpoints.Ipv4Id 9517740564829084043
+Ip.Spec.HostPaths 5400666994751779038
+Ip.Spec.HostRules 11672963997817362303
+Ip.Spec.IcmpErrorKinds 10484369190087321067
+Ip.Spec.Identification4 924229892881319525
+Ip.Spec.Identification6 8695737929923216703
+Ip.Spec.Multicast 18380745608623266065
+Ip.Spec.Multicast.Part1 7802647556210251311
+Ip.Spec.ProtoSpec 16817629442316533601
+Ip.Spec.Routing 15897703745782564164
+Ip.Spec.SendPolicy 3410596832060143434
+Ip.Spec.Transport 7432046349816754886
+Ip.Spec.WireSpec 13100414490644036641
+IpLayer.Lemmas.Host.BroadcastHop4 56285942432001733
+IpLayer.Lemmas.Host.IsDirect4 10057201686469707106
+IpLayer.Lemmas.Host.IsDirect4Loop 11243790650615045134
+IpLayer.Lemmas.Host.StaticHop4 12252036746196164555
+IpLayer.Lemmas.Host.TakenSource4 2214759181726192003
+IpLayer.Lemmas.Wire 17994482037886438931
+IpLayer.Top.Form.AdmissionView 3142703109127276736
+IpLayer.Top.Form.Broadcast4 13464610470656325989
+IpLayer.Top.Form.Commit 8554688747401711104
+IpLayer.Top.Form.Defaults 744082767442442589
+IpLayer.Top.Form.Draws4 15251981647135309383
+IpLayer.Top.Form.EndOwes4 7326651377652058694
+IpLayer.Top.Form.EvolvedStep 5945563874498139287
+IpLayer.Top.Form.FirstHop 12186252822034026728
+IpLayer.Top.Form.Groups 13705456134702030350
+IpLayer.Top.Form.Redirect4 6157288304171087544
+IpLayer.Top.Form.Reported 15544455555274470552
+IpLayer.Top.Form.Rfc 1815949318517052361
+IpLayer.Top.Form.SelectRoute 14910414315826387052
+IpLayer.Top.Form.Settings 5530309979340466628
+IpLayer.Top.Form.State 13681639001830386597
+IpLayer.Top.Form.Taken 14748389069444561040
+IpLayer.Top.HostReading 6760268256921385620
+IpLayer.Top.HostSettings 3629349984268080391
+IpLayer.Top.Runs.SentTwice 6502678950990282316
+RfcFormIpHost 17013356904696554893
+RfcFormIpHost.Pmtu4 5740387523884133257
+RfcFormIpHost.State 12074214213805141990
+RfcFormIpHostDraws4 12329394092142889676
+RfcFormIpReading 380361769705200512
+RfcRefines 5039385282887494230
+StackBoundary 12282304837124141206
+WirePrelude 13251195220214442266
+-/
+#guard_msgs in
+#statement_pin IpLayerTop.SentTwice.countedIds4_refuses_twice
