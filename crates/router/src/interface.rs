@@ -277,7 +277,7 @@ impl<D: Device> Port<D> {
     ///
     /// - [`Error::HardwareAddress`]: the hardware address is of another kind than the device's
     ///   packets, or not one that a single machine can have.
-    /// - [`Error::Device`]: the device takes less than 68 bytes.
+    /// - [`Error::Device`]: the device takes less than 68 bytes, or more than `u32::MAX` bytes.
     /// - [`Error::Address`]: an address is not one that a router can have, or there are more
     ///   than four IPv4 or four IPv6 addresses.
     pub fn new(
@@ -295,7 +295,10 @@ impl<D: Device> Port<D> {
         if !fictionet_layer_link::station_allowed(medium, station) {
             return Err(Error::HardwareAddress);
         }
-        let mtu = of_device.ip_mtu() as u32;
+        let device_mtu = of_device.ip_mtu();
+        let Ok(mtu) = u32::try_from(device_mtu) else {
+            return Err(Error::Device);
+        };
         let link = Link::new(
             &places::CONFIG,
             Arenas::router(),
@@ -310,7 +313,7 @@ impl<D: Device> Port<D> {
         let mut used = Used {
             device,
             link,
-            device_mtu: of_device.ip_mtu(),
+            device_mtu,
             own: GivenAddrs::NONE,
             limit: Limit::new(),
             counts: Counts::NONE,
