@@ -1,6 +1,7 @@
 import DnsEngine.Top.Resolver.Step
 import DnsEngine.Lemmas.Resolver.Endpoint
 import DnsEngine.Lemmas.Resolver.UsablePort
+import DnsEngine.Effect.Clone
 import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Config.UdpDelay
