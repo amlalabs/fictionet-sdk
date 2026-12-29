@@ -10,6 +10,7 @@ import NetProofs.Top.OpenRefusals
 import NetProofs.Top.OpensMeet
 import NetProofs.Top.Options
 import NetProofs.Top.ReadsThrough
+import NetProofs.Top.RoutesPut
 import NetProofs.Top.SocketCalls
 import NetProofs.Top.SocketSteps
 import StatementPin
@@ -593,3 +594,82 @@ UdpLayer.Top.AddressList 16667402201526275333
 -/
 #guard_msgs in
 #statement_pin NetAccept.udp_take_error
+
+/--
+info: NetProofs.Acceptance.NetworkCalls 17633105339382851613
+NetProofs.Acceptance.RoutesPut 14607906309553166380
+NetProofs.Lemmas.Calls.Base 1430621346861614119
+NetProofs.Lemmas.Calls.GivenList 18415059541785708095
+NetProofs.Top.RoutesPut 4254952049198276950
+RfcFormLinkCalls.Memory 15924725978413161108
+StackProofs.Acceptance.PublicProfile 14676530309674131542
+StorageLaws 3095842273577075836
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Top.AddressList 16667402201526275333
+-/
+#guard_msgs in
+#statement_pin NetAccept.set_routes_runs
+
+/--
+info: NetProofs.Acceptance.NetworkCalls 214597592868928815
+NetProofs.Acceptance.OpenCalls 9532791145606177493
+NetProofs.Acceptance.RoutesPut 13157003218131289943
+NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.GivenList 18415059541785708095
+NetProofs.Top.RoutesPut 9863457021462372097
+RfcFormLinkCalls.Memory 8784612730153465676
+StackProofs.Acceptance.PublicCall 10671169315232287849
+StackProofs.Acceptance.PublicNetStart 11398585035418120784
+StackProofs.Acceptance.PublicProfile 10381833461254857864
+StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Lemmas.QueueChecked 11492030744355981076
+UdpLayer.Lemmas.QueueEntries 12213298872090662736
+UdpLayer.Lemmas.Ring 1445248724190481302
+UdpLayer.Top.AddressList 16667402201526275333
+-/
+#guard_msgs in
+#statement_pin NetAccept.set_routes_puts
+
+/--
+info: IpLayer.Top.Form.Groups 9901156842022879865
+NetProofs.Acceptance.NetworkCalls 4157397322035029169
+NetProofs.Acceptance.RoutesPut 14607906309553166380
+NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Top.RoutesPut 6285413251232764632
+RfcFormLinkCalls.Memory 8784612730153465676
+StackProofs.Acceptance.ProgramCall 14332005649031435478
+StackProofs.Acceptance.PublicCall 11153508528027638941
+StackProofs.Acceptance.PublicNetStart 11398585035418120784
+StackProofs.Acceptance.PublicProfile 10381833461254857864
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Top.AddressList 16667402201526275333
+-/
+#guard_msgs in
+#statement_pin NetAccept.none_wait
+
+/--
+info: NetProofs.Acceptance.NetworkCalls 16182819165279265824
+NetProofs.Acceptance.OpenCalls 9532791145606177493
+NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Top.RoutesPut 15444907771417876933
+RfcFormLinkCalls.Memory 8784612730153465676
+StackProofs.Acceptance.PublicCall 10671169315232287849
+StackProofs.Acceptance.PublicNetStart 11398585035418120784
+StackProofs.Acceptance.PublicProfile 10381833461254857864
+StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
+StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Top.AddressList 16667402201526275333
+-/
+#guard_msgs in
+#statement_pin NetAccept.set_routes_returns

@@ -2,9 +2,17 @@ import RestsOnFoundations
 import NetProofs.Acceptance.NetworkCallsWrong
 import NetProofs.Acceptance.NetworkCallsWrongEthernet
 import NetProofs.Acceptance.NetworkCallsWrongUse
+import NetProofs.Top.RoutesPut
 
-/-! The wrong calls that `NetAccept.NetworkCallsMeet` refuses, and a run of the real ones. Each rests on Lean's
-foundations alone (`RestsOnFoundations`). -/
+/-! The wrong calls that `NetAccept.NetworkCallsMeet` refuses, a run of the real ones, and what is proved of the statement
+for the calls that run: the four clauses of `ListsMeet` on `set_routes` below. The whole statement,
+`NetAccept.NetworkCallsAreTheStacks`, is not proved. Each theorem here rests on Lean's foundations alone (`RestsOnFoundations`). -/
+
+#rests_on_foundations
+  NetAccept.set_routes_runs
+  NetAccept.set_routes_puts
+  NetAccept.none_wait
+  NetAccept.set_routes_returns
 
 #rests_on_foundations
   NetAccept.NetworkWrong.idle_refuted
