@@ -8,6 +8,8 @@ system, a router, and the protocols that run over them.
 fictionet = { git = "https://github.com/amlalabs/fictionet-sdk" }
 ```
 
+It needs Rust 1.100 or later.
+
 This program sends a UDP datagram from one socket to another. Both are on one
 network inside the program, so it runs anywhere:
 

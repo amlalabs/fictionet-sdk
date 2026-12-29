@@ -364,10 +364,11 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         self.table.by_ref().take_icmp_error(self.h)
     }
 
-    /// How many bytes the connection gave up sending since you last asked.
+    /// How many bytes were given up because the other side cut the connection before it was open.
+    /// Each is counted once.
     ///
-    /// They were taken by [`send`](Self::send), and the connection ended before the other side
-    /// confirmed them.
+    /// It does not tell whether your data arrived: a connection that was open and then failed
+    /// gives 0 here. [The guide](crate::guide::tcp#how-a-connection-ends) says how to find that out.
     ///
     /// # Errors
     ///

@@ -14,6 +14,8 @@
 //! getrandom = "0.4" # for the secrets below
 //! ```
 //!
+//! It needs Rust 1.100 or later.
+//!
 //! If you depend on the one crate `fictionet` instead, write `fictionet::net`
 //! for `fictionet_net` and `fictionet` for `fictionet_core`.
 //!

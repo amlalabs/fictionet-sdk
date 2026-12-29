@@ -158,16 +158,33 @@
 //! | [`abort`](crate::Net::abort) | Drops what is waiting and cuts the connection. | Nothing. |
 //!
 //! All three only make the packet ready. Keep polling, or it never leaves: a
-//! network that is dropped sends nothing more. After `abort` one more poll is
-//! enough, if the device has room. To see that your data arrived,
-//! call `shutdown` and keep the handle: `send_queue` in its
-//! [`status`](crate::Tcp::status) is 0 once the other side has confirmed all of
-//! it. Its `state` is [`State::Closed`](crate::socket::tcp::State::Closed) once
-//! the other side has closed too, or [`State::TimeWait`](crate::socket::tcp::State::TimeWait)
-//! if your side closed first. Then nothing is left to send.
+//! network that is dropped sends nothing more.
 //!
-//! "Confirmed" means that the other machine has the data. It does not say that
-//! the program there has read it.
+//! **Did my data arrive?** Find out before you call `shutdown` or `close`: go on polling
+//! until `send_queue` in the [`status`](crate::Tcp::status) is 0. If the state is not
+//! [`State::Closed`](crate::socket::tcp::State::Closed) then, the other side has confirmed
+//! all of it. Once it is `Closed`, nothing tells you any more: a connection that failed has
+//! an empty queue too.
+//!
+//! "Confirmed" means that the other machine has the data. It does not say that the
+//! program there has read it.
+//!
+//! **When may I stop polling?** After `shutdown`, when the state is one of these two:
+//!
+//! - [`State::Closed`](crate::socket::tcp::State::Closed): both sides have ended, or the
+//!   connection failed.
+//! - [`State::TimeWait`](crate::socket::tcp::State::TimeWait): your side ended first, and you
+//!   have everything that the other side sent. You lose nothing if you stop. But if your
+//!   last confirmation got lost, the other side sends its last packet again, for about
+//!   three minutes, and never learns that you have its data. To spare it that, poll for a
+//!   few seconds more.
+//!
+//! If the other side never ends, neither state comes. When you don't want to wait and read
+//! any more, call `close`.
+//!
+//! After `abort`, one poll sends the packet, if the device has room. If that packet is
+//! lost, the other side hears of the end when it next sends something, as long as you still
+//! poll. Otherwise it notices only by its own [timeout](#when-the-other-machine-is-gone).
 //!
 //! The socket of a closed connection is free again:
 //!
@@ -175,7 +192,8 @@
 //! - four minutes after both sides have closed, when yours closed first, so that
 //!   late packets of the old connection can't be taken for a new one. A server
 //!   that closes first needs sockets for those connections too;
-//! - after a minute, when the other side never closes;
+//! - a minute after `close`, when the other side has confirmed your end and never ends
+//!   itself;
 //! - never, while the other side is there but does not read data of yours that
 //!   still waits. Use `abort` for such a connection.
 //!
@@ -184,7 +202,7 @@
 //!
 //! | Error | What happened |
 //! |---|---|
-//! | [`Finished`](crate::error::RecvError::Finished) | The other side sends no more. You may still send. |
+//! | [`Finished`](crate::error::RecvError::Finished) | The other side sends no more. You may still send. It stays so when the connection fails later. |
 //! | [`Refused`](crate::error::RecvError::Refused) | The port is not open there, or the listener was busy. |
 //! | [`Reset`](crate::error::RecvError::Reset) | The other side cut the connection. |
 //! | [`TimedOut`](crate::error::RecvError::TimedOut) | The other side stopped answering. |
