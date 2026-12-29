@@ -12,7 +12,7 @@ import StackProofs.Acceptance.NextHop
 * A packet of a protocol that nobody takes has a Protocol Unreachable (RFC 1122 3.2.2.1).
 
 `MessagesAnswered` is about the plain case, over bare IPv4: a poll finds a host that owed nothing, and all that came
-is up to four such packets (IP holds four messages) from neighbours to addresses of the interface. A packet whose
+is up to four such packets (IP holds four messages at least) from neighbours to addresses of the interface. A packet whose
 answer has no first hop is passed over: with no route that is one from a neighbour on another network of the interface
 than the one the packet was for (RFC 1122 3.3.1.1: "the destination is accessible only through a gateway"). A router that
 is a broadcast address is no first hop: "When a host sends a datagram to a link-layer broadcast address, the IP

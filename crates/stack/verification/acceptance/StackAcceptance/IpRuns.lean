@@ -179,10 +179,10 @@ def NoSuchMtu (R MB mtu : Usize) : Prop :=
 def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
   ∃ pick : RoutePick, ∀ (mtu : Usize) (ipv4Ids : Array U8 32#usize), ∃ made, calls.new mtu ipv4Ids = ok made ∧
     (made = none → NoSuchMtu R MB mtu) ∧
-    ∀ (c₀ : Config) (most data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → arena_mtu R MB = ok most →
-      arena_data R MB = ok data →
+    ∀ (c₀ : Config) (most data messages : Usize) ip, made = some ip → Config.new mtu = ok c₀ → arena_mtu R MB = ok most →
+      arena_data R MB = ok data → arena_messages R MB = ok messages →
       -- A slot may hold more than the longest IPv4 datagram has: the longest IPv6 payload is 20 octets longer.
-      let room : Room := ⟨reasm.SLOTS.val, icmp.QUEUE.val, data.val⟩
+      let room : Room := ⟨reasm.SLOTS.val, messages.val, data.val⟩
       Enough most mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
         MeetsRfc calls.takes calls.api (rules asked c₀ room pick) reading RfcFormIpReading.ipMaxPacketLen
           RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp Rel (fun send n => n = send.payload.val)

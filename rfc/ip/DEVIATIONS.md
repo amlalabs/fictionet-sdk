@@ -394,6 +394,32 @@
   puts together from fragments.
 - **Goes away** No.
 
+## A host with as many ICMP messages owed as it keeps owes no more
+
+- **Does** The host keeps at most 16 ICMP messages that have not left yet, or
+  the smaller number the program chose, 4 at least. Echo Replies, errors and
+  group reports of both families count together. A message keeps its place while
+  the link looks for the address of its next hop, up to 3 seconds when that hop
+  does not answer. An Echo Request that comes while every place is taken gets no
+  reply, and an error is not sent.
+- **RFC 1122 section 3.2.2.6** "Every host MUST implement an ICMP Echo server
+  function that receives Echo Requests and sends corresponding Echo Replies."
+  **RFC 4443 section 4.2** "Every node MUST implement an ICMPv6 Echo responder
+  function that receives Echo Requests and originates corresponding Echo
+  Replies."
+- **RFC 4861 section 7.2.2** "While waiting for address resolution to complete,
+  the sender MUST, for each neighbor, retain a small queue of packets waiting
+  for address resolution to complete. The queue MUST hold at least one packet,
+  and MAY contain more." and "When a queue overflows, the new arrival SHOULD
+  replace the oldest entry."
+- **Kind** Adds a limit, and departs from Linux. Linux keeps a queue for each
+  neighbor, by default of `SK_WMEM_DEFAULT` octets with the memory each packet
+  takes (`unres_qlen_bytes`; 212,992 on usual 64-bit builds), and drops the
+  oldest packet of a full one (`__neigh_event_send`).
+- **Why** The memory for owed messages is fixed, for a network without a heap
+  too, and each place has room for the longest reply.
+- **Goes away** No.
+
 ## Setting an IPv6 address on a link under 1280 octets refuses the whole list
 
 - **Does** `set_ip_addrs` refuses any address list containing an IPv6 address
