@@ -165,31 +165,6 @@ theorem take_general_looked (steps : TransportSteps mem Ready Taken) (laws : Tcp
   | dropped _ | ignored _ _ _ => exact steps.none_taken held
   | kept _ _ _ found => exact steps.found laws held found
 
-/-- After handoff selection, only the selected row writes during segment processing.
-Any reply queued by that row leaves the other slots alone. -/
-theorem rows_outside_arrive_at (laws : TcpStorageLaws mem) {i : Usize}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {ce : Bool} {now : U64} {mtu : U32} {tw : Bool} {floor : Option U64}
-    (run : Arrive mem before i network bytes decoded seg ce now mtu tw floor after) :
-    ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows j := by
-  cases run with
-  | vacant read =>
-    rw [laws.keep_vacant_row before.rows i _ read]
-    exact fun _ _ => rfl
-  | @live old _ next back _ _ _ _ _ read _ _ _ owed =>
-    obtain ⟨_, stored⟩ := laws.rows.2.1 before.rows i old back read next
-    have outside j (different : j ≠ i) :
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some next)) j =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows j := by
-      rw [stored j, ite_eq_right different]
-    cases owed with
-    | none => exact fun j different => by split <;> exact outside j different
-    | reset _ _ owe =>
-      rw [rows_of_owe_with_ts owe]
-      exact fun j different => by split <;> exact outside j different
-
 end TransportSteps
 
 /-- Reads outside the selected slot of an arrival. -/
