@@ -253,7 +253,7 @@ def noLocalPorts : datagram.LocalPorts Unit :=
 
 /-- Receive context for the worked IPv4 datagram. -/
 def exRecvCtx4 : datagram.ReceiveContext :=
-  ⟨exNet, .Valid, .Accept, .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)⟩
+  ⟨exNet, .Valid, .Accept, some (.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl))⟩
 
 /-- Send context for the worked IPv4 datagram, checksums on. -/
 def exSendCtx4 : datagram.SendContext := ⟨exNet, .On, .Default⟩
@@ -320,13 +320,20 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     exact Bool.false_ne_true (hiff.2 hze))
   (pin := 16393551649702639383)
 
+/-- An IPv4 datagram that comes with an IPv6 specific destination is refused. -/
+example (destination : Std.Array U8 16#usize) :
+    datagram.specific_destination_valid exNet .Other (some (.V6 destination)) (slOf []) =
+      ok false :=
+  (ProtoUdpEffect.specific_destination_valid_effect _ _ _ _ _).mpr
+    (.v4_unicast rfl (by decide +kernel) .v6)
+
 #rfc_acceptance UdpContext.specific_destination_valid_rfc
-  (witness := ⟨exNet, .Other, .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl),
+  (witness := ⟨exNet, .Other, some (.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)),
     slOf [], exRecv, ⟨by decide +kernel, by decide +kernel⟩, rfl, by decide +kernel, rfl, trivial⟩)
   (mutant datagram.specific_destination_valid := fun _ _ _ _ => ok false)
   (refutes := fun claim => by
     obtain ⟨b, hb, hiff, -⟩ := claim exNet .Other
-      (.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl)) (slOf []) exRecv
+      (some (.V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl))) (slOf []) exRecv
       ⟨by decide +kernel, by decide +kernel⟩ rfl (by decide +kernel) rfl
     rw [Result.ok.injEq] at hb
     subst hb

@@ -36,7 +36,7 @@ definitions in any theorem statement:
 * `icmp_act_allowed_rfc`: `icmp_act_allowed` meets `Udp.IcmpActAllowed`
   (RFC 6936 section 4, item 10). -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_udp
+open Aeneas Aeneas.Std Result fictionet_core fictionet_proto_udp
 
 namespace UdpContext
 
@@ -53,12 +53,12 @@ local notation:max "same " a:max addrs:max =>
   | _, _ => False
 
 set_option quotPrecheck false in
-/-- Map a translated `SpecificDestination` to the spec's `Option Udp.Bytes`. -/
+/-- Map a specific destination to the spec's `Option Udp.Bytes`. -/
 local notation:max "specSd " sd:max =>
   match sd with
-  | datagram.SpecificDestination.None => (none : Option Udp.Bytes)
-  | datagram.SpecificDestination.V4 x => some (octs x.val)
-  | datagram.SpecificDestination.V6 x => some (octs x.val)
+  | none => (none : Option Udp.Bytes)
+  | some (.V4 x) => some (octs x.val)
+  | some (.V6 x) => some (octs x.val)
 
 set_option quotPrecheck false in
 /-- Map a translated `ReceiveError` to the spec's `Udp.RecvError`. -/
@@ -143,7 +143,7 @@ theorem zero_checksum_error_rfc (T : Type) (inst : datagram.ReceiveTunnels T) (t
 
 /-! ## Specific-destination delivery (`Udp.SpecificDestinationValid`, `Udp.IpDelivery`) -/
 
-private theorem contains_v4_spec (addrs : Slice datagram.IpAddress) (target : Std.Array U8 4#usize) :
+private theorem contains_v4_spec (addrs : Slice addresses.Address) (target : Std.Array U8 4#usize) :
     datagram.contains_v4 addrs target ⦃ b =>
       b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val) ⦄ := by
@@ -154,7 +154,7 @@ private theorem contains_v4_spec (addrs : Slice datagram.IpAddress) (target : St
 /-- `specific_destination_valid` decides both `Udp.SpecificDestinationValid`
 and `Udp.IpDelivery` (RFC 1122 3.2.1.3 and 4.1.3.5; RFC 2131 2). -/
 theorem specific_destination_valid_rfc (a : datagram.Addresses) (bk : datagram.BroadcastKind)
-    (sd : datagram.SpecificDestination) (iface : Slice datagram.IpAddress)
+    (sd : Option addresses.Address) (iface : Slice addresses.Address)
     (ctx : Udp.RecvCtx)
     (ha : same a ctx.addrs)
     (hbk : (match bk with | .Other => false | .DirectedBroadcast => true) =
@@ -289,7 +289,7 @@ theorem write_recommended_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
 /-- `quote_originated` decides `Udp.IcmpQuote.Originated` (RFC 6936 section 4,
 item 10). -/
 theorem quote_originated_rfc (T : Type) (inst : datagram.LocalPorts T) (t : T)
-    (q : datagram.IcmpQuote) (localAddrs : Slice datagram.IpAddress)
+    (q : datagram.IcmpQuote) (localAddrs : Slice addresses.Address)
     (sq : Udp.IcmpQuote) (loc : List Udp.Bytes) (sends : Nat → Prop)
     (ha : same q.addresses sq.addrs)
     (hs : q.source_port.val = sq.srcPort)
@@ -304,7 +304,7 @@ theorem quote_originated_rfc (T : Type) (inst : datagram.LocalPorts T) (t : T)
 item 10): for IPv6 packets with a zero UDP checksum, acting is allowed iff
 the quoted packet originated from this node. -/
 theorem icmp_act_allowed_rfc (T : Type) (inst : datagram.LocalPorts T) (t : T)
-    (q : datagram.IcmpQuote) (ck : datagram.Checksum) (localAddrs : Slice datagram.IpAddress)
+    (q : datagram.IcmpQuote) (ck : datagram.Checksum) (localAddrs : Slice addresses.Address)
     (sq : Udp.IcmpQuote) (loc : List Udp.Bytes) (sends : Nat → Prop)
     (ha : same q.addresses sq.addrs)
     (hs : q.source_port.val = sq.srcPort)
