@@ -13,11 +13,9 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
   {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-theorem command_retryQueues {command} (held : RetryQueues s)
-    (run : rules.Http1.command aR aM cB hH kK cC s command = ok next) :
+theorem command_step_retryQueues {command done} (held : RetryQueues s)
+    (dispatched : Http1EngineRuns.CommandStepRun aR aM cB hH kK cC s next command done) :
     RetryQueues next := by
-  refine command_retryQueues_of_dispatch aR aM cB hH kK cC held ?_ run
-  intro after done dispatched
   cases dispatched with
   | request _ _ _ _ _ _ _ _ _ _ _ call =>
     exact client_request_retryQueues aR aM cB hH kK cC held call
@@ -31,5 +29,11 @@ theorem command_retryQueues {command} (held : RetryQueues s)
   | process _ _ call => exact process_retryQueues aR aM cB hH kK cC held call
   | processed _ _ call => exact processed_retryQueues aR aM cB hH kK cC held call
   | close _ call => exact application_close_retryQueues aR aM cB hH kK cC held call
+
+theorem command_retryQueues {command} (held : RetryQueues s)
+    (run : rules.Http1.command aR aM cB hH kK cC s command = ok next) :
+    RetryQueues next :=
+  command_retryQueues_of_dispatch aR aM cB hH kK cC held
+    (command_step_retryQueues aR aM cB hH kK cC held) run
 
 end Http1EnginePorts

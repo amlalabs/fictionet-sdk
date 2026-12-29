@@ -1,0 +1,128 @@
+import Http1Engine.Effect.Http1.RetryQueuePublic
+import Http1Engine.Effect.Http1.RetryCommandReturn
+import Http1Engine.Effect.Http1.Time
+import Http1Engine.Top.PortIntake
+import Http1Engine.Lemmas.LengthBody.Run
+
+open Aeneas Aeneas.Std Result fictionet_engine_http1
+open Http1EngineLengthBody (bind_eq_ok match_ok_iff)
+
+set_option autoImplicit false
+
+namespace Http1EnginePorts
+
+variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+  (cB : core.clone.Clone B) (hH : fields.Head H)
+  (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+
+local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
+
+/-- The states after successive public calls. Once a call has no result,
+the rest of the run has no state either. -/
+def RetryPublicTurn (states : Nat → Option Engine) (i : Nat) : Prop :=
+  match states i with
+  | none => states (i + 1) = none
+  | some before =>
+    let stateOf := fun {A : Type} (call : Result (A × Engine)) => do
+      let (_, after) ← call
+      ok after
+    ∃ read,
+      ((∃ time event, read = stateOf (Http1.take_below aR aM cB hH kK cC before time event)) ∨
+        (∃ time command, read = stateOf (Http1.take_above aR aM cB hH kK cC before time command)) ∨
+        (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
+        read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
+        read = stateOf (Http1.give_below aR aM cB hH kK cC before)) ∧
+      states (i + 1) = match read.match with
+        | .ok after => some after
+        | _ => none
+
+private theorem stateOf_ok {A : Type} {call : Result (A × Engine)} {after : Engine}
+    (read : (do let (_, state) ← call; ok state) = ok after) :
+    ∃ answer, call = ok (answer, after) := by
+  obtain ⟨⟨answer, state⟩, result, same⟩ := bind_eq_ok.mp read
+  cases Library.ok_inj same
+  exact ⟨answer, result⟩
+
+private theorem RetryPublicTurn.keeps {states : Nat → Option Engine} {i : Nat}
+    {after : Engine} (turn : RetryPublicTurn aR aM cB hH kK cC states i)
+    (holds : ∀ before, states i = some before → RetryQueues before)
+    (last : states (i + 1) = some after) : RetryQueues after := by
+  unfold RetryPublicTurn at turn
+  cases preceding : states i with
+  | none =>
+    rw [preceding] at turn
+    rw [turn] at last
+    cases last
+  | some before =>
+    have held := holds before preceding
+    rw [preceding] at turn
+    obtain ⟨read, call, state⟩ := turn
+    rw [state] at last
+    have returned : read = ok after := by
+      cases result : read.match with
+      | ok value =>
+        rw [result] at last
+        obtain rfl := Option.some.inj last
+        exact match_ok_iff.mp result
+      | vis _ _ | div => simp [result] at last
+    rcases call with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
+      obtain ⟨_, ran⟩ := stateOf_ok returned
+    · exact take_below_retryQueues aR aM cB hH kK cC held ran
+    · exact take_above_retryQueues aR aM cB hH kK cC held ran
+    · exact step_retryQueues aR aM cB hH kK cC held ran
+    · exact give_above_retryQueues aR aM cB hH kK cC held ran
+    · exact give_below_retryQueues aR aM cB hH kK cC held ran
+
+/-- Every engine reached in the premise of the public retry statement
+has valid queues. -/
+theorem retry_queues_of_reached {s : Engine}
+    (reached : ∃ (states : Nat → Option Engine) (turns : Nat)
+        (config : Config) (server : Bool) (knowledge : K) (clock : C) (initial : Engine),
+      Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+        ok (some initial) ∧ states 0 = some initial ∧
+      (∀ i, i < turns → RetryPublicTurn aR aM cB hH kK cC states i) ∧ states turns = some s) :
+    RetryQueues s := by
+  obtain ⟨states, turns, config, following⟩ := reached
+  obtain ⟨server, knowledge, clock, following⟩ := following
+  obtain ⟨initial, following⟩ := following
+  obtain ⟨made, first, calls, last⟩ := following
+  have valid : ∀ i, i ≤ turns → ∀ after, states i = some after → RetryQueues after := by
+    intro i
+    induction i with
+    | zero =>
+      intro _ after read
+      rw [first] at read
+      obtain rfl := Option.some.inj read
+      exact new_retryQueues aR aM cB hH kK cC made
+    | succ i ih =>
+      intro bound after read
+      exact RetryPublicTurn.keeps aR aM cB hH kK cC (calls i (by omega))
+        (ih (by omega)) read
+  exact valid turns (Nat.le_refl _) s last
+
+/-- The retry preflight, timing and application-refusal bookkeeping return
+once dispatch of the replacement command returns. -/
+theorem retry_return_of_dispatch {s next : Engine} {now cmd returned needed}
+    (held : RetryQueues s)
+    (refused : Http1.take_above aR aM cB hH kK cC s now cmd =
+      ok (.Err (.Room returned needed), next)) :
+    ∃ old replace, commandBuffer cmd = some (old, replace) ∧
+      ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
+        (∀ timed, rules.Http1.time aR aM cB hH kK cC s now = ok timed →
+          timed.connection.live = true →
+          ∃ after done, Http1EngineRuns.CommandStepRun aR aM cB hH kK cC timed after (replace buffer) done) →
+        ∃ after, Http1.take_above aR aM cB hH kK cC s now (replace buffer) = ok (.Ok (), after) := by
+  obtain ⟨count, _, _, retry⟩ :=
+    Http1EnginePortIntake.intake_room_retry_branch aR aM cB hH kK cC refused
+  refine ⟨count.old, count.replace, count.buffer, fun buffer bytes readable enough dispatch => ?_⟩
+  let timed := if now > s.now then { s with now := now } else s
+  have time : rules.Http1.time aR aM cB hH kK cC s now = ok timed :=
+    Http1EngineRuns.http1_time_eq aR aM cB hH kK cC s now
+  have queued : RetryQueues timed := by
+    dsimp only [timed]
+    split <;> exact held
+  obtain ⟨after, took⟩ := command_returns_of_dispatch aR aM cB hH kK cC queued (dispatch timed time)
+  exact ⟨after, by rw [retry buffer bytes readable enough, time, bind_ok, took, bind_ok]⟩
+
+end Http1EnginePorts

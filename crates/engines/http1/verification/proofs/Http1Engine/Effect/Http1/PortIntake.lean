@@ -251,15 +251,17 @@ theorem short_room_counts {cmd : Command B H} {needed : Usize}
       enough bytes fits]
   | Content _ | Finish | Process _ | Processed _ | Close => simp at read
 
-/-- The room refusal exposes the preflight count and the effect of replacing its buffer. -/
-theorem intake_room_effect {cmd returned : Command B H} {needed : Usize}
+/-- With enough space, the retry reaches the timed command handler. -/
+theorem intake_room_retry_branch {cmd returned : Command B H} {needed : Usize}
     (refused : Http1.take_above aR aM cB hH kK cC s now cmd =
       ok (.Err (.Room returned needed), next)) :
     ∃ count : ShortRoomCount aR hH s cmd needed,
       returned = cmd ∧ next = s ∧
         ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
-          ∀ rejected again after, Http1.take_above aR aM cB hH kK cC s now (count.replace buffer) ≠
-            ok (.Err (.Room rejected again), after) := by
+          Http1.take_above aR aM cB hH kK cC s now (count.replace buffer) = (do
+            let timed ← rules.Http1.time aR aM cB hH kK cC s now
+            let final ← rules.Http1.command aR aM cB hH kK cC timed (count.replace buffer)
+            ok (.Ok (), final)) := by
   unfold Http1.take_above at refused
   obtain ⟨hasRoom, roomRead, refused⟩ := bind_eq_ok.mp refused
   cases hasRoom with
@@ -281,13 +283,24 @@ theorem intake_room_effect {cmd returned : Command B H} {needed : Usize}
       subst returned next count
       obtain ⟨count, fits⟩ := short_room_counts aR aM cB hH kK cC preflight
       refine ⟨count, rfl, rfl, ?_⟩
-      intro buf bytes view len rejected again after impossible
-      have ready := fits buf bytes view len
-      simp only [Http1.take_above, roomRead, bind_ok, ↓reduceIte, ready] at impossible
-      obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
-      obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
-      have same := Library.ok_inj impossible
-      cases same
+      intro buf bytes view len
+      simp only [Http1.take_above, roomRead, bind_ok, ↓reduceIte, fits buf bytes view len]
+
+/-- The room refusal exposes the preflight count and the effect of replacing its buffer. -/
+theorem intake_room_effect {cmd returned : Command B H} {needed : Usize}
+    (refused : Http1.take_above aR aM cB hH kK cC s now cmd =
+      ok (.Err (.Room returned needed), next)) :
+    ∃ count : ShortRoomCount aR hH s cmd needed,
+      returned = cmd ∧ next = s ∧
+        ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
+          ∀ rejected again after, Http1.take_above aR aM cB hH kK cC s now (count.replace buffer) ≠
+            ok (.Err (.Room rejected again), after) := by
+  obtain ⟨count, item, state, retry⟩ := intake_room_retry_branch aR aM cB hH kK cC refused
+  refine ⟨count, item, state, fun buf bytes view len rejected again after impossible => ?_⟩
+  rw [retry buf bytes view len] at impossible
+  obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
+  obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
+  cases Library.ok_inj impossible
 
 
 end
