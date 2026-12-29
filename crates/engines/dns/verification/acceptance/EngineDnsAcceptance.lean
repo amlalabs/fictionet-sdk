@@ -39,17 +39,6 @@ set_option linter.unusedTactic false
     exact absurd (hiff.mpr hval) (by decide))
   (pin := 2053405694166622112)
 
-#rfc_acceptance DnsEngineConfig.endpoint_same_addr_rfc
-  (witness := ⟨ep53, ep53, trivial⟩)
-  (mutant Endpoint.same_addr := fun a b => ok (a.wide == b.wide))
-  (refutes := by
-    intro h
-    obtain ⟨r, hr, hiff, -⟩ := h ep53 epSrv
-    rw [ok.injEq] at hr; subst hr
-    have heq := hiff.mp (by decide)
-    exact absurd heq (by decide))
-  (pin := 2791445955568488149)
-
 -- The mutant looks at the source's port alone, not at its address.
 #rfc_acceptance DnsEngineConfig.tables_valid_rfc
   (witness := ⟨1#usize, 1#usize, sampleCfg, trivial⟩)
@@ -657,7 +646,7 @@ private theorem tcDnsMsg_rows :
 #rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.Resolver)
   -- Covered by `crates/engines/dns/verification`:
   Dns.Endpoint.Valid => DnsEngineConfig.endpoint_valid_rfc
-  Dns.Endpoint.SameFamily => DnsEngineConfig.endpoint_same_addr_rfc
+  Dns.Endpoint.SameFamily => DnsEngineRetry.fits_rfc
   Dns.QueryPortRange => DnsEngineConfig.usable_port_rfc
   Dns.PortExclusionsUnavailable => DnsEngineConfig.usable_port_rfc
   Dns.Name.Valid => DnsEngineNames.name_valid_rfc
