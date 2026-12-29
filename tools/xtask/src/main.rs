@@ -880,6 +880,11 @@ fn used_files(
 /// checks their lengths. Of `Name::from_text` the step from the text to its
 /// octets is left out, with the root's `"."`: `from_ascii` reads every other
 /// name and is translated.
+///
+/// `engine-dhcp` leaves out the client's `Builder::build`, which asks an
+/// allocator for memory, and the settings that take a `core::time::Duration`:
+/// Aeneas has no form for its count of nanoseconds. Its seconds and nanoseconds
+/// are kept as the builder's own, and `build_in` counts from there.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -905,6 +910,14 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::block::_::repeat"));
         items.push(format!("{krate}::table::_::grow"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
+    }
+    if name == "engine-dhcp" {
+        items.push(format!("{krate}::owned::arenas"));
+        items.push(format!("{krate}::setup::_::of"));
+        items.push(format!("{krate}::builder::_::build"));
+        items.push(format!("{krate}::builder::_::collect_offers"));
+        items.push(format!("{krate}::builder::_::nak_backoff_most"));
+        items.push(format!("{krate}::builder::_::bound_lease_least"));
     }
     if name == "engine-dns" {
         items.push(format!("{krate}::responder::builder::_::build"));

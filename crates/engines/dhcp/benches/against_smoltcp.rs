@@ -27,20 +27,14 @@
 //! sent. Every case is checked once outside timing on both sides: the
 //! frames sent, their DHCP type and fields, and the address configured.
 
-#[path = "../tests/support/encode.rs"]
-mod encode;
-#[path = "../tests/support/settings.rs"]
-mod settings;
-
-use settings::{Heap, Settings};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_engine_dhcp::{
-    Action, Client, Command, Duration, Entropy, HostContext, Notice, Observation, Output, Phase,
-    ProbeResult, Received, XidPolicy,
+    Action, Client, ClientId, Command, Entropy, Hardware, Limits, MAX_SEND, Notice, Observation,
+    Output, Owned, Phase, ProbeResult, Received,
 };
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -130,9 +124,9 @@ fn parts() {
             }
         });
         let s = send.unwrap();
-        let mut out = Vec::with_capacity(576);
+        let mut out = [0; MAX_SEND];
         encode_only += count(&counter, &mut || {
-            encode::encode(black_box(&s), o.c.config(), o.c.values(), &mut out);
+            black_box(o.c.encode(black_box(&s), &mut out));
         });
         black_box(out);
     }
@@ -516,47 +510,24 @@ impl Entropy for Fixed {
     }
 }
 
-fn our_config() -> Settings {
-    let mut id = vec![1];
-    id.extend_from_slice(&MAC);
-    Settings {
-        htype: 1,
-        hw_addr: MAC.to_vec(),
-        client_id: Some(id),
-        prl: Some(vec![1, 3, 6]),
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1432,
-        can_receive_unconfigured_unicast: false,
-        defaults: Vec::new(),
-        values: Vec::new(),
-        host: HostContext::STANDARD,
-        recognized_vendors: Vec::new(),
-        acceptable_servers: None,
-        required_offer_parameters: Vec::new(),
-        minimum_offer_lease: Duration::Seconds(0),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: XidPolicy::Random,
-        retransmission_identifiers: XidPolicy::Reuse,
-        lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
-    }
-}
-
 struct Ours {
-    c: Box<Client<Payload, Heap, 4, 16>>,
+    c: Box<Client<Payload, Owned>>,
     sent: Vec<Vec<u8>>,
     configured: Option<u32>,
-    scratch: Vec<u8>,
 }
 
 impl Ours {
     fn new() -> Self {
-        let mut c = Box::new(our_config().client().unwrap());
+        let limits = Limits {
+            offers: 4,
+            outputs: 16,
+        };
+        let client = Client::builder(Hardware::Ethernet(MAC), limits)
+            .client_id(ClientId::Hardware)
+            .request_list(&[1, 3, 6])
+            .message_bytes(1432)
+            .build();
+        let mut c = Box::new(client.unwrap());
         assert!(matches!(
             c.step(&Fixed, Action::Command(Command::Boot(None))),
             Observation::Consumed
@@ -565,7 +536,6 @@ impl Ours {
             c,
             sent: Vec::new(),
             configured: None,
-            scratch: Vec::with_capacity(576),
         }
     }
 
@@ -575,8 +545,8 @@ impl Ours {
         loop {
             match self.c.step(&Fixed, Action::Drain) {
                 Observation::Output(Some(Output::Send(s))) => {
-                    self.scratch.clear();
-                    encode::encode(&s, self.c.config(), self.c.values(), &mut self.scratch);
+                    let mut message = [0; MAX_SEND];
+                    let len = self.c.encode(&s, &mut message).unwrap();
                     let to = if s.link_broadcast {
                         [0xff; 6]
                     } else {
@@ -585,7 +555,7 @@ impl Ours {
                     self.sent.push(frame(
                         (MAC, s.source, 68),
                         (to, s.destination, 67),
-                        &self.scratch,
+                        &message[..len],
                     ));
                 }
                 Observation::Output(Some(Output::CheckAddress(a))) => {

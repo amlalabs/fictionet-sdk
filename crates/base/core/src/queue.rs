@@ -243,6 +243,17 @@ pub struct Ring<T, S> {
     marker: core::marker::PhantomData<T>,
 }
 
+impl<T, S: Clone> Clone for Ring<T, S> {
+    fn clone(&self) -> Self {
+        Self {
+            slots: self.slots.clone(),
+            head: self.head,
+            len: self.len,
+            marker: core::marker::PhantomData,
+        }
+    }
+}
+
 impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     /// An empty ring over `slots`. Whatever the slots hold is dropped.
     pub fn new(mut slots: S) -> Self {

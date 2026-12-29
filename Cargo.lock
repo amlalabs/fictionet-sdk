@@ -1014,6 +1014,7 @@ dependencies = [
  "dhcproto",
  "divan",
  "fictionet-bench-support",
+ "fictionet-block",
  "fictionet-core",
  "fictionet-net",
  "fictionet-proto-dhcp",

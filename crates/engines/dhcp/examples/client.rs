@@ -110,56 +110,7 @@ impl dhcp::Entropy for Draw {
     }
 }
 
-struct ClientMemory;
-
-impl dhcp::Memory for ClientMemory {
-    type Values = [u8; 0];
-    type Defaults = [dhcp::Parameter; 0];
-    type Vendors = [dhcp::server::Span; 0];
-    type Scratch = Vec<u8>;
-}
-
-type Client = dhcp::Client<Vec<u8>, ClientMemory, 2, 8>;
-
-/// A plain client: nothing requested beyond an address.
-fn client_engine() -> Result<Client, Box<dyn Error>> {
-    let mut chaddr = [0; 16];
-    chaddr[..6].copy_from_slice(&CLIENT_MAC.0);
-    let config = dhcp::ClientConfig {
-        htype: 1,
-        hlen: 6,
-        chaddr,
-        client_id: dhcp::ClientId::Absent,
-        prl: None,
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1432,
-        can_receive_unconfigured_unicast: true,
-        host: dhcp::HostContext::STANDARD,
-        acceptable_servers: None,
-        required_offer_parameters: dhcp::server::Span {
-            start: 0,
-            length: 0,
-        },
-        minimum_offer_lease: dhcp::Duration::Seconds(0),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: dhcp::XidPolicy::Random,
-        retransmission_identifiers: dhcp::XidPolicy::Reuse,
-        lease_seconds_min: dhcp::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
-    };
-    let arenas = dhcp::Arenas {
-        values: [],
-        defaults: [],
-        vendors: [],
-        scratch: vec![0; dhcp::layout(&config).scratch_bytes],
-    };
-    Ok(Client::new(config, arenas).ok_or("bad client configuration")?)
-}
+type Client = dhcp::Client<Vec<u8>, dhcp::Owned>;
 
 struct ServerMemory;
 
@@ -232,9 +183,9 @@ fn drive_client(
             dhcp::Output::Send(send) => {
                 // Every message of a first lease is a broadcast.
                 assert_eq!(send.destination, dhcp::BROADCAST);
-                let mut message = [0; 1432];
-                let len = send
-                    .encode(client.config(), client.values(), &mut message)
+                let mut message = [0; dhcp::MAX_SEND];
+                let len = client
+                    .encode(&send, &mut message)
                     .ok_or("message not written")?;
                 println!("client sends {:?}", send.kind);
                 net.send_broadcast_with(socket, 67, len, |room| {
@@ -320,7 +271,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         rebinding_time: None,
     }];
     let mut server = server_engine(&pools)?;
-    let mut client = client_engine()?;
+    let limits = dhcp::Limits {
+        offers: 2,
+        outputs: 8,
+    };
+    let mut client = dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
+        .hears_unicast_unconfigured(true)
+        .request_list(&[1]) // the subnet mask
+        .build()?;
     client.command(&Draw, dhcp::Command::Boot(None));
 
     // Each turn is 100 ms of the program's clock, 10 s in all.

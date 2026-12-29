@@ -159,15 +159,6 @@ fn service_seed(seed: u64, at: u64, tag: u8) -> [u8; 32] {
     bytes
 }
 
-struct DhcpMemory;
-
-impl dhcp_engine::Memory for DhcpMemory {
-    type Values = [u8; 3];
-    type Defaults = [dhcp_engine::Parameter; 0];
-    type Vendors = [dhcp_engine::server::Span; 0];
-    type Scratch = Vec<u8>;
-}
-
 struct DhcpDraw(u64);
 
 impl dhcp_engine::Entropy for DhcpDraw {
@@ -226,58 +217,24 @@ struct DhcpClient {
     socket: Option<DhcpSocket>,
     start: u64,
     draws: DhcpDraw,
-    engine: dhcp_engine::Client<Vec<u8>, DhcpMemory, 4, 8>,
+    engine: dhcp_engine::Client<Vec<u8>, dhcp_engine::Owned>,
     lease: Option<Lease>,
 }
 
 impl DhcpClient {
     fn new(socket: DhcpSocket, mac: [u8; 6], seed: u64, start: u64) -> Self {
-        use dhcp_engine::{
-            Arenas, Client, ClientConfig, ClientId, Command, HostContext, XidPolicy, server::Span,
+        use dhcp_engine::{Client, ClientId, Command, Duration, Hardware, Limits};
+        let limits = Limits {
+            offers: 4,
+            outputs: 8,
         };
-        let mut chaddr = [0; 16];
-        chaddr[..6].copy_from_slice(&mac);
-        let config = ClientConfig {
-            htype: 1,
-            hlen: 6,
-            chaddr,
-            client_id: ClientId::Hardware,
-            prl: Some(Span {
-                start: 0,
-                length: 3,
-            }),
-            vendor_class: None,
-            requested_ip: None,
-            requested_lease: None,
-            known_server: None,
-            maximum_size: 576,
-            can_receive_unconfigured_unicast: true,
-            host: HostContext::STANDARD,
-            acceptable_servers: None,
-            required_offer_parameters: Span {
-                start: 0,
-                length: 0,
-            },
-            minimum_offer_lease: dhcp_engine::Duration::Seconds(1),
-            collect_milliseconds: 0,
-            request_attempts: 4,
-            reboot_fallback: true,
-            transaction_identifiers: XidPolicy::Random,
-            retransmission_identifiers: XidPolicy::Reuse,
-            lease_seconds_min: dhcp_engine::LEASE_SECONDS_MIN,
-            nak_backoff_milliseconds_max: dhcp_engine::NAK_BACKOFF_MILLISECONDS_MAX,
-        };
-        let scratch = vec![0; dhcp_engine::layout(&config).scratch_bytes];
-        let mut engine = Client::new(
-            config,
-            Arenas {
-                values: [1, 3, 6],
-                defaults: [],
-                vendors: [],
-                scratch,
-            },
-        )
-        .expect("DHCP configuration fits the application buffers");
+        let mut engine = Client::builder(Hardware::Ethernet(mac), limits)
+            .client_id(ClientId::Hardware)
+            .request_list(&[1, 3, 6])
+            .hears_unicast_unconfigured(true)
+            .lease_least(Duration::Seconds(1))
+            .build()
+            .expect("the DHCP client's settings are good");
         let draws = DhcpDraw(seed);
         let _ = engine.command(&draws, Command::Boot(None));
         Self {
@@ -333,9 +290,7 @@ impl DhcpClient {
                         continue;
                     }
                     let mut wire = [0; 576];
-                    let Some(count) =
-                        packet.encode(self.engine.config(), self.engine.values(), &mut wire)
-                    else {
+                    let Some(count) = self.engine.encode(&packet, &mut wire) else {
                         continue;
                     };
                     let to = Endpoint::new(

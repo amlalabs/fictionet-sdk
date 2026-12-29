@@ -2,12 +2,11 @@
 //! outputs and state, checked on whole exchanges and on random schedules.
 
 use super::*;
+use core::time;
 use std::rc::Rc;
 use std::vec::Vec;
 
-#[path = "../tests/support/settings.rs"]
-mod settings;
-use settings::{Heap, Settings};
+mod builder;
 
 #[derive(Clone, Debug)]
 struct Buf(Rc<[u8]>);
@@ -42,19 +41,16 @@ const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const SERVER: u32 = 0xc000_0201;
 const ADDRESS: u32 = 0xc000_020a;
 
-fn config() -> Settings {
-    Settings {
-        htype: 1,
-        hw_addr: HW.to_vec(),
-        client_id: None,
-        prl: Some(std::vec![1, 3, 6, 51, 58]),
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1500,
-        can_receive_unconfigured_unicast: false,
-        defaults: std::vec![
+const LIMITS: Limits = Limits {
+    offers: 4,
+    outputs: 16,
+};
+
+fn config() -> Builder<'static> {
+    Client::builder(Hardware::Ethernet(HW), LIMITS)
+        .request_list(&[1, 3, 6, 51, 58])
+        .message_bytes(1500)
+        .defaults(&[
             Parameter {
                 code: 23,
                 value: Value::U8(64),
@@ -63,51 +59,51 @@ fn config() -> Settings {
                 code: 26,
                 value: Value::U16(1500),
             },
-        ],
-        values: Vec::new(),
-        host: HostContext::STANDARD,
-        recognized_vendors: Vec::new(),
-        acceptable_servers: None,
-        required_offer_parameters: Vec::new(),
-        minimum_offer_lease: Duration::Seconds(0),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: XidPolicy::Random,
-        retransmission_identifiers: XidPolicy::Reuse,
-        lease_seconds_min: crate::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: crate::NAK_BACKOFF_MILLISECONDS_MAX,
+        ])
+}
+
+type C = Client<Buf, Owned>;
+
+fn client() -> C {
+    config().build().expect("the test settings are good")
+}
+
+/// What `builder` refuses.
+fn refused(builder: Builder<'_>) -> BuildError {
+    match builder.build::<Buf>() {
+        Ok(_) => panic!("a client was made"),
+        Err(error) => error,
     }
 }
 
-type C = Client<Buf, Heap, 4, 16>;
-
-fn client() -> C {
-    match config().client() {
-        Some(c) => c,
-        None => panic!("the test configuration is sound"),
-    }
+/// The fallback parameters of `c`, whose explicit ones are `given`.
+fn rows<'a>(c: &C, given: &[Parameter<'a>]) -> Vec<Parameter<'a>> {
+    (0..)
+        .map_while(|row| match c.fallback(row)? {
+            Fallback::Given(at) => Some(given[at]),
+            Fallback::Host(parameter) => Some(parameter),
+        })
+        .collect()
 }
 
 #[test]
 fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
-    let mut cfg = config();
     // An explicit setting overrides the Host Requirements default (RFC 2131
     // section 3.5): "be a router" (19) on.
-    cfg.defaults.push(Parameter {
-        code: 19,
-        value: Value::Flag(true),
-    });
-    let explicit: Vec<u8> = cfg.defaults.iter().map(|p| p.code).collect();
-    let Some(c): Option<C> = cfg.client() else {
-        panic!("the configuration is sound")
-    };
-    let fallback: Vec<Parameter> = (0..c.fallback_count())
-        .map(|row| c.fallback(row).unwrap())
-        .collect();
-    assert!(c.fallback(c.fallback_count()).is_none());
+    let explicit = [
+        Parameter {
+            code: 23,
+            value: Value::U8(64),
+        },
+        Parameter {
+            code: 19,
+            value: Value::Flag(true),
+        },
+    ];
+    let c = config().defaults(&explicit).build().unwrap();
+    let fallback = rows(&c, &explicit);
     let codes: Vec<u8> = fallback.iter().map(|p| p.code).collect();
-    assert!(codes.starts_with(&explicit));
+    assert!(codes.starts_with(&[23, 19]));
     for code in CATALOG {
         let rows: Vec<&Parameter> = fallback.iter().filter(|p| p.code == code).collect();
         assert_eq!(rows.len(), 1, "code {code}");
@@ -121,31 +117,16 @@ fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
         })
     ));
     // Without router discovery, options 31 and 32 have no default.
-    let mut quiet = config();
-    quiet.host.router_discovery = false;
-    let Some(q): Option<C> = quiet.client() else {
-        panic!("the configuration is sound")
+    let quiet = HostContext {
+        router_discovery: false,
+        ..HostContext::STANDARD
     };
+    let quiet = config().defaults(&explicit).host(quiet).build().unwrap();
     assert!(
-        (0..q.fallback_count())
-            .map(|row| q.fallback(row).unwrap())
+        rows(&quiet, &explicit)
+            .iter()
             .all(|p| (p.code != 31) & (p.code != 32))
     );
-}
-
-#[test]
-fn new_refuses_control_codes_and_short_keepalives() {
-    for code in [0, 50, 53, 61, 255] {
-        let mut cfg = config();
-        cfg.defaults.push(Parameter {
-            code,
-            value: Value::U8(1),
-        });
-        assert!(cfg.client::<Buf, 4, 16>().is_none(), "code {code}");
-    }
-    let mut cfg = config();
-    cfg.host.keepalive_interval_seconds = 7199;
-    assert!(cfg.client::<Buf, 4, 16>().is_none());
 }
 
 /// A server message: header fields, then options as (code, value).
@@ -479,7 +460,7 @@ fn inform_before_discover_omits_lease_time_codes() {
     assert_eq!(inform[0].prl, Prl::Filtered);
     // The encoded request list leaves the lease time codes out.
     let mut out = [0u8; 576];
-    let n = inform[0].encode(c.config(), c.values(), &mut out).unwrap();
+    let n = c.encode(&inform[0], &mut out).unwrap();
     let m = dhcp::decode(&out[..n]).unwrap();
     let mut joined = [0u8; 576];
     let dhcp::Value::Held(k) = dhcp::option(&out[..n], m.overload, 55, &mut joined) else {
@@ -577,16 +558,12 @@ fn a_hardware_client_identifier_is_the_type_then_the_address() {
     // RFC 2132 section 9.14: "it MAY consist of a hardware type and
     // hardware address".
     let e = Mix(21);
-    let (mut cfg, arenas) = config().arenas();
-    cfg.client_id = ClientId::Hardware;
-    let Some(mut c): Option<C> = Client::new(cfg, arenas) else {
-        panic!("the configuration is sound")
-    };
+    let mut c: C = config().client_id(ClientId::Hardware).build().unwrap();
     assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
     assert!(c.tick(&e, 10_000));
     let discover = sends(&drain_all(&mut c, &e))[0];
     let mut out = [0u8; 576];
-    let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
+    let n = c.encode(&discover, &mut out).unwrap();
     let m = dhcp::decode(&out[..n]).unwrap();
     let mut id = [0u8; 576];
     let dhcp::Value::Held(k) = dhcp::option(&out[..n], m.overload, 61, &mut id) else {
@@ -605,21 +582,6 @@ fn a_hardware_client_identifier_is_the_type_then_the_address() {
     let request = sends(&drain_all(&mut c, &e));
     assert_eq!(request.len(), 1);
     assert_eq!(request[0].kind, SendType::Request);
-}
-
-#[test]
-fn new_refuses_a_span_past_the_values_and_a_short_scratch_arena() {
-    let (cfg, arenas) = config().arenas();
-    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_some());
-    let (mut cfg, arenas) = config().arenas();
-    cfg.prl = Some(Span {
-        start: arenas.values.len(),
-        length: 1,
-    });
-    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
-    let (cfg, mut arenas) = config().arenas();
-    arenas.scratch.truncate(layout(&cfg).scratch_bytes - 1);
-    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
 }
 
 /// Boot, discover, offer and request, then the ACK with `options`: what
@@ -747,7 +709,10 @@ fn timers_after_the_fallback_never_pass_the_lease() {
 #[test]
 fn a_zero_lease_expires_at_once_with_no_minimum() {
     let e = Mix(23);
-    let mut c = client_with(|s| s.lease_seconds_min = 0);
+    let mut c = config()
+        .bound_lease_least(time::Duration::ZERO)
+        .build()
+        .unwrap();
     let out = ack_with(&mut c, &e, &timed_options(0, None, None));
     assert!(
         !out.iter()
@@ -773,15 +738,6 @@ fn a_zero_lease_is_raised_to_the_minimum() {
         panic!("bound without a lease")
     };
     assert_eq!(l.expires, Some(l.origin + 20_000));
-}
-
-fn client_with(change: impl FnOnce(&mut Settings)) -> C {
-    let mut s = config();
-    change(&mut s);
-    match s.client() {
-        Some(c) => c,
-        None => panic!("the changed configuration is sound"),
-    }
 }
 
 /// Boot and run to the first DHCPDISCOVER: its 'xid' and the moment it
@@ -810,10 +766,11 @@ fn lease_message(kind: u8, xid: u32, yiaddr: u32, lease: u32) -> Received<Buf> {
 #[test]
 fn a_discover_with_a_new_xid_drops_the_earlier_offers() {
     let e = Mix(29);
-    let mut c = client_with(|s| {
-        s.collect_milliseconds = 600_000;
-        s.retransmission_identifiers = XidPolicy::Random;
-    });
+    let mut c = config()
+        .collect_offers(time::Duration::from_mins(10))
+        .new_identifier_on_retry(true)
+        .build()
+        .unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
         c.receive(&e, message(2, xid, &lease_options(600)))
@@ -837,10 +794,11 @@ fn a_discover_with_a_new_xid_drops_the_earlier_offers() {
 #[test]
 fn unacceptable_offers_do_not_bring_the_retransmission_forward() {
     let e = Mix(31);
-    let mut c = client_with(|s| {
-        s.collect_milliseconds = 1000;
-        s.minimum_offer_lease = Duration::Seconds(100_000);
-    });
+    let mut c = config()
+        .collect_offers(time::Duration::from_secs(1))
+        .lease_least(Duration::Seconds(100_000))
+        .build()
+        .unwrap();
     let (xid, _) = discover(&mut c, &e);
     let at = c.next_at;
     assert!(
@@ -914,7 +872,7 @@ fn a_refused_address_is_not_rebooted_later() {
 #[test]
 fn a_restart_draws_a_new_initial_xid() {
     let e = Mix(43);
-    let mut c = client_with(|s| s.transaction_identifiers = XidPolicy::Sequential);
+    let mut c = config().sequential_identifiers(true).build().unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
         c.receive(&e, message(2, xid, &lease_options(600)))
@@ -1002,19 +960,6 @@ fn a_saved_lease_from_no_host_is_not_rebooted() {
     }
 }
 
-/// RFC 2131 section 4.4.4: the client may send to "the address of a DHCP
-/// server" it knows: a host address.
-#[test]
-fn new_refuses_a_known_server_that_is_not_a_host_address() {
-    let mut s = config();
-    s.known_server = Some(BROADCAST);
-    assert!(s.client::<Buf, 4, 16>().is_none());
-    s.known_server = Some(0);
-    assert!(s.client::<Buf, 4, 16>().is_none());
-    s.known_server = Some(SERVER);
-    assert!(s.client::<Buf, 4, 16>().is_some());
-}
-
 /// RFC 2131 section 4.4.4: "If the client receives no response to DHCP
 /// messages sent to the IP address of a known DHCP server, the DHCP client
 /// reverts to using the IP broadcast address." A request gives up only
@@ -1022,10 +967,11 @@ fn new_refuses_a_known_server_that_is_not_a_host_address() {
 #[test]
 fn a_request_gives_up_only_after_a_broadcast() {
     let e = Mix(59);
-    let mut c = client_with(|s| {
-        s.known_server = Some(SERVER);
-        s.request_attempts = 1;
-    });
+    let mut c = config()
+        .known_server(SERVER)
+        .request_attempts(1)
+        .build()
+        .unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
         c.receive(&e, message(2, xid, &lease_options(600)))
@@ -1089,49 +1035,6 @@ fn an_inform_gives_up_at_a_retransmission_moment() {
             }
         }
     }
-}
-
-#[test]
-fn new_refuses_option_values_no_message_may_carry() {
-    // RFC 2132 section 9.8: a request list of at least one code, each an
-    // option code (not pad or end); section 9.13: a vendor class of at
-    // least one octet. A DHCPINFORM before any DHCPDISCOVER leaves 51, 58
-    // and 59 out (RFC 2131 section 4.4.3), so the list keeps another code.
-    for prl in [&[][..], &[1, 0], &[255, 3], &[51, 58, 59]] {
-        let mut cfg = config();
-        cfg.prl = Some(prl.to_vec());
-        assert!(cfg.client::<Buf, 4, 16>().is_none(), "request list {prl:?}");
-    }
-    let mut cfg = config();
-    cfg.vendor_class = Some(Vec::new());
-    assert!(cfg.client::<Buf, 4, 16>().is_none());
-}
-
-#[test]
-fn new_refuses_a_configuration_whose_longest_send_overruns_a_datagram() {
-    // Every send fits a 576-octet IPv4 datagram (RFC 791 section 3.1: "All
-    // hosts must be prepared to accept datagrams of up to 576 octets"):
-    // 548 octets of DHCP message after 20 of IP header and 8 of UDP. With
-    // no client identifier, lease or vendor class, a DHCPREQUEST selecting
-    // an offer takes 240 + 3 (53) + 6 (50) + 6 (54) + 4 (57) + 1 ('end')
-    // octets and the request list: 284 codes take 288 octets in two
-    // instances, 548 octets in all.
-    let codes = |n: usize| -> Vec<u8> { (0..n).map(|i| (i % 50 + 1) as u8).collect() };
-    let mut fits = config();
-    fits.prl = Some(codes(284));
-    let e = Mix(5);
-    let Some(mut c): Option<C> = fits.client() else {
-        panic!("the longest send fits")
-    };
-    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
-    assert!(c.tick(&e, 10_000));
-    let discover = sends(&drain_all(&mut c, &e))[0];
-    let mut out = std::vec![0u8; MAX_SEND];
-    let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
-    assert!(dhcp::decode(&out[..n]).is_ok());
-    let mut over = config();
-    over.prl = Some(codes(285));
-    assert!(over.client::<Buf, 4, 16>().is_none());
 }
 
 #[test]

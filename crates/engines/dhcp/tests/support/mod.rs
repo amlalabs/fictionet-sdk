@@ -3,19 +3,16 @@
 //! encoded through `fictionet_proto_dhcp::dhcp::Writer`.
 
 use fictionet_engine_dhcp::{
-    Action, Client, Command, Configuration, Duration, Entropy, HostContext, Notice, Observation,
-    Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,
+    Action, Builder, Client, Command, Configuration, Entropy, Hardware, Limits, MAX_SEND, Notice,
+    Observation, Output, Owned, Phase, ProbeResult, Received, Send, SendType,
 };
 use fictionet_proto_dhcp::dhcp;
 use std::rc::Rc;
 
 pub mod captures;
-pub mod encode;
-pub mod settings;
-pub use settings::{Heap, Settings};
 
 pub type Buf = Rc<[u8]>;
-pub type C = Client<Buf, Heap, 4, 16>;
+pub type C = Client<Buf, Owned>;
 
 pub const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
     u32::from_be_bytes([a, b, c, d])
@@ -52,39 +49,20 @@ pub struct Run {
     pub draw: Draw,
 }
 
-pub fn config(hw: [u8; 6]) -> Settings {
-    Settings {
-        htype: 1,
-        hw_addr: hw.to_vec(),
-        client_id: None,
-        prl: Some(vec![1, 3, 6]),
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1432,
-        can_receive_unconfigured_unicast: false,
-        defaults: Vec::new(),
-        values: Vec::new(),
-        host: HostContext::STANDARD,
-        recognized_vendors: Vec::new(),
-        acceptable_servers: None,
-        required_offer_parameters: Vec::new(),
-        minimum_offer_lease: Duration::Seconds(0),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: XidPolicy::Random,
-        retransmission_identifiers: XidPolicy::Reuse,
-        lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
-    }
+pub const fn config(hw: [u8; 6]) -> Builder<'static> {
+    let limits = Limits {
+        offers: 4,
+        outputs: 16,
+    };
+    Client::builder(Hardware::Ethernet(hw), limits)
+        .request_list(&[1, 3, 6])
+        .message_bytes(1432)
 }
 
 impl Run {
-    pub fn new(config: Settings, draw: Draw) -> Self {
+    pub fn new(config: Builder<'static>, draw: Draw) -> Self {
         Run {
-            c: config.client().expect("sound configuration"),
+            c: config.build().expect("good settings"),
             draw,
         }
     }
@@ -107,6 +85,14 @@ impl Run {
 
     pub fn command(&mut self, command: Command<Buf>) {
         self.consumed(Action::Command(command));
+    }
+
+    /// The octets of `send`.
+    pub fn encode(&self, send: &Send) -> Vec<u8> {
+        let mut bytes = vec![0; MAX_SEND];
+        let len = self.c.encode(send, &mut bytes).expect("a message fits");
+        bytes.truncate(len);
+        bytes
     }
 
     pub fn drain(&mut self) -> Vec<Output<Buf>> {

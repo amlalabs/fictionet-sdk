@@ -18,17 +18,13 @@
 
 use std::rc::Rc;
 
-#[path = "../tests/support/settings.rs"]
-mod settings;
-
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_dhcp::{
-    Answer, Client, Command, Configuration, Duration, Entropy, HostContext, Lease, Offer, Output,
-    Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
+    Answer, Builder, Client, Command, Configuration, Duration, Entropy, Hardware, Lease, Limits,
+    Offer, Output, Owned, Parameter, Phase, ProbeResult, Received, Value,
 };
 use fictionet_proto_dhcp::dhcp;
-use settings::{Heap, Settings};
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);
@@ -58,46 +54,32 @@ const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const SERVER: u32 = 0xc000_0201;
 const ADDRESS: u32 = 0xc000_020a;
 
-fn config() -> Settings {
-    Settings {
-        htype: 1,
-        hw_addr: HW.to_vec(),
-        client_id: None,
-        prl: Some(vec![1, 3, 6, 15, 51]),
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1500,
-        can_receive_unconfigured_unicast: false,
-        defaults: vec![
-            Parameter {
-                code: 23,
-                value: Value::U8(64),
-            },
-            Parameter {
-                code: 26,
-                value: Value::U16(1500),
-            },
-            Parameter {
-                code: 37,
-                value: Value::U8(64),
-            },
-        ],
-        values: Vec::new(),
-        host: HostContext::STANDARD,
-        recognized_vendors: Vec::new(),
-        acceptable_servers: None,
-        required_offer_parameters: vec![1, 3],
-        minimum_offer_lease: Duration::Seconds(60),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: XidPolicy::Random,
-        retransmission_identifiers: XidPolicy::Reuse,
-        lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
-    }
+const DEFAULTS: [Parameter<'static>; 3] = [
+    Parameter {
+        code: 23,
+        value: Value::U8(64),
+    },
+    Parameter {
+        code: 26,
+        value: Value::U16(1500),
+    },
+    Parameter {
+        code: 37,
+        value: Value::U8(64),
+    },
+];
+
+const fn config() -> Builder<'static> {
+    let limits = Limits {
+        offers: 8,
+        outputs: 32,
+    };
+    Client::builder(Hardware::Ethernet(HW), limits)
+        .request_list(&[1, 3, 6, 15, 51])
+        .message_bytes(1500)
+        .defaults(&DEFAULTS)
+        .require_options(&[1, 3])
+        .lease_least(Duration::Seconds(60))
 }
 
 /// A server message of type `kind` with a typical option set: server
@@ -124,7 +106,7 @@ fn server_message(kind: u8, xid: u32) -> Received<Buf> {
     Received::new(Buf(Rc::from(bytes))).expect("the bench message is deliverable")
 }
 
-type C = Client<Buf, Heap, 8, 32>;
+type C = Client<Buf, Owned>;
 
 fn drain(c: &mut C, e: &Fixed) -> usize {
     let mut n = 0;
@@ -151,17 +133,17 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
 /// The bench configuration with `rows` explicit defaults: the three of
 /// `config`, then flags with codes from 64 on. The client adds the eight
 /// Host Requirements defaults of `HostContext::STANDARD`.
-fn config_with(rows: usize) -> Settings {
-    let mut config = config();
+fn config_with(rows: usize) -> Builder<'static> {
+    let mut defaults = DEFAULTS.to_vec();
     let mut code = 64u8;
-    while config.defaults.len() < rows {
-        config.defaults.push(Parameter {
+    while defaults.len() < rows {
+        defaults.push(Parameter {
             code,
             value: Value::Flag(true),
         });
         code += 1;
     }
-    config
+    config().defaults(defaults.leak())
 }
 
 /// A DHCPACK of `length` octets: the typical options of `server_message`,
@@ -200,7 +182,7 @@ fn renew(c: &mut C, e: &Fixed, ack: &Received<Buf>) -> usize {
 }
 
 fn main() {
-    println!("size_of Client<Buf, 8, 32>: {}", size_of::<C>());
+    println!("size_of Client<Buf, Owned>: {}", size_of::<C>());
     println!("size_of Output<Buf>: {}", size_of::<Output<Buf>>());
     println!("size_of Offer<Buf>: {}", size_of::<Offer<Buf>>());
     println!("size_of Lease<Buf>: {}", size_of::<Lease<Buf>>());
@@ -217,7 +199,7 @@ fn renew_typical(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = config().client().expect("the bench configuration is sound");
+    let mut c = config().build().expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("typical")
@@ -231,9 +213,7 @@ fn renew_large(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = large_ack(XID, 1400);
     assert_eq!(ack.payload().0.len(), 1400);
-    let mut c = config_with(30)
-        .client()
-        .expect("the bench configuration is sound");
+    let mut c = config_with(30).build().expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("1400 octets, 38 fallback rows")
@@ -247,7 +227,7 @@ fn exchange_and_release(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = config().client().expect("the bench configuration is sound");
+    let mut c = config().build().expect("the settings are good");
     Bench::new(bencher).case("typical").run(|| {
         exchange(&mut c, &e, &offer, &ack);
         assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
@@ -261,7 +241,7 @@ fn discard(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let other = server_message(5, XID ^ 1);
-    let mut c = config().client().expect("the bench configuration is sound");
+    let mut c = config().build().expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     Bench::new(bencher)
         .case("other transaction")

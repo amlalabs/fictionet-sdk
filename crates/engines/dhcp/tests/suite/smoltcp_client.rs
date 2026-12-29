@@ -14,7 +14,7 @@
 
 use crate::support;
 
-use fictionet_engine_dhcp::{Command, Notice, Output, Phase, SendType};
+use fictionet_engine_dhcp::{Builder, ClientId, Command, Notice, Output, Phase, SendType};
 use support::*;
 
 const MY_IP: u32 = ip(192, 168, 1, 42);
@@ -26,12 +26,8 @@ const LEASE: u64 = 1000 * 1000;
 /// smoltcp's client sends a client identifier of type 1 and its MAC. Its
 /// test server echoes none, as servers before RFC 6842 did; such replies
 /// are matched on 'chaddr' (RFC 2131 section 4.4.1).
-fn smoltcp_config() -> Settings {
-    let mut cfg = config(MY_MAC);
-    let mut id = vec![1];
-    id.extend_from_slice(&MY_MAC);
-    cfg.client_id = Some(id);
-    cfg
+fn smoltcp_config() -> Builder<'static> {
+    config(MY_MAC).client_id(ClientId::Hardware)
 }
 
 fn dns() -> Vec<u8> {

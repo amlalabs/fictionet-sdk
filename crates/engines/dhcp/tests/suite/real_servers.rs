@@ -16,10 +16,12 @@
 //! timed from our DHCPREQUEST, and the parameters configured.
 
 use crate::support;
-use crate::support::{captures, encode};
+use crate::support::captures;
 
 use captures::{EXCHANGES, Exchange};
-use fictionet_engine_dhcp::{ClientId, Command, Lease, Output, Phase, ProbeResult, Send, SendType};
+use fictionet_engine_dhcp::{
+    ClientId, Command, Lease, MAX_SEND, Output, Phase, ProbeResult, Send, SendType,
+};
 use support::*;
 
 // ---- reading captured messages ---------------------------------------------
@@ -154,12 +156,17 @@ fn of(scenario: &str) -> impl Iterator<Item = &'static Exchange> {
 
 /// Our client in the real client's place.
 fn client_for(e: &Exchange, msgs: &[Msg], draw: Draw) -> Run {
-    let mut cfg = config(e.mac);
-    cfg.client_id = msgs
-        .iter()
-        .find(|m| m.from_client)
-        .and_then(|m| opt(&m.bytes, 61));
-    Run::new(cfg, draw)
+    let id = match client_id(msgs) {
+        Some(id) => ClientId::Octets(id.leak()),
+        None => ClientId::Absent,
+    };
+    Run::new(config(e.mac).client_id(id), draw)
+}
+
+/// The client identifier the real client sent.
+fn client_id(msgs: &[Msg]) -> Option<Vec<u8>> {
+    let sent = msgs.iter().find(|m| m.from_client)?;
+    opt(&sent.bytes, 61)
 }
 
 // ---- Table 5, for our sends and for real clients' messages -----------------
@@ -781,14 +788,14 @@ fn real_servers_short_and_duplicated_replies_are_taken_once() {
     }
 }
 
-/// `send` encoded by the benchmark's encoder and read back by dhcproto,
-/// an independent decoder: the Table 5 fields match the `Send`.
-fn encoded_round_trip(send: &Send, c: &C) {
+/// `send` encoded and read back by dhcproto, an independent decoder: the
+/// Table 5 fields match the `Send`, and the hardware address and client
+/// identifier are `mac` and `ours`.
+fn encoded_round_trip(send: &Send, c: &C, mac: [u8; 6], ours: Option<&Vec<u8>>) {
     use dhcproto::{Decodable, Decoder, v4};
-    let cfg = c.config();
-    let mut out = Vec::new();
-    encode::encode(send, cfg, c.values(), &mut out);
-    let m = v4::Message::decode(&mut Decoder::new(&out)).expect("dhcproto decodes it");
+    let mut out = [0; MAX_SEND];
+    let len = c.encode(send, &mut out).expect("a message fits");
+    let m = v4::Message::decode(&mut Decoder::new(&out[..len])).expect("dhcproto decodes it");
     let kind = match m.opts().msg_type().unwrap() {
         v4::MessageType::Discover => SendType::Discover,
         v4::MessageType::Request => SendType::Request,
@@ -800,7 +807,7 @@ fn encoded_round_trip(send: &Send, c: &C) {
     assert_eq!(kind, send.kind);
     assert_eq!(m.xid(), send.xid);
     assert_eq!(u32::from(m.ciaddr()), send.ciaddr);
-    assert_eq!(m.chaddr(), &cfg.chaddr[..usize::from(cfg.hlen)]);
+    assert_eq!(m.chaddr(), &mac);
     let requested = match m.opts().get(v4::OptionCode::RequestedIpAddress) {
         Some(v4::DhcpOption::RequestedIpAddress(a)) => Some(u32::from(*a)),
         _ => None,
@@ -812,11 +819,7 @@ fn encoded_round_trip(send: &Send, c: &C) {
     assert_eq!(requested, send.requested_ip);
     assert_eq!(server, send.server_id);
     let id = match m.opts().get(v4::OptionCode::ClientIdentifier) {
-        Some(v4::DhcpOption::ClientIdentifier(id)) => Some(id.clone()),
-        _ => None,
-    };
-    let ours = match cfg.client_id {
-        ClientId::Octets(span) => Some(c.octets(span).to_vec()),
+        Some(v4::DhcpOption::ClientIdentifier(id)) => Some(id),
         _ => None,
     };
     assert_eq!(id, ours);
@@ -824,28 +827,28 @@ fn encoded_round_trip(send: &Send, c: &C) {
 
 #[test]
 fn our_encoded_sends_read_back_with_dhcproto() {
-    // The paired benchmark's encoder, checked on every kind of send our
-    // client makes in one dnsmasq lease: DISCOVER, REQUEST (selecting and
+    // Every kind of send our client makes in one dnsmasq lease: DISCOVER, REQUEST (selecting and
     // renewing), DECLINE, RELEASE and INFORM.
     let e = exchange("dnsmasq-dhclient-lease");
     let msgs = messages(e);
+    let id = client_id(&msgs);
     let offer = reply_to(&msgs, DISCOVER, 2, |_| true).unwrap();
     let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
     let mut kinds = Vec::new();
     for decline in [false, true] {
         let mut run = client_for(e, &msgs, Draw::Middle);
         let discover = run.discover();
-        encoded_round_trip(&discover, &run.c);
+        encoded_round_trip(&discover, &run.c, e.mac, id.as_ref());
         run.receive(offer.to(discover.xid));
         let request = only(&run.drain(), SendType::Request);
-        encoded_round_trip(&request, &run.c);
+        encoded_round_trip(&request, &run.c, e.mac, id.as_ref());
         run.receive(ack.to(request.xid));
         run.drain();
         let address = ack.yiaddr();
         if decline {
             run.probe(address, ProbeResult::InUse);
             let d = only(&run.drain(), SendType::Decline);
-            encoded_round_trip(&d, &run.c);
+            encoded_round_trip(&d, &run.c, e.mac, id.as_ref());
             kinds.push(d.kind);
             continue;
         }
@@ -853,16 +856,16 @@ fn our_encoded_sends_read_back_with_dhcproto() {
         run.drain();
         let events = run.until(run.now() + 1_000_000, |o| !sends(o).is_empty());
         let renew = only(&events.last().unwrap().1, SendType::Request);
-        encoded_round_trip(&renew, &run.c);
+        encoded_round_trip(&renew, &run.c, e.mac, id.as_ref());
         run.command(Command::Release);
         let release = only(&run.drain(), SendType::Release);
-        encoded_round_trip(&release, &run.c);
+        encoded_round_trip(&release, &run.c, e.mac, id.as_ref());
         kinds.extend([discover.kind, request.kind, release.kind]);
     }
     let mut run = client_for(e, &msgs, Draw::Middle);
     run.command(Command::Inform(ack.yiaddr()));
     let inform = only(&run.drain(), SendType::Inform);
-    encoded_round_trip(&inform, &run.c);
+    encoded_round_trip(&inform, &run.c, e.mac, id.as_ref());
     kinds.push(inform.kind);
     for k in [
         SendType::Discover,

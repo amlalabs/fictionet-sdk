@@ -8,7 +8,6 @@
 //! order, NAKs, restarts and the configurations the server refuses.
 
 use crate::support;
-use crate::support::encode as wire_encode;
 
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, ClassParam, ClientParam, Config, Declined, KeyKind, KeySpan,
@@ -16,11 +15,11 @@ use fictionet_engine_dhcp::server::{
     REPLY_BYTES_MAX, Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{
-    Codes, Command, Duration, HostContext, Lease, Output, Phase, ProbeResult, Send, SendType,
+    Builder, Codes, Command, Duration, HostContext, Lease, Output, Phase, ProbeResult, Send,
+    SendType,
 };
 use fictionet_proto_dhcp::dhcp;
 use support::*;
-use wire_encode::encode;
 
 const SERVER: u32 = ip(192, 0, 2, 1);
 const NETWORK: u32 = ip(192, 0, 2, 0);
@@ -186,8 +185,7 @@ impl<'c> Wire<'c> {
     /// The server receives `send` from `run`'s client on interface
     /// `interface`, relayed by `relay` when it is not 0.
     fn deliver(&mut self, run: &Run, send: &Send, interface: u32, relay: u32) -> Outcome {
-        let mut bytes = Vec::new();
-        encode(send, run.c.config(), run.c.values(), &mut bytes);
+        let mut bytes = run.encode(send);
         if relay != 0 {
             bytes[24..28].copy_from_slice(&relay.to_be_bytes());
         }
@@ -219,12 +217,11 @@ impl<'c> Wire<'c> {
 }
 
 fn client(hw: [u8; 6]) -> Run {
-    let mut cfg = config_for(hw);
-    cfg.prl = Some(vec![1, 3, 6, 15, 51, 58, 59]);
+    let cfg = support::config(hw).request_list(&[1, 3, 6, 15, 51, 58, 59]);
     Run::new(cfg, Draw::Middle)
 }
 
-fn config_for(hw: [u8; 6]) -> Settings {
+fn config_for(hw: [u8; 6]) -> Builder<'static> {
     support::config(hw)
 }
 
@@ -655,8 +652,10 @@ fn lease_policy() {
         (Some(0), 3600),
         (None, 3600),
     ] {
-        let mut cc = config_for(HW);
-        cc.requested_lease = asked.map(Duration::Seconds);
+        let cc = match asked {
+            Some(seconds) => config_for(HW).requested_lease(Duration::Seconds(seconds)),
+            None => config_for(HW),
+        };
         let mut run = Run::new(cc, Draw::Middle);
         let discover = run.discover();
         let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -673,8 +672,7 @@ fn requested_options_come_in_the_clients_order() {
     let pools = pools();
     let cfg = config(&pools);
     let mut wire = Wire::new(&cfg);
-    let mut cc = config_for(HW);
-    cc.prl = Some(vec![15, 6, 3]);
+    let cc = config_for(HW).request_list(&[15, 6, 3]);
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -731,8 +729,7 @@ fn class_and_client_parameters() {
     cfg.values = &values;
     cfg.clients = &clients;
     let mut wire = Wire::new(&cfg);
-    let mut cc = config_for(HW);
-    cc.vendor_class = Some(b"v1".to_vec());
+    let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -815,8 +812,7 @@ fn vendor_information_rules() {
     cfg.classes = &items;
     cfg.vendor_items = VendorItems::Several;
     let mut wire = Wire::new(&cfg);
-    let mut cc = config_for(HW);
-    cc.vendor_class = Some(b"v1".to_vec());
+    let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -825,8 +821,7 @@ fn vendor_information_rules() {
     // restored under several items.
     let one = config(&pools);
     let mut wire = Wire::new(&one);
-    let mut cc = config_for(HW);
-    cc.vendor_class = Some(b"v1".to_vec());
+    let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
     dora(&mut wire, &mut run);
     let stored = wire.server.bindings().to_vec();
@@ -1021,8 +1016,7 @@ fn malformed_requests_are_refused_or_ignored() {
     // A reply buffer too short.
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let discover = run.discover();
-    let mut bytes = Vec::new();
-    encode(&discover, run.c.config(), run.c.values(), &mut bytes);
+    let bytes = run.encode(&discover);
     let mut short = [0; 100];
     assert_eq!(
         wire.server.receive(&bytes, SERVER, &mut short),
@@ -1053,8 +1047,7 @@ fn timers_sent_always_come_in_order() {
     let mut cfg = config(&pools);
     cfg.default_lease = Duration::Seconds(100);
     let mut wire = Wire::new(&cfg);
-    let mut cc = config_for(HW);
-    cc.prl = Some(vec![1, 3, 59]);
+    let cc = config_for(HW).request_list(&[1, 3, 59]);
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -1086,8 +1079,7 @@ fn short_and_infinite_leases_carry_the_timers_they_can() {
         (Duration::Seconds(3), word(1), word(2)),
         (Duration::Infinity, word(u32::MAX), word(u32::MAX)),
     ] {
-        let mut cc = config_for(HW);
-        cc.requested_lease = Some(asked);
+        let cc = config_for(HW).requested_lease(asked);
         let mut run = Run::new(cc, Draw::Middle);
         let discover = run.discover();
         let offer = wire.exchange(&run, &discover, SERVER, 0);
@@ -1169,13 +1161,11 @@ fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
     cfg.values = &values;
     cfg.classes = &classes;
     let mut wire = Wire::new(&cfg);
-    let mut cc = config_for(HW);
-    cc.vendor_class = Some(b"v1".to_vec());
+    let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
     let (offer, request) = offered(&mut wire, &mut run);
     assert_eq!(reply_option(&offer, 43), Some(vec![1]));
-    let mut cc2 = config_for(HW);
-    cc2.vendor_class = Some(b"v2".to_vec());
+    let cc2 = config_for(HW).vendor_class(b"v2");
     let other = Run::new(cc2, Draw::Middle);
     let nak = wire.exchange(&other, &request, SERVER, 0);
     assert_eq!(kind(&nak), dhcp::MessageType::Nak);

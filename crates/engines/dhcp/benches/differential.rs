@@ -9,8 +9,6 @@
 
 #[path = "../tests/suite/differential_client.rs"]
 pub mod scenarios;
-#[path = "../tests/support/settings.rs"]
-mod settings;
 
 use dhcproto::{Decodable, Decoder, v4};
 use divan::Bencher;
@@ -55,7 +53,7 @@ fn dhcproto_decode(bencher: Bencher, is_ack: bool) {
 }
 
 fn payload(is_ack: bool) -> Vec<u8> {
-    let mut c = config().client().unwrap();
+    let mut c = config().build().unwrap();
     let request = if is_ack {
         requesting(&mut c)
     } else {
@@ -69,7 +67,7 @@ fn payload(is_ack: bool) -> Vec<u8> {
 }
 
 fn prepared(is_ack: bool) -> Box<C> {
-    let mut c = config().client().unwrap();
+    let mut c = config().build().unwrap();
     if is_ack {
         requesting(&mut c);
     } else {

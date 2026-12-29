@@ -21,12 +21,18 @@ all-features = true
 dead_code = "deny"
 unused = "deny"
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
 
 [features]
+default = ["alloc"]
+# `Builder::build` takes a client's memory from the global allocator when you give
+# no other.
+alloc = ["fictionet-block/alloc"]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-core/small", "fictionet-proto-dhcp/small"]
 
 [dependencies]
+fictionet-block = { version = "0.1.0", path = "../../base/block", default-features = false }
 fictionet-core = { version = "0.1.0", path = "../../base/core" }
 fictionet-proto-dhcp = { version = "0.1.0", path = "../../protocols/dhcp" }
 
@@ -36,6 +42,10 @@ divan = "0.1"
 fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-net = { path = "../../net" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
+
+[[example]]
+name = "client"
+required-features = ["alloc"]
 
 [[bench]]
 name = "client"

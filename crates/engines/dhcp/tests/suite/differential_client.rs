@@ -4,19 +4,16 @@
 //! no Kea or dnsmasq source or implementation policy is copied or asserted.
 //! dhcproto supplies decoder vectors, not a reference client state machine.
 
-use crate::settings;
-
 /// Shared with the benchmark so both exercise exactly the same payloads.
 pub mod fixtures {
-    pub use super::settings::{Heap, Settings};
     use fictionet_engine_dhcp::{
-        Action, Client, Duration, Entropy, HostContext, Observation, Output, Phase, Received, Send,
-        SendType, XidPolicy,
+        Action, Builder, Client, Entropy, Hardware, Limits, Observation, Output, Owned, Phase,
+        Received, Send, SendType,
     };
     use std::rc::Rc;
 
     pub type Buf = Rc<[u8]>;
-    pub type C = Client<Buf, Heap, 4, 16>;
+    pub type C = Client<Buf, Owned>;
     pub const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
     pub const SERVER: u32 = 0xc0a8_0001;
     pub const ADDRESS: u32 = 0xc0a8_0003;
@@ -33,33 +30,14 @@ pub mod fixtures {
         }
     }
 
-    pub fn config() -> Settings {
-        Settings {
-            htype: 1,
-            hw_addr: HW.to_vec(),
-            client_id: None,
-            prl: Some(vec![1, 3, 6, 51, 58, 59]),
-            vendor_class: None,
-            requested_ip: None,
-            requested_lease: None,
-            known_server: None,
-            maximum_size: 1500,
-            can_receive_unconfigured_unicast: false,
-            defaults: Vec::new(),
-            values: Vec::new(),
-            host: HostContext::STANDARD,
-            recognized_vendors: Vec::new(),
-            acceptable_servers: None,
-            required_offer_parameters: Vec::new(),
-            minimum_offer_lease: Duration::Seconds(0),
-            collect_milliseconds: 0,
-            request_attempts: 4,
-            reboot_fallback: true,
-            transaction_identifiers: XidPolicy::Random,
-            retransmission_identifiers: XidPolicy::Reuse,
-            lease_seconds_min: fictionet_engine_dhcp::LEASE_SECONDS_MIN,
-            nak_backoff_milliseconds_max: fictionet_engine_dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
-        }
+    pub const fn config() -> Builder<'static> {
+        let limits = Limits {
+            offers: 4,
+            outputs: 16,
+        };
+        Client::builder(Hardware::Ethernet(HW), limits)
+            .request_list(&[1, 3, 6, 51, 58, 59])
+            .message_bytes(1500)
     }
 
     /// dhcproto 0.15.0 src/v4/mod.rs tests::offer and tests::other_offer
@@ -217,7 +195,7 @@ pub mod tests {
     };
 
     pub fn client() -> C {
-        config().client().expect("valid configuration")
+        config().build().expect("good settings")
     }
 
     pub fn receive(c: &mut C, bytes: Vec<u8>) {
@@ -291,9 +269,10 @@ pub mod tests {
     fn competing_offers_select_one_advertised_address() {
         // Kea-style offer collection scenario, RFC 2131 section 4.4.1.
         // Which acceptable offer wins is explicitly client policy.
-        let mut cfg = config();
-        cfg.collect_milliseconds = 1000;
-        let mut c: C = cfg.client().unwrap();
+        let mut c: C = config()
+            .collect_offers(std::time::Duration::from_secs(1))
+            .build()
+            .unwrap();
         let discover = start(&mut c);
         receive(&mut c, captured_offer(discover.xid, false));
         receive(&mut c, captured_offer(discover.xid, true));
@@ -517,25 +496,23 @@ pub mod tests {
     #[test]
     fn overloaded_file_and_sname_options_are_used() {
         // RFC 2132 section 9.3: file then sname extend the options area.
-        let mut cfg = config();
-        cfg.required_offer_parameters = vec![1, 3];
+        use fictionet_engine_dhcp::{Parameter, Value};
         // covered describes overrides of fallback rows, not every option
         // present in the packet. Supply both rows to observe the overrides.
-        cfg.defaults = vec![
-            fictionet_engine_dhcp::Parameter {
-                code: 1,
-                value: fictionet_engine_dhcp::Value::Addr(0xffff_0000),
-            },
-            fictionet_engine_dhcp::Parameter {
-                code: 3,
-                value: fictionet_engine_dhcp::Value::Addrs(fictionet_engine_dhcp::server::Span {
-                    start: 0,
-                    length: 4,
-                }),
-            },
-        ];
-        cfg.values = 0xc0a8_0002u32.to_be_bytes().to_vec();
-        let mut c: C = cfg.client().unwrap();
+        let mut c: C = config()
+            .require_options(&[1, 3])
+            .defaults(&[
+                Parameter {
+                    code: 1,
+                    value: Value::Addr(0xffff_0000),
+                },
+                Parameter {
+                    code: 3,
+                    value: Value::Addrs(&[0xc0a8_0002]),
+                },
+            ])
+            .build()
+            .unwrap();
         let discover = start(&mut c);
         for kind in [2, 5] {
             let mut bytes = server(kind, discover.xid, ADDRESS, &[(52, &[3])]);
@@ -555,9 +532,10 @@ pub mod tests {
     fn echoed_client_identifier_allows_offer_and_ack() {
         // RFC 2132 section 9.14, updated by RFC 6842 section 3.
         let id = [1, 2, 0, 0, 0, 0, 1];
-        let mut cfg = config();
-        cfg.client_id = Some(id.to_vec());
-        let mut c: C = cfg.client().unwrap();
+        let mut c: C = config()
+            .client_id(fictionet_engine_dhcp::ClientId::Hardware)
+            .build()
+            .unwrap();
         let discover = start(&mut c);
         receive(
             &mut c,
@@ -584,9 +562,12 @@ pub mod tests {
     #[test]
     fn mismatched_client_identifier_is_silently_dropped() {
         // RFC 6842 section 3 requires comparison even when chaddr matches.
-        let mut cfg = config();
-        cfg.client_id = Some(vec![1, 2, 0, 0, 0, 0, 1]);
-        let mut c: C = cfg.client().unwrap();
+        let mut c: C = config()
+            .client_id(fictionet_engine_dhcp::ClientId::Octets(&[
+                1, 2, 0, 0, 0, 0, 1,
+            ]))
+            .build()
+            .unwrap();
         let discover = start(&mut c);
         receive(
             &mut c,

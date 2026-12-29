@@ -46,15 +46,6 @@ fn endpoint(address: Ipv4Address, port: u16) -> Endpoint {
     Endpoint::new(Address::from(address), port)
 }
 
-struct ClientMemory;
-
-impl dhcp::Memory for ClientMemory {
-    type Values = [u8; 0];
-    type Defaults = [dhcp::Parameter; 0];
-    type Vendors = [dhcp::server::Span; 0];
-    type Scratch = Vec<u8>;
-}
-
 struct DhcpDraw;
 
 impl dhcp::Entropy for DhcpDraw {
@@ -67,47 +58,16 @@ impl dhcp::Entropy for DhcpDraw {
     }
 }
 
-fn dhcp_client() -> dhcp::Client<Vec<u8>, ClientMemory, 2, 8> {
-    let mut chaddr = [0; 16];
-    chaddr[..6].copy_from_slice(&CLIENT_MAC.0);
-    let config = dhcp::ClientConfig {
-        htype: 1,
-        hlen: 6,
-        chaddr,
-        client_id: dhcp::ClientId::Absent,
-        prl: None,
-        vendor_class: None,
-        requested_ip: None,
-        requested_lease: None,
-        known_server: None,
-        maximum_size: 1432,
-        can_receive_unconfigured_unicast: true,
-        host: dhcp::HostContext::STANDARD,
-        acceptable_servers: None,
-        required_offer_parameters: dhcp::server::Span {
-            start: 0,
-            length: 0,
-        },
-        minimum_offer_lease: dhcp::Duration::Seconds(0),
-        collect_milliseconds: 0,
-        request_attempts: 4,
-        reboot_fallback: true,
-        transaction_identifiers: dhcp::XidPolicy::Random,
-        retransmission_identifiers: dhcp::XidPolicy::Reuse,
-        lease_seconds_min: dhcp::LEASE_SECONDS_MIN,
-        nak_backoff_milliseconds_max: dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
+fn dhcp_client() -> dhcp::Client<Vec<u8>, dhcp::Owned> {
+    let limits = dhcp::Limits {
+        offers: 2,
+        outputs: 8,
     };
-    let scratch = vec![0; dhcp::layout(&config).scratch_bytes];
-    dhcp::Client::new(
-        config,
-        dhcp::Arenas {
-            values: [],
-            defaults: [],
-            vendors: [],
-            scratch,
-        },
-    )
-    .unwrap()
+    dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
+        .message_bytes(1432)
+        .hears_unicast_unconfigured(true)
+        .build()
+        .unwrap()
 }
 
 #[test]
@@ -150,9 +110,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             panic!("expected a DHCP message");
         };
         assert_eq!(send.kind, kind);
-        let length = send
-            .encode(client.config(), client.values(), &mut outgoing)
-            .unwrap();
+        let length = client.encode(&send, &mut outgoing).unwrap();
         let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
         let to = UdpMetadata::new(dest, Some(Address::from(Ipv4Address::UNSPECIFIED)));
         client_net
@@ -174,13 +132,9 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             Outcome::Commit { length, dest, .. } if step == 1 => (length, dest),
             other => panic!("unexpected server result {other:?}"),
         };
-        assert_eq!(
-            dest.link,
-            Link::Hardware {
-                length: 6,
-                address: client.config().chaddr
-            }
-        );
+        let mut address = [0; 16];
+        address[..6].copy_from_slice(&CLIENT_MAC.0);
+        assert_eq!(dest.link, Link::Hardware { length: 6, address });
         assert_eq!(dest.destination, OFFERED_IP.to_bits());
         server_net.learn_neighbor(OFFERED_IP, CLIENT_MAC);
         server_net

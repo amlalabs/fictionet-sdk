@@ -8,8 +8,7 @@
 use crate::support;
 
 use fictionet_engine_dhcp::{
-    Command, Configuration, Duration, Lease, Notice, Output, Phase, ProbeResult, SendType,
-    XidPolicy,
+    ClientId, Command, Configuration, Duration, Lease, Notice, Output, Phase, ProbeResult, SendType,
 };
 use support::*;
 
@@ -68,24 +67,20 @@ fn slow_offer(run: &mut Run, answered: usize, lease: u32) -> (u32, u64) {
 /// two-second offer collection window.
 #[test]
 fn the_lease_runs_from_the_dhcprequest_not_the_dhcpdiscover() {
-    let cases = [
-        (XidPolicy::Reuse, 0, 3),
-        (XidPolicy::Random, 0, 3),
-        (XidPolicy::Random, 2000, 1),
-    ];
+    let cases = [(false, 0, 3), (true, 0, 3), (true, 2000, 1)];
     let mut early = Vec::new();
     for draw in ALL_DRAWS {
-        for (ids, window, answered) in cases {
-            let mut cfg = config(HW);
-            cfg.retransmission_identifiers = ids;
-            cfg.collect_milliseconds = window;
+        for (new, window, answered) in cases {
+            let cfg = config(HW)
+                .new_identifier_on_retry(new)
+                .collect_offers(std::time::Duration::from_millis(window));
             let mut run = Run::new(cfg, draw);
             let (xid, sent) = slow_offer(&mut run, answered, 1000);
             run.receive(ack(xid, 1000).bytes());
             run.clear(ADDRESS);
             let ends = expiry(&mut run, ADDRESS, sent + 2_000_000).unwrap();
             if ends < sent + 1_000_000 {
-                early.push((draw, ids, window, sent + 1_000_000 - ends));
+                early.push((draw, new, window, sent + 1_000_000 - ends));
             }
         }
     }
@@ -120,9 +115,9 @@ fn a_short_lease_after_a_slow_offer_still_binds() {
 #[test]
 fn an_acceptable_offer_is_taken_after_many_unacceptable_ones() {
     for draw in ALL_DRAWS {
-        let mut cfg = config(HW);
-        cfg.minimum_offer_lease = Duration::Seconds(1000);
-        cfg.collect_milliseconds = 1000;
+        let cfg = config(HW)
+            .lease_least(Duration::Seconds(1000))
+            .collect_offers(std::time::Duration::from_secs(1));
         let mut run = Run::new(cfg, draw);
         let xid = run.discover().xid;
         for _ in 0..5 {
@@ -246,9 +241,8 @@ fn node_specific_identifiers_are_compared_whole() {
     let ours = node_identifier(1);
     let other = node_identifier(2);
     for draw in ALL_DRAWS {
-        let mut cfg = config(HW);
-        cfg.client_id = Some(ours.clone());
-        let mut run = Run::new(cfg, draw);
+        let id = ClientId::Octets(ours.clone().leak());
+        let mut run = Run::new(config(HW).client_id(id), draw);
         let discover = run.discover();
         run.receive(offer(discover.xid, 1000).option(61, &other).bytes());
         assert_eq!(run.c.phase(), Phase::Selecting);
