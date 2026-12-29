@@ -28,6 +28,8 @@ mod cubic_one_cut;
 #[cfg(feature = "cubic")]
 mod cubic_reno_friendly;
 #[cfg(feature = "cubic")]
+mod cubic_shares;
+#[cfg(feature = "cubic")]
 mod cubic_sync;
 mod data_past_prediction_limit;
 mod deferred_reset_far_clock;

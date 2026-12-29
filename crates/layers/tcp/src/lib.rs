@@ -56,7 +56,8 @@ pub(crate) use congestion::{Congestion, Recovery, Repair};
 #[cfg(test)]
 #[cfg(feature = "cubic")]
 pub(crate) use congestion::{
-    Cubic, cubic_k_ms, cubic_new_ack, cubic_on_loss, cubic_ssthresh, cubic_timeout, cubic_w, icbrt,
+    Cubic, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss, cubic_ssthresh, cubic_timeout,
+    cubic_w, cubic_w_max_update, icbrt,
 };
 pub use conn::Conn;
 pub use conn::MIN_SEND_MSS;
