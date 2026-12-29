@@ -246,6 +246,36 @@ theorem hostReceiveRefusedOk_nil {settled : Nat → Nat → Prop} :
     HostReceiveRefusedOk (Message := Message) [] settled :=
   fun i _ _ _ hi => by simp at hi
 
+theorem releaseClosesOk_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} :
+    ReleaseClosesOk (Message := Message) cfgOf secret tolPpm cfg [] cookies :=
+  fun _ _ _ _ _ h => by simp at h
+
+/-- `ReleaseClosesOk` holds on when what is added puts no RELEASE
+without its CLOSE in the host log. -/
+theorem releaseClosesOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {l d : List (CallsEv Message)}
+    (h : ReleaseClosesOk cfgOf secret tolPpm cfg l cookies)
+    (hd : ∀ e ∈ d, ∀ t nm x, toHostLog [e] = [.conn nm x] → x.ev ≠ .entry (.user t .release)) :
+    ReleaseClosesOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
+  intro i e t nm x hi alone release
+  by_cases lt : i < l.length
+  · rw [List.getElem?_append_left lt] at hi
+    rw [List.take_append_of_le_length (Nat.le_of_lt lt)]
+    exact h i e t nm x hi alone release
+  · rw [List.getElem?_append_right (by omega)] at hi
+    exact (hd e (List.mem_of_getElem? hi) t nm x alone release).elim
+
+/-- An event with nothing for the program above holds no RELEASE. -/
+theorem CallsEv.no_release_of_above_nil {e : CallsEv Message} (own : CallsEv.above e = []) {t nm : Nat}
+    {x : Tagged Message} (alone : toHostLog [e] = [.conn nm x]) : x.ev ≠ .entry (.user t .release) := by
+  intro release
+  obtain ⟨_, _, _⟩ := x
+  cases release
+  cases e with
+  | unsentSeg _ _ _ _ _ lost => cases lost <;> simp [toHostLog] at alone
+  | _ => simp_all [toHostLog, CallsEv.above, HostEv.above, Tagged.above, Ev.above]
+
 /-- `PathLimitOk` of a log holds of each prefix. -/
 theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
@@ -469,7 +499,7 @@ theorem form_allowed_nil {cookies : Option Cookie.Tag} :
   let ⟨cs, reads⟩ := HostForm.form_allowed_nil
   ⟨⟨cs, reads, .nil⟩, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
-    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
+    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil, releaseClosesOk_nil⟩
 
 /-- The empty log is `Finished`. -/
 theorem form_finished_nil {cookies : Option Cookie.Tag} :
@@ -479,7 +509,7 @@ theorem form_finished_nil {cookies : Option Cookie.Tag} :
   exact ⟨⟨cs, hreads, .nil, fun _ hm => by simp [toHostLog, names] at hm,
     fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
-    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
+    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil, releaseClosesOk_nil⟩
 
 /-- The empty log is `Recoverable` from time 0, matching
 `Machines.Calls.OnTimeAt.start`. -/
@@ -703,7 +733,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
     (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies)
     (hpath : PathLimitOk cfgOf secret tolPpm cfg l cookies)
-    (hrecv : HostReceiveRefusedOk l settled) (t : Nat) :
+    (hrecv : HostReceiveRefusedOk l settled)
+    (hrel : ReleaseClosesOk cfgOf secret tolPpm cfg l cookies) (t : Nat) :
     (form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t := by
   let t' := max t ((form Message cfgOf secret tolPpm cfg cookies settled).latest l)
   let dr := drainAll (Message := Message) t' st prs
@@ -765,10 +796,12 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
       exact hch
     · exact pathLimitOk_append hpath fun x hx => CallsEv.sizeQuiet_of_below_nil
         (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) t' st prs x hx).1
-    · refine hostReceiveRefusedOk_append hrecv fun x hx => ?_
-      have hown := (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
-        (cfg := cfg) t' st prs x hx).2
-      cases x <;> first | rfl | simp [form, CallsEv.above] at hown
+    · have own : ∀ x ∈ dr, x.above = [] := fun x hx =>
+        (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) t' st prs x hx).2
+      refine ⟨hostReceiveRefusedOk_append hrecv fun x hx => ?_,
+        releaseClosesOk_append hrel fun x hx _ _ _ => CallsEv.no_release_of_above_nil (own x hx)⟩
+      have hown := own x hx
+      cases x <;> first | rfl | simp [CallsEv.above] at hown
 
 end Bridge
 
