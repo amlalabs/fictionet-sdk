@@ -3,25 +3,20 @@
 //! rate, the bound on debt, and the table of accounts.
 
 use fictionet_core::{Address, Endpoint};
-use fictionet_engine_dns::responder::rate::{Account, RateConfig, RateLimit, Verdict};
+use fictionet_engine_dns::responder::rate::{Account, BuildError, Builder, RateLimit, Verdict};
 
 fn v4(a: [u8; 4]) -> Endpoint {
     Endpoint::new(Address::V4(a), 4000)
 }
 
-fn limit(config: RateConfig, rows: usize) -> RateLimit<Vec<Account>> {
-    RateLimit::new(config, vec![Account::EMPTY; rows]).expect("valid settings")
+fn limit(responses_per_second: u32, rows: usize) -> Builder<Vec<Account>> {
+    RateLimit::builder(responses_per_second, vec![Account::EMPTY; rows])
 }
 
-/// BIND's defaults limit nothing: no account is needed.
+/// A rate of 0 limits nothing, and no account is needed.
 #[test]
-fn the_defaults_are_binds_and_limit_nothing() {
-    assert_eq!(RateConfig::DEFAULT.responses_per_second, 0);
-    assert_eq!(RateConfig::DEFAULT.window_s, 15);
-    assert_eq!(RateConfig::DEFAULT.slip, 2);
-    assert_eq!(RateConfig::DEFAULT.ipv4_prefix_bits, 24);
-    assert_eq!(RateConfig::DEFAULT.ipv6_prefix_bits, 56);
-    let mut r = limit(RateConfig::DEFAULT, 0);
+fn a_rate_of_zero_limits_nothing() {
+    let mut r = limit(0, 0).build().unwrap();
     for _ in 0..1000 {
         assert_eq!(r.reply(&v4([10, 0, 0, 1]), 0), Verdict::Send);
     }
@@ -31,7 +26,7 @@ fn the_defaults_are_binds_and_limit_nothing() {
 /// sent truncated (slip 2) and the rest are dropped, for the whole /24.
 #[test]
 fn replies_over_the_rate_slip_and_drop_per_prefix() {
-    let mut r = limit(RateConfig::with_rate(5), 8);
+    let mut r = limit(5, 8).build().unwrap();
     for i in 0..5u8 {
         assert_eq!(r.reply(&v4([10, 0, 0, i]), 0), Verdict::Send);
     }
@@ -56,11 +51,7 @@ fn replies_over_the_rate_slip_and_drop_per_prefix() {
 /// second of credit after a short one only pays debt.
 #[test]
 fn debt_is_bounded_by_the_window() {
-    let config = RateConfig {
-        slip: 0,
-        ..RateConfig::with_rate(2)
-    };
-    let mut r = limit(config, 4);
+    let mut r = limit(2, 4).slip(0).build().unwrap();
     let a = v4([192, 0, 2, 1]);
     let mut sent = 0;
     for _ in 0..10_000 {
@@ -79,7 +70,7 @@ fn debt_is_bounded_by_the_window() {
 /// nothing while its account is in debt.
 #[test]
 fn whole_replies_are_at_most_the_rate_per_second() {
-    let mut r = limit(RateConfig::with_rate(3), 2);
+    let mut r = limit(3, 2).build().unwrap();
     let a = v4([198, 51, 100, 7]);
     for second in 0..20u64 {
         for ms in [0, 300, 600] {
@@ -100,7 +91,7 @@ fn whole_replies_are_at_most_the_rate_per_second() {
 /// account used least recently is taken.
 #[test]
 fn ipv6_prefixes_and_a_full_table() {
-    let mut r = limit(RateConfig::with_rate(1), 2);
+    let mut r = limit(1, 2).build().unwrap();
     let mut a = [0u8; 16];
     a[0] = 0x20;
     a[1] = 0x01;
@@ -118,34 +109,57 @@ fn ipv6_prefixes_and_a_full_table() {
     assert_eq!(r.reply(&ep(a), 2000), Verdict::Send);
 }
 
-/// Settings BIND refuses are refused.
+/// Settings BIND refuses are refused, each by its name.
 #[test]
 fn settings_outside_binds_ranges_are_refused() {
-    let rows = || vec![Account::EMPTY; 1];
-    let bad = [
-        RateConfig {
-            window_s: 0,
-            ..RateConfig::with_rate(5)
-        },
-        RateConfig {
-            window_s: 3601,
-            ..RateConfig::with_rate(5)
-        },
-        RateConfig {
-            slip: 11,
-            ..RateConfig::with_rate(5)
-        },
-        RateConfig {
-            ipv4_prefix_bits: 33,
-            ..RateConfig::with_rate(5)
-        },
-        RateConfig {
-            ipv6_prefix_bits: 129,
-            ..RateConfig::with_rate(5)
-        },
+    let one = || limit(5, 1);
+    let (least, most) = (1, 3600);
+    let refused = [
+        (
+            one().window_s(0),
+            BuildError::Window {
+                seconds: 0,
+                least,
+                most,
+            },
+        ),
+        (
+            one().window_s(3601),
+            BuildError::Window {
+                seconds: 3601,
+                least,
+                most,
+            },
+        ),
+        (
+            one().slip(11),
+            BuildError::Slip {
+                every: 11,
+                most: 10,
+            },
+        ),
+        (
+            one().ipv4_prefix_bits(33),
+            BuildError::Ipv4Prefix { bits: 33, most: 32 },
+        ),
+        (
+            one().ipv6_prefix_bits(129),
+            BuildError::Ipv6Prefix {
+                bits: 129,
+                most: 128,
+            },
+        ),
+        (limit(5, 0), BuildError::NoAccounts),
     ];
-    for config in bad {
-        assert!(RateLimit::new(config, rows()).is_none(), "{config:?}");
+    for (builder, error) in refused {
+        assert_eq!(builder.build().err(), Some(error));
     }
-    assert!(RateLimit::new(RateConfig::with_rate(5), Vec::new()).is_none());
+    let edges = one().window_s(3600).slip(10);
+    assert!(
+        edges
+            .ipv4_prefix_bits(32)
+            .ipv6_prefix_bits(128)
+            .build()
+            .is_ok()
+    );
 }

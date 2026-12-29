@@ -2,13 +2,13 @@
 //! `rate-limit` does it (BIND 9 Administrator Reference Manual, "Response
 //! Rate Limiting"; `lib/dns/rrl.c`).
 //!
-//! Each source prefix (the client's address cut to [`RateConfig::ipv4_prefix_bits`]
-//! or [`RateConfig::ipv6_prefix_bits`]) has an account that "earns a
+//! Each source prefix (the client's address cut to [`Builder::ipv4_prefix_bits`]
+//! or [`Builder::ipv6_prefix_bits`]) has an account that "earns a
 //! specified number of credits every second" and that each reply "debits
 //! by one". "Responses are dropped or truncated while the account is
 //! negative", and "the account cannot become more positive than the
 //! per-second limit or more negative than window times the per-second
-//! limit". Of the replies over the limit, every [`RateConfig::slip`]th is
+//! limit". Of the replies over the limit, every [`Builder::slip`]th is
 //! sent as a small truncated reply (TC set) instead of being dropped, so
 //! that a client whose address was spoofed can still ask over TCP.
 //!
@@ -22,59 +22,19 @@
 
 use fictionet_core::{Address, Endpoint};
 
-/// BIND's `responses-per-second` default: 0, no limit.
-pub const RESPONSES_PER_SECOND_DEFAULT: u32 = 0;
-/// BIND's `window` default: 15 seconds.
-pub const WINDOW_S_DEFAULT: u32 = 15;
-/// The longest `window` BIND accepts: 3,600 seconds.
-pub const WINDOW_S_MAX: u32 = 3600;
-/// BIND's `slip` default: every second reply over the limit is sent
-/// truncated.
-pub const SLIP_DEFAULT: u32 = 2;
-/// The largest `slip` BIND accepts.
-pub const SLIP_MAX: u32 = 10;
-/// BIND's `ipv4-prefix-length` default: 24 bits.
-pub const IPV4_PREFIX_BITS_DEFAULT: u8 = 24;
-/// BIND's `ipv6-prefix-length` default: 56 bits.
-pub const IPV6_PREFIX_BITS_DEFAULT: u8 = 56;
+mod builder;
+pub use builder::{BuildError, Builder};
 
-/// The settings of response rate limiting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RateConfig {
+/// The settings, as [`Builder`] checked them.
+#[derive(Clone, Copy, Debug)]
+struct Config {
     /// Credits each account earns per second, and the most it holds. 0
     /// turns rate limiting off.
-    pub responses_per_second: u32,
-    /// How far into debt an account may go, in seconds of credit: 1 to
-    /// [`WINDOW_S_MAX`].
-    pub window_s: u32,
-    /// Every `slip`th reply over the limit is sent truncated, the others
-    /// are dropped; 0 drops them all, 1 truncates them all. At most
-    /// [`SLIP_MAX`].
-    pub slip: u32,
-    /// The bits of an IPv4 source that name its account: at most 32.
-    pub ipv4_prefix_bits: u8,
-    /// The bits of an IPv6 source that name its account: at most 128.
-    pub ipv6_prefix_bits: u8,
-}
-
-impl RateConfig {
-    /// BIND's defaults, under which nothing is limited.
-    pub const DEFAULT: Self = Self {
-        responses_per_second: RESPONSES_PER_SECOND_DEFAULT,
-        window_s: WINDOW_S_DEFAULT,
-        slip: SLIP_DEFAULT,
-        ipv4_prefix_bits: IPV4_PREFIX_BITS_DEFAULT,
-        ipv6_prefix_bits: IPV6_PREFIX_BITS_DEFAULT,
-    };
-
-    /// BIND's defaults, with `responses_per_second` credits per second.
-    #[must_use]
-    pub const fn with_rate(responses_per_second: u32) -> Self {
-        Self {
-            responses_per_second,
-            ..Self::DEFAULT
-        }
-    }
+    responses_per_second: u32,
+    window_s: u32,
+    slip: u32,
+    ipv4_prefix_bits: u8,
+    ipv6_prefix_bits: u8,
 }
 
 /// The account of one source prefix.
@@ -116,53 +76,13 @@ pub enum Verdict {
     Drop,
 }
 
-/// Response rate limiting over the accounts arena `T`.
+/// Response rate limiting, with its accounts in `T`.
 pub struct RateLimit<T: AsRef<[Account]> + AsMut<[Account]>> {
-    config: RateConfig,
+    config: Config,
     accounts: T,
 }
 
 impl<T: AsRef<[Account]> + AsMut<[Account]>> RateLimit<T> {
-    /// Rate limiting with `config`, keeping its accounts in `accounts`.
-    /// `None` when a setting is outside what BIND accepts (the window
-    /// outside 1 to 3,600 seconds, slip above 10, a prefix longer than the
-    /// address), or when the rate is not 0 and there is no account row.
-    pub fn new(config: RateConfig, mut accounts: T) -> Option<Self> {
-        if (config.window_s == 0) | (config.window_s > WINDOW_S_MAX) {
-            return None;
-        }
-        if (config.slip > SLIP_MAX)
-            | (config.ipv4_prefix_bits > 32)
-            | (config.ipv6_prefix_bits > 128)
-        {
-            return None;
-        }
-        let rows = accounts.as_mut();
-        let count = rows.len();
-        if (config.responses_per_second != 0) & (count == 0) {
-            return None;
-        }
-        let mut at = 0;
-        while at < rows.len() {
-            rows[at] = Account::EMPTY;
-            at += 1;
-        }
-        Some(Self { config, accounts })
-    }
-
-    /// No rate limiting (BIND's default), with `accounts` unused.
-    pub const fn unlimited(accounts: T) -> Self {
-        Self {
-            config: RateConfig::DEFAULT,
-            accounts,
-        }
-    }
-
-    /// The settings.
-    pub const fn config(&self) -> RateConfig {
-        self.config
-    }
-
     /// Counts a UDP reply to `client` at `now_ms` milliseconds: whether to
     /// send it whole, truncated, or not at all.
     pub fn reply(&mut self, client: &Endpoint, now_ms: u64) -> Verdict {
@@ -260,7 +180,7 @@ fn cut<const N: usize>(octets: [u8; N], bits: u8) -> [u8; N] {
 
 /// The credits `account` earned since its last reply: the rate per
 /// second, up to the rate; a full account after more than a window.
-fn credit(account: &mut Account, config: &RateConfig, now_s: u64) {
+fn credit(account: &mut Account, config: &Config, now_s: u64) {
     if now_s <= account.second {
         return;
     }
@@ -285,7 +205,7 @@ fn credit(account: &mut Account, config: &RateConfig, now_s: u64) {
 /// One reply's debit: sent while the account is not negative; past that,
 /// the account stays at least minus `window_s` times the rate, and every
 /// `slip`th reply over the limit is sent truncated.
-fn debit(account: &mut Account, config: &RateConfig) -> Verdict {
+fn debit(account: &mut Account, config: &Config) -> Verdict {
     account.balance -= 1;
     if account.balance >= 0 {
         return Verdict::Send;
