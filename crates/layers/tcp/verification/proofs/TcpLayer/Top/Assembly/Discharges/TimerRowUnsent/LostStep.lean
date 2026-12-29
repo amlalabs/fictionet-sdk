@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainFits
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Calls
@@ -364,7 +364,7 @@ theorem lost_unsent_step
       unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (TcpLayerSizeRefusal.sizeCallsLost_not_unmatched nm inc.pair t limit.val tx more none),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      TcpLayerSizeRefusal.pathAndReceiveOk_append_sizeCallsLost nm inc.pair t limit.val tx more none
+      TcpLayerSizeRefusal.lastRulesOk_append_sizeCallsLost nm inc.pair t limit.val tx more none
         rel'.kept.allowed.2.2.2.2.2.2 loweredAll⟩
   have keptB : Kept r tcpReading (L ++ esB)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) := by
@@ -418,7 +418,7 @@ theorem lost_unsent_step
           · rfl
           · exact htx)⟩, ownsB⟩)
       (TcpLayerSizeRefusal.sizeCallsLost_not_unmatched nm inc.pair t limit.val tx more none)
-      (fun old => TcpLayerSizeRefusal.pathAndReceiveOk_append_sizeCallsLost nm inc.pair t limit.val tx
+      (fun old => TcpLayerSizeRefusal.lastRulesOk_append_sizeCallsLost nm inc.pair t limit.val tx
         more none old loweredAll)
     intro j r0 cur hact
     rcases active_after stepB hRows j r0 cur hact with ⟨hj, hr0, hcur⟩ | ⟨hne_j, hprev⟩

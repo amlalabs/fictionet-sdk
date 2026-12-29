@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpProtoSpec.SendStream
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
@@ -74,7 +74,7 @@ theorem closed_dataUser_step
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -524,7 +524,7 @@ theorem closed_dataUser_step
     ⟨⟨cs', hreads', hrows'.timers_kept⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
      ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
+      TcpLayerTopDataRelOnTime.lastRulesOk_snoc_dataUser pathOk he⟩
   have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
@@ -545,7 +545,7 @@ theorem closed_dataUser_step
   refine recoverable_of_tcpTopInv_step hrecover hclock hreads hrows hclock' hqueue' hreads' hrows'
     hsub latestLe (Nat.le_of_eq hlat') ?_ ?_
     (unmatchedIcmpOk_append unmatched (by simp [ev]))
-    (pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet]))
+    (TcpLayerTopDataRelOnTime.lastRulesOk_snoc_dataUser pathOk he)
   · intro i r0 inc' active
     obtain ⟨different, old⟩ := hact_back i r0 inc' active
     exact .inl ⟨by simp [cs', hother_id_ne i r0 different], old.in_names⟩

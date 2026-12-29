@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpCalls
 import RfcFormTcpCalls.Bridge
 import LayerRfc

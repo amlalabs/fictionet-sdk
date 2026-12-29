@@ -225,8 +225,8 @@ private theorem refused_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat �
 theorem allowed_settled {l : List (CallsEv Msg)} {settled : Nat → Nat → Prop}
     (allowed : (openResolutionForm config deviceMtu key cookieKey).Allowed l) :
     (openResolutionForm config deviceMtu key cookieKey settled).Allowed l := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8⟩, trace⟩ := allowed
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono (fun _ _ => False.elim) h8⟩, trace⟩
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, trace⟩ := allowed
+  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono (fun _ _ => False.elim) h8, h9⟩, trace⟩
 
 /-- Names once settled stay settled. -/
 theorem settledBefore_append {l : List TcpSettleEv} (m : List TcpSettleEv) (i nm : Nat)
@@ -272,15 +272,15 @@ private theorem allowed_settled_append {l : List TcpSettleEv} {l₀ : List (Call
     (m : List TcpSettleEv)
     (allowed : (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Allowed l₀) :
     (openResolutionForm config deviceMtu key cookieKey (SettledBefore (l ++ m))).Allowed l₀ := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8⟩, trace⟩ := allowed
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono (settledBefore_append m) h8⟩, trace⟩
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, trace⟩ := allowed
+  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono (settledBefore_append m) h8, h9⟩, trace⟩
 
 private theorem finished_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat → Prop}
     (more : ∀ i nm, s₁ i nm → s₂ i nm)
     (finished : (openResolutionForm config deviceMtu key cookieKey s₁).Finished l) :
     (openResolutionForm config deviceMtu key cookieKey s₂).Finished l := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8⟩, trace⟩ := finished
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono more h8⟩, trace⟩
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, trace⟩ := finished
+  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono more h8, h9⟩, trace⟩
 
 /-- What can be finished stays so when more names are settled. -/
 theorem recoverable_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat → Prop} {t : Nat}

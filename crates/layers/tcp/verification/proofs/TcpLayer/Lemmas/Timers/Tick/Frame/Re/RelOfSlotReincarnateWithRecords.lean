@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -189,7 +189,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
       ClosedIncOk config key cookieKey deviceMtu (l ++ es) n c)
     (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hpathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hpathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
     (hkept : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
       Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (paws : ie.agreed.pawsEnabled = true ∧ cn.agreed.pawsEnabled = true)
@@ -610,7 +610,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
         t ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
       ClosedIncOk config key cookieKey deviceMtu (l ++ es) n c)
     (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
-    (hpathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
+    (hpathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey))
     (hkept : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
       Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (paws : ie.agreed.pawsEnabled = true ∧ cn.agreed.pawsEnabled = true)
@@ -730,8 +730,8 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     intro event member t feedback equal
     subst event
     cases (hsilent _ member).1
-  · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 sized
-      fun event member => CallsEv.receiveQuiet_of_above_nil (hsilent event member).2.1
+  · exact lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 sized
+      fun event member => CallsEv.callQuiet_of_above_nil (hsilent event member).2.1
   · exact TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
 
 #print axioms rel_of_slot_reincarnate_with_records

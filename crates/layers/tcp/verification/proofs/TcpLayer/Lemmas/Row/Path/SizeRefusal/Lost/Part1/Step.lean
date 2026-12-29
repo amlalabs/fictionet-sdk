@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
@@ -383,7 +383,7 @@ theorem lost_part1
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more none),
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-        pathAndReceiveOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
+        lastRulesOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
     refine TcpLayerTopDataKept.kept_step rel'.kept allowed ?_ ?_ ?_ ?_
     · change es1.flatMap CallsEv.below = _
       rw [sizeCalls_below]

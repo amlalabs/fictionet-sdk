@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -207,11 +207,11 @@ private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (
     exact he.2.2.2.1)
 
 /-- `Allowed` survives a neutral event at a time no earlier than the log's,
-when the last two rules do. -/
+when the last three rules do. -/
 theorem allowed_neutral_of_last {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed l)
-    (last : PathAndReceiveOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e])
+    (last : LastRulesOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e])
       (tcpCookieTags cookieKey)) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) := by
   obtain ⟨h1, h2, h3, h4, hi, ht⟩ := h
@@ -243,7 +243,7 @@ theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (quiet : e.receiveQuiet = true := by rfl) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) :=
   allowed_neutral_of_last rb key he het hlt h (by
-    simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) he.1 quiet he.2.2.2.2).mpr
+    simpa using (lastRulesOk_insert_hostless (l := l) (m := []) he.1 quiet he.2.2.2.2).mpr
       (by simpa using h.2.2.2.2.2.2))
 
 /-- `Finished` of `l ++ m` gives `Finished` of `l ++ [e] ++ m` for a neutral
@@ -277,7 +277,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
   · exact (unmatched_neutral rb key he).mpr hi
   · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
-      (pathAndReceiveOk_insert_hostless he.1 quiet he.2.2.2.2).mpr ht.2⟩
+      (lastRulesOk_insert_hostless he.1 quiet he.2.2.2.2).mpr ht.2⟩
 
 /-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
 `e` that is no deferral. -/
@@ -310,7 +310,7 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
   · exact List.Pairwise.sublist ((List.sublist_append_left l [e]).append (List.Sublist.refl m)) hnd'
   · exact (unmatched_neutral rb key he).mp hi
   · exact ⟨by simpa only [HostChallengeThrottleOk, ← hh] using ht.1,
-      pathAndReceiveOk_drop_hostless he.1 ht.2⟩
+      lastRulesOk_drop_hostless he.1 ht.2⟩
 
 /-- A log recoverable from `t` after a neutral event that is no deferral was
 recoverable from any time up to `t` before it. -/
@@ -365,7 +365,7 @@ theorem kept_refused {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
       (h ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
   refine ⟨allowed_neutral_of_last rb key (neutral_hostRefused t (.call nm c) why) rfl hlt hal
-    (pathAndReceiveOk_snoc_hostRefused hal.2.2.2.2.2.2 (by rintro _ ⟨⟩; exact ⟨given rfl, .inl trivial⟩)), ?_, ?_, ?_, ?_⟩
+    (lastRulesOk_snoc_hostRefused hal.2.2.2.2.2.2 (by rintro _ ⟨⟩; exact ⟨given rfl, .inl trivial⟩)), ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, hbe, tookBelow_append]
     simp [tookBelow, CallsEv.below]
     rfl

@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -69,7 +69,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
-    (quiet : ev.receiveQuiet = true := by receive_quiet) (sized : ev.sizeQuiet = true := by rfl) :
+    (quiet : ev.receiveQuiet = true := by rfl) (sized : ev.sizeQuiet = true := by rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
@@ -165,7 +165,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact hf3
     · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
       refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_,
-        (pathAndReceiveOk_insert_hostless hthl quiet sized).mp pathOk⟩
+        (lastRulesOk_insert_hostless hthl quiet sized).mp pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
@@ -175,7 +175,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hall' : r.Allowed (l ++ [ev]) := by
     obtain ⟨ha1, ha2, ha3, _, _, throttle, pathOk⟩ := hRel.kept.allowed
     refine ⟨?_, ?_, ?_, hnd', icmp, ?_,
-      by simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) hthl quiet sized).mpr (by simpa using pathOk)⟩
+      by simpa using (lastRulesOk_insert_hostless (l := l) (m := []) hthl quiet sized).mpr (by simpa using pathOk)⟩
     · exact allowedReading_append ha1 hthl (quiet_keeps_none (List.forall_mem_singleton.mpr sized))
     · rwa [howed_eq]
     · rwa [hrep_eq]
@@ -296,7 +296,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact hf3
     · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
       refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_,
-        (pathAndReceiveOk_insert_hostless hthl quiet sized).mpr pathOk⟩
+        (lastRulesOk_insert_hostless hthl quiet sized).mpr pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
@@ -326,7 +326,7 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
-    (quiet : ev.receiveQuiet = true := by receive_quiet) (sized : ev.sizeQuiet = true := by rfl) :
+    (quiet : ev.receiveQuiet = true := by rfl) (sized : ev.sizeQuiet = true := by rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]

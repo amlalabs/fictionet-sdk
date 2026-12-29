@@ -127,13 +127,17 @@ theorem step_status_or_setting_conn_plus
   let ev : CallsEv Msg := .host he
   have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
+  obtain ⟨hAt, _, related, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
     now eff i row row' uc H.toRel hR hRows hNB hDue heff hslot hne_cl owned hfields hcnt_eq
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le
     (Or.inl huc) (fun _ => hsettings_new) (fun _ => hreads_new) hbelow habove hup hdown
     (fun eq => (notRelease eq).elim) hkept.retry_since hr2
-  simp only [notRelease, ↓reduceIte] at hRel' hAt hOT
+  simp only [notRelease, ↓reduceIte] at hAt related
+  obtain ⟨hRel', hOT⟩ := related (lastRulesOk_append H.kept.allowed.2.2.2.2.2.2 (by simp [CallsEv.sizeQuiet])
+    fun e member => by
+      rw [List.mem_singleton.mp member]
+      cases uc <;> first | rfl | exact (notRelease rfl).elim)
   refine ⟨?_, hAt, hOT⟩
   have hpres := hstep.preserves
   have hnc_uc : uc ≠ .close := TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting huc

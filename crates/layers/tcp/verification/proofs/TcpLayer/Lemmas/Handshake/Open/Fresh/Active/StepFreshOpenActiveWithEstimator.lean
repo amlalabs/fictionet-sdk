@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
@@ -348,7 +348,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [ev, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [ev, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]
       simp [ev, he, tg, xs, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below, tookBelow]

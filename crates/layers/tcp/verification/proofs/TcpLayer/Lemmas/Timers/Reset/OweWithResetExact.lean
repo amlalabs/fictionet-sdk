@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -138,11 +138,11 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
       rw [eq] at hbelow
       cases hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
-        pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
+        lastRulesOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
           simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)
           (fun x hx => by
             simp only [List.mem_singleton] at hx; subst hx
-            exact CallsEv.receiveQuiet_of_above_nil habove)⟩
+            exact CallsEv.callQuiet_of_above_nil habove)⟩
   · rw [List.flatMap_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = _
     rw [hbelow, List.append_nil, List.append_nil]
@@ -196,11 +196,11 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       rw [eq] at hbelow
       cases hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
-        pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
+        lastRulesOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
           simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)
           (fun x hx => by
             simp only [List.mem_singleton] at hx; subst hx
-            exact CallsEv.receiveQuiet_of_above_nil habove)⟩
+            exact CallsEv.callQuiet_of_above_nil habove)⟩
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = tookBelow tcpReading [] h ++ ([] ++ [])
     rw [hbelow, List.append_nil, List.append_nil, List.append_nil]
@@ -256,10 +256,10 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
       rw [eq] at hbelow
       cases f <;> simp [tcpRefusalOf, IpRefusal.below, CallsEv.below] at hbelow
     · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
-        TcpLayerSizeRefusal.pathLimitOk_snoc_read hKept.allowed.2.2.2.2.2.2.1 sized,
-        hostReceiveRefusedOk_append hKept.allowed.2.2.2.2.2.2.2 (fun x hx => by
+        lastRulesOk_append_of_path hKept.allowed.2.2.2.2.2.2
+          (TcpLayerSizeRefusal.pathLimitOk_snoc_read hKept.allowed.2.2.2.2.2.2.1 sized) (fun x hx => by
           simp only [List.mem_singleton] at hx; subst hx
-          exact CallsEv.receiveQuiet_of_above_nil habove)⟩
+          exact CallsEv.callQuiet_of_above_nil habove)⟩
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =
       tookBelow tcpReading [] h ++ ([] ++ ([(tcpRefusalOf f).below] ++ []))

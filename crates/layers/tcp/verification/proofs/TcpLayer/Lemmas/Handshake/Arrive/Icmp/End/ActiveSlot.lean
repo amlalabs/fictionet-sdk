@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
@@ -190,7 +190,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have finalReads := opening_hard_icmp_host_reads_last reads rows.handOffs_complete active opening role init oldRecord
     ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE []
-  obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
+  obtain ⟨host, _, noWire, noOpen, tagTime, silent, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie false reported
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
@@ -293,8 +293,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       recordClosed, fun live => (live closed).elim, fun _ => recordClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2 sized
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
+    noUnmatched (lastRulesOk_append rel.kept.allowed.2.2.2.2.2.2 sized
+      (fun x hx => CallsEv.callQuiet_of_above_nil (silent x hx).1))
     (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
@@ -335,8 +335,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
               Entry.discards])⟩⟩
   refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
     (sized := sized_of_quiet (fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
-    (quiet := fun e he => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+    (quiet := fun e he => CallsEv.callQuiet_of_above_nil (silent e he).1)
     rel.clock_inv reads rows postRel.clock_inv
     postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
     active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent

@@ -291,9 +291,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
       (quiet := fun e found => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp found
         exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
-      (receiveQuiet := fun e found => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp found
-        exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+      (callQuiet := fun e found => CallsEv.callQuiet_of_above_nil (facts e found).2.1)
       (recordsFit := fun cs' => cs' = records) (stillReopen := fun _ => rfl)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff noHandoff)
       (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay (.inl (by

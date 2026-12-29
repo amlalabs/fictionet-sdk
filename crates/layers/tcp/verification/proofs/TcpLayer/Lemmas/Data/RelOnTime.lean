@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -177,7 +177,7 @@ theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws 
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns deviceMtu mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
     (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
-    (hpath' : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
+    (hpath' : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' t := by
   classical
   have hrec_latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
@@ -248,6 +248,16 @@ theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws 
       · exact Or.inr (Or.inr hdef)
     · exact Or.inr (Or.inl (by omega))
 
+/-- A SEND or RECEIVE, taken or refused by the record, breaks none of the last three rules. -/
+theorem lastRulesOk_snoc_dataUser {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}
+    {l : List (CallsEv Msg)} {nm : Nat} {e : Entry Msg}
+    (old : LastRulesOk cfgOf secret tolPpm cfg l cookies settled) (he : IsDataUserEntry e) :
+    LastRulesOk cfgOf secret tolPpm cfg (l ++ [.host (.conn nm ⟨none, none, .entry e⟩)]) cookies settled :=
+  lastRulesOk_append old (by simp [CallsEv.sizeQuiet]) fun x member => by
+    rw [List.mem_singleton.mp member]
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+
 /-- A recorded user entry that preserves the selected incarnation's protocol
 history carries the existing recovery obligations across its actual host write. -/
 theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -276,9 +286,11 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
       (l ++ [ev]))
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
-    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
-    (quiet : ev.sizeQuiet = true := by rfl)
-    (receives : ev.receiveQuiet = true := by rfl) :
+    (rules : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+        (tcpCookieTags cookieKey) →
+      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
+        (tcpCookieTags cookieKey))
+    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
@@ -298,9 +310,7 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
       exact notIcmp t' ic)
   refine recoverable_of_tcpTopInv_step hrec hclock hreads hrows hclock' hqueue' hreads' hrows'
     hsub hle_l hle' ?_ ?_ hicmp'
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec)
-      (by intro x hx; rw [List.mem_singleton] at hx; subst hx; exact quiet)
-      (by intro x hx; rw [List.mem_singleton] at hx; subst hx; exact receives))
+    (rules (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec))
   · intro i row' inc' hact
     by_cases hnm_eq : slotRecordId i row' = nm0
     · right
@@ -389,7 +399,7 @@ theorem onTime_snoc_dataUser_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : Tc
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
       exact proj_snoc_none _ _ rfl
   exact onTime_snoc_entry_step hproto_last' ht_e hnm0 hcs_nm0 hclock hreads hrows
-    hlast_live hclock' hqueue' hreads' hrows' rfl rfl
+    hlast_live hclock' hqueue' hreads' hrows' rfl rfl fun old => lastRulesOk_snoc_dataUser old he
 
 #print axioms recoverable_of_ge
 #print axioms inc_entries_time_le_of_host_le

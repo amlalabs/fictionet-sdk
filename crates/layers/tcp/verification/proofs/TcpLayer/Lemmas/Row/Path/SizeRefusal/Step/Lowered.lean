@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Sack.SkipsReported
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
@@ -472,7 +472,7 @@ theorem size_refusal_send_lowered_step
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more current),
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-        pathAndReceiveOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
+        lastRulesOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
     refine TcpLayerTopDataKept.kept_step rel'.kept allowed ?_ ?_ ?_ ?_
     · change es'.flatMap CallsEv.below = _
       rw [hes', sizeCalls_below]

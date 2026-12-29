@@ -396,7 +396,7 @@ theorem synSent_due_tick_plus
             (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
             (recordsFit := fun cs' => cs' = records)
             (quiet := fun x found => CallsEv.sizeQuiet_of_below_nil (quiet x found).1)
-            (receiveQuiet := fun x found => CallsEv.receiveQuiet_of_above_nil (quiet x found).2.1)
+            (callQuiet := fun x found => CallsEv.callQuiet_of_above_nil (quiet x found).2.1)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)

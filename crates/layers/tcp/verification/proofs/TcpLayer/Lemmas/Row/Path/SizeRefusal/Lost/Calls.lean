@@ -124,18 +124,18 @@ theorem pathLimitOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → Loc
       exact lowered cs hr
     · exact sizeRefusalOk_of_quiet quiet
 
-/-- The last two rules of the form across the calls of a lost segment whose limit
+/-- The last three rules of the form across the calls of a lost segment whose limit
 lowers the path limit. -/
-theorem pathAndReceiveOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem lastRulesOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     {settled : Nat → Nat → Prop}
-    (h : PathAndReceiveOk cfgOf secret tolPpm cfg log cookies settled)
+    (h : LastRulesOk cfgOf secret tolPpm cfg log cookies settled)
     (lowered : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
       lowersPath (cfgOf secret) cs (toHostLog log) nm pair L = true) :
-    PathAndReceiveOk cfgOf secret tolPpm cfg (log ++ sizeCallsLost nm pair t L tx more current)
+    LastRulesOk cfgOf secret tolPpm cfg (log ++ sizeCallsLost nm pair t L tx more current)
       cookies settled :=
-  ⟨pathLimitOk_append_sizeCallsLost nm pair t L tx more current h.1 lowered,
-    hostReceiveRefusedOk_append h.2 (receiveQuiet_of_above fun _ => by
-      rw [sizeCallsLost_above]; exact List.not_mem_nil)⟩
+  lastRulesOk_append_of_path h (pathLimitOk_append_sizeCallsLost nm pair t L tx more current h.1 lowered)
+    fun x hx => CallsEv.callQuiet_of_above_nil
+      (List.flatMap_eq_nil_iff.mp (sizeCallsLost_above nm pair t L tx more current) x hx)
 
 end TcpLayerSizeRefusal

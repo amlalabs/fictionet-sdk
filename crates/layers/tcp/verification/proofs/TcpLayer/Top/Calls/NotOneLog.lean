@@ -53,7 +53,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   have neutral := aside.neutral
   have time : e.time = some s.clock.val := by cases aside <;> rfl
   have allowed := TcpLayerTopCloseLog.allowed_neutral_of_last config.receive_bytes key neutral time clock.ge
-    inv.kept.allowed (pathAndReceiveOk_append inv.kept.allowed.2.2.2.2.2.2
+    inv.kept.allowed (lastRulesOk_append inv.kept.allowed.2.2.2.2.2.2
       (fun x member => by rw [List.mem_singleton.mp member]; cases aside <;> rfl)
       (fun x member => by rw [List.mem_singleton.mp member]; cases aside <;> rfl))
   have keeps : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
@@ -68,8 +68,8 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   have sameOwed := TcpLayerTopCloseLog.owedState_neutral neutral (project l) []
   have sameReports := TcpLayerTopCloseLog.pendingReports_neutral neutral (project l) []
   simp only [List.append_nil] at sameHost sameOwed sameReports
-  have still : TcpLayerTopCloseFrame.Step mem s s := TcpLayerTopCloseStale.step_same inv.toRel (Nat.le_refl _)
-  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config inv.toRel reads
+  have still : TcpLayerTopCloseFrame.Step mem s s := TcpLayerTopCloseStale.step_same inv.clock_inv rows (Nat.le_refl _)
+  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config inv.toRel.hostInv reads
     rows notBefore due still
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, allowed.2.2.2.1,
       by cases aside <;> owed_resets_kept, fun _ kept => kept.append (by cases aside <;> simp)⟩

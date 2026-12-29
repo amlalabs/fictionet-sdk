@@ -2,9 +2,9 @@ import RfcFormTcpCalls
 
 /-! # What holds of each event of a log
 
-`PathLimitOk` and `TimerRunsWhileKept` ask something of each event of a log and of what the log told the host before
-it. `AtEach` is that shape. It holds on when the log grows by events for which it holds, and across an event that
-tells the host nothing. -/
+`PathLimitOk`, `ReleaseClosesOk` and `TimerRunsWhileKept` ask something of each event of a log and of what the log
+told the host before it. `AtEach` is that shape. It holds on when the log grows by events for which it holds, and
+across an event that tells the host nothing. -/
 
 namespace TcpProtoSpec
 namespace HostCalls
@@ -38,70 +38,59 @@ variable {P : List (HostEv Message) → CallsEv Message → Prop} {l d m : List 
 theorem AtEach.nil : AtEach P [] :=
   fun _ _ at_ => by simp at at_
 
+/-- The events of a joined log are judged by what the first part told the host, too. -/
+theorem atEach_append : AtEach P (l ++ d) ↔ AtEach P l ∧ AtEach (fun pre => P (toHostLog l ++ pre)) d := by
+  refine ⟨fun whole => ⟨fun i x at_ => ?_, fun i x at_ => ?_⟩, fun ⟨first, second⟩ i x at_ => ?_⟩
+  · have lt := (List.getElem?_eq_some_iff.mp at_).1
+    have found := whole i x (by rwa [List.getElem?_append_left lt])
+    rwa [List.take_append_of_le_length lt.le] at found
+  · have found := whole (l.length + i) x (by
+      rwa [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left])
+    rwa [List.take_length_add_append, toHostLog_append] at found
+  · by_cases lt : i < l.length
+    · rw [List.getElem?_append_left lt] at at_
+      rw [List.take_append_of_le_length lt.le]
+      exact first i x at_
+    · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
+      rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at at_
+      rw [List.take_length_add_append, toHostLog_append]
+      exact second k x at_
+
+theorem atEach_singleton : AtEach P [e] ↔ P [] e := by
+  refine ⟨fun whole => whole 0 e rfl, fun holds i x at_ => ?_⟩
+  cases i with
+  | zero => exact Option.some.inj at_ ▸ holds
+  | succ i => cases at_
+
 /-- The log grows by one event for which `P` holds after it. -/
-theorem AtEach.snoc (before : AtEach P l) (last : P (toHostLog l) e) : AtEach P (l ++ [e]) := by
-  intro i x at_
-  rcases Nat.lt_trichotomy i l.length with lt | rfl | gt
-  · rw [List.getElem?_append_left lt] at at_
-    rw [List.take_append_of_le_length lt.le]
-    exact before i x at_
-  · rw [List.getElem?_concat_length] at at_
-    cases at_
-    rwa [List.take_left]
-  · rw [List.getElem?_eq_none (by simpa using gt)] at at_
-    cases at_
+theorem AtEach.snoc (before : AtEach P l) (last : P (toHostLog l) e) : AtEach P (l ++ [e]) :=
+  atEach_append.mpr ⟨before, atEach_singleton.mpr (by rwa [List.append_nil])⟩
 
 /-- The log grows by events for which `P` holds after every log. -/
-theorem AtEach.append (before : AtEach P l) (new : ∀ x ∈ d, ∀ pre, P pre x) : AtEach P (l ++ d) := by
-  induction d generalizing l with
-  | nil => rwa [List.append_nil]
-  | cons x rest ih =>
-    rw [List.append_cons]
-    exact ih (before.snoc (new x (List.mem_cons_self ..) _)) fun y inside => new y (List.mem_cons_of_mem _ inside)
+theorem AtEach.append (before : AtEach P l) (new : ∀ x ∈ d, ∀ pre, P pre x) : AtEach P (l ++ d) :=
+  atEach_append.mpr ⟨before, fun _ x at_ => new x (List.mem_of_getElem? at_) _⟩
 
-theorem AtEach.of_prefix (whole : AtEach P (l ++ d)) : AtEach P l := by
-  intro i x at_
-  have lt := (List.getElem?_eq_some_iff.mp at_).1
-  have found := whole i x (by rwa [List.getElem?_append_left lt])
-  rwa [List.take_append_of_le_length lt.le] at found
+theorem AtEach.of_prefix (whole : AtEach P (l ++ d)) : AtEach P l :=
+  (atEach_append.mp whole).1
+
+/-- An event for which `P` holds, and which `P` does not see before a later event, goes in and out. -/
+theorem atEach_insert (new : P (toHostLog l) e)
+    (same : ∀ k x, P (toHostLog l ++ toHostLog [e] ++ toHostLog (m.take k)) x ↔
+      P (toHostLog l ++ toHostLog (m.take k)) x) :
+    AtEach P (l ++ [e] ++ m) ↔ AtEach P (l ++ m) := by
+  simp only [atEach_append, atEach_singleton, toHostLog_append, List.append_nil]
+  exact ⟨fun ⟨⟨first, _⟩, rest⟩ => ⟨first, fun k x at_ => (same k x).mp (rest k x at_)⟩,
+    fun ⟨first, rest⟩ => ⟨⟨first, new⟩, fun k x at_ => (same k x).mpr (rest k x at_)⟩⟩
 
 /-- An event that tells the host nothing is taken out. -/
 theorem AtEach.drop_hostless (hostless : toHostLog [e] = []) (whole : AtEach P (l ++ [e] ++ m)) : AtEach P (l ++ m) := by
-  intro i x at_
-  by_cases lt : i < l.length
-  · have found := whole i x
-    rw [List.append_assoc, List.getElem?_append_left lt, List.take_append_of_le_length lt.le] at found
-    rw [List.getElem?_append_left lt] at at_
-    rw [List.take_append_of_le_length lt.le]
-    exact found at_
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
-    rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at at_
-    rw [← toHostLog_take_insert hostless]
-    refine whole (l.length + (k + 1)) x ?_
-    rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-    exact at_
+  simp only [atEach_append, toHostLog_append, hostless, List.append_nil] at whole ⊢
+  exact ⟨whole.1.1, whole.2⟩
 
 /-- An event that tells the host nothing, and for which `P` holds, is put in. -/
 theorem AtEach.insert_hostless (hostless : toHostLog [e] = []) (new : ∀ pre, P pre e) (whole : AtEach P (l ++ m)) :
-    AtEach P (l ++ [e] ++ m) := by
-  intro i x at_
-  by_cases lt : i < l.length
-  · have found := whole i x
-    rw [List.getElem?_append_left lt, List.take_append_of_le_length lt.le] at found
-    rw [List.append_assoc, List.getElem?_append_left lt] at at_
-    rw [List.append_assoc, List.take_append_of_le_length lt.le]
-    exact found at_
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
-    rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at at_
-    cases k with
-    | zero =>
-      obtain rfl : e = x := by simpa using at_
-      exact new _
-    | succ k =>
-      rw [toHostLog_take_insert hostless]
-      refine whole (l.length + k) x ?_
-      rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
-      exact at_
+    AtEach P (l ++ [e] ++ m) :=
+  (atEach_insert (new _) fun _ _ => by rw [hostless, List.append_nil]).mpr whole
 
 /-! ## The timer that runs while a segment is kept -/
 

@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -648,7 +648,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [es, ev1]),
       hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, x1, xs, ie, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]

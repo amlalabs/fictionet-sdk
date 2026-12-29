@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpCalls.Bridge
 
 /-! A local failure grows the call trace and its report debts while
@@ -60,7 +60,7 @@ theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : Res
   · change HostChallengeThrottleOk cfgOf secret tolPpm cfg (log ++ [event]) cookies
     unfold HostChallengeThrottleOk at throttle ⊢
     rwa [hostSame]
-  · exact pathAndReceiveOk_append path (by
+  · exact lastRulesOk_append path (by
       intro x member
       obtain rfl := List.mem_singleton.mp member
       rfl)
@@ -125,10 +125,10 @@ theorem finished_with_resolution {log suffix : List (CallsEv Message)}
     (finished : (form Message cfgOf secret tolPpm cfg cookies fun _ _ => True).Finished (log ++ suffix))
     (skips : HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns (log ++ suffix) cookies) :
     (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).Finished (log ++ suffix) := by
-  obtain ⟨⟨_, _, _, _, _, _, _, strict⟩, ⟨_, trace⟩, _⟩ := allowed
-  obtain ⟨host, owed, reports, ordered, icmp, throttle, path, _⟩ := finished
+  obtain ⟨⟨_, _, _, _, _, _, _, strict, _⟩, ⟨_, trace⟩, _⟩ := allowed
+  obtain ⟨host, owed, reports, ordered, icmp, throttle, path, _, releases⟩ := finished
   exact ⟨⟨host, owed, reports, ordered, icmp, throttle, path, hostReceiveRefusedOk_append strict fun e member =>
-    CallsEv.receiveQuiet_of_above_nil (own e member).2⟩, resolutionTrace_own_suffix trace own, skips⟩
+    CallsEv.receiveQuiet_of_callQuiet (CallsEv.callQuiet_of_above_nil (own e member).2), releases⟩, resolutionTrace_own_suffix trace own, skips⟩
 
 #print axioms allowed_resolution_failed
 

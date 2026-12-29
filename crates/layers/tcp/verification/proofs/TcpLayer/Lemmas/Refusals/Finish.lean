@@ -80,7 +80,7 @@ theorem recoverable_answered (rel : TcpTopRel mem laws config key cookieKey devi
     ackDeadlines_and_live_of_rel_recoverable rel.clock_inv reads rows later after
   obtain ⟨ext, cs', own, reads', finished, finishes⟩ :=
     finished_of_rel_at rel.clock_inv rel.host_queue reads rows later deadlines closed live
-      (unmatchedIcmpOk_of_recoverable after) (pathAndReceiveOk_of_recoverable after)
+      (unmatchedIcmpOk_of_recoverable after) (lastRulesOk_of_recoverable after)
   have from_ : ∀ e ∈ ext, ∀ ta, e.time = some ta → t ≤ ta := fun e inside ta time =>
     Option.some.inj ((own e inside).2.symm.trans time) ▸ Nat.le_max_right _ _
   have clean := cleanStarts rows

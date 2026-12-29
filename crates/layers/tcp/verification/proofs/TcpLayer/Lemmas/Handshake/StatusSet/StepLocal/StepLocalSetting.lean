@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingChangedDue
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpUniq
 import TcpLayer.Lemmas.Handshake.StatusSet.RowClausesOfSetting
 import FictionetLayerTcp
@@ -154,7 +154,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
         subst x
         exact fun eq => nomatch eq)
     · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
-    · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
+    · exact lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below

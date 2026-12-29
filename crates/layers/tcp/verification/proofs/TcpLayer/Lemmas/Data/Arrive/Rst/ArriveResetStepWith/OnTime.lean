@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Inv.TopInv.RowsInv
@@ -86,7 +86,7 @@ theorem arrive_reset_step_on_time
   have hsub : ∀ z ∈ l, z ∈ l ++ [ev1, ev2] := fun _ hz => List.mem_append_left _ hz
   refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR2 hRows'
     hsub hle_l (by rw [hlat2]) ?_ ?_ unmatched
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (by
+    (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec) (by
       intro z hz
       simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hz
       rcases hz with rfl | rfl <;> rfl) (by

@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Lemmas.Close.Log
 
@@ -144,9 +144,9 @@ theorem recoverable_of_report_queue
       cases taken
   · unfold HostChallengeThrottleOk at throttle ⊢
     rwa [nextHost]
-  · exact pathAndReceiveOk_append allowed.2.2.2.2.2.2
+  · exact lastRulesOk_append allowed.2.2.2.2.2.2
       (fun e h => CallsEv.sizeQuiet_of_below_nil (owned e h).1)
-      fun e h => CallsEv.receiveQuiet_of_above_nil (owned e h).2
+      fun e h => CallsEv.callQuiet_of_above_nil (owned e h).2
 
 #print axioms recoverable_of_report_queue
 

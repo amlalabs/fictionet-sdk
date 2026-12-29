@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.HostInv
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -212,8 +213,8 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees; the witness `cs` reads the grown log. -/
-theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
+    (host : TcpHostInv mem laws config key cookieKey deviceMtu s l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
@@ -226,8 +227,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧
       DueInv deviceMtu mem laws s' cs l' := by
-  have hc := hrel.clock_inv
-  have hq := hrel.host_queue
+  have hc := host.clock_inv
+  have hq := host.host_queue
   have postClock : ClockInv mem laws config key cookieKey deviceMtu s' l' := by
     refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
@@ -271,8 +272,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
-       only_logged := hl.host.symm ▸ hrel.only_logged
-       opened := hl.host.symm ▸ hrel.opened }, postReads, ?w2, ?w3, ?w4⟩
+       only_logged := hl.host.symm ▸ host.only_logged
+       opened := hl.host.symm ▸ host.opened }, postReads, ?w2, ?w3, ?w4⟩
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -459,7 +460,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hk : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' h') :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' := by
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
+  exact (frame_with laws config hrel.hostInv hreads hrows hnb hdue hs hl hlat hfar hk).1
 
 end frame
 

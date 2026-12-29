@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -188,7 +188,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       subst e
       cases same)
   · simpa only [HostChallengeThrottleOk, hhost] using hthrottle
-  · exact pathAndReceiveOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
+  · exact lastRulesOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
   · rw [List.flatMap_append, hbe, tookBelow_append]
     simp [tcpHostForm, HostCalls.form, CallsEv.below, tookBelow]
   · rw [List.flatMap_append, hab, tookAbove_append]

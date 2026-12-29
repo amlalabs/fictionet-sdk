@@ -120,7 +120,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   have sameReports := TcpLayerTopCloseLog.pendingReports_neutral neutral l []
   simp only [List.append_nil] at sameHost sameOwed sameReports
   have time : s2.clock.val = max s.clock.val (callTime now) := by rw [clk]; exact value
-  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config rel₁ reads inv₁
+  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config rel₁.hostInv reads inv₁
     notBefore₁ due₁ step
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, kept.allowed.2.2.2.1,
       by owed_resets_kept, fun _ => (·.append)⟩

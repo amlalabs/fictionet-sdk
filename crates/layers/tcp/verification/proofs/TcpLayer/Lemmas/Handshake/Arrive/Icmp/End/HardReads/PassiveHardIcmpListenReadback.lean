@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.HardReads.PassiveHardIcmpHostReads
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -369,7 +369,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     reads rows active state opened sendMax notClosed ie tcp quote hard notTooBig flight
     rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE [d]
-  obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
+  obtain ⟨host, _, noWire, noOpen, tagTime, silent, atTime, owed⟩ :=
     passive_hard_icmp_call_frame nm s.clock.val inc.pair ie reported (passiveHardIcmpAbandon row)
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
@@ -519,8 +519,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       slotInv, recordClosed, finalLive, notClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2 sized
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
+    noUnmatched (lastRulesOk_append rel.kept.allowed.2.2.2.2.2.2 sized
+      (fun x hx => CallsEv.callQuiet_of_above_nil (silent x hx).1))
     (passive_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie reported
       (passiveHardIcmpAbandon row) lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
@@ -571,9 +571,9 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
     rel.clock_inv reads rows postRel.clock_inv postRel.host_queue readback postRows
     (fun e member => List.mem_append_left _ member) (by rw [← rel.clock_inv.clock_eq]) ?_ ?_ ?_ noUnmatched
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable recoverable)
+    (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable recoverable)
       (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
+      (fun x hx => CallsEv.callQuiet_of_above_nil (silent x hx).1))
   · rw [← postRel.clock_inv.clock_eq, update.clock]
   · intro j actual current present
     rcases (TcpLayerTopTimersTickFrame.slot_cases update active.1 j actual).mp present.1 with

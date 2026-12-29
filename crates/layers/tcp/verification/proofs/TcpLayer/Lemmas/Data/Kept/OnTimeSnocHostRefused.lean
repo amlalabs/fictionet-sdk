@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -256,7 +256,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
         subst x
         exact fun contra => nomatch contra)
     · exact ⟨by simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2.1,
-        pathAndReceiveOk_snoc_hostRefused hk.allowed.2.2.2.2.2.2 (by
+        lastRulesOk_snoc_hostRefused hk.allowed.2.2.2.2.2.2 (by
           intro other asked
           rw [hc] at asked given
           obtain ⟨rfl, rfl⟩ := Above.call.inj asked
@@ -403,19 +403,20 @@ theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
 
 /-! ## `OnTime` base case for `.hostRefused` -/
 
-/-- The last two rules hold with a refusal the host makes by itself put inside the log, when
+/-- The last three rules hold with a refusal the host makes by itself put inside the log, when
 a RECEIVE it refuses is told that the connection does not exist. -/
-private theorem pathAndReceiveOk_insert_refused {Secret : Type} {cfgOf : Secret → LocalConfig}
+private theorem lastRulesOk_insert_refused {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {l m : List (CallsEv Msg)} {t : Nat} {ask : Above} {why : CallError}
-    (h : PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ m) cookies)
+    (h : LastRulesOk cfgOf secret tolPpm cfg (l ++ m) cookies)
     (given : ∀ nm, ask = .call nm .receive → why = .connectionDoesNotExist) :
-    PathAndReceiveOk cfgOf secret tolPpm cfg (l ++ [.hostRefused t ask why] ++ m) cookies := by
-  refine ⟨(pathLimitOk_insert_hostless (by rfl)).mpr h.1, fun i t' nm why' found => ⟨?_, .inl trivial⟩⟩
+    LastRulesOk cfgOf secret tolPpm cfg (l ++ [.hostRefused t ask why] ++ m) cookies := by
+  refine ⟨(pathLimitOk_insert_hostless (by rfl)).mpr h.1, fun i t' nm why' found => ⟨?_, .inl trivial⟩,
+    (releaseClosesOk_insert_hostless rfl).mpr h.2.2⟩
   have old (listed : CallsEv.hostRefused t' (.call nm .receive) why' ∈ l ++ m) :
       why' = .connectionDoesNotExist := by
     obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp listed
-    exact (h.2 j t' nm why' at_).1
+    exact (h.2.1 j t' nm why' at_).1
   have listed := List.mem_of_getElem? found
   rw [List.mem_append, List.mem_append, List.mem_singleton] at listed
   rcases listed with (before | now) | after
@@ -479,7 +480,7 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
         simp only [CallsEv.time, Option.some.injEq] at hta; subst hta
         exact hfrom b hb tb htb
   · exact ⟨by simpa only [HostChallengeThrottleOk, hto] using hchallenge.1,
-      pathAndReceiveOk_insert_refused hchallenge.2 given⟩
+      lastRulesOk_insert_refused hchallenge.2 given⟩
 
 #print axioms kept_step
 #print axioms kept_snoc_hostRefused

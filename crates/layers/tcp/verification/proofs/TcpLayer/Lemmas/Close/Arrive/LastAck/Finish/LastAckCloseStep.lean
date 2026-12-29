@@ -782,11 +782,14 @@ theorem lastAck_close_step
       rfl
     · obtain rfl := List.mem_singleton.mp report
       rfl
-  have receiveEs : ∀ x ∈ es, x.receiveQuiet = true := by
+  have callEs : ∀ x ∈ es, x.callQuiet = true := by
     intro event member
     rcases List.mem_append.mp member with host | report
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp host
-      rfl
+    · obtain ⟨_, there, rfl⟩ := List.mem_map.mp host
+      rcases List.mem_cons.mp there with rfl | reaction
+      · rfl
+      · exact CallsEv.callQuiet_of_above_nil
+          (List.flatMap_eq_nil_iff.mp hq.2.1 _ (List.mem_map_of_mem reaction))
     · obtain rfl := List.mem_singleton.mp report
       rfl
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
@@ -797,7 +800,7 @@ theorem lastAck_close_step
     refine ⟨⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, unmatched,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs receiveEs⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs callEs⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hes_split, List.flatMap_append, List.flatMap_append, hq.1]
       rw [hb_eq]
@@ -889,7 +892,7 @@ theorem lastAck_close_step
     rw [← hxt] at hlive_i
     have haf := lastAck_ack_and_fin (es := es) (hack_l nmId hrmi.in_names inc hinc_mem) hlive_i hrs hdone rfl
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ unmatched
-      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) quietEs receiveEs)
+      (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec) quietEs callEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.Host.Specs.HostReadsNonConn
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -352,127 +352,29 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       cases limit
   have pathInsert (post : List (CallsEv Msg))
       (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
-      PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           ((l ++ [.host he]) ++ post) (tcpCookieTags cookieKey) ↔
-        PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (l ++ post) (tcpCookieTags cookieKey) := by
-    have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
-      intro a r j
-      rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-    have postTake : ∀ k, ∀ b ∈ toHostLog (post.take k), ∀ tb, b.time = some tb → t ≤ tb := by
-      intro k b hb tb htb
-      apply postTime b _ tb htb
+    have seen (k : Nat) (cs' : Nat → List (Inc Msg)) :
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+            (toHostLog l ++ [he] ++ toHostLog (post.take k)) cs' (tcpCookieTags cookieKey) ↔
+          HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+            (toHostLog l ++ toHostLog (post.take k)) cs' (tcpCookieTags cookieKey) := by
+      refine ⟨hostReads_drop _ cs', fun reads => hostReads_insert _ cs' reads fun b member tb time =>
+        postTime b ?_ tb time⟩
       rw [← List.take_append_drop k post, toHostLog_append]
-      exact List.mem_append_left _ hb
-    have hostIns : ∀ k, toHostLog (((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k)) =
-        toHostLog l ++ [he] ++ toHostLog (post.take k) := by
-      intro k
-      have h1 : ((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k) =
-          (l ++ [.host he]) ++ post.take k := by
-        have := tk (l ++ [CallsEv.host he]) post k
-        simpa using this
-      rw [h1]; simp only [toHostLog_append, hthl]
-    have hostPlain : ∀ k, toHostLog ((l ++ post).take (l.length + k)) =
-        toHostLog l ++ toHostLog (post.take k) := by
-      intro k
-      rw [tk, toHostLog_append]
-    have given : ∀ k nm, NameGivenUp (((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k)) nm ↔
-        NameGivenUp ((l ++ post).take (l.length + k)) nm := by
-      intro k nm
-      simp only [NameGivenUp, NameGiven, hostIns, hostPlain, names_insert_non_conn _ _ he hnc,
-        subLog_insert_non_conn _ _ _ he hnc]
-    refine and_congr ?_ ?_
-    rotate_left
-    · -- A refused RECEIVE reads the same names and records on both logs.
-      constructor
-      · intro h i tr nm why hi
-        by_cases hlt : i < l.length
-        · have := h i tr nm why (by
-            rw [List.append_assoc, List.getElem?_append_left hlt]
-            rwa [List.getElem?_append_left hlt] at hi)
-          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)] at this
-          rwa [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
-          have := h (l.length + 1 + k) tr nm why (by
-            rw [List.append_assoc, List.getElem?_append_right (by omega),
-              List.getElem?_append_right (by simp; omega)]
-            rw [List.getElem?_append_right (by omega)] at hi
-            simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-              show l.length + k - l.length = k by omega] using hi)
-          rwa [given k nm] at this
-      · intro h i tr nm why hi
-        by_cases hlt : i < l.length
-        · have := h i tr nm why (by
-            rw [List.getElem?_append_left hlt]
-            rwa [List.append_assoc, List.getElem?_append_left hlt] at hi)
-          rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at this
-          rwa [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        · by_cases heq : i = l.length
-          · subst heq
-            rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _)] at hi
-            simp at hi
-          · obtain ⟨k, rfl⟩ : ∃ k, i = l.length + 1 + k := ⟨i - l.length - 1, by omega⟩
-            have := h (l.length + k) tr nm why (by
-              rw [List.getElem?_append_right (by omega)]
-              rw [List.append_assoc, List.getElem?_append_right (by omega),
-                List.getElem?_append_right (by simp; omega)] at hi
-              simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-                show l.length + k - l.length = k by omega] using hi)
-            rwa [← given k nm] at this
-    constructor
-    · intro h i x hi cs' reads
-      by_cases hlt : i < l.length
-      · have hi' : ((l ++ [.host he]) ++ post)[i]? = some x := by
-          rw [List.append_assoc, List.getElem?_append_left hlt]
-          rwa [List.getElem?_append_left hlt] at hi
-        have ht1 : ((l ++ [CallsEv.host he]) ++ post).take i = l.take i := by
-          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        have ht2 : (l ++ post).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
-        rw [ht2] at reads ⊢
-        have := h i x hi' cs' (by rwa [ht1])
-        rwa [ht1] at this
-      · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
-        have hi' : ((l ++ [.host he]) ++ post)[l.length + 1 + k]? = some x := by
-          rw [List.append_assoc, List.getElem?_append_right (by omega),
-            List.getElem?_append_right (by simp; omega)]
-          rw [List.getElem?_append_right (by omega)] at hi
-          simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-            show l.length + k - l.length = k by omega] using hi
-        rw [hostPlain] at reads ⊢
-        have reads' := hostReads_insert (toHostLog (post.take k)) cs' reads (postTake k)
-        have := h (l.length + 1 + k) x hi' cs' (by rw [hostIns]; exact reads')
-        rw [hostIns] at this
-        exact (sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc).mp this
-    · intro h i x hi cs' reads
-      by_cases hlt : i < l.length
-      · have hi' : (l ++ post)[i]? = some x := by
-          rw [List.getElem?_append_left hlt]
-          rwa [List.append_assoc, List.getElem?_append_left hlt] at hi
-        have ht1 : ((l ++ [CallsEv.host he]) ++ post).take i = l.take i := by
-          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        have ht2 : (l ++ post).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
-        rw [ht1] at reads ⊢
-        have := h i x hi' cs' (by rwa [ht2])
-        rwa [ht2] at this
-      · by_cases heq : i = l.length
-        · subst heq
-          have : x = .host he := by
-            rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _)] at hi
-            simpa using hi.symm
-          subst this
-          trivial
-        · obtain ⟨k, rfl⟩ : ∃ k, i = l.length + 1 + k := ⟨i - l.length - 1, by omega⟩
-          have hi' : (l ++ post)[l.length + k]? = some x := by
-            rw [List.getElem?_append_right (by omega)]
-            rw [List.append_assoc, List.getElem?_append_right (by omega),
-              List.getElem?_append_right (by simp; omega)] at hi
-            simpa [show l.length + 1 + k - l.length - 1 = k by omega,
-              show l.length + k - l.length = k by omega] using hi
-          rw [hostIns] at reads ⊢
-          have reads' := hostReads_drop (toHostLog (post.take k)) cs' reads
-          have := h (l.length + k) x hi' cs' (by rw [hostPlain]; exact reads')
-          rw [hostPlain] at this
-          exact (sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc).mpr this
+      exact List.mem_append_left _ member
+    have one : toHostLog [CallsEv.host he] = [he] := rfl
+    refine and_congr ?_ (and_congr ?_ ?_)
+    · rw [pathLimitOk_iff, pathLimitOk_iff]
+      refine atEach_insert (fun _ _ => trivial) fun k x => forall_congr' fun cs' => imp_congr (seen k cs') ?_
+      exact sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc
+    · rw [hostReceiveRefusedOk_iff, hostReceiveRefusedOk_iff]
+      exact atEach_insert (fun _ _ _ same => by cases same) fun _ _ => .rfl
+    · rw [releaseClosesOk_iff, releaseClosesOk_iff]
+      refine atEach_insert (fun _ nm x alone => (hnc nm x (List.cons.inj alone).1).elim) fun k x => ?_
+      simp only [one, seen, subLog_insert_non_conn _ _ _ he hnc]
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, runs, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t

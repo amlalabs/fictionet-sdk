@@ -232,7 +232,7 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
       (fun _ at_ => (Option.some.inj at_).symm),
     unmatchedIcmpOk_append unmatched (by simp),
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-    pathAndReceiveOk_append sizes (by simp [CallsEv.sizeQuiet])⟩
+    lastRulesOk_append sizes (by simp [CallsEv.sizeQuiet])⟩
 
 /-- In LISTEN on a live owned row, nothing is readable and TCP's rules allow RECEIVE to answer
 `Refused .InsufficientResources` (RFC 9293 3.10.3). -/

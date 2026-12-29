@@ -1,12 +1,13 @@
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingChangedDue
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingWindowWaits
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
+import TcpLayer.Inv.TopInv.HostInv
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn.Helpers
 import TcpLayer.Lemmas.Late.AnsweredKept
 import TcpLayer.Lemmas.Handshake.StatusSet.ResendKept
 
-/-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
+/-! # TcpLayerTopHandshakeStatusSet: the step that updates one live slot with SettingPreserves -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,8 +93,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false
       else .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
-    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧
-    r.At t [ev] ∧ OnTime r l [ev] t t ∧
+    r.At t [ev] ∧ TcpHostInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
+    (LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
+        (tcpCookieTags cookieKey) →
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧ OnTime r l [ev] t t) ∧
     (uc = .release → ∃ cs' : Nat → List (Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
@@ -617,25 +620,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           · have hne_id := hslot_ne_nm j rj hji ha0.1
             have hre := hrows.reopen_saved_sync j rj c0 ha0 hftw
             simpa [cs', hne_id] using hre })
-  have hAllow' : r.Allowed (l ++ [ev]) := by
-    obtain ⟨_, hq, hp, _, hicmp, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs', hreads', hrows'.timers_kept⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
-    · exact unmatchedIcmpOk_append hicmp (by
-        intro x hx ti error
-        rw [List.mem_singleton] at hx
-        subst x
-        exact noIcmp ti error)
-    · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
-    · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
-        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact quietEv)
-        (fun x hx => by
-          rw [List.mem_singleton] at hx; subst hx
-          show CallsEv.receiveQuiet (if uc = .release then .release t nm false else .host he) = true
-          split <;> rfl)
-  have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
+  have hKept' (allowed : r.Allowed (l ++ [ev])) : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨hAllow', ?_, ?_, ?_, ?_⟩
+    refine ⟨allowed, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append, hbelow]
       by_cases eq : uc = .release <;>
@@ -756,10 +744,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hpres.owes_mono (hdue.pending_reset_tracked i row hslot (hpres.reset ▸ hne))
             · exact hdue.pending_reset_tracked j rj hsj hne)
-  have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
+  have host' : TcpHostInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) := by as_aux_lemma =>
     refine
-      { kept := hKept'
-        only_logged := by
+      { only_logged := by
           rw [hthl]
           exact hRel.only_logged.append (OnlyLogged.entry rfl)
         opened := by
@@ -850,9 +837,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                   rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
                   · rw [hslot_id_eq] at hid; rw [hrow'_pend] at hrp
                     exact ⟨i, row, hslot, hid, hrp⟩
-                  · exact ⟨j, rj, hsj, hid, hrp⟩ }
-        witness := ⟨cs', hreads', hrows', timerInv.1, timerInv.2⟩ }
-  refine ⟨hRel', ?_, ?_, ?_⟩
+                  · exact ⟨j, rj, hsj, hid, hrp⟩ } }
+  refine ⟨?_, host', fun last => ⟨host'.toRel (hKept' (host'.allowed hreads' hrows'
+      (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simpa using noIcmp)) last)) hreads' hrows' timerInv.1 timerInv.2, ?_⟩, ?_⟩
   · intro e he' ta hta
     rw [List.mem_singleton] at he'; subst he'
     change ev.time = some ta at hta
@@ -860,8 +847,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     exact hta.symm
   · exact TcpLayerTopDataRelOnTime.onTime_snoc_entry_step (now := now)
       hinc'_proto rfl hrm.in_names hcs_nm hRel.clock_inv hreads hrows hrm.not_ended
-      hclock' hRel'.host_queue hreads' hrows' hostLog eventTime noIcmp quietEv
-      (receives := by split <;> rfl)
+      hclock' host'.host_queue hreads' hrows' hostLog eventTime (fun _ => last) noIcmp
   · intro release
     have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'

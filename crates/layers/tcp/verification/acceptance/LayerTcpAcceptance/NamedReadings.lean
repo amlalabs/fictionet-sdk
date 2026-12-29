@@ -6,6 +6,7 @@ import LayerTcpAcceptance.SendBuffers
 import RfcFormTcpEndedReadings
 import RfcFormTcpHeldCalls
 import TcpLayer.Inv.TopInv.ActiveOfOpen
+import TcpLayer.Lemmas.Readings.OpenRow
 import TcpLayer.Top.Join.RecordEveryReading
 
 /-! # The answer to a call on a name, in every reading of the log
@@ -50,38 +51,8 @@ theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey devi
       receivedStream (entries inc.log) = receivedStream (entries d.log) ∧
       (entries inc.log).any Entry.closeCall = (entries d.log).any Entry.closeCall ∧
       Uniq.ProtoRel inc.proto d.proto := by
-  have named := active.in_names
-  have first := own.1 _ named
-  have second := reads.1 _ named
-  have member := List.mem_of_getLast? active.2.2.1
-  have holds : (recordAt cs (toHostLog l) (slotRecordId i row)).tcbs ≠ [] ∨
-      (recordAt cs (toHostLog l) (slotRecordId i row)).listening ≠ [] := by
-    have open_ := active.2.1
-    by_cases listens : row.state = .Listen
-    · rw [recordAt_listen own rows active.1 listens]
-      exact .inr (List.cons_ne_nil _ _)
-    · rw [recordAt_tcb own rows active.1 (by cases state : row.state <;> trivial)]
-      exact .inl (List.cons_ne_nil _ _)
-  obtain ⟨d, lastD⟩ : ∃ d, (ds (slotRecordId i row)).getLast? = some d := by
-    obtain ⟨⟨_, _, is, -⟩, -⟩ := second
-    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
-  obtain ⟨proto, sends, given, closes⟩ := Uniq.calls_every_reading own reads
-    (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.opened.first
-    (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
-    (fun _ named _ last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last own rows named last) named
-    active.2.2.1 lastD holds
-  have some_ : d.log ≠ [] := by
-    intro none_
-    obtain ⟨noTcb, noListen⟩ := Uniq.holds_nothing (z := d)
-      (show proj (entries d.log) = [] by rw [none_]; rfl)
-      fun t call member => by rw [none_] at member; exact (List.not_mem_nil (show _ ∈ [] from member)).elim
-    rw [← recordAt_same_reading rel own rows reads named, Uniq.recordAt_tcbs second lastD,
-      Uniq.recordAt_listening second lastD, noTcb, noListen] at holds
-    exact holds.elim (fun no => no rfl) fun no => no rfl
-  obtain ⟨_, _, _, trace⟩ := first.2.2.2.2.2.2.2.2 inc member
-  obtain ⟨_, _, _, traceD⟩ := second.2.2.2.2.2.2.2.2 d (List.mem_of_getLast? lastD)
-  exact ⟨d, lastLog_of_last lastD some_, Uniq.saysSame_of_protoRel trace.valid_trace traceD.valid_trace proto
-    (rows.all_syns_ws _ named inc member), sends, given, closes, proto⟩
+  obtain ⟨d, last, some_, same⟩ := open_every_reading rel own rows reads active
+  exact ⟨d, lastLog_of_last last some_, same⟩
 
 end Open
 

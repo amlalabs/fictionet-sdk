@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -735,12 +735,12 @@ theorem finish_tw_reset
     intro ev member
     simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
     rcases member with rfl | rfl <;> rfl
-  have receiveEs : ∀ x ∈ es, x.receiveQuiet = true := by
+  have callEs : ∀ x ∈ es, x.callQuiet = true := by
     intro ev member
     simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
     rcases member with rfl | rfl <;> rfl
-  have hPath' : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
-    pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs receiveEs
+  have hPath' : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
+    lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs callEs
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
@@ -804,7 +804,7 @@ theorem finish_tw_reset
       (hack_l nmId hrmi.in_names inc hinc_mem) (hlive_l i row inc hact) hrs hdone hxt
       (ended_snoc_tw_reset hact_rst)
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ hIcmp'
-      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) quietEs receiveEs)
+      (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec) quietEs callEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

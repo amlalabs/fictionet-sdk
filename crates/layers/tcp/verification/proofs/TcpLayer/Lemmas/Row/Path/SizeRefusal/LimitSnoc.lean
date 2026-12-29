@@ -1,5 +1,5 @@
 import RfcFormTcpReading
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 
 /-! # The rule on path limits across one refusal -/
 

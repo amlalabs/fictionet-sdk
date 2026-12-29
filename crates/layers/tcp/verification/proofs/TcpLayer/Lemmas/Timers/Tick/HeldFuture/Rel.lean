@@ -227,7 +227,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hframed :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (quiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
-      (receiveQuiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
+      (callQuiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)

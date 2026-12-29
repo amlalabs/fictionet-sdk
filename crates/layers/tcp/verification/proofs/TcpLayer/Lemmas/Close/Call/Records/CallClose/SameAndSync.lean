@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -21,12 +21,14 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Call.Records.CallCloseRecords
+import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseRequested
 import TcpLayer.Effect.User.Release
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.StatusSet.Observers
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn
+import TcpLayer.Lemmas.Readings.OpenRow
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
@@ -296,10 +298,11 @@ private theorem release_prefix_step
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let log := l ++ [.release t (slotRecordId nm.row row) false]
-    TcpTopRel mem laws config key cookieKey deviceMtu after log
-        (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
-      r.At t [.release t (slotRecordId nm.row row) false] ∧
-      OnTime r l [.release t (slotRecordId nm.row row) false] t t ∧
+    r.At t [.release t (slotRecordId nm.row row) false] ∧ TcpHostInv mem laws config key cookieKey deviceMtu after log ∧
+      (LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log (tcpCookieTags cookieKey) →
+        TcpTopRel mem laws config key cookieKey deviceMtu after log
+            (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
+          OnTime r l [.release t (slotRecordId nm.row row) false] t t) ∧
       ∃ cs' : Nat → List (Inc Msg),
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu after cs' log ∧ NotBeforeInv deviceMtu mem laws after cs' log ∧
@@ -308,7 +311,10 @@ private theorem release_prefix_step
           OrphanReleaseRecorded
             (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock })
             (entries inc.log)) ∧
-        (TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs → TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws after cs') := by
+        (TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs → TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws after cs') ∧
+        (∀ n, n ≠ slotRecordId nm.row row → cs' n = cs n) ∧
+        ∃ init inc, cs (slotRecordId nm.row row) = init ++ [inc] ∧
+          cs' (slotRecordId nm.row row) = init ++ [{ inc with own := inc.own ++ [.entry (.user t .release)] }] := by
   have bounds := TcpLayerTopFrame.rowBounds_of_rowsInv rows slot
   let clock := (TcpLayerStepClock.stepped s now).clock
   have clockEq : clock.val = max s.clock.val (callTime now) := by
@@ -360,10 +366,11 @@ private theorem release_prefix_step
       exact .snoc_release old.settings_reads.2.2.2)
     rfl (fun _ _ _ => .inr)
     (by simpa only [stepped] using write.generation)
-  obtain ⟨related, atTime, onTime, witness⟩ := step
+  obtain ⟨atTime, host, related, witness⟩ := step
   obtain ⟨records, postReads, postRows, postBefore, postDue, recorded, unchanged, init, inc,
     oldList, newList, matched⟩ := witness rfl
-  refine ⟨related, atTime, onTime, records, postReads, postRows, postBefore, postDue, ?_, ?_⟩
+  refine ⟨atTime, host, related, records, postReads, postRows, postBefore, postDue, ?_, ?_, unchanged, init, inc,
+    oldList, newList⟩
   · intro inc last
     rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
     exact recorded inc last
@@ -455,9 +462,11 @@ theorem call_release_same_state
       (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   obtain ⟨after, native, write, prepared, built, reports, advice⟩ :=
     release_same_state_native now nm data rel slot owned notClosed refusal
-  obtain ⟨related, atTime, onTime, records, reads', rows', nb', due', _, recordStep⟩ :=
+  obtain ⟨atTime, _, allows, records, reads', rows', nb', due', _, recordStep, _⟩ :=
     release_prefix_step now nm data rel reads rows nb due slot owned notClosed notListen
       write prepared built reports advice
+  obtain ⟨related, onTime⟩ := allows (lastRulesOk_snoc_release rel.kept.allowed.2.2.2.2.2.2
+    fun _ others _ _ now => TcpLayerAcceptance.closed_every_reading rel reads rows slot notClosed refusal others now)
   have closing : TcpLayerTopRowsInvPlus.startsClose row = false := by
     unfold TcpLayerTopRowsInvPlus.startsClose
     rcases refusal with fin | closing
@@ -467,163 +476,23 @@ theorem call_release_same_state
   obtain ⟨_, _, _, read⟩ := slot
   rw [TcpLayerTopRowsInvPlus.releaseSteps_closing read owned closing, TcpLayerTopRowsInvPlus.slotRecordId_owned owned]
 
-private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
-    let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
-    let before := l ++ .release t n false :: close :: tail
-    let final := l ++ .release t n true :: tail
+/-- A RELEASE that starts a close says to the host's rules what a RELEASE and a CLOSE say. -/
+private theorem release_close_reads (l : List (CallsEv Msg)) (t n : Nat) :
+    let before := l ++ [.release t n false, .host (.conn n ⟨none, none, .entry (.user t .close)⟩)]
+    let final := l ++ [.release t n true]
     toHostLog final = toHostLog before ∧ owedState final = owedState before ∧
       pendingReports final = pendingReports before ∧
       (∀ at_ n, .deferred at_ n ∈ before → .deferred at_ n ∈ final) := by
-  intro close before final
-  have host : toHostLog final = toHostLog before := by
-    dsimp only [before, final]
+  intro before final
+  refine ⟨?_, ?_, ?_, fun at_ n belongs => ?_⟩
+  · dsimp only [before, final]
     rw [toHostLog_append, toHostLog_append]
     rfl
-  have owed : owedState final = owedState before := by
-    unfold owedState
-    simp only [before, final, owedFrom_append, owedFrom, HostCalls.owedStep, close,
-      noDeferredReply, ↓reduceIte]
-  have reported : pendingReports final = pendingReports before := by
-    unfold pendingReports
-    simp only [before, final, pendingReportsFrom_append, pendingReportsFrom, reportsStep, close]
-  have defer : ∀ at_ n, .deferred at_ n ∈ before → .deferred at_ n ∈ final := by
-    intro at_ n belongs
-    simp only [before, close, List.mem_append, List.mem_cons, CallsEv.deferred.injEq,
-      reduceCtorEq, false_or] at belongs
-    exact List.mem_append.2 (belongs.imp_right (List.mem_cons_of_mem _))
-  exact ⟨host, owed, reported, defer⟩
-
-/-- The close entry folds into the release: every other event stays, and the host log before it. -/
-private theorem at_fold_release_close (l rest : List (CallsEv Msg)) (t n : Nat) :
-    ∀ i x, (l ++ .release t n true :: rest)[i]? = some x → x = .release t n true ∨
-    ∃ j, (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) ::
-        rest)[j]? = some x ∧
-      toHostLog ((l ++ .release t n true :: rest).take i) =
-        toHostLog ((l ++ .release t n false ::
-          .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take j) := by
-  have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
-    intro a r j
-    rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-  intro i x hi
-  by_cases hlt : i < l.length
-  · refine .inr ⟨i, ?_, ?_⟩
-    · rw [List.getElem?_append_left hlt]; rwa [List.getElem?_append_left hlt] at hi
-    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
-        List.take_append_of_le_length (Nat.le_of_lt hlt)]
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
-    cases k with
-    | zero =>
-      rw [Nat.add_zero, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
-      exact .inl (Option.some.inj hi).symm
-    | succ k =>
-      refine .inr ⟨l.length + (k + 2), ?_, ?_⟩
-      · rw [List.getElem?_append_right (by omega)]
-        rw [List.getElem?_append_right (by omega)] at hi
-        simpa [show l.length + (k + 1) - l.length = k + 1 by omega,
-          show l.length + (k + 2) - l.length = k + 2 by omega] using hi
-      · rw [tk, tk]
-        simp [toHostLog_append, toHostLog]
-
-private theorem atEach_fold_release_close {P : List (HostEv Msg) → CallsEv Msg → Prop} {l rest : List (CallsEv Msg)}
-    {t n : Nat}
-    (before : AtEach P (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest))
-    (new : ∀ pre, P pre (.release t n true)) : AtEach P (l ++ .release t n true :: rest) := by
-  intro i x at_
-  rcases at_fold_release_close l rest t n i x at_ with rfl | ⟨j, found, host⟩
-  · exact new _
-  · exact host ▸ before j x found
-
-/-- Folding the close entry into the release keeps the timer of each kept segment running. -/
-private theorem timerRuns_fold_release {cs : Nat → List (Inc Msg)} {l rest : List (CallsEv Msg)} {t n : Nat}
-    (runs : TimerRunsWhileKept cs
-      (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)) :
-    TimerRunsWhileKept cs (l ++ .release t n true :: rest) :=
-  TimerRunsWhileKept.iff_atEach.mpr
-    (atEach_fold_release_close (TimerRunsWhileKept.iff_atEach.mp runs) fun _ _ _ _ _ _ => nofun)
-
-/-- Folding the close entry into the release keeps `PathAndReceiveOk`: every event
-after them reads the same host log before it. -/
-private theorem pathAndReceiveOk_fold_release (l rest : List (CallsEv Msg)) (t n : Nat)
-    (h : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)
-      (tcpCookieTags cookieKey)) :
-    PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (l ++ .release t n true :: rest) (tcpCookieTags cookieKey) := by
-  refine ⟨pathLimitOk_iff.mpr (atEach_fold_release_close (pathLimitOk_iff.mp h.1) fun _ _ _ => trivial), ?_⟩
-  intro i t' nm why hi
-  rcases at_fold_release_close l rest t n i _ hi with same | ⟨j, hj, host⟩
-  · cases same
-  · obtain ⟨told, given⟩ := h.2 j t' nm why hj
-    refine ⟨told, given.imp id fun up => ?_⟩
-    unfold NameGivenUp NameGiven at up ⊢
-    rwa [host]
-
-/-- Folding the release and close entries also preserves the recovery continuation. -/
-private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : Nat)
-    (nonDecreasing : NonDecreasing l) (latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (atTime : ∀ e ∈ tail, e.time = some t)
-    (noIcmp : ∀ e ∈ tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err) :
-    let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
-    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l (.release t n false :: close :: tail) t t →
-    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l (.release t n true :: tail) t t := by
-  intro close staged recover
-  obtain ⟨extra, owned, later, finished⟩ := staged recover
-  let before := l ++ .release t n false :: close :: tail
-  let final := l ++ .release t n true :: tail
-  obtain ⟨host, owed, reports, defer⟩ := release_close_reads l (tail ++ extra) t n
-  have hostEq : toHostLog final = toHostLog before := (release_close_reads l tail t n).1
-  change (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (before ++ extra) at finished
-  obtain ⟨⟨cs, reads, runs, ack, live⟩, drained, pulled, nd, unmatched, throttle, path⟩ := finished
-  have hostAll : toHostLog (final ++ extra) = toHostLog (before ++ extra) := by
-    simp only [toHostLog_append, hostEq]
-  have owedAll : owedState (final ++ extra) = owedState (before ++ extra) := by
-    simpa only [before, final, List.append_assoc, List.cons_append] using owed
-  have reportsAll : pendingReports (final ++ extra) = pendingReports (before ++ extra) := by
-    simpa only [before, final, List.append_assoc, List.cons_append] using reports
-  have deferredAll : ∀ at_ who, .deferred at_ who ∈ before ++ extra → .deferred at_ who ∈ final ++ extra := by
-    simpa only [before, final, List.append_assoc, List.cons_append] using defer
-  have finalTime : ∀ e ∈ .release t n true :: tail, e.time = some t := by
-    intro e member
-    rcases List.mem_cons.1 member with rfl | rest
-    · rfl
-    · exact atTime e rest
-  have prefixNd : NonDecreasing final := nonDecreasing_append_const nonDecreasing latest finalTime
-  have prefixIcmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig final (tcpCookieTags cookieKey) := by
-    apply unmatchedIcmpOk_append icmp
-    intro e member at_ err
-    rcases List.mem_cons.1 member with rfl | rest
-    · intro eq; cases eq
-    · exact noIcmp e rest at_ err
-  change (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable final t
-  refine ⟨extra, owned, later, ⟨⟨cs, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · rwa [hostAll]
-  · rw [List.append_assoc] at runs ⊢
-    exact timerRuns_fold_release runs
-  · rw [hostAll]
-    exact fun who hwho c hc => ackDeadlinesOkCalls_mono deferredAll (ack who hwho c hc)
-  · rw [hostAll]
-    exact fun who hwho => incLive_mono (fun _ h => incFinishedCalls_mono deferredAll h) _ (live who hwho)
-  · rwa [owedAll]
-  · rwa [reportsAll]
-  · unfold NonDecreasing at nd prefixNd ⊢
-    rw [List.pairwise_append] at nd ⊢
-    refine ⟨prefixNd, nd.2.1, ?_⟩
-    intro a ha b hb ta tb timeA timeB
-    apply Nat.le_trans _ (later b hb tb timeB)
-    rcases List.mem_append.1 ha with oldMember | suffix
-    · exact (TcpLayerTopCloseLog.time_le_latest config.receive_bytes key l a oldMember ta timeA).trans latest
-    · rw [finalTime a suffix] at timeA
-      cases timeA
-      exact Nat.le_refl _
-  · obtain ⟨_, after⟩ := TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp unmatched
-    refine TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mpr ⟨prefixIcmp, ?_⟩
-    simpa only [toHostLog_append, hostEq] using after
-  · unfold HostChallengeThrottleOk at *
-    rwa [hostAll]
-  · have folded := pathAndReceiveOk_fold_release l (tail ++ extra) t n
-      (by simpa only [before, List.append_assoc, List.cons_append] using path)
-    simpa only [final, List.append_assoc, List.cons_append] using folded
+  · unfold owedState
+    simp only [before, final, owedFrom_append, owedFrom, HostCalls.owedStep, noDeferredReply, ↓reduceIte]
+  · unfold pendingReports
+    simp only [before, final, pendingReportsFrom_append, pendingReportsFrom, reportsStep]
+  · exact List.mem_append_left _ (by simpa [before] using belongs)
 
 namespace CallCloseInternal
 
@@ -669,61 +538,45 @@ end CallCloseInternal
 
 open CallCloseInternal
 
-/-- The recorded release and CLOSE entries belong to one public RELEASE operation. -/
-private theorem fold_release_close
-    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {tail : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
+/-- The relation after a RELEASE and the CLOSE it starts stands with both written as one event. -/
+private theorem rel_of_release_close
+    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
+    {cs : Nat → List (Inc Msg)} (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (atTime : ∀ e ∈ tail, e.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
-    (silent : ∀ e ∈ tail, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
-    (noIcmp : ∀ e ∈ tail, ∀ t err, e ≠ .unmatchedIcmp t err) :
-    let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
-    let n := tcpNameId nm
-    let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
-    let release : List LayerEv := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]
-    TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ .release t n false :: close :: tail)
-        ((h ++ release) ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) →
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs after
-      (l ++ .release t n false :: close :: tail) →
-    TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ .release t n true :: tail) (h ++ release) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs after (l ++ .release t n true :: tail) := by
-  intro t n close release staged recordStep
-  let before := l ++ .release t n false :: close :: tail
-  let final := l ++ .release t n true :: tail
-  obtain ⟨host, owed, reported, defer⟩ := release_close_reads l tail t n
-  have times : ∀ e ∈ .release t n true :: tail, e.time = some t := by
-    intro e belongs
-    rcases List.mem_cons.1 belongs with rfl | inTail
-    · rfl
-    · exact atTime e inTail
-  have nd : NonDecreasing final := nonDecreasing_append_const rel.clock_inv.non_decreasing
-    (Nat.le_max_right (callTime now) _) times
-  have latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest final =
+    (latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :
+    let before := l ++ [.release t (tcpNameId nm) false,
+      .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t .close)⟩)]
+    let final := l ++ [.release t (tcpNameId nm) true]
+    TcpHostInv mem laws config key cookieKey deviceMtu after before →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog before) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey deviceMtu after cs before →
+    NotBeforeInv deviceMtu mem laws after cs before → DueInv deviceMtu mem laws after cs before →
+    TcpTopRel mem laws config key cookieKey deviceMtu after final
+        (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog final) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu after cs final ∧
+      NotBeforeInv deviceMtu mem laws after cs final ∧ DueInv deviceMtu mem laws after cs final := by
+  intro before final host reads rows nb due
+  obtain ⟨hostLog, owed, reported, defer⟩ := release_close_reads l t (tcpNameId nm)
+  have nd : NonDecreasing final := nonDecreasing_append_const rel.clock_inv.non_decreasing latest
+    (by simp [CallsEv.time])
+  have sameLatest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest final =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest before := by
     simp only [before, final, TcpLayerTopCloseLog.latest_append (cookieKey := cookieKey) (deviceMtu := deviceMtu)]
     change max _ (max t _) = max _ (max t (max t _))
     omega
-  have kept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading final (h ++ release) := by
-    obtain ⟨⟨records, readsAll, runs⟩, resets, reports, _, _, throttle, path⟩ := staged.kept.allowed
-    have noUnmatched : ∀ e ∈ .release t n true :: tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err := by
-      intro e member at_ err
-      rcases List.mem_cons.1 member with rfl | rest
-      · intro eq; cases eq
-      · exact noIcmp e rest at_ err
-    have observed := release_log_observation nm data rel.kept silent noIcmp (t := t)
-    exact observed.kept ⟨⟨records, by rwa [host], timerRuns_fold_release runs⟩, by rwa [owed], by rwa [reported], nd,
-      unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatched,
-      by unfold HostChallengeThrottleOk at *; rwa [host],
-      pathAndReceiveOk_fold_release l tail t n path⟩
-  have dated : OwedResets final := rel.clock_inv.owed_resets.append (.cons (.one trivial) fun e inTail =>
-    staged.clock_inv.owed_resets e (by simp [inTail]))
-  obtain ⟨records, reads, rows, nb, due, carry⟩ := recordStep
-  obtain ⟨related, postReads, postRows, postNb, postDue⟩ :=
-    TcpLayerTopCloseFrame.frame_with laws config staged reads rows nb due (step_same staged (Nat.le_refl _))
-      ⟨host, owed, reported, defer, nd, fun _ => dated, fun _ => timerRuns_fold_release⟩ (staged.clock_inv.clock_eq.trans latest.symm)
-      staged.clock_inv.clock_lt_far kept
-  exact ⟨related, records, postReads, postRows, postNb, postDue, carry⟩
+  obtain ⟨_, resets, _⟩ := host.host_queue.owed_match
+  obtain ⟨_, reports, _⟩ := host.host_queue.pending_reports_match
+  have observed := release_log_observation nm data rel.kept (t := t) (tail := []) (by simp) (by simp)
+  exact TcpLayerTopCloseFrame.frame_with laws config host reads rows nb due
+    (step_same host.clock_inv rows (Nat.le_refl _))
+    ⟨hostLog, owed, reported, defer, nd, fun _ => rel.clock_inv.owed_resets.append (.one trivial),
+      fun _ => (·.of_prefix.append)⟩
+    (host.clock_inv.clock_eq.trans sameLatest.symm) host.clock_inv.clock_lt_far
+    (observed.kept ⟨⟨cs, by rwa [hostLog], rows.timers_kept.of_prefix.append⟩, ⟨_, owed.trans resets⟩, ⟨_, reported.trans reports⟩, nd,
+      unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 observed.noIcmp,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      lastRulesOk_append rel.kept.allowed.2.2.2.2.2.2 (by simp [CallsEv.sizeQuiet])⟩)
 
 /-- An accepted synchronized RELEASE uses the ordinary close transition on its recorded release prefix. -/
 theorem call_release_sync_records
@@ -817,7 +670,8 @@ theorem call_release_sync_records
     cases flag : s.reports_owed
     · simp [rel.host_queue.reports_owed_sound flag nm.row row slot]
     · rfl
-  obtain ⟨prefixRel, _, prefixOnTime, prefixCs, reads, rows, nb, due, recorded, prefixRecords⟩ :=
+  obtain ⟨_, prefixInv, _, prefixCs, reads, rows, nb, due, recorded, prefixRecords, unchanged, init, inc, oldLogs,
+    newLogs⟩ :=
     release_prefix_step now nm data rel oldReads oldRows oldNb oldDue slot owned notClosed notListen ready
       (by rw [prefixHostEq]) (by rw [prefixHostEq]) stageReports (by rw [prefixHostEq])
   have afterRows : TcpLayerTopCloseSpec.RowSet mem prefixState.rows nextRows nm.row next := by
@@ -845,74 +699,49 @@ theorem call_release_sync_records
     rw [prefixHostEq]
     change eff.val = max eff.val (callTime now)
     exact (Nat.max_eq_left (by omega)).symm
-  obtain ⟨closedRel, _, closedOnTime, closeRecords⟩ :=
-    close_sync_transition now nm data prefixRel reads rows nb due prefixRow next eff nextRows
-      after.reports_owed (by rw [prefixHostEq]; exact (prefixRead nm.row).trans (ite_eq_left rfl))
-      (by rw [prefixShape]; exact owned.1) prefixEff closeRun afterRows
-      (by dsimp only [after]; rw [prefixHostEq, nextHostEq]; exact Bool.or_comm _ _)
-      (fun inc last _ => by
-        rw [prefixId] at last
-        simpa only [effective] using recorded inc last)
-      (by rw [prefixShape]; exact empty) syncPrefix
-  have native := api_release s now nm data clock
-    (TcpEffect.Tcp.host_release_of_close selected (by rw [bump]; exact run))
+  have closing := close_sync_transition now nm prefixInv reads rows nb due prefixRow next eff nextRows
+    after.reports_owed (by rw [prefixHostEq]; exact (prefixRead nm.row).trans (ite_eq_left rfl))
+    (by rw [prefixShape]; exact owned.1) prefixEff closeRun afterRows
+    (by dsimp only [after]; rw [prefixHostEq, nextHostEq]; exact Bool.or_comm _ _)
+    (fun inc last _ => by
+      rw [prefixId] at last
+      simpa only [effective] using recorded inc last)
+    (by rw [prefixShape]; exact empty) syncPrefix
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := form.clock l now
-  let n := slotRecordId nm.row row
-  have nameEq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
+  have nameEq : slotRecordId nm.row row = tcpNameId nm := TcpLayerTopRowsInvPlus.slotRecordId_owned owned
   have atEff : t = eff.val := by
     change max (callTime now) (form.latest l) = eff.val
     rw [← rel.clock_inv.clock_eq, time]
     exact Nat.max_comm _ _
-  have clockAfter : form.clock (l ++ [.release t n false]) now = t := by
+  have clockAfter : form.clock (l ++ [.release t (slotRecordId nm.row row) false]) now = t := by
     change max (callTime now) (form.latest _) = t
-    rw [← prefixRel.clock_inv.clock_eq, prefixHostEq, ← atEff]
+    rw [← prefixInv.clock_inv.clock_eq, prefixHostEq, ← atEff]
     exact Nat.max_eq_right (Nat.le_max_left _ _)
-  have closeClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
-      (l ++ [.release ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row row) false]) now =
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := clockAfter
-  let release : List LayerEv := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]
-  let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
   have sameAfter : { prefixState with clock := eff, rows := nextRows, reports_owed := after.reports_owed } =
       after := by dsimp only [after]; rw [prefixHostEq, nextHostEq]
-  rw [sameAfter, prefixId] at closedRel closeRecords
-  have stagedRel : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ [.release t n false, close])
-      ((h ++ release) ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
-    simpa only [form, t, n, close, release, List.append_assoc, List.singleton_append, closeClock] using closedRel
-  have stagedOnTime : OnTime form l [.release t n false, close] t t := by
-    intro recover
-    have timed := prefixOnTime recover
-    have closeStep : OnTime form (l ++ [.release t n false]) [close] t t := by
-      simpa only [form, t, n, close, prefixId, closeClock] using closedOnTime
-    simpa only [List.append_assoc, List.singleton_append] using closeStep timed
-  have stagedRecords : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs after
-      (l ++ [.release t n false, close]) := by
-    obtain ⟨records, reads, rows, nb, due, carry⟩ := closeRecords
-    refine ⟨records, ?_, ?_, ?_, ?_, fun old => carry (prefixRecords old)⟩
-    · simpa only [form, t, n, close, List.append_assoc, List.singleton_append, closeClock] using reads
-    · simpa only [form, t, n, close, List.append_assoc, List.singleton_append, closeClock] using rows
-    · simpa only [form, t, n, close, List.append_assoc, List.singleton_append, closeClock] using nb
-    · simpa only [form, t, n, close, List.append_assoc, List.singleton_append, closeClock] using due
-  obtain ⟨finalRel, finalRecords⟩ := fold_release_close (after := after) (tail := []) now nm data rel
-     (by intro e member; cases member) (by intro e member; cases member)
-     (by intro e member; cases member)
-     (by simpa only [form, t, n, close, release, nameEq] using stagedRel)
-     (by simpa only [form, t, n, close, nameEq] using stagedRecords)
-  have finalOnTime := onTime_fold_release_close (config := config) (key := key)
-    l [] t n rel.clock_inv.non_decreasing (Nat.le_max_right _ _)
-    rel.kept.allowed.2.2.2.2.1 (by intro e member; cases member)
-    (by intro e member; cases member) stagedOnTime
-  have named : [.release t n true] = TcpLayerTopRowsInvPlus.releaseSteps mem s nm data t (.Taken, []) := by
-    obtain ⟨_, _, _, read⟩ := slot
-    rw [TcpLayerTopRowsInvPlus.releaseSteps_open read owned empty synchronized,
-      ← TcpLayerTopRowsInvPlus.slotRecordId_owned owned]
-  refine ⟨(.Taken, []), after, [.release t n true], named, native, ?_, ?_, finalOnTime, ?_⟩
-  · simpa only [form, t, n, nameEq, release] using finalRel
-  · intro e member time actual
-    obtain rfl := List.mem_singleton.mp member
+  dsimp only at closing
+  rw [sameAfter, prefixId, clockAfter, nameEq, List.append_assoc, List.singleton_append] at closing
+  obtain ⟨stagedInv, nextOpen, nextNamed, records, reads', rows', nb', due', carry, adds⟩ := closing
+  obtain ⟨related, finalReads, finalRows, finalNb, finalDue⟩ :=
+    rel_of_release_close nm data rel (Nat.le_max_right _ _) stagedInv reads' rows' nb' due'
+  rw [nameEq] at unchanged oldLogs newLogs
+  have onTime : OnTime form l [.release t (tcpNameId nm) true] t t :=
+    onTime_of_closeRequested rel.clock_inv oldReads oldRows related.clock_inv related.host_queue finalReads finalRows
+      (atEff ▸ later) (by dsimp only [after]; rw [nextHostEq, atEff]) slot notClosed
+      (by dsimp only [after]; rw [nextHostEq]; exact ⟨nextCount, nextRead⟩) nextOpen
+      (by rw [nextNamed, prefixShape])
+      (nameEq ▸ adds.of_quiet oldLogs newLogs rfl
+        ((TcpLayerTopFrame.appendOwn_proto inc [.entry (.user t .release)]).trans (List.append_nil _)) unchanged)
+      (by simp [toHostLog, names, nameEq]) (by simp)
+  refine ⟨(.Taken, []), after, [.release t (tcpNameId nm) true], ?_,
+    api_release s now nm data clock (TcpEffect.Tcp.host_release_of_close selected (by rw [bump]; exact run)),
+    related, fun e member _ actual => ?_, onTime, records, finalReads, finalRows, finalNb, finalDue,
+    fun old => carry (prefixRecords old)⟩
+  · obtain ⟨_, _, _, read⟩ := slot
+    rw [TcpLayerTopRowsInvPlus.releaseSteps_open read owned empty synchronized]
+  · obtain rfl := List.mem_singleton.mp member
     exact (Option.some.inj actual).symm
-  · simpa only [form, t, n, nameEq] using finalRecords
-
 
 end main
 

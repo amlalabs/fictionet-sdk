@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpHost
 import RfcFormTcpHost.Facts4
 import RfcFormTcpUniq
@@ -135,13 +135,13 @@ theorem unmatchedIcmpOk_of_recoverable
   rw [history] at finding
   exact finding reads
 
-theorem pathAndReceiveOk_of_recoverable
+theorem lastRulesOk_of_recoverable
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
     (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
-    PathAndReceiveOk cfgOf secret tolPpm cfg l cookies settled := by
+    LastRulesOk cfgOf secret tolPpm cfg l cookies settled := by
   obtain ⟨ext, -, -, -, -, -, -, -, -, safe⟩ := h
-  exact pathAndReceiveOk_prefix safe
+  exact lastRulesOk_prefix safe
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -170,7 +170,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     ∃ (ext : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)),
       (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e ∧
         e.time = some t) ∧
@@ -579,9 +579,9 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
               (cfg := tcpEndpointConfig) t ost prs e drained
           · exact (hext_own e generated).1
-        exact pathAndReceiveOk_append pathOk
+        exact lastRulesOk_append pathOk
           (fun e mem => CallsEv.sizeQuiet_of_below_nil (owned e mem).1)
-          fun e mem => CallsEv.receiveQuiet_of_above_nil (owned e mem).2⟩
+          fun e mem => CallsEv.callQuiet_of_above_nil (owned e mem).2⟩
     · intro nm hnm c hc
       by_cases hlv : nm ∈ liveNms
       · exact (hdone_fin nm (by simp [hlv])).1 c hc
@@ -615,7 +615,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
   obtain ⟨ext, _, own, _, finished, _⟩ :=
     finished_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed hno_missed icmp pathOk

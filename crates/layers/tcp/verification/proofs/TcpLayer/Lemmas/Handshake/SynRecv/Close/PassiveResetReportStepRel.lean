@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -257,7 +257,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_passive_reset nm inc x m row after _
         positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
     pend history histories olderEnded unmatched
-    (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2
+    (lastRulesOk_append rel.kept.allowed.2.2.2.2.2.2
       (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
       (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
     keep
@@ -309,7 +309,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (fun _ member => List.mem_append_left _ member)
     (by rw [atClock]; exact rel.clock_inv.clock_eq.symm.le.trans clk)
     (by rw [atClock, latest]) ?_ ?_ unmatched
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable recoverable) (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
+    (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable recoverable) (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
       (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
   · intro i actual current owned
     rcases (slotCases i actual).mp owned.1 with ⟨rfl, rfl⟩ | ⟨other, _⟩

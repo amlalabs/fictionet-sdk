@@ -63,14 +63,6 @@ theorem call_release_records
   · exact call_release_stale_records now nm data rel reads rows nb due
       (fun row read named => live ⟨row, read, named⟩)
 
-theorem call_release
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.Release nm, data) := by
-  obtain ⟨cs, reads, rows, nb, due⟩ := rel.witness
-  exact (call_release_records now nm data rel reads rows nb due).toObl.toCallObl
-
 /-- **Phase 3, Field 2 (`call_close`).** -/
 theorem call_close
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -86,5 +78,4 @@ end TcpLayerTopCloseCall
 
 #print axioms TcpLayerTopCloseCall.call_release_sync_records
 #print axioms TcpLayerTopCloseCall.call_release_early_records
-#print axioms TcpLayerTopCloseCall.call_release
 #print axioms TcpLayerTopCloseCall.call_close

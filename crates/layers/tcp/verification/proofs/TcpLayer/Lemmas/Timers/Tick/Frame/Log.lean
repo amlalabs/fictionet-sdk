@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Data.RelOnTime
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -190,7 +190,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
-    (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
+    (callQuiet : ∀ e ∈ es, e.callQuiet = true := by call_quiet)
     (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl)
     (resets : OwedResets es := by exact .of_none rfl)
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
@@ -466,7 +466,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     observed.kept ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 observed.noIcmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet receiveQuiet⟩
+      lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet callQuiet⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.only_logged.appendCalls hlogged,
     hRel.opened.record hhost hxopen timer (TcpLayerTopRowsInvPlusPrepare.begun_of_slot hR hRows hRel.opened hslot)⟩,

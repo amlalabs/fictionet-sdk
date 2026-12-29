@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpHost
 import RfcFormTcpHost.Facts4
 import RfcFormTcpUniq
@@ -100,7 +100,7 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
       hact.2.2.1 hact.2.2.2.not_ended
       (hRows.all_syns_ws _ hact.2.2.2.in_names inc (List.mem_of_getLast? hact.2.2.1))
 
-/-- The host log and its reading stay and the last two rules are kept (`pathOk`): the step is on time. -/
+/-- The host log and its reading stay and the last three rules are kept (`pathOk`): the step is on time. -/
 theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
@@ -114,9 +114,9 @@ theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
         (tcpCookieTags cookieKey) →
-      PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
         (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
@@ -160,7 +160,7 @@ theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
-    (pathOk (pathAndReceiveOk_of_recoverable hrec))
+    (pathOk (lastRulesOk_of_recoverable hrec))
 
 /-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
 (covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `localSetting`,
@@ -178,11 +178,11 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (quiet : ∀ x ∈ es, x.receiveQuiet = true := by receive_quiet)
+    (quiet : ∀ x ∈ es, x.callQuiet = true := by call_quiet)
     (sized : ∀ x ∈ es, x.sizeQuiet = true := by size_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t :=
   onTime_of_rel_same_host_path hClk hClk' hQ' hR hRows hRows' hsame_host ht ht' icmp
-    fun old => pathAndReceiveOk_append old sized quiet
+    fun old => lastRulesOk_append old sized quiet
 
 #print axioms onTime_of_rel_same_host
 

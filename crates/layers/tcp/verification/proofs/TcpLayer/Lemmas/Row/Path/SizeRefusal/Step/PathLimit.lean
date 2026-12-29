@@ -99,21 +99,21 @@ theorem pathLimitOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalCo
       exact lowered cs hr
     · exact sizeRefusalOk_of_quiet quiet
 
-/-- The last two rules of the form across the calls of a lowering size refusal. -/
-theorem pathAndReceiveOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalConfig}
+/-- The last three rules of the form across the calls of a lowering size refusal. -/
+theorem lastRulesOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     {nm : Nat} {pair : Lookup.Pair AddressesRoutes.Address} {t L : Nat} {tx : Tx}
     {more : SendMore} {current : Option CongestionVars} {settled : Nat → Nat → Prop}
-    (h : PathAndReceiveOk cfgOf secret tolPpm cfg log cookies settled)
+    (h : LastRulesOk cfgOf secret tolPpm cfg log cookies settled)
     (lowered : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
       lowersPath (cfgOf secret) cs (toHostLog log) nm pair L = true) :
-    PathAndReceiveOk cfgOf secret tolPpm cfg (log ++ sizeCalls nm pair t L tx more current)
+    LastRulesOk cfgOf secret tolPpm cfg (log ++ sizeCalls nm pair t L tx more current)
       cookies settled :=
-  ⟨pathLimitOk_append_sizeCalls h.1 lowered, hostReceiveRefusedOk_append h.2 fun x member => by
+  lastRulesOk_append_of_path h (pathLimitOk_append_sizeCalls h.1 lowered) fun x member => by
     cases current <;>
       simp only [sizeCalls, sizeCongestionTail, Option.toList_none, Option.toList_some,
         List.map_nil, List.map_cons, List.mem_cons, List.not_mem_nil, or_false] at member
     · subst member; rfl
-    · rcases member with rfl | rfl <;> rfl⟩
+    · rcases member with rfl | rfl <;> rfl
 
 end TcpLayerSizeRefusal

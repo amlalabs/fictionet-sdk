@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.ReductionTail
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.RowMatch
@@ -631,7 +631,7 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
         (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
           reductionTailTags, congestionTail]),
       hostChallengeThrottleOk_without_host_limit rfl,
-    pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
+    lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2
       (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
           reductionTailTags, congestionTail, CallsEv.sizeQuiet])⟩
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive

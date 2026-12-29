@@ -65,11 +65,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- A row the rows store holds at `i` is in a slot below the count. -/
-theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
+theorem slot_of_rows {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {r : conn.Conn Bf Rn}
     (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r)) :
     SlotSome mem s i r := by
-  obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
   obtain ⟨n, hn, -⟩ := hrows.count_ok
   refine ⟨n, hn, ?_, hr⟩
   by_contra hlt
@@ -77,24 +76,33 @@ theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
   rw [hr] at h0
   exact absurd (Result.ok_injective h0) (by simp)
 
+theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
+    (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r)) :
+    SlotSome mem s i r :=
+  let ⟨_, _, rows, _⟩ := hrel.witness
+  slot_of_rows rows hr
+
 /-- A row that holds a report keeps `reports_owed` set: setting it again
 changes nothing. -/
+theorem reports_owed_of_slot {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    (queue : HostQueueInv mem laws s l) {i : Usize} {r : conn.Conn Bf Rn} (slot : SlotSome mem s i r) :
+    (r.reports.pending || s.reports_owed) = s.reports_owed := by
+  cases ho : s.reports_owed
+  · rw [queue.reports_owed_sound ho i r slot, Bool.or_false]
+  · exact Bool.or_true _
+
 theorem reports_owed_keep {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
     (hr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r)) :
-    (r.reports.pending || s.reports_owed) = s.reports_owed := by
-  cases hp : r.reports.pending
-  · simp
-  · cases ho : s.reports_owed
-    · have := hrel.host_queue.reports_owed_sound ho i r (slot_of_row hrel hr)
-      rw [hp] at this
-      cases this
-    · rfl
+    (r.reports.pending || s.reports_owed) = s.reports_owed :=
+  reports_owed_of_slot hrel.host_queue (slot_of_row hrel hr)
 
 /-- The host step of a call that moves the host clock to `now1` and leaves
 every row as it was. -/
-theorem step_same {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now1 : U64} (hnow : s.clock.val ≤ now1.val) :
+theorem step_same {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {now1 : U64} (hnow : s.clock.val ≤ now1.val) :
     Step mem s { s with clock := now1 } where
   key := rfl
   owed := rfl
@@ -110,11 +118,11 @@ theorem step_same {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
   back := by
     intro j r' hj
     exact ⟨r', hj, rfl, Nat.le_refl _,
-      Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow⟩
+      Nat.le_trans (clock.row_now_le j r' (slot_of_rows rows hj)) hnow⟩
   fwd := by
     intro j r hj
     exact ⟨r, hj, rfl, Nat.le_refl _,
-      Nat.le_trans (hrel.clock_inv.row_now_le j r (slot_of_row hrel hj)) hnow⟩
+      Nat.le_trans (clock.row_now_le j r (slot_of_rows rows hj)) hnow⟩
 
 /-- The host step of a call that moves the host clock to `now1` and the
 clock of the row at slot `i` to `X`, writing it back (`RowSet`). -/
@@ -201,7 +209,7 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     have ho := owedState_neutral hne l []
     have hp := pendingReports_neutral hne l []
     simp only [List.append_nil] at hh ho hp
-    refine frame_with laws config hrel hreads hrows hnb hdue hstep
+    refine frame_with laws config hrel.hostInv hreads hrows hnb hdue hstep
       ⟨hh, ho, hp, fun _ _ hx => List.mem_append_left _ hx, hk.allowed.2.2.2.1, by owed_resets_kept,
         fun _ => (·.append)⟩ ?_
       (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
@@ -276,7 +284,7 @@ theorem call_release_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     cases row with
     | none =>
       rw [laws.rows.2.2.2 s1.rows nm.row restore mutation]
-      exact step_same hrel later
+      exact step_same hrel.clock_inv hrows later
     | some r =>
       exact step_rowset hrel later lookup (laws.rows.2.1 s.rows nm.row r restore mutation r)
         (X := r.now) rfl (Nat.le_refl _)
@@ -318,7 +326,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   | none =>
     obtain ⟨ha, ht, hb⟩ := hnone rfl
     subst ha ht hb
-    exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel hle) hnow1 (tcpNameId nm) .close
+    exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel.clock_inv hrows hle) hnow1 (tcpNameId nm) .close
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
     by_cases hg : TcpEffect.ownsName r nm.generation
@@ -386,7 +394,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   | none =>
     obtain ⟨ha, ht, hb⟩ := hnone rfl
     subst ha ht hb
-    exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel hle) hnow1 (tcpNameId nm) .abort
+    exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel.clock_inv hrows hle) hnow1 (tcpNameId nm) .abort
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
         (named := fun _ => TcpLayerTopRowsInvPlus.abortSteps_stale (TcpLayerTopRowsInvPlus.liveRow_none hrow))
   | some r =>

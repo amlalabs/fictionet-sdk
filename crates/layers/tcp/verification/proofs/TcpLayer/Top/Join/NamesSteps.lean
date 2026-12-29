@@ -324,7 +324,7 @@ theorem NamesOk.of_call (ok : NamesOk mem settled before l) (lasting : Lasting s
       rw [tcpNameId_mod, rows.next opens]
       exact Nat.succ_le_succ (ok.counted.generation_le rel)
   have refused : HostReceiveRefusedOk (l ++ es) settled := by
-    refine refused_of_call ok rel'.kept.allowed.2.2.2.2.2.2.2 fun t nm why member => ?_
+    refine refused_of_call ok rel'.kept.allowed.2.2.2.2.2.2.2.1 fun t nm why member => ?_
     have asks : Above.call nm .receive = tcpReading.above (ups h) (.call q) :=
       asked_call _ (above ▸ List.mem_flatMap.mpr ⟨_, member, List.mem_singleton.mpr rfl⟩)
     obtain ⟨c, data⟩ := q

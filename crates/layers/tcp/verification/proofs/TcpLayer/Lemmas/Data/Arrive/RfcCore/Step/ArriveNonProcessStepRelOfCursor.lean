@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
 import TcpLayer.Lemmas.NothingLeft.FinSent
@@ -726,7 +726,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
+      lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall_exact
   -- 10. `At` & `OnTime`:
@@ -741,7 +741,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub hle_l (by rw [hlat']) ?_ ?_ unmatched
-      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (by size_quiet))
+      (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec) (by size_quiet))
     · intro i r0 inc0 hact_i
       by_cases hnm_eq : slotRecordId i r0 = nm
       · right

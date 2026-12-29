@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Close.Abort.Steps
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import FictionetLayerTcp
@@ -747,7 +747,7 @@ theorem call_abort_no_sends
     refine ⟨⟨⟨cs', hR2, hrows'.timers_kept⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, x2, e1, e2, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]

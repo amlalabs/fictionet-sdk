@@ -242,9 +242,26 @@ theorem hostReceiveRefusedOk_prefix {l d : List (CallsEv Message)}
   have := h i t nm why (by rw [List.getElem?_append_left hlt]; exact hi)
   rwa [List.take_append_of_le_length (Nat.le_of_lt hlt)] at this
 
+/-- With every name settled, a RECEIVE the host refuses is told that the connection does not exist. -/
+theorem hostReceiveRefusedOk_iff {l : List (CallsEv Message)} :
+    HostReceiveRefusedOk l (fun _ _ => True) ↔ AtEach (fun _ e =>
+      ∀ t nm why, e = .hostRefused t (.call nm .receive) why → why = .connectionDoesNotExist) l :=
+  ⟨fun h i _ found t nm why is => (h i t nm why (is ▸ found)).1,
+    fun h i t nm why found => ⟨h i _ found t nm why rfl, .inl trivial⟩⟩
+
 theorem hostReceiveRefusedOk_nil {settled : Nat → Nat → Prop} :
     HostReceiveRefusedOk (Message := Message) [] settled :=
   fun i _ _ _ hi => by simp at hi
+
+theorem releaseClosesOk_iff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Message)} {cookies : Option Cookie.Tag} :
+    ReleaseClosesOk cfgOf secret tolPpm cfg l cookies ↔ AtEach (fun before e =>
+      ∀ t nm x, toHostLog [e] = [.conn nm x] → x.ev = .entry (.user t .release) →
+        ∀ cs, HostReads cfgOf secret tolPpm cfg before cs cookies →
+          ∀ c evs, current (cs nm) (subLog nm before).length = some (c, evs) →
+            connectionLive c.agreed (entries evs) c.start.isReopened = true →
+              (entries evs).any Entry.closeCall = true) l :=
+  ⟨fun h i e hi t nm x => h i e t nm x hi, fun h i e t nm x hi => h i e hi t nm x⟩
 
 theorem releaseClosesOk_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} :
@@ -257,14 +274,9 @@ theorem releaseClosesOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} 
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {l d : List (CallsEv Message)}
     (h : ReleaseClosesOk cfgOf secret tolPpm cfg l cookies)
     (hd : ∀ e ∈ d, ∀ t nm x, toHostLog [e] = [.conn nm x] → x.ev ≠ .entry (.user t .release)) :
-    ReleaseClosesOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
-  intro i e t nm x hi alone release
-  by_cases lt : i < l.length
-  · rw [List.getElem?_append_left lt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt lt)]
-    exact h i e t nm x hi alone release
-  · rw [List.getElem?_append_right (by omega)] at hi
-    exact (hd e (List.mem_of_getElem? hi) t nm x alone release).elim
+    ReleaseClosesOk cfgOf secret tolPpm cfg (l ++ d) cookies :=
+  releaseClosesOk_iff.mpr ((releaseClosesOk_iff.mp h).append fun e he _ t nm x alone release =>
+    (hd e he t nm x alone release).elim)
 
 /-- An event with nothing for the program above holds no RELEASE. -/
 theorem CallsEv.no_release_of_above_nil {e : CallsEv Message} (own : CallsEv.above e = []) {t nm : Nat}

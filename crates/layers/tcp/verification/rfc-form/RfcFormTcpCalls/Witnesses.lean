@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpCalls.Bridge
 
 open Machines
@@ -380,7 +380,7 @@ theorem witness_clock_tick_pos (cfg : EndpointConfig) :
   refine ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, allowedReading_append (l := []) (form_allowed_nil (settled := fun _ _ => False)).1 rfl, ⟨OwedState.empty, rfl⟩,
     ⟨[], rfl⟩, ?_, unmatchedIcmpOk_of_none (by simp),
     hostChallengeThrottleOk_of_none (by simp [toHostLog]),
-    pathAndReceiveOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
+    lastRulesOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
   refine List.Pairwise.cons ?_ (List.Pairwise.cons (fun _ h => nomatch h) .nil)
   intro b hb ta tb hta htb
   simp only [List.mem_singleton] at hb
@@ -409,7 +409,7 @@ theorem witness_upper_refusal_pos (cfg : EndpointConfig) :
   exact ⟨rfl, rfl, rfl, rfl, rfl, allowedReading_append (l := []) (form_allowed_nil (settled := fun _ _ => False)).1 rfl, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩,
     List.Pairwise.cons (fun _ h => nomatch h) .nil, unmatchedIcmpOk_of_none (by simp),
     hostChallengeThrottleOk_of_none (by simp [toHostLog]),
-    pathAndReceiveOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
+    lastRulesOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
 
 /-- Negative witness: `upperRefusal` is NOT an `Own` event (it carries an
 `above` refusal), and a backwards-clock `[.upperRefusal 10, .upperRefusal 5]`

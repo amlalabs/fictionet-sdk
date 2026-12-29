@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffTiming
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffRel
 import TcpLayer.Lemmas.Cookie.Tag
@@ -61,8 +61,8 @@ theorem handoff_onTime
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recovery beforeClock reads rows
     afterClock afterQueue afterReads afterRows (fun _ member => List.mem_append_left _ member)
     boundBefore boundAfter ?_ ?_ (unmatchedIcmpOk_append unmatched (by simp [handoffEvents]))
-    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable recovery)
-      (by simp [handoffEvents, CallsEv.sizeQuiet]) (by simp [handoffEvents, CallsEv.receiveQuiet]))
+    (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable recovery)
+      (by simp [handoffEvents, CallsEv.sizeQuiet]) (by simp [handoffEvents, closeTag, closeEv, CallsEv.callQuiet]))
   · intro i row inc active
     have openedLast : (after (slotRecordId listener next)).getLast? = some opened := by
       rw [listenerAfter, List.getLast?_concat]

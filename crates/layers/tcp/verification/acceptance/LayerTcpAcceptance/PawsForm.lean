@@ -86,7 +86,7 @@ theorem settle_recoverable_base (given : GivesOf mem laws c s l h) :
   · rintro ⟨ext, own, later, finished, -⟩
     exact form_recoverable_weaken ⟨ext, own, later, finished⟩
   · obtain ⟨⟨-, _, base, -⟩, -⟩ := given
-    exact recoverable_open base allowed.1 (form_recoverable_strict before allowed.1.1.2.2.2.2.2.2.2)
+    exact recoverable_open base allowed.1 (form_recoverable_strict before allowed.1.1.2.2.2.2.2.2.2.1)
 
 theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settleFormOf mem c).latest l ≤ t) :
     (pawsForm mem c).Recoverable l t ↔ (settleFormOf mem c).Recoverable l t ∧ AnswersDue c l t := by

@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Close.Spec.ResetRecord
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepWith.OnTime
@@ -876,7 +876,7 @@ theorem arrive_reset_step_with
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs2, hR2, hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd2, unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
+      lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
         intro x hx
         simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl <;> rfl) (by

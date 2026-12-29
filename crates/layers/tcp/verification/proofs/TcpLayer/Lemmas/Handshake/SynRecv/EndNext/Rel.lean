@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -130,7 +130,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨⟨endCs cs nm init inc x m d, hR', hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩,
       hclk'.non_decreasing, hicmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2
+      lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
@@ -146,7 +146,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub hle_l (by rw [hlat']) ?_ ?_ hicmp
-      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec)
+      (lastRulesOk_append (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec)
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl))
     · intro i r0 inc0 hact_i

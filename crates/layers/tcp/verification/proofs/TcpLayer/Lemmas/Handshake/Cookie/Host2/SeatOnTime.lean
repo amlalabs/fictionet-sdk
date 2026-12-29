@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Handshake.Cookie.Host2.SeatReads
 import TcpLayer.Lemmas.Handshake.Cookie.Inv.Clock
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
@@ -151,17 +151,16 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
     · cases equal
     · cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
-  have pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
-    refine pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_ ?_
+    refine lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_ ?_
     all_goals
       intro event member
       simp only [evs, openEvs, List.cons_append, List.nil_append, List.mem_cons] at member
       rcases member with rfl | rfl | rfl | member
-      · rfl
-      · rfl
-      · rfl
-      rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+      iterate 3 rfl
+    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    · exact CallsEv.callQuiet_of_above_nil (List.flatMap_eq_nil_iff.mp hif.2.1 event member)
   obtain ⟨-, _, -, matched, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
   have timers : TimerRunsWhileKept cs' (l ++ evs) :=
     (hrows.timers_kept.of_listen (inc' := inc') hcs (ite_eq_left rfl)

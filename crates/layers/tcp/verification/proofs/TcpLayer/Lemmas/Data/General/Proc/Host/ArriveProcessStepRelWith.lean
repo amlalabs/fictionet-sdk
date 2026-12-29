@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Frame.FirstValues
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -921,21 +921,21 @@ theorem arrive_process_step_rel_with
     · rw [same] at equal
       cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
+  have hif := iface_rest (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
+  have lastRules (old : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+    refine lastRulesOk_append old (fun event member => ?_) fun event member => ?_
+    all_goals rcases List.mem_cons.mp member with rfl | member
+    · rfl
+    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    · rfl
+    · exact CallsEv.callQuiet_of_above_nil (List.flatMap_eq_nil_iff.mp hif.2.1 event member)
   have hall_exact : r.Allowed (l ++ es) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR', hRows'.timers_kept⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
-        intro event member
-        rcases List.mem_cons.mp member with same | member
-        · rw [same]; rfl
-        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl) (by
-        intro event member
-        rcases List.mem_cons.mp member with same | member
-        · rw [same]; rfl
-        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl)⟩
-  have hif := iface_rest (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
+      lastRules hrel.kept.allowed.2.2.2.2.2.2⟩
   have hkept' : Kept r tcpReading (l ++ es) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb hif.1 hif.2.1 hif.2.2.1 hif.2.2.2
       hall_exact
@@ -944,15 +944,7 @@ theorem arrive_process_step_rel_with
     intro hrec
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub_old hle_l (by rw [hlat']) ?_ ?_ unmatched
-      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (by
-        intro event member
-        rcases List.mem_cons.mp member with same | member
-        · rw [same]; rfl
-        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl) (by
-        intro event member
-        rcases List.mem_cons.mp member with same | member
-        · rw [same]; rfl
-        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl))
+      (lastRules (TcpLayerTopRecoverable.lastRulesOk_of_recoverable hrec))
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0

@@ -697,6 +697,7 @@ theorem timer_row_emit_told
       hStep.cs_nm hStep.cs'_nm hStep.cs'_other
       (fun n named => (TcpLayerTopFrameHost.names_after hStep n).mp named) hStep.agreed_eq ?_
       (Or.inl ⟨⟨ext, hproto_ext, hext_props.1, hext_props.2⟩, howned⟩) hno_unm
+      (quiet := fun e member => by rw [List.mem_singleton.mp member]; rfl)
     intro j r0 cur hact
     rcases TcpLayerTopFrameHost.active_after hStep hRows j r0 cur hact with
       ⟨hj, hr0, hcur⟩ | ⟨hne_j, hprev⟩

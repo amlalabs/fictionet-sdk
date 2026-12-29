@@ -85,7 +85,7 @@ theorem ClosedHost.step
     cases own <;> simpa [toHostLog] using host.noConn
   have ordered := nonDecreasing_snoc cfgOf secret tolPpm cfg host.ordered time (Nat.le_max_right _ _)
   have refusals := (RefusalRules.of_kept host.kept).append (d := [e])
-    (by cases own <;> size_quiet) (by cases own <;> receive_quiet)
+    (by cases own <;> size_quiet) (by cases own <;> call_quiet)
   obtain ⟨below, above, up⟩ := quiet
   exact
     { rows, reports, putOff, queue, owed := owed', pending, ordered, noConn, rowsHold

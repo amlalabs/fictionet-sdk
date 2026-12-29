@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -744,14 +744,14 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     intro n hn
     exact incLive_mono (fun c hc => incFinishedCalls_mono hdefSub hc) _ (hlive n hn)
   · simpa only [HostChallengeThrottleOk, hlogEq] using hthrottle
-  · refine pathAndReceiveOk_append (pathAndReceiveOk_prefix hpath) (fun e member => ?_)
+  · refine lastRulesOk_append (lastRulesOk_prefix hpath) (fun e member => ?_)
       fun e member => ?_
     all_goals
       rw [List.singleton_append, List.mem_cons] at member
       rcases member with first | rest
       · subst e; rfl
     · exact CallsEv.sizeQuiet_of_below_nil (hown e (hsub.subset rest)).1
-    · exact CallsEv.receiveQuiet_of_above_nil (hown e (hsub.subset rest)).2
+    · exact CallsEv.callQuiet_of_above_nil (hown e (hsub.subset rest)).2
 
 /-- Dropping a `pullReport` at `t ≥ latest l` preserves `Recoverable`: any
 finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`

@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpCalls
 import RfcFormTcpCalls.Bridge
 import LayerRfc
@@ -141,7 +141,7 @@ theorem allowed_droppedReply_snoc {l : List (CallsEv Message)} {st : OwedState}
   · unfold HostChallengeThrottleOk at hch ⊢
     rw [hlog]
     exact hch
-  · exact pathAndReceiveOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
+  · exact lastRulesOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
 
 /-- Below the clock's ceiling no log that drops a reply is `Allowed`. -/
 theorem witness_droppedReply_below_ceiling_rejected {t : Nat} (ht : t < 18446744073709551614)

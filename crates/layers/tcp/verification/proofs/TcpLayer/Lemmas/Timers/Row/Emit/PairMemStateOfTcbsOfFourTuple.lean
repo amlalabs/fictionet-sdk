@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import RfcFormTcpHeldReadings
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -663,15 +663,12 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨⟨cs', hR', timers⟩, howed, hprs, hnd, ?_,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (by
+      lastRulesOk_append hKept.allowed.2.2.2.2.2.2 (by
         intro event memEv
         unfold emitCallsEvs at memEv
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp memEv
-        rfl) (by
-        intro event memEv
-        unfold emitCallsEvs at memEv
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp memEv
-        rfl)⟩
+        rfl) fun event memEv =>
+          CallsEv.callQuiet_of_above_nil (List.flatMap_eq_nil_iff.mp ha_nil event memEv)⟩
     apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
     intro event memEv t0 fb eq
     rw [eq] at memEv

@@ -38,6 +38,6 @@ theorem form_denies_the_rest : DeniesTheRest HostReceiveRefusedOk := by
 
 /-- Every log the release theorem allows denies no name the application holds. -/
 theorem release_denies : ReleaseDenies := fun _ _ _ _ l allowed =>
-  (form_denies_the_rest (project l) (SettledBefore l)).1 allowed.1.1.1.2.2.2.2.2.2.2
+  (form_denies_the_rest (project l) (SettledBefore l)).1 allowed.1.1.1.2.2.2.2.2.2.2.1
 
 end TcpLayerAcceptance

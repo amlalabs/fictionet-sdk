@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import Endpoints
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -212,7 +212,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨⟨allowedReading_append ha1 rfl, by rw [host'_eq]; exact ⟨ost', rfl⟩, by rwa [hrep_eq], hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev_fl]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [ev_fl, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [ev_fl, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev_fl]).flatMap CallsEv.below = tookBelow tcpReading [] h
       rw [List.flatMap_append, kb]; simp [ev_fl, CallsEv.below]
     · show (l ++ [ev_fl]).flatMap CallsEv.above = tookAbove tcpReading [] h

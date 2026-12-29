@@ -456,9 +456,7 @@ theorem synRecv_due_tick_plus_branch
             (quiet := fun e he => by
               obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
               exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
-            (receiveQuiet := fun e he => by
-              obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
-              exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+            (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (quiet e he).2.1)
             (recordsFit := fun cs' => cs' = records)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)

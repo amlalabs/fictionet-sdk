@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -658,7 +658,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
       (by simp [csAppend]) (TcpLayerTopRecoverable.subLog_length_last reads named last) rfl rfl (fun _ _ => rfl)
       fun _ other _ => by simp [csAppend, other]).append⟩, ⟨owed, ?_⟩, ⟨reports, ?_⟩, ?_, ?_,
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append pathOk (by intro ev member; obtain rfl := List.mem_singleton.mp member; rfl)⟩
+      lastRulesOk_append pathOk (by intro ev member; obtain rfl := List.mem_singleton.mp member; rfl)⟩
   · unfold owedState at oldOwed ⊢
     rw [owedFrom_append, oldOwed]
     rfl

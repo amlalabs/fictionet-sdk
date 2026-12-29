@@ -165,7 +165,7 @@ theorem meets_strict
       refine ⟨due, fun w read last recoverable => ?_⟩
       have done := finish w read last (form_recoverable_weaken recoverable)
       exact ⟨done.1, done.2.1, done.2.2.1, done.2.2.2.1, done.2.2.2.2.1, done.2.2.2.2.2.1,
-        done.2.2.2.2.2.2.1, next.2.refused⟩
+        done.2.2.2.2.2.2.1, next.2.refused, done.2.2.2.2.2.2.2.2⟩
   · intro s l h rel
     obtain ⟨s', run, after⟩ := wide.unblocked rel.1
     obtain ⟨_, count⟩ := counted rel.1

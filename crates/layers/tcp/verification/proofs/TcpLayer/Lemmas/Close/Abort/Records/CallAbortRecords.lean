@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Stream.EmptySeqSync
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -918,7 +918,7 @@ theorem call_abort_records
         refine ⟨⟨⟨cs', hR3, (hrows.timers_kept.records_key currentFrame).append⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      lastRulesOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
         · rw [List.flatMap_append, hbe, tookBelow_append]; simp [tookBelow, es, CallsEv.below]; rfl
         · rw [List.flatMap_append, hab_k, tookAbove_append]
           simp [tookAbove, es, CallsEv.above, tcpReading, hnm_eq]; rfl

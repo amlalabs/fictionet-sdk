@@ -107,12 +107,12 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨q, host⟩ := H
   exact ⟨q, { host with queue := host.queue.frame rfl rfl rfl }⟩
 
-/-- The rules of the form that read only the log before an event of an IP refusal or of a refused RECEIVE: the
-timer runs while a segment is kept, and the last two. -/
+/-- The rules of the form that read only the log before an event of an IP refusal, of a refused RECEIVE or of a
+RELEASE: the timer runs while a segment is kept, and the last three. -/
 def RefusalRules {Secret : Type} (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig) (l : List (TcpProtoSpec.HostCalls.CallsEv Msg)) : Prop :=
   (∃ cs, TcpProtoSpec.HostCalls.TimerRunsWhileKept cs l) ∧
-    TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l none fun _ _ => False
+    TcpProtoSpec.HostCalls.LastRulesOk cfgOf secret tolPpm cfg l none fun _ _ => False
 
 namespace RefusalRules
 
@@ -130,13 +130,13 @@ theorem of_kept
   let ⟨⟨cs, _, runs⟩, _, _, _, _, _, last⟩ := kept.allowed
   ⟨⟨cs, runs⟩, last⟩
 
-/-- Events that are no size refusal and refuse no RECEIVE keep them. -/
+/-- Events that are no size refusal, refuse no RECEIVE and hold no RELEASE without its CLOSE keep them. -/
 theorem append (rules : RefusalRules cfgOf secret tolPpm cfg l) (sized : ∀ x ∈ d, x.sizeQuiet = true)
-    (receive : ∀ x ∈ d, x.receiveQuiet = true := by receive_quiet) :
+    (calls : ∀ x ∈ d, x.callQuiet = true := by call_quiet) :
     RefusalRules cfgOf secret tolPpm cfg (l ++ d) :=
   let ⟨⟨cs, runs⟩, last⟩ := rules
   ⟨⟨cs, runs.append (TcpProtoSpec.HostCalls.quiet_keeps_none sized)⟩,
-    TcpProtoSpec.HostCalls.pathAndReceiveOk_append last sized receive⟩
+    TcpProtoSpec.HostCalls.lastRulesOk_append last sized calls⟩
 
 /-- A log that names no connection keeps no segment, by any reading. -/
 theorem runs (rules : RefusalRules cfgOf secret tolPpm cfg l)
@@ -148,7 +148,7 @@ theorem runs (rules : RefusalRules cfgOf secret tolPpm cfg l)
 end RefusalRules
 
 /-- The rules about refusals for the log of a `Kept` hypothesis, or for that log with events added
-that are no size refusal and refuse no RECEIVE. -/
+that are no size refusal, refuse no RECEIVE and hold no RELEASE without its CLOSE. -/
 macro "refusals_kept" : tactic =>
   `(tactic| first
     | exact .of_kept (by assumption)
@@ -170,7 +170,7 @@ theorem topRel_recoverable {Secret : Type}
   TcpProtoSpec.HostCalls.recoverable_of_hostFinished
     (let ⟨cs, reads, ends⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd;
       ⟨cs, reads, refusals.runs hnc cs, ends⟩) hq hprs hnd
-    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) refusals.2.1 refusals.2.2 t
+    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) refusals.2.1 refusals.2.2.1 refusals.2.2.2 t
 
 /-- Such a log is allowed. -/
 theorem topRel_allowed {Secret : Type}

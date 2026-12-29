@@ -83,7 +83,7 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
     (same : owedStep ost ev = owedStep ost (replySent (effNow s now).val entry))
     (time : ev.time = some (effNow s now).val) (silent : toHostLog [ev] = [])
     (reports : ∀ prs, reportsStep prs ev = some prs) (waits : ∀ t nm, ev ≠ .deferred t nm)
-    (quiet : ev.receiveQuiet = true) (sized : ev.sizeQuiet = true)
+    (quiet : ev.callQuiet = true) (sized : ev.sizeQuiet = true)
     (kept : (∃ ost', owedState (l ++ [ev]) = some ost') →
       (∃ prs, pendingReports (l ++ [ev]) = some prs) → NonDecreasing (l ++ [ev]) →
       Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading

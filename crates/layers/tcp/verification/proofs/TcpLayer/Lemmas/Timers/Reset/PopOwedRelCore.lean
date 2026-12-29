@@ -1,4 +1,4 @@
-import RfcFormTcpCalls.PathAndReceive
+import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -183,16 +183,16 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       subst e
       cases owned.1
     · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
-    · have prefixPath := pathAndReceiveOk_prefix (l := l) (d := [ev] ++ ext) (by simpa [List.append_assoc] using path_fin)
-      have joined := pathAndReceiveOk_append prefixPath (d := ev' :: ext) (by
+    · have prefixPath := lastRulesOk_prefix (l := l) (d := [ev] ++ ext) (by simpa [List.append_assoc] using path_fin)
+      have joined := lastRulesOk_append prefixPath (d := ev' :: ext) (by
         intro e mem
         rcases List.mem_cons.mp mem with rfl | tail
         · exact CallsEv.sizeQuiet_of_below_nil hown'.1
         · exact CallsEv.sizeQuiet_of_below_nil (hex_own e tail).1) (by
         intro e mem
         rcases List.mem_cons.mp mem with rfl | tail
-        · exact CallsEv.receiveQuiet_of_above_nil hown'.2
-        · exact CallsEv.receiveQuiet_of_above_nil (hex_own e tail).2)
+        · exact CallsEv.callQuiet_of_above_nil hown'.2
+        · exact CallsEv.callQuiet_of_above_nil (hex_own e tail).2)
       exact joined
 
 variable {M Bf Rn Rw Ow : Type}
