@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-simd"
 readme = "README.md"
 keywords = ["simd", "byte-lanes", "embedded", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.

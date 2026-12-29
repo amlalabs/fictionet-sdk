@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-layer-ip"
 readme = "README.md"
 keywords = ["networking", "ipv4", "ipv6", "icmp", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.

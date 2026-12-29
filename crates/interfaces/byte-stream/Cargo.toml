@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-interface-byte-stream"
 readme = "README.md"
 keywords = ["byte-stream", "networking", "interface", "transport"]
 # The Lean translation and proofs live in the repository, not in the package.

@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-proto-dns"
 readme = "README.md"
 keywords = ["dns", "networking", "protocol", "serialization"]
 # The Lean translation and proofs live in the repository, not in the package.

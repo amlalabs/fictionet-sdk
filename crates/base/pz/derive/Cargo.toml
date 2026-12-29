@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-pz-derive"
 readme = "README.md"
 keywords = ["proc-macro", "zerocopy", "wire-format", "derive"]
 

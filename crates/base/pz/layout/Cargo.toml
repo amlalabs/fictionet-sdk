@@ -12,6 +12,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-pz-layout"
 readme = "README.md"
 keywords = ["code-generation", "layout", "wire-format", "proc-macro"]
 

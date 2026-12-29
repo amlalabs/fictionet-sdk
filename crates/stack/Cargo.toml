@@ -10,6 +10,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-stack"
 readme = "README.md"
 keywords = ["networking", "tcp", "udp", "embedded", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.

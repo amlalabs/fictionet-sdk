@@ -11,6 +11,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-pz"
 readme = "README.md"
 keywords = ["zerocopy", "networking", "wire-format", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.

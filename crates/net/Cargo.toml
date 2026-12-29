@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-net"
 readme = "README.md"
 keywords = ["networking", "tcp", "udp", "embedded", "smoltcp"]
 categories = ["network-programming", "embedded", "no-std"]

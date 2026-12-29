@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-proto-tcp"
 readme = "README.md"
 keywords = ["tcp", "networking", "transport", "protocol"]
 # The Lean translation and proofs live in the repository, not in the package.

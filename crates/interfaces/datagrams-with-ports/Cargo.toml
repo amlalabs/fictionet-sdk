@@ -8,6 +8,7 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+documentation = "https://docs.rs/fictionet-interface-datagrams-with-ports"
 readme = "README.md"
 keywords = ["datagram", "udp", "networking", "interface"]
 # The Lean translation and proofs live in the repository, not in the package.
