@@ -284,7 +284,7 @@ noncomputable def openResolutionForm (config : memory.Config) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (settled : Nat → Nat → Prop := fun _ _ => False) :=
   formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-    (tcpCookieTags cookieKey) settled
+    config.runs.val (tcpCookieTags cookieKey) settled
 
 section
 

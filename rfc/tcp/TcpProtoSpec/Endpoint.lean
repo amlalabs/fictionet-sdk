@@ -5,6 +5,7 @@ import TcpProtoSpec.Endpoint.Settings
 import TcpProtoSpec.Endpoint.SendSequence
 import TcpProtoSpec.Endpoint.Rto
 import TcpProtoSpec.Endpoint.LossDetection
+import TcpProtoSpec.Endpoint.SackedSkip
 import TcpProtoSpec.Endpoint.RetransmitTiming
 import TcpProtoSpec.Endpoint.RttSampling
 import TcpProtoSpec.Endpoint.TransmissionStalls
@@ -69,6 +70,7 @@ after it answers the segment (`lastTrigger`).
 | 6298 §5.5 | Back off the timer on expiry | `rtoStep`, `RetransmitTimingOk` |
 | 6298 §5.7 | Three seconds after a short SYN timeout | `rtoStep` |
 | 2018 §5.1 | After a timeout ignore prior SACK information | `TimeoutResendOk` |
+| 2018 §5; 6675 §4 | Text the peer has reported is skipped in every later transmission | `SackedSkipOk` |
 | 9293 §3.8.3 (MUST-20..23) | R1 negative advice, R2 close, SYN R2 at least three minutes | `R1Ok`, `R2Ok`, `TimeoutCloseOk`, `TimerExpiryOk` |
 | 9293 §3.8.4 (MUST-24..29) | Keep-alives off by default, only when idle, two unanswered probes | `KeepAliveOk`, `TimeoutCloseOk` |
 | 9293 §3.8.6.1 (MUST-37) | Answered zero-window probes keep the connection open | `TimeoutCloseOk` |

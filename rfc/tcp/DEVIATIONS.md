@@ -1054,6 +1054,38 @@ Kinds:
   SACK block for it.
 - **Goes away:** no.
 
+## Reported text a sender does not hold may go again
+
+- **Does:** a connection holds the text its peer reported since the last
+  retransmission timeout in at most `Config::runs` runs and never sends that
+  text again (`SackedSkipOk`, `sackedRuns`). Three cases leave reported text
+  unheld, so that it may go again. A block that touches no held run when
+  every place is taken is not held; a later block that finds a place is. A
+  block that begins at or below the SND.UNA its own ACK sets marks nothing.
+  When SND.UNA stops inside a held run, or at its first octet, that run is
+  dropped at once and the others stay.
+- **RFC 2018 5:** "After the SACKed bit is turned on (as the result of
+  processing a received SACK option), the data sender will skip that segment
+  during any later retransmission." "After a retransmit timeout the data
+  sender SHOULD turn off all of the SACKed bits, since the timeout might
+  indicate that the data receiver has reneged." **RFC 6675 4 (Update):**
+  "each octet that is cumulatively ACKed or SACKed should be marked
+  accordingly in the scoreboard data structure". Neither bounds the
+  scoreboard, speaks of a block across SND.UNA, or names a way to meet
+  reneging other than the timeout.
+- **Kind:** Adds a limit (the places); Chooses (a block across the new
+  SND.UNA, as Linux `tcp_is_sackblock_valid`); Departs (the run SND.UNA stops
+  inside is resent before any timer).
+- **Why:** the places bound a connection's memory. For the run SND.UNA stops
+  inside, the peer's own ACK says it lacks an octet it reported, so the
+  report is void (RFC 2018 8: "The data receiver MAY elect not to keep data
+  which it has reported in a SACK option"). Linux keeps its
+  marks then, arms a timer of max(RTT/2, 10 ms) (`tcp_check_sack_reneging`)
+  and clears them when it fires (`tcp_timeout_mark_lost`). This stack has no
+  such timer; keeping the run would leave the text to a full retransmission
+  timeout.
+- **Goes away:** no.
+
 ## A fresh SYN in TIME-WAIT is handed to a listener without restoration
 
 - **Does:** a SYN that may reopen a connection in TIME-WAIT ends the

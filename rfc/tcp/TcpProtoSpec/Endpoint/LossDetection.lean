@@ -267,12 +267,27 @@ def mergeSackIntervals (ivs : List (Nat × Nat)) : List (Nat × Nat) :=
 def sackAgreed (p : List Event) : Bool :=
   (ourSyns p).any (·.hasSackPermitted) && (peerSyn p).any (·.seg.hasSackPermitted)
 
+/-- The SACK blocks of the processed ACK `r`, on a SACK connection, that are
+valid: above the SND.UNA the ACK sets, nonempty, and ending at or before
+SND.NXT (RFC 2018 §4, RFC 6675 §4: the scoreboard holds valid SACK
+information only; a receiver cannot SACK unsent octets). A block that begins
+at or below the SND.UNA its own ACK sets is not valid, as in Linux 6.12,
+which moves `snd_una` first and then accepts a block only if it begins above
+it (`tcp_is_sackblock_valid`). For the loss rules this goes both ways: such
+a block counts neither toward a loss nor as new SACK information, and later
+ACKs that report its text count as duplicate ACKs. In the order the segment
+carries them. -/
+def validSackBlocks (a : Agreed) (pre : List (Entry Message)) (r : Rx) : List SackBlock :=
+  let una := (sndState a (proj pre ++ [.received r])).una
+  if sackAgreed (proj pre) then
+    r.seg.sackValues.flatten.filter fun b =>
+      lt32 una b.left && lt32 b.left b.right && lt32 una b.right &&
+        le32 b.right (sndState a (proj pre)).nxt
+  else []
+
 /-- One entry of `sackedBlocksSinceRto`. A retransmission timeout clears
 the blocks (RFC 2018 §5.1: prior SACK information is ignored after RTO). A
-processed ACK on a SACK connection adds its blocks that are valid against
-the send state before it: above SND.UNA, nonempty, and ending at or before
-SND.NXT (RFC 2018 §4, RFC 6675 §4: the scoreboard holds valid SACK
-information only; a receiver cannot SACK unsent octets). Every processed ACK
+processed ACK adds its valid blocks (`validSackBlocks`). Every processed ACK
 then drops the blocks that end at or below the new SND.UNA, which the
 cumulative ACK now covers. -/
 def sackHistStep (a : Agreed) (acc : List SackBlock)
@@ -281,15 +296,8 @@ def sackHistStep (a : Agreed) (acc : List SackBlock)
   | .timerExpired _ => []
   | .received r _ =>
     if r.d.action == .process && r.seg.header.flags.ack then
-      let st := sndState a (proj pe.1)
       let una := (sndState a (proj pe.1 ++ [.received r])).una
-      let valid :=
-        if sackAgreed (proj pe.1) then
-          r.seg.sackValues.flatten.filter fun b =>
-            lt32 st.una b.left && lt32 b.left b.right && lt32 st.una b.right &&
-              le32 b.right st.nxt
-        else []
-      (acc ++ valid).filter fun b => lt32 una b.right
+      (acc ++ validSackBlocks a pe.1 r).filter fun b => lt32 una b.right
     else acc
   | _ => acc
 

@@ -22,7 +22,7 @@ theorem tcpForm_written (config : memory.Config) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) :
     tcpForm config key cookieKey deviceMtu =
       formWithSettle fun settled => formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
-        tcpEndpointConfig (cookieKey.map TcpLayerCookieTag.keyTag) settled := by
+        tcpEndpointConfig config.runs.val (cookieKey.map TcpLayerCookieTag.keyTag) settled := by
   rw [← tcpCookieTags_eq_map]
   rfl
 
@@ -53,7 +53,7 @@ theorem written_out_iff (mem : memory.Memory M Bf Rn Rw Ow)
       ∀ config arenas key cookieKey deviceMtu, MeetsRfc takes (api deviceMtu.val)
         (formWithSettle fun settled => formWithResolution fictionet_interface_datagrams.IcmpMessage
           (tcpLocalConfigOf config.receive_bytes deviceMtu.val) key 0 tcpEndpointConfig
-          (cookieKey.map TcpLayerCookieTag.keyTag) settled)
+          config.runs.val (cookieKey.map TcpLayerCookieTag.keyTag) settled)
         tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
         (Rel (config, arenas, key, cookieKey, deviceMtu))
         (arrivalEvidence := some (tcpArrivalEvidence deviceMtu.val)) := by
