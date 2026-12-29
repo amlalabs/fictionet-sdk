@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetWire.Groups.heap_Ranked
 public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Dropped
 public import FictionetWire.Groups.Counts
@@ -25,37 +24,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop body 0:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::take]: loop body 0:
     Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop_body]
 def Network.take_loop.body
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
-  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
-  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
-  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
-  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (coreitertraitsiteratorIteratorInst :
+  {Clause0_Rows : Type _} {Clause0_Links : Type _} {Clause0_Routes : Type _}
+  {Clause0_V4Nodes : Type _} {Clause0_V6Nodes : Type _} (MemoryInst : Memory M
+  Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes
+  Clause0_V6Nodes) (coreitertraitsiteratorIteratorInst :
   core.iter.traits.iterator.Iterator I Clause0_Packet)
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (Dropped Clause0_Packet) Unit)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
-  Result (ControlFlow ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times) × I × F) ((setup.Config M Clause0_Packet
-    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
-    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times) × Clause0_Lanes
-    × (heap.Ranked Clause0_Order Clause0_Places Clause0_Times) × Std.Usize ×
-    fictionet_core.Time × Std.U64 × Std.U64 × Std.U64 × Counts × I × F))
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (inputs : I) (notes : F) :
+  Result (ControlFlow ((Network M Clause0_Packet Clause0_Rows Clause0_Links
+    Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes) × I × F) (Clause0_Links
+    × Std.Usize × (lookup.Routing Clause0_Routes Clause0_V4Nodes
+    Clause0_V6Nodes) × Std.Usize × fictionet_core.Time × Std.U64 × Std.U64
+    × Std.U64 × Counts × I × F))
   := do
   if self.taken < core.num.U64.MAX
   then
     let (o, inputs1) ← coreitertraitsiteratorIteratorInst.next inputs
     match o with
     | none =>
-      ok (done (self.config, self.lanes, self.firsts, self.at, self.now,
+      ok (done (self.links, self.ranked, self.routing, self.at, self.now,
         self.held, self.taken, self.delivered, self.drops, inputs1, notes))
     | some packet =>
       let (self1, notes1) ←
@@ -63,31 +57,26 @@ def Network.take_loop.body
           self packet notes
       ok (cont (self1, inputs1, notes1))
   else
-    ok (done (self.config, self.lanes, self.firsts, self.at, self.now,
+    ok (done (self.links, self.ranked, self.routing, self.at, self.now,
       self.held, self.taken, self.delivered, self.drops, inputs, notes))
 
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]: loop 0:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::take]: loop 0:
     Source: 'crates/wire/src/lib.rs' -/
 @[rust_loop]
 def Network.take_loop
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
-  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
-  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
-  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
-  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (coreitertraitsiteratorIteratorInst :
+  {Clause0_Rows : Type _} {Clause0_Links : Type _} {Clause0_Routes : Type _}
+  {Clause0_V4Nodes : Type _} {Clause0_V6Nodes : Type _} (MemoryInst : Memory M
+  Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes
+  Clause0_V6Nodes) (coreitertraitsiteratorIteratorInst :
   core.iter.traits.iterator.Iterator I Clause0_Packet)
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (Dropped Clause0_Packet) Unit)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
-  Result ((setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times) × Clause0_Lanes × (heap.Ranked
-    Clause0_Order Clause0_Places Clause0_Times) × Std.Usize ×
-    fictionet_core.Time × Std.U64 × Std.U64 × Std.U64 × Counts × I × F)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (inputs : I) (notes : F) :
+  Result (Clause0_Links × Std.Usize × (lookup.Routing Clause0_Routes
+    Clause0_V4Nodes Clause0_V6Nodes) × Std.Usize × fictionet_core.Time ×
+    Std.U64 × Std.U64 × Std.U64 × Counts × I × F)
   := do
   loop
     (fun (self1, inputs1, notes1) => Network.take_loop.body MemoryInst
@@ -95,40 +84,36 @@ def Network.take_loop
       coreopsfunctionFnMutFTupleDroppedTupleInst self1 inputs1 notes1)
     (self, inputs, notes)
 
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::take]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::take]:
     Source: 'crates/wire/src/lib.rs' -/
 def Network.take
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
-  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
-  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
-  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
-  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (coreitertraitsiteratorIteratorInst :
+  {Clause0_Rows : Type _} {Clause0_Links : Type _} {Clause0_Routes : Type _}
+  {Clause0_V4Nodes : Type _} {Clause0_V6Nodes : Type _} (MemoryInst : Memory M
+  Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes
+  Clause0_V6Nodes) (coreitertraitsiteratorIteratorInst :
   core.iter.traits.iterator.Iterator I Clause0_Packet)
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (Dropped Clause0_Packet) Unit)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (inputs : I) (notes : F) :
-  Result ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times) × I × F)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (inputs : I) (notes : F) :
+  Result ((Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+    Clause0_V4Nodes Clause0_V6Nodes) × I × F)
   := do
-  let (c, t, r, i, t1, i1, i2, i3, c1, inputs1, notes1) ←
+  let (t, i, r, i1, t1, i2, i3, i4, c, inputs1, notes1) ←
     Network.take_loop MemoryInst coreitertraitsiteratorIteratorInst
       coreopsfunctionFnMutFTupleDroppedTupleInst self inputs notes
   ok
     ({
-       config := c,
-       lanes := t,
-       firsts := r,
-       «at» := i,
+       links := t,
+       ranked := i,
+       routing := r,
+       «at» := i1,
        now := t1,
-       held := i1,
-       taken := i2,
-       delivered := i3,
-       drops := c1
+       held := i2,
+       taken := i3,
+       delivered := i4,
+       drops := c
      }, inputs1, notes1)
 
 end fictionet_wire

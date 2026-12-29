@@ -17,24 +17,21 @@ use fictionet::net::{
     Error, Limits, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };
 use fictionet::wire::{
-    Config as WireConfig, Dropped, Due, Lane, Link, Memory as WireMemory, Network, Node, Reason,
-    Setup, Size, Tables,
+    Dropped, Due, Link, Memory as WireMemory, Network, Node, Reason, Setup, Size,
 };
 use fictionet::{Address, Cidr, Endpoint, Time};
+
+type Rows = Vec<Option<Due<Vec<u8>>>>;
 
 struct WorldMem;
 
 impl WireMemory for WorldMem {
     type Packet = Vec<u8>;
-    type Links = Vec<Link>;
-    type Gateways = Vec<bool>;
+    type Rows = Rows;
+    type Links = Vec<Link<Rows>>;
     type Routes = Vec<(Cidr, usize)>;
-    type Nodes = Vec<Node>;
-    type Rows = Vec<Option<Due<Vec<u8>>>>;
-    type Lanes = Vec<Lane<Self::Rows>>;
-    type Order = Vec<usize>;
-    type Places = Vec<Option<usize>>;
-    type Times = Vec<Option<u128>>;
+    type V4Nodes = Vec<Node>;
+    type V6Nodes = Vec<Node>;
 }
 
 struct PortDev {
@@ -98,20 +95,7 @@ struct World {
 }
 
 impl World {
-    fn new(wire_cfg: WireConfig<WorldMem>, hosts: Vec<Host>) -> Self {
-        let ports = wire_cfg.ports();
-        let tables = Tables {
-            lanes: (0..ports)
-                .map(|port| {
-                    let holds = wire_cfg.link(port).unwrap().holds;
-                    Lane::new((0..holds).map(|_| None).collect())
-                })
-                .collect(),
-            order: vec![0; ports],
-            places: vec![None; ports],
-            times: vec![None; ports],
-        };
-        let wire = Network::new(wire_cfg, tables).expect("valid router tables");
+    const fn new(wire: Network<WorldMem>, hosts: Vec<Host>) -> Self {
         Self {
             wire,
             hosts,
@@ -233,16 +217,20 @@ fn pfx(addr: Address, len: u8) -> Cidr {
     Cidr::new(addr, len).expect("valid prefix")
 }
 
-fn wire_config(ports: usize, v4_routes: usize, v6_routes: usize) -> WireConfig<WorldMem> {
-    let size = Size::of(ports, v4_routes, v6_routes).expect("valid wire size");
-    WireConfig::new(Setup {
-        links: vec![Link { delay: 0, holds: 0 }; size.ports],
-        gateways: vec![false; size.ports],
-        routes: vec![(pfx(core_v4(0, 0, 0, 0), 0), 0); size.routes],
+/// A link of this delay with room for `room` packets.
+fn link(delay: u64, room: usize) -> Link<Rows> {
+    Link::new(delay, (0..room).map(|_| None).collect())
+}
+
+fn wire(links: Vec<Link<Rows>>, routes: Vec<(Cidr, usize)>) -> Network<WorldMem> {
+    let size = Size::of(&routes).expect("few routes");
+    Network::new(Setup {
+        links,
+        routes,
         v4: vec![Node::LEAF; size.v4_nodes],
         v6: vec![Node::LEAF; size.v6_nodes],
     })
-    .expect("valid wire config")
+    .expect("each route leads to a link")
 }
 
 fn default_v4_route(router: Ipv4Address) -> Route {
@@ -397,18 +385,18 @@ fn udp_recv_in_place(
     Ok(taken)
 }
 
-fn two_host_world(link_a: Link, link_b: Link) -> World {
-    let mut wcfg = wire_config(2, 2, 2);
-    let pa = wcfg.attach(link_a).unwrap();
-    let pb = wcfg.attach(link_b).unwrap();
-    assert!(wcfg.route(pfx(core_v4(10, 1, 0, 0), 24), pa));
-    assert!(wcfg.route(pfx(core_v4(10, 2, 0, 0), 24), pb));
-    assert!(wcfg.route(pfx(core_v6([0xfd00, 1, 0, 0, 0, 0, 0, 0]), 64), pa));
-    assert!(wcfg.route(pfx(core_v6([0xfd00, 2, 0, 0, 0, 0, 0, 0]), 64), pb));
+fn two_host_world(link_a: Link<Rows>, link_b: Link<Rows>) -> World {
+    let (pa, pb) = (0, 1);
+    let routes = vec![
+        (pfx(core_v4(10, 1, 0, 0), 24), pa),
+        (pfx(core_v4(10, 2, 0, 0), 24), pb),
+        (pfx(core_v6([0xfd00, 1, 0, 0, 0, 0, 0, 0]), 64), pa),
+        (pfx(core_v6([0xfd00, 2, 0, 0, 0, 0, 0, 0]), 64), pb),
+    ];
 
     let ha = make_dual_host(pa, 1, 10, &[]);
     let hb = make_dual_host(pb, 2, 20, &[]);
-    let mut world = World::new(wcfg, vec![ha, hb]);
+    let mut world = World::new(wire(vec![link_a, link_b], routes), vec![ha, hb]);
     world.tick(1);
     world
 }
@@ -554,16 +542,7 @@ fn run_two_hosts_udp(world: &mut World, case: &TwoHostCase<'_>) {
 }
 
 fn run_two_hosts_through_router(case: &TwoHostCase<'_>) {
-    let mut world = two_host_world(
-        Link {
-            delay: 0,
-            holds: 32,
-        },
-        Link {
-            delay: 0,
-            holds: 32,
-        },
-    );
+    let mut world = two_host_world(link(0, 32), link(0, 32));
     run_two_hosts_tcp(&mut world, case);
     run_two_hosts_udp(&mut world, case);
     assert_eq!(
@@ -603,26 +582,23 @@ fn two_hosts_through_router_ipv6_tcp_and_udp() {
 }
 
 fn three_host_world() -> World {
-    let mut wcfg = wire_config(3, 3, 3);
-    let link = Link {
-        delay: 2,
-        holds: 32,
-    };
-    let pa = wcfg.attach(link).unwrap();
-    let pb = wcfg.attach(link).unwrap();
-    let pc = wcfg.attach(link).unwrap();
+    let mut routes = Vec::new();
+    let (pa, pb, pc) = (0, 1, 2);
     for (p, net_id) in [(pa, 1u8), (pb, 2), (pc, 3)] {
-        assert!(wcfg.route(pfx(core_v4(10, net_id, 0, 0), 24), p));
-        assert!(wcfg.route(
+        routes.push((pfx(core_v4(10, net_id, 0, 0), 24), p));
+        routes.push((
             pfx(core_v6([0xfd00, u16::from(net_id), 0, 0, 0, 0, 0, 0]), 64),
-            p
+            p,
         ));
     }
     let hosts = [(pa, 1u8, 10u8), (pb, 2, 20), (pc, 3, 30)]
         .into_iter()
         .map(|(port, id, seed)| make_dual_host(port, id, seed, &[]))
         .collect();
-    let mut world = World::new(wcfg, hosts);
+    let mut world = World::new(
+        wire(vec![link(2, 32), link(2, 32), link(2, 32)], routes),
+        hosts,
+    );
     world.tick(1);
     world
 }
@@ -744,16 +720,7 @@ fn run_delayed_udp_and_tcp(world: &mut World, case: &DelayCase<'_>) {
 
 #[test]
 fn router_link_delay_ipv4_and_ipv6_tcp_and_udp() {
-    let mut world = two_host_world(
-        Link {
-            delay: 20,
-            holds: 32,
-        },
-        Link {
-            delay: 30,
-            holds: 32,
-        },
-    );
+    let mut world = two_host_world(link(20, 32), link(30, 32));
     let dst_v4 = Address::V4([10, 2, 0, 2]);
     let dst_v6 = Address::from(Ipv6Address::new(0xfd00, 2, 0, 0, 0, 0, 0, 2));
 
@@ -878,13 +845,7 @@ fn exercise_full_link_tcp(world: &mut World, dst_b: Address) {
 
 #[test]
 fn router_full_link_backpressure_and_recovery() {
-    let mut world = two_host_world(
-        Link {
-            delay: 5,
-            holds: 16,
-        },
-        Link { delay: 5, holds: 2 },
-    );
+    let mut world = two_host_world(link(5, 16), link(5, 2));
     let dst_b = Address::V4([10, 2, 0, 2]);
     exercise_full_link_udp(&mut world, dst_b);
     exercise_full_link_tcp(&mut world, dst_b);
@@ -967,16 +928,7 @@ fn assert_host_without_routes_refuses_off_subnet(
 
 #[test]
 fn router_unrouted_address_ipv4_and_ipv6() {
-    let mut world = two_host_world(
-        Link {
-            delay: 1,
-            holds: 16,
-        },
-        Link {
-            delay: 1,
-            holds: 16,
-        },
-    );
+    let mut world = two_host_world(link(1, 16), link(1, 16));
     let blackhole_v4 = Address::V4([198, 51, 100, 99]);
     let blackhole_v6 = Address::from(Ipv6Address::new(0x2001, 0x0db8, 0xdead, 0, 0, 0, 0, 0x99));
 
@@ -1027,22 +979,18 @@ fn router_unrouted_address_ipv4_and_ipv6() {
 }
 
 fn any_ip_world() -> World {
-    let mut wcfg = wire_config(2, 3, 3);
-    let link = Link {
-        delay: 1,
-        holds: 32,
-    };
-    let pa = wcfg.attach(link).unwrap();
-    let pb = wcfg.attach(link).unwrap();
-    assert!(wcfg.route(pfx(core_v4(10, 1, 0, 0), 24), pa));
-    assert!(wcfg.route(pfx(core_v4(10, 2, 0, 0), 24), pb));
-    assert!(wcfg.route(pfx(core_v4(198, 51, 100, 0), 24), pb));
-    assert!(wcfg.route(pfx(core_v6([0xfd00, 1, 0, 0, 0, 0, 0, 0]), 64), pa));
-    assert!(wcfg.route(pfx(core_v6([0xfd00, 2, 0, 0, 0, 0, 0, 0]), 64), pb));
-    assert!(wcfg.route(
-        pfx(core_v6([0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 0]), 48),
-        pb
-    ));
+    let (pa, pb) = (0, 1);
+    let routes = vec![
+        (pfx(core_v4(10, 1, 0, 0), 24), pa),
+        (pfx(core_v4(10, 2, 0, 0), 24), pb),
+        (pfx(core_v4(198, 51, 100, 0), 24), pb),
+        (pfx(core_v6([0xfd00, 1, 0, 0, 0, 0, 0, 0]), 64), pa),
+        (pfx(core_v6([0xfd00, 2, 0, 0, 0, 0, 0, 0]), 64), pb),
+        (
+            pfx(core_v6([0x2001, 0x0db8, 0xcafe, 0, 0, 0, 0, 0]), 48),
+            pb,
+        ),
+    ];
 
     let ha = make_dual_host(pa, 1, 11, &[]);
     let mut hb = make_dual_host(
@@ -1071,7 +1019,7 @@ fn any_ip_world() -> World {
     hb.net.set_any_ip(true);
     assert!(hb.net.any_ip());
 
-    let mut world = World::new(wcfg, vec![ha, hb]);
+    let mut world = World::new(wire(vec![link(1, 32), link(1, 32)], routes), vec![ha, hb]);
     world.tick(1);
     world
 }

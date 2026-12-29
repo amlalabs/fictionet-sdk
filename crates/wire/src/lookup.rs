@@ -3,6 +3,7 @@
 //! many routes there are. The routes and the trees' nodes are rows of
 //! memory the caller provides.
 
+use crate::SetupError;
 use fictionet_core::{Address, Cidr};
 
 /// A place in the memory for looking up routes, for [`Setup::v4`](crate::Setup::v4) and
@@ -21,17 +22,15 @@ impl Node {
     };
 }
 
-/// The routes in the order added, each a prefix and the port it sends
-/// packets to, in the first `added` rows of `routes`, and the trees that
-/// answer for them, in the first `v4_len` and `v6_len` rows of `v4` and
-/// `v6`.
+/// The routes, each a prefix and the port it sends packets to, and the
+/// trees that answer for them, in the first `v4_len` and `v6_len` rows of
+/// `v4` and `v6`.
 #[derive(Clone)]
-pub struct Routing<R, N> {
+pub struct Routing<R, V4, V6> {
     routes: R,
-    added: usize,
-    v4: N,
+    v4: V4,
     v4_len: usize,
-    v6: N,
+    v6: V6,
     v6_len: usize,
 }
 
@@ -51,62 +50,73 @@ const fn aligned(address: Address) -> u128 {
     }
 }
 
-impl<R, N> Routing<R, N>
+impl<R, V4, V6> Routing<R, V4, V6>
 where
-    R: AsRef<[(Cidr, usize)]> + AsMut<[(Cidr, usize)]>,
-    N: AsRef<[Node]> + AsMut<[Node]>,
+    R: AsRef<[(Cidr, usize)]>,
+    V4: AsRef<[Node]> + AsMut<[Node]>,
+    V6: AsRef<[Node]> + AsMut<[Node]>,
 {
-    /// No routes, over the caller's memory, or `None` when a tree has no
-    /// row for its root.
-    pub fn new(routes: R, v4: N, v6: N) -> Option<Self> {
+    /// The trees for `routes`, each to one of the ports `0..ports`. A prefix
+    /// given twice keeps its first port.
+    pub fn new(routes: R, v4: V4, v6: V6, ports: usize) -> Result<Self, SetupError> {
         let mut routing = Self {
             routes,
-            added: 0,
             v4,
             v4_len: 1,
             v6,
             v6_len: 1,
         };
-        let v4: &mut [Node] = routing.v4.as_mut();
-        if v4.is_empty() {
-            return None;
+        if !root(routing.v4.as_mut()) {
+            return Err(SetupError::NoNodes);
         }
-        v4[0] = Node::LEAF;
-        let v6: &mut [Node] = routing.v6.as_mut();
-        if v6.is_empty() {
-            return None;
+        if !root(routing.v6.as_mut()) {
+            return Err(SetupError::NoNodes);
         }
-        v6[0] = Node::LEAF;
-        Some(routing)
+        match routing.add_all(ports) {
+            Ok(()) => Ok(routing),
+            Err(error) => Err(error),
+        }
     }
 
-    /// Adds a route. A prefix already added keeps its first port. Refused,
-    /// with nothing changed, when the memory has no row for the route or
-    /// for the nodes its prefix adds.
-    pub fn add(&mut self, prefix: Cidr, port: usize) -> bool {
-        let routes: &mut [(Cidr, usize)] = self.routes.as_mut();
-        if self.added >= routes.len() {
-            return false;
+    /// Adds every route to the tree of its family, over trees with none.
+    fn add_all(&mut self, ports: usize) -> Result<(), SetupError> {
+        let mut route = 0;
+        while route < self.routes().len() {
+            let (prefix, port) = self.routes()[route];
+            if port >= ports {
+                return Err(SetupError::NoLink { route });
+            }
+            if !self.add(prefix, port) {
+                return Err(SetupError::Nodes { route });
+            }
+            route += 1;
         }
-        let grown = match prefix.address() {
-            Address::V4(_) => grow(self.v4.as_mut(), self.v4_len, prefix, port),
-            Address::V6(_) => grow(self.v6.as_mut(), self.v6_len, prefix, port),
-        };
-        let Some(len) = grown else {
-            return false;
-        };
+        Ok(())
+    }
+
+    /// Adds a route to the tree of its family; false when the memory has no
+    /// row for the nodes its prefix adds.
+    fn add(&mut self, prefix: Cidr, port: usize) -> bool {
         match prefix.address() {
-            Address::V4(_) => self.v4_len = len,
-            Address::V6(_) => self.v6_len = len,
+            Address::V4(_) => match grow(self.v4.as_mut(), self.v4_len, prefix, port) {
+                Some(len) => self.v4_len = len,
+                None => return false,
+            },
+            Address::V6(_) => match grow(self.v6.as_mut(), self.v6_len, prefix, port) {
+                Some(len) => self.v6_len = len,
+                None => return false,
+            },
         }
-        let routes: &mut [(Cidr, usize)] = self.routes.as_mut();
-        routes[self.added] = (prefix, port);
-        self.added += 1;
         true
     }
 
-    /// The port of the longest prefix that covers `wanted`, the first added
-    /// among equals.
+    /// The routes.
+    pub fn routes(&self) -> &[(Cidr, usize)] {
+        self.routes.as_ref()
+    }
+
+    /// The port of the longest prefix that covers `wanted`, the first among
+    /// equals.
     pub fn port_for(&self, wanted: Address) -> Option<usize> {
         let nodes: &[Node] = match wanted {
             Address::V4(_) => self.v4.as_ref(),
@@ -114,6 +124,16 @@ where
         };
         find(nodes, aligned(wanted), u32::from(width(wanted)))
     }
+}
+
+/// Makes the first row the root of a tree with no route; false when there is
+/// no row.
+const fn root(nodes: &mut [Node]) -> bool {
+    if nodes.is_empty() {
+        return false;
+    }
+    nodes[0] = Node::LEAF;
+    true
 }
 
 /// Bit `at` of an address held in the top bits of `aligned`, counting from

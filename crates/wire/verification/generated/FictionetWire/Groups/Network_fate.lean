@@ -6,8 +6,8 @@ public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Reason
 public import FictionetWire.Groups.Fate
 public import FictionetWire.Groups.lookup_Routing
-public import FictionetWire.Groups.setup_Config_link
-public import FictionetWire.Groups.setup_Config_port_for
+public import FictionetWire.Groups.Network_impl_links
+public import FictionetWire.Groups.Network_port_for
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,50 +25,41 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::fate]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::fate]:
     Source: 'crates/wire/src/lib.rs' -/
 def Network.fate
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (source : Std.Usize) (bytes : Slice Std.U8) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _} {Clause0_Links
+  : Type _} {Clause0_Routes : Type _} {Clause0_V4Nodes : Type _}
+  {Clause0_V6Nodes : Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Rows
+  Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (source : Std.Usize) (bytes : Slice Std.U8)
+  :
   Result Fate
   := do
   let o ← header.destination bytes
   match o with
   | none => ok (Fate.Drop Reason.Malformed)
   | some wanted =>
-    let o1 ← setup.Config.port_for MemoryInst self.config wanted
+    let o1 ← Network.port_for MemoryInst self wanted
     match o1 with
     | none => ok (Fate.Drop Reason.Unrouted)
     | some target =>
-      let o2 ← setup.Config.link MemoryInst self.config source
-      match o2 with
-      | none => ok (Fate.Drop Reason.Unrouted)
-      | some near =>
-        let o3 ← setup.Config.link MemoryInst self.config target
-        match o3 with
-        | none => ok (Fate.Drop Reason.Unrouted)
-        | some far =>
-          let lanes ←
-            MemoryInst.coreconvertAsRefSelf_LanesSliceLaneInst.as_ref
-              self.lanes
-          let l ← Slice.index_usize lanes target
-          if far.holds <= l.scheduled
-          then ok (Fate.Drop Reason.Full)
-          else
-            let i := self.now
-            let i1 ← lift (core.convert.num.FromU128U64.from i)
-            let i2 ← lift (core.convert.num.FromU128U64.from near.delay)
-            let i3 ← i1 + i2
-            let i4 ← lift (core.convert.num.FromU128U64.from far.delay)
-            let due ← i3 + i4
-            ok (Fate.Due target due)
+      let links ← Network.impl.links MemoryInst self
+      let near ← Slice.index_usize links source
+      let far ← Slice.index_usize links target
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_RowsSliceOptionDueInst.as_ref far.rows
+      let i := Slice.len s
+      if i <= far.scheduled
+      then ok (Fate.Drop Reason.Full)
+      else
+        let i1 := self.now
+        let i2 ← lift (core.convert.num.FromU128U64.from i1)
+        let i3 ← lift (core.convert.num.FromU128U64.from near.delay)
+        let i4 ← i2 + i3
+        let i5 ← lift (core.convert.num.FromU128U64.from far.delay)
+        let due ← i4 + i5
+        ok (Fate.Due target due)
 
 end fictionet_wire

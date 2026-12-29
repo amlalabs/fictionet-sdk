@@ -22,8 +22,6 @@ namespace fictionet_wire
     Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
 structure setup.Size where
-  ports : Std.Usize
-  routes : Std.Usize
   v4_nodes : Std.Usize
   v6_nodes : Std.Usize
 

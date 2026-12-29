@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetWire.Groups.lookup_Node
-public import FictionetWire.Groups.lookup_deeper
 public import FictionetWire.Groups.lookup_bit
+public import FictionetWire.Groups.lookup_deeper
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

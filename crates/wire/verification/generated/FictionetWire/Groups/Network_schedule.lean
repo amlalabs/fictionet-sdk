@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetWire.Groups.heap_push_loop_body
-public import FictionetWire.Groups.heap_Ranked_set
 public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Due_Insts_Fictionet_wireHeapBefore_before
 public import FictionetWire.Groups.lookup_Routing
 public import FictionetWire.Groups.first_due
+public import FictionetWire.Groups.rank_set
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,52 +24,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::schedule]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::schedule]:
     Source: 'crates/wire/src/lib.rs' -/
 def Network.schedule
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (target : Std.Usize) (row : Due Clause0_Packet)
-  :
-  Result (Network M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times)
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _} {Clause0_Links
+  : Type _} {Clause0_Routes : Type _} {Clause0_V4Nodes : Type _}
+  {Clause0_V6Nodes : Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Rows
+  Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (target : Std.Usize)
+  (row : Due Clause0_Packet) :
+  Result (Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+    Clause0_V4Nodes Clause0_V6Nodes)
   := do
-  let (lanes, as_mut_back) ←
-    MemoryInst.coreconvertAsMutSelf_LanesSliceLaneInst.as_mut self.lanes
-  let (lane, index_mut_back) ← Slice.index_mut_usize lanes target
+  let (links, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_LinksSliceLinkInst.as_mut self.links
+  let (link, index_mut_back) ← Slice.index_mut_usize links target
   let (rows, as_mut_back1) ←
-    MemoryInst.coreconvertAsMutSelf_RowsSliceOptionDueInst.as_mut lane.rows
+    MemoryInst.coreconvertAsMutSelf_RowsSliceOptionDueInst.as_mut link.rows
   let rows1 ←
     heap.push (Due.Insts.Fictionet_wireHeapBefore Clause0_Packet) rows
-      lane.scheduled row
+      link.scheduled row
   let first ← first_due rows1
-  let i ← lane.scheduled + 1#usize
+  let i ← link.scheduled + 1#usize
   match first with
   | none =>
     let t := as_mut_back1 rows1
-    let lanes1 := index_mut_back { rows := t, scheduled := i }
-    let t1 := as_mut_back lanes1
-    ok { self with lanes := t1 }
+    let links1 := index_mut_back { link with rows := t, scheduled := i }
+    let t1 := as_mut_back links1
+    ok { self with links := t1 }
   | some first1 =>
-    let r ←
-      heap.Ranked.set MemoryInst.coreconvertAsRefSelf_OrderSliceUsizeInst
-        MemoryInst.coreconvertAsMutSelf_OrderSliceUsizeInst
-        MemoryInst.coreconvertAsRefSelf_PlacesSliceOptionUsizeInst
-        MemoryInst.coreconvertAsMutSelf_PlacesSliceOptionUsizeInst
-        MemoryInst.coreconvertAsRefSelf_TimesSliceOptionU128Inst
-        MemoryInst.coreconvertAsMutSelf_TimesSliceOptionU128Inst self.firsts
-        target first1
     let t := as_mut_back1 rows1
-    let lanes1 := index_mut_back { rows := t, scheduled := i }
-    let t1 := as_mut_back lanes1
-    ok { self with lanes := t1, firsts := r }
+    let links1 := index_mut_back { link with rows := t, scheduled := i }
+    let (i1, links2) ← rank.set links1 self.ranked target first1
+    let t1 := as_mut_back links2
+    ok { self with links := t1, ranked := i1 }
 
 end fictionet_wire

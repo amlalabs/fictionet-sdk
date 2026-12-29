@@ -1,30 +1,91 @@
-//! What a network is made of: links, routes and gateways. The world's own
-//! code builds it, in memory it hands over once; it is fixed once the
-//! network is made from it.
+//! What a network is made from: links, routes, and the memory to look the
+//! routes up. The world's own code hands it over once; no packet changes it.
 
 use crate::Memory;
-use crate::lookup::Routing;
+use crate::rank::Rank;
+use core::fmt;
 use fictionet_core::{Address, Cidr};
 
-/// The cable of one host: how long packets take on it, and how many it holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Link {
-    /// The delay it adds, in the unit of your clock. A packet takes the delay of the sender's
-    /// link and then of the receiver's.
-    pub delay: u64,
-    /// How many packets for this host it holds. Each counts from when it is sent until this host
-    /// takes it. One more is dropped as [`Reason::Full`](crate::Reason::Full). Packets that this
-    /// host sends don't count here.
-    pub holds: usize,
+/// The cable of one host, with room for the packets on their way to it.
+#[derive(Clone)]
+pub struct Link<R> {
+    pub(crate) delay: u64,
+    pub(crate) gateway: bool,
+    /// The packets, a heap in the first `scheduled` places.
+    pub(crate) rows: R,
+    pub(crate) scheduled: usize,
+    pub(crate) rank: Rank,
 }
 
-/// How many places each part of the memory needs, for [`Setup`] and [`Tables`](crate::Tables).
+impl<R> Link<R> {
+    /// A link that adds `delay`, in the unit of your clock. A packet takes the delay of the
+    /// sender's link and then of the receiver's.
+    ///
+    /// It holds as many packets for its host as `rows` has places. Each takes up a place from when
+    /// it is sent until the host takes it, and one more is dropped as
+    /// [`Reason::Full`](crate::Reason::Full). Packets that the host sends don't count here. Fill
+    /// `rows` with `None`.
+    pub const fn new(delay: u64, rows: R) -> Self {
+        Self {
+            delay,
+            gateway: false,
+            rows,
+            scheduled: 0,
+            rank: Rank::NONE,
+        }
+    }
+
+    /// The same link, marked as one that leads out of the simulated network. The network treats it
+    /// like any other: the mark is for your program to read with [`is_gateway`](Self::is_gateway).
+    #[must_use]
+    pub fn gateway(self) -> Self {
+        Self {
+            gateway: true,
+            ..self
+        }
+    }
+
+    /// The delay it adds.
+    #[must_use]
+    pub const fn delay(&self) -> u64 {
+        self.delay
+    }
+
+    /// Whether it is marked as a gateway.
+    #[must_use]
+    pub const fn is_gateway(&self) -> bool {
+        self.gateway
+    }
+}
+
+/// Shows how many packets are on it, and none of them.
+impl<R> fmt::Debug for Link<R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Link")
+            .field("delay", &self.delay)
+            .field("gateway", &self.gateway)
+            .field("packets", &self.scheduled)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a [`Network`](crate::Network) is made from.
+#[derive(Debug)]
+pub struct Setup<M: Memory> {
+    /// The links, one for each host. The port of a host is the place of its link here, from 0.
+    pub links: M::Links,
+    /// The routes: which addresses are at which port. Of several routes to an address, the most
+    /// specific one counts, and of equal ones the first.
+    pub routes: M::Routes,
+    /// For looking up IPv4 routes. [`Size`] tells how many places it needs.
+    pub v4: M::V4Nodes,
+    /// For looking up IPv6 routes. [`Size`] tells how many places it needs.
+    pub v6: M::V6Nodes,
+}
+
+/// How many places looking up the routes needs, for [`Setup`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
-    /// For all that has a place for each port.
-    pub ports: usize,
-    /// For [`Setup::routes`].
-    pub routes: usize,
     /// For [`Setup::v4`].
     pub v4_nodes: usize,
     /// For [`Setup::v6`].
@@ -32,156 +93,60 @@ pub struct Size {
 }
 
 impl Size {
-    /// The size for this many ports, IPv4 routes and IPv6 routes. `None` when that is more than a
-    /// `usize` can count.
+    /// The size for these routes, whatever their prefixes. `None` when that is more than a `usize`
+    /// can count.
     #[must_use]
-    pub const fn of(ports: usize, v4: usize, v6: usize) -> Option<Self> {
+    pub const fn of(routes: &[(Cidr, usize)]) -> Option<Self> {
+        let mut v4 = 0;
+        let mut v6 = 0;
+        let mut at = 0;
+        while at < routes.len() {
+            let (prefix, _) = routes[at];
+            match prefix.address() {
+                Address::V4(_) => v4 += 1,
+                Address::V6(_) => v6 += 1,
+            }
+            at += 1;
+        }
         if v4 > (usize::MAX - 1) / 32 {
             return None;
         }
         if v6 > (usize::MAX - 1) / 128 {
             return None;
         }
-        if v4 > usize::MAX - v6 {
-            return None;
-        }
         Some(Self {
-            ports,
-            routes: v4 + v6,
             v4_nodes: 1 + 32 * v4,
             v6_nodes: 1 + 128 * v6,
         })
     }
 }
 
-/// The memory for the links and routes, for [`Config::new`]. [`Size`] tells how many places each
-/// part needs. What you fill them with does not matter.
-#[derive(Debug)]
-pub struct Setup<M: Memory> {
-    /// The link of each port.
-    pub links: M::Links,
-    /// Whether each port is a gateway.
-    pub gateways: M::Gateways,
-    /// The routes.
-    pub routes: M::Routes,
-    /// For looking up IPv4 routes.
-    pub v4: M::Nodes,
-    /// For looking up IPv6 routes.
-    pub v6: M::Nodes,
+/// Why [`Network::new`](crate::Network::new) made no network. `route` is the place of a route in
+/// [`Setup::routes`], from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupError {
+    /// This route leads to a port that has no link.
+    NoLink {
+        /// The first such route.
+        route: usize,
+    },
+    /// [`Setup::v4`] or [`Setup::v6`], that of the route's family, has too few places for it.
+    Nodes {
+        /// The first route they have no room for.
+        route: usize,
+    },
+    /// [`Setup::v4`] or [`Setup::v6`] has no place at all. Each needs one, even with no route.
+    NoNodes,
 }
 
-/// The links and routes of a network. Fill it, then give it to
-/// [`Network::new`](crate::Network::new).
-#[derive(Clone)]
-pub struct Config<M: Memory> {
-    links: M::Links,
-    ports: usize,
-    gateways: M::Gateways,
-    routing: Routing<M::Routes, M::Nodes>,
-}
-
-/// Shows how many ports have a link.
-impl<M: Memory> core::fmt::Debug for Config<M> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Config")
-            .field("ports", &self.ports)
-            .finish_non_exhaustive()
+impl fmt::Display for SetupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoLink { route } => write!(f, "route {route} leads to a port with no link"),
+            Self::Nodes { route } => write!(f, "too few nodes to look up route {route}"),
+            Self::NoNodes => f.write_str("no node at all to look up routes of one IP version"),
+        }
     }
 }
 
-impl<M: Memory> Config<M> {
-    /// An empty configuration in `memory`. `None` when [`Setup::v4`] or [`Setup::v6`] has no place at
-    /// all.
-    pub fn new(memory: Setup<M>) -> Option<Self> {
-        let Some(routing) = Routing::new(memory.routes, memory.v4, memory.v6) else {
-            return None;
-        };
-        Some(Self {
-            links: memory.links,
-            ports: 0,
-            gateways: memory.gateways,
-            routing,
-        })
-    }
-
-    /// Adds a host on `link` and returns its port. `None` when there is no memory for another port.
-    pub fn attach(&mut self, link: Link) -> Option<usize> {
-        let port = self.ports;
-        let links: &mut [Link] = self.links.as_mut();
-        if port >= links.len() {
-            return None;
-        }
-        let gateways: &mut [bool] = self.gateways.as_mut();
-        if port >= gateways.len() {
-            return None;
-        }
-        gateways[port] = false;
-        let links: &mut [Link] = self.links.as_mut();
-        links[port] = link;
-        self.ports = port + 1;
-        Some(port)
-    }
-
-    /// Sends packets for the addresses in `prefix` to `port`. Of several routes to an address, the
-    /// most specific one counts, and of equal ones the first.
-    ///
-    /// `false`, with nothing changed, when no link is at `port` or there is no memory for the
-    /// route.
-    pub fn route(&mut self, prefix: Cidr, port: usize) -> bool {
-        if !self.attached(port) {
-            return false;
-        }
-        self.routing.add(prefix, port)
-    }
-
-    /// Marks a port as one that leads out of the simulated network. The network treats it like any
-    /// other: the mark is for your program to read with [`is_gateway`](Self::is_gateway).
-    ///
-    /// `false` when no link is at `port`.
-    pub fn mark_gateway(&mut self, port: usize) -> bool {
-        if !self.attached(port) {
-            return false;
-        }
-        let gateways: &mut [bool] = self.gateways.as_mut();
-        gateways[port] = true;
-        true
-    }
-
-    /// Whether a link is at `port`.
-    #[must_use]
-    pub const fn attached(&self, port: usize) -> bool {
-        port < self.ports
-    }
-
-    /// The link at `port`.
-    #[must_use]
-    pub fn link(&self, port: usize) -> Option<Link> {
-        if port >= self.ports {
-            return None;
-        }
-        let links: &[Link] = self.links.as_ref();
-        Some(links[port])
-    }
-
-    /// Whether `port` is marked as a gateway.
-    #[must_use]
-    pub fn is_gateway(&self, port: usize) -> bool {
-        if port >= self.ports {
-            return false;
-        }
-        let gateways: &[bool] = self.gateways.as_ref();
-        gateways[port]
-    }
-
-    /// How many links there are.
-    #[must_use]
-    pub const fn ports(&self) -> usize {
-        self.ports
-    }
-
-    /// The port that packets for this address go to, or `None` without a route.
-    #[must_use]
-    pub fn port_for(&self, wanted: Address) -> Option<usize> {
-        self.routing.port_for(wanted)
-    }
-}
+impl core::error::Error for SetupError {}

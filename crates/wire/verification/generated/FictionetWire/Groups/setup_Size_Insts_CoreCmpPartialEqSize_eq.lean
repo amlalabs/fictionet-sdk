@@ -24,14 +24,8 @@ namespace fictionet_wire
     Visibility: public -/
 def setup.Size.Insts.CoreCmpPartialEqSize.eq
   (self : setup.Size) (other : setup.Size) : Result Bool := do
-  if self.ports = other.ports
-  then
-    if self.routes = other.routes
-    then
-      if self.v4_nodes = other.v4_nodes
-      then ok (self.v6_nodes = other.v6_nodes)
-      else ok false
-    else ok false
+  if self.v4_nodes = other.v4_nodes
+  then ok (self.v6_nodes = other.v6_nodes)
   else ok false
 
 /-- Trait implementation: [fictionet_wire::setup::{impl core::cmp::PartialEq<fictionet_wire::setup::Size> for fictionet_wire::setup::Size}]

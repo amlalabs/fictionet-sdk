@@ -22,23 +22,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::delivery]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::delivery]:
     Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Network.delivery
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _} {Clause0_Links
+  : Type _} {Clause0_Routes : Type _} {Clause0_V4Nodes : Type _}
+  {Clause0_V6Nodes : Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Rows
+  Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) :
   Result ((Option (Delivery Clause0_Packet)) × (Network M Clause0_Packet
-    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
-    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
+    Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes))
   := do
   Network.deliver MemoryInst self self.at
 

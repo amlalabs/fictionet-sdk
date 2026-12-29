@@ -22,14 +22,11 @@
 //!
 //! ```
 //! use fictionet_core::{Address, Cidr, Time};
-//! use fictionet_wire::{
-//!     Config, Due, Lane, Link, Memory, Network, Node, Reason, Setup, Size, Tables,
-//! };
+//! use fictionet_wire::{Due, Link, Memory, Network, Node, Reason, Setup, Size};
 //! use std::iter::empty;
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let links = [Link { delay: 5, holds: 8 }, Link { delay: 7, holds: 2 }];
-//!     let mut network = network(&links).ok_or("too little memory")?;
+//!     let mut network = network()?;
 //!     let mut now = Time(0);
 //!
 //!     // Host 0 sends three packets to host 1.
@@ -42,7 +39,7 @@
 //!
 //!     let mut arrived = Vec::new();
 //!     loop {
-//!         for host in 0..links.len() {
+//!         for host in 0..network.links().len() {
 //!             // From here on, the calls are for this host.
 //!             network.at(host).step(now, &mut empty(), &mut |_| {});
 //!             while let Some(delivery) = network.delivery() {
@@ -62,49 +59,30 @@
 //!     Ok(())
 //! }
 //!
-//! /// A network with one host on each link. Host `n` has the address 10.0.0.`n + 1`.
-//! fn network(links: &[Link]) -> Option<Network<Vecs>> {
-//!     let hosts = links.len();
-//!     let size = Size::of(hosts, hosts, 0)?; // one IPv4 route for each host
-//!     let mut config = Config::new(Setup {
-//!         links: vec![Link { delay: 0, holds: 0 }; size.ports],
-//!         gateways: vec![false; size.ports],
-//!         routes: vec![(Cidr::ANY_V4, 0); size.routes],
+//! /// Host 0 is 10.0.0.1, and host 1 is 10.0.0.2.
+//! fn network() -> Result<Network<Vecs>, Box<dyn std::error::Error>> {
+//!     let link = |delay, room| Link::new(delay, (0..room).map(|_| None).collect());
+//!     let host = |last| Cidr::new(Address::V4([10, 0, 0, last]), 32);
+//!     let routes = vec![(host(1)?, 0), (host(2)?, 1)];
+//!     let size = Size::of(&routes).ok_or("too many routes")?;
+//!     Ok(Network::new(Setup {
+//!         links: vec![link(5, 8), link(7, 2)],
+//!         routes,
 //!         v4: vec![Node::LEAF; size.v4_nodes],
 //!         v6: vec![Node::LEAF; size.v6_nodes],
-//!     })?;
-//!     for (n, link) in links.iter().enumerate() {
-//!         let port = config.attach(*link)?;
-//!         let address = Address::V4([10, 0, 0, n as u8 + 1]);
-//!         if !config.route(Cidr::new(address, 32).ok()?, port) {
-//!             return None;
-//!         }
-//!     }
-//!     let lane = |link: &Link| Lane::new((0..link.holds).map(|_| None).collect());
-//!     let tables = Tables {
-//!         lanes: links.iter().map(lane).collect(),
-//!         order: vec![0; size.ports],
-//!         places: vec![None; size.ports],
-//!         times: vec![None; size.ports],
-//!     };
-//!     Network::new(config, tables)
+//!     })?)
 //! }
 //!
 //! /// The network's memory: a `Vec` for each part.
-//! #[derive(Clone)]
 //! struct Vecs;
 //!
 //! impl Memory for Vecs {
 //!     type Packet = Vec<u8>;
-//!     type Links = Vec<Link>;
-//!     type Gateways = Vec<bool>;
-//!     type Routes = Vec<(Cidr, usize)>;
-//!     type Nodes = Vec<Node>;
 //!     type Rows = Vec<Option<Due<Vec<u8>>>>;
-//!     type Lanes = Vec<Lane<Self::Rows>>;
-//!     type Order = Vec<usize>;
-//!     type Places = Vec<Option<usize>>;
-//!     type Times = Vec<Option<u128>>;
+//!     type Links = Vec<Link<Self::Rows>>;
+//!     type Routes = Vec<(Cidr, usize)>;
+//!     type V4Nodes = Vec<Node>;
+//!     type V6Nodes = Vec<Node>;
 //! }
 //!
 //! /// An IPv4 packet with nothing in it.
@@ -120,9 +98,9 @@
 //!
 //! # How it works
 //!
-//! - **Ports.** Each host is at a port, a number from 0 in the order you
-//!   [`attach`](Config::attach) the links. It has nothing to do with TCP and UDP ports.
-//! - **Routes.** A [`route`](Config::route) says which port has an address. A prefix length
+//! - **Ports.** Each host is at a port, a number from 0: the place of its link in
+//!   [`Setup::links`]. It has nothing to do with TCP and UDP ports.
+//! - **Routes.** [`Setup::routes`] says which port has an address. A prefix length
 //!   of 32 means one IPv4 address, 128 one IPv6 address. A host can have several.
 //! - **One host at a time.** [`at`](Network::at) says which host the next calls are for.
 //!   [`step`](Network::step) then takes what that host sends and moves the time on, and
@@ -138,29 +116,35 @@
 //!   destination, when it is not an IP packet, or when the link of the host it is for is
 //!   full. To lose, delay or change others, do it in your program before `step`.
 //! - **Memory.** The network allocates nothing. You hand it all of it once, in containers
-//!   of your choice, which [`Memory`] names. [`Size`] tells how much is needed.
+//!   of your choice, which [`Memory`] names: slices you borrow, arrays, or `Vec`s on a heap
+//!   that may refuse. You choose the room of each link, and [`Size`] tells how much looking
+//!   up your routes needs.
 //!
 //! The network never changes a packet. It keeps the handle you give it, so a packet can be
 //! a `Vec<u8>` or an index into a store of your own.
 //!
 //! # Copies
 //!
-//! `clone` copies the network with the packets in it. Your [`Memory`] type and its containers
-//! must be `Clone` for that, as in the program above. The two then go on apart. If your packets are handles to a store, copy the store too.
+//! `clone` copies the network with the packets in it, if the containers are `Clone`, as in
+//! the program above. The two then go on apart. If your packets are handles to a store, copy
+//! the store too.
 
 #[cfg(test)]
 extern crate alloc;
 
-use crate::heap::{Before, Ranked};
-use fictionet_core::{Cidr, Time};
+use crate::heap::Before;
+use crate::lookup::Routing;
+use crate::rank::Rank;
+use fictionet_core::{Address, Cidr, Time};
 
 mod header;
 mod heap;
 mod lookup;
+mod rank;
 mod setup;
 
 pub use lookup::Node;
-pub use setup::{Config, Link, Setup, Size};
+pub use setup::{Link, Setup, SetupError, Size};
 
 use header::destination;
 
@@ -171,38 +155,17 @@ use header::destination;
 pub trait Memory {
     /// A packet: anything that reads as the bytes of a whole IP packet.
     type Packet: AsRef<[u8]>;
-    /// The link of each port.
-    type Links: AsRef<[Link]> + AsMut<[Link]>;
-    /// For each port, whether it is marked as a gateway.
-    type Gateways: AsRef<[bool]> + AsMut<[bool]>;
-    /// The routes.
-    type Routes: AsRef<[(Cidr, usize)]> + AsMut<[(Cidr, usize)]>;
-    /// A tree in which routes are looked up.
-    type Nodes: AsRef<[Node]> + AsMut<[Node]>;
-    /// The packets on one link: as many places as the link holds.
+    /// The packets on one link: as many places as the link is to hold.
     type Rows: AsRef<[Option<Due<Self::Packet>>]> + AsMut<[Option<Due<Self::Packet>>]>;
-    /// For each port, the packets on its link.
-    type Lanes: AsRef<[Lane<Self::Rows>]> + AsMut<[Lane<Self::Rows>]>;
-    /// The ports that have a packet on their link, in the order of arrival.
-    type Order: AsRef<[usize]> + AsMut<[usize]>;
-    /// For each port, its place in `Order`.
-    type Places: AsRef<[Option<usize>]> + AsMut<[Option<usize>]>;
-    /// For each port, when its next packet arrives.
-    type Times: AsRef<[Option<u128>]> + AsMut<[Option<u128>]>;
-}
-
-/// The memory for the packets on their way, for [`Network::new`]. Each table has a place for
-/// each port, and each lane as many places as the link of its port holds.
-#[derive(Debug)]
-pub struct Tables<M: Memory> {
-    /// The packets on each link.
-    pub lanes: M::Lanes,
-    /// The ports with a packet on their link. Fill it with anything.
-    pub order: M::Order,
-    /// The place of each port in `order`. Fill it with anything.
-    pub places: M::Places,
-    /// When the next packet arrives at each port. Fill it with anything.
-    pub times: M::Times,
+    /// The link of each port.
+    type Links: AsRef<[Link<Self::Rows>]> + AsMut<[Link<Self::Rows>]>;
+    /// The routes, each a prefix and the port that has its addresses. The network only reads
+    /// them, so a `&'static` slice will do.
+    type Routes: AsRef<[(Cidr, usize)]>;
+    /// The tree in which IPv4 routes are looked up.
+    type V4Nodes: AsRef<[Node]> + AsMut<[Node]>;
+    /// The tree in which IPv6 routes are looked up.
+    type V6Nodes: AsRef<[Node]> + AsMut<[Node]>;
 }
 
 /// Why a packet was dropped.
@@ -280,20 +243,6 @@ impl<P> Before for Due<P> {
     }
 }
 
-/// The places for the packets on one link, for [`Tables::lanes`].
-#[derive(Clone)]
-pub struct Lane<R> {
-    rows: R,
-    scheduled: usize,
-}
-
-impl<R> Lane<R> {
-    /// A link with nothing on it. `rows` has as many places as the link holds.
-    pub const fn new(rows: R) -> Self {
-        Self { rows, scheduled: 0 }
-    }
-}
-
 /// What happens to a packet the network takes.
 enum Fate {
     Drop(Reason),
@@ -306,11 +255,10 @@ enum Fate {
 
 /// A simulated network of hosts. The [front page](crate) has a whole program.
 pub struct Network<M: Memory> {
-    config: Config<M>,
-    /// Each port's link and its packets.
-    lanes: M::Lanes,
-    /// The due time of each link's first packet, by port.
-    firsts: Ranked<M::Order, M::Places, M::Times>,
+    links: M::Links,
+    /// How many links have a packet on them: the rows of the heap in their ranks.
+    ranked: usize,
+    routing: Routing<M::Routes, M::V4Nodes, M::V6Nodes>,
     /// The port the next step comes from and the next pull goes to.
     at: usize,
     now: Time,
@@ -324,7 +272,7 @@ pub struct Network<M: Memory> {
 impl<M: Memory> core::fmt::Debug for Network<M> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Network")
-            .field("config", &self.config)
+            .field("links", &self.links())
             .field("held", &self.held)
             .field("taken", &self.taken)
             .field("delivered", &self.delivered)
@@ -334,17 +282,16 @@ impl<M: Memory> core::fmt::Debug for Network<M> {
 
 impl<M: Memory> Clone for Network<M>
 where
-    Config<M>: Clone,
-    M::Lanes: Clone,
-    M::Order: Clone,
-    M::Places: Clone,
-    M::Times: Clone,
+    M::Links: Clone,
+    M::Routes: Clone,
+    M::V4Nodes: Clone,
+    M::V6Nodes: Clone,
 {
     fn clone(&self) -> Self {
         Self {
-            config: self.config.clone(),
-            lanes: self.lanes.clone(),
-            firsts: self.firsts.clone(),
+            links: self.links.clone(),
+            ranked: self.ranked,
+            routing: self.routing.clone(),
             at: self.at,
             now: self.now,
             held: self.held,
@@ -361,27 +308,16 @@ const fn later(due: u128, now: Time) -> u128 {
     if due < now { now } else { due }
 }
 
-/// Empties the rows of each attached port's lane; false when there are
-/// fewer lanes than ports, or a lane has fewer rows than its link holds.
-fn prepare<M: Memory>(config: &Config<M>, lanes: &mut [Lane<M::Rows>]) -> bool {
-    let ports = config.ports();
-    if lanes.len() < ports {
-        return false;
-    }
+/// Takes every packet off every link.
+fn empty<P, R: AsMut<[Option<Due<P>>]>>(links: &mut [Link<R>]) {
     let mut port = 0;
-    while port < ports {
-        let holds = match config.link(port) {
-            Some(link) => link.holds,
-            None => 0,
-        };
-        let lane = &mut lanes[port];
-        lane.scheduled = 0;
-        if !heap::vacate(lane.rows.as_mut(), holds) {
-            return false;
-        }
+    while port < links.len() {
+        let link = &mut links[port];
+        heap::vacate(link.rows.as_mut());
+        link.scheduled = 0;
+        link.rank = Rank::NONE;
         port += 1;
     }
-    true
 }
 
 /// The due time of the first packet in a link's rows.
@@ -393,32 +329,33 @@ const fn first_due<P>(rows: &[Option<Due<P>>]) -> Option<u128> {
 }
 
 impl<M: Memory> Network<M> {
-    /// Makes a network with no packets in it, at time 0. `None` when `memory` has too few places for
-    /// `config`: see [`Tables`].
-    pub fn new(config: Config<M>, memory: Tables<M>) -> Option<Self> {
-        let mut lanes = memory.lanes;
-        if !prepare(&config, lanes.as_mut()) {
-            return None;
+    /// Makes a network with no packets in it, at time 0. Its memory can have been in use before:
+    /// what is still in the rows and nodes goes.
+    ///
+    /// # Errors
+    ///
+    /// The first route that leads nowhere or that the nodes have no room for: see [`SetupError`].
+    pub fn new(parts: Setup<M>) -> Result<Self, SetupError> {
+        let mut links = parts.links;
+        empty(links.as_mut());
+        match Routing::new(parts.routes, parts.v4, parts.v6, links.as_ref().len()) {
+            Ok(routing) => Ok(Self {
+                links,
+                ranked: 0,
+                routing,
+                at: 0,
+                now: Time(0),
+                held: 0,
+                taken: 0,
+                delivered: 0,
+                drops: Counts {
+                    malformed: 0,
+                    unrouted: 0,
+                    full: 0,
+                },
+            }),
+            Err(error) => Err(error),
         }
-        let Some(firsts) = Ranked::new(memory.order, memory.places, memory.times, config.ports())
-        else {
-            return None;
-        };
-        Some(Self {
-            config,
-            lanes,
-            firsts,
-            at: 0,
-            now: Time(0),
-            held: 0,
-            taken: 0,
-            delivered: 0,
-            drops: Counts {
-                malformed: 0,
-                unrouted: 0,
-                full: 0,
-            },
-        })
     }
 
     /// Chooses the host for the calls of [`step`](Self::step) and [`delivery`](Self::delivery) that follow,
@@ -428,10 +365,22 @@ impl<M: Memory> Network<M> {
         self
     }
 
-    /// The configuration the network was made from.
+    /// The link of each port.
     #[must_use]
-    pub const fn config(&self) -> &Config<M> {
-        &self.config
+    pub fn links(&self) -> &[Link<M::Rows>] {
+        self.links.as_ref()
+    }
+
+    /// The routes it was made with.
+    #[must_use]
+    pub fn routes(&self) -> &[(Cidr, usize)] {
+        self.routing.routes()
+    }
+
+    /// The port that packets for this address go to, or `None` without a route.
+    #[must_use]
+    pub fn port_for(&self, wanted: Address) -> Option<usize> {
+        self.routing.port_for(wanted)
     }
 
     /// The latest time that a [`step`](Self::step) has given.
@@ -467,34 +416,30 @@ impl<M: Memory> Network<M> {
     /// Puts a packet with its due time into the heap of the link to
     /// `target`.
     fn schedule(&mut self, target: usize, row: Due<M::Packet>) {
-        let lanes: &mut [Lane<M::Rows>] = self.lanes.as_mut();
-        let lane = &mut lanes[target];
-        let scheduled = lane.scheduled;
-        let rows: &mut [Option<Due<M::Packet>>] = lane.rows.as_mut();
+        let links: &mut [Link<M::Rows>] = self.links.as_mut();
+        let link = &mut links[target];
+        let scheduled = link.scheduled;
+        let rows: &mut [Option<Due<M::Packet>>] = link.rows.as_mut();
         heap::push(rows, scheduled, row);
         let first = first_due(rows);
-        lane.scheduled = scheduled + 1;
+        link.scheduled = scheduled + 1;
         if let Some(first) = first {
-            self.firsts.set(target, first);
+            self.ranked = rank::set(links, self.ranked, target, first);
         }
     }
 
-    /// What happens now to `bytes` sent from `source`.
+    /// What happens now to `bytes` sent from the port `source`, which has a link.
     fn fate(&self, source: usize, bytes: &[u8]) -> Fate {
         let Some(wanted) = destination(bytes) else {
             return Fate::Drop(Reason::Malformed);
         };
-        let Some(target) = self.config.port_for(wanted) else {
+        let Some(target) = self.port_for(wanted) else {
             return Fate::Drop(Reason::Unrouted);
         };
-        let Some(near) = self.config.link(source) else {
-            return Fate::Drop(Reason::Unrouted);
-        };
-        let Some(far) = self.config.link(target) else {
-            return Fate::Drop(Reason::Unrouted);
-        };
-        let lanes: &[Lane<M::Rows>] = self.lanes.as_ref();
-        if far.holds <= lanes[target].scheduled {
+        let links = self.links();
+        let near = &links[source];
+        let far = &links[target];
+        if far.rows.as_ref().len() <= far.scheduled {
             return Fate::Drop(Reason::Full);
         }
         let due = u128::from(self.now.0) + u128::from(near.delay) + u128::from(far.delay);
@@ -504,17 +449,17 @@ impl<M: Memory> Network<M> {
     /// Hands the host on `port` its earliest due packet, first taken among
     /// equals.
     fn deliver(&mut self, port: usize) -> Option<Delivery<M::Packet>> {
-        if port >= self.config.ports() {
+        let now = u128::from(self.now.0);
+        let links: &mut [Link<M::Rows>] = self.links.as_mut();
+        if port >= links.len() {
             return None;
         }
-        let now = u128::from(self.now.0);
-        let lanes: &mut [Lane<M::Rows>] = self.lanes.as_mut();
-        let lane = &mut lanes[port];
-        let scheduled = lane.scheduled;
+        let link = &mut links[port];
+        let scheduled = link.scheduled;
         if scheduled == 0 {
             return None;
         }
-        let rows: &mut [Option<Due<M::Packet>>] = lane.rows.as_mut();
+        let rows: &mut [Option<Due<M::Packet>>] = link.rows.as_mut();
         let Some(due) = first_due(rows) else {
             return None;
         };
@@ -529,11 +474,11 @@ impl<M: Memory> Network<M> {
         } else {
             first_due(rows)
         };
-        lane.scheduled = scheduled - 1;
-        match first {
-            Some(due) => self.firsts.set(port, due),
-            None => self.firsts.clear(port),
-        }
+        link.scheduled = scheduled - 1;
+        self.ranked = match first {
+            Some(due) => rank::set(links, self.ranked, port, due),
+            None => rank::clear(links, self.ranked, port),
+        };
         self.held -= 1;
         self.delivered += 1;
         Some(Delivery {
@@ -548,7 +493,7 @@ impl<M: Memory> Network<M> {
     /// `None` when no packet is held. A due time can be later than the
     /// clock goes, so it is a `u128` on the clock's scale.
     fn wake(&self) -> Option<u128> {
-        match self.firsts.least() {
+        match rank::least(self.links(), self.ranked) {
             Some((_, first)) => Some(later(first, self.now)),
             None => None,
         }
@@ -581,7 +526,7 @@ impl<M: Memory> Network<M> {
         if self.now.0 < now.0 {
             self.now = now;
         }
-        let attached = self.config.attached(self.at);
+        let attached = self.at < self.links().len();
         if attached {
             self.take(inputs, notes);
         }

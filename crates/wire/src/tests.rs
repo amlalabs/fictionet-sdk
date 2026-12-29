@@ -3,20 +3,18 @@ use alloc::vec;
 use alloc::vec::Vec;
 use fictionet_core::{Address, Cidr};
 
-/// The network's memory as vectors, each made once at its full size.
+type Rows = Vec<Option<Due<Vec<u8>>>>;
+
+/// The network's memory as vectors.
 struct Vecs;
 
 impl Memory for Vecs {
     type Packet = Vec<u8>;
-    type Links = Vec<Link>;
-    type Gateways = Vec<bool>;
+    type Rows = Rows;
+    type Links = Vec<Link<Rows>>;
     type Routes = Vec<(Cidr, usize)>;
-    type Nodes = Vec<Node>;
-    type Rows = Vec<Option<Due<Vec<u8>>>>;
-    type Lanes = Vec<Lane<Self::Rows>>;
-    type Order = Vec<usize>;
-    type Places = Vec<Option<usize>>;
-    type Times = Vec<Option<u128>>;
+    type V4Nodes = Vec<Node>;
+    type V6Nodes = Vec<Node>;
 }
 
 type Small = Network<Vecs>;
@@ -43,50 +41,33 @@ fn prefix(address: Address, length: u8) -> Cidr {
     Cidr::new(address, length).unwrap()
 }
 
-/// A configuration with nothing in it and the memory `Size` gives for
-/// `ports` ports, `routes_v4` IPv4 routes and `routes_v6` IPv6 routes.
-fn empty(ports: usize, routes_v4: usize, routes_v6: usize) -> Config<Vecs> {
-    let size = Size::of(ports, routes_v4, routes_v6).unwrap();
-    Config::new(Setup {
-        links: vec![Link { delay: 0, holds: 0 }; size.ports],
-        gateways: vec![false; size.ports],
-        routes: vec![(prefix(v4(0, 0, 0, 0), 0), 0); size.routes],
+/// A link of this delay with room for `room` packets.
+fn link(delay: u64, room: usize) -> Link<Rows> {
+    Link::new(delay, (0..room).map(|_| None).collect())
+}
+
+/// A network over the nodes `Size` gives.
+fn network(links: Vec<Link<Rows>>, routes: &[(Cidr, usize)]) -> Small {
+    let size = Size::of(routes).unwrap();
+    Network::new(Setup {
+        links,
+        routes: routes.to_vec(),
         v4: vec![Node::LEAF; size.v4_nodes],
         v6: vec![Node::LEAF; size.v6_nodes],
     })
     .unwrap()
 }
 
-/// A lane with `rows` rows.
-fn lane(rows: usize) -> Lane<Vec<Option<Due<Vec<u8>>>>> {
-    Lane::new((0..rows).map(|_| None).collect())
-}
-
-/// Links of 5, 7 and 0 delay holding 2, 1 and 1; 10.0.0.2 on port 1 and
+/// Links of 5, 7 and 0 delay with room for 2, 1 and 1; 10.0.0.2 on port 1 and
 /// everything else on port 2, the gateway.
-fn three() -> Config<Vecs> {
-    let mut config = empty(3, 2, 0);
-    assert_eq!(config.attach(Link { delay: 5, holds: 2 }), Some(0));
-    assert_eq!(config.attach(Link { delay: 7, holds: 1 }), Some(1));
-    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(2));
-    assert!(config.route(prefix(v4(0, 0, 0, 0), 0), 2));
-    assert!(config.route(prefix(v4(10, 0, 0, 2), 32), 1));
-    assert!(config.mark_gateway(2));
-    config
-}
-
-/// A network over exactly the memory its configuration needs.
-fn network(config: Config<Vecs>) -> Small {
-    let ports = config.ports();
-    let tables = Tables {
-        lanes: (0..ports)
-            .map(|port| lane(config.link(port).unwrap().holds))
-            .collect(),
-        order: vec![0; ports],
-        places: vec![None; ports],
-        times: vec![None; ports],
-    };
-    Network::new(config, tables).unwrap()
+fn three() -> Small {
+    network(
+        vec![link(5, 2), link(7, 1), link(0, 1).gateway()],
+        &[
+            (prefix(v4(0, 0, 0, 0), 0), 2),
+            (prefix(v4(10, 0, 0, 2), 32), 1),
+        ],
+    )
 }
 
 /// What one step gives: whether the port took the packets, the wake, the
@@ -158,54 +139,21 @@ fn the_destination_is_read_from_the_outer_header_only() {
 
 #[test]
 fn the_longest_prefix_wins_and_the_first_among_equals() {
-    let config = three();
-    assert_eq!(config.port_for(v4(10, 0, 0, 2)), Some(1));
-    assert_eq!(config.port_for(v4(10, 0, 0, 3)), Some(2));
-    assert_eq!(config.port_for(Address::v6(167_772_162)), None);
-    let mut equal = empty(2, 2, 0);
-    assert_eq!(equal.attach(Link { delay: 0, holds: 1 }), Some(0));
-    assert_eq!(equal.attach(Link { delay: 0, holds: 1 }), Some(1));
-    assert!(equal.route(prefix(v4(0, 0, 0, 0), 0), 1));
-    assert!(equal.route(prefix(v4(0, 0, 0, 0), 0), 0));
+    let net = three();
+    assert_eq!(net.port_for(v4(10, 0, 0, 2)), Some(1));
+    assert_eq!(net.port_for(v4(10, 0, 0, 3)), Some(2));
+    assert_eq!(net.port_for(Address::v6(167_772_162)), None);
+    let any = prefix(v4(0, 0, 0, 0), 0);
+    let equal = network(vec![link(0, 1), link(0, 1)], &[(any, 1), (any, 0)]);
     assert_eq!(equal.port_for(v4(0, 0, 0, 7)), Some(1));
 }
 
 #[test]
-fn a_configuration_names_only_attached_ports() {
-    let mut config = empty(2, 2, 0);
-    assert!(!config.route(prefix(v4(10, 0, 0, 0), 8), 0));
-    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(0));
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 8), 0));
-    assert!(!config.mark_gateway(1));
-    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(1));
-    assert!(config.mark_gateway(1));
-}
-
-#[test]
-fn a_gateway_marked_twice_is_one_gateway() {
-    let mut config = empty(2, 0, 0);
-    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(0));
-    assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(1));
-    assert!(config.mark_gateway(0));
-    assert!(config.mark_gateway(0));
-    assert!(config.is_gateway(0));
-    assert!(!config.is_gateway(1));
-    assert!(!config.is_gateway(2));
-}
-
-#[test]
-fn a_configuration_as_big_as_its_memory_makes_a_network() {
-    let ports = 300;
-    let mut config = empty(ports, 256, 0);
-    for port in 0..ports {
-        assert_eq!(config.attach(Link { delay: 0, holds: 3 }), Some(port));
-    }
-    assert_eq!(config.attach(Link { delay: 0, holds: 3 }), None);
-    for last in 0..=255u8 {
-        assert!(config.route(prefix(v4(10, 0, 0, last), 32), last as usize));
-    }
-    assert!(!config.route(prefix(v4(10, 0, 1, 0), 24), 0));
-    let mut net = network(config);
+fn many_ports_and_routes_make_a_network() {
+    let routes: Vec<_> = (0..=255)
+        .map(|last| (prefix(v4(10, 0, 0, last), 32), last.into()))
+        .collect();
+    let mut net = network((0..300).map(|_| link(0, 3)).collect(), &routes);
     let stepped = send(&mut net, 0, 299, vec![sample(), sample(), to(77)]);
     assert_eq!(stepped.notes, [] as [(Vec<u8>, Reason); 0]);
     assert_eq!(net.held(), 3);
@@ -216,44 +164,8 @@ fn a_configuration_as_big_as_its_memory_makes_a_network() {
 }
 
 #[test]
-fn memory_too_small_is_refused_and_changes_nothing() {
-    let empty: Setup<Vecs> = Setup {
-        links: vec![],
-        gateways: vec![],
-        routes: vec![],
-        v4: vec![],
-        v6: vec![Node::LEAF],
-    };
-    assert!(Config::new(empty).is_none());
-    // One route row, and nodes for a /8 but not a /16.
-    let mut config = Config::new(Setup {
-        links: vec![Link { delay: 0, holds: 0 }; 1],
-        gateways: vec![false; 1],
-        routes: vec![(prefix(v4(0, 0, 0, 0), 0), 0); 2],
-        v4: vec![Node::LEAF; 9],
-        v6: vec![Node::LEAF; 1],
-    })
-    .unwrap();
-    assert_eq!(config.attach(Link { delay: 0, holds: 2 }), Some(0));
-    assert!(!config.route(prefix(v4(10, 0, 0, 0), 16), 0));
-    assert_eq!(config.port_for(v4(10, 0, 0, 1)), None);
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 8), 0));
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 4), 0));
-    assert!(!config.route(prefix(v4(0, 0, 0, 0), 0), 0));
-    assert_eq!(config.port_for(v4(10, 0, 0, 1)), Some(0));
-    // The link holds two, and its lane has one row.
-    let tables = Tables::<Vecs> {
-        lanes: vec![lane(1)],
-        order: vec![0; 1],
-        places: vec![None; 1],
-        times: vec![None; 1],
-    };
-    assert!(Network::new(config, tables).is_none());
-}
-
-#[test]
 fn a_full_count_refuses_what_it_cannot_take() {
-    let mut net = network(three());
+    let mut net = three();
     net.taken = u64::MAX - 1;
     let stepped = send(&mut net, 0, 0, vec![sample(), to(9), to(8)]);
     assert!(stepped.accepted);
@@ -270,7 +182,7 @@ fn a_full_count_refuses_what_it_cannot_take() {
 
 #[test]
 fn a_packet_is_due_after_both_links_and_never_early() {
-    let mut net = network(three());
+    let mut net = three();
     let first = send(&mut net, 0, 0, vec![sample()]);
     assert!(first.accepted);
     assert_eq!(first.wake, Some(12));
@@ -287,7 +199,7 @@ fn a_packet_is_due_after_both_links_and_never_early() {
 
 #[test]
 fn a_full_link_drops_and_a_pull_frees_its_place() {
-    let mut net = network(three());
+    let mut net = three();
     let stepped = send(&mut net, 0, 0, vec![sample(), sample()]);
     assert_eq!(stepped.notes, vec![(sample(), Reason::Full)]);
     assert_eq!(net.held(), 1);
@@ -304,7 +216,7 @@ fn a_full_link_drops_and_a_pull_frees_its_place() {
 
 #[test]
 fn drops_are_counted_by_reason_in_the_order_taken() {
-    let mut net = network(three());
+    let mut net = three();
     let mut v6 = vec![96, 0, 0, 0, 0, 0, 59, 64];
     v6.extend([0; 32]);
     let packets = vec![vec![1, 2, 3], v6.clone(), sample(), to(9), sample()];
@@ -326,7 +238,7 @@ fn drops_are_counted_by_reason_in_the_order_taken() {
 
 #[test]
 fn a_port_with_no_link_sends_and_gets_nothing() {
-    let mut net = network(three());
+    let mut net = three();
     let stepped = send(&mut net, 0, 3, vec![sample()]);
     assert!(!stepped.accepted);
     assert_eq!((stepped.wake, stepped.left), (None, 1));
@@ -336,12 +248,10 @@ fn a_port_with_no_link_sends_and_gets_nothing() {
 
 #[test]
 fn the_earliest_due_comes_first_then_the_first_taken() {
-    let mut config = empty(8, 2, 0);
-    assert_eq!(config.attach(Link { delay: 9, holds: 1 }), Some(0));
-    assert_eq!(config.attach(Link { delay: 0, holds: 6 }), Some(1));
-    assert_eq!(config.attach(Link { delay: 1, holds: 1 }), Some(2));
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 24), 1));
-    let mut net = network(config);
+    let mut net = network(
+        vec![link(9, 1), link(0, 6), link(1, 1)],
+        &[(prefix(v4(10, 0, 0, 0), 24), 1)],
+    );
     send(&mut net, 0, 0, vec![to(1)]);
     send(&mut net, 0, 2, vec![to(2), to(3)]);
     send(&mut net, 4, 2, vec![to(5)]);
@@ -363,7 +273,7 @@ fn the_earliest_due_comes_first_then_the_first_taken() {
 
 #[test]
 fn an_overdue_packet_asks_for_a_step_now() {
-    let mut net = network(three());
+    let mut net = three();
     send(&mut net, 0, 0, vec![sample()]);
     assert_eq!(wake(&mut net, 30), Some(30));
     // An earlier time does not move the clock back.
@@ -373,15 +283,10 @@ fn an_overdue_packet_asks_for_a_step_now() {
 
 #[test]
 fn a_due_time_past_the_clock_is_still_the_wake() {
-    let mut config = empty(8, 2, 0);
-    let slow = Link {
-        delay: u64::MAX,
-        holds: 1,
-    };
-    assert_eq!(config.attach(slow), Some(0));
-    assert_eq!(config.attach(slow), Some(1));
-    assert!(config.route(prefix(v4(10, 0, 0, 2), 32), 1));
-    let mut net = network(config);
+    let mut net = network(
+        vec![link(u64::MAX, 1), link(u64::MAX, 1)],
+        &[(prefix(v4(10, 0, 0, 2), 32), 1)],
+    );
     let due = 2 * u128::from(u64::MAX);
     assert_eq!(send(&mut net, 0, 0, vec![sample()]).wake, Some(due));
     assert_eq!(wake(&mut net, u64::MAX), Some(due));
@@ -391,25 +296,16 @@ fn a_due_time_past_the_clock_is_still_the_wake() {
 #[test]
 fn pulls_follow_due_time_then_order_taken_across_many_packets() {
     let mut stream = fictionet_core::Stream::new([7; 32]);
-    let mut config = empty(8, 2, 0);
-    assert_eq!(
-        config.attach(Link {
-            delay: 0,
-            holds: 72
-        }),
-        Some(0)
+    let delays: Vec<_> = (0..8)
+        .map(|port| match port {
+            0 => 0,
+            _ => stream.random_below(40),
+        })
+        .collect();
+    let mut net = network(
+        delays.iter().map(|&delay| link(delay, 72)).collect(),
+        &[(prefix(v4(10, 0, 0, 0), 24), 0)],
     );
-    let mut delays = [0u64; 8];
-    for (port, delay) in delays.iter_mut().enumerate().skip(1) {
-        *delay = stream.random_below(40);
-        let link = Link {
-            delay: *delay,
-            holds: 8,
-        };
-        assert_eq!(config.attach(link), Some(port));
-    }
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 24), 0));
-    let mut net = network(config);
     let mut expected = Vec::new();
     let mut now = 0;
     for ordinal in 0..56u64 {
@@ -446,10 +342,7 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
 
 #[test]
 fn a_step_takes_every_packet_however_many() {
-    let mut config = empty(8, 2, 0);
-    assert_eq!(config.attach(Link { delay: 0, holds: 2 }), Some(0));
-    assert!(config.route(prefix(v4(10, 0, 0, 0), 24), 0));
-    let mut net = network(config);
+    let mut net = network(vec![link(0, 2)], &[(prefix(v4(10, 0, 0, 0), 24), 0)]);
     let packets = (0..100).map(|_| sample()).collect();
     let stepped = send(&mut net, 0, 0, packets);
     assert_eq!(stepped.left, 0);
@@ -465,37 +358,32 @@ fn a_step_takes_every_packet_however_many() {
 
 #[test]
 fn routes_match_on_prefix_bits_only_in_their_family() {
-    let mut config = empty(4, 2, 2);
-    for port in 0..4 {
-        assert_eq!(config.attach(Link { delay: 0, holds: 1 }), Some(port));
-    }
     // Bits past the prefix length do not matter.
-    assert!(config.route(prefix(v4(10, 0, 0, 255), 24), 1));
-    assert!(config.route(prefix(v4(10, 0, 0, 128), 25), 2));
-    assert!(config.route(prefix(Address::v6(0), 0), 3));
-    assert!(config.route(prefix(Address::v6(1 << 127), 1), 0));
-    assert_eq!(config.port_for(v4(10, 0, 0, 7)), Some(1));
-    assert_eq!(config.port_for(v4(10, 0, 0, 200)), Some(2));
-    assert_eq!(config.port_for(v4(10, 0, 1, 7)), None);
-    assert_eq!(config.port_for(Address::v6(5)), Some(3));
-    assert_eq!(config.port_for(Address::v6(u128::MAX)), Some(0));
+    let net = network(
+        (0..4).map(|_| link(0, 1)).collect(),
+        &[
+            (prefix(v4(10, 0, 0, 255), 24), 1),
+            (prefix(v4(10, 0, 0, 128), 25), 2),
+            (prefix(Address::v6(0), 0), 3),
+            (prefix(Address::v6(1 << 127), 1), 0),
+        ],
+    );
+    assert_eq!(net.port_for(v4(10, 0, 0, 7)), Some(1));
+    assert_eq!(net.port_for(v4(10, 0, 0, 200)), Some(2));
+    assert_eq!(net.port_for(v4(10, 0, 1, 7)), None);
+    assert_eq!(net.port_for(Address::v6(5)), Some(3));
+    assert_eq!(net.port_for(Address::v6(u128::MAX)), Some(0));
 }
 
 #[test]
 fn the_wake_follows_the_earliest_link_as_packets_are_pulled() {
-    let mut config = empty(8, 2, 0);
-    assert_eq!(config.attach(Link { delay: 0, holds: 4 }), Some(0));
-    assert_eq!(
-        config.attach(Link {
-            delay: 10,
-            holds: 4
-        }),
-        Some(1)
+    let mut net = network(
+        vec![link(0, 4), link(10, 4), link(3, 4)],
+        &[
+            (prefix(v4(10, 0, 0, 1), 32), 1),
+            (prefix(v4(10, 0, 0, 2), 32), 2),
+        ],
     );
-    assert_eq!(config.attach(Link { delay: 3, holds: 4 }), Some(2));
-    assert!(config.route(prefix(v4(10, 0, 0, 1), 32), 1));
-    assert!(config.route(prefix(v4(10, 0, 0, 2), 32), 2));
-    let mut net = network(config);
     assert_eq!(send(&mut net, 0, 0, vec![to(1), to(2)]).wake, Some(3));
     assert_eq!(wake(&mut net, 3), Some(3));
     assert_eq!(pull(&mut net, 2), Some(to(2)));

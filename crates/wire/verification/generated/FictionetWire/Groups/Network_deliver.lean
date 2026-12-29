@@ -2,14 +2,13 @@
 module
 public import Aeneas
 public import FictionetWire.Groups.heap_pop_loop_body
-public import FictionetWire.Groups.heap_Ranked_set
-public import FictionetWire.Groups.heap_Ranked_clear
 public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Delivery
 public import FictionetWire.Groups.Due_Insts_Fictionet_wireHeapBefore_before
 public import FictionetWire.Groups.lookup_Routing
-public import FictionetWire.Groups.setup_Config_impl_ports
 public import FictionetWire.Groups.first_due
+public import FictionetWire.Groups.rank_set
+public import FictionetWire.Groups.rank_clear
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,102 +26,92 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::deliver]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::deliver]:
     Source: 'crates/wire/src/lib.rs' -/
 def Network.deliver
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (port : Std.Usize) :
+  {M : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _} {Clause0_Links
+  : Type _} {Clause0_Routes : Type _} {Clause0_V4Nodes : Type _}
+  {Clause0_V6Nodes : Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Rows
+  Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (port : Std.Usize) :
   Result ((Option (Delivery Clause0_Packet)) × (Network M Clause0_Packet
-    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
-    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
+    Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes))
   := do
-  let i ← setup.Config.impl.ports MemoryInst self.config
-  if port >= i
-  then ok (none, self)
+  let i := self.now
+  let now ← lift (core.convert.num.FromU128U64.from i)
+  let (links, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_LinksSliceLinkInst.as_mut self.links
+  let i1 := Slice.len links
+  if port >= i1
+  then let t := as_mut_back links
+       ok (none, { self with links := t })
   else
-    let i1 := self.now
-    let now ← lift (core.convert.num.FromU128U64.from i1)
-    let (lanes, as_mut_back) ←
-      MemoryInst.coreconvertAsMutSelf_LanesSliceLaneInst.as_mut self.lanes
-    let (lane, index_mut_back) ← Slice.index_mut_usize lanes port
-    if lane.scheduled = 0#usize
+    let (link, index_mut_back) ← Slice.index_mut_usize links port
+    if link.scheduled = 0#usize
     then
-      let lanes1 := index_mut_back lane
-      let t := as_mut_back lanes1
-      ok (none, { self with lanes := t })
+      let links1 := index_mut_back link
+      let t := as_mut_back links1
+      ok (none, { self with links := t })
     else
       let (rows, as_mut_back1) ←
-        MemoryInst.coreconvertAsMutSelf_RowsSliceOptionDueInst.as_mut lane.rows
+        MemoryInst.coreconvertAsMutSelf_RowsSliceOptionDueInst.as_mut link.rows
       let o ← first_due rows
       match o with
       | none =>
         let t := as_mut_back1 rows
-        let lanes1 := index_mut_back { lane with rows := t }
-        let t1 := as_mut_back lanes1
-        ok (none, { self with lanes := t1 })
+        let links1 := index_mut_back { link with rows := t }
+        let t1 := as_mut_back links1
+        ok (none, { self with links := t1 })
       | some due =>
         if now < due
         then
           let t := as_mut_back1 rows
-          let lanes1 := index_mut_back { lane with rows := t }
-          let t1 := as_mut_back lanes1
-          ok (none, { self with lanes := t1 })
+          let links1 := index_mut_back { link with rows := t }
+          let t1 := as_mut_back links1
+          ok (none, { self with links := t1 })
         else
           let (o1, rows1) ←
             heap.pop (Due.Insts.Fictionet_wireHeapBefore Clause0_Packet) rows
-              lane.scheduled
+              link.scheduled
           match o1 with
           | none =>
             let t := as_mut_back1 rows1
-            let lanes1 := index_mut_back { lane with rows := t }
-            let t1 := as_mut_back lanes1
-            ok (none, { self with lanes := t1 })
+            let links1 := index_mut_back { link with rows := t }
+            let t1 := as_mut_back links1
+            ok (none, { self with links := t1 })
           | some row =>
             let first ←
-              if lane.scheduled = 1#usize
+              if link.scheduled = 1#usize
               then ok none
               else first_due rows1
-            let i2 ← lane.scheduled - 1#usize
-            let r ←
+            let i2 ← link.scheduled - 1#usize
+            let (links1, i3) ←
               match first with
               | none =>
-                heap.Ranked.clear
-                  MemoryInst.coreconvertAsRefSelf_OrderSliceUsizeInst
-                  MemoryInst.coreconvertAsMutSelf_OrderSliceUsizeInst
-                  MemoryInst.coreconvertAsRefSelf_PlacesSliceOptionUsizeInst
-                  MemoryInst.coreconvertAsMutSelf_PlacesSliceOptionUsizeInst
-                  MemoryInst.coreconvertAsRefSelf_TimesSliceOptionU128Inst
-                  MemoryInst.coreconvertAsMutSelf_TimesSliceOptionU128Inst
-                  self.firsts port
+                do
+                let t := as_mut_back1 rows1
+                let links2 :=
+                  index_mut_back { link with rows := t, scheduled := i2 }
+                let (i4, links3) ← rank.clear links2 self.ranked port
+                ok (links3, i4)
               | some due1 =>
-                heap.Ranked.set
-                  MemoryInst.coreconvertAsRefSelf_OrderSliceUsizeInst
-                  MemoryInst.coreconvertAsMutSelf_OrderSliceUsizeInst
-                  MemoryInst.coreconvertAsRefSelf_PlacesSliceOptionUsizeInst
-                  MemoryInst.coreconvertAsMutSelf_PlacesSliceOptionUsizeInst
-                  MemoryInst.coreconvertAsRefSelf_TimesSliceOptionU128Inst
-                  MemoryInst.coreconvertAsMutSelf_TimesSliceOptionU128Inst
-                  self.firsts port due1
-            let i3 ← self.held - 1#u64
-            let i4 ← self.delivered + 1#u64
-            let t := as_mut_back1 rows1
-            let lanes1 := index_mut_back { rows := t, scheduled := i2 }
-            let t1 := as_mut_back lanes1
+                do
+                let t := as_mut_back1 rows1
+                let links2 :=
+                  index_mut_back { link with rows := t, scheduled := i2 }
+                let (i4, links3) ← rank.set links2 self.ranked port due1
+                ok (links3, i4)
+            let i4 ← self.held - 1#u64
+            let i5 ← self.delivered + 1#u64
+            let t := as_mut_back links1
             ok (some
               {
                 source := row.source,
                 ordinal := row.ordinal,
                 packet := row.packet
               },
-              { self with lanes := t1, firsts := r, held := i3, delivered := i4
+              { self with links := t, ranked := i3, held := i4, delivered := i5
               })
 
 end fictionet_wire

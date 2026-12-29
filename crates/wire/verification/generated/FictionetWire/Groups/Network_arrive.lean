@@ -25,23 +25,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::arrive]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::arrive]:
     Source: 'crates/wire/src/lib.rs' -/
 def Network.arrive
-  {M : Type _} {F : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times) (coreopsfunctionFnMutFTupleDroppedTupleInst :
-  core.ops.function.FnMut F (Dropped Clause0_Packet) Unit)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (packet : Clause0_Packet) (notes : F) :
-  Result ((Network M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times) × F)
+  {M : Type _} {F : Type _} {Clause0_Packet : Type _} {Clause0_Rows : Type _}
+  {Clause0_Links : Type _} {Clause0_Routes : Type _} {Clause0_V4Nodes : Type _}
+  {Clause0_V6Nodes : Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Rows
+  Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes)
+  (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
+  (Dropped Clause0_Packet) Unit)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (packet : Clause0_Packet) (notes : F) :
+  Result ((Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+    Clause0_V4Nodes Clause0_V6Nodes) × F)
   := do
   let s ← MemoryInst.coreconvertAsRefSelf_PacketSliceU8Inst.as_ref packet
   let fate ← Network.fate MemoryInst self self.at s

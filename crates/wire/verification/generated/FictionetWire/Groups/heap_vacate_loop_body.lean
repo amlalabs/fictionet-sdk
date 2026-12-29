@@ -23,11 +23,11 @@ namespace fictionet_wire
     Visibility: public -/
 @[rust_loop_body]
 def heap.vacate_loop.body
-  {T : Type _} (count : Std.Usize) (rows : Slice (Option T))
-  («at» : Std.Usize) :
+  {T : Type _} (rows : Slice (Option T)) («at» : Std.Usize) :
   Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
   := do
-  if «at» < count
+  let i := Slice.len rows
+  if «at» < i
   then
     let (o, index_mut_back) ← Slice.index_mut_usize rows «at»
     let (_, o1) := core.option.Option.take o
@@ -41,25 +41,19 @@ def heap.vacate_loop.body
     Visibility: public -/
 @[rust_loop]
 def heap.vacate_loop
-  {T : Type _} (rows : Slice (Option T)) (count : Std.Usize)
-  («at» : Std.Usize) :
+  {T : Type _} (rows : Slice (Option T)) («at» : Std.Usize) :
   Result (Slice (Option T))
   := do
   loop
-    (fun (rows1, at1) => heap.vacate_loop.body count rows1 at1)
+    (fun (rows1, at1) => heap.vacate_loop.body rows1 at1)
     (rows, «at»)
 
 /-- [fictionet_wire::heap::vacate]:
     Source: 'crates/wire/src/heap.rs'
     Visibility: public -/
+@[expose, reducible]
 def heap.vacate
-  {T : Type _} (rows : Slice (Option T)) (count : Std.Usize) :
-  Result (Bool × (Slice (Option T)))
-  := do
-  let i := Slice.len rows
-  if i < count
-  then ok (false, rows)
-  else let rows1 ← heap.vacate_loop rows count 0#usize
-       ok (true, rows1)
+  {T : Type _} (rows : Slice (Option T)) : Result (Slice (Option T)) := do
+  heap.vacate_loop rows 0#usize
 
 end fictionet_wire

@@ -5,10 +5,10 @@ public import FictionetCore.Groups.addresses_Cidr
 public import FictionetCore.Groups.addresses_Cidr_impl_address
 public import FictionetCore.Groups.addresses_Cidr_impl_length
 public import FictionetWire.Groups.lookup_Node
-public import FictionetWire.Groups.lookup_bit
-public import FictionetWire.Groups.lookup_aligned
 public import FictionetWire.Groups.lookup_Node_LEAF
+public import FictionetWire.Groups.lookup_bit
 public import FictionetWire.Groups.lookup_missing_loop_body
+public import FictionetWire.Groups.lookup_aligned
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

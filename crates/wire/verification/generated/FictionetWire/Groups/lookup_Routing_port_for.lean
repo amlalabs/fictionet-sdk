@@ -5,8 +5,8 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Cidr
 public import FictionetWire.Groups.lookup_Node
 public import FictionetWire.Groups.lookup_Routing
-public import FictionetWire.Groups.lookup_find_loop_body
 public import FictionetWire.Groups.lookup_aligned
+public import FictionetWire.Groups.lookup_find_loop_body
 public import FictionetWire.Groups.lookup_width
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,25 +25,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, N>}::port_for]:
+/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, V4, V6>}::port_for]:
     Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.port_for
-  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairCidrUsizeInst :
-  core.convert.AsRef R (Slice (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsMutRSlicePairCidrUsizeInst : core.convert.AsMut R (Slice
+  {R : Type _} {V4 : Type _} {V6 : Type _}
+  (coreconvertAsRefRSlicePairCidrUsizeInst : core.convert.AsRef R (Slice
   (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsRefNSliceNodeInst : core.convert.AsRef N (Slice lookup.Node))
-  (coreconvertAsMutNSliceNodeInst : core.convert.AsMut N (Slice lookup.Node))
-  (self : lookup.Routing R N) (wanted : fictionet_core.addresses.Address) :
+  (coreconvertAsRefV4SliceNodeInst : core.convert.AsRef V4 (Slice lookup.Node))
+  (coreconvertAsMutV4SliceNodeInst : core.convert.AsMut V4 (Slice lookup.Node))
+  (coreconvertAsRefV6SliceNodeInst : core.convert.AsRef V6 (Slice lookup.Node))
+  (coreconvertAsMutV6SliceNodeInst : core.convert.AsMut V6 (Slice lookup.Node))
+  (self : lookup.Routing R V4 V6) (wanted : fictionet_core.addresses.Address) :
   Result (Option Std.Usize)
   := do
   let nodes ←
     match wanted with
     | fictionet_core.addresses.Address.V4 _ =>
-      coreconvertAsRefNSliceNodeInst.as_ref self.v4
+      coreconvertAsRefV4SliceNodeInst.as_ref self.v4
     | fictionet_core.addresses.Address.V6 _ =>
-      coreconvertAsRefNSliceNodeInst.as_ref self.v6
+      coreconvertAsRefV6SliceNodeInst.as_ref self.v6
   let i ← lookup.aligned wanted
   let i1 ← lookup.width wanted
   let i2 ← lift (core.convert.num.FromU32U8.from i1)

@@ -5,8 +5,8 @@ public import FictionetCore.Groups.Time
 public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Dropped
 public import FictionetWire.Groups.lookup_Routing
+public import FictionetWire.Groups.Network_impl_links
 public import FictionetWire.Groups.Network_wake
-public import FictionetWire.Groups.setup_Config_attached
 public import FictionetWire.Groups.Network_take_loop_body
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,41 +25,38 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::step]:
+/-- [fictionet_wire::{fictionet_wire::Network<M, Clause0_Packet, Clause0_Rows, Clause0_Links, Clause0_Routes, Clause0_V4Nodes, Clause0_V6Nodes>}::step]:
     Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
 def Network.step
   {M : Type _} {I : Type _} {F : Type _} {Clause0_Packet : Type _}
-  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
-  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
-  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
-  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (coreitertraitsiteratorIteratorInst :
+  {Clause0_Rows : Type _} {Clause0_Links : Type _} {Clause0_Routes : Type _}
+  {Clause0_V4Nodes : Type _} {Clause0_V6Nodes : Type _} (MemoryInst : Memory M
+  Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes Clause0_V4Nodes
+  Clause0_V6Nodes) (coreitertraitsiteratorIteratorInst :
   core.iter.traits.iterator.Iterator I Clause0_Packet)
   (coreopsfunctionFnMutFTupleDroppedTupleInst : core.ops.function.FnMut F
   (Dropped Clause0_Packet) Unit)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (now : fictionet_core.Time) (inputs : I)
+  (self : Network M Clause0_Packet Clause0_Rows Clause0_Links Clause0_Routes
+  Clause0_V4Nodes Clause0_V6Nodes) (now : fictionet_core.Time) (inputs : I)
   (notes : F) :
-  Result ((Bool × (Option Std.U128)) × (Network M Clause0_Packet
-    Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows
-    Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times) × I × F)
+  Result ((Bool × (Option Std.U128)) × (Network M Clause0_Packet Clause0_Rows
+    Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes) × I × F)
   := do
   let i := self.now
   let i1 ← if i < now
              then ok now
              else ok i
-  let attached ← setup.Config.attached MemoryInst self.config self.at
+  let s ← Network.impl.links MemoryInst { self with now := i1 }
+  let i2 := Slice.len s
   let (self1, inputs1, notes1) ←
-    if attached
+    if self.at < i2
     then
       Network.take MemoryInst coreitertraitsiteratorIteratorInst
         coreopsfunctionFnMutFTupleDroppedTupleInst { self with now := i1 }
         inputs notes
     else ok ({ self with now := i1 }, inputs, notes)
   let o ← Network.wake MemoryInst self1
-  ok ((attached, o), self1, inputs1, notes1)
+  ok ((self.at < i2, o), self1, inputs1, notes1)
 
 end fictionet_wire

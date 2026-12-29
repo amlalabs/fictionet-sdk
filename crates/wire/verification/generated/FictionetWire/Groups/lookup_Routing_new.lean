@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
 public import FictionetWire.Groups.lookup_Node
 public import FictionetWire.Groups.lookup_Routing
-public import FictionetWire.Groups.lookup_Node_LEAF
+public import FictionetWire.Groups.setup_SetupError
+public import FictionetWire.Groups.lookup_root
+public import FictionetWire.Groups.lookup_Routing_add_all_loop_body
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,42 +24,40 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, N>}::new]:
+/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, V4, V6>}::new]:
     Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
 def lookup.Routing.new
-  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairCidrUsizeInst :
-  core.convert.AsRef R (Slice (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsMutRSlicePairCidrUsizeInst : core.convert.AsMut R (Slice
+  {R : Type _} {V4 : Type _} {V6 : Type _}
+  (coreconvertAsRefRSlicePairCidrUsizeInst : core.convert.AsRef R (Slice
   (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsRefNSliceNodeInst : core.convert.AsRef N (Slice lookup.Node))
-  (coreconvertAsMutNSliceNodeInst : core.convert.AsMut N (Slice lookup.Node))
-  (routes : R) (v4 : N) (v6 : N) :
-  Result (Option (lookup.Routing R N))
+  (coreconvertAsRefV4SliceNodeInst : core.convert.AsRef V4 (Slice lookup.Node))
+  (coreconvertAsMutV4SliceNodeInst : core.convert.AsMut V4 (Slice lookup.Node))
+  (coreconvertAsRefV6SliceNodeInst : core.convert.AsRef V6 (Slice lookup.Node))
+  (coreconvertAsMutV6SliceNodeInst : core.convert.AsMut V6 (Slice lookup.Node))
+  (routes : R) (v4 : V4) (v6 : V6) (ports : Std.Usize) :
+  Result (core.result.Result (lookup.Routing R V4 V6) setup.SetupError)
   := do
-  let (v41, as_mut_back) ← coreconvertAsMutNSliceNodeInst.as_mut v4
-  let b ← core.slice.Slice.is_empty v41
+  let (s, as_mut_back) ← coreconvertAsMutV4SliceNodeInst.as_mut v4
+  let (b, s1) ← lookup.root s
   if b
-  then ok none
-  else
-    let (_, index_mut_back) ← Slice.index_mut_usize v41 0#usize
-    let (v61, as_mut_back1) ← coreconvertAsMutNSliceNodeInst.as_mut v6
-    let b1 ← core.slice.Slice.is_empty v61
+  then
+    let (s2, as_mut_back1) ← coreconvertAsMutV6SliceNodeInst.as_mut v6
+    let (b1, s3) ← lookup.root s2
     if b1
-    then ok none
-    else
-      let v62 ← Slice.update v61 0#usize lookup.Node.LEAF
-      let v42 := index_mut_back lookup.Node.LEAF
-      let v43 := as_mut_back v42
-      let v63 := as_mut_back1 v62
-      ok (some
-        {
-          routes,
-          added := 0#usize,
-          v4 := v43,
-          v4_len := 1#usize,
-          v6 := v63,
-          v6_len := 1#usize
-        })
+    then
+      let v41 := as_mut_back s1
+      let v61 := as_mut_back1 s3
+      let (r, routing) ←
+        lookup.Routing.add_all coreconvertAsRefRSlicePairCidrUsizeInst
+          coreconvertAsRefV4SliceNodeInst coreconvertAsMutV4SliceNodeInst
+          coreconvertAsRefV6SliceNodeInst coreconvertAsMutV6SliceNodeInst
+          { routes, v4 := v41, v4_len := 1#usize, v6 := v61, v6_len := 1#usize
+          } ports
+      match r with
+      | core.result.Result.Ok _ => ok (core.result.Result.Ok routing)
+      | core.result.Result.Err error => ok (core.result.Result.Err error)
+    else ok (core.result.Result.Err setup.SetupError.NoNodes)
+  else ok (core.result.Result.Err setup.SetupError.NoNodes)
 
 end fictionet_wire

@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
-public import FictionetWire.Groups.setup_Link
+public import FictionetWire.Groups.rank_Rank
 public import FictionetWire.Groups.lookup_Node
-public import FictionetWire.Groups.Lane
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,47 +33,28 @@ structure Due (P : Type _) where
 /-- Trait declaration: [fictionet_wire::Memory]
     Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
-structure Memory (Self : Type _) (Self_Packet : Type _) (Self_Links : Type _)
-  (Self_Gateways : Type _) (Self_Routes : Type _) (Self_Nodes : Type _)
-  (Self_Rows : Type _) (Self_Lanes : Type _) (Self_Order : Type _) (Self_Places
-  : Type _) (Self_Times : Type _) where
+structure Memory (Self : Type _) (Self_Packet : Type _) (Self_Rows : Type _)
+  (Self_Links : Type _) (Self_Routes : Type _) (Self_V4Nodes : Type _)
+  (Self_V6Nodes : Type _) where
   coreconvertAsRefSelf_PacketSliceU8Inst : core.convert.AsRef Self_Packet
     (Slice Std.U8)
-  coreconvertAsRefSelf_LinksSliceLinkInst : core.convert.AsRef Self_Links
-    (Slice setup.Link)
-  coreconvertAsMutSelf_LinksSliceLinkInst : core.convert.AsMut Self_Links
-    (Slice setup.Link)
-  coreconvertAsRefSelf_GatewaysSliceBoolInst : core.convert.AsRef Self_Gateways
-    (Slice Bool)
-  coreconvertAsMutSelf_GatewaysSliceBoolInst : core.convert.AsMut Self_Gateways
-    (Slice Bool)
-  coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst : core.convert.AsRef
-    Self_Routes (Slice (fictionet_core.addresses.Cidr × Std.Usize))
-  coreconvertAsMutSelf_RoutesSlicePairCidrUsizeInst : core.convert.AsMut
-    Self_Routes (Slice (fictionet_core.addresses.Cidr × Std.Usize))
-  coreconvertAsRefSelf_NodesSliceNodeInst : core.convert.AsRef Self_Nodes
-    (Slice lookup.Node)
-  coreconvertAsMutSelf_NodesSliceNodeInst : core.convert.AsMut Self_Nodes
-    (Slice lookup.Node)
   coreconvertAsRefSelf_RowsSliceOptionDueInst : core.convert.AsRef Self_Rows
     (Slice (Option (Due Self_Packet)))
   coreconvertAsMutSelf_RowsSliceOptionDueInst : core.convert.AsMut Self_Rows
     (Slice (Option (Due Self_Packet)))
-  coreconvertAsRefSelf_LanesSliceLaneInst : core.convert.AsRef Self_Lanes
-    (Slice (Lane Self_Rows))
-  coreconvertAsMutSelf_LanesSliceLaneInst : core.convert.AsMut Self_Lanes
-    (Slice (Lane Self_Rows))
-  coreconvertAsRefSelf_OrderSliceUsizeInst : core.convert.AsRef Self_Order
-    (Slice Std.Usize)
-  coreconvertAsMutSelf_OrderSliceUsizeInst : core.convert.AsMut Self_Order
-    (Slice Std.Usize)
-  coreconvertAsRefSelf_PlacesSliceOptionUsizeInst : core.convert.AsRef
-    Self_Places (Slice (Option Std.Usize))
-  coreconvertAsMutSelf_PlacesSliceOptionUsizeInst : core.convert.AsMut
-    Self_Places (Slice (Option Std.Usize))
-  coreconvertAsRefSelf_TimesSliceOptionU128Inst : core.convert.AsRef Self_Times
-    (Slice (Option Std.U128))
-  coreconvertAsMutSelf_TimesSliceOptionU128Inst : core.convert.AsMut Self_Times
-    (Slice (Option Std.U128))
+  coreconvertAsRefSelf_LinksSliceLinkInst : core.convert.AsRef Self_Links
+    (Slice (setup.Link Self_Rows))
+  coreconvertAsMutSelf_LinksSliceLinkInst : core.convert.AsMut Self_Links
+    (Slice (setup.Link Self_Rows))
+  coreconvertAsRefSelf_RoutesSlicePairCidrUsizeInst : core.convert.AsRef
+    Self_Routes (Slice (fictionet_core.addresses.Cidr × Std.Usize))
+  coreconvertAsRefSelf_V4NodesSliceNodeInst : core.convert.AsRef Self_V4Nodes
+    (Slice lookup.Node)
+  coreconvertAsMutSelf_V4NodesSliceNodeInst : core.convert.AsMut Self_V4Nodes
+    (Slice lookup.Node)
+  coreconvertAsRefSelf_V6NodesSliceNodeInst : core.convert.AsRef Self_V6Nodes
+    (Slice lookup.Node)
+  coreconvertAsMutSelf_V6NodesSliceNodeInst : core.convert.AsMut Self_V6Nodes
+    (Slice lookup.Node)
 
 end fictionet_wire

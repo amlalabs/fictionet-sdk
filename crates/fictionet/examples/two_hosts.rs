@@ -10,10 +10,10 @@ use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::time::Instant;
 use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets};
-use fictionet::wire::{Config, Due, Lane, Link, Memory, Network, Node, Setup, Size, Tables};
+use fictionet::wire::{Due, Link, Memory, Network, Node, Setup, Size};
 use fictionet::{Address, Cidr, Time};
 use std::collections::VecDeque;
-use std::{iter, mem, ops::Range};
+use std::{mem, ops::Range};
 
 fn main() -> Result<(), Error> {
     let mut world = World::new()?;
@@ -40,7 +40,7 @@ fn main() -> Result<(), Error> {
 #[derive(Clone)]
 struct World {
     hosts: Vec<Host>,
-    wire: Network<Arrays>,
+    wire: Network<Vecs>,
 }
 
 #[derive(Clone)]
@@ -135,50 +135,32 @@ impl Device for Queues {
     }
 }
 
-/// Room for two hosts, and for 64 packets on the way to each.
-const SIZE: Size = Size::of(2, 2, 0).unwrap();
-const LINK: Link = Link {
-    delay: 10,
-    holds: 64,
-};
+/// The memory of the wire: a `Vec` for each part.
+struct Vecs;
 
-#[derive(Clone)]
-struct Arrays;
-
-impl Memory for Arrays {
+impl Memory for Vecs {
     type Packet = Vec<u8>;
-    type Links = [Link; 2];
-    type Gateways = [bool; 2];
-    type Routes = [(Cidr, usize); 2];
-    type Nodes = [Node; SIZE.v4_nodes];
     type Rows = Vec<Option<Due<Vec<u8>>>>;
-    type Lanes = [Lane<Self::Rows>; 2];
-    type Order = [usize; 2];
-    type Places = [Option<usize>; 2];
-    type Times = [Option<u128>; 2];
+    type Links = Vec<Link<Self::Rows>>;
+    type Routes = Vec<(Cidr, usize)>;
+    type V4Nodes = Vec<Node>;
+    type V6Nodes = Vec<Node>;
 }
 
-/// Each host on a link that delays what it carries by 10 ms.
-fn wire() -> Option<Network<Arrays>> {
-    let mut config = Config::new(Setup {
-        links: [LINK; 2],
-        gateways: [false; 2],
-        routes: [(Cidr::ANY_V4, 0); 2],
-        v4: [Node::LEAF; SIZE.v4_nodes],
-        v6: [Node::LEAF; SIZE.v4_nodes],
-    })?;
-    for host in 0..2 {
-        let port = config.attach(LINK)?;
-        config.route(Cidr::new(address(host), 32).ok()?, port);
-    }
-    let lane = || Lane::new(iter::repeat_with(|| None).take(LINK.holds).collect());
-    let tables = Tables {
-        lanes: [lane(), lane()],
-        order: [0; 2],
-        places: [None; 2],
-        times: [None; 2],
-    };
-    Network::new(config, tables)
+/// Each host on a link that delays what it carries by 10 ms and holds 64 packets.
+fn wire() -> Result<Network<Vecs>, Box<dyn std::error::Error>> {
+    let link = || Link::new(10, (0..64).map(|_| None).collect());
+    let routes = vec![
+        (Cidr::new(address(0), 32)?, 0),
+        (Cidr::new(address(1), 32)?, 1),
+    ];
+    let size = Size::of(&routes).ok_or("too many routes")?;
+    Ok(Network::new(Setup {
+        links: vec![link(), link()],
+        routes,
+        v4: vec![Node::LEAF; size.v4_nodes],
+        v6: vec![Node::LEAF; size.v6_nodes],
+    })?)
 }
 
 #[test]

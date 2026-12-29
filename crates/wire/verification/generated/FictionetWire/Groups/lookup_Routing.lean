@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetWire.Groups.heap_Ranked
-public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Counts
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,38 +23,22 @@ namespace fictionet_wire
 /-- [fictionet_wire::lookup::Routing]
     Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
-structure lookup.Routing (R : Type _) (N : Type _) where
+structure lookup.Routing (R : Type _) (V4 : Type _) (V6 : Type _) where
   routes : R
-  added : Std.Usize
-  v4 : N
+  v4 : V4
   v4_len : Std.Usize
-  v6 : N
+  v6 : V6
   v6_len : Std.Usize
-
-/-- [fictionet_wire::setup::Config]
-    Source: 'crates/wire/src/setup.rs'
-    Visibility: public -/
-structure setup.Config (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
-  Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes
-  : Type _) (Clause0_Rows : Type _) (Clause0_Lanes : Type _) (Clause0_Order :
-  Type _) (Clause0_Places : Type _) (Clause0_Times : Type _) where
-  links : Clause0_Links
-  ports : Std.Usize
-  gateways : Clause0_Gateways
-  routing : lookup.Routing Clause0_Routes Clause0_Nodes
 
 /-- [fictionet_wire::Network]
     Source: 'crates/wire/src/lib.rs'
     Visibility: public -/
-structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
-  Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes
-  : Type _) (Clause0_Rows : Type _) (Clause0_Lanes : Type _) (Clause0_Order :
-  Type _) (Clause0_Places : Type _) (Clause0_Times : Type _) where
-  config : setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times
-  lanes : Clause0_Lanes
-  firsts : heap.Ranked Clause0_Order Clause0_Places Clause0_Times
+structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Rows :
+  Type _) (Clause0_Links : Type _) (Clause0_Routes : Type _) (Clause0_V4Nodes :
+  Type _) (Clause0_V6Nodes : Type _) where
+  links : Clause0_Links
+  ranked : Std.Usize
+  routing : lookup.Routing Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes
   «at» : Std.Usize
   now : fictionet_core.Time
   held : Std.U64
@@ -64,57 +46,20 @@ structure Network (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
   delivered : Std.U64
   drops : Counts
 
-/-- [fictionet_wire::{impl core::clone::Clone for fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}::clone]:
-    Source: 'crates/wire/src/lib.rs'
+/-- [fictionet_wire::lookup::{impl core::clone::Clone for fictionet_wire::lookup::Routing<R, V4, V6>}::clone]:
+    Source: 'crates/wire/src/lookup.rs'
     Visibility: public -/
-def Network.Insts.CoreCloneClone.clone
-  {M : Type _} {Clause0_Packet : Type _} {Clause0_Links : Type _}
-  {Clause0_Gateways : Type _} {Clause0_Routes : Type _} {Clause0_Nodes :
-  Type _} {Clause0_Rows : Type _} {Clause0_Lanes : Type _} {Clause0_Order :
-  Type _} {Clause0_Places : Type _} {Clause0_Times : Type _} (MemoryInst :
-  Memory M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times) (corecloneCloneConfigInst : core.clone.Clone (setup.Config M
-  Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes Clause0_Nodes
-  Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places Clause0_Times))
-  (corecloneCloneInst : core.clone.Clone Clause0_Lanes) (corecloneCloneInst1 :
-  core.clone.Clone Clause0_Order) (corecloneCloneInst2 : core.clone.Clone
-  Clause0_Places) (corecloneCloneInst3 : core.clone.Clone Clause0_Times)
-  (self : Network M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) :
-  Result (Network M Clause0_Packet Clause0_Links Clause0_Gateways
-    Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-    Clause0_Places Clause0_Times)
+def lookup.Routing.Insts.CoreCloneClone.clone
+  {R : Type _} {V4 : Type _} {V6 : Type _} (corecloneCloneInst :
+  core.clone.Clone R) (corecloneCloneInst1 : core.clone.Clone V4)
+  (corecloneCloneInst2 : core.clone.Clone V6) (self : lookup.Routing R V4 V6) :
+  Result (lookup.Routing R V4 V6)
   := do
-  let c ← corecloneCloneConfigInst.clone self.config
-  let t ← corecloneCloneInst.clone self.lanes
-  let r ←
-    heap.Ranked.Insts.CoreCloneClone.clone corecloneCloneInst1
-      corecloneCloneInst2 corecloneCloneInst3 self.firsts
-  ok { self with config := c, lanes := t, firsts := r }
-
-/-- Trait implementation: [fictionet_wire::{impl core::clone::Clone for fictionet_wire::Network<M, Clause0_Packet, Clause0_Links, Clause0_Gateways, Clause0_Routes, Clause0_Nodes, Clause0_Rows, Clause0_Lanes, Clause0_Order, Clause0_Places, Clause0_Times>}]
-    Source: 'crates/wire/src/lib.rs' -/
-@[expose, reducible]
-def Network.Insts.CoreCloneClone {M : Type _} {Clause0_Packet : Type _}
-  {Clause0_Links : Type _} {Clause0_Gateways : Type _} {Clause0_Routes :
-  Type _} {Clause0_Nodes : Type _} {Clause0_Rows : Type _} {Clause0_Lanes :
-  Type _} {Clause0_Order : Type _} {Clause0_Places : Type _} {Clause0_Times :
-  Type _} (MemoryInst : Memory M Clause0_Packet Clause0_Links Clause0_Gateways
-  Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order
-  Clause0_Places Clause0_Times) (corecloneCloneConfigInst : core.clone.Clone
-  (setup.Config M Clause0_Packet Clause0_Links Clause0_Gateways Clause0_Routes
-  Clause0_Nodes Clause0_Rows Clause0_Lanes Clause0_Order Clause0_Places
-  Clause0_Times)) (corecloneCloneInst : core.clone.Clone Clause0_Lanes)
-  (corecloneCloneInst1 : core.clone.Clone Clause0_Order) (corecloneCloneInst2 :
-  core.clone.Clone Clause0_Places) (corecloneCloneInst3 : core.clone.Clone
-  Clause0_Times) : core.clone.Clone (Network M Clause0_Packet Clause0_Links
-  Clause0_Gateways Clause0_Routes Clause0_Nodes Clause0_Rows Clause0_Lanes
-  Clause0_Order Clause0_Places Clause0_Times) := {
-  clone := Network.Insts.CoreCloneClone.clone MemoryInst
-    corecloneCloneConfigInst corecloneCloneInst corecloneCloneInst1
-    corecloneCloneInst2 corecloneCloneInst3
-}
+  let t ← corecloneCloneInst.clone self.routes
+  let t1 ← corecloneCloneInst1.clone self.v4
+  let i ← lift (core.clone.impls.CloneUsize.clone self.v4_len)
+  let t2 ← corecloneCloneInst2.clone self.v6
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.v6_len)
+  ok { routes := t, v4 := t1, v4_len := i, v6 := t2, v6_len := i1 }
 
 end fictionet_wire

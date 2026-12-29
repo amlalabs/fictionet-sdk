@@ -24,65 +24,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_wire
-/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, N>}::add]:
-    Source: 'crates/wire/src/lookup.rs'
-    Visibility: public -/
+/-- [fictionet_wire::lookup::{fictionet_wire::lookup::Routing<R, V4, V6>}::add]:
+    Source: 'crates/wire/src/lookup.rs' -/
 def lookup.Routing.add
-  {R : Type _} {N : Type _} (coreconvertAsRefRSlicePairCidrUsizeInst :
-  core.convert.AsRef R (Slice (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsMutRSlicePairCidrUsizeInst : core.convert.AsMut R (Slice
+  {R : Type _} {V4 : Type _} {V6 : Type _}
+  (coreconvertAsRefRSlicePairCidrUsizeInst : core.convert.AsRef R (Slice
   (fictionet_core.addresses.Cidr × Std.Usize)))
-  (coreconvertAsRefNSliceNodeInst : core.convert.AsRef N (Slice lookup.Node))
-  (coreconvertAsMutNSliceNodeInst : core.convert.AsMut N (Slice lookup.Node))
-  (self : lookup.Routing R N) («prefix» : fictionet_core.addresses.Cidr)
+  (coreconvertAsRefV4SliceNodeInst : core.convert.AsRef V4 (Slice lookup.Node))
+  (coreconvertAsMutV4SliceNodeInst : core.convert.AsMut V4 (Slice lookup.Node))
+  (coreconvertAsRefV6SliceNodeInst : core.convert.AsRef V6 (Slice lookup.Node))
+  (coreconvertAsMutV6SliceNodeInst : core.convert.AsMut V6 (Slice lookup.Node))
+  (self : lookup.Routing R V4 V6) («prefix» : fictionet_core.addresses.Cidr)
   (port : Std.Usize) :
-  Result (Bool × (lookup.Routing R N))
+  Result (Bool × (lookup.Routing R V4 V6))
   := do
-  let (routes, as_mut_back) ←
-    coreconvertAsMutRSlicePairCidrUsizeInst.as_mut self.routes
-  let i := Slice.len routes
-  if self.added >= i
-  then let t := as_mut_back routes
-       ok (false, { self with routes := t })
-  else
-    let a ← fictionet_core.addresses.Cidr.impl.address «prefix»
-    let (t, t1, grown) ←
-      match a with
-      | fictionet_core.addresses.Address.V4 _ =>
-        do
-        let (s, as_mut_back1) ← coreconvertAsMutNSliceNodeInst.as_mut self.v4
-        let (grown1, s1) ← lookup.grow s self.v4_len «prefix» port
-        let t2 := as_mut_back1 s1
-        ok (t2, self.v6, grown1)
-      | fictionet_core.addresses.Address.V6 _ =>
-        do
-        let (s, as_mut_back1) ← coreconvertAsMutNSliceNodeInst.as_mut self.v6
-        let (grown1, s1) ← lookup.grow s self.v6_len «prefix» port
-        let t2 := as_mut_back1 s1
-        ok (self.v4, t2, grown1)
-    match grown with
-    | none =>
-      let t2 := as_mut_back routes
-      ok (false, { self with routes := t2, v4 := t, v6 := t1 })
+  let a ← fictionet_core.addresses.Cidr.impl.address «prefix»
+  match a with
+  | fictionet_core.addresses.Address.V4 _ =>
+    let (s, as_mut_back) ← coreconvertAsMutV4SliceNodeInst.as_mut self.v4
+    let (o, s1) ← lookup.grow s self.v4_len «prefix» port
+    match o with
+    | none => let t := as_mut_back s1
+              ok (false, { self with v4 := t })
     | some len =>
-      let (i1, i2) ←
-        match a with
-        | fictionet_core.addresses.Address.V4 _ => ok (len, self.v6_len)
-        | fictionet_core.addresses.Address.V6 _ => ok (self.v4_len, len)
-      let t2 := as_mut_back routes
-      let (routes1, as_mut_back1) ←
-        coreconvertAsMutRSlicePairCidrUsizeInst.as_mut t2
-      let routes2 ← Slice.update routes1 self.added («prefix», port)
-      let i3 ← self.added + 1#usize
-      let t3 := as_mut_back1 routes2
-      ok (true,
-        {
-          routes := t3,
-          added := i3,
-          v4 := t,
-          v4_len := i1,
-          v6 := t1,
-          v6_len := i2
-        })
+      let t := as_mut_back s1
+      ok (true, { self with v4 := t, v4_len := len })
+  | fictionet_core.addresses.Address.V6 _ =>
+    let (s, as_mut_back) ← coreconvertAsMutV6SliceNodeInst.as_mut self.v6
+    let (o, s1) ← lookup.grow s self.v6_len «prefix» port
+    match o with
+    | none => let t := as_mut_back s1
+              ok (false, { self with v6 := t })
+    | some len =>
+      let t := as_mut_back s1
+      ok (true, { self with v6 := t, v6_len := len })
 
 end fictionet_wire

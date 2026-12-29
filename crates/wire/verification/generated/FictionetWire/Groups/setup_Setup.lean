@@ -21,14 +21,12 @@ namespace fictionet_wire
 /-- [fictionet_wire::setup::Setup]
     Source: 'crates/wire/src/setup.rs'
     Visibility: public -/
-structure setup.Setup (M : Type _) (Clause0_Packet : Type _) (Clause0_Links :
-  Type _) (Clause0_Gateways : Type _) (Clause0_Routes : Type _) (Clause0_Nodes
-  : Type _) (Clause0_Rows : Type _) (Clause0_Lanes : Type _) (Clause0_Order :
-  Type _) (Clause0_Places : Type _) (Clause0_Times : Type _) where
+structure setup.Setup (M : Type _) (Clause0_Packet : Type _) (Clause0_Rows :
+  Type _) (Clause0_Links : Type _) (Clause0_Routes : Type _) (Clause0_V4Nodes :
+  Type _) (Clause0_V6Nodes : Type _) where
   links : Clause0_Links
-  gateways : Clause0_Gateways
   routes : Clause0_Routes
-  v4 : Clause0_Nodes
-  v6 : Clause0_Nodes
+  v4 : Clause0_V4Nodes
+  v6 : Clause0_V6Nodes
 
 end fictionet_wire

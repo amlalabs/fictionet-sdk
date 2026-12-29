@@ -3,52 +3,34 @@
 #![allow(missing_docs)]
 
 use fictionet_core::{Address, Cidr, Time};
-use fictionet_wire::{
-    Config, Delivery, Due, Lane, Link, Memory, Network, Node, Setup, Size, Tables,
-};
+use fictionet_wire::{Delivery, Due, Link, Memory, Network, Node, Setup, Size};
 
 /// The router's memory as vectors.
-#[derive(Clone)]
 struct Vecs;
 
 impl Memory for Vecs {
     type Packet = Vec<u8>;
-    type Links = Vec<Link>;
-    type Gateways = Vec<bool>;
-    type Routes = Vec<(Cidr, usize)>;
-    type Nodes = Vec<Node>;
     type Rows = Vec<Option<Due<Vec<u8>>>>;
-    type Lanes = Vec<Lane<Self::Rows>>;
-    type Order = Vec<usize>;
-    type Places = Vec<Option<usize>>;
-    type Times = Vec<Option<u128>>;
+    type Links = Vec<Link<Self::Rows>>;
+    type Routes = Vec<(Cidr, usize)>;
+    type V4Nodes = Vec<Node>;
+    type V6Nodes = Vec<Node>;
 }
 
-/// Three ports, 10.0.0.1 to 10.0.0.3, of delays 5, 7 and 1, each holding
+/// Three ports, 10.0.0.1 to 10.0.0.3, of delays 5, 7 and 1, each with room for
 /// four packets.
 fn router() -> Network<Vecs> {
+    let link = |delay| Link::new(delay, (0..4).map(|_| None).collect());
     let host = |last| Cidr::new(Address::V4([10, 0, 0, last]), 32).unwrap();
-    let size = Size::of(3, 3, 0).unwrap();
-    let mut config = Config::<Vecs>::new(Setup {
-        links: vec![Link { delay: 0, holds: 0 }; size.ports],
-        gateways: vec![false; size.ports],
-        routes: vec![(host(0), 0); size.routes],
+    let routes = vec![(host(1), 0), (host(2), 1), (host(3), 2)];
+    let size = Size::of(&routes).unwrap();
+    Network::new(Setup {
+        links: vec![link(5), link(7), link(1)],
+        routes,
         v4: vec![Node::LEAF; size.v4_nodes],
         v6: vec![Node::LEAF; size.v6_nodes],
     })
-    .unwrap();
-    for (last, delay) in [(1, 5), (2, 7), (3, 1)] {
-        let port = config.attach(Link { delay, holds: 4 }).unwrap();
-        assert!(config.route(host(last), port));
-    }
-    let lane = || Lane::new((0..4).map(|_| None).collect());
-    let tables = Tables {
-        lanes: vec![lane(), lane(), lane()],
-        order: vec![0; 3],
-        places: vec![None; 3],
-        times: vec![None; 3],
-    };
-    Network::new(config, tables).unwrap()
+    .unwrap()
 }
 
 /// An IPv4 packet to `10.0.0.last` with `mark` in its identification.
