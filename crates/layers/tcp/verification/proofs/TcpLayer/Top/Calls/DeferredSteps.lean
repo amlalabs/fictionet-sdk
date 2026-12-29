@@ -38,13 +38,15 @@ theorem TcpRel.deferred_steps (before : TcpRel mem laws config key cookieKey dev
     TcpLayerTopRowsInvPlusPrepare.deferred_after_prepare_plus now first.1 prepared planned base.1
   obtain rfl := Library.ok_inj (made.symm.trans deferred)
   have after := recordDeferred now grown
-  have rows := (RowsKept.refl _).of_deferred laws deferred
+  have stable := RowsRel.of_prepared_deferred (laws := laws) first.1.toRel prepared deferred
+  have rows : RowsKept mem _ _ := stable.mono (fun _ _ _ step => step.1)
   have quiet : ∀ asked ∈ tookAbove tcpReading hBase [.deferred (callTime now)], asked = .call 0 .abort := by
     simp [tookAbove]
   have names := base.2.1.of_quiet (lasting_settledBefore ready) base.1.toRel.kept after.toRel.kept
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
   exact step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows
+    (.of_stable (stable.mono fun _ _ _ step => step.2))
     (TcpLayerNoHangs.deferred_fixed laws (.refl _) deferred).runs)
 
 end TcpTop
