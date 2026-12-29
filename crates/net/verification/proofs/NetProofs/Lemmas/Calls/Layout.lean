@@ -36,7 +36,7 @@ theorem fits_iff (limits : NetLimits) :
 def Laid (limits : NetLimits) :
     core.result.Result fictionet_net.net.limits.Layout sockets.layout.LayoutError → Prop
   | .Ok need => NetAccept.Taken limits ∧ NetAccept.Fits limits ∧ Exact (sizesOf limits) need.sockets ∧
-      need.neighbours.val = neighboursFor limits ∧ need.link_notices.val = noticesFor limits
+      need.neighbors.val = neighboursFor limits ∧ need.link_notices.val = noticesFor limits
   | .Err .InvalidConfig => ¬ NetAccept.Taken limits
   | .Err .Overflow => NetAccept.Taken limits ∧ ¬ NetAccept.Fits limits
 
@@ -46,16 +46,16 @@ theorem sizes_run (limits : NetLimits) : fictionet_net.net.limits.Limits.config 
   rfl
 
 private theorem too_few_neighbours_answers (limits : NetLimits) :
-    ∃ few, fictionet_net.net.limits.Limits.too_few_neighbours limits = ok few ∧
+    ∃ few, fictionet_net.net.limits.Limits.too_few_neighbors limits = ok few ∧
       (few = false ↔ fictionet_layer_link.nd.ROUTERS6.val < neighboursFor limits) := by
-  have fewest : fictionet_net.net.limits.FEWEST_NEIGHBOURS = ok 3#usize := by
-    unfold fictionet_net.net.limits.FEWEST_NEIGHBOURS
+  have fewest : fictionet_net.net.limits.FEWEST_NEIGHBORS = ok 3#usize := by
+    unfold fictionet_net.net.limits.FEWEST_NEIGHBORS
     rw [LinkEffect.routers6_eq]
     obtain ⟨sum, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := 2#usize) (y := 1#usize) (by scalar_tac))
     exact run.trans (congrArg ok (UScalar.eq_of_val_eq (by simpa using value)))
-  unfold fictionet_net.net.limits.Limits.too_few_neighbours neighboursFor
+  unfold fictionet_net.net.limits.Limits.too_few_neighbors neighboursFor
   rw [LinkEffect.routers6_eq]
-  cases limits.neighbours with
+  cases limits.neighbors with
   | ForSockets => exact ⟨false, rfl, by simp⟩
   | Set count =>
     refine ⟨_, thenOk fewest rfl, ?_⟩
@@ -64,14 +64,14 @@ private theorem too_few_neighbours_answers (limits : NetLimits) :
 
 /-- The places for neighbours, or `none` past `usize`. -/
 private theorem neighbour_places_answers (limits : NetLimits) :
-    ∃ places, fictionet_net.net.limits.Limits.neighbour_places limits = ok places ∧
+    ∃ places, fictionet_net.net.limits.Limits.neighbor_places limits = ok places ∧
       SumIs 0 (neighboursFor limits) places := by
-  unfold fictionet_net.net.limits.Limits.neighbour_places neighboursFor
-  cases limits.neighbours with
+  unfold fictionet_net.net.limits.Limits.neighbor_places neighboursFor
+  cases limits.neighbors with
   | Set count => exact ⟨some count, rfl, (Nat.zero_add _).symm⟩
   | ForSockets =>
     obtain ⟨sum, run, value⟩ := add_spec limits.tcp.connections limits.udp.sockets
-    simp only [run, bind_ok, fictionet_net.net.limits.NEIGHBOURS]
+    simp only [run, bind_ok, fictionet_net.net.limits.NEIGHBORS]
     cases sum <;> simp only [SumIs] at value ⊢
     · exact ⟨none, rfl, by simp only; omega⟩
     · split <;> simp only [bind_ok] <;> split <;> refine ⟨_, rfl, ?_⟩ <;> simp only <;> scalar_tac

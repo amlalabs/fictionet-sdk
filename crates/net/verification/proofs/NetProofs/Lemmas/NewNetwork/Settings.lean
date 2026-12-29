@@ -46,8 +46,8 @@ theorem settings_kept : SettingsKept native where
   udpQueueBytes _ _ := by
     unfold native fictionet_net.net.limits.Limits.udp_queue_bytes
     rfl
-  neighbours _ _ := by
-    unfold native fictionet_net.net.limits.Limits.impl.neighbours
+  neighbors _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.neighbors
     rfl
   builder _ _ _ := by
     unfold native

@@ -36,8 +36,8 @@ private theorem on_tables (four six up) : ∃ arenas : HeapLink,
 /-- **`link_memory`**: new arenas for a link, which own every block granted; or none, when one was refused and the others
 went back. -/
 theorem link_memory_gives (keeps : Keeps heap log) {limits : NetLimits} {need : fictionet_net.net.limits.Layout}
-    (neighbours : need.neighbours.val = neighboursFor limits) (notices : need.link_notices.val = noticesFor limits)
-    (start : H) : Gives heap log start (linkCost A need.neighbours need.link_notices)
+    (neighbours : need.neighbors.val = neighboursFor limits) (notices : need.link_notices.val = noticesFor limits)
+    (start : H) : Gives heap log start (linkCost A need.neighbors need.link_notices)
       (fictionet_net.iface.owned.link_memory heap start need) (NewLinkMemory limits) := by
   unfold fictionet_net.iface.owned.link_memory
   rw [← LinkMemory.owned_is_translated A]
@@ -47,8 +47,8 @@ theorem link_memory_gives (keeps : Keeps heap log) {limits : NetLimits} {need : 
   rintro _ h rfl held
   refine .join keeps held (places_gives keeps .notice (copies_of_spec LinkLayerState.up_clone_eq) h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  obtain ⟨arenas, on, four, six, up⟩ := on_tables (same fictionet_layer_link.NO_NEIGHBOUR need.neighbours)
-    (same fictionet_layer_link.nd.NO_NEIGHBOUR6 need.neighbours) (same fictionet_layer_link.NOTHING_UP need.link_notices)
+  obtain ⟨arenas, on, four, six, up⟩ := on_tables (same fictionet_layer_link.NO_NEIGHBOUR need.neighbors)
+    (same fictionet_layer_link.nd.NO_NEIGHBOUR6 need.neighbors) (same fictionet_layer_link.NOTHING_UP need.link_notices)
   refine .done (thenOk on rfl) ⟨?_, ?_, ?_, by rw [four, six, up]; exact on⟩ (held.as ?_)
   · rw [four, same_val, neighbours]
   · rw [six, same_val, neighbours]

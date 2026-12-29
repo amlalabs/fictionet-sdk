@@ -30,7 +30,7 @@ theorem reassembly_timeout {answer : time.Duration} (ran : fictionet_net.net.Net
   exact ⟨ran, rfl⟩
 
 /-- The hardware address a user reads: Ethernet's, or bare IP. -/
-def shownHardware : Option (Std.Array U8 6#usize) → fictionet_net.wire.HardwareAddress
+def shownHardware : Option (Std.Array U8 6#usize) → fictionet_net.address.HardwareAddress
   | some address => .Ethernet address
   | none => .Ip
 

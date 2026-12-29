@@ -27,7 +27,7 @@ private abbrev uRowsBp (mem : memory.Memory UM U P Rows Addr) :=
 /-- Why the row at `slot` may not have the permission. -/
 inductive UdpPermitRefused (mem : memory.Memory UM U P Rows Addr) (u : UdpState) (slot : Usize) :
     BootstrapRefusal → Prop
-  | notHere (off : BootstrapMode.acquiring mem u.bootstrap = ok false) : UdpPermitRefused mem u slot .NotHere
+  | notAcquiring (off : BootstrapMode.acquiring mem u.bootstrap = ok false) : UdpPermitRefused mem u slot .NotAcquiring
   | noRow (on : BootstrapMode.acquiring mem u.bootstrap = ok true)
       (missing : (uRowsBp mem).row u.rows slot = ok none) : UdpPermitRefused mem u slot .NotBound
   | unbound {row : Socket U P} (on : BootstrapMode.acquiring mem u.bootstrap = ok true)
@@ -204,7 +204,7 @@ theorem socketSet_permit_ipv4_bootstrap_call {tcp : sockets.TcpMemory TM TE B G 
     unfold Udp.permit_bootstrap at layer
     obtain ⟨on, mode, layer⟩ := Library.bind_ok_inv layer
     cases on with
-    | false => exact no (.notHere mode) (Library.ok_inj layer)
+    | false => exact no (.notAcquiring mode) (Library.ok_inj layer)
     | true =>
     simp only [↓reduceIte] at layer
     obtain ⟨o, read, layer⟩ := Library.bind_ok_inv layer

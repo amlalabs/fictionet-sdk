@@ -195,9 +195,9 @@ theorem protocol_spec (hlen : HeaderLenSpec) (p : Slice U8) :
   | Here pr _ =>
     dsimp only
     have hip : ∃ ip, core.convert.IntoFrom.into
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8 pr = ok ip := by
-      unfold core.convert.IntoFrom.into fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8.from
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8 pr = ok ip := by
+      unfold core.convert.IntoFrom.into fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8.from
       dsimp only
       split <;> exact ⟨_, rfl⟩
     obtain ⟨ip, hip⟩ := hip
@@ -206,9 +206,9 @@ theorem protocol_spec (hlen : HeaderLenSpec) (p : Slice U8) :
   | Elsewhere pr =>
     dsimp only
     have hip : ∃ ip, core.convert.IntoFrom.into
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8 pr = ok ip := by
-      unfold core.convert.IntoFrom.into fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8
-        fictionet_net.wire.IpProtocol.Insts.CoreConvertFromU8.from
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8 pr = ok ip := by
+      unfold core.convert.IntoFrom.into fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8
+        fictionet_net.address.IpProtocol.Insts.CoreConvertFromU8.from
       dsimp only
       split <;> exact ⟨_, rfl⟩
     obtain ⟨ip, hip⟩ := hip

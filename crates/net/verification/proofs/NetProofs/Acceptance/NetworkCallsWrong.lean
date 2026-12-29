@@ -35,14 +35,14 @@ import StackProofs.Top.Glue.PollWakeInTime
 * `crowds`: `set_ip_addrs` answers Ok to five IPv4 addresses, and keeps the old list.
 * `late`: `set_ip_addrs` takes the list and leaves the TCP sockets at the time they had.
 * `leavesRecord`: `set_ip_addrs` leaves a record of the link for IP.
-* `untold`: `learn_neighbour4` tells the link alone, and no socket that it may send.
-* `sleeps`: `learn_neighbour4` lets all that waited go, and `poll_at` then names no time, with a datagram still queued.
+* `untold`: `learn_neighbor` tells the link alone, and no socket that it may send.
+* `sleeps`: `learn_neighbor` lets all that waited go, and `poll_at` then names no time, with a datagram still queued.
 
 Each runs on a network the constructors make, over a bare-IP loopback, with a datagram from one of its
 sockets to the other: `real_use` has the calls. No wrong version stands here for `set_hardware_addr`,
 `set_any_ip`, `set_reassembly_timeout`, `leave_multicast_group`, `routes`,
 `has_multicast_group`, `hardware_addr`, `receive_limit`, `reassembly_timeout`, `udp_max_sizes` and
-`source_address`, nor for `learn_neighbour4` with a TCP segment that waited, a list of nine addresses, a list of
+`source_address`, nor for `learn_neighbor` with a TCP segment that waited, a list of nine addresses, a list of
 routes that fits and is taken, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
 file reaches each of them. -/
 
@@ -90,7 +90,7 @@ def leavesRecord : NetworkCalls :=
       ok (answer, withInterface next { core with stack.link.owed_up_len := 1#usize }) }
 def untold : NetworkCalls :=
   { nativeNetwork with
-    learnNeighbour4 := fun p n address link => do
+    learnNeighbor := fun p n address link => do
       let (core, _) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok (withInterface n core) }
 
@@ -101,7 +101,7 @@ def unwaited {p : PublicProfile} (n : NetOf p) : NetOf p :=
       tcp := { n.sockets.tcp with host := { n.sockets.tcp.host with deferred_mask := 0#u8 } }
       udp := { n.sockets.udp with udp := { n.sockets.udp.udp with deferred_at := core.num.U64.MAX } } } }
 
-def sleeps : NetworkCalls := { never with learnNeighbour4 := fun _ n _ _ => ok (unwaited n) }
+def sleeps : NetworkCalls := { never with learnNeighbor := fun _ n _ _ => ok (unwaited n) }
 
 /-! ## A real network -/
 
@@ -389,7 +389,7 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   obtain ⟨iface0, ss, start, _⟩ := some_exchange
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
-  let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
+  let link : fictionet_net.address.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address.octets) link
   obtain ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
@@ -405,7 +405,7 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
     simp only [n, clears, unblocks, Std.bind_ok]
   have again := StackEffect.interface_learn_neighbour4_iff.mpr
     ⟨_, StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard_, rfl⟩
-  have run := meets.2.2.1.learnNeighbour4 Lo n address link
+  have run := meets.2.2.1.learnNeighbor Lo n address link
   simp only [untold, again, Std.bind_ok] at run
   have marked := congrArg (fun n : NetOf Lo => n.sockets.tcp.input) (Library.ok_inj run)
   cases marked

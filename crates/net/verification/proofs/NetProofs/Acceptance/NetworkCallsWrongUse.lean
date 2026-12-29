@@ -21,7 +21,7 @@ import StackProofs.Lemmas.StandardMessages
 * `refusesAll`: `set_ip_addrs` refuses every list. The clause `taken` refuses it.
 * `homeless`: `set_ip_addrs` answers Ok and the host then holds no address. The clause `held` refuses it.
 * `squats`: `set_ip_addrs` answers Ok and the host then holds an address that is not in the list. `leftOut` refuses it.
-* `deafTcp`: `learn_neighbour4` tells the link and UDP, and not TCP. `waits` refuses it. -/
+* `deafTcp`: `learn_neighbor` tells the link and UDP, and not TCP. `waits` refuses it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -49,7 +49,7 @@ def squats : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok 
 
 def deafTcp : NetworkCalls :=
   { nativeNetwork with
-    learnNeighbour4 := fun p n address link => do
+    learnNeighbor := fun p n address link => do
       let (core, told) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok { withInterface n core with sockets := { n.sockets with udp := told.udp } } }
 
@@ -127,7 +127,7 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
-  let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
+  let link : fictionet_net.address.EthernetAddress := Array.repeat 6#usize 2#u8
   obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address.octets) link
   obtain ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran

@@ -451,7 +451,7 @@ noncomputable def portNewCost (Knew Kset : Nat) : Nat :=
     Knew + fictionet_layer_ip.Counted.icmp.Limit.new.cost + Kset))
 
 theorem port_new_work {D : Type _} (driver : fictionet_stack.device.Device D)
-    (device : D) (hw : fictionet_net.wire.HardwareAddress)
+    (device : D) (hw : fictionet_net.address.HardwareAddress)
     (secrets : interface.LinkSecrets) (ip_addrs : Slice fictionet_core.addresses.Cidr)
     {Knew Kset : Nat}
     (hnew : ∀ cfg arenas med st srcs mtu,

@@ -243,7 +243,7 @@ theorem places_used_set_ip_addrs_inv {D : Type} {self after : interface.Used D} 
 /-- `Port::new` is total whenever `driver.capabilities device` succeeds. -/
 theorem places_port_new_ok {D : Type} (driver : fictionet_stack.device.Device D)
     (device : D) (caps : fictionet_stack.device.DeviceCapabilities)
-    (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets) (ip_addrs : Slice IpCidr)
+    (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets) (ip_addrs : Slice IpCidr)
     (hcap : driver.capabilities device = ok caps) :
     ∃ res, interface.Port.new driver device hw secrets ip_addrs = ok res := by
   let srcs : Sources := { nd := ⟨secrets.neighbor_times⟩, dad := ⟨secrets.duplicate_address_nonces⟩ }
@@ -319,7 +319,7 @@ theorem places_port_new_ok {D : Type} (driver : fictionet_stack.device.Device D)
 
 /-- `Port::new` establishes `PlacesLinkInv` on every constructed port. -/
 theorem places_port_new_inv {D : Type} (driver : fictionet_stack.device.Device D) (device : D)
-    (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets) (ip_addrs : Slice IpCidr)
+    (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets) (ip_addrs : Slice IpCidr)
     {port : interface.Port D}
     (h : interface.Port.new driver device hw secrets ip_addrs = ok (.Ok port)) :
     ∃ used, port.used = some used ∧ PlacesLinkInv used.link := by
@@ -692,7 +692,7 @@ noncomputable def placesPortNewCost : Nat :=
 
 /-- Constant step bound for `Port::new` on `RouterLink`. -/
 theorem places_port_new_work {D : Type} (driver : fictionet_stack.device.Device D)
-    (device : D) (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets)
+    (device : D) (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets)
     (ip_addrs : Slice IpCidr) :
     Bounded (Counted.interface.Port.new driver device hw secrets ip_addrs) placesPortNewCost := by
   unfold Counted.interface.Port.new placesPortNewCost Work.Interface.portNewCost

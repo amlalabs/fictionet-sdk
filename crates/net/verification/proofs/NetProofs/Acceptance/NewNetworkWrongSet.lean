@@ -170,7 +170,7 @@ def acquiringForgets : Makers.{1} :=
 /-- The places for neighbours always follow the sockets, whatever number was set. -/
 def forgetsNeighbours : Makers.{1} :=
   { calls with build := fun driver heap b h device now =>
-      native.build driver heap { b with limits := { b.limits with neighbours := .ForSockets } } h device now }
+      native.build driver heap { b with limits := { b.limits with neighbors := .ForSockets } } h device now }
 /-- The key for cookies takes the place of the key of the sequence numbers. -/
 def cookieForIsn : Makers.{1} :=
   { calls with synCookies := fun b key => ok { b with secrets := { b.secrets with tcp_sequence_numbers := key } } }
@@ -200,7 +200,7 @@ theorem cookieForIsn_refuted : ¬ NewNetworkMeets cookieForIsn := by
 /-- 0 neighbours must be refused, and 3 may not be. -/
 theorem forgetsNeighbours_refuted : ¬ NewNetworkMeets forgetsNeighbours := by
   intro meets
-  let none_ : NetLimits := { few with neighbours := .Set 0#usize }
+  let none_ : NetLimits := { few with neighbors := .Set 0#usize }
   obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited none_) ⟨0#i64⟩
   obtain ⟨same, _, _, run', logged, right', -⟩ := on_generous meets (bareCaps 1500#usize) (limited few) ⟨0#i64⟩
   obtain rfl := (Prod.mk.inj (Library.ok_inj ((show _ = forgetsNeighbours.build _ generous (limited few) _ _ _ from

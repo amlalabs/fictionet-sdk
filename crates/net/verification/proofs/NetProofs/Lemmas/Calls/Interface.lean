@@ -19,7 +19,7 @@ namespace NetCalls
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 /-- The Ethernet address of the user's hardware address, none on bare IP. -/
-def macOf : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usize)
+def macOf : fictionet_net.address.HardwareAddress → Option (Std.Array U8 6#usize)
   | .Ip => none
   | .Ethernet a => some a
 

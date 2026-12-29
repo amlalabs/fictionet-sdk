@@ -17,12 +17,12 @@ def bits6 (octets : Std.Array U8 16#usize) : U128 := core.num.U128.from_be_bytes
 
 variable {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
 
-/-- `Net::learn_neighbour4` is one `learn_neighbour4` of the stack, on the interface and the sockets. -/
-theorem learn_neighbour4 {address : fictionet_net.core.net.ip_addr.Ipv4Addr} {link : Std.Array U8 6#usize}
-    (ran : fictionet_net.net.Net.learn_neighbour4 p.tcp p.udp p.link.mem n address link = ok n') :
+/-- `Net::learn_neighbor` is one `learn_neighbour4` of the stack, on the interface and the sockets. -/
+theorem learn_neighbor {address : fictionet_net.core.net.ip_addr.Ipv4Addr} {link : Std.Array U8 6#usize}
+    (ran : fictionet_net.net.Net.learn_neighbor p.tcp p.udp p.link.mem n address link = ok n') :
     ∃ next told below, Leaves (before := stateOf n dev)
       (one (.learnNeighbour4 (bits4 address.octets) link next told below)) (stateOf n' dev) := by
-  simp only [fictionet_net.net.Net.learn_neighbour4, fictionet_net.iface.InterfaceOf.learn_neighbour4,
+  simp only [fictionet_net.net.Net.learn_neighbor, fictionet_net.iface.InterfaceOf.learn_neighbor,
     fictionet_net.core.net.ip_addr.Ipv4Addr.to_bits, Std.bind_ok] at ran
   obtain ⟨⟨_, _⟩, inner, rest⟩ := Counted.bind_ok_inv ran
   obtain rfl := Library.ok_inj rest

@@ -236,7 +236,7 @@ theorem permit_sim
   | Off =>
     simp only [hB, hcb, acquiringOf] at acquiring
     apply hrefuse
-    refine UdpEffect.call_permit_refused now out (why := .NotHere) ?_
+    refine UdpEffect.call_permit_refused now out (why := .NotAcquiring) ?_
     unfold Udp.permit_bootstrap; simp [acquiring, hB, hcb]
   | Acquiring =>
   rw [hcb, acquiringOf] at acquiring

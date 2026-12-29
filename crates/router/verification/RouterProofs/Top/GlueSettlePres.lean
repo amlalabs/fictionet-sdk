@@ -685,7 +685,7 @@ theorem places_used_set_ip_addrs_extra_inv {D : Type _} {self after : interface.
 
 /-- `Port::new` establishes `ExtraSettleInv` on every constructed port's link. -/
 theorem places_port_new_extra_inv {D : Type _} (driver : fictionet_stack.device.Device D) (device : D)
-    (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets)
+    (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets)
     (ip_addrs : Slice fictionet_core.addresses.Cidr) {port : interface.Port D}
     (h : interface.Port.new driver device hw secrets ip_addrs = ok (.Ok port)) :
     ∃ used, port.used = some used ∧ ExtraSettleInv used.link := by

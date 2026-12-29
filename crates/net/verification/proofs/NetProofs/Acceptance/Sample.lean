@@ -46,13 +46,13 @@ def few : NetLimits where
   tcp := { connections := 1#usize, receive_bytes := 1024#usize, send_bytes := 512#usize, runs := 4#usize,
            early_runs := 4#usize, resets := 4#usize }
   udp := { sockets := 1#usize, entries := 2#usize, payload_bytes := 1500#usize }
-  neighbours := .Set 3#usize
+  neighbors := .Set 3#usize
 
 abbrev sizes : sockets.layout.SocketConfig := sizesOf few
 
 /-- A builder on bare IP, with these secrets and limits. -/
 def plain (acquire : Bool) : Builder Unit acquire R0 M0 := ⟨.Ip, zeroSecrets, few, none, 1500#usize, ()⟩
-abbrev addressed (hardware : fictionet_net.wire.HardwareAddress) : Builder Unit false R0 M0 :=
+abbrev addressed (hardware : fictionet_net.address.HardwareAddress) : Builder Unit false R0 M0 :=
   { plain false with hardware := hardware }
 abbrev limited (limits : NetLimits) : Builder Unit false R0 M0 := { plain false with limits := limits }
 
@@ -79,8 +79,8 @@ theorem serves_no_short : ¬ Serves R0 M0 (bareCaps 60#usize) .Ip := by
   omega
 
 /-- A station's address, and one of a group. -/
-def station : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
-def group : fictionet_net.wire.HardwareAddress := .Ethernet (Array.make 6#usize [1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
+def station : fictionet_net.address.HardwareAddress := .Ethernet (Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
+def group : fictionet_net.address.HardwareAddress := .Ethernet (Array.make 6#usize [1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8])
 
 theorem serves_ether : Serves R0 M0 (etherCaps 1000#usize) station := by
   refine ⟨986, 1500#usize, ⟨_, arena_most, rfl⟩, arena_most, by decide, by decide, by decide, ?_,

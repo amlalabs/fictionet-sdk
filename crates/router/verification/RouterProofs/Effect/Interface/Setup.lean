@@ -126,7 +126,7 @@ private theorem station_allowed_ok (med : fictionet_layer_link.Medium) (a : Std.
 /-- `Port::new` always returns for a working device, given `Used::set_ip_addrs` totality. -/
 theorem port_new_ok {D : Type _} (driver : fictionet_stack.device.Device D)
     (working : RouterAccept.Working driver) (device : D)
-    (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets)
+    (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets)
     (ip_addrs : Slice fictionet_core.addresses.Cidr)
     (hset : ∀ u : interface.Used D, ∃ ok_ after,
       interface.Used.set_ip_addrs u 0#u64 ip_addrs = ok (ok_, after)) :

@@ -259,7 +259,7 @@ theorem used_set_ip_addrs_inv {D : Type _} {self after : interface.Used D} {now 
 /-- `Port::new` establishes `PlacesLinkInv` on every constructed port, given `Link::call`
 preservation at `now = 0`. -/
 theorem port_new_inv {D : Type _} (driver : fictionet_stack.device.Device D) (device : D)
-    (hw : fictionet_net.wire.HardwareAddress) (secrets : interface.LinkSecrets)
+    (hw : fictionet_net.address.HardwareAddress) (secrets : interface.LinkSecrets)
     (ip_addrs : Slice fictionet_core.addresses.Cidr) {port : interface.Port D}
     (hcall : ∀ l call ans l', PlacesLinkInv l →
       Link.call Places.placesMem l 0#u64 call = ok (ans, l') → PlacesLinkInv l')

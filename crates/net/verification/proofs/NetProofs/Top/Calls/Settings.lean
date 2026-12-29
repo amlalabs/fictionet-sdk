@@ -42,12 +42,12 @@ theorem set_reassembly_timeout {timeout : time.Duration} (ran : fictionet_net.ne
   exact ⟨took, next, run, rfl⟩
 
 /-- A hardware address for the stack: the Ethernet address, or none on bare IP. -/
-def givenHardware : fictionet_net.wire.HardwareAddress → Option (Std.Array U8 6#usize)
+def givenHardware : fictionet_net.address.HardwareAddress → Option (Std.Array U8 6#usize)
   | .Ethernet address => some address
   | .Ip => none
 
 /-- `Net::set_hardware_addr` is one `set_hardware_addr` of the stack, whose answer the user gets. -/
-theorem set_hardware_addr {addr : fictionet_net.wire.HardwareAddress} {answer}
+theorem set_hardware_addr {addr : fictionet_net.address.HardwareAddress} {answer}
     (ran : fictionet_net.net.Net.set_hardware_addr p.tcp p.udp p.link.mem n addr = ok (answer, n')) :
     ∃ took next below, answer = accepted took ∧
       Leaves (before := stateOf n dev) (one (.setHardwareAddr (givenHardware addr) took next below)) (stateOf n' dev) := by

@@ -11,7 +11,7 @@ import StackProofs.Lemmas.StandardMessages
 
 * `untested`: `set_ip_addrs` makes a new IPv6 address the host's at once, on a link that tests addresses. The clause
   `tested` refuses it.
-* `knowsNothing`: `learn_neighbour4` returns and the link knows no more than before. The clause `known` refuses it. -/
+* `knowsNothing`: `learn_neighbor` returns and the link knows no more than before. The clause `known` refuses it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls IpLayerTop
@@ -32,7 +32,7 @@ def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice Cidr) : NetOf 
 
 def untested : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n cidrs => ok (.Ok (), holdingFirst n cidrs) }
 
-def knowsNothing : NetworkCalls := { nativeNetwork with learnNeighbour4 := fun _ n _ _ => ok n }
+def knowsNothing : NetworkCalls := { nativeNetwork with learnNeighbor := fun _ n _ _ => ok n }
 
 /-- A device of Ethernet that takes every frame and has none. -/
 def quiet : device.Device Unit where

@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-theorem etherOf_eq (hardware : fictionet_net.wire.HardwareAddress) : NetCalls.macOf hardware = etherOf hardware := by
+theorem etherOf_eq (hardware : fictionet_net.address.HardwareAddress) : NetCalls.macOf hardware = etherOf hardware := by
   cases hardware <;> rfl
 
 /-- The IP MTU of the statement is the one the interface uses. -/
@@ -25,7 +25,7 @@ theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
   unfold LinkEffect.StationAddress
   simp
 
-theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.wire.HardwareAddress) :
+theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.address.HardwareAddress) :
     StackGlue.Poll.DeviceSuits R MB caps (NetCalls.macOf hardware) ↔ Serves R MB caps hardware := by
   obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
   unfold StackDifftest.arenaMtu at val
