@@ -337,12 +337,12 @@ theorem OwedFromPutOff.of_prepare (laws : TcpStorageLaws mem) (kept : OwedFromPu
         kept.counted.choose_spec (kept.owed_ring laws) kept.ring.waiting choice reset
       exact reply.below
 
-/-- `run_timers` puts off what TCP has to send, tells it to go on and runs the timers of each row. -/
+/-- `run_timers` puts off first segments, tells TCP to go on before and after, and runs the timers of each row. -/
 theorem OwedFromPutOff.of_run_timers (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
     {now : U64} (by_ : callTime now ≤ t) (run : Tcp.run_timers mem s now = ok next) :
     OwedFromPutOff mem t P next := by
-  obtain ⟨_, ready, _, _, _, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := OwedFromPutOff mem t P) putOff kept
+  obtain ⟨_, _, ready, _, _, _, free, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := OwedFromPutOff mem t P) putOff (kept.of_unblocked laws free)
     (fun _ held => { held with })
     (fun held offered put =>
       have ⟨held, other⟩ := held.of_prepare laws by_ offered

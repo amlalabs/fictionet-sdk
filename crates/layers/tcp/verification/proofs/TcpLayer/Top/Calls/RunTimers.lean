@@ -17,8 +17,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s after : T
 
 /-- The lesson about the path that TCP holds for IP stays, and so does the mark of text that no timer runs for. -/
 theorem run_timers_keeps_aside (run : Tcp.run_timers mem s now = ok after) : aside after = aside s := by
-  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := (aside · = aside s)) putOff rfl (fun _ same => same)
+  obtain ⟨_, _, _, _, _, _, free, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := (aside · = aside s)) putOff (unblocked_keeps_aside mem free)
+    (fun _ same => same)
     (fun same offered put => (deferred_keeps_aside mem put).trans ((prepare_keeps_aside mem offered).trans same))
     fun same offered => (prepare_keeps_aside mem offered).trans same
   have start := (step_clock_keeps_aside mem clock).trans ((unblocked_keeps_aside mem told).trans drained)

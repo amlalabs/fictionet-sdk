@@ -31,10 +31,10 @@ def Tcp.put_off_first_loop
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (now : Std.U64) :
+  («at» : Std.Usize) (now : Std.U64) (clock : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let b ← Tcp.first_waits memoryMemoryInst self «at» now
+  let b ← Tcp.first_waits memoryMemoryInst self «at» clock
   if b
   then
     let (o, self1) ←
@@ -47,7 +47,7 @@ def Tcp.put_off_first_loop
       let self2 ←
         Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           memoryMemoryInst self1 now
-      Tcp.put_off_first_loop memoryMemoryInst self2 «at» now
+      Tcp.put_off_first_loop memoryMemoryInst self2 «at» now clock
   else ok self
 partial_fixpoint
 
@@ -59,9 +59,9 @@ def Tcp.put_off_first
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (now : Std.U64) :
+  («at» : Std.Usize) (now : Std.U64) (clock : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  Tcp.put_off_first_loop memoryMemoryInst self «at» now
+  Tcp.put_off_first_loop memoryMemoryInst self «at» now clock
 
 end fictionet_layer_tcp

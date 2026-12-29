@@ -330,10 +330,11 @@ theorem held_text_waits_keeps_reply_head {now : U64}
 theorem run_timers_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64}
     (early : max s.clock.val now.val < U64.max - 1) (run : Tcp.run_timers mem s now = ok after)
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
-  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  obtain ⟨_, _, _, _, _, _, free, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
   have called : Machines.callTime now ≤ now.val := Nat.min_le_left _ _
   have drained := TcpEffect.put_off_firsts_ran mem (P := fun host => FirstOwed mem host head ∧
-      host.clock.val ≤ max s.clock.val now.val) putOff ⟨first, le_max_left _ _⟩ (fun _ held => held)
+      host.clock.val ≤ max s.clock.val now.val) putOff ⟨unblocked_keeps_reply_head laws free first,
+        by rw [TcpEffect.Tcp.layer_unblocked_frame free]; exact le_max_left _ _⟩ (fun _ held => held)
     (fun ⟨first, low⟩ offered put => by
       have := prepare_clock_le offered
       exact ⟨deferred_keeps_reply_head (fun _ => by omega) put (prepare_keeps_reply_head laws offered first),

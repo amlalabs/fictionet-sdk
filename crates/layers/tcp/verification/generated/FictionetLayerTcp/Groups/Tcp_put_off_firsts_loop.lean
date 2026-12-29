@@ -29,14 +29,14 @@ def Tcp.put_off_firsts_loop
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
+  (now : Std.U64) (clock : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   if «at» < count
   then
-    let self1 ← Tcp.put_off_first memoryMemoryInst self «at» now
+    let self1 ← Tcp.put_off_first memoryMemoryInst self «at» now clock
     let at1 ← «at» + 1#usize
-    Tcp.put_off_firsts_loop memoryMemoryInst self1 now count at1
+    Tcp.put_off_firsts_loop memoryMemoryInst self1 now clock count at1
   else ok self
 partial_fixpoint
 
@@ -50,10 +50,14 @@ def Tcp.put_off_firsts
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
+  let clock ← if now < self.clock
+                then ok self.clock
+                else ok now
   let count ←
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       self.rows
-  let self1 ← Tcp.put_off_firsts_loop memoryMemoryInst self now count 0#usize
+  let self1 ←
+    Tcp.put_off_firsts_loop memoryMemoryInst self now clock count 0#usize
   ok { self1 with turn := self.turn }
 
 end fictionet_layer_tcp

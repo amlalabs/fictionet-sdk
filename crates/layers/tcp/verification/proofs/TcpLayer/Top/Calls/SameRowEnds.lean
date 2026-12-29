@@ -778,8 +778,9 @@ theorem SameRowEnds.of_deferred (laws : TcpStorageLaws mem) {now : U64}
 
 theorem SameRowEnds.of_run_timers (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.run_timers mem s now = ok next) : SameRowEnds mem nm s next := by
-  obtain ⟨_, _, _, _, _, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := SameRowEnds mem nm s) putOff (.refl s) (fun _ held => held)
+  obtain ⟨_, _, _, _, _, _, free, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := SameRowEnds mem nm s) putOff (.of_unblocked laws free)
+    (fun _ held => held)
     (fun held offered put => (held.trans (.of_prepare laws offered)).trans (.of_deferred laws put))
     fun held offered => held.trans (.of_prepare laws offered)
   have rows := rows_of_step_clock clock

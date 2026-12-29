@@ -149,3 +149,43 @@ fn text_that_went_leaves_no_probe_owed() {
     let (at, _) = p.times(una, 1, false);
     assert_eq!(at, [went + 5 + 1000]);
 }
+
+/// Text waits for the next millisecond, and the acknowledgment that goes
+/// without it is put off below. In that millisecond the device takes nothing:
+/// the text has waited to go since then, and so its retransmission timer runs
+/// from there (RFC 6298 section 5.1).
+#[test]
+fn text_beside_an_ack_put_off_is_timed_from_the_next_millisecond() {
+    let (mut p, una) = spent_but(0);
+    p.end.send(&[7; 50]);
+    let text = Says {
+        ahead: 0,
+        flags: ACK,
+        ack: una,
+        window: 1024,
+        text: &[1],
+    };
+    p.says(NOW, text);
+    p.end.puts_off(NOW);
+    p.end.finds_no_room(NOW + 1);
+    p.end.puts_off(NOW + 100);
+    assert_eq!(p.end.wake(), NOW + 1 + 1000);
+}
+
+/// Text waits for the next millisecond, and STATUS comes at a later one. The
+/// device then takes nothing, and the time given is an earlier one. The host's
+/// clock doesn't go back: the text may go, and its retransmission timer runs
+/// from the host's time (RFC 6298 section 5.1). It runs out a second later,
+/// and the next wait is twice as long.
+#[test]
+fn text_is_timed_from_the_hosts_time_when_an_earlier_one_is_given() {
+    let (mut p, _) = spent_but(0);
+    p.end.send(&[7; 50]);
+    p.hears_nothing(NOW);
+    p.end.is_asked_for_status(NOW + 5);
+    p.end.finds_no_room(NOW);
+    let timeout = NOW + 5 + 1000;
+    p.end.finds_no_room(timeout);
+    assert_eq!(p.hears_one(timeout).text, 50);
+    assert_eq!(p.end.wake(), timeout + 2000);
+}

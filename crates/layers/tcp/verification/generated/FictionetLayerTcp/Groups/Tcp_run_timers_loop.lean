@@ -84,17 +84,20 @@ def Tcp.run_timers
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let self1 ← Tcp.put_off_firsts memoryMemoryInst self now
-  let self2 ←
+  let self1 ←
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-      memoryMemoryInst self1
-  let (now1, self3) ← Tcp.step_clock memoryMemoryInst self2 now
+      memoryMemoryInst self
+  let self2 ← Tcp.put_off_firsts memoryMemoryInst self1 now
+  let self3 ←
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      memoryMemoryInst self2
+  let (now1, self4) ← Tcp.step_clock memoryMemoryInst self3 now
   let count ←
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self3.rows
+      self4.rows
   let (t, b, b1) ←
-    Tcp.run_timers_loop memoryMemoryInst self3.rows self3.reports_owed
-      self3.advice_owed now1 count 0#usize
-  ok { self3 with rows := t, reports_owed := b, advice_owed := b1 }
+    Tcp.run_timers_loop memoryMemoryInst self4.rows self4.reports_owed
+      self4.advice_owed now1 count 0#usize
+  ok { self4 with rows := t, reports_owed := b, advice_owed := b1 }
 
 end fictionet_layer_tcp

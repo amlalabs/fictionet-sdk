@@ -53,8 +53,9 @@ theorem RowsKept.of_timers_at {origin before after : Tcp M Bf Rn Rw Ow} {at_ : U
 /-- The rows are held as they were, at any host: no name is given or taken, and no wait for an address starts. -/
 theorem RowsKept.of_run_timers (laws : TcpStorageLaws mem) {after : Tcp M Bf Rn Rw Ow} {now : U64}
     (run : Tcp.run_timers mem s now = ok after) : RowsKept mem s after := by
-  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := RowsKept mem s) putOff (.refl s) (fun _ held => held.of_same_rows rfl)
+  obtain ⟨_, _, _, _, _, _, letGo, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := RowsKept mem s) putOff
+    (RowsRel.of_unblocked laws .refl .of_walk letGo) (fun _ held => held.of_same_rows rfl)
     (fun held offered put => (held.of_prepare (laws := laws) offered).of_deferred laws put)
     fun held offered => held.of_prepare (laws := laws) offered
   exact walk (RowsKept mem s) ((drained.trans (RowsRel.of_unblocked laws .refl .of_walk told)).of_step_clock clock)
@@ -132,8 +133,9 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
       ClearsWaits mem s after es ∧ Fixed mem s after ∧ after.clock.val = r.clock l now ∧
       ∀ i row, SlotSome mem after i row → NotOver after.clock row := by
   intro r
+  obtain ⟨fresh, letGo, freshKept⟩ := unblocked_step_plus H
   obtain ⟨drained, putOff, es₀, drainedKept, drainedAt, drainedOnTime, drainedRows, drainedClears, drainedFixed⟩ :=
-    put_off_firsts_plus now H
+    put_off_firsts_plus now freshKept
   obtain ⟨ready, told, readyKept⟩ := unblocked_step_plus drainedKept
   have free := TcpEffect.Tcp.layer_unblocked_free told
   obtain ⟨_, reads, rows, notBefore, due⟩ := readyKept.witness
@@ -145,8 +147,10 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
   have countedC : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok n := by
     rw [sameRows]; exact counted
   have unblocked : RowsKept mem drained ready := RowsRel.of_unblocked laws .refl .of_walk told
-  have stable := RowsRel.of_unblocked laws (R := fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
-    (fun _ => rfl) (fun _ _ => wait_marker_of_walkRow) told
+  have freshRows : RowsKept mem s fresh := RowsRel.of_unblocked laws .refl .of_walk letGo
+  have stable {before after : Tcp M Bf Rn Rw Ow} (run : (tcpTakes mem).LayerInst.unblocked before = ok after) :=
+    RowsRel.of_unblocked laws (R := fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      (fun _ => rfl) (fun _ _ => wait_marker_of_walkRow) run
   have clockedDeferred : DeferredNow clocked := fun mask =>
     absurd (by change (TcpLayerStepClock.stepped ready now).deferred_mask = _; rwa [TcpLayerStepClock.stepped_eq]) mask
   rw [← time] at clockAt clockOnTime
@@ -155,9 +159,9 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
   obtain ⟨after, run, es, passed⟩ := TcpEffect.run_timers_walk mem
     (fun at_ current =>
       ∃ es, Passed mem laws config key cookieKey deviceMtu drained (l ++ es₀) h eff.val n.val at_ current es)
-    putOff told clockRun countedC
+    letGo putOff told clockRun countedC
     ⟨_, stepKept, clockAt, clockOnTime, unblocked.of_step_clock clockRun, congrArg _ clockIs, clockedDeferred, ⟨n, countedC, rfl⟩,
-      (fun _ _ none_ => absurd none_ (Nat.not_lt_zero _)), (ClearsWaits.of_stable stable).after_rows sameRows⟩ (by
+      (fun _ _ none_ => absurd none_ (Nat.not_lt_zero _)), (ClearsWaits.of_stable (stable told)).after_rows sameRows⟩ (by
     rintro at_ current - ⟨es, passed⟩
     obtain ⟨m, countedM, sameM⟩ := passed.counted
     have now_ : current.clock = eff := UScalar.eq_of_val_eq passed.clock
@@ -190,12 +194,16 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
           ⟨k, ran.frame.count.symm.trans countedK, inside, (ran.frame.other i here).symm.trans there⟩)
   refine ⟨after, es₀ ++ es, run, List.append_assoc .. ▸ passed.kept,
     List.forall_mem_append.mpr ⟨drainedAt, passed.atNow⟩,
-    fun can => by rw [← List.append_assoc]; exact passed.onTime (drainedOnTime can), drainedRows.trans passed.rows,
-    drainedClears.append passed.clears passed.rows, ?_, passed.clock, ?_⟩
-  · obtain ⟨_, _, putOff', told', kept⟩ := run_timers_kept laws run
+    fun can => by rw [← List.append_assoc]; exact passed.onTime (drainedOnTime can),
+    freshRows.trans (drainedRows.trans passed.rows),
+    (ClearsWaits.of_stable (stable letGo) (es := [])).append (drainedClears.append passed.clears passed.rows)
+      (drainedRows.trans passed.rows), ?_, passed.clock, ?_⟩
+  · obtain ⟨_, _, _, letGo', putOff', told', kept⟩ := run_timers_kept laws run
+    cases Library.ok_inj (letGo.symm.trans letGo')
     cases Library.ok_inj (putOff.symm.trans putOff')
     cases Library.ok_inj (told.symm.trans told')
-    exact ((keeps_fixed s).unblocked ⟨_, _, drainedKept⟩ drainedFixed told).kept kept
+    exact ((keeps_fixed s).unblocked ⟨_, _, drainedKept⟩
+      (((keeps_fixed s).unblocked ⟨_, _, H⟩ (.refl s) letGo).trans drainedFixed) told).kept kept
   intro i row found
   obtain ⟨m, countedM, sameM⟩ := passed.counted
   have ⟨k, countedK, inside, _⟩ := found

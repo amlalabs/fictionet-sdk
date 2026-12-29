@@ -2248,6 +2248,8 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     pub fn run_timers(&mut self, now: u64) {
+        // What was put off before may be able to send text now that waited then.
+        self.unblocked();
         self.put_off_firsts(now);
         self.unblocked();
         let now = self.step_clock(now);
@@ -2272,19 +2274,21 @@ impl<M: Memory> Tcp<M> {
     /// runs. The connections send in the same turn after it as before.
     fn put_off_firsts(&mut self, now: u64) {
         let turn = self.turn;
+        // The clock doesn't go back: a timer is due that it has reached.
+        let clock = if now < self.clock { self.clock } else { now };
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            self.put_off_first(at, now);
+            self.put_off_first(at, now, clock);
             at += 1;
         }
         self.turn = turn;
     }
 
     /// Puts off the first segment of the row at `at`, and the owed replies that
-    /// go before it.
-    fn put_off_first(&mut self, at: usize, now: u64) {
-        while self.first_waits(at, now) {
+    /// go before it, at `now`, when the host's clock shows `clock`.
+    fn put_off_first(&mut self, at: usize, now: u64, clock: u64) {
+        while self.first_waits(at, clock) {
             self.turn = at;
             if self.prepare(now).is_none() {
                 return;
@@ -2294,10 +2298,10 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Whether the row at `at` owes a first segment with no timer, or may owe
-    /// one now that a timer of it is due.
-    fn first_waits(&self, at: usize, now: u64) -> bool {
+    /// one now that a timer of it is due at `clock`.
+    fn first_waits(&self, at: usize, clock: u64) -> bool {
         match self.rows.row(at) {
-            Some(row) => (row.incarnation.timers.wake <= now) || (row.owes && row.first_waits()),
+            Some(row) => (row.incarnation.timers.wake <= clock) || (row.owes && row.first_waits()),
             None => false,
         }
     }

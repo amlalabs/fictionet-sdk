@@ -33,8 +33,9 @@ theorem run_timers_none_due (law : RowsLawful rowOps) {Quiet : Host → Prop} {h
           (rowOps).row ready.rows i = ok (some row) → tick < row.incarnation.timers.wake ∧
             TcpEffect.halfOpenOver row tick = false) →
         after = { ready with clock := tick, rows := after.rows } ∧ RowsAgree rowOps ready.rows after.rows) := by
-  obtain ⟨_, ready, tick, clocked, count, putOff, goesOn, clock, counted, walk⟩ := TcpEffect.run_timers_ran tcp run
-  have drained := TcpEffect.put_off_firsts_ran tcp putOff start (fun _ => turned _)
+  obtain ⟨_, _, ready, tick, clocked, count, free, putOff, goesOn, clock, counted, walk⟩ :=
+    TcpEffect.run_timers_ran tcp run
+  have drained := TcpEffect.put_off_firsts_ran tcp putOff (told start free) (fun _ => turned _)
     (fun held offered _ => nomatch (offers held offered).1)
     fun held offered => (offers held offered).2
   obtain ⟨_, stepped, time, _⟩ := TcpLayerStepClock.step_clock_spec tcp ready now

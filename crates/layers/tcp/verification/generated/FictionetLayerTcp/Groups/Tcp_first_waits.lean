@@ -28,7 +28,7 @@ def Tcp.first_waits
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (now : Std.U64) :
+  («at» : Std.Usize) (clock : Std.U64) :
   Result Bool
   := do
   let o ←
@@ -37,7 +37,7 @@ def Tcp.first_waits
   match o with
   | none => ok false
   | some row =>
-    if row.incarnation.timers.wake <= now
+    if row.incarnation.timers.wake <= clock
     then ok true
     else
       if row.owes

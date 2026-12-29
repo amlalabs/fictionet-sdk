@@ -10,6 +10,7 @@ import TcpLayer.Top.Calls.PreparedSteps
 import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.UnblockedKept
 import TcpLayer.Top.Calls.WithTurn
 import TcpLayer.Top.Join.Learned
 
@@ -83,18 +84,19 @@ theorem failed_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now h
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=
   put.kept (held_text_waits_kept laws run (.refl _))
 
-/-- Whatever TCP had to send was put off, and then TCP was told to go on. So nothing is put off. -/
+/-- TCP put its first segments off, and then was told to go on. So nothing is put off. -/
 theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : Tcp.run_timers mem s now = ok s') {t' : Nat}
     {Q' : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t' Q' s' := by
-  obtain ⟨_, _, putOff, told, kept⟩ := run_timers_kept laws run
+  obtain ⟨_, _, _, letGo, putOff, told, kept⟩ := run_timers_kept laws run
+  have free := rel.unblocked letGo
   refine ((TcpEffect.put_off_firsts_ran mem (P := fun host =>
-    (∃ l h, TcpRel mem laws config key cookieKey deviceMtu host l h) ∧ RowsKept mem s host ∧
+    (∃ l h, TcpRel mem laws config key cookieKey deviceMtu host l h) ∧ RowsKept mem _ host ∧
       PutOffOnly mem t (fun _ _ _ => True) host) putOff
-    ⟨⟨_, _, rel⟩, .refl s, put.weaker fun _ _ _ _ => trivial⟩
+    ⟨⟨_, _, free⟩, .refl _, put.unblocked laws letGo⟩
     (fun place ⟨⟨_, _, there⟩, rows, put⟩ =>
-      ⟨⟨_, _, rel.with_turn there rows.count place⟩, rows.of_same_rows rfl, { put with plain := { put.plain with } }⟩)
+      ⟨⟨_, _, free.with_turn there rows.count place⟩, rows.of_same_rows rfl, { put with plain := { put.plain with } }⟩)
     (fun ⟨⟨_, _, rel⟩, rows, put⟩ offered deferred => ?_)
     fun ⟨⟨_, _, rel⟩, rows, put⟩ offered => ⟨⟨_, _, (rel.prepare_steps offered).choose_spec.1⟩,
       rows.of_prepare (laws := laws) offered, put.prepare laws offered⟩).2.2.unblocked laws told).kept kept

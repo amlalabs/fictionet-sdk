@@ -45,6 +45,10 @@ theorem owedPlaces_congr {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed = s.owed) :
 
 theorem Fixed.refl (s : Tcp M Bf Rn Rw Ow) : Fixed mem s s := ⟨rfl, rfl, rfl, rfl⟩
 
+theorem Fixed.trans {s₁ s₂ s₃ : Tcp M Bf Rn Rw Ow} (first : Fixed mem s₁ s₂) (then_ : Fixed mem s₂ s₃) :
+    Fixed mem s₁ s₃ :=
+  ⟨then_.rows.trans first.rows, then_.owed.trans first.owed, then_.ticks.trans first.ticks, then_.runs.trans first.runs⟩
+
 /-- The row count, the owed places and the sizes of the rows kept. -/
 theorem Fixed.of_owed {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =

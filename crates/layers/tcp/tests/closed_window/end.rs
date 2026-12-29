@@ -172,6 +172,13 @@ impl<M: Memory> End<M> {
         assert_eq!(answer, TcpHostAnswer::Taken);
     }
 
+    /// STATUS at `now`.
+    pub fn is_asked_for_status(&mut self, now: u64) {
+        let name = self.name;
+        let answer = self.host.host_call(now, TcpHostCall::Status { name });
+        assert!(matches!(answer, TcpHostAnswer::Status(_)), "{answer:?}");
+    }
+
     /// SEND of all of `data`, at the time of the last ask for a segment.
     pub fn send(&mut self, data: &[u8]) {
         assert_eq!(
@@ -265,6 +272,11 @@ impl<M: Memory> End<M> {
             Layer::unsent(&mut self.host, now, SendRefusal::NoRoute);
         }
         offered
+    }
+
+    /// The device takes no segment at `now`.
+    pub fn finds_no_room(&mut self, now: u64) {
+        self.host.run_timers(now);
     }
 
     /// The layer below can send again.

@@ -614,8 +614,9 @@ puts off first is another row's segment. -/
 theorem QuietUnput.of_run_timers (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     {now : U64} (by_ : callTime now ≤ t) (run : Tcp.run_timers mem s now = ok next) :
     QuietUnput mem t nm next := by
-  obtain ⟨_, _, tick, _, _, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := QuietUnput mem t nm) putOff quiet (fun _ held => held)
+  obtain ⟨_, _, _, tick, _, _, free, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := QuietUnput mem t nm) putOff (quiet.of_unblocked laws free)
+    (fun _ held => held)
     (fun held offered put =>
       have ⟨held, other⟩ := held.of_prepare laws by_ offered
       held.of_deferred laws other by_ put)

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Late.Rest.RowTimers
 import TcpLayer.Top.Calls.PreparedSteps
 import TcpLayer.Top.Calls.RunTimers
+import TcpLayer.Top.Calls.UnblockedKept
 import TcpLayer.Top.Calls.WithTurn
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Wake.TextDeferred
@@ -27,18 +28,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 private theorem run_timers_resting (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : Tcp.run_timers mem s now = ok s') : RowsRel mem (fun _ => Resting) s s' := by
   have steps := rest_steps laws
-  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  obtain ⟨_, _, _, _, _, _, letGo, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have free := rel.unblocked letGo
   obtain ⟨⟨_, _, relDrained⟩, drained⟩ := TcpEffect.put_off_firsts_ran mem
     (P := fun host => (∃ l h, TcpRel mem laws config key cookieKey deviceMtu host l h) ∧
-      RowsRel mem (fun _ => Resting) s host) putOff ⟨⟨_, _, rel⟩, .of_rows (fun _ => .refl) rfl⟩
-    (fun place ⟨⟨_, _, there⟩, held⟩ => ⟨⟨_, _, rel.with_turn there held.count place⟩, { held with }⟩)
+      RowsRel mem (fun _ => Resting) _ host) putOff ⟨⟨_, _, free⟩, .of_rows (fun _ => .refl) rfl⟩
+    (fun place ⟨⟨_, _, there⟩, held⟩ => ⟨⟨_, _, free.with_turn there held.count place⟩, { held with }⟩)
     (fun ⟨⟨_, _, rel⟩, held⟩ offered put =>
       have ⟨_, ⟨_, _, chosen, _⟩, after, _⟩ := rel.prepare_deferred_steps offered put
       ⟨⟨_, _, after⟩, (held.comp (prepare_rows rel offered) fun _ _ _ _ => .trans).comp
         (deferred_rows laws chosen.toRel.clock_inv.row_now_le put) fun _ _ _ _ => .trans⟩)
     fun ⟨⟨_, _, rel⟩, held⟩ offered =>
       ⟨⟨_, _, (rel.prepare_steps offered).choose_spec.1⟩, held.comp (prepare_rows rel offered) fun _ _ _ _ => .trans⟩
-  refine drained.comp (rows_resting relDrained (walk (RowsRel mem (fun _ => RestKept (runsLaw laws)) _)
+  refine ((rows_resting rel (.of_unblocked laws steps.refl steps.walked letGo)).comp drained fun _ _ _ _ => .trans).comp
+    (rows_resting relDrained (walk (RowsRel mem (fun _ => RestKept (runsLaw laws)) _)
     (steps.rows (.of_unblocked laws steps.refl steps.walked told) (rows_of_step_clock clock))
     fun _ _ _ _ step held => ?_)) fun _ _ _ _ => .trans
   unfold TcpEffect.timersAt at step
