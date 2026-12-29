@@ -1237,6 +1237,7 @@ dependencies = [
  "fictionet-proto-tcp",
  "fictionet-proto-udp",
  "fictionet-stack",
+ "getrandom 0.4.3",
  "hickory-proto",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "tikv-jemalloc-ctl",

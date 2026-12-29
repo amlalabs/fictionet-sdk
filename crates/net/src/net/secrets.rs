@@ -2,13 +2,22 @@
 
 use core::fmt;
 
-/// The secrets of a network. Each field needs its own 32 fresh random
-/// octets, which the program draws from its platform's secure randomness.
+/// Six random values that make a network hard to attack.
+///
+/// Port numbers and other numbers in the packets are computed from them, so that
+/// a stranger can't guess them and slip packets into your connections.
+///
+/// Draw 32 bytes for each field from a secure random source, such as the
+/// `getrandom` crate or your machine's random number generator:
 ///
 /// ```
 /// use fictionet_net::Secrets;
 ///
-/// fn secrets<E>(mut random: impl FnMut() -> Result<[u8; 32], E>) -> Result<Secrets, E> {
+/// fn secrets() -> Result<Secrets, getrandom::Error> {
+///     let random = || {
+///         let mut bytes = [0; 32];
+///         getrandom::fill(&mut bytes).map(|()| bytes)
+///     };
 ///     Ok(Secrets {
 ///         tcp_sequence_numbers: random()?,
 ///         tcp_ports: random()?,
@@ -18,36 +27,41 @@ use core::fmt;
 ///         duplicate_address_nonces: random()?,
 ///     })
 /// }
-/// # let _ = secrets(|| Ok::<_, ()>([1; 32]));
+/// # secrets()?;
+/// # Ok::<(), getrandom::Error>(())
 /// ```
 ///
-/// One left out does not compile:
+/// # New ones for every network and every start
 ///
-/// ```compile_fail,E0063
-/// let _ = fictionet_net::Secrets {
-///     tcp_sequence_numbers: [1; 32],
-///     tcp_ports: [2; 32],
-///     ipv4_identifications: [4; 32],
-///     neighbor_times: [5; 32],
-///     duplicate_address_nonces: [6; 32],
-/// };
-/// ```
+/// Never store them, and never give two networks the same. A network that starts
+/// again with the same secrets and the same clock uses the same numbers again.
+/// Whoever saw them can predict the new ones, and pieces of two different packets
+/// can be put together into one wrong packet.
+///
+/// Fixed values such as `[1; 32]` are for tests, which then run the same way each
+/// time.
 pub struct Secrets {
-    /// Hides TCP's initial sequence numbers (RFC 6528).
+    /// Hides the number that each TCP connection starts counting its bytes from
+    /// (RFC 6528).
     pub tcp_sequence_numbers: [u8; 32],
-    /// Picks TCP's ephemeral ports (RFC 6056).
+    /// Picks the port when you `connect` from
+    /// [`LocalPort::Any`](crate::socket::LocalPort::Any) (RFC 6056).
     pub tcp_ports: [u8; 32],
-    /// Picks UDP's ephemeral ports (RFC 6056).
+    /// Picks the port when you bind a UDP socket to
+    /// [`LocalPort::Any`](crate::socket::LocalPort::Any) (RFC 6056).
     pub udp_ports: [u8; 32],
-    /// Hides IPv4's Identifications (RFC 6864).
+    /// Hides the numbers by which the pieces of an IPv4 packet that was cut are
+    /// put together (RFC 6864).
     pub ipv4_identifications: [u8; 32],
-    /// Picks Neighbor Discovery's random times (RFC 4861).
+    /// Picks the random waiting times with which IPv6 looks for other machines on
+    /// the cable (RFC 4861).
     pub neighbor_times: [u8; 32],
-    /// Makes the nonces of duplicate address detection (RFC 7527).
+    /// Marks the questions by which IPv6 finds out whether its address is taken
+    /// (RFC 7527).
     pub duplicate_address_nonces: [u8; 32],
 }
 
-/// Shows none of the octets.
+/// Shows none of the values.
 impl fmt::Debug for Secrets {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Secrets").finish_non_exhaustive()

@@ -26,41 +26,33 @@ type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
 
 /// A network to make, from [`Net::builder`].
 ///
-/// Each method is an optional setting; without it the network has the
-/// setting's default. [`Self::build`] makes the network on memory from an
-/// allocator, [`Self::build_in`] on memory the program hands in.
+/// Each method is an optional setting. [`build`](Self::build) then makes the
+/// network on memory from an allocator, [`build_in`](Self::build_in) in memory
+/// you declare.
 ///
 /// ```
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 /// use fictionet_net::phy::{Loopback, Medium};
 /// use fictionet_net::time::Instant;
 /// use fictionet_net::wire::HardwareAddress;
-/// use fictionet_net::{Error, Limits, Net, Secrets};
+/// use fictionet_net::{Limits, Net};
 ///
-/// fn main() -> Result<(), Error> {
-///     let mut device = Loopback::new(Medium::Ip);
-///     // Fixed here, so the example repeats; draw each from real randomness.
-///     let secrets = Secrets {
-///         tcp_sequence_numbers: [1; 32],
-///         tcp_ports: [2; 32],
-///         udp_ports: [3; 32],
-///         ipv4_identifications: [4; 32],
-///         neighbor_times: [5; 32],
-///         duplicate_address_nonces: [6; 32],
-///     };
-///     let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
-///     let net = Net::builder(HardwareAddress::Ip, secrets, limits)
-///         .syn_cookies([7; 32])
-///         .build(&mut device, Instant::ZERO)?;
-///     # let _ = net;
-///     Ok(())
-/// }
+/// # fn main() -> Result<(), fictionet_net::Error> {
+/// # let (secrets, cookie_secret) = (secrets()?, [7; 32]);
+/// let mut device = Loopback::new(Medium::Ip);
+/// let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
+/// let net = Net::builder(HardwareAddress::Ip, secrets, limits)
+///     .syn_cookies(cookie_secret)
+///     .build(&mut device, Instant::ZERO)?;
+/// # Ok(())
+/// # }
 /// ```
 ///
-/// `ACQUIRE` is whether the network's UDP sockets may acquire an IPv4
-/// address ([`Self::acquiring`]); `R` and `MB` are the octets of the
-/// interface's IP reassembly and ICMP message arenas
-/// ([`Self::ip_arenas`]); `A` is the allocator [`Self::build`] takes memory
-/// from ([`Self::allocator`]).
+/// # Type parameters
+///
+/// You never write them: the methods set them. `ACQUIRE` is set by
+/// [`acquiring`](Self::acquiring), `R` and `MB`, two sizes in bytes, by
+/// [`ip_arenas`](Self::ip_arenas), and `A` by [`allocator`](Self::allocator).
 #[must_use = "a builder makes nothing until build or build_in"]
 #[derive(Debug)]
 pub struct Builder<
@@ -92,94 +84,88 @@ impl Builder {
 }
 
 impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R, MB, A> {
-    /// Turns on TCP SYN cookies with `key`, which needs its own 32 fresh
-    /// random octets, as each field of [`Secrets`]. By default they are off.
+    /// Lets a TCP client wait when no listener is free, instead of refusing
+    /// it. By default this is off.
     ///
-    /// A port then stays open between `listen` calls: a SYN that finds no
-    /// socket in LISTEN, on a port and address where a connection a socket
-    /// accepted is still open (TIME-WAIT included), gets a SYN,ACK with a
-    /// cookie, window 0 and only an MSS option, and takes no socket. The
-    /// client's next segment after a socket listens is seated in it; until
-    /// then the client's segments are dropped without a reply. A cookie is
-    /// good for 60 to 120 s. A SYN for a pair in TIME-WAIT gets no cookie.
-    /// A client that waits for the server to speak first is seated only if
-    /// a socket is in LISTEN when its ACK arrives.
+    /// `key` is one more secret: 32 random bytes of its own, new at each start,
+    /// like the fields of [`Secrets`].
+    ///
+    /// It works only while a connection of the same port is open, and has other
+    /// limits: [the guide](crate::guide::tcp#a-port-that-never-refuses) lists
+    /// them.
+    ///
+    /// # In TCP's terms
+    ///
+    /// A SYN that finds no socket in LISTEN, on a port and address where an
+    /// accepted connection is still open (TIME-WAIT included), gets a SYN,ACK
+    /// with a cookie (RFC 4987), window 0 and only an MSS option, and takes no
+    /// socket. The client's segments are dropped without a reply until a socket
+    /// listens; the next one is then seated in it. A cookie is good for 60 to
+    /// 120 seconds. A SYN for a pair in TIME-WAIT gets no cookie.
     pub const fn syn_cookies(mut self, key: [u8; 32]) -> Self {
         self.cookie_key = Some(CookieKey::new(key));
         self
     }
 
-    /// The longest frame the interface takes, link header included and the
-    /// Ethernet FCS left out. By default there is no limit beyond the
-    /// protocol's own.
+    /// Drops received packets longer than `bytes`. By default there is no limit
+    /// beyond the protocols' own.
+    ///
+    /// On Ethernet the 14 bytes of its header count, and the checksum at the end
+    /// does not.
     pub const fn receive_limit(mut self, bytes: usize) -> Self {
         self.receive_limit = bytes;
         self
     }
 
-    /// Lets the network's UDP sockets acquire the interface's IPv4 address
-    /// ([`Net::start_bootstrap`]), as a DHCP client's does. By default they
-    /// may not.
+    /// Lets a UDP socket ask for the network's own IPv4 address, as a DHCP
+    /// client does: see [`Net::start_bootstrap`]. By default none may.
+    ///
+    /// The network then has the type
+    /// [`AcquiringOwnedNet`](crate::AcquiringOwnedNet).
     pub fn acquiring(self) -> Builder<true, R, MB, A> {
         self.with_types()
     }
 
-    /// The interface's IP reassembly arena of `R2` octets and ICMP message
-    /// arena of `MB2`, by default for an MTU of 1500. For a device whose MTU is
-    /// above that:
+    /// Makes room for IP packets above 1500 bytes. By default a network uses at
+    /// most 1500 of what its device takes.
+    ///
+    /// Compute the two sizes with
+    /// [`reassembly_arena`](crate::memory::reassembly_arena) and
+    /// [`message_arena`](crate::memory::message_arena):
     /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`.
+    /// [The guide](crate::guide::devices#large-packets) has the whole program.
     ///
-    /// Take both sizes from [`reassembly_arena`](crate::memory::reassembly_arena)
-    /// and [`message_arena`](crate::memory::message_arena), for the MTU of the
-    /// device. The reassembly arena holds four datagrams with what is noted of
-    /// them. The message arena holds four ICMP messages, each as long as the
-    /// Echo Reply to the longest datagram reassembled, so it is larger than
-    /// four times the MTU.
+    /// Sizes too small for the device make the network send and take shorter
+    /// packets. If they are too small for any network, [`build`](Self::build)
+    /// answers [`BuildError::Device`].
     ///
-    /// A smaller arena lowers the MTU: the interface uses the device's MTU or
-    /// the longest IPv4 datagram that both arenas hold, whichever is less. When
-    /// they hold less than a host must take (576 octets, and 1500 where IPv6
-    /// runs), or the IP MTU is below 68 octets,
-    /// [`build`](Self::build) answers [`BuildError::Device`]. The stack holds the
-    /// arenas inline, so their sizes are part of the network's type.
+    /// The memory is part of the network itself, so the two sizes are part of
+    /// its type.
     pub fn ip_arenas<const R2: usize, const MB2: usize>(self) -> Builder<ACQUIRE, R2, MB2, A> {
         self.with_types()
     }
 
-    /// Takes the network's memory from `allocator`, and gives it back to it
-    /// when the network is dropped. By default it is the global allocator.
+    /// Takes the network's memory from an allocator of yours, and gives it back when
+    /// the network is dropped. Without this it is the global allocator.
     ///
-    /// Each block of memory holds a clone of `allocator`, so hand in a
-    /// reference to one that is large or has state of its own.
+    /// Each block of memory holds a clone of `allocator`. If yours is large or has
+    /// state of its own, pass a reference to it.
     ///
     /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// use fictionet_net::{Limits, Net, OwnedNet};
+    /// # use fictionet_net::phy::{Loopback, Medium};
+    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_net::wire::HardwareAddress;
     /// use std::alloc::System;
     ///
-    /// use fictionet_net::phy::{Loopback, Medium};
-    /// use fictionet_net::time::Instant;
-    /// use fictionet_net::wire::HardwareAddress;
-    /// use fictionet_net::error::BuildError;
-    /// use fictionet_net::{Limits, Net, OwnedNet, Secrets};
-    ///
-    /// # let secrets = Secrets {
-    /// #     tcp_sequence_numbers: [1; 32],
-    /// #     tcp_ports: [2; 32],
-    /// #     udp_ports: [3; 32],
-    /// #     ipv4_identifications: [4; 32],
-    /// #     neighbor_times: [5; 32],
-    /// #     duplicate_address_nonces: [6; 32],
-    /// # };
-    /// let mut device = Loopback::new(Medium::Ip);
-    /// let made = Net::builder(HardwareAddress::Ip, secrets, Limits::new())
+    /// # fn main() -> Result<(), fictionet_net::Error> {
+    /// # let mut device = Loopback::new(Medium::Ip);
+    /// let net: OwnedNet<System> = Net::builder(HardwareAddress::Ip, secrets()?, Limits::new())
     ///     .allocator(System)
-    ///     .build(&mut device, Instant::ZERO);
-    /// let net: OwnedNet<System> = match made {
-    ///     Ok(net) => net,
-    ///     Err(BuildError::Allocation) => panic!("out of memory"),
-    ///     Err(e) => return Err(e),
-    /// };
-    /// # drop(net);
-    /// # Ok::<(), BuildError>(())
+    ///     .build(&mut device, Instant::ZERO)?;
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, R, MB, A2> {
         Builder {
@@ -233,15 +219,20 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         }
     }
 
-    /// The network on `device`, at `now`, on memory it takes from the
-    /// allocator now and never after.
+    /// Makes the network. It takes all its memory here, and none later.
+    ///
+    /// Pass every later [`poll`](Net::poll) the same `device`. `now` is the
+    /// present time of the clock you will poll with.
     ///
     /// # Errors
     ///
-    /// `Device` for a device the stack refuses, as one whose IP MTU is below
-    /// 68 octets, `Layout` for limits with no layout, and `Allocation` when
-    /// the allocator refuses a request: everything it granted has gone back
-    /// to it then.
+    /// - [`BuildError::Device`]: the hardware address is not one for this device, or
+    ///   the device takes less than 68 bytes.
+    /// - [`BuildError::Layout`]: one of the [`Limits`] is too small or too large.
+    /// - [`BuildError::Allocation`]: there is not enough memory. What the allocator
+    ///   had granted has gone back to it.
+    /// - [`BuildError::ArenasRefused`]: there are more sockets than a network can
+    ///   number.
     pub fn build<D: Device + ?Sized>(
         self,
         device: &mut D,

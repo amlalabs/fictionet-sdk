@@ -1,16 +1,18 @@
-//! What the calls on TCP and UDP sockets take and answer with.
+//! Settings, states and addresses of sockets.
+//!
+//! The calls themselves are on [`Tcp`](crate::Tcp) and [`Udp`](crate::Udp).
 
 use core::fmt;
 
 use fictionet_core::Address;
 pub use fictionet_stack::sockets::{Endpoint, ListenEndpoint};
 
-/// The local port of a connection or a UDP socket.
+/// The port on this side of a connection or a UDP socket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LocalPort {
-    /// A free port the network draws (RFC 6056).
+    /// Let the network choose a free one. Others can't guess which (RFC 6056).
     Any,
-    /// This port. 0 is no port: the call refuses it as `Unaddressable`.
+    /// This one. 0 is no port, and is refused as `Unaddressable`.
     Number(u16),
 }
 
@@ -29,12 +31,11 @@ impl fmt::Display for LocalPort {
     }
 }
 
-/// The local end that [`Net::connect`](crate::Net::connect) and
-/// [`Net::bind_udp`](crate::Net::bind_udp) take: a port, and an address or
-/// none.
+/// This side of a connection or a UDP socket: a port, and an address if it should be a certain
+/// one. It is what [`Net::connect`](crate::Net::connect) and
+/// [`Net::bind_udp`](crate::Net::bind_udp) take.
 ///
-/// Without an address, `connect` takes the interface's source address for the
-/// remote, and a UDP socket takes what comes to any address of the interface.
+/// You write a port, or an address and a port, and it turns into one:
 ///
 /// ```
 /// use fictionet_core::Address;
@@ -50,6 +51,9 @@ impl fmt::Display for LocalPort {
 /// let printed = ends.map(|end| end.to_string());
 /// assert_eq!(printed, ["*:*", "*:4000", "10.0.0.1:*", "10.0.0.1:4000"]);
 /// ```
+///
+/// Without an address, `connect` takes the one that suits the other side, and a UDP socket
+/// receives what comes to any address of the network.
 #[derive(Clone, Copy, Debug)]
 pub struct LocalEndpoint {
     /// The address, or none.
@@ -120,13 +124,13 @@ impl fmt::Display for LocalEndpoint {
     }
 }
 
-/// TCP sockets.
+/// Settings and states of TCP sockets.
 pub mod tcp {
     pub use fictionet_interface_datagrams::IcmpMessage;
     pub use fictionet_stack::sockets::{Algorithm, State, TcpOptions, TcpStatus};
 }
 
-/// UDP sockets.
+/// Settings, states and errors of UDP sockets.
 pub mod udp {
     pub use fictionet_interface_datagrams::{DfMode, SendRefusal};
     pub use fictionet_stack::sockets::{UdpError, UdpOptions, UdpStatus};

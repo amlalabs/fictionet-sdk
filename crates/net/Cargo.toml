@@ -1,19 +1,16 @@
-# A network interface in the shape of smoltcp 0.14's: `Interface`,
-# `SocketSet`, TCP and UDP sockets on buffers the caller hands in, `poll`,
-# and the `Device` trait. Underneath is Fictionet's fused stack: the link,
-# IP, TCP and UDP layers joined by core's `Chain` and `Pair`.
 [package]
 name = "fictionet-net"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "A no_std TCP/IP stack: one Net with typed socket handles, a Device trait and poll."
+description = "TCP and UDP sockets for programs that bring their own network card: a no_std TCP/IP stack."
 license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 keywords = ["networking", "tcp", "udp", "embedded", "smoltcp"]
+categories = ["network-programming", "embedded", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.
 exclude = ["verification/"]
 
@@ -81,6 +78,7 @@ fictionet-engine-dhcp = { path = "../engines/dhcp" }
 fictionet-engine-dns = { path = "../engines/dns" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }
+getrandom = "0.4"
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 fictionet-engine-http1 = { path = "../engines/http1" }
 fictionet-proto-http1 = { path = "../protocols/http1" }

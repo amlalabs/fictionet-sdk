@@ -44,29 +44,33 @@ pub(super) mod private {
     }
 }
 
-/// A handle of any kind: what `Net::close` takes.
+/// Any handle: what [`Net::close`](super::Net::close) takes.
 pub trait Socket: private::Sealed {}
 
-/// A TCP socket of either kind, [`TcpStream`] or [`TcpListener`]: what
-/// `Net::abort` takes.
+/// A handle of a TCP socket, [`TcpStream`] or [`TcpListener`]: what
+/// [`Net::abort`](super::Net::abort) takes.
 pub trait TcpSocket: Socket + private::Reset {}
 
-/// A UDP socket of either kind, [`UdpSocket`] or [`BootstrapSocket`]: what
-/// `Net::udp` takes.
+/// A handle of a UDP socket, [`UdpSocket`] or [`BootstrapSocket`]: what
+/// [`Net::udp`](super::Net::udp) and [`Net::udp_mut`](super::Net::udp_mut) take.
 pub trait BoundUdp: Socket + private::Udp {}
 
-/// A TCP socket listening on a port: [`Net::accept`](super::Net::accept)
-/// gives each connection it takes. It holds one TCP row while it listens.
+/// An open port. [`Net::accept`](super::Net::accept) takes the connections that
+/// clients make to it.
 ///
-/// A handle is a place in its own network's table: using it on another
-/// network is the program's mistake, and nothing checks for it.
+/// You get one from [`Net::listen`](super::Net::listen).
+/// [The TCP guide](crate::guide::tcp#a-server-for-many-clients) has a whole
+/// server.
 ///
-/// A handle names a socket the network owns. It carries no lifetime, and
-/// dropping it does not close the socket: give it to `net.close(..)`.
+/// # A handle is only a name
 ///
-/// A `clone` names the same socket. It is there so that each copy of a
-/// network has its own handle. Two clones of one listener used on the same
-/// network can both accept the same connection.
+/// The network owns the socket. Dropping the handle does not close it:
+/// [`Net::close`](super::Net::close) does. Use a handle only with its own
+/// network, or with a copy of it. In another network it names whatever socket has
+/// the same place there, and nothing checks for that.
+///
+/// A clone names the same socket. It is there so that each
+/// [copy of a network](crate::guide::copies) can have its own handle.
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Clone, Debug)]
 pub struct TcpListener {
@@ -74,44 +78,46 @@ pub struct TcpListener {
     pub(super) listening: Listening,
 }
 
-/// A TCP connection, made by `Net::connect` or `Net::accept`: its calls
-/// are on [`Net::tcp`](super::Net::tcp). It holds one TCP row.
+/// A TCP connection. Name it in [`Net::tcp_mut`](super::Net::tcp_mut) to send and
+/// receive.
 ///
-/// A handle is a place in its own network's table: using it on another
-/// network is the program's mistake, and nothing checks for it.
+/// You get one from [`Net::connect`](super::Net::connect) or
+/// [`Net::accept`](super::Net::accept).
 ///
-/// Dropping it does not close the connection: give it to
-/// `net.close(..)` or `net.abort(..)`.
+/// It is only a name: dropping it does not close the connection, and it is for
+/// its own network. See [`TcpListener`](TcpListener#a-handle-is-only-a-name).
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TcpStream {
     pub(super) h: TcpHandle,
 }
 
-/// A UDP socket bound to a port: its calls are on
-/// [`Net::udp`](super::Net::udp). It holds one UDP row.
+/// A UDP socket. Name it in [`Net::udp_mut`](super::Net::udp_mut) to send and
+/// receive.
 ///
-/// A handle is a place in its own network's table: using it on another
-/// network is the program's mistake, and nothing checks for it.
+/// You get one from [`Net::bind_udp`](super::Net::bind_udp).
 ///
-/// Dropping it does not close the socket: give it to `net.close(..)`.
+/// It is only a name: dropping it does not close the socket, and it is for its
+/// own network. See [`TcpListener`](TcpListener#a-handle-is-only-a-name).
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UdpSocket {
     pub(super) h: UdpHandle,
 }
 
-/// A UDP socket acquiring an IPv4 address.
+/// A UDP socket that asks for the network's own IPv4 address, as a DHCP client
+/// does.
 ///
-/// It may send from 0.0.0.0 to the limited broadcast address, and receive
-/// replies to an address the interface does not hold yet. Made by
-/// `Net::start_bootstrap`, turned back into a [`UdpSocket`] by
-/// `Net::end_bootstrap`.
+/// It can send while the network has no address, to every machine on the cable
+/// ([`Net::send_broadcast`](super::Net::send_broadcast)), and receive answers to
+/// an address that the network does not have yet.
 ///
-/// A handle is a place in its own network's table: using it on another
-/// network is the program's mistake, and nothing checks for it.
+/// You get one from [`Net::start_bootstrap`](super::Net::start_bootstrap), and
+/// [`Net::end_bootstrap`](super::Net::end_bootstrap) turns it back into a
+/// [`UdpSocket`].
 ///
-/// Dropping it does not close the socket: give it to `net.close(..)`.
+/// It is only a name: dropping it does not close the socket, and it is for its
+/// own network. See [`TcpListener`](TcpListener#a-handle-is-only-a-name).
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BootstrapSocket {

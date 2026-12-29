@@ -1,9 +1,8 @@
-//! The device under an interface.
+//! Devices: what carries a network's packets to the outside.
 //!
-//! A [`Device`] lends the interface its own frame storage: [`Device::receive`]
-//! borrows the next received frame in place until [`Device::release`], and
-//! [`Device::transmit`] lends `len` octets to fill, which [`Device::send`]
-//! then sends. Neither copies a frame or takes a closure.
+//! Write a [`Device`] for your network card, or use [`Loopback`] or
+//! [`FixedLoopback`] to try a program without one.
+//! [The guide](crate::guide::devices) says which kind of device to choose.
 
 use crate::time::Instant;
 
@@ -14,9 +13,18 @@ mod loopback;
 #[cfg(feature = "alloc")]
 pub use loopback::Loopback;
 
-/// A fixed-capacity, `no_std`, heap-free loopback device holding up to
-/// `PACKETS` frames of at most `MTU` octets each. A received frame is read
-/// in its slot; a sent frame is written in its slot.
+/// A device that hands back every packet it is given, without a heap: a
+/// `FixedLoopback<4, 1500>` has room for 4 packets of up to 1500 bytes.
+///
+/// While it is full it takes no more, and the network keeps what it has to send
+/// for a later poll. See [`Loopback`] for the same device on the heap.
+///
+/// ```
+/// use fictionet_net::phy::{FixedLoopback, Medium};
+///
+/// let device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+/// assert_eq!(device.queued(), 0);
+/// ```
 #[derive(Clone, Debug)]
 pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
     medium: Medium,
@@ -27,7 +35,7 @@ pub struct FixedLoopback<const PACKETS: usize, const MTU: usize> {
 }
 
 impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
-    /// Creates an empty fixed-ring loopback device for `medium`.
+    /// An empty device for packets of the kind `medium`.
     ///
     /// # Panics
     ///
@@ -45,7 +53,7 @@ impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
         }
     }
 
-    /// Number of queued frames waiting to be received.
+    /// How many packets wait to be received by the next poll.
     #[must_use]
     pub const fn queued(&self) -> usize {
         self.len
@@ -75,8 +83,7 @@ impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, M
         }
     }
 
-    /// The next free slot's first `len` octets, or `None` when every slot
-    /// holds a frame.
+    /// Room for a packet of `len` bytes, or `None` when the device is full.
     ///
     /// # Panics
     ///

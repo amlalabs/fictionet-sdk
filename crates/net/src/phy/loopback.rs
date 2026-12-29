@@ -7,12 +7,21 @@ use alloc::vec::Vec;
 use super::{Device, DeviceCapabilities, Medium};
 use crate::time::Instant;
 
-/// A device that hands back every packet sent through it, as smoltcp's
-/// `Loopback`.
+/// A device that hands back every packet it is given. Two sockets of one network
+/// can talk to each other over it, so a program can be tried without a network
+/// card.
 ///
-/// Packet storage given back is kept and used again, and each frame's
-/// length is kept apart from its storage, so a warm loopback neither
-/// allocates nor clears storage.
+/// It never gets full and loses nothing. A packet that one poll sends is received
+/// by the next, so keep polling:
+/// [the main loop](crate::guide::main_loop#with-a-loopback-device) says more. A
+/// clone has its own copy of the packets that are on their way.
+///
+/// ```
+/// use fictionet_net::phy::{Loopback, Medium};
+///
+/// let device = Loopback::new(Medium::Ip);
+/// let small = Loopback::new(Medium::Ip).with_mtu(576);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Loopback {
     mtu: usize,
@@ -26,7 +35,7 @@ pub struct Loopback {
 }
 
 impl Loopback {
-    /// A loopback device for `medium`.
+    /// An empty device for packets of the kind `medium`, each up to 65,535 bytes.
     #[must_use]
     pub fn new(medium: Medium) -> Self {
         Self {
@@ -39,14 +48,15 @@ impl Loopback {
         }
     }
 
-    /// The same device with an MTU of `mtu` octets.
+    /// The same device for packets of up to `mtu` bytes.
     #[must_use]
     pub const fn with_mtu(mut self, mtu: usize) -> Self {
         self.mtu = mtu;
         self
     }
 
-    /// Number of queued frames waiting to be received.
+    /// How many packets wait to be received. [`Net::poll_at`](crate::Net::poll_at) does not
+    /// know of them, so don't sleep while there are some.
     #[must_use]
     pub fn queued(&self) -> usize {
         self.queue.len()

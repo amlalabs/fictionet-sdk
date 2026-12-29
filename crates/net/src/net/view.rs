@@ -22,18 +22,38 @@ use crate::error::{
 use crate::socket::tcp::{State, TcpOptions, TcpStatus};
 use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
 
-/// The addresses of a datagram, as smoltcp's `UdpMetadata`.
+/// Who sent a datagram, and which of your addresses it came to.
 ///
-/// The remote end ([`Self::endpoint`]) and the local address it goes from
-/// or came to ([`Self::local_address`]; `None`: the socket's, or the
-/// interface's source for the remote). Prints as the remote end with
-/// `{}`. A send takes an [`Endpoint`], an `(address, port)` pair or one
-/// of these; make it once for many sends.
+/// [`Udp::recv_from`] gives you one. Hand it to [`Udp::send_to`] as it is, and the
+/// answer goes back the same way. `{}` prints the sender. A sender that has no address
+/// yet, such as a DHCP client, shows as 0.0.0.0: it can't be answered like that.
+///
+/// ```
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let (mut net, mut device) = network()?;
+/// use fictionet_net::socket::LocalPort;
+/// # use fictionet_net::time::Instant;
+///
+/// let server = net.bind_udp(7000)?;
+/// let client = net.bind_udp(LocalPort::Any)?;
+/// net.udp_mut(&client).send_to(b"ping", (ADDRESS, 7000))?;
+/// # net.poll(Instant::ZERO, &mut device);
+/// net.poll(Instant::ZERO, &mut device);
+///
+/// let mut buffer = [0; 1500];
+/// let (n, from) = net.udp_mut(&server).recv_from(&mut buffer)?;
+/// assert_eq!(from.endpoint().address, ADDRESS);
+/// net.udp_mut(&server).send_to(&buffer[..n], from)?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UdpMetadata(UdpTo);
 
 impl UdpMetadata {
-    /// The addresses `endpoint` and, when given, the local address `local`.
+    /// A datagram to `endpoint`, sent from your address `local`. `None`: from the socket's
+    /// own address, or else the one the network chooses.
     #[must_use]
     pub const fn new(endpoint: Endpoint, local: Option<Address>) -> Self {
         Self(UdpTo {
@@ -42,13 +62,13 @@ impl UdpMetadata {
         })
     }
 
-    /// The remote address and port.
+    /// The address and port of the other side.
     #[must_use]
     pub const fn endpoint(&self) -> Endpoint {
         self.0.remote
     }
 
-    /// The local address, when one was given or the datagram came to one.
+    /// Which of your addresses the datagram came to, or is to go from.
     #[must_use]
     pub const fn local_address(&self) -> Option<Address> {
         self.0.local
@@ -82,10 +102,44 @@ impl core::fmt::Display for UdpMetadata {
     }
 }
 
-/// A TCP connection of a net: from [`Net::tcp`](super::Net::tcp), with
-/// `T` a shared borrow of the table, the calls that read; from
-/// [`Net::tcp_mut`](super::Net::tcp_mut), with a mutable one, every call
-/// (smoltcp's socket's calls).
+/// A TCP connection, ready to use. [`Net::tcp_mut`](super::Net::tcp_mut) gives you one
+/// for a [`TcpStream`](crate::TcpStream).
+///
+/// Send with [`send`](Self::send), receive with [`recv`](Self::recv), and say that you
+/// have nothing more to send with [`shutdown`](Self::shutdown). No call waits: each does
+/// what it can now, and the next [`poll`](super::Net::poll) moves the data.
+///
+/// ```
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let (mut net, mut device, client, server) = connection()?;
+/// # use fictionet_net::time::Instant;
+/// net.tcp_mut(&client).send(b"hello")?;
+/// # net.poll(Instant::from_millis(5), &mut device);
+/// net.poll(Instant::from_millis(6), &mut device);
+///
+/// let mut buffer = [0; 1024];
+/// let n = net.tcp_mut(&server).recv(&mut buffer)?;
+/// assert_eq!(&buffer[..n], b"hello");
+/// # Ok(())
+/// # }
+/// ```
+///
+/// [`Net::tcp`](super::Net::tcp) gives one that can only look. The type parameter `T` is
+/// that difference, and you never need to write it.
+///
+/// # Without a copy
+///
+/// `send` and `recv` copy between your buffer and the connection's. To work in the
+/// connection's own buffer:
+///
+/// | | In one call | In two calls |
+/// |---|---|---|
+/// | send | [`send_with`](Self::send_with) | [`reserve`](Self::reserve), then [`commit`](Self::commit) |
+/// | receive | [`recv_with`](Self::recv_with) | [`fill_buf`](Self::fill_buf), then [`consume`](Self::consume) |
+///
+/// That buffer is a ring, so one call may give you only the part up to its end. The
+/// rest comes with the next.
 pub struct Tcp<T> {
     pub(super) table: T,
     pub(super) h: TcpHandle,
@@ -101,35 +155,47 @@ impl<T> core::fmt::Debug for Tcp<T> {
 }
 
 impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
-    /// The connection's status, a copy made now. `may_send` is true once
-    /// the handshake is done, as smoltcp's; `state` is
-    /// [`State::Closed`](crate::socket::tcp::State::Closed) after a
-    /// refused or reset connection.
+    /// What state the connection is in, and how much data waits.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// let status = net.tcp(&client).status()?;
+    /// assert!(status.may_send); // the connection is open
+    /// assert_eq!(status.send_queue, 0); // the other side has confirmed everything
+    /// # let _ = (&mut net, &mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the connection was closed with
+    /// [`Net::close`](super::Net::close) or [`Net::abort`](super::Net::abort).
     #[inline]
     pub fn status(&self) -> Result<TcpStatus, InvalidHandle> {
         self.table.status(self.h)
     }
 
-    /// The connection's settings.
+    /// The settings of the connection.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the connection was closed.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, InvalidHandle> {
         self.table.options(self.h)
     }
 
-    /// The first run of ready octets, `max` at most, left in the buffer;
-    /// empty when none is ready.
+    /// Looks at the data that has arrived, at most `max` bytes, and leaves it there. The
+    /// slice is empty when nothing has.
+    ///
+    /// It may show less than has arrived: see [`Tcp`](Self#without-a-copy).
     ///
     /// # Errors
     ///
-    /// As [`Self::recv`].
+    /// As [`recv`](Self::recv).
     #[inline]
     pub fn peek<'s>(&'s self, max: usize) -> Result<&'s [u8], RecvError>
     where
@@ -138,12 +204,34 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
         self.table.peek(self.h, max)
     }
 
-    /// The first run of ready octets, for [`Self::consume`]: the zero-copy
-    /// receive in two calls.
+    /// Gives you the data that has arrived, without a copy. Then say with
+    /// [`consume`](Self::consume) how much of it you have used.
+    ///
+    /// It works like [`BufRead::fill_buf`](https://doc.rust-lang.org/std/io/trait.BufRead.html#tymethod.fill_buf), except that it does
+    /// not wait.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// # use fictionet_net::time::Instant;
+    /// # net.tcp_mut(&client).send(b"one\ntwo\n")?;
+    /// # net.poll(Instant::from_millis(5), &mut device);
+    /// # net.poll(Instant::from_millis(6), &mut device);
+    /// let mut tcp = net.tcp_mut(&server);
+    /// let data = tcp.fill_buf()?;
+    /// if let Some(end) = data.iter().position(|&byte| byte == b'\n') {
+    ///     assert_eq!(&data[..end], b"one");
+    ///     tcp.consume(end + 1)?;
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// As [`Self::recv_with`].
+    /// [`RecvError::WouldBlock`]: nothing has arrived. All others as for
+    /// [`recv`](Self::recv).
     #[inline]
     pub fn fill_buf<'s>(&'s self) -> Result<&'s [u8], RecvError>
     where
@@ -195,89 +283,206 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> TcpSocketFacade for Tc
 }
 
 impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
-    /// Sets the connection's settings, for what it does from now on. To
-    /// change one: `set_options(tcp.options()?.nagle(false))`.
+    /// Changes the settings of the connection from now on.
     ///
-    /// Timestamps are agreed in the handshake: once the connection has sent
-    /// its SYN, a change of [`TcpOptions::timestamps`] has no effect on it,
-    /// though [`Self::options`] shows it.
+    /// Start from the present ones to change only some:
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// let options = net.tcp(&client).options()?.nagle(false);
+    /// net.tcp_mut(&client).set_options(options)?;
+    /// # let _ = (&mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// [`TcpOptions::timestamps`] is agreed when the connection is made, so changing it
+    /// later does nothing.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
+    /// - [`OptionsError::InvalidHandle`]: the connection was closed.
+    /// - [`OptionsError::InvalidOption`]: a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: TcpOptions) -> Result<(), OptionsError> {
         self.table.by_ref().set_options(self.h, &options)
     }
 
-    /// Closes this end and keeps reading (CLOSE, smoltcp's `close`): the
-    /// FIN goes after the queued data at a later poll. The handle stays
-    /// valid; `Net::close` gives it up.
+    /// Says that you will send no more. You can still read what the other side sends.
+    ///
+    /// What waits to be sent goes first, at the next polls. The other side then reads to
+    /// the end and gets [`RecvError::Finished`]. The handle stays yours:
+    /// [`Net::close`](super::Net::close) takes it when you are done.
+    ///
+    /// If the connection is not open yet, this gives it up and drops the data that waits.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// use fictionet_net::error::RecvError;
+    /// use fictionet_net::time::Instant;
+    ///
+    /// let mut tcp = net.tcp_mut(&client);
+    /// tcp.send(b"bye")?;
+    /// tcp.shutdown()?;
+    /// # for ms in 5..9 {
+    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// # }
+    ///
+    /// let mut buffer = [0; 64];
+    /// let mut tcp = net.tcp_mut(&server);
+    /// assert_eq!(tcp.recv(&mut buffer), Ok(3));
+    /// assert_eq!(tcp.recv(&mut buffer), Err(RecvError::Finished));
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle; `InvalidState` when no connection
-    /// is left, after a reset, a timeout or the end of both sides.
+    /// - [`CloseError::InvalidHandle`]: the connection was closed with
+    ///   [`Net::close`](super::Net::close) or [`Net::abort`](super::Net::abort).
+    /// - [`CloseError::InvalidState`]: the connection has already ended.
     #[inline]
     pub fn shutdown(&mut self) -> Result<(), CloseError> {
         self.table.by_ref().close(self.h)
     }
 
-    /// The last soft ICMP error reported for the connection, taken.
+    /// Why packets of this connection may not get through, if a machine on the way has said
+    /// so. Each report is given once.
+    ///
+    /// The connection goes on trying in spite of it. When it gives up,
+    /// [`recv`](Self::recv) tells you.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the connection was closed.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, InvalidHandle> {
         self.table.by_ref().take_icmp_error(self.h)
     }
 
-    /// The octets the connection abandoned since this was last asked,
-    /// taken.
+    /// How many bytes the connection gave up sending since you last asked.
+    ///
+    /// They were taken by [`send`](Self::send), and the connection ended before the other side
+    /// confirmed them.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the connection was closed.
     #[inline]
     pub fn take_abandoned(&mut self) -> Result<u64, InvalidHandle> {
         self.table.by_ref().take_abandoned(self.h)
     }
 
-    /// Queues as much of `data` as the send buffer has room for: how much,
-    /// short or zero when it is full.
+    /// Takes bytes to send, as many as there is room for, and says how many that was.
+    ///
+    /// It may be fewer than you gave, or 0 when the buffer is full. Keep the rest, and send
+    /// it after a later poll.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// use fictionet_net::error::SendError;
+    /// use fictionet_net::{OwnedNet, TcpStream};
+    ///
+    /// /// Sends what it can of `data`, and leaves the rest there for the next time.
+    /// fn send_some(net: &mut OwnedNet, stream: &TcpStream, data: &mut &[u8]) -> Result<(), SendError> {
+    ///     let sent = net.tcp_mut(stream).send(data)?;
+    ///     *data = &data[sent..];
+    ///     Ok(())
+    /// }
+    /// # let mut data = &[7; 100_000][..];
+    /// # send_some(&mut net, &client, &mut data)?;
+    /// # assert!(data.len() < 100_000 && !data.is_empty());
+    /// # let _ = (&mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// It works before the connection is open: the data waits until it is.
     ///
     /// # Errors
     ///
-    /// `InvalidState` when the connection sends no more.
+    /// - [`SendError::InvalidState`]: you have called [`shutdown`](Self::shutdown), or the
+    ///   connection has ended. [`recv`](Self::recv) says how it ended, once you have read
+    ///   what arrived before.
+    /// - [`SendError::InvalidHandle`]: the connection was closed.
     #[inline]
     pub fn send(&mut self, data: &[u8]) -> Result<usize, SendError> {
         self.table.by_ref().send_slice(self.h, data)
     }
 
-    /// Copies ready octets into `out` and takes them: how many, `Ok(0)`
-    /// with none ready, also before the handshake is done.
+    /// Copies bytes that have arrived into `out` and says how many. **`Ok(0)` means that
+    /// nothing has arrived yet**, not that the other side is done.
+    ///
+    /// That is the difference from [`Read::read`](https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read). The end is an error:
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// use fictionet_net::error::RecvError;
+    ///
+    /// let mut buffer = [0; 1024];
+    /// match net.tcp_mut(&client).recv(&mut buffer) {
+    ///     Ok(0) => {} // nothing yet: try again after a later poll
+    ///     Ok(n) => println!("{n} bytes"),
+    ///     Err(RecvError::Finished) => println!("the other side sends no more"),
+    ///     Err(error) => println!("the connection failed: {error}"),
+    /// }
+    /// # let _ = (&mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// Once every octet was read, the end, each time: `Finished` when the
-    /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
-    /// connection ended. `InvalidState` when this end closed it before the
-    /// handshake was done.
+    /// You get the first four only after you have read everything that arrived, and then at
+    /// every call:
+    ///
+    /// - [`RecvError::Finished`]: the other side sends no more. You may still send.
+    /// - [`RecvError::Reset`]: the other side cut the connection.
+    /// - [`RecvError::Refused`]: the other side did not take the connection.
+    /// - [`RecvError::TimedOut`]: the other side stopped answering.
+    /// - [`RecvError::InvalidState`]: you closed this side before the connection was open.
+    /// - [`RecvError::InvalidHandle`]: the connection was closed with
+    ///   [`Net::close`](super::Net::close) or [`Net::abort`](super::Net::abort).
     #[inline]
     pub fn recv(&mut self, out: &mut [u8]) -> Result<usize, RecvError> {
         self.table.by_ref().recv_slice(self.h, out)
     }
 
-    /// Lends `fill` the first run of the send buffer's free room, in place:
-    /// it writes at the start and gives how many octets to send, with its
-    /// own result (smoltcp's `send`). A count of zero sends nothing.
+    /// Lets `fill` write the bytes to send, without a copy.
+    ///
+    /// `fill` gets free room of the connection's buffer. It writes at the start of it, and
+    /// answers how many bytes to send and a result of its own, which this call returns.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// net.tcp_mut(&client).send_with(|room| {
+    ///     let n = room.len().min(5);
+    ///     room[..n].copy_from_slice(&b"hello"[..n]);
+    ///     (n, ())
+    /// })?;
+    /// # let _ = (&mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when the buffer is full, `InvalidState` when the
-    /// connection sends no more, `InvalidCount` for a count past the room;
-    /// nothing is sent then.
+    /// Nothing is sent then.
+    ///
+    /// - [`SendError::WouldBlock`]: the buffer is full. `fill` is not called.
+    /// - [`SendError::InvalidCount`]: `fill` answered more bytes than it had room for.
+    /// - [`SendError::InvalidState`] and [`SendError::InvalidHandle`]: as for
+    ///   [`send`](Self::send).
     #[inline]
     pub fn send_with<R>(
         &mut self,
@@ -295,13 +500,33 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         }
     }
 
-    /// Lends `read` the first run of ready octets, in place: it gives how
-    /// many it took, with its own result (smoltcp's `recv`); the rest stay.
+    /// Lets `read` look at the bytes that have arrived, without a copy.
+    ///
+    /// `read` answers how many of them it has used and a result of its own, which this call
+    /// returns. The rest stays for the next time.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// # use fictionet_net::time::Instant;
+    /// # net.tcp_mut(&client).send(b"hello")?;
+    /// # net.poll(Instant::from_millis(5), &mut device);
+    /// # net.poll(Instant::from_millis(6), &mut device);
+    /// let first = net.tcp_mut(&server).recv_with(|data| (1, data[0]))?;
+    /// assert_eq!(first, b'h');
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none is ready, `InvalidCount` for a count past the
-    /// run, else as [`Self::recv`]; nothing is taken then.
+    /// Nothing is taken then.
+    ///
+    /// - [`RecvError::WouldBlock`]: nothing has arrived. `read` is not called, so its
+    ///   slice is never empty.
+    /// - [`RecvError::InvalidCount`]: `read` answered more bytes than it was given.
+    /// - All others as for [`recv`](Self::recv).
     #[inline]
     pub fn recv_with<R>(&mut self, read: impl FnOnce(&[u8]) -> (usize, R)) -> Result<R, RecvError> {
         let ready = self.table.readable(self.h)?;
@@ -314,12 +539,27 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         Ok(r)
     }
 
-    /// The first run of the send buffer's free room, for [`Self::commit`]:
-    /// the zero-copy send in two calls.
+    /// Gives you free room of the connection's buffer to write into, without a copy. Then
+    /// say with [`commit`](Self::commit) how much of it to send.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// let mut tcp = net.tcp_mut(&client);
+    /// let room = tcp.reserve()?;
+    /// room[..5].copy_from_slice(b"hello");
+    /// tcp.commit(5)?;
+    /// # let _ = (&mut device, server);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// As [`Self::send_with`].
+    /// - [`SendError::WouldBlock`]: the buffer is full.
+    /// - [`SendError::InvalidState`] and [`SendError::InvalidHandle`]: as for
+    ///   [`send`](Self::send).
     #[inline]
     pub fn reserve<'s>(&'s mut self) -> Result<&'s mut [u8], SendError>
     where
@@ -328,45 +568,74 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         self.table.by_ref().send_room(self.h)
     }
 
-    /// Sends the first `n` octets of the room [`Self::reserve`] gave; zero
-    /// gives the room up.
+    /// Sends the first `n` bytes that you wrote into the room from
+    /// [`reserve`](Self::reserve). With 0, nothing is sent.
     ///
     /// # Errors
     ///
-    /// `InvalidCount` past the room or with no room reserved since the last
-    /// poll.
+    /// - [`SendError::InvalidCount`]: `n` is more than the room, or there was a poll since
+    ///   `reserve`.
+    /// - [`SendError::InvalidHandle`]: the connection was closed.
     #[inline]
     pub fn commit(&mut self, n: usize) -> Result<(), SendError> {
         self.table.by_ref().send_written(self.h, n)
     }
 
-    /// Copies ready octets into `out`, leaving them: how many, zero when
-    /// none is ready. [`Self::consume`] takes as many.
+    /// Copies bytes that have arrived into `out`, as [`recv`](Self::recv) does, and leaves
+    /// them there. [`consume`](Self::consume) then takes as many of them as you have used.
+    ///
+    /// [The echo server](crate::guide::tcp#a-server-for-many-clients) uses it to take only
+    /// what it could send back.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device, client, server) = connection()?;
+    /// # use fictionet_net::time::Instant;
+    /// # net.tcp_mut(&client).send(b"hello")?;
+    /// # net.poll(Instant::from_millis(5), &mut device);
+    /// # net.poll(Instant::from_millis(6), &mut device);
+    /// let mut buffer = [0; 1024];
+    /// let mut tcp = net.tcp_mut(&server);
+    /// assert_eq!(tcp.peek_slice(&mut buffer)?, 5);
+    /// tcp.consume(2)?;
+    /// assert_eq!(tcp.recv(&mut buffer)?, 3); // the rest: b"llo"
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// As [`Self::recv`].
+    /// As [`recv`](Self::recv).
     #[inline]
     pub fn peek_slice(&mut self, out: &mut [u8]) -> Result<usize, RecvError> {
         self.table.by_ref().peek_slice(self.h, out)
     }
 
-    /// Takes the first `n` ready octets: after [`Self::peek`],
-    /// [`Self::fill_buf`] or [`Self::peek_slice`].
+    /// Takes `n` bytes that you have looked at with [`fill_buf`](Self::fill_buf),
+    /// [`peek`](Self::peek) or [`peek_slice`](Self::peek_slice). They are not shown again.
     ///
     /// # Errors
     ///
-    /// `InvalidCount` when the first run holds fewer than `n` and
-    /// [`Self::peek_slice`] did not show as many.
+    /// - [`RecvError::InvalidCount`]: `n` is more than you were shown. Nothing is taken
+    ///   then.
+    /// - All others as for [`recv`](Self::recv).
     #[inline]
     pub fn consume(&mut self, n: usize) -> Result<(), RecvError> {
         self.table.by_ref().consume(self.h, n)
     }
 }
 
-/// A UDP socket of a net: from [`Net::udp`](super::Net::udp), the calls
-/// that read; from [`Net::udp_mut`](super::Net::udp_mut), every call
-/// (smoltcp's socket's calls).
+/// A UDP socket, ready to use. [`Net::udp_mut`](super::Net::udp_mut) gives you one for a
+/// [`UdpSocket`](crate::UdpSocket).
+///
+/// Send with [`send_to`](Self::send_to) and receive with
+/// [`recv_from`](Self::recv_from). No call waits: each does what it can now, and the next
+/// [`poll`](super::Net::poll) moves the datagrams.
+/// [The UDP guide](crate::guide::udp) has whole programs.
+///
+/// [`Net::udp`](super::Net::udp) gives one that can only look. The type parameter `T` is
+/// that difference, and you never need to write it.
 pub struct Udp<T> {
     pub(super) table: T,
     pub(super) h: UdpHandle,
@@ -381,8 +650,8 @@ impl<T> core::fmt::Debug for Udp<T> {
     }
 }
 
-/// The table of a net's UDP sockets with the interface that sends for them: what
-/// [`Net::udp_mut`](super::Net::udp_mut) gives [`Udp`].
+/// The part of a network that sends and receives datagrams: the `T` of the [`Udp`] that
+/// [`Net::udp_mut`](super::Net::udp_mut) gives. You never need to write it.
 pub type UdpTable<'a, UM, const R: usize, const MB: usize> =
     SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<R, MB>>;
 
@@ -403,31 +672,32 @@ impl<S: Deref, K> Deref for SocketsOn<S, K> {
 }
 
 impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
-    /// The socket's status, a copy made now.
+    /// Whether a datagram waits, and how much room there is.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the socket was closed.
     #[inline]
     pub fn status(&self) -> Result<UdpStatus, InvalidHandle> {
         self.table.status(self.h)
     }
 
-    /// The socket's settings.
+    /// The settings of the socket.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the socket was closed.
     #[inline]
     pub fn options(&self) -> Result<UdpOptions, InvalidHandle> {
         self.table.options(self.h)
     }
 
-    /// The oldest datagram, left in the queue.
+    /// Looks at the oldest datagram that has arrived and its sender, and leaves it there.
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none waits.
+    /// - [`UdpRecvError::WouldBlock`]: nothing has arrived.
+    /// - [`UdpRecvError::InvalidHandle`]: the socket was closed.
     #[inline]
     pub fn peek<'s>(&'s self) -> Result<(&'s [u8], UdpMetadata), UdpRecvError>
     where
@@ -439,18 +709,19 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
         }
     }
 
-    /// The IP options of the oldest datagram, the one [`Self::peek`] gives:
-    /// their octets as they stood in its IPv4 header, padding included
-    /// ("UDP MUST pass any IP option that it receives from the IP layer
-    /// transparently to the application layer", RFC 1122 4.1.3.2). They go
-    /// with the datagram, so read them before a call that takes it. Empty
-    /// for a header without options, and for IPv6, which has none: its
-    /// extension headers are not given. No RFC asks UDP for them; RFC 3542,
-    /// which is informational, describes calls that would.
+    /// The IPv4 options of the oldest datagram, the one that [`peek`](Self::peek) shows.
+    ///
+    /// Hardly any datagram has some, and those of IPv6 never do: the slice is then empty. They
+    /// go with the datagram, so look before you take it.
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none waits.
+    /// As [`peek`](Self::peek).
+    ///
+    /// # RFCs
+    ///
+    /// They are the bytes as they stood in the header, padding included. RFC 1122 section
+    /// 4.1.3.2 asks UDP to pass them on.
     #[inline]
     pub fn peek_options<'s>(&'s self) -> Result<&'s [u8], UdpRecvError>
     where
@@ -459,12 +730,12 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
         self.table.peek_options(self.h)
     }
 
-    /// Copies the oldest datagram into `out`, leaving it in the queue.
+    /// Copies the oldest datagram into `out`, as [`recv_from`](Self::recv_from) does, and
+    /// leaves it there.
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied.
+    /// As [`recv_from`](Self::recv_from).
     #[inline]
     pub fn peek_slice(&self, out: &mut [u8]) -> Result<(usize, UdpMetadata), UdpRecvError> {
         match self.table.peek_slice(self.h, out) {
@@ -475,37 +746,78 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
 }
 
 impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCalls<S>, K>> {
-    /// Sets the socket's settings, for the datagrams it queues from now on.
+    /// Changes the settings of the socket, for the datagrams you send from now on.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle`, or `InvalidOption` for a hop limit of zero.
+    /// - [`UdpOptionsError::InvalidHandle`]: the socket was closed.
+    /// - [`UdpOptionsError::InvalidOption`]: a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: UdpOptions) -> Result<(), UdpOptionsError> {
         self.table.sockets.by_ref().set_options(self.h, &options)
     }
 
-    /// The socket's last error, taken: an ICMP error about a datagram it
-    /// sent, or IP's refusal of one it queued that never went.
+    /// Why a datagram of yours did not arrive, if the network has learned of it. It is the
+    /// last such news, and is given once.
+    ///
+    /// `None` does not mean that all arrived: most losses are never reported.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::time::Instant;
+    ///
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9999))?; // a closed port
+    /// # for ms in 0..5 {
+    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// # }
+    /// if let Some(error) = net.udp_mut(&socket).take_error()? {
+    ///     println!("lost: {error}");
+    /// #   return Ok(());
+    /// }
+    /// # unreachable!();
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale handle.
+    /// [`InvalidHandle`]: the socket was closed.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<UdpError>, InvalidHandle> {
         self.table.sockets.by_ref().take_error(self.h)
     }
 
-    /// Copies the oldest datagram into `out` and takes it: its length and
-    /// addresses.
+    /// Takes the oldest datagram that has arrived: copies it into `out`, and gives its length
+    /// and its sender.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// use fictionet_net::error::UdpRecvError;
+    ///
+    /// let socket = net.bind_udp(7000)?;
+    /// # let _ = &mut device;
+    /// let mut buffer = [0; 1500];
+    /// match net.udp_mut(&socket).recv_from(&mut buffer) {
+    ///     Ok((n, from)) => println!("{n} bytes from {from}"),
+    ///     Err(UdpRecvError::WouldBlock) => {} // nothing yet
+    ///     Err(error) => return Err(error.into()),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied and the datagram stays the oldest, so the
-    /// same call gives `Truncated` again. [`Self::peek`] gives its length,
-    /// for a buffer that holds it; `recv_from_with(|_, _| ())` drops it.
-    /// Linux's `recv` cuts it short instead and loses the rest.
+    /// - [`UdpRecvError::WouldBlock`]: nothing has arrived.
+    /// - [`UdpRecvError::Truncated`]: the datagram is longer than `out`. It stays, and the
+    ///   next call meets it again. Give a larger buffer, or drop it with
+    ///   `recv_from_with(|_, _| ())`.
+    /// - [`UdpRecvError::InvalidHandle`]: the socket was closed.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop, as the set's own"
@@ -518,12 +830,31 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
         }
     }
 
-    /// Takes the oldest datagram and lends `read` its octets, in place, and
-    /// its addresses; `read`'s result.
+    /// Takes the oldest datagram and lets `read` look at it and its sender, without a copy.
+    /// Gives what `read` answers.
+    ///
+    /// It takes datagrams of any length.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// # use fictionet_net::time::Instant;
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?; // to itself
+    /// # net.poll(Instant::ZERO, &mut device);
+    /// net.poll(Instant::ZERO, &mut device);
+    ///
+    /// let length = net.udp_mut(&socket).recv_from_with(|data, _from| data.len())?;
+    /// assert_eq!(length, 5);
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none waits.
+    /// - [`UdpRecvError::WouldBlock`]: nothing has arrived. `read` is not called.
+    /// - [`UdpRecvError::InvalidHandle`]: the socket was closed.
     #[inline]
     pub fn recv_from_with<R>(
         &mut self,
@@ -565,20 +896,35 @@ where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,
 {
-    /// Queues `data` as one datagram to `to`: an [`Endpoint`], an
-    /// `(address, port)` pair or a [`UdpMetadata`].
+    /// Sends `data` as one datagram to `to`, at the next [`poll`](super::Net::poll).
+    ///
+    /// `to` is an address and a port, or the [`UdpMetadata`] of a datagram that you answer.
+    /// `Ok` means that the datagram is on its way, not that it arrives.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9000))?;
+    /// # let _ = &mut device;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when the send queue has no room, `TooLarge` for a
-    /// datagram the interface does not send whole, or, under
-    /// [`DfMode::Do`](crate::socket::udp::DfMode::Do), one the path to `to`
-    /// is known not to take whole, `Unaddressable` for an unspecified
-    /// remote, for a source the interface does not hold, and, naming none,
-    /// while it holds no address of the remote's family (an IPv6 address is
-    /// held once its duplicate test ends). What the path takes is judged at
-    /// the time of the last poll: a path MTU that has aged out since still
-    /// counts until the next one.
+    /// - [`UdpSendError::WouldBlock`]: too many datagrams wait to be sent. Try again after a
+    ///   later poll.
+    /// - [`UdpSendError::TooLarge`]: the datagram is longer than can be sent whole. See
+    ///   [the sizes](crate::guide::udp#sizes).
+    /// - [`UdpSendError::Unaddressable`]: the port is 0, the address names no machine, or this
+    ///   network can't send from the address: it has none of that kind, or not the one you
+    ///   named.
+    /// - [`UdpSendError::InvalidHandle`]: the socket was closed.
+    ///
+    /// With [`DfMode::Do`](crate::socket::udp::DfMode::Do), `TooLarge` also counts what the
+    /// network has learned of the way to that address, as of the last poll.
     #[inline]
     pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), UdpSendError> {
         let to = to.into();
@@ -588,14 +934,28 @@ where
             .send_slice(self.table.iface, self.h, data, &to.0)
     }
 
-    /// Lends `fill` the `len` octets of the next datagram to `to`, in place:
-    /// `Some` from `fill` queues it, `None` queues nothing. Either way a
-    /// place from [`Self::reserve`] is given up, since `fill` may have
-    /// written over it.
+    /// Sends one datagram of `len` bytes to `to`, which `fill` writes without a copy.
+    ///
+    /// When `fill` answers `None`, nothing is sent. Otherwise this call returns its answer. A
+    /// place from [`reserve`](Self::reserve) is given up in both cases.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let socket = net.bind_udp(7000)?;
+    /// net.udp_mut(&socket).send_to_with(5, (ADDRESS, 9000), |room| {
+    ///     room.copy_from_slice(b"hello");
+    ///     Some(())
+    /// })?;
+    /// # let _ = &mut device;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// As [`Self::send_to`]; nothing is queued then.
+    /// As [`send_to`](Self::send_to).
     #[inline]
     pub fn send_to_with<T>(
         &mut self,
@@ -614,14 +974,28 @@ where
         )
     }
 
-    /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
-    /// the zero-copy send in two calls. Another send or a successful
-    /// reservation gives the place up.
+    /// Gives you the `len` bytes of the next datagram to `to`, to write into without a copy.
+    /// Then send it with [`commit`](Self::commit).
+    ///
+    /// There is one such place. Reserving again or sending something else gives it up. If
+    /// this call fails, an earlier place is still there.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (mut net, mut device) = network()?;
+    /// let socket = net.bind_udp(7000)?;
+    /// let mut udp = net.udp_mut(&socket);
+    /// udp.reserve(5, (ADDRESS, 9000))?.copy_from_slice(b"hello");
+    /// udp.commit()?;
+    /// # let _ = &mut device;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// As [`Self::send_to`]. A failed reservation preserves the earlier
-    /// reservation and any bytes written to it.
+    /// As [`send_to`](Self::send_to).
     #[inline]
     pub fn reserve<'s>(
         &'s mut self,
@@ -638,11 +1012,12 @@ where
             .send_room(self.table.iface, self.h, len, &to.0)
     }
 
-    /// Queues the datagram [`Self::reserve`] placed.
+    /// Sends the datagram that you wrote into the place from [`reserve`](Self::reserve).
     ///
     /// # Errors
     ///
-    /// `InvalidCount` when none was placed since the last send.
+    /// - [`UdpSendError::InvalidCount`]: nothing is reserved.
+    /// - All others as for [`send_to`](Self::send_to).
     #[inline]
     pub fn commit(&mut self) -> Result<(), UdpSendError> {
         let iface = self.table.iface;
@@ -650,10 +1025,12 @@ where
     }
 }
 
-/// A listener of a net: from [`Net::listener`](super::Net::listener), the
-/// calls that read; from [`Net::listener_mut`](super::Net::listener_mut),
-/// these and its settings changed. `L` borrows the listener, `T` the
-/// table.
+/// An open port, ready to look at or to change. [`Net::listener`](super::Net::listener)
+/// and [`Net::listener_mut`](super::Net::listener_mut) give you one for a
+/// [`TcpListener`].
+///
+/// You need it only for its settings and its state. To take clients, call
+/// [`Net::accept`](super::Net::accept).
 pub struct Listener<L, T> {
     pub(super) handle: L,
     pub(super) table: T,
@@ -671,14 +1048,12 @@ impl<L: core::fmt::Debug, T> core::fmt::Debug for Listener<L, T> {
 impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>
     Listener<L, T>
 {
-    /// The status of the row it listens on, a copy made now: `state` is
-    /// [`State::Listen`](crate::socket::tcp::State::Listen), or
-    /// [`State::SynReceived`](crate::socket::tcp::State::SynReceived) while
-    /// a handshake is under way; `None` while it waits for a free row.
+    /// The status of the socket that takes the next client. `None`: all sockets are in use, and
+    /// the listener waits for one.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when the row names no live socket of this network.
+    /// [`InvalidHandle`]: the listener was closed.
     #[inline]
     pub fn status(&self) -> Result<Option<TcpStatus>, InvalidHandle> {
         match self.handle.listening.row {
@@ -687,12 +1062,12 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
         }
     }
 
-    /// Whether it has a row listening now: `false` while it waits for a
-    /// free row.
+    /// Whether the listener can take a client now or is just taking one. `false`: all sockets
+    /// are in use, or a client waits for [`accept`](super::Net::accept).
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when the row names no live socket of this network.
+    /// [`InvalidHandle`]: the listener was closed.
     #[inline]
     pub fn is_listening(&self) -> Result<bool, InvalidHandle> {
         Ok(self
@@ -700,11 +1075,11 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
             .is_some_and(|s| matches!(s.state, State::Listen | State::SynReceived)))
     }
 
-    /// The settings every connection it takes starts with.
+    /// The settings that each connection made to this port starts with.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when the row names no live socket of this network.
+    /// [`InvalidHandle`]: the listener was closed.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, InvalidHandle> {
         if let Some(h) = self.handle.listening.row {
@@ -717,14 +1092,18 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
 impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpSockets<TM>>>
     Listener<L, TcpCalls<T>>
 {
-    /// Sets the settings every connection it takes starts with, the one it
-    /// is taking now (in SYN-RECEIVED) among them. That one keeps the
-    /// timestamps its handshake agreed.
+    /// Changes the settings of the connections that this listener takes from now on, the one
+    /// it is just taking included.
+    ///
+    /// [`TcpOptions::timestamps`] is agreed when a connection is made, so that one keeps what
+    /// it has.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` when the row names no live socket of this network,
-    /// `InvalidOption` for a hop limit of zero; nothing changes then.
+    /// Nothing changes then.
+    ///
+    /// - [`OptionsError::InvalidHandle`]: the listener was closed.
+    /// - [`OptionsError::InvalidOption`]: a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: TcpOptions) -> Result<(), OptionsError> {
         match self.handle.listening.row {

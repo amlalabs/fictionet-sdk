@@ -2,10 +2,7 @@
 
 A program written for smoltcp 0.14 or for lwIP's raw API (`NO_SYS=1`)
 ports to a `Net` call for call. This page maps the calls and
-ports one program from each. The `net` module answers the
-questions every port asks: what an empty receive gives, when a connection
-is open, how a refused connect shows up, whether a listener takes a row,
-what prints with `{}`, and what dropping the network does.
+ports one program from each.
 
 ## What stays the same
 
@@ -62,6 +59,40 @@ what prints with `{}`, and what dropping the network does.
   can give ([`error`](crate::error)). `?` takes each into `Error`, their sum,
   which prints a short sentence. A refused `close` gives the handle back in
   `SocketError`.
+
+## Questions every port asks
+
+- **An empty receive.** On a connection with nothing ready, also before its
+  handshake is done, TCP `recv` and `peek_slice` give `Ok(0)` and `peek` an
+  empty slice; the in-place `recv_with` and `fill_buf` give `Err(WouldBlock)`.
+  UDP `recv_from`, `recv_from_with` and `peek` give `Err(WouldBlock)` when no
+  datagram waits.
+- **The end of a connection.** What was received in order stays readable until
+  it is read or the handle is given up, also once `status()?.state` is
+  `State::Closed`. After it every read gives the end, the same each time:
+  `Err(Finished)` when the peer closed its side, else `Err(Reset)`,
+  `Err(Refused)` or `Err(TimedOut)`. Linux's `recv` gives such an error once and
+  then 0.
+- **When a connection is open.** `status()?.may_send` turns true when the
+  handshake is done, as in smoltcp; `can_send` adds that the send buffer has
+  room. Unlike smoltcp's, `send` takes data before that, and sends it once the
+  connection is open.
+- **A refused or failed connect.** `connect` only queues the SYN. A reset from
+  the peer leaves `status()?.state` at `State::Closed` with `may_send` never
+  set, and a read gives `Err(Refused)`; an ICMP error is in `take_error()`, and
+  with a user timeout set (`TcpOptions::timeout`) the connection closes when it
+  runs out (`Err(TimedOut)`). The handle stays valid: close it.
+- **A local port of the network's choice.** `connect(remote, LocalPort::Any)` and
+  `bind_udp(LocalPort::Any)` take a free one. Port 0 is refused with
+  `Unaddressable`, by `listen` too.
+- **A UDP port in use.** A second `bind_udp` on a port another socket holds for
+  the address is `InUse`, and one to an address the network does not hold
+  `NotLocal`, as Linux answers.
+- **Short writes.** TCP `send` queues what fits and gives the count, zero when
+  the buffer is full. `send_queue` in the status counts bytes sent and not yet
+  acknowledged as well as those not yet sent.
+- **Dropping the network.** It sends nothing: no FIN and no reset leave. Close
+  the streams and poll until they have closed first.
 
 ## smoltcp 0.14
 

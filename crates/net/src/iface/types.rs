@@ -19,7 +19,7 @@ use fictionet_layer_link::Sources;
 use crate::time::Instant;
 use crate::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 
-/// The most addresses an interface holds, half of them of each family.
+/// How many addresses a network can have: half of them IPv4, half IPv6.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
 /// An interface's settings, from a [`Builder`](crate::Builder).
@@ -39,26 +39,42 @@ pub struct Config {
     pub ipv4_ids: Ipv4IdKey,
 }
 
-/// The most routes an interface holds: as many as IP's table of static
-/// routes of one family.
+/// How many routes a network can have.
 pub const IFACE_MAX_ROUTE_COUNT: usize = fictionet_stack::IFACE_MAX_ROUTE_COUNT;
 
-/// A prefix of addresses reached through a router, as smoltcp's.
+/// Which router leads to addresses outside the network's own cable.
+///
+/// Most networks have one route, to everything:
+/// [`new_ipv4_gateway`](Self::new_ipv4_gateway) or
+/// [`new_ipv6_gateway`](Self::new_ipv6_gateway). Give it to
+/// [`Net::set_routes`](crate::Net::set_routes). When several routes lead to an
+/// address, the one with the longest prefix counts.
+///
+/// ```
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+/// use fictionet_net::Route;
+/// use std::net::Ipv4Addr;
+///
+/// # fn main() -> Result<(), fictionet_net::Error> {
+/// # let (mut net, _) = network()?;
+/// net.set_routes(&[Route::new_ipv4_gateway(Ipv4Addr::new(10, 0, 0, 254))])?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Route {
-    /// The prefix.
+    /// The addresses it leads to.
     pub cidr: Cidr,
-    /// The router it is reached through.
+    /// The router: an address on the network's own cable.
     pub via_router: Address,
-    /// Until when the route is preferred; `None` means forever. Kept for
-    /// smoltcp's shape: IP prefers no route over another.
+    /// Has no effect.
     pub preferred_until: Option<Instant>,
-    /// When the route expires; `None` means forever.
+    /// From when the route no longer counts. `None`: never.
     pub expires_at: Option<Instant>,
 }
 
 impl Route {
-    /// A route to `0.0.0.0/0` through `gateway` that never expires.
+    /// The route to all other IPv4 addresses, through the router `gateway`.
     #[must_use]
     pub const fn new_ipv4_gateway(gateway: Ipv4Address) -> Self {
         Self {
@@ -69,7 +85,7 @@ impl Route {
         }
     }
 
-    /// A route to `::/0` through `gateway` that never expires.
+    /// The route to all other IPv6 addresses, through the router `gateway`.
     #[must_use]
     pub const fn new_ipv6_gateway(gateway: Ipv6Address) -> Self {
         Self {
@@ -80,20 +96,21 @@ impl Route {
         }
     }
 
-    /// Whether the route is the IPv4 default route.
+    /// Whether the route leads to all IPv4 addresses.
     #[must_use]
     pub fn is_ipv4_gateway(&self) -> bool {
         self.cidr == Cidr::ANY_V4
     }
 
-    /// Whether the route is the IPv6 default route.
+    /// Whether the route leads to all IPv6 addresses.
     #[must_use]
     pub fn is_ipv6_gateway(&self) -> bool {
         self.cidr == Cidr::ANY_V6
     }
 }
 
-/// The interface's routes: a fixed list, as smoltcp's `heapless::Vec`.
+/// The routes of a network, as [`Net::routes`](crate::Net::routes) gives them.
+/// Read it as a slice.
 #[derive(Debug, Clone, Copy)]
 pub struct RouteList {
     len: usize,
@@ -133,6 +150,7 @@ impl core::ops::Deref for RouteList {
     }
 }
 
-/// The route table is full, or a route has an invalid gateway.
+/// There are more routes than [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a
+/// router's address is a loopback, multicast or IPv6 unspecified one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteTableFull;

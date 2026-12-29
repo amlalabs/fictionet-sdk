@@ -1,10 +1,7 @@
-//! Hardware addresses and protocol identifiers, under
-//! smoltcp's `wire` names.
+//! Hardware addresses, and the numbers of the protocols inside an IP packet.
 //!
-//! Only these types are here. smoltcp's
-//! `wire` also holds packet parsers and emitters; the stack underneath uses
-//! Fictionet's own codecs (`fictionet::protocols`), so this module does not
-//! repeat them.
+//! IP addresses are [`fictionet_core::Address`], made from the standard
+//! library's addresses with `from`.
 
 #![deny(
     clippy::indexing_slicing,
@@ -20,14 +17,13 @@
 
 use core::fmt;
 
-/// An IPv4 address: the standard library's, as smoltcp 0.14 uses it.
+/// The standard library's IPv4 address.
 pub type Ipv4Address = core::net::Ipv4Addr;
 
-/// An IPv6 address: the standard library's, as smoltcp 0.14 uses it.
+/// The standard library's IPv6 address.
 pub type Ipv6Address = core::net::Ipv6Addr;
 
-/// IP datagram encapsulated protocol number, matching smoltcp's
-/// `wire::IpProtocol`.
+/// Which protocol an IP packet carries, such as TCP or UDP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum IpProtocol {
     /// IPv6 Hop-by-Hop Option (`0x00`).
@@ -118,15 +114,18 @@ impl fmt::Display for IpProtocol {
     }
 }
 
-/// A 48-bit Ethernet address.
+/// The address of a network card, `02-00-00-00-00-01`.
+///
+/// A real card has its own. If you make one up, let the first byte be 2: such
+/// addresses are free for everyone to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct EthernetAddress(pub [u8; 6]);
 
 impl EthernetAddress {
-    /// The broadcast address.
+    /// Every machine on the cable.
     pub const BROADCAST: Self = Self([0xff; 6]);
 
-    /// The address's six octets.
+    /// The six bytes of the address.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8] {
         &self.0
@@ -140,12 +139,14 @@ impl fmt::Display for EthernetAddress {
     }
 }
 
-/// The hardware address of an interface.
+/// The hardware address of a network: the one of its card, or none.
+///
+/// It has to go with the device's [`Medium`](crate::phy::Medium).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HardwareAddress {
-    /// An IP interface: no hardware address.
+    /// For a device that carries bare IP packets, [`Medium::Ip`](crate::phy::Medium::Ip).
     Ip,
-    /// An Ethernet interface.
+    /// For an Ethernet device, [`Medium::Ethernet`](crate::phy::Medium::Ethernet).
     Ethernet(EthernetAddress),
 }
 

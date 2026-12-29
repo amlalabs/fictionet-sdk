@@ -10,89 +10,111 @@ use crate::error::{
 };
 use crate::memory::Arena;
 
-/// Any refusal of a network's calls, for a function that makes several.
+/// Any refusal of a call, for a function that makes several kinds of call.
 ///
-/// Each call has an error type of its own ([`error`](crate::error)), and `?`
-/// takes it into this one. It prints a short sentence with `{}`.
+/// Each call has an [error type of its own](crate::error), and `?` turns it into this one.
+/// It prints a short sentence with `{}`.
+/// ```
+/// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let (mut net, mut device) = network()?;
+/// use fictionet_net::error::UdpRecvError;
+/// use fictionet_net::{Error, OwnedNet, UdpSocket};
+///
+/// /// Answers every datagram that has arrived.
+/// fn answer(net: &mut OwnedNet, socket: &UdpSocket) -> Result<(), Error> {
+///     let mut buffer = [0; 1500];
+///     loop {
+///         match net.udp_mut(socket).recv_from(&mut buffer) {
+///             Ok((n, from)) => net.udp_mut(socket).send_to(&buffer[..n], from)?,
+///             Err(UdpRecvError::WouldBlock) => return Ok(()), // nothing more
+///             Err(error) => return Err(error.into()),
+///         }
+///     }
+/// }
+/// # let socket = net.bind_udp(9)?;
+/// # answer(&mut net, &socket)?;
+/// # let _ = &mut device;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// Every row able to take a socket holds one.
+    /// All sockets are in use. Close one, or allow more with
+    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets) or
+    /// [`Limits::udp_sockets`](crate::Limits::udp_sockets).
     Full,
-    /// The handle names no live socket of this network: its socket was
-    /// closed.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive on one this end closed before its
-    /// handshake was done, a shutdown with no connection left (Linux's
-    /// `ENOTCONN`).
+    /// The connection is not in a state for this call: you closed your side, or it has ended.
+    /// (Linux: `ENOTCONN`.)
     InvalidState,
-    /// An address or port is unspecified or unreachable: port 0, an
-    /// unspecified or broadcast remote.
+    /// The address or port can't be used here: port 0, an address that names no single
+    /// machine, or one that this network can't send to.
     Unaddressable,
-    /// Nothing to receive now, or no room to send now.
+    /// Not now: nothing has arrived, or there is no room to send. Try again after a later
+    /// poll.
     WouldBlock,
-    /// The peer closed its side and every octet was read.
+    /// The other side sends no more, and you have read everything.
     Finished,
-    /// The peer reset the connection and every octet received before was
-    /// read (Linux's `ECONNRESET`).
+    /// The other side cut the connection, and you have read everything that arrived before.
+    /// (Linux: `ECONNRESET`.)
     Reset,
-    /// The connection was refused: a reset or a hard ICMP error ended it
-    /// before its handshake finished (Linux's `ECONNREFUSED`).
+    /// The other side did not take the connection, most often because the port is not open
+    /// there. (Linux: `ECONNREFUSED`.)
     Refused,
-    /// The connection gave up and every octet received before was read: the
-    /// user timeout, the retransmission limit or unanswered keep-alives
-    /// (Linux's `ETIMEDOUT`).
+    /// The other side stopped answering, and you have read everything that arrived before.
+    /// (Linux: `ETIMEDOUT`.)
     TimedOut,
-    /// A count past the room reserved or the octets available.
+    /// You said you wrote or read more bytes than you were given.
     InvalidCount,
-    /// The datagram is longer than the buffer given; it stays in the queue.
+    /// The datagram is longer than your buffer. It is still there: read it with a larger
+    /// one.
     Truncated,
-    /// The datagram is longer than the interface sends whole.
+    /// The datagram is longer than can be sent whole.
     TooLarge,
-    /// A setting out of range: a hop limit of zero.
+    /// A hop limit of zero.
     InvalidOption,
-    /// IPv4 bootstrap: another socket holds the port.
+    /// Another socket has the port, so [`start_bootstrap`](crate::Net::start_bootstrap) can't
+    /// use it.
     PortShared,
-    /// A UDP bind to a port another socket holds for the address (Linux's
-    /// `EADDRINUSE`).
+    /// Another UDP socket has this port. (Linux: `EADDRINUSE`.)
     InUse,
-    /// A UDP bind to an address the interface does not hold (Linux's
-    /// `EADDRNOTAVAIL`).
+    /// This network does not have the address you want to bind to. (Linux: `EADDRNOTAVAIL`.)
     NotLocal,
-    /// IPv4 bootstrap: the socket is not bound.
+    /// [`start_bootstrap`](crate::Net::start_bootstrap) needs a socket that has a port.
     NotBound,
-    /// IPv4 bootstrap: the socket is bound to an address or a remote.
+    /// [`start_bootstrap`](crate::Net::start_bootstrap) needs a socket bound to a port alone,
+    /// with no address.
     NotAnyIpv4,
-    /// IPv4 bootstrap: this network's UDP memory may not acquire an
-    /// address; build it [`acquiring`](crate::Builder::acquiring).
+    /// [`start_bootstrap`](crate::Net::start_bootstrap) needs a network built with
+    /// [`acquiring`](crate::Builder::acquiring).
     NotAcquiring,
-    /// The limits have no layout.
+    /// One of the [`Limits`](crate::Limits) is too small or too large.
     Layout(LayoutError),
-    /// An arena is shorter than the limits need: compare its length with
-    /// [`Limits::layout`](crate::Limits::layout).
+    /// The declared memory is too small for the [`Limits`](crate::Limits): this part of it is
+    /// shorter than [`Limits::layout`](crate::Limits::layout) says.
     TooSmall(Arena),
-    /// The allocator refused a request for memory. What it had granted for
-    /// the network before has gone back to it.
+    /// There is not enough memory to make the network: the allocator refused. What it had
+    /// granted for this network has gone back to it.
     Allocation,
-    /// A layer refused its arenas.
+    /// There are more sockets than a network can number.
     ArenasRefused,
-    /// The stack refused the device: an IP MTU below 68 octets, or on
-    /// Ethernet an all-zero or multicast hardware address.
+    /// The device takes less than 68 bytes, or the hardware address is not one for it: see
+    /// [`BuildError::Device`].
     Device,
-    /// A hardware address of another medium, or on Ethernet all-zero or
-    /// multicast.
+    /// The hardware address is of the other kind than the device, or on Ethernet it is all
+    /// zeros or a multicast one.
     HardwareAddress,
-    /// An address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
-    /// sections 2.5 and 2.7), an IPv6 address on a link whose IP MTU is
-    /// under 1280 octets (RFC 8200 section 5), or more than four addresses
-    /// of one family.
+    /// One of the addresses is not one a machine can have, there are more than four of one
+    /// family, or it is an IPv6 address and the device takes less than 1280 bytes.
     Address,
-    /// The route table is full, or a gateway is loopback, multicast, or
-    /// the IPv6 unspecified address.
+    /// There are more routes than [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or
+    /// a router's address is a loopback, multicast or IPv6 unspecified one.
     RouteTableFull,
-    /// The interface is not in the multicast group.
+    /// The network is not in the multicast group.
     Group,
-    /// A prefix longer than its family's addresses.
+    /// The length of a prefix is more than 32 for IPv4 or 128 for IPv6.
     PrefixTooLong,
 }
 
@@ -143,8 +165,18 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-/// A call that takes a socket and refused: the socket comes back with the
-/// reason, so it is never lost. `?` turns it into [`Error`].
+/// Why a call that takes a handle was refused, with the handle, so that it is not lost.
+///
+/// If you don't need the handle, `?` turns this into [`Error`]. To get it back:
+///
+/// ```
+/// use fictionet_net::{OwnedNet, TcpStream};
+///
+/// /// Closes the stream, or gives the handle back when that is refused.
+/// fn close(net: &mut OwnedNet, stream: TcpStream) -> Result<(), TcpStream> {
+///     net.close(stream).map_err(|refused| refused.into_socket())
+/// }
+/// ```
 #[derive(Debug)]
 pub struct SocketError<S, E> {
     socket: S,
@@ -157,13 +189,13 @@ impl<S, E: Copy> SocketError<S, E> {
         Self { socket, error }
     }
 
-    /// Why the call refused.
+    /// Why the call was refused.
     #[must_use]
     pub const fn error(&self) -> E {
         self.error
     }
 
-    /// The socket given, back.
+    /// Gives the handle back.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn into_socket(self) -> S {
         self.socket

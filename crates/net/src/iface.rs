@@ -50,17 +50,15 @@ use fictionet_stack::GivenRoute;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceRefused;
 
-/// The hardware address was refused: it is not of the interface's medium,
-/// or on Ethernet it is all-zero or multicast.
+/// The hardware address is of the other kind than the device, or on Ethernet it is all zeros or
+/// a multicast one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HardwareAddrRefused;
 
-/// The addresses were refused.
+/// One of the addresses is not one a machine can have, there are more than four of one family, or
+/// it is an IPv6 address and the device takes less than 1280 bytes.
 ///
-/// One is an address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
-/// sections 2.5 and 2.7), an IPv6 address was given on a link whose IP MTU
-/// is under 1280 octets (RFC 8200 section 5), or there are more than four
-/// addresses of one family (at most [`crate::IFACE_MAX_ADDR_COUNT`] in all).
+/// [`Net::set_ip_addrs`](crate::Net::set_ip_addrs) gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddressRefused;
 

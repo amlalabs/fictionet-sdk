@@ -45,6 +45,18 @@
 //! let _ = net.listen(LocalPort::Any); // refused: a peer has to know the port
 //! ```
 //!
+//! A secret left out:
+//!
+//! ```compile_fail,E0063
+//! let _ = fictionet_net::Secrets {
+//!     tcp_sequence_numbers: [1; 32],
+//!     tcp_ports: [2; 32],
+//!     ipv4_identifications: [4; 32],
+//!     neighbor_times: [5; 32],
+//!     duplicate_address_nonces: [6; 32],
+//! };
+//! ```
+//!
 //! A listener is not a stream:
 //!
 //! ```compile_fail,E0308

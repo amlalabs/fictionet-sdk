@@ -1,13 +1,16 @@
-//! How many sockets a [`Net`](super::Net) holds, and their buffers.
+//! How many sockets a [`Net`](super::Net) has, and their buffers.
 
 use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 
-/// How many sockets a net holds and the octets of their buffers: the memory
-/// it takes, fixed when it is made.
+/// How many sockets a network has, and how large their buffers are. It sets
+/// the memory the network takes.
 ///
-/// Each limit has its default until its method sets it. With the defaults a
-/// TCP socket takes 195 KiB of memory and a UDP socket 132 KiB (on a 64-bit
-/// machine).
+/// Say how many sockets you need: without that there are none. The buffers have
+/// a size by default, with which a TCP socket takes 195 KiB and a UDP socket
+/// 132 KiB (on a 64-bit machine).
+///
+/// All TCP sockets of a network have the same buffers, and so have all UDP
+/// sockets.
 ///
 /// ```
 /// use fictionet_net::Limits;
@@ -16,7 +19,6 @@ use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_l
 ///     .tcp_sockets(4)
 ///     .tcp_receive_bytes(2048)
 ///     .tcp_send_bytes(2048)
-///     // Few pieces of out-of-order text, for a small device.
 ///     .tcp_early_runs(8)
 ///     .udp_sockets(2)
 ///     .udp_datagrams(4)
@@ -30,7 +32,7 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// No sockets, and the default of every other limit.
+    /// No sockets yet, and the default size of every buffer.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -50,25 +52,30 @@ impl Limits {
         }
     }
 
-    /// How many TCP sockets, listeners and connections together. The default
-    /// is 0: every `listen` and `connect` answers `Full`.
+    /// How many TCP sockets there are. The default is 0.
+    ///
+    /// Each listener takes one, and each connection takes one until it has
+    /// ended, also after [`Net::close`](super::Net::close). When all are taken,
+    /// `listen` and `connect` answer `Full`.
     #[must_use]
     pub const fn tcp_sockets(mut self, count: usize) -> Self {
         self.tcp.connections = count;
         self
     }
 
-    /// The octets of each TCP socket's receive buffer, all of them memory.
-    /// The default is 65,536.
+    /// How many received bytes each TCP socket holds until you read them. The
+    /// default is 65,536.
+    ///
+    /// The other side sends no more than fits, so a small buffer makes a
+    /// connection over a long way slow.
     #[must_use]
     pub const fn tcp_receive_bytes(mut self, bytes: usize) -> Self {
         self.tcp.receive_bytes = bytes;
         self
     }
 
-    /// The octets of each TCP socket's send buffer. The buffer and the record
-    /// of what is on its way take about twice as much memory. The default is
-    /// 65,536.
+    /// How many bytes each TCP socket holds until the other side has confirmed
+    /// them. The default is 65,536. It takes about twice as much memory.
     #[must_use]
     pub const fn tcp_send_bytes(mut self, bytes: usize) -> Self {
         self.tcp.send_bytes = bytes;
@@ -76,54 +83,70 @@ impl Limits {
         self
     }
 
-    /// How many pieces of out-of-order text each TCP socket holds, each
-    /// piece 16 octets of memory. The default is 256.
+    /// How many separate pieces of data each TCP socket can hold that arrived
+    /// before the data in front of them. The default is 256, each 16 bytes of
+    /// memory. Data beyond that is dropped, and the other side sends it again.
     #[must_use]
     pub const fn tcp_early_runs(mut self, count: usize) -> Self {
         self.tcp.early_runs = count;
         self
     }
 
-    /// How many resets wait to be sent, for all TCP sockets together, each
-    /// 96 octets of memory. The default is 4.
+    /// How many clients can be refused between two polls, for all TCP sockets
+    /// together. The default is 4, each 96 bytes of memory. It must be at least 1.
+    ///
+    /// A client is refused when it asks for a port that is not open, or for one whose
+    /// listener is busy. Those beyond the limit get no answer and ask again a little
+    /// later. [`Net::abort`](super::Net::abort) does not count.
     #[must_use]
     pub const fn tcp_resets(mut self, count: usize) -> Self {
         self.tcp.resets = count;
         self
     }
 
-    /// How many UDP sockets; a closed one counts until the datagrams it
-    /// queued have gone. The default is 0: every `bind_udp` answers `Full`.
+    /// How many UDP sockets there are. The default is 0.
+    ///
+    /// A closed socket counts until the datagrams it still had to send have
+    /// gone. When all are taken, `bind_udp` answers `Full`.
     #[must_use]
     pub const fn udp_sockets(mut self, count: usize) -> Self {
         self.udp.sockets = count;
         self
     }
 
-    /// How many datagrams each of a UDP socket's two queues holds, each 104
-    /// octets of memory beside its data. The default is 16.
+    /// How many datagrams each UDP socket holds to be read, and how many to be
+    /// sent. The default is 16, each 104 bytes of memory beside its data. It
+    /// must be at least 1.
+    ///
+    /// Datagrams that arrive while the queue is full are dropped.
     #[must_use]
     pub const fn udp_datagrams(mut self, count: usize) -> Self {
         self.udp.entries = count;
         self
     }
 
-    /// The octets of each of a UDP socket's two queues, all of them memory.
-    /// The default is 65,536, which holds any datagram.
+    /// How many bytes of data each UDP socket holds to be read, and how many to
+    /// be sent. The default is 65,536, which has room for any datagram. It must
+    /// be at least 1,452.
+    ///
+    /// A datagram is held in one piece. So when more than half of the queue is in
+    /// use, a datagram may be dropped or refused though it would fit by the
+    /// numbers.
     #[must_use]
     pub const fn udp_queue_bytes(mut self, bytes: usize) -> Self {
         self.udp.payload_bytes = bytes;
         self
     }
 
-    /// The length of each arena these limits need: what
-    /// [`Builder::build_in`](super::Builder::build_in) checks its arenas
-    /// against.
+    /// How much memory these limits need, part by part. Use it to check limits
+    /// before a network is made, also when you compile.
     ///
     /// # Errors
     ///
-    /// As [`socket_layout`]: `InvalidConfig` for limits the layers refuse,
-    /// `Overflow` when an arena's length does not fit a `usize`.
+    /// - [`LayoutError::InvalidConfig`]: a limit is under the least value its
+    ///   method names, or a TCP buffer is above half of `usize::MAX`. The UDP
+    ///   limits count even with no UDP socket.
+    /// - [`LayoutError::Overflow`]: the size does not fit a `usize`.
     pub const fn layout(&self) -> Result<SocketLayout, LayoutError> {
         socket_layout(&self.config())
     }

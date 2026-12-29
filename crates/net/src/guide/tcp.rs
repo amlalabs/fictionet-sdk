@@ -1,0 +1,299 @@
+//! TCP: a client, a server for many clients, and how connections end.
+//!
+//! The programs here use a loopback device and count the time up themselves.
+//! [The main loop](super::main_loop) shows the loop of a real program.
+//!
+//! # A client
+//!
+//! [`connect`](crate::Net::connect) returns at once, before the server has
+//! answered. You can [`send`](crate::Tcp::send) straight away: the data waits
+//! and goes out when the connection is open.
+//!
+//! ```
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_net::error::RecvError;
+//! use fictionet_net::socket::LocalPort;
+//! # use fictionet_net::time::Instant;
+//! # fn main() -> Result<(), fictionet_net::Error> {
+//! # let (mut net, mut device) = network()?;
+//! # let server = ADDRESS;
+//! let stream = net.connect((server, 80), LocalPort::Any)?;
+//! net.tcp_mut(&stream).send(b"hello")?;
+//! # // Nothing listens there, so the answer is a refusal.
+//! # for ms in 0..10 { net.poll(Instant::from_millis(ms), &mut device); }
+//!
+//! // After each poll:
+//! let mut buffer = [0; 1024];
+//! match net.tcp_mut(&stream).recv(&mut buffer) {
+//!     Ok(0) => {}                                   // nothing yet
+//!     Ok(n) => println!("got {:?}", &buffer[..n]),
+//!     Err(RecvError::Finished) => println!("the server sends no more"),
+//!     Err(error) => println!("it failed: {error}"), // such as Refused
+//! }
+//! # assert_eq!(net.tcp_mut(&stream).recv(&mut buffer), Err(RecvError::Refused));
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! **`Ok(0)` is not the end**, as it is in the standard library. It means that
+//! nothing has arrived. The end is
+//! [`RecvError::Finished`](crate::error::RecvError::Finished).
+//!
+//! `send` takes what the socket's buffer has room for and says how many bytes
+//! that was. Keep the rest and send it after a later poll.
+//!
+//! **Do not close a connection before it is open.** Until then,
+//! [`shutdown`](crate::Tcp::shutdown) and [`close`](crate::Net::close) give the
+//! connection up and drop the data that waits. The connection is open when
+//! `net.tcp(&stream).status()?.may_send` is true.
+//!
+//! # A server for many clients
+//!
+//! [`listen`](crate::Net::listen) opens a port, and
+//! [`accept`](crate::Net::accept) gives you each client's connection.
+//!
+//! **A listener takes one connection at a time.** Until you `accept` it, the
+//! next client that tries is refused. There is no queue as in the standard
+//! library. If several clients may arrive between two polls, listen on the port
+//! several times: each listener takes one of them.
+//!
+//! This echo server has four listeners, and four clients that connect at the
+//! same moment:
+//!
+//! ```
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_core::{Address, Cidr};
+//! use fictionet_net::phy::{Loopback, Medium};
+//! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::time::Instant;
+//! use fictionet_net::wire::HardwareAddress;
+//! use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream};
+//!
+//! const CLIENTS: usize = 4;
+//!
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let mut device = Loopback::new(Medium::Ip);
+//!     // Each listener and each end of a connection is one socket.
+//!     let limits = Limits::new().tcp_sockets(3 * CLIENTS);
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?, limits)
+//!         .build(&mut device, Instant::ZERO)?;
+//!     let address = Address::V4([10, 0, 0, 1]);
+//!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
+//!
+//!     let mut listeners = Vec::new();
+//!     for _ in 0..CLIENTS {
+//!         listeners.push(net.listen(7)?);
+//!     }
+//!     let mut connections = Vec::new();
+//!
+//!     let mut clients = Vec::new();
+//!     for _ in 0..CLIENTS {
+//!         let client = net.connect((address, 7), LocalPort::Any)?;
+//!         net.tcp_mut(&client).send(b"hello")?;
+//!         clients.push(client);
+//!     }
+//!
+//!     let mut echoed = 0;
+//!     for ms in 0..100 {
+//!         net.poll(Instant::from_millis(ms), &mut device);
+//!
+//!         for listener in &mut listeners {
+//!             connections.extend(net.accept(listener)?);
+//!         }
+//!         for stream in std::mem::take(&mut connections) {
+//!             match echo(&mut net, &stream) {
+//!                 Ok(()) => connections.push(stream),
+//!                 // The client is done. What is still to be sent goes first.
+//!                 Err(Error::Finished) => net.close(stream)?,
+//!                 // The connection failed. The other clients don't notice.
+//!                 Err(_) => net.abort(stream)?,
+//!             }
+//!         }
+//!
+//!         for client in std::mem::take(&mut clients) {
+//!             let mut buffer = [0; 64];
+//!             let n = net.tcp_mut(&client).recv(&mut buffer)?;
+//!             if n == 0 {
+//!                 clients.push(client); // no answer yet
+//!             } else {
+//!                 assert_eq!(&buffer[..n], b"hello");
+//!                 echoed += 1;
+//!                 net.close(client)?;
+//!             }
+//!         }
+//!     }
+//!     assert_eq!(echoed, CLIENTS);
+//!     assert!(connections.is_empty());
+//!     Ok(())
+//! }
+//!
+//! /// Sends back what has arrived, as far as there is room to send.
+//! fn echo(net: &mut OwnedNet, stream: &TcpStream) -> Result<(), Error> {
+//!     let mut tcp = net.tcp_mut(stream);
+//!     let mut buffer = [0; 1024];
+//!     loop {
+//!         let n = tcp.peek_slice(&mut buffer)?;
+//!         let sent = tcp.send(&buffer[..n])?;
+//!         tcp.consume(sent)?; // the rest stays for the next time
+//!         if sent == 0 {
+//!             return Ok(());
+//!         }
+//!     }
+//! }
+//! ```
+//!
+//! `secrets()` is the function of [the first program](crate#a-first-program).
+//!
+//! When all sockets are in use, a listener whose connection you accepted has
+//! none to listen on. It starts again at a call of `accept` after one is free.
+//! So [`Limits::tcp_sockets`](crate::Limits::tcp_sockets) needs one for each
+//! listener and one for each open connection.
+//!
+//! # How a connection ends
+//!
+//! | Call | What happens | What you can still do |
+//! |---|---|---|
+//! | [`shutdown`](crate::Tcp::shutdown) | Sends what is waiting, then tells the other side that no more comes. | Read. The handle stays yours. |
+//! | [`close`](crate::Net::close) | The same, and gives the handle back. | Nothing. |
+//! | [`abort`](crate::Net::abort) | Drops what is waiting and cuts the connection. | Nothing. |
+//!
+//! All three only make the packet ready. Keep polling, or it never leaves: a
+//! network that is dropped sends nothing more. After `abort` one more poll is
+//! enough, if the device has room. To see that your data arrived,
+//! call `shutdown` and keep the handle: `send_queue` in its
+//! [`status`](crate::Tcp::status) is 0 once the other side has confirmed all of
+//! it. Its `state` is [`State::Closed`](crate::socket::tcp::State::Closed) once
+//! the other side has closed too, or [`State::TimeWait`](crate::socket::tcp::State::TimeWait)
+//! if your side closed first. Then nothing is left to send.
+//!
+//! "Confirmed" means that the other machine has the data. It does not say that
+//! the program there has read it.
+//!
+//! The socket of a closed connection is free again:
+//!
+//! - at once, when the other side closed first and has confirmed your data;
+//! - four minutes after both sides have closed, when yours closed first, so that
+//!   late packets of the old connection can't be taken for a new one. A server
+//!   that closes first needs sockets for those connections too;
+//! - after a minute, when the other side never closes;
+//! - never, while the other side is there but does not read data of yours that
+//!   still waits. Use `abort` for such a connection.
+//!
+//! When the connection ended by itself, you can still read what arrived before.
+//! After that each `recv` gives the reason:
+//!
+//! | Error | What happened |
+//! |---|---|
+//! | [`Finished`](crate::error::RecvError::Finished) | The other side sends no more. You may still send. |
+//! | [`Refused`](crate::error::RecvError::Refused) | The port is not open there, or the listener was busy. |
+//! | [`Reset`](crate::error::RecvError::Reset) | The other side cut the connection. |
+//! | [`TimedOut`](crate::error::RecvError::TimedOut) | The other side stopped answering. |
+//!
+//! Close the handle in each case.
+//!
+//! # When the other machine is gone
+//!
+//! Without any settings, `connect` gives up after about three minutes, and so
+//! does an open connection whose data is not confirmed. An open connection with
+//! nothing to send never notices that the other machine is gone. Two settings
+//! change that:
+//!
+//! ```
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::TcpOptions;
+//! use fictionet_net::time::Duration;
+//!
+//! # fn main() -> Result<(), fictionet_net::Error> {
+//! # let (mut net, _) = network()?;
+//! # let server = ADDRESS;
+//! let options = TcpOptions::new()
+//!     // Give up when the connection does not open, or data is not confirmed,
+//!     // in 5 seconds.
+//!     .timeout(Some(Duration::from_secs(5)))
+//!     // Ask after 30 seconds of silence whether the other machine is there.
+//!     .keep_alive(Some(Duration::from_secs(30)));
+//! let stream = net.connect_with((server, 80), LocalPort::Any, options)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! A connection that ends this way gives [`TimedOut`](crate::error::RecvError::TimedOut).
+//! With only one of the two:
+//!
+//! | The other machine | `timeout` | `keep_alive` |
+//! |---|---|---|
+//! | does not answer `connect`, or does not confirm your data | ends after the timeout | no change |
+//! | is gone, and you have nothing to send | no change | asks 9 times, then ends: after 5 minutes if you ask every 30 seconds |
+//!
+//! With both, a connection with nothing to send ends sooner: when two questions or
+//! more had no answer and the timeout is over.
+//!
+//! # When the other program does nothing
+//!
+//! Neither setting ends a connection whose other machine still answers. A client
+//! that says nothing, or one that never reads what you send, keeps its socket for as
+//! long as it likes. Keep the time yourself, and cut it off:
+//!
+//! ```
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # use fictionet_net::error::RecvError;
+//! use fictionet_net::time::{Duration, Instant};
+//! use fictionet_net::{Error, OwnedNet, TcpStream};
+//!
+//! const LONGEST_SILENCE: Duration = Duration::from_secs(60);
+//!
+//! struct Client {
+//!     stream: TcpStream,
+//!     last_heard: Instant,
+//! }
+//!
+//! /// Reads from a client. `None`: it is gone, or we let it go.
+//! fn serve(net: &mut OwnedNet, mut client: Client, now: Instant) -> Result<Option<Client>, Error> {
+//!     let mut buffer = [0; 1024];
+//!     match net.tcp_mut(&client.stream).recv(&mut buffer) {
+//!         Ok(0) if now >= client.last_heard + LONGEST_SILENCE => {
+//!             net.abort(client.stream)?;
+//!             return Ok(None);
+//!         }
+//!         Ok(0) => {}
+//!         Ok(_) => client.last_heard = now,
+//!         Err(_) => {
+//!             net.close(client.stream)?;
+//!             return Ok(None);
+//!         }
+//!     }
+//!     Ok(Some(client))
+//! }
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device, stream, server) = connection()?;
+//! # let client = Client { stream: server, last_heard: Instant::ZERO };
+//! # let client = serve(&mut net, client, Instant::from_secs(59))?.ok_or("too early")?;
+//! # assert!(serve(&mut net, client, Instant::from_secs(60))?.is_none());
+//! # for _ in 0..2 { net.poll(Instant::from_secs(60), &mut device); }
+//! # assert_eq!(net.tcp(&stream).peek(1), Err(RecvError::Reset));
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Wake up for it too: sleep until `last_heard + LONGEST_SILENCE` if that is
+//! before [`poll_at`](crate::Net::poll_at).
+//!
+//! # A port that never refuses
+//!
+//! [`Builder::syn_cookies`](crate::Builder::syn_cookies) is another way to meet
+//! clients that come while no listener is free. While a connection of the port
+//! is still open, such a client is told to wait instead of being refused, and
+//! takes no socket. It gets in when it next sends and a listener is free.
+//!
+//! It does not replace several listeners:
+//!
+//! - The first clients of a port, before any connection is open, are refused as
+//!   before. So are waiting clients when the last connection has ended.
+//! - A client that waits for the server to speak first, as in SMTP and SSH,
+//!   sends nothing and may wait for ever.
+//! - A client that has waited 60 to 120 seconds is refused.
+//! - A client that sends more than one packet while it is told to wait has the
+//!   later ones refused.
+//! - A copy of a client's packet that arrives in that time, after the
+//!   connection has ended, opens it again. All SYN cookies have this.

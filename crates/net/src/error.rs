@@ -1,9 +1,8 @@
-//! What each call of a network refuses with: one type for each kind of call,
-//! with the cases that call can give and no others.
+//! Why a call was refused: one type for each kind of call, with only the cases that
+//! call can give.
 //!
-//! Each prints a short sentence with `{}` and is a [`core::error::Error`].
-//! `?` takes any of them into [`Error`], for a function that makes several
-//! kinds of call.
+//! All of them print a short sentence with `{}`. In a function that makes several kinds
+//! of call, `?` turns any of them into [`Error`], or into a `Box<dyn Error>`.
 
 pub use fictionet_layer_udp::BootstrapRefusal;
 pub use fictionet_stack::sockets::{
@@ -15,30 +14,28 @@ pub use crate::iface::{AddressRefused, HardwareAddrRefused, RouteTableFull};
 
 use crate::{Error, iface::InitError, memory::Arena};
 
-/// Why [`Builder::build`](crate::Builder::build) or
-/// [`Builder::build_in`](crate::Builder::build_in) made no network.
+/// Why no network was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
-    /// The limits have no layout.
+    /// One of the [`Limits`](crate::Limits) is too small or too large.
     Layout(LayoutError),
-    /// An arena given is shorter than [`Limits::layout`](crate::Limits::layout)
-    /// says.
+    /// The declared memory is too small for the [`Limits`](crate::Limits): this part of it is
+    /// shorter than [`Limits::layout`](crate::Limits::layout) says.
     TooSmall(Arena),
-    /// The allocator refused a request for memory. What it had granted for
-    /// the network before has gone back to it.
+    /// There is not enough memory: the allocator refused. What it had granted for this
+    /// network has gone back to it.
     Allocation,
-    /// The stack refused its arenas.
+    /// There are more sockets than a network can number.
     ArenasRefused,
-    /// The device and the hardware address do not make an interface. One of:
+    /// The device and the hardware address don't make a network. One of:
     ///
-    /// - The device's IP MTU is under 68 octets. On Ethernet it is
-    ///   `max_transmission_unit` less the 14 octets of the header: give the
-    ///   size of a whole frame there.
-    /// - The device's medium is Ethernet and the address is
-    ///   [`HardwareAddress::Ip`](crate::wire::HardwareAddress::Ip): give
+    /// - The device takes less than 68 bytes. On Ethernet, the 14 bytes of its header count on
+    ///   top.
+    /// - The device is an Ethernet one, and the address is
+    ///   [`HardwareAddress::Ip`](crate::wire::HardwareAddress::Ip). Give it
     ///   [`HardwareAddress::Ethernet`](crate::wire::HardwareAddress::Ethernet).
-    /// - The Ethernet address is all zeros, or a multicast one, whose first
-    ///   octet is odd: give the address of the device's own port.
+    /// - The Ethernet address is all zeros, or a multicast one, whose first byte is odd. Give it
+    ///   the address of the network card.
     Device,
 }
 
@@ -54,10 +51,11 @@ impl From<InitError> for BuildError {
     }
 }
 
-/// Why [`Net::listen`](crate::Net::listen) made no listener.
+/// Why [`Net::listen`](crate::Net::listen) opened no port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListenError {
-    /// Every row able to take a socket holds one.
+    /// All TCP sockets are in use. Close one, or allow more with
+    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets).
     Full,
     /// A hop limit of zero.
     InvalidOption,
@@ -65,39 +63,49 @@ pub enum ListenError {
     Unaddressable,
 }
 
-/// Why [`Net::connect`](crate::Net::connect) made no connection.
+/// Why [`Net::connect`](crate::Net::connect) did not start a connection.
+///
+/// That the other side refuses or never answers comes later, from
+/// [`Tcp::recv`](crate::Tcp::recv).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectError {
-    /// Every row able to take a socket holds one.
+    /// All TCP sockets are in use. Close one, or allow more with
+    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets).
     Full,
     /// A hop limit of zero.
     InvalidOption,
-    /// There is a connection between these ends already, or the network has
-    /// no place for a reset it has to send before this one opens.
+    /// There already is a connection between the same two addresses and ports, or an old one
+    /// still has to send its last packet: try again after a poll.
     InvalidState,
-    /// The remote is unspecified, loopback, broadcast or not reached from an
-    /// address of the host, or a port is 0.
+    /// One of:
+    ///
+    /// - A port is 0.
+    /// - The other address is not one of a single machine.
+    /// - This network has no address of that family.
+    /// - It is an IPv6 address, and no route leads there. For IPv4 the connection times out
+    ///   instead.
     Unaddressable,
 }
 
-/// Why [`Net::bind_udp`](crate::Net::bind_udp) made no socket.
+/// Why [`Net::bind_udp`](crate::Net::bind_udp) opened no socket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindError {
-    /// Every row able to take a socket holds one.
+    /// All UDP sockets are in use. Close one, or allow more with
+    /// [`Limits::udp_sockets`](crate::Limits::udp_sockets).
     Full,
     /// A hop limit of zero.
     InvalidOption,
-    /// Another socket holds the port for the address.
+    /// Another socket has the port. (Linux: `EADDRINUSE`.)
     InUse,
-    /// The interface does not hold the address.
+    /// This network does not have the address. (Linux: `EADDRNOTAVAIL`.)
     NotLocal,
-    /// The port is 0, or none is free for
+    /// The port is 0, or no port is free for
     /// [`LocalPort::Any`](crate::socket::LocalPort::Any).
     Unaddressable,
 }
 
-/// The interface is not in the multicast group: it could not join it, or was
-/// asked to leave one it had not joined.
+/// The network is not in the multicast group: it could not join, or was asked to leave one
+/// that it had not joined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupError;
 

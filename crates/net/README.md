@@ -1,15 +1,20 @@
 # fictionet-net
 
-A TCP/IP stack for Rust programs that own their memory, clock and packets. If
-you know smoltcp, the `Device` trait and most calls will look familiar.
+TCP and UDP sockets for Rust programs that bring their own network card. You
+give a network the packets that arrive and the current time, and it gives you
+sockets and the packets to send. The operating system is not involved.
 
 ```toml
 [dependencies]
 fictionet-net = { git = "https://github.com/amlalabs/fictionet-sdk" }
+fictionet-core = { git = "https://github.com/amlalabs/fictionet-sdk" }
 ```
 
 This is the stack alone. The crate `fictionet` has it as `fictionet::net`,
 beside the router and the protocols.
+
+`cargo doc -p fictionet-net --open` starts with a first program. Its guides
+explain the main loop, TCP servers, UDP, devices and copies of a network.
 
 ## What you give it
 
@@ -18,7 +23,8 @@ beside the router and the protocols.
 - **Time.** Pass the current time to `poll`. `poll_at` and `poll_delay` say when
   to call it next.
 - **Random values.** `Secrets` holds secret 32-byte values, each for one
-  use. Draw each on its own from a secure random source, new for each machine.
+  use. Draw each on its own from a secure random source, new for each network
+  and each start.
 - **Memory.** `Limits` says how many sockets there are and how large their
   buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
   once, from the global allocator or from the one you give to `.allocator(..)`.
@@ -32,9 +38,7 @@ beside the router and the protocols.
 
 `listen`, `connect` and `bind_udp` give small handles; `accept` gives each new
 connection. Read a socket with `net.tcp(&stream)`, write with
-`net.tcp_mut(&stream)`, and give it up with `net.close(stream)`. Every call
-returns a `Result` and none panics. `cargo doc -p fictionet-net --open` explains
-each of them.
+`net.tcp_mut(&stream)`, and give it up with `net.close(stream)`.
 
 It has Ethernet and bare IP links, ARP and IPv6 neighbor discovery, IPv4 and
 IPv6, ICMP, multicast groups, path MTU discovery and reassembly of fragments.
@@ -63,7 +67,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 
 | Feature | Default | What it does |
 |---|---|---|
-| `std` | yes | Uses the standard library. Turns on `alloc`. |
+| `std` | yes | Turns on `alloc`. |
 | `alloc` | yes | Uses the global allocator when you give no allocator, and adds `clone` for a network and `phy::Loopback`. |
 | `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. |
 | `small` | no | Makes the code smaller. |
@@ -73,8 +77,6 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 ## More
 
-- [Settings](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/net/docs/settings.md):
-  packets above 1500 bytes, and SYN cookies.
 - [Porting from smoltcp or lwIP](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/net/docs/porting.md).
 - [What is proved](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md).
 
