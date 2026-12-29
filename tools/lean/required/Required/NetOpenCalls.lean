@@ -9,6 +9,7 @@ import NetProofs.Top.OpenOptions
 import NetProofs.Top.OpenRefusals
 import NetProofs.Top.Options
 import NetProofs.Acceptance.OpenCallsWrong
+import NetProofs.Acceptance.OpenCallsWrongRefused
 import NetProofs.Acceptance.OptionsWrong
 
 /-! The release theorems on the calls of `net` that open a socket, take a connection and close, the steps of the
@@ -61,6 +62,8 @@ than `Full` leaves. -/
   NetAccept.keepsRow_refuted
   NetAccept.owesReset_refuted
   NetAccept.noSyn_refuted
+  NetAccept.endsSocket_refuted
+  NetAccept.dropsDatagrams_refuted
   NetAccept.misnamed_refuted
   NetAccept.noBind_refuted
   NetAccept.misnamedBind_refuted
