@@ -134,12 +134,9 @@ theorem intake_room_retry_iff_validation :
     intro given s next now cmd returned needed old replace reached refused eq
       ret buffer bytes readable enough refs writable clones heads clocks knows timed time live active
   all_goals
-    have reads : HeadCalls hH := {
-      octets := fun h => (heads h).1
-      count := fun h => (heads h).2.1
-      field := fun h => (heads h).2.2 }
+    have calls := RetryCalls.of_callbacks hH kK heads knows
     have checks := result_iff_required aR aM cB hH kK cC reached refused time eq refs writable
-      reads clocks active
+      calls.heads clocks active
     have branch := given s next now cmd returned needed old replace reached refused eq
       buffer bytes readable enough refs writable clones heads clocks knows timed time live active
   · exact checks.mp branch

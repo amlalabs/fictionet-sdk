@@ -1,3 +1,4 @@
+import Http1Engine.Top.RetryCallbacks
 import Http1Engine.Effect.Http1.RetryRequestSend
 import Http1Engine.Effect.Http1.RetryCountedFields
 import Http1Engine.Effect.Rules.RequestAllowed
@@ -282,16 +283,9 @@ theorem intake_room_retry_iff_heads :
     | FinishWith trailers room =>
       have same := (Prod.mk.inj (Option.some.inj eq)).2
       subst replace
-      have calls : TrailerCalls kK := {
-        list := fun k nm => ((knows k).1 nm).1
-        specific := fun k nm => ((knows k).1 nm).2.1
-        allowed := fun k nm => ((knows k).1 nm).2.2.2
-        sensitive := fun k => (knows k).2.1 }
-      have reads : HeadCalls hH := {
-        octets := fun h => (heads h).1
-        count := fun h => (heads h).2.1
-        field := fun h => (heads h).2.2 }
-      exact finish_with_dispatch aR aM cB hH kK cC trailers buffer refs writable reads calls reached time
+      have calls := RetryCalls.of_callbacks hH kK heads knows
+      exact finish_with_dispatch aR aM cB hH kK cC trailers buffer refs writable calls.heads
+        calls.trailers reached time
     | _ => cases eq
 
 end Http1EnginePorts
