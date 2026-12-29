@@ -7,7 +7,7 @@ public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_consume
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
 public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
+public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 public import FictionetNet.Groups.net_view_Tcp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,8 +51,8 @@ def net.view.TcpTcpCalls.recv_with
     fictionet_stack.sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref.deref
       coreopsderefDerefMutTTcpSocketsInst.derefInst self.table
   let r ←
-    fictionet_stack.sockets.tcp_data.TcpSockets.readable
-      fictionet_stacksocketsTcpMemoryInst ts self.h
+    fictionet_stack.sockets.tcp_data.TcpSockets.peek
+      fictionet_stacksocketsTcpMemoryInst ts self.h core.num.Usize.MAX
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>

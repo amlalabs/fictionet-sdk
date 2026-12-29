@@ -65,7 +65,7 @@ def
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
         buf1)
     | fictionet_stack.sockets.tcp.RecvError.WouldBlock =>
-      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Reset, self1,
+      ok (fictionet_interface_byte_stream.socket.RecvOutcome.Empty, self1,
         buf1)
     | fictionet_stack.sockets.tcp.RecvError.Finished =>
       ok (fictionet_interface_byte_stream.socket.RecvOutcome.Finished, self1,

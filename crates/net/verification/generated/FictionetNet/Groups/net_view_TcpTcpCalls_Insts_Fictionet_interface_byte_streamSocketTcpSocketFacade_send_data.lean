@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_SendOutcome
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
+public import FictionetStack.Groups.sockets_tcp_SendError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_view_Tcp
 public import FictionetNet.Groups.net_view_TcpTcpCalls_send
@@ -52,7 +53,15 @@ def
     | 0 => ok (fictionet_interface_byte_stream.socket.SendOutcome.Full, self1)
     | _ =>
       ok (fictionet_interface_byte_stream.socket.SendOutcome.Sent n, self1)
-  | core.result.Result.Err _ =>
-    ok (fictionet_interface_byte_stream.socket.SendOutcome.Closed, self1)
+  | core.result.Result.Err se =>
+    match se with
+    | fictionet_stack.sockets.tcp.SendError.InvalidHandle =>
+      ok (fictionet_interface_byte_stream.socket.SendOutcome.Closed, self1)
+    | fictionet_stack.sockets.tcp.SendError.InvalidState =>
+      ok (fictionet_interface_byte_stream.socket.SendOutcome.Closed, self1)
+    | fictionet_stack.sockets.tcp.SendError.WouldBlock =>
+      ok (fictionet_interface_byte_stream.socket.SendOutcome.Full, self1)
+    | fictionet_stack.sockets.tcp.SendError.InvalidCount =>
+      ok (fictionet_interface_byte_stream.socket.SendOutcome.Closed, self1)
 
 end fictionet_net

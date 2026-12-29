@@ -59,7 +59,13 @@ def sockets.tcp_data.TcpSockets.send_slice
           sockets.tcp.TcpSockets.mark_input TcpMemoryInst
             { self1 with host := t }
         ok (core.result.Result.Ok count, self2)
-      else ok (core.result.Result.Ok count, { self1 with host := t })
+      else
+        let b ← core.slice.Slice.is_empty data
+        if b
+        then ok (core.result.Result.Ok count, { self1 with host := t })
+        else
+          ok (core.result.Result.Err sockets.tcp.SendError.WouldBlock,
+            { self1 with host := t })
     | core.result.Result.Err _ =>
       ok (core.result.Result.Err sockets.tcp.SendError.InvalidState,
         { self1 with host := t })

@@ -56,17 +56,9 @@ def sockets.tcp_data.TcpSockets.peek_slice
       let b ← core.slice.Slice.is_empty first
       if b
       then
-        let r2 ←
+        let re ←
           sockets.tcp_data.TcpSockets.recv_empty TcpMemoryInst self val
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok 0#usize, self, out)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame sockets.tcp.RecvError) residual
-          ok (r3, self, out)
+        ok (core.result.Result.Err re, self, out)
       else
         let (count, out1) ← sockets.tcp_calls.copy_runs first second out
         let i ←
