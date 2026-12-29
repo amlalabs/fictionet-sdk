@@ -14,11 +14,11 @@ public import WireProofs.Step.Take
 /-! # The translated network meets the spec
 
 `translated` is the spec's `Implementation` made of the Aeneas translation of
-`network/src/lib.rs`: `create` asks the translated `Size::of` for the memory
-the configuration needs, builds the configuration over it with the
-translated setup calls and hands it to `Network::new`; a step picks the port
-with the translated `at` and calls the translated `step`; a pull picks the
-port and calls the network's translated `Network::delivery`.
+`crates/wire/src/lib.rs`: `create` makes the links and routes of the
+configuration with the translated setup calls, over the nodes the translated
+`Size::of` says they need, and hands them to `Network::new`; a step picks the
+port with the translated `at` and calls the translated `step`; a pull picks
+the port and calls the network's translated `Network::delivery`.
 
 `step_spec` is the theorem of the translated `step`, composed of the theorems
 of the functions it calls via `WireEffectNetwork.step_eq` and `WireInvNet`.
@@ -381,17 +381,14 @@ structure TraceLift (c : NetworkSpec.Config) (m : Net) (history : List NetworkSp
 
 /-! ## The results -/
 
-/-- `Network::new`, handed a configuration the setup calls built and the
-network's own memory for it, gives a machine that shows the spec's initial
-state. -/
-theorem new_represents (cfg : NetSetup.Config) (c : NetworkSpec.Config) (built : CInv cfg c)
-    (memory : Tables) (hlanes : memory.lanes.val.length = c.links.length)
-    (hrows : ∀ t (ht : t < memory.lanes.val.length),
-      (memory.lanes.val[t]).rows.val.length = roomOf c t)
-    (horder : memory.order.val.length = c.links.length)
-    (hplaces : memory.places.val.length = c.links.length)
-    (htimes : memory.times.val.length = c.links.length) :
-    fictionet_wire.Network.new mem cfg memory ⦃ r => ∃ m, r = some m ∧
+/-- `Network::new`, handed links and routes that stand for a valid
+configuration and nodes enough for its routes, gives a machine that shows the
+spec's initial state, whatever the rows and nodes held before. -/
+theorem new_represents (setup : Setup) (c : NetworkSpec.Config) (valid : c.Valid)
+    (stands : Stands setup.links.val setup.routes.val c)
+    (v4 : 1 + 32 * NetLookupBuild.routesOf false c.routes ≤ setup.v4.val.length)
+    (v6 : 1 + 128 * NetLookupBuild.routesOf true c.routes ≤ setup.v6.val.length) :
+    fictionet_wire.Network.new mem setup ⦃ r => ∃ m, r = .Ok m ∧
       NetworkSpec.Represents translated m (NetworkSpec.initial c) ⦄ := by
   apply WP.spec_mono (NetCreate.new_inv cfg c built memory hlanes hrows horder hplaces htimes)
   rintro r ⟨m, rfl, inv, _⟩
@@ -482,20 +479,19 @@ theorem no_gateway_routes : ∀ c m history, c.Valid →
   fun c m history valid exec none =>
     no_gateway c m history valid exec (NetworkSpec.no_route_to_gateway none)
 
-/-- After any execution the machine's configuration, lookup trees included,
-is the value the setup calls built from the spec's configuration: no packet
-changes what the machine routes with. -/
+/-- After any execution what the machine was made with is still what `create`
+made from the spec's configuration: each link's delay, gateway mark and room,
+the routes, and their lookup trees. No packet changes what the machine
+routes with. -/
 theorem config_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
-    NetCreate.build c = ok m.config := by
+    (NetCreate.create c).map fixed = some (fixed m) := by
   intro c m history valid exec
   obtain ⟨_, _, sl⟩ := simLift c m history valid exec
   exact sl.built
 
 /-- The machine's memory is fixed by its configuration: after any execution
-it is exactly the memory `Size::of` and the configuration's links name. A
-lane per link with a row for each packet the link holds, a row per link in
-each part of `firsts`, and the configuration's rows: a link and a gateway
-flag per port, a row per route, and the lookup nodes of each family. -/
+it is a link per port with a row for each packet the link holds, a row per
+route, and the nodes `Size::of` names for the routes of each family. -/
 theorem memory_bound : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
     MemoryBound c m := by
   intro c m history valid exec
@@ -546,14 +542,14 @@ theorem trusted_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution trans
   NetworkSpec.trusted_fixed translated_refines
 
 /-- The hosts cannot move the trusted state. Two executions of one
-configuration hold the very same configuration value, lookup trees
+configuration are made of the very same values, links and lookup trees
 included, whatever packets were sent in either, from whatever ports, and
 whatever was pulled. Stepped at the same times, their clocks agree
 too. -/
 theorem untrusted_cannot_move_trusted : ∀ c m1 history1 m2 history2, c.Valid →
     NetworkSpec.Execution translated c m1 history1 →
     NetworkSpec.Execution translated c m2 history2 →
-    m1.config = m2.config ∧
+    fixed m1 = fixed m2 ∧
       (NetworkSpec.times history1 = NetworkSpec.times history2 → tval m1.now = tval m2.now) := by
   intro c m1 history1 m2 history2 valid e1 e2
   have b1 := config_fixed c m1 history1 valid e1

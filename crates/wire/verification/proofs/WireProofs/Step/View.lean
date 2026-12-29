@@ -6,7 +6,7 @@ public import WireProofs.Effect.Network.Accessors
 
 /-! # What a machine shows
 
-`view` reads the translated machine's own fields: its configuration, its
+`view` reads the translated machine's own fields: its links and routes, its
 clock, the rows of its link heaps, and its counters. `view_represents` says a
 machine that stands for a model state (`Inv`) shows that state
 (`ViewRepresents`).
@@ -18,15 +18,16 @@ open NetReach (Reach)
 
 namespace NetView
 
-/-- The translated configuration, read back as the spec's. -/
-def specConfig (cfg : NetSetup.Config) : NetworkSpec.Config :=
-  { links := (cfg.links.val.take cfg.ports.val).map specLink
-    routes := (addedOf cfg.routing).map specRoute
-    gateways := (List.range cfg.ports.val).filter (fun p => cfg.gateways.val[p]? == some true) }
+/-- The machine's links and routes, read back as the spec's configuration. -/
+def specConfig (n : Net) : NetworkSpec.Config :=
+  { links := n.links.val.map specLink
+    routes := n.routing.routes.val.map specRoute
+    gateways := (List.range n.links.val.length).filter
+      (fun p => n.links.val[p]?.map (·.gateway) == some true) }
 
 /-- The packets in a link's heap: bytes, port and due time. -/
-def laneRows (port : Nat) (l : Lane) : List (NetworkSpec.Bytes × Nat × Nat) :=
-  ((l.rows.val.take l.scheduled.val).filterMap id).map
+def linkRows (port : Nat) (l : Link) : List (NetworkSpec.Bytes × Nat × Nat) :=
+  (NetHeap.contents l.rows.val l.scheduled.val).map
     (fun d => (bytesOf d.packet, port, d.deadline.val))
 
 /-- `f i x ++ f (i + 1) y ++ ...` over a list. -/
@@ -36,9 +37,9 @@ def flatIdx {α β : Type} (f : Nat → α → List β) : Nat → List α → Li
 
 /-- What the machine shows: its own configuration, clock, rows and counters. -/
 def view (n : Net) : NetworkSpec.VisibleState :=
-  { config := specConfig n.config
+  { config := specConfig n
     now := tval n.now
-    held := flatIdx laneRows 0 n.lanes.val
+    held := flatIdx linkRows 0 n.links.val
     taken := n.taken.val
     delivered := n.delivered.val
     drops := countsOf n.drops }

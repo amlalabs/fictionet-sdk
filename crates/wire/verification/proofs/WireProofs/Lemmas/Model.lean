@@ -36,17 +36,8 @@ abbrev Packet := NetSetup.Bytes
 def bytesOf (p : Packet) : NetworkSpec.Bytes := NetHeader.specBytes p.val
 
 /-- A network over memory given as slices. -/
-abbrev Net := fictionet_wire.Network Unit Packet (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
-  (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
-
-/-- A link's lane over its rows. -/
-abbrev Lane := fictionet_wire.Lane Rows
-
-/-- The network's own memory, as slices. -/
-abbrev Tables := fictionet_wire.Tables Unit Packet (Slice fictionet_wire.setup.Link)
-  (Slice Bool) (Slice (fictionet_core.addresses.Cidr × Usize)) (Slice NetLookup.Node) Rows
-  (Slice (fictionet_wire.Lane Rows)) (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
+abbrev Net := fictionet_wire.Network Unit Packet Rows (Slice Link) Routes (Slice NetLookup.Node)
+  (Slice NetLookup.Node)
 
 /-- A moment of the world's clock as a number. -/
 def tval (t : Time) : Nat := @UScalar.val UScalarTy.U64 t
@@ -142,17 +133,17 @@ structure SchedulePost (m : Net) (target : Usize) (row : fictionet_wire.Due Pack
   delivered_eq : m'.delivered = m.delivered
   drops_eq : m'.drops = m.drops
 
+/-- What a machine was made with and no call changes: each link's delay,
+gateway mark and room, and the routes with their lookup trees. -/
+def fixed (m : Net) : List (U64 × Bool × Nat) × NetLookup.Routing :=
+  (m.links.val.map fixedLink, m.routing)
+
 /-- The machine's fixed memory footprint, determined solely by `c`. -/
 structure MemoryBound (c : NetworkSpec.Config) (m : Net) : Prop where
-  lanes_len : m.lanes.val.length = c.links.length
-  lane_len : ∀ t (ht : t < m.lanes.val.length), (m.lanes.val[t]).rows.val.length = roomOf c t
-  firsts_order : m.firsts.order.val.length = c.links.length
-  firsts_rows : m.firsts.rows.val.length = c.links.length
-  firsts_times : m.firsts.times.val.length = c.links.length
-  config_links : m.config.links.val.length = c.links.length
-  config_gateways : m.config.gateways.val.length = c.links.length
-  config_routes : m.config.routing.routes.val.length = c.routes.length
-  config_v4 : m.config.routing.v4.val.length = 1 + 32 * routesOf false c.routes
-  config_v6 : m.config.routing.v6.val.length = 1 + 128 * routesOf true c.routes
+  links_len : m.links.val.length = c.links.length
+  link_len : ∀ t (ht : t < m.links.val.length), m.links.val[t].rows.val.length = roomOf c t
+  routes_len : m.routing.routes.val.length = c.routes.length
+  v4_len : m.routing.v4.val.length = 1 + 32 * routesOf false c.routes
+  v6_len : m.routing.v6.val.length = 1 + 128 * routesOf true c.routes
 
 end NetModel

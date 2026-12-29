@@ -109,10 +109,6 @@ theorem new_inv (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c
 
 /-! ## Loading a configuration -/
 
-/-- A natural number as a machine integer, when it fits. -/
-def scalarOf (ty : UScalarTy) (n : Nat) : Option (UScalar ty) :=
-  if h : n < 2 ^ ty.numBits then some (UScalar.ofNatCore n h) else none
-
 theorem scalarOf_fits {ty : UScalarTy} {n : Nat} (h : n < 2 ^ ty.numBits) :
     ∃ x, scalarOf ty n = some x ∧ x.val = n :=
   ⟨UScalar.ofNatCore n h, by simp [scalarOf, h], rfl⟩
@@ -124,117 +120,8 @@ theorem lt_usize {n : Nat} (h : n ≤ Usize.max) : n < 2 ^ UScalarTy.Usize.numBi
   have := Nat.two_pow_pos UScalarTy.Usize.numBits
   omega
 
-def need {α : Type} : Option α → Result α
-  | some a => ok a
-  | none => fail .panic
-
-/-- A list as a slice, as much of it as a slice holds. -/
-def sliceOf {α : Type} (l : List α) : Slice α := Slice.from (l.take Usize.max) (by simp)
-
 theorem sliceOf_val {α : Type} {l : List α} (h : l.length ≤ Usize.max) : (sliceOf l).val = l := by
   simp [sliceOf, List.take_of_length_le h]
-
-def zeroLink : fictionet_wire.setup.Link :=
-  fictionet_wire.setup.Link.mk 0#u64 0#usize
-
-def anyCidr : fictionet_core.addresses.Cidr :=
-  fictionet_core.addresses.Cidr.mk (.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u8
-
-def linkOf (l : NetworkSpec.Link) : Option fictionet_wire.setup.Link :=
-  match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
-  | some d, some h => some (fictionet_wire.setup.Link.mk d h)
-  | _, _ => none
-
-def addressOf : NetworkSpec.Address → Option fictionet_core.addresses.Address
-  | .v4 n => (scalarOf .U32 n).map (fun x => .V4 (core.num.U32.to_be_bytes x))
-  | .v6 n => (scalarOf .U128 n).map (fun x => .V6 (core.num.U128.to_be_bytes x))
-
-def attachAll : NetSetup.Config → List NetworkSpec.Link → Result NetSetup.Config
-  | cfg, [] => ok cfg
-  | cfg, l :: ls => do
-    let link ← need (linkOf l)
-    let (_, cfg) ← fictionet_wire.setup.Config.attach mem cfg link
-    attachAll cfg ls
-
-def routeAll : NetSetup.Config → List NetworkSpec.Route → Result NetSetup.Config
-  | cfg, [] => ok cfg
-  | cfg, r :: rs => do
-    let address ← need (addressOf r.network.address)
-    let length ← need (scalarOf .U8 r.network.length)
-    let port ← need (scalarOf .Usize r.port)
-    let network ← fictionet_core.addresses.Cidr.new address length
-    match network with
-    | .Err _ => fail .panic
-    | .Ok network => do
-      let (b, cfg) ← fictionet_wire.setup.Config.route mem cfg network port
-      if b then routeAll cfg rs else fail .panic
-
-def gatewayAll : NetSetup.Config → List NetworkSpec.Port → Result NetSetup.Config
-  | cfg, [] => ok cfg
-  | cfg, g :: gs => do
-    let port ← need (scalarOf .Usize g)
-    let (b, cfg) ← fictionet_wire.setup.Config.mark_gateway mem cfg port
-    if b then gatewayAll cfg gs else fail .panic
-
-/-- The rows of memory, by `Size`, a configuration's setup is given: each row
-starts as anything, here a zero link, no gateway, the default route and a
-leaf. -/
-def setupOf (size : fictionet_wire.setup.Size) : Setup :=
-  fictionet_wire.setup.Setup.mk
-    (sliceOf (List.replicate size.ports.val zeroLink))
-    (sliceOf (List.replicate size.ports.val false))
-    (sliceOf (List.replicate size.routes.val (anyCidr, 0#usize)))
-    (sliceOf (List.replicate size.v4_nodes.val fictionet_wire.lookup.Node.LEAF))
-    (sliceOf (List.replicate size.v6_nodes.val fictionet_wire.lookup.Node.LEAF))
-
-/-- The configuration, built over the memory it is given with the translated
-setup calls. -/
-def buildOver (c : NetworkSpec.Config) (memory : Setup) : Result NetSetup.Config := do
-  let cfg ← fictionet_wire.setup.Config.new mem memory
-  let cfg ← need cfg
-  let cfg ← attachAll cfg c.links
-  let cfg ← routeAll cfg c.routes
-  gatewayAll cfg c.gateways
-
-/-- The spec's configuration, built with the translated setup calls over the
-memory the translated `Size::of` says it needs. -/
-def build (c : NetworkSpec.Config) : Result NetSetup.Config := do
-  let ports ← need (scalarOf .Usize c.links.length)
-  let v4 ← need (scalarOf .Usize (routesOf false c.routes))
-  let v6 ← need (scalarOf .Usize (routesOf true c.routes))
-  let size ← fictionet_wire.setup.Size.of ports v4 v6
-  let size ← need size
-  buildOver c (setupOf size)
-
-/-- The network's own memory for a configuration: a lane per link with a row
-for each packet it holds, and a row per link in each part of `firsts`. -/
-def tablesOf (c : NetworkSpec.Config) : Tables :=
-  fictionet_wire.Tables.mk
-    (sliceOf (c.links.map (fun l => fictionet_wire.Lane.mk (sliceOf (List.replicate l.holds none)) 0#usize)))
-    (sliceOf (List.replicate c.links.length 0#usize))
-    (sliceOf (List.replicate c.links.length none))
-    (sliceOf (List.replicate c.links.length none))
-
-/-- The configuration's sizes fit a machine word. -/
-structure Room (c : NetworkSpec.Config) : Prop where
-  links_fit : c.links.length ≤ Usize.max
-  v4_fit : routesOf false c.routes ≤ (Usize.max - 1) / 32
-  v6_fit : routesOf true c.routes ≤ (Usize.max - 1) / 128
-  routes_fit : routesOf false c.routes + routesOf true c.routes ≤ Usize.max
-  holds_fit : ∀ l ∈ c.links, l.holds ≤ Usize.max
-
-instance (c : NetworkSpec.Config) : Decidable (Room c) :=
-  if h1 : c.links.length ≤ Usize.max then
-    if h2 : routesOf false c.routes ≤ (Usize.max - 1) / 32 then
-      if h3 : routesOf true c.routes ≤ (Usize.max - 1) / 128 then
-        if h4 : routesOf false c.routes + routesOf true c.routes ≤ Usize.max then
-          if h5 : ∀ l ∈ c.links, l.holds ≤ Usize.max then
-            isTrue { links_fit := h1, v4_fit := h2, v6_fit := h3, routes_fit := h4, holds_fit := h5 }
-          else isFalse (fun h => h5 h.holds_fit)
-        else isFalse (fun h => h4 h.routes_fit)
-      else isFalse (fun h => h3 h.v6_fit)
-    else isFalse (fun h => h2 h.v4_fit)
-  else isFalse (fun h => h1 h.links_fit)
 
 /-- Postcondition of `buildOver`: `CInv` holds and all memory capacities match `memory`. -/
 structure BuildOverPost (c : NetworkSpec.Config) (memory : Setup) (cfg : NetSetup.Config) : Prop where
@@ -536,12 +423,6 @@ theorem tablesOf_spec (c : NetworkSpec.Config) (room : Room c) : TablesFit c (ta
 
 /-! ## `create` -/
 
-/-- A call's value, if it returns one. -/
-def toOption {α : Type} (r : Result α) : Option α :=
-  match r.match with
-  | .ok a => some a
-  | _ => none
-
 theorem toOption_eq {α : Type} {r : Result α} {a : α} (e : toOption r = some a) : r = ok a := by
   cases r with
   | ret x => simp only [toOption, Result.match.ok, Option.some.injEq] at e; rw [e]
@@ -554,15 +435,6 @@ theorem toOption_spec {α : Type} {r : Result α} {p : α → Prop} (h : r ⦃ x
   | ret x => exact ⟨x, by simp [toOption, Result.match.ok], (spec_ok x).1 h⟩
   | vis i k => exact absurd h (by simp [spec_vis])
   | div => exact absurd h (by simp [spec_div])
-
-/-- Creating: a configuration with room, built over the memory `Size::of`
-says it needs and handed, with the network's own memory, to `Network::new`. -/
-def create (c : NetworkSpec.Config) : Option Net :=
-  if Room c then
-    (toOption (do
-      let cfg ← build c
-      fictionet_wire.Network.new mem cfg (tablesOf c))).join
-  else none
 
 theorem create_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     (do

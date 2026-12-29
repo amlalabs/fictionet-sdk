@@ -11,14 +11,14 @@ public section
 
 /-! # `clone` of the network
 
-A clone of the network is the network itself: the same configuration, the
+A clone of the network is the network itself: the same links and routes, the
 same packets with their due times, the same clock and counts. So the same
 calls give the same results on both. This is proved for a memory whose own
 `Clone` copies.
 
-Not proved: that any memory in use is one. `Memory` keeps its rows, its
-places and its times as `Option`s, and the clone of an `Option` is the
-standard library's, which the translation has no body for.
+Not proved: that any memory in use is one. A link keeps its rows as
+`Option`s, and the clone of an `Option` is the standard library's, which the
+translation has no body for.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -59,14 +59,11 @@ theorem config_copies {m : core.clone.Clone M} {l : core.clone.Clone Links}
 
 /-- A clone of the network is the network, on any memory whose own `Clone`
 copies. -/
-theorem network_copies {m : core.clone.Clone M} {l : core.clone.Clone Links}
-    {g : core.clone.Clone Gateways} {r : core.clone.Clone Routes} {n : core.clone.Clone Nodes}
-    {lanes : core.clone.Clone Lanes} {o : core.clone.Clone Order} {p : core.clone.Clone Places}
-    {t : core.clone.Clone Times}
-    (hl : Copies l) (hg : Copies g) (hr : Copies r) (hn : Copies n) (hlanes : Copies lanes)
-    (ho : Copies o) (hp : Copies p) (ht : Copies t) :
-    Copies (Network.Insts.CoreCloneClone memory
-      (setup.Config.Insts.CoreCloneClone m memory l g r n) lanes o p t) := by
+theorem network_copies {M Packet Rows Links Routes V4 V6 : Type}
+    (memory : Memory M Packet Rows Links Routes V4 V6) {l : core.clone.Clone Links}
+    {r : core.clone.Clone Routes} {v4 : core.clone.Clone V4} {v6 : core.clone.Clone V6}
+    (hl : Copies l) (hr : Copies r) (h4 : Copies v4) (h6 : Copies v6) :
+    Copies (Network.Insts.CoreCloneClone memory l r v4 v6) := by
   intro x
   have hc : setup.Config.Insts.CoreCloneClone.clone m memory l g r n x.config = ok x.config :=
     config_copies memory (m := m) hl hg hr hn x.config
