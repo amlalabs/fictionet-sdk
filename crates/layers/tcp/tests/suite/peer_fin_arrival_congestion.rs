@@ -28,6 +28,7 @@
 //!     FlightSize`, cwnd at most ssthresh), `recover = SND.MAX - 1`, and with ECN the CWR debt
 //!     at SND.MAX (`pinEntryRed`).
 //!   * Q, the same-ACK `quietReaction`: the record changes exactly on `eceCut`, never upward,
+//!     but for cwnd in SACK recovery, which every ACK holds to what the scoreboard shows,
 //!     and a cut at one segment arms the timer one RTO out (`EceTimerOk`).
 //! - `Fld.cong_sync`: the native congestion facts the sync reads after the arrival: no
 //!   duplicate ACK counted for a FIN, the count cleared by an advancing ACK, fast recovery only
@@ -44,8 +45,8 @@ use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Bound, CWR, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Incarnation,
-    Memory, NO_RESET, Owed, RESETS, Recovery, Run, SYN, Sack, State, Syns, Tcp, URG, layout,
-    lift_seq, runs_for, wire,
+    Memory, NO_RESET, Owed, RESETS, Recovery, Repair, Run, SYN, Sack, State, Syns, Tcp, URG,
+    layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, SackBlock, Summary};
 use std::collections::{BTreeMap, BTreeSet};
@@ -569,6 +570,11 @@ struct Seen {
     before: Incarnation,
     after: Incarnation,
     lost_edge_after: u64,
+    /// ssthresh plus the octets in flight that have left the network: the most
+    /// cwnd is in SACK recovery. RFC 6675 section 5 keeps cwnd at ssthresh
+    /// (step 4.2) and sends while "cwnd - pipe >= 1 SMSS" (step C); this cwnd
+    /// counts from SND.UNA, so the same bound is ssthresh + `FlightSize` - pipe.
+    scoreboard_window: u64,
     rto_after: u64,
     now: u64,
     arrival: Arrival,
@@ -745,11 +751,15 @@ fn arrive(r: &mut Rng, l: &mut Link, case: Case, shape: Shape) -> Seen {
     l.segment(seq, ack, flags, urgent, &vec![0x61; text], options);
     let after = *l.row();
     let queue = queue_of(l);
+    let edge = l.conn().sacked.lost_edge(mss);
+    let (una, max) = (after.send.una, after.send.max);
+    let pipe = l.conn().sacked.pipe(una, max, edge, after.send_cold.rxt);
     Seen {
         case,
         before,
         after,
-        lost_edge_after: l.conn().sacked.lost_edge(mss),
+        lost_edge_after: edge,
+        scoreboard_window: after.congestion.ssthresh + (max - una).saturating_sub(pipe),
         exit_after: l.conn().recovery_exit.map(|e| (e.cwnd, e.ssthresh)),
         rto_after: l.conn().rto_ms(),
         now: l.now,
@@ -890,7 +900,14 @@ fn check_reaction(s: &Seen, f: &mut Found) {
         check_entry(s, f);
     } else if !s.adv() {
         f.hit("same ack, no entry");
-        let changed = c2.cwnd != c.cwnd
+        let held = c.recovery == Recovery::Fast
+            && c.repair == Repair::Sack
+            && !s.ece_cut()
+            && c2.cwnd == c.cwnd.min(s.scoreboard_window);
+        if held && c2.cwnd < c.cwnd {
+            f.hit("same ack, cwnd held to the scoreboard");
+        }
+        let changed = (c2.cwnd != c.cwnd && !held)
             || c2.ssthresh != c.ssthresh
             || s.after.ecn.reduced_until != s.before.ecn.reduced_until;
         if s.ece_cut() {
@@ -1567,6 +1584,40 @@ fn other_fin_3_is_false_reentry_on_repairing_text_fin() {
     for algorithm in ALGORITHMS {
         reenter_on_repairing_ack(Start::Established, algorithm, false, b"hello");
     }
+}
+
+/// The record changes on a repeated ACK without an ECN cut: in SACK recovery cwnd falls by
+/// the octets sent again since the ACK before. RFC 6675 section 5, step C.4: "The estimate of
+/// the amount of data outstanding in the network must be updated by incrementing pipe by the
+/// number of octets transmitted in (C.1)."
+#[test]
+fn close_wait_dup_leaf_1_cwnd_falls_by_what_went_again() {
+    let mut l = Link::open(Algorithm::Reno, false, true, 7);
+    l.grow(13);
+    l.write(11);
+    l.drain();
+    let (una, mss) = (l.row().send.una, l.mss());
+    assert_eq!(l.row().send.max, una + 11 * mss);
+    // The first two segments are lost, the next five arrived.
+    let block = [(una + 2 * mss, una + 7 * mss)];
+    l.ack(una, &block, false);
+    for _ in 0..19 {
+        l.drain();
+        l.ack(una, &block, false);
+    }
+    l.drain();
+    l.ack(una + mss, &block, false);
+    let ssthresh = l.row().congestion.ssthresh;
+    // Of the ten segments in flight, the four past the block are in the network.
+    assert_eq!(l.row().congestion.cwnd, ssthresh + 6 * mss);
+    assert_eq!(l.drain(), 1, "the second lost segment goes again");
+    let peer = l.peer;
+    l.seg(peer, una + mss, FIN | ACK, &[], &block);
+    let congestion = l.row().congestion;
+    assert_eq!(congestion.recovery, Recovery::Fast);
+    assert_eq!(congestion.ssthresh, ssthresh);
+    // Now that segment is in the network too.
+    assert_eq!(congestion.cwnd, ssthresh + 5 * mss);
 }
 
 /// R2 in FIN-WAIT-1 past our SYN (finWait1_bare_leaf_0; with text, other_fin_3): ECN on, no
