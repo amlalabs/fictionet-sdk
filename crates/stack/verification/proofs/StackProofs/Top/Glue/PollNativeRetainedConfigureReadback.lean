@@ -14,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-local notation "IpMem" => IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+local notation "IpMem" => IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 
 /-- The Redirect held is handed out while the routes give the router in whose place it stands, and held no more. -/
 theorem take_redirect4_host_readback {R MB : Usize} {host after}

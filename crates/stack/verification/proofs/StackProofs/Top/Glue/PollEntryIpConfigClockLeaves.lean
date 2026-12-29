@@ -31,7 +31,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 private abbrev ipMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
     R MB
 
 abbrev StackIpHost (R MB : Usize) :=
@@ -42,7 +42,7 @@ abbrev StackIpHost (R MB : Usize) :=
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 4#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 16#usize)
     (Std.Array U8 MB)
     (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
     (Std.Array fictionet_layer_ip.Pmtu6 61#usize)

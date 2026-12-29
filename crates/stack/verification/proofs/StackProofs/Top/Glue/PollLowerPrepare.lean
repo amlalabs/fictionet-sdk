@@ -34,7 +34,7 @@ private theorem path_mtu_clock_callNow (host : fictionet_layer_ip.Host (IpArena 
     (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 4#usize) (Std.Array U8 MB)
+    (Std.Array fictionet_layer_ip.icmp.Message 16#usize) (Std.Array U8 MB)
     (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) :
     fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) host (Machines.callNow now) =

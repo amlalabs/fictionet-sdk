@@ -47,8 +47,8 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
     start.udpArenas state.sockets.udp.udp m.base.udpCfg m.base.udpFacts
   linkStart : LinkStart m state.ifaceState.stack.last_now
   link : m.linkEvents = []
-  /-- IP starts with places for four owed messages. -/
-  ring : ∀ q, m.base.ipStart q → q.ring = 4
+  /-- IP starts with places for four owed messages at least. -/
+  ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   ipLog : m.ipLog = []
   ip : m.ipEvents = []
   tcpLog : m.tcpLog = []

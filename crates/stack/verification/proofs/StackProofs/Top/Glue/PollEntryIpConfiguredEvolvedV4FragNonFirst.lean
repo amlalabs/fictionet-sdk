@@ -27,7 +27,7 @@ theorem v4_frag_nonfirst_slotMatches
     {mCfg : HostConfig}
     {r0 : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {atIdx startU newTot newReach : Usize} {ecn' : U8}
     {ss0 ss3 : Slice reasm.Slot} {bs0 bs3 : Slice U8}

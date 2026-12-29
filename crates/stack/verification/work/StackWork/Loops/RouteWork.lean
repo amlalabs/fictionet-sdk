@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace fictionet_stack.Counted
 
 private abbrev routeMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
 private theorem add_route4_work {R MB : Usize} (host : AddressHost R MB) (now : U64)
     (r : fictionet_layer_ip.routes.Route4) :

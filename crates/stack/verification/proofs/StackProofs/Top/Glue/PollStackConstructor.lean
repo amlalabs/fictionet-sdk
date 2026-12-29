@@ -117,7 +117,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (arenas : lm.Arenas) (medium : fictio
   rw [StackEffect.link_layer_eq] at linkRun
   obtain ⟨_, _, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, noArp⟩ :=
     link_new_initial_fields arenas medium address sources _ link linkRun
-  obtain ⟨_, config, _, _, readConfig, ipNew⟩ := StackDifftest.configuredIpLimits_of_ip_layer ipRun
+  obtain ⟨_, config, _, _, readConfig, ipNew⟩ := StackEffect.ip_layer_some_limits ipRun
   have configEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
     Result.ok_injective (readConfig.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
   subst config

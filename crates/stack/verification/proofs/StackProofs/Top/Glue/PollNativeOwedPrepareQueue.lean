@@ -57,9 +57,9 @@ theorem ring_count_fits {entry : StackIp R MB} {frames : List StackBoundary.Fram
   have read := arena.queue_ref
   change ok entry.host.icmp.queue.to_slice = ok messages at read
   cases Library.ok_inj read
-  have fits : entry.host.icmp.count.val ≤ 4 := by simpa using arena.message_room
-  have capacity : (8#usize : Usize).val ≤ Usize.max := by scalar_tac
-  change 8 ≤ Usize.max at capacity
+  have fits : entry.host.icmp.count.val ≤ 16 := by simpa using arena.message_room
+  have capacity : (32#usize : Usize).val ≤ Usize.max := by scalar_tac
+  change 32 ≤ Usize.max at capacity
   omega
 
 end StackGlue.Poll

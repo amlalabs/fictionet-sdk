@@ -1,4 +1,5 @@
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Lemmas.StandardMessages
@@ -174,10 +175,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (source
       (clocked s0.stack).ip.host.has_pmtu6 = false ∧ (clocked s0.stack).ip.host.want_wake = core.num.U64.MAX ∧
       (clocked s0.stack).ip.host.groups4_len = 0#usize ∧
       (clocked s0.stack).ip.host.acquiring4 = .No ∧ (clocked s0.stack).ip.reasm.earliest = core.num.U64.MAX := by
-    obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
-    have limit4 : limits.addresses4 = 4#usize := by
-      unfold memory.Limits.new at limitsCall
-      rw [← Result.ok_injective limitsCall]; unfold ADDRESSES; rfl
+    have limit4 := (StackDifftest.arenaLimits_of limitsRead).addresses4
     cases (IpEffect.ip_new_effect (ipMem R0 MB0) _ _ _ _).mp ipNew with
     | created _ layoutCall _ icmpNew hostNew reasmNew hostEq reasmEq =>
       obtain ⟨_, layout⟩ := IpEffect.layout_to_run _ _ layoutCall

@@ -51,7 +51,7 @@ private abbrev ArrayIpHost (R MB : Usize) :=
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 4#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 16#usize)
     (Std.Array U8 MB)
     (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
     (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
@@ -244,7 +244,7 @@ theorem stack_new_initial_parts {R MB : Usize}
     st.link.nd.link_mtu = UScalar.cast .U32 mtu ∧
     (UScalar.cast .U32 mtu : U32).val = mtu.val ∧
     ∃ ip ipCfg limits,
-      StackDifftest.configuredIpLimits R MB = ok limits ∧
+      fictionet_stack.ip_limits R MB = ok limits ∧
       fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
       fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false ipv4Ids.seed) limits
         (StackEffect.stackIpArenas R MB) = ok (some ip) ∧
@@ -285,7 +285,7 @@ theorem stack_new_initial_parts {R MB : Usize}
           link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) link0 hll
         obtain ⟨limitsV, hlimV, hvalid⟩ := StackDifftest.configuredIpLimits_valid_of_ip_layer hipl
         obtain ⟨limits, config, hlimC, _, hcfgRead, hipNew⟩ :=
-          StackDifftest.configuredIpLimits_of_ip_layer hipl
+          StackEffect.ip_layer_some_limits hipl
         have hlimEq : limitsV = limits := Library.ok_inj (hlimV.symm.trans hlimC)
         subst limitsV
         have hcfgEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
@@ -484,7 +484,7 @@ theorem stack_new_set_loopback_parts {R MB : Usize}
     st.link.nd.link_mtu = UScalar.cast .U32 mtu ∧
     (UScalar.cast .U32 mtu : U32).val = mtu.val ∧
     ∃ ip ipCfg limits,
-      StackDifftest.configuredIpLimits R MB = ok limits ∧
+      fictionet_stack.ip_limits R MB = ok limits ∧
       fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
       fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Ids.seed) limits
         (StackEffect.stackIpArenas R MB) = ok (some ip) ∧

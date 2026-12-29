@@ -11,4 +11,4 @@ set_option autoImplicit false
 
 /-- The octets of the arena. A notation, since the types of the translation
 of `net` carry the number itself. -/
-notation "standardMessages" => (6080#usize)
+notation "standardMessages" => (24320#usize)

@@ -115,7 +115,7 @@ theorem reasm_HEAD_eq : reasm.HEAD = 128#usize := by unfold reasm.HEAD; rfl
 
 theorem reasm_SLOTS_eq : reasm.SLOTS = 4#usize := by unfold reasm.SLOTS; rfl
 
-theorem icmp_QUEUE_eq : icmp.QUEUE = 4#usize := by unfold icmp.QUEUE; exact reasm_SLOTS_eq
+theorem icmp_QUEUE_eq : icmp.QUEUE = 16#usize := by unfold icmp.QUEUE; rfl
 
 theorem v4_ICMP_eq : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
 

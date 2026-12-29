@@ -1,5 +1,6 @@
 import StackProofs.Effect.Iface.New
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -285,9 +286,7 @@ theorem bare_ip_loopback_configured_interface_quiet
       (clocked before.stack).ip.host.want_wake = core.num.U64.MAX ∧
       (clocked before.stack).ip.reasm.earliest = core.num.U64.MAX ∧
       (clocked before.stack).ip.host.config = initStackIpConfig 1500#usize true ipv4Ids.seed := by
-    obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv limitsRead
-    have hLim4 : limits.addresses4 = 4#usize := by
-      unfold memory.Limits.new at hLim; rw [← Result.ok_injective hLim]; unfold ADDRESSES; rfl
+    have hLim4 := (StackDifftest.arenaLimits_of limitsRead).addresses4
     cases (IpEffect.ip_new_effect (ipMem R0 MB0) _ _ _ _).mp ipNew with
     | created _ hLay _ icmpNew hostNew reasmNew hostEq reasmEq _ _ _ =>
       obtain ⟨_, lay⟩ := IpEffect.layout_to_run _ _ hLay

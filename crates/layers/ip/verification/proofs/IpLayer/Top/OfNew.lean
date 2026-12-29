@@ -4,7 +4,7 @@ import IpLayer.Lemmas.Host.RedirOf
 import IpLayer.Top.Layout
 import IpLayer.Top.Waiting
 
-/-! # What a new IP holds: four places for owed messages, no reassembly, no Redirect -/
+/-! # What a new IP holds: the places for owed messages it was asked for, no reassembly, no Redirect -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip IpLayerWire IpLayerHost IpLayerMoves
 
@@ -15,13 +15,6 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-
-theorem limits_messages {data : Usize} (run : memory.Limits.new data = ok limits) :
-    limits.messages = 4#usize := by
-  unfold memory.Limits.new at run
-  rw [← Result.ok_injective run]
-  unfold icmp.QUEUE reasm.SLOTS
-  rfl
 
 theorem ring_of_new (new : Ip.new mem config limits arenas = ok (some s)) (run : Ip.configured mem s = ok out) :
     out.host.icmp.count = limits.messages := by

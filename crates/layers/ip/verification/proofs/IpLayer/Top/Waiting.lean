@@ -17,13 +17,6 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem limits_slots {data : Usize} {limits : memory.Limits}
-    (run : memory.Limits.new data = ok limits) : limits.slots = 4#usize := by
-  unfold memory.Limits.new at run
-  rw [← Result.ok_injective run]
-  unfold reasm.SLOTS
-  rfl
-
 theorem slots_of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (new : Ip.new mem config limits arenas = ok (some s))
     (run : Ip.configured mem s = ok out) : out.reasm.count = limits.slots := by

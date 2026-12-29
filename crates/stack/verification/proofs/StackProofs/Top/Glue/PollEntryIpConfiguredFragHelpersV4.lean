@@ -21,7 +21,7 @@ variable {R MB : Usize}
 abbrev IpReasmF4 (R MB : Usize) :=
   reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- Build `ReasmInv mem cfg` when only slot `atIdx` changed (same phase/deadline/key/turn)

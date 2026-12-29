@@ -29,7 +29,7 @@ theorem stack_copies (R MB : Usize) {link : core.clone.Clone lm.State} (copies :
   intro x
   have hl := copies x.link
   have hi := IpClone.arrays_copies (m := IpArena.Insts.CoreCloneClone R MB)
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) x.ip
   dsimp only [fictionet_layer_ip.Ip.Insts.CoreCloneClone] at hi
   simp [Stack.Insts.CoreCloneClone.clone, hl, hi]

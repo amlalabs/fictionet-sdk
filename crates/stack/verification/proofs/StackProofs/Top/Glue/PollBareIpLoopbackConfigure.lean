@@ -1,5 +1,6 @@
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Effect.Stack.ConfigureLookups
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollInitialIface
@@ -113,12 +114,7 @@ private theorem bare_ip_loopback_fresh (s : ifaceOn! lm R0 MB0)
       s.stack.ip.host.want_wake = core.num.U64.MAX ∧
       s.stack.ip.host.has_pmtu4 = false ∧ s.stack.ip.host.redirect4_set = false ∧
       s.stack.ip.host.has_pmtu6 = false ∧ s.stack.ip.reasm.earliest = core.num.U64.MAX := by
-    obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
-    have limit4 : limits.addresses4 = 4#usize := by
-      unfold memory.Limits.new at limitsCall
-      rw [← Result.ok_injective limitsCall]
-      unfold ADDRESSES
-      rfl
+    have limit4 := (StackDifftest.arenaLimits_of limitsRead).addresses4
     cases (IpEffect.ip_new_effect (ipMem R0 MB0) _ _ _ _).mp ipNew with
     | created _ layoutCall _ icmpNew hostNew reasmNew hostEq reasmEq =>
       obtain ⟨_, layout⟩ := IpEffect.layout_to_run _ _ layoutCall

@@ -130,7 +130,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! l
         prepare_link_returns (s := mid) (by rw [shape]; exact askedLive)
       have lastIp : last.ip = ip := by rw [lastShape, shape]; exact askedIp
       have held : ∀ r, ∃ kept, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           last.ip last.last_now r = ok kept := fun r => deferred_for_returns r (lastIp ▸ ipNext)
       obtain ⟨linkWake, linkWakes, _⟩ := pack.m₁.wake lastLive
       change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
@@ -157,7 +157,7 @@ private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : 
     (needs : tx.Stack.needs_ip_drain lm.mem s = ok b) :
     ∃ plan mid, (if b then tx.Stack.prepare_lower_ip lm.mem s else do
       let h ← fictionet_layer_ip.Host.path_mtu_clock
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.host s.last_now
       ok (none, { s with ip := { s.ip with host := h } })) = ok (plan, mid) := by
   cases b with
@@ -168,7 +168,7 @@ private theorem prepare_after_link_returns (ipMtu : cfg.mtu.val = mtu.val) {s : 
     have skips := ip_prepare_when_stack_skips s needs (clock.trans (Nat.min_le_left _ _))
     obtain ⟨host, clocked, _⟩ := Library.bind_ok_inv (skips.symm.trans ran)
     change fictionet_layer_ip.Host.path_mtu_clock
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.ip.host s.last_now = _ at clocked
     simp only [Bool.false_eq_true, ↓reduceIte, clocked, Std.bind_ok]
     exact ⟨_, _, rfl⟩

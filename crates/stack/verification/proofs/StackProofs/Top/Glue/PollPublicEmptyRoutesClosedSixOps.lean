@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Top.Glue.IpSameReading
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -102,13 +103,7 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
-  have hLim6 : limits.addresses6 = 4#usize := by
-    unfold StackDifftest.configuredIpLimits at hLimCfg
-    pop hLimCfg
-    unfold fictionet_layer_ip.memory.Limits.new at hLimCfg
-    cases Library.ok_inj hLimCfg
-    unfold fictionet_layer_ip.ADDRESSES
-    rfl
+  have hLim6 := (StackDifftest.arenaLimits_of hLimCfg).addresses6
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hIpCfg
   have hNewRun := IpEffect.ip_new_to_run (ipMem R MB) _ limits (StackEffect.stackIpArenas R MB) (some ip0) hIpNew
   cases hNewRun with

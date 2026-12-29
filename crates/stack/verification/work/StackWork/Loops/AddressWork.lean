@@ -17,7 +17,7 @@ abbrev AddressHost (R MB : Usize) := fictionet_layer_ip.Host (fictionet_stack.Ip
     (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize)
     (Array fictionet_layer_ip.reasm.Slot 4#usize) (Array U8 R)
-    (Array fictionet_layer_ip.icmp.Message 4#usize) (Array U8 MB)
+    (Array fictionet_layer_ip.icmp.Message 16#usize) (Array U8 MB)
     (Array fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize)
 
 theorem Stack.all_addresses_loop_rounds_le {R MB : Usize} (host : AddressHost R MB)

@@ -25,7 +25,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace fictionet_stack.Counted
 
 private abbrev ipMem (RA MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 RA MB
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 RA MB
 
 /-- The work of installing one IPv4 address with `places` places in the ARP table. -/
 private noncomputable def ipv4RoundWork (places : Nat) : Nat :=

@@ -26,13 +26,13 @@ variable {R MB : Usize}
 /-- The host's part of IP, as the stack holds it. -/
 abbrev IpHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
-    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize)
+    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize)
     (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- IP, as the stack holds it. -/
 abbrev IpHeld (R MB : Usize) :=
   Ip (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
-    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize)
+    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize)
     (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- The addresses given one by one to the host. -/

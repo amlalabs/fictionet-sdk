@@ -24,7 +24,7 @@ theorem selected_le_lower {p : PublicProfile} {state : p.State} {wake link ip : 
   have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _
       state.ifaceState.stack.link = ok link := linkRun
   have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
       state.ifaceState.stack.ip = ok ip := ipRun
   have run : Stack.lower_wake p.link.mem state.ifaceState.stack = ok (if link < ip then link else ip) := by
     rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]

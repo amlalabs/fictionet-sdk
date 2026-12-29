@@ -25,8 +25,8 @@ namespace StackAccept
 variable {p : PublicProfile} {g : Program} {m : PublicModel p}
 
 structure MessagesStand (state : p.State) (m : PublicModel p) (g : Program) : Prop where
-  /-- IP started with places for four owed messages. -/
-  ring : ∀ q, m.base.ipStart q → q.ring = 4
+  /-- IP started with places for four owed messages at least. -/
+  ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   changed : ChangedHeld state.ifaceState g
   frames : FramesHeld state g
 

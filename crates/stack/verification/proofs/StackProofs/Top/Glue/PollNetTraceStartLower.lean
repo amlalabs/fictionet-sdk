@@ -51,7 +51,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
     (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
       IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
-      ∀ q, ipStart q → q.ring = 4 := by
+      ∀ q, ipStart q → 4 ≤ q.ring := by
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address sources ports ipv4Ids dev dev' now s made
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made
@@ -64,7 +64,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
       rfl
     rw [← read, ← atStart.inv.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
-  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact congrArg UScalar.val facts.ip_ring⟩
+  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact facts.ip_ring⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)

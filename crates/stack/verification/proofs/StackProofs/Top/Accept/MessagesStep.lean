@@ -57,13 +57,14 @@ private theorem AsksAnswer.packet {f : List U8} (plain : AsksAnswer g held most 
 
 /-- IP has the places for owed messages that it started with. -/
 theorem owed_places {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (starts : ∀ q, m.base.ipStart q → q.ring = 4) : state.ifaceState.stack.ip.host.icmp.count.val = 4 := by
+    (starts : ∀ q, m.base.ipStart q → 4 ≤ q.ring) : 4 ≤ state.ifaceState.stack.ip.host.icmp.count.val := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
   obtain ⟨_, start, same⟩ := routedRuns_ring at_.runs.runs
-  exact at_.inv.ringFrozen.symm.trans (same.trans (starts _ start.2.2.2.2.2.2.2.2))
+  rw [← at_.inv.ringFrozen, same]
+  exact starts _ start.2.2.2.2.2.2.2.2
 
 theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (bare : state.ifaceState.stack.link.medium = .Ip) (ring : ∀ q, m.base.ipStart q → q.ring = 4)
+    (bare : state.ifaceState.stack.link.medium = .Ip) (ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring)
     (at_ : Answering g clock held most past owed state.ifaceState.stack state.sockets) (few : owed.length < 4) {frame : Slice U8}
     (plain : AsksAnswer g held most frame.val)
     (errors : ¬ PlainEcho held most frame.val → ((past ++ [frame.val]).filter notEcho).length ≤ 10)
@@ -76,7 +77,7 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
   obtain rfl : netsOf e4 = held := atSt.inv.reading.2.2.1 ▸ at_.nets
   obtain ⟨-, -, time⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
   obtain ⟨owed', left⟩ := frame_left (s := state.ifaceState.stack) atSt ⟨_, _, _, _, PublicPollAt.udpSince reached⟩ bare (packet.2.2.2.2.1.trans at_.limit) at_.owes
-    (by rw [owed_places reached ring, ← at_.owes.messages]; exact (List.length_filter_le ..).trans_lt few)
+    (by rw [← at_.owes.messages]; exact ((List.length_filter_le ..).trans_lt few).trans_le (owed_places reached ring))
     (plain.imp_right fun none_ => by
       have echo : octet frame.val 9 ≠ 1 := by
         rcases none_ with udp | other

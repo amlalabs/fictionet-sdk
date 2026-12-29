@@ -11,7 +11,7 @@ namespace StackDriven
 variable {R MB : Usize}
 
 abbrev ipMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
 /-- **IP's arenas, as the stack holds them, are slices.** -/
 theorem ipMem_laws : IpLayerWire.MemLaws (ipMem R MB) where

@@ -62,7 +62,7 @@ private def unpackHold6 {R MB : Usize}
       (U32 × Option U32) × (U128 × U128 × Option U128) × icmp.Limit × icmp.Limit ×
       icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
         (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-        (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+        (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
         (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) ×
       (U32 × U32) × Usize × Usize × Usize × Usize ×
       U64 × U64 × U64 × Array routes.Route4 8#usize × Array routes.Route6 8#usize × U64 ×

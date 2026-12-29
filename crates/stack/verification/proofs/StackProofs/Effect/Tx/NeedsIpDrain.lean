@@ -24,7 +24,7 @@ theorem needs_ip_drain_eq (self : stackOn! lm R MB) :
     tx.Stack.needs_ip_drain lm.mem self = (do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       self.ip.reasm
   let queued := (self.ip.host.icmp.len ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
   ok ((queued != 0#usize || (i <= self.last_now)) || (self.ip.host.want_wake <= self.last_now))) := by
@@ -45,7 +45,7 @@ variable {R MB : Usize}
 theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_ip_drain m.mem s = ok true) ∧
@@ -61,7 +61,7 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         ∃ deadline,
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
             s'.ip = ok deadline ∧
           deadline = core.num.U64.MAX) := by
   let mem := StackEffect.stackMem R MB
@@ -123,7 +123,7 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
     let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
-    let memInst := (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+    let memInst := (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
     have hclk : ∃ h1, fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) = ok h1 ∧
         h1 = { h0 with now := h1.now } := by
       rw [IpLayerPmtu.path_mtu_clock_eq]

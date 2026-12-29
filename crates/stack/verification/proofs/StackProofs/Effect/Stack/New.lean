@@ -23,7 +23,7 @@ abbrev StackIpArenas (R MB : Usize) :=
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
     (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 4#usize)
+    (Std.Array fictionet_layer_ip.icmp.Message 16#usize)
     (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
@@ -34,7 +34,7 @@ def stackIpArenas (R MB : Usize) : StackIpArenas R MB :=
     routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
     slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
     reassembly := Std.Array.repeat R 0#u8
-    messages := Std.Array.repeat 4#usize fictionet_layer_ip.icmp.NO_MESSAGE
+    messages := Std.Array.repeat 16#usize fictionet_layer_ip.icmp.NO_MESSAGE
     message_bytes := Std.Array.repeat MB 0#u8
     path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
     path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
@@ -47,15 +47,12 @@ def keyedIpConfig (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) : Result ficti
 /-- A successful IP constructor uses the limits computed from its configured arenas. -/
 theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize} {ip : StackIp R MB}
     (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
-    ∃ data limits config,
-      arena_data R MB = ok data ∧
-      fictionet_layer_ip.memory.Limits.new data = ok limits ∧
+    ∃ limits config,
+      ip_limits R MB = ok limits ∧
       fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
       keyedIpConfig mtu ipv4Key = ok config ∧
       fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) = ok (some ip) := by
   unfold ip_layer at run
-  rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨data, hdata, run⟩ := run
   rw [StackDifftest.do_eq_ok_iff] at run
   obtain ⟨limits, hlimits, run⟩ := run
   simp only at run
@@ -75,7 +72,7 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize
   | created valid =>
     rw [hmtu] at valid
     obtain ⟨_, _, _, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
-    exact ⟨data, limits, config, hdata, hlimits, lok.reassemblesCall, hconfig, hnew⟩
+    exact ⟨limits, config, hlimits, lok.reassemblesCall, hconfig, hnew⟩
 
 theorem new_eq
   (R MB : Usize) (arenas : lm.Arenas)

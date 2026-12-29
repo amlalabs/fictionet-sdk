@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 private abbrev ConfigureHost (R MB : Usize) :=
   Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize)
-    (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
+    (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 def unpackConfigureKept4
     (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×

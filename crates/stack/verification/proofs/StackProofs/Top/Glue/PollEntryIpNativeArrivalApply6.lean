@@ -253,7 +253,7 @@ theorem IpNativeEvolvedInv.with_set_now_later
   let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
   let h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
     { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
   have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by

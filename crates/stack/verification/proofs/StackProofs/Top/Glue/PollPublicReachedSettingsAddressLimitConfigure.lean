@@ -1,5 +1,6 @@
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 import StackProofs.Top.Glue.IpSameReading
@@ -160,14 +161,10 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
         refine (stack_configure_keeps_table_limits configured).trans ?_
         change tableLimits ip.host = _
         obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
-        unfold StackDifftest.configuredIpLimits at asked
-        pop asked
-        unfold memory.Limits.new at asked
-        cases Library.ok_inj asked
+        have asked := StackDifftest.arenaLimits_of asked
         have sized := IpLayerTop.layout_of laid
-        rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6]
-        unfold ADDRESSES routes.ROUTES
-        rfl
+        rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6,
+          asked.addresses4, asked.addresses6, asked.routes4, asked.routes6]
 
 #print axioms stack_configure_keeps_table_limits
 #print axioms iface_new_table_limits

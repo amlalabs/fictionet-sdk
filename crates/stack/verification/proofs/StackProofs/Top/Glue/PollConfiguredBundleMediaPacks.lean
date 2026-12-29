@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.StartTick
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollIpStaticExpire
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollInitialIface
@@ -273,7 +274,7 @@ theorem staticIpBundlePack_of_new {R MB : Usize} {D : Type}
       ipCfg hBuild 1#u64
   rw [ipBackUp_eq_pairBack] at hMeets
   subst Rel
-  rw [StackDifftest.configuredIpLimits_slots hLimits] at hStart hMeets
+  rw [(StackDifftest.arenaLimits_of hLimits).slots.trans IpLayerTop.reasm_slots_eq.symm] at hStart hMeets
   rw [← hIpEq] at hStart
   let pack : IpBundlePack R MB s.stack.ip s.cx.device_ip_mtu FictionetSpec.Ip.Host.Whole.Ev :=
     { r₂ := IpLayerTop.ipRfcIds4 (initStackIpConfig mtu caps.loopback ipv4Ids.seed)

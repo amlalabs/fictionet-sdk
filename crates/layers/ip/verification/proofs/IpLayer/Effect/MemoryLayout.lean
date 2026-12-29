@@ -1,7 +1,7 @@
 import FictionetLayerIp
 import CodecMeaning
 import CoreProofs.Effect.Sizes.SatMulUsize
-import IpLayer.Effect.ReplyBytes
+import IpLayer.Top.ReplyBytes
 
 /-! # `memory::layout`, the one place proofs read it
 

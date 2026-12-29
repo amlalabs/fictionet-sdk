@@ -23,7 +23,7 @@ variable {p : PublicProfile} {g : Program} {most : Nat} {start : p.State} {m : P
 structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p) : Prop where
   reached : PublicReached p state m
   bare : m.base.medium = .Ip
-  ring : ∀ q, m.base.ipStart q → q.ring = 4
+  ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   applied : state.ifaceState.changed = false
   given : GivenHeld state.ifaceState.cx g
   frames : FramesTell (g.got.map (·.2)) state.ifaceState.stack.ip

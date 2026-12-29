@@ -1,13 +1,13 @@
 import FictionetStack.Groups.arena_mtu
 import FictionetStack.Groups.iface_held_mtu
 import IpLayer.Top.ArenaParts
-import IpLayer.Top.LimitsNew
+import IpLayer.Top.LimitsSuit
 import StackProofs.Lemmas.IpLayerNew
 
 /-! # When `ip_layer` makes the IP layer, and the MTU its arenas take
 
 The stack cuts its two arenas, `R` octets of reassembly and `MB` octets of
-ICMP messages, in four parts each. `arena_mtu` is the largest link MTU the
+ICMP messages, in four parts and in 4 to 16. `arena_mtu` is the largest link MTU the
 parts take, and `ip_layer` makes the layer exactly where the data they take
 suits the MTU. -/
 
@@ -46,20 +46,22 @@ room of its arenas suits. -/
 theorem ip_layer_answers (R MB mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
     ∃ made, ip_layer R MB mtu ipv4Key = ok made ∧
       (made.isSome ↔ 68 ≤ mtu.val ∧ RoomSuits (arenaData R MB) mtu.val) := by
-  obtain ⟨data, dataRun, dataVal⟩ := arena_data_val R MB
-  obtain ⟨limits, valid, limitsRun, validRun, suits⟩ := IpLayerLimitsValid.limits_new_valid (data := data) mtu
-    (dataVal ▸ arenaData_whole R MB) (dataVal ▸ arenaData_le R MB)
-  rw [dataVal] at suits
+  obtain ⟨limits, limitsRun, asked⟩ := ip_limits_val R MB
+  have places := arenaMessages_bounds R MB
+  obtain ⟨valid, validRun, suits⟩ := IpLayerLimitsValid.limits_valid_iff_suits mtu
+    asked.slots (by rw [asked.messages]; omega) (asked.messages ▸ places.2)
+    (asked.data ▸ arenaData_whole R MB) (asked.data ▸ arenaData_le R MB)
+  rw [asked.data] at suits
   by_cases low : 68 ≤ mtu.val
   swap
-  · exact ⟨none, ip_layer_none_below R MB mtu data limits dataRun limitsRun (by omega) ipv4Key,
+  · exact ⟨none, ip_layer_none_below R MB mtu limits limitsRun (by omega) ipv4Key,
       by simp [low]⟩
   cases valid with
   | false =>
-    exact ⟨none, ip_layer_none_of_limits_invalid R MB mtu data limits dataRun limitsRun validRun ipv4Key,
+    exact ⟨none, ip_layer_none_of_limits_invalid R MB mtu limits limitsRun validRun ipv4Key,
       by simpa [low] using suits⟩
   | true =>
-    obtain ⟨ip, _, run, _⟩ := ip_layer_some_of_limits_valid R MB mtu data limits dataRun limitsRun
+    obtain ⟨ip, _, run, _⟩ := ip_layer_some_of_limits_valid R MB mtu limits limitsRun
       validRun low ipv4Key
     exact ⟨some ip, run, by simpa [low] using suits⟩
 

@@ -9,7 +9,7 @@ import Library
 An owed ICMP message has the place of the longest datagram a reassembly slot
 puts back together: the data of the slot and the IPv6 header, 40 octets.
 `data_answered` reads the same the other way: the data, in whole blocks of
-eight octets, that each of the `QUEUE` places of an arena answers. -/
+eight octets, that each of the places of an arena answers. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -30,19 +30,19 @@ theorem reply_bytes_val (data : Usize) (room : data.val + 40 ≤ Usize.max) :
   rw [IpLayerTop.v6_header_eq]
   exact ⟨place, by simp only [leastRun, Std.bind_ok, fits, ↓reduceIte, placeRun], placeVal⟩
 
-/-- The data octets each of the four message places of an arena of `arena` octets answers. -/
-def dataAnswered (arena : Nat) : Nat := (arena / 4 - 40) / 8 * 8
+/-- The data octets each of the `places` message places of an arena of `arena` octets answers. -/
+def dataAnswered (arena places : Nat) : Nat := (arena / places - 40) / 8 * 8
 
-theorem dataAnswered_whole (arena : Nat) : dataAnswered arena % 8 = 0 := by unfold dataAnswered; omega
+theorem dataAnswered_whole (arena places : Nat) : dataAnswered arena places % 8 = 0 := by unfold dataAnswered; omega
 
 /-- `data_answered` always answers, and answers `dataAnswered`. -/
-theorem data_answered_val (arena : Usize) :
-    ∃ data, memory.data_answered arena icmp.QUEUE = ok data ∧ data.val = dataAnswered arena.val := by
-  obtain ⟨place, placeRun, placeVal⟩ := Library.ok_of_spec (Usize.div_spec (x := arena) (y := 4#usize) (by decide))
-  replace placeVal : place.val = arena.val / 4 := placeVal
+theorem data_answered_val (arena : Usize) {places : Usize} (some : places.val ≠ 0) :
+    ∃ data, memory.data_answered arena places = ok data ∧ data.val = dataAnswered arena.val places.val := by
+  obtain ⟨place, placeRun, placeVal⟩ := Library.ok_of_spec (Usize.div_spec (x := arena) (y := places) some)
+  replace placeVal : place.val = arena.val / places.val := placeVal
   unfold memory.data_answered dataAnswered
-  rw [icmp_QUEUE_eq, IpLayerTop.v6_header_eq]
-  simp only [show ¬ ((4#usize : Usize) = 0#usize) by decide, ↓reduceIte, placeRun, Std.bind_ok, ← placeVal]
+  rw [IpLayerTop.v6_header_eq]
+  simp only [show ¬ places = 0#usize from fun none_ => some (by simp [none_]), ↓reduceIte, placeRun, Std.bind_ok, ← placeVal]
   by_cases small : place ≤ 40#usize
   · have small' : place.val ≤ 40 := small
     exact ⟨0#usize, by simp only [small, ↓reduceIte], by simp; omega⟩

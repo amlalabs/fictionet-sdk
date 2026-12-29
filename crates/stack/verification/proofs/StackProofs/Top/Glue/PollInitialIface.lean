@@ -276,7 +276,7 @@ def InitialIfaceReadback {R MB : Usize} {D : Type}
     (s.stack.last_now = 0#u64 → s.stack.link = link0) ∧
     s.cx.device_ip_mtu = UScalar.cast .U32 mtu ∧
     s.cx.device_ip_mtu.val = mtu.val ∧
-    StackDifftest.configuredIpLimits R MB = ok limits ∧
+    fictionet_stack.ip_limits R MB = ok limits ∧
     fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
     fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu caps.loopback ipv4Ids.seed) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip0) ∧

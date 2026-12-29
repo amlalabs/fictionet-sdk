@@ -49,8 +49,7 @@ theorem standard_arena_ip_layer_some (ipv4Key : Std.Array U8 32#usize) :
       fictionet_layer_ip.payload_limits 1500#usize = ok p ∧
       ip.host.payload_max = p := by
   obtain ⟨limits, hLim, hValid⟩ := StackDifftest.standard_limits_valid
-  exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize standardMessages 1500#usize
-    1480#usize limits StackDifftest.standard_data
+  exact StackDifftest.ip_layer_some_of_limits_valid 7172#usize standardMessages 1500#usize limits
     hLim hValid (by decide) ipv4Key
 
 /-- Any `InterfaceOf.new 7172#usize standardMessages` caps `device_ip_mtu` at `1500`. -/

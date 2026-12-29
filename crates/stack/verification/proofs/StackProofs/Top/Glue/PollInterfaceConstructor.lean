@@ -102,13 +102,15 @@ theorem takes_device_answers (R MB : Usize) (caps : device.DeviceCapabilities) (
   obtain ⟨mtuVal, station⟩ := reads _ _ _ rfl
   obtain ⟨used, usedRun, usedVal⟩ := StackDifftest.held_mtu_val mtu R MB
   rw [mtuVal, ← usedMtu] at usedVal
-  obtain ⟨data, dataRun, dataVal⟩ := StackDifftest.arena_data_val R MB
-  obtain ⟨limits, valid, limitsRun, validRun, suits⟩ := IpLayerLimitsValid.limits_new_valid (data := data) used
-    (dataVal ▸ StackDifftest.arenaData_whole R MB) (dataVal ▸ StackDifftest.arenaData_le R MB)
-  rw [dataVal, usedVal] at suits
+  obtain ⟨limits, limitsRun, asked⟩ := StackDifftest.ip_limits_val R MB
+  have places := StackDifftest.arenaMessages_bounds R MB
+  obtain ⟨valid, validRun, suits⟩ := IpLayerLimitsValid.limits_valid_iff_suits used
+    asked.slots (by rw [asked.messages]; omega) (asked.messages ▸ places.2)
+    (asked.data ▸ StackDifftest.arenaData_whole R MB) (asked.data ▸ StackDifftest.arenaData_le R MB)
+  rw [asked.data, usedVal] at suits
   have least : (UScalar.cast .Usize fictionet_layer_link.MIN_DEVICE_MTU : Usize).val = 68 := by
     rw [U32.cast_Usize_val_eq]; decide +kernel
-  simp only [Std.uncurry, usedRun, LinkEffect.station_allowed_spec, dataRun, limitsRun, validRun, lift, Std.bind_ok]
+  simp only [Std.uncurry, usedRun, LinkEffect.station_allowed_spec, limitsRun, validRun, lift, Std.bind_ok]
   refine ⟨_, rfl, ?_⟩
   simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, station, suits]
   have low : used ≥ (UScalar.cast .Usize fictionet_layer_link.MIN_DEVICE_MTU : Usize) ↔ 68 ≤ usedMtu R MB caps := by

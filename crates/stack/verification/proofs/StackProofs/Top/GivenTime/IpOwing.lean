@@ -46,9 +46,9 @@ def owed : StackBoundary.Frame := ⟨IpLayerWire.addrOf (.V6 router), IpLayerWir
 /-- One place, which holds the message. -/
 def ring (room : 40 ≤ MB.val) :
     icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
-      (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize)
+      (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize)
       (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) where
-  queue := Array.repeat 4#usize ⟨40#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩
+  queue := Array.repeat 16#usize ⟨40#usize, .V6 router, 0#usize, 0#usize, 0#u32⟩
   bytes := .from (octets ++ List.replicate (MB.val - 40) 0#u8) (by simp [octets]; omega)
   count := 1#usize
   size := 40#usize

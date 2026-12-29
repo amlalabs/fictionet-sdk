@@ -3,6 +3,7 @@ import IpLayer.Top.Idle
 import IpLayer.Top.OfNew
 import IpLayer.Top.PutOff
 import IpLayer.Top.Waiting
+import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollNativeConfigureOwed
@@ -69,19 +70,18 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
     (made : InitialIfaceFacts arenas driver address sources ipv4Ids dev now s dev') : s.stack.ip.reasm.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
-  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
   rw [same]
-  exact (IpLayerTop.slots_of_new new configured).trans (IpLayerTop.limits_slots limits)
+  exact (IpLayerTop.slots_of_new new configured).trans (StackDifftest.arenaLimits_of limits).slots
 
-/-- A new interface's IP has places for four owed messages. -/
+/-- A new interface's IP has places for four owed messages at least. -/
 theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : time.Instant} {s : ifaceOn! lm R MB}
-    (made : InitialIfaceFacts arenas driver address sources ipv4Ids dev now s dev') : s.stack.ip.host.icmp.count = 4#usize := by
+    (made : InitialIfaceFacts arenas driver address sources ipv4Ids dev now s dev') : 4 ≤ s.stack.ip.host.icmp.count.val := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
-  obtain ⟨_, _, limits⟩ := Library.bind_ok_inv limits
   rw [same]
-  exact (IpLayerTop.ring_of_new new configured).trans (IpLayerTop.limits_messages limits)
+  exact (StackDifftest.arenaMessages_bounds R MB).1.trans_eq
+    ((congrArg _ (IpLayerTop.ring_of_new new configured)).trans (StackDifftest.arenaLimits_of limits).messages).symm
 
 /-- A new interface's IP has no Redirect in force and no reassembly open. -/
 theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}

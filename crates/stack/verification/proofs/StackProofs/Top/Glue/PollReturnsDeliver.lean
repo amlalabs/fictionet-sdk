@@ -135,7 +135,7 @@ theorem hosts_deliver_returns (s : stackOn! lm R MB) (u told : StackDriven.Trans
           lm.mem
           s.link s.last_now { bytes := frame } = _ at linkRan
         change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           s.ip s.last_now packet = _ at ipRan
         unfold Stack.deliver_frame deliver_ip_packet
         simp only [linkRan, first.goes_on, ipRan, bind_ok, uncurry_apply_pair, kind, hosts, answered, Bool.false_eq_true, ↓reduceIte, due]

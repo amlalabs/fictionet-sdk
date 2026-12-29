@@ -27,7 +27,7 @@ structure AnsweringAt (g : Program) (clock : Int) (held : List (Nat × Nat)) (mo
   reached : PublicReached p state m
   synced : PublicSynced p state m
   bare : m.base.medium = .Ip
-  ring : ∀ q, m.base.ipStart q → q.ring = 4
+  ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   answering : Answering g clock held most past owed state.ifaceState.stack state.sockets
   /-- Link has no notice for IP. -/
   silent : state.ifaceState.stack.link.owed_up_len = 0#usize

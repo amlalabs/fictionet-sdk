@@ -98,7 +98,7 @@ theorem PollLive.acquiring {s : p.State} (live : PollLive b s) (active : Bool) :
       · exact ⟨_, _, staged.ip⟩
       · exact ⟨_, _, aligned.ip⟩
     have returns : ∀ on, ∃ ip', fictionet_layer_ip.Ip.set_acquiring4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
         s.ifaceState.stack.ip on = ok ip' := fun on => let ⟨ip', run, _⟩ := ip.set_acquiring4_step on; ⟨ip', run⟩
     unfold Stack.set_acquiring4
     split

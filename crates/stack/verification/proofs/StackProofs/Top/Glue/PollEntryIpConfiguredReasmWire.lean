@@ -189,7 +189,7 @@ theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig}
 theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
     {r : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {qr : List (Key × FictionetSpec.Ip.Host.Reassembly)}
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
