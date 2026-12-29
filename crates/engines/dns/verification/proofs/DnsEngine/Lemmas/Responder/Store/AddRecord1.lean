@@ -442,20 +442,12 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       simp only [Slice.len_val, Slice.length]; exact this
     · scalar_tac
 
-/-- The record `rec`, owned by the valid name `n`, held by zone `zone` of `s'`
-as an RR of its TYPE. -/
-structure AddedRR (s' : responder.Server M Z R B O S X) (zone : Usize) (rec : responder.store.Data)
-    (n : Dns.Name) : Prop where
-  valid : Dns.Name.Valid n
-  flat : wireOf rec.owner.val = n.flat
-  held : ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 rec.kind ∧ Dns.Name.Equiv y.name n
-
 /-- What `add_record` leaves besides the invariant: accepted, the zone holds
-an RR of the record's TYPE owned by its owner; refused, nothing read changed
-(`Kept`). -/
-structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (rec : responder.store.Data)
+an RR of the record's TYPE owned by its owner `n`; refused, nothing read
+changed (`Kept`). -/
+structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (n : Dns.Name) (kind : U16)
     (res : core.result.Result Unit responder.Refusal) : Prop where
-  added : res = .Ok () → ∃ n, AddedRR MI s' zone rec n
+  added : res = .Ok () → ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 kind ∧ Dns.Name.Equiv y.name n
   kept : ∀ e, res = .Err e → Kept MI s s'
   grows : Grows MI s s'
 

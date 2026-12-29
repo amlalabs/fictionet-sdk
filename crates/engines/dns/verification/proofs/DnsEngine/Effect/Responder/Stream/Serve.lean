@@ -143,16 +143,15 @@ inductive Serves (mem : responder.Memory M Z R B O S X) (stream : Slice Std.U8)
         ask = ok (responder.Outcome.NoRoom length, server1, buffer1)) :
       Serves mem stream ask st turn { st with server := server1, buffer := buffer1 }
         (.BufferFull length)
-  /-- A question about a missing name: the loop stops and says how long the name
-  in `buffer` is. -/
-  | wanting {st : ServeState M Z R B O S X} {turn taken length : Std.Usize}
+  /-- A question about a missing name: the loop stops and says which. -/
+  | wanting {st : ServeState M Z R B O S X} {turn taken : Std.Usize} {nm : names.Name}
       {sm : fictionet_proto_dns.dns_framing.StreamMessage}
       {server1 : responder.Server M Z R B O S X} {buffer1 : Slice Std.U8}
       (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
       (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
-        ask = ok (responder.Outcome.Missing length, server1, buffer1)) :
+        ask = ok (responder.Outcome.Missing nm, server1, buffer1)) :
       Serves mem stream ask st turn { st with server := server1, buffer := buffer1 }
-        (.Missing length)
+        (.Missing nm)
 
 private theorem tuple_inj {s t : ServeState M Z R B O S X} {a b : responder.stream.Stop}
     (h : s.tuple a = t.tuple b) : s = t ∧ a = b := by
@@ -232,9 +231,9 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
             (Eq.mp ok.injEq e)
           subst h1 h2
           exact .crowded within framed hans
-        | Missing length =>
+        | Missing nm =>
           obtain ⟨h1, h2⟩ := tuple_inj
-            (s := { st with server := server1, buffer := buffer1 }) (a := .Missing length)
+            (s := { st with server := server1, buffer := buffer1 }) (a := .Missing nm)
             (Eq.mp ok.injEq e)
           subst h1 h2
           exact .wanting within framed hans

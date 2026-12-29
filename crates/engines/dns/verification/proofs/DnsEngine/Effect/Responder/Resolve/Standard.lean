@@ -8,8 +8,8 @@ A standard query with one question and EDNS version 0 or none: REFUSED for
 a QCLASS of 0 or of 254 and above; otherwise the answer `follow` builds,
 finished (`write::Server::finish`), or SERVFAIL with the question alone
 (`failed`) when the lookup ran out of room or left OPT less than
-`OPT_ROOM` octets of the stage; a name the caller is asked about is copied
-to `out` and handed back as `Outcome::Missing`. -/
+`OPT_ROOM` octets of the stage; a name the caller is asked about is handed back as
+`Outcome::Missing`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -26,11 +26,6 @@ def badClassB (reply : responder.write.Reply) : Bool :=
 octets. -/
 def noRoomB (reply : responder.write.Reply) (st : Slice U8) : Bool :=
   reply.opt && (core.num.Usize.saturating_sub (Slice.len st) reply.staged < responder.resolve.OPT_ROOM)
-
-/-- The outcome for a missing name: `Missing` when it was copied out, else
-`NoRoom` with its length. -/
-def missingOutcome (copied : Bool) (len : Usize) : responder.Outcome :=
-  if copied then .Missing len else .NoRoom len
 
 /-- A lookup step that is not `Missing`. -/
 def Ends : responder.resolve.Step → Prop
@@ -72,12 +67,12 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on out = ok res) :
       Run MI s q reply on out ask res
   | missing {a l : Usize} {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
-      {st : Slice U8} {b : Bool} {out1 : Slice U8}
+      {st : Slice U8} {nm : names.Name}
       (good : badClassB reply = false)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok (.Missing a l), s1, reply1))
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
-      (copy : responder.names.copy st a l out 0#usize = ok (b, out1)) :
-      Run MI s q reply on out ask (missingOutcome b l, s1, out1)
+      (copied : names.Name.copied st a l = ok nm) :
+      Run MI s q reply on out ask (.Missing nm, s1, out)
   | full {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (good : badClassB reply = false)
@@ -127,10 +122,8 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       simp only [view, bind_ok, lift]
       rw [room_eq, noRoom]
       simp only [↓reduceIte, failed_eq, bind_ok, fin]
-  | missing good follow view copy =>
-    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, view, copy,
-      missingOutcome]
-    split <;> rfl
+  | missing good follow view copied =>
+    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, view, copied]
   | full good follow fin =>
     simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, failed_eq,
       fin]
@@ -157,15 +150,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       | Missing a l =>
         simp only at h
         obtain ⟨st, view, h⟩ := bind_inv h
-        obtain ⟨⟨b, out1⟩, copy, h⟩ := bind_inv h
-        simp only [uncurry_apply_pair] at h
-        have e : (if b = true then ok (responder.Outcome.Missing l, s1, out1)
-            else ok (responder.Outcome.NoRoom l, s1, out1) : Result _) =
-            ok (missingOutcome b l, s1, out1) := by
-          unfold missingOutcome; split <;> rfl
-        rw [e] at h
+        obtain ⟨nm, copied, h⟩ := bind_inv h
         rw [← DnsEffect.Lib.ok_inj h]
-        exact .missing hb follow view copy
+        exact .missing hb follow view copied
       | Next a l =>
         try simp only [lift, bind_ok] at h
         obtain ⟨st, view, h⟩ := bind_inv h

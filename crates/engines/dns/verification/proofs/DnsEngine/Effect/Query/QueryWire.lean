@@ -60,7 +60,7 @@ structure QueryWireBuilt (id : U16) (question : Question) (opt : Option U16) (qb
     (last : Usize) (size : U16) (count : Usize) (m : fictionet_proto_dns.dns_message.Message) :
     Prop where
   valid : names.Name.valid question.name = ok true
-  bytes : names.Name.bytes question.name = ok qb
+  bytes : names.Name.impl.wire question.name = ok qb
   sub : Slice.len qb - 1#usize = ok last
   offered : query.offered opt = ok size
   opts : query.opt_count opt = ok count
@@ -309,7 +309,7 @@ theorem query_wire_ends {id : U16} {question : Question} {opt : Option U16}
     {scratch : fictionet_proto_dns.dns_message.Scratch} {out : Slice U8}
     {qb : Slice U8} {last : Usize} {size : U16} {count : Usize}
     (valid : names.Name.valid question.name = ok true)
-    (bytes : names.Name.bytes question.name = ok qb)
+    (bytes : names.Name.impl.wire question.name = ok qb)
     (sub : Slice.len qb - 1#usize = ok last) (offered : query.offered opt = ok size)
     (opts : query.opt_count opt = ok count)
     (ends : ∀ m, QueryWireMessage id question qb last size count m →

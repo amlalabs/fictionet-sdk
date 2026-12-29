@@ -1,11 +1,11 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 
-/-! # `names::Name::bytes`, the one place proofs read it
+/-! # `names::Name::wire`, the one place proofs read it
 
-`bytes` is the name's octets in wire form: the first `len` octets of its
+`wire` is the name's octets in wire form: the first `len` octets of its
 array. Its value is `nameBytes`. `name_bytes_eq` is the only proof that
-unfolds `names.Name.bytes`. -/
+unfolds `names.Name.impl.wire`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
@@ -29,8 +29,8 @@ theorem nameBytes_length (n : names.Name) : (nameBytes n).length = n.len.val := 
   simp only [Slice.length, nameBytes_val, List.length_take, h2]
   omega
 
-/-- The effect lemma of `names::Name::bytes`. -/
-theorem name_bytes_eq (n : names.Name) : names.Name.bytes n = ok (nameBytes n) := by
+/-- The effect lemma of `names::Name::wire`. -/
+theorem name_bytes_eq (n : names.Name) : names.Name.impl.wire n = ok (nameBytes n) := by
   have hlen : (UScalar.cast .Usize n.len).val = n.len.val := by scalar_tac
   have hle : (UScalar.cast .Usize n.len).val ≤ n.wire.to_slice.length := by
     have : n.len.val ≤ 255 := by scalar_tac
@@ -38,7 +38,7 @@ theorem name_bytes_eq (n : names.Name) : names.Name.bytes n = ok (nameBytes n) :
   obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
       { «end» := UScalar.cast .Usize n.len } n.wire.to_slice hle)
-  unfold names.Name.bytes
+  unfold names.Name.impl.wire
   simp only [lift, bind_ok, Array.index_SliceIndexRangeToUsizeSlice]
   rw [hs]
   congr 1

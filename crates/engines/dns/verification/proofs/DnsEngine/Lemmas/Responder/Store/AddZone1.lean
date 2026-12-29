@@ -3,7 +3,7 @@ import DnsEngine.Lemmas.Responder.Store.AddRecord2
 import DnsEngine.Effect.Responder.Store.ZoneRows
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun
+open DnsResponderRun DnsEffect.Responder.Store
 
 namespace DnsResponderStore
 
@@ -12,87 +12,6 @@ namespace DnsResponderStore
 section AddZone
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
-
-/-- The invariant holds of a state that reads the same: the same rows in use,
-the same arena lengths, counts and configuration, the octets kept below the
-mark, and stage and sections of the same lengths. -/
-theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R B O S X}
-    {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (hcfg : s'.config = s.config) (htr : s'.truncate = s.truncate)
-    (hzr : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s)
-    (hrr : recordRows MI s' = recordRows MI s) (hbr : blockedRows MI s' = blockedRows MI s)
-    (hzl : s'.zones_len = s.zones_len) (hrl : s'.records_len = s.records_len)
-    (hbl : s'.blocked_len = s.blocked_len) (hol : s'.octets_len = s.octets_len)
-    (hzn : (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s'.arenas.zones).length =
-      (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
-    (hrn : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s'.arenas.records).length =
-      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
-    (hbn : (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s'.arenas.blocked).length =
-      (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).length)
-    (hf : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val)
-    (hon : (octetsOf MI s').length = (octetsOf MI s).length)
-    (hst : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
-      ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s'.arenas.stage = ok st' ∧
-        st'.length = st.length)
-    (hsec : s'.arenas.sections = s.arenas.sections) :
-    StoreGoodW MI w config s' := by
-  obtain ⟨-, -, hzo, hd⟩ := dataOf_frame MI hg hzr hrr hf
-  have _hs6 := hg
-  have _hsz := _hs6.sizes; have h1 := _hsz.sameConfig; have h2 := _hsz.payload
-  have h3 := _hsz.zones; have h4 := _hsz.records; have h5 := _hsz.blocked; have h6 := _hsz.octets
-  obtain ⟨sec, st, _har⟩ := _hsz.arenas
-  have hsec0 := _har.sections_ref; have hst0 := _har.stage_ref; have h7 := _har.sections_ge
-  have h8 := _har.sections_le; have h9 := _har.stage_room; have hhead := _har.stage_max
-  have hrows := _hs6.rows; have hzrows := _hs6.zoneRowsOk; have hzones := _hs6.zones
-  have httl := _hs6.ttls; have horig := _hs6.origins; have hblk := _hs6.blocked; have hapex := _hs6.apex
-  obtain ⟨st', hst', hstl⟩ := hst st hst0
-  refine {
-    sizes := {
-    sameConfig := (by rw [hcfg]; exact h1),
-    truncate_as_needed := (by rw [htr]; exact _hsz.truncate_as_needed),
-    payload := h2,
-    zones := (by rw [hzl, hzn]; exact h3),
-    records := (by rw [hrl, hrn]; exact h4),
-    blocked := (by rw [hbl, hbn]; exact h5),
-    octets := (by rw [hol, hon]; exact h6),
-    arenas := ⟨sec, st', {
-        sections_ref := (by rw [hsec]; exact hsec0),
-        stage_ref := hst',
-        sections_ge := h7,
-        sections_le := h8,
-        stage_room := (by rw [hon, hstl]; exact h9),
-        stage_max := (by rw [hstl]; exact hhead) }⟩ },
-    rows := ?_,
-    zoneRowsOk := ?_,
-    zones := ?_,
-    ttls := ?_,
-    origins := ?_,
-    blocked := ?_,
-    apex := ?_ }
-  · intro r hr
-    rw [hrr] at hr
-    obtain ⟨x, hx⟩ := hrows r hr
-    rw [hzr, hol]
-    exact ⟨x, rowOk_frame hx hf (le_refl _)⟩
-  · intro z hz
-    simp only [hzr] at hz ⊢
-    obtain ⟨⟨o, ho⟩, hc, hsoa⟩ := hzrows z hz
-    rw [hrr, hol]
-    exact ⟨⟨o, nameAt_frame ho hf (le_refl _)⟩, hc, hsoa⟩
-  · rw [hd]; exact hzones
-  · rw [hd]; exact httl
-  · intro i j hi hj hij hc
-    simp only [hzr] at hi hj hc ⊢
-    rw [hzo i _ (List.getElem_mem hi), hzo j _ (List.getElem_mem hj)]
-    exact horig i j hi hj hij hc
-  · intro b hb
-    rw [hbr] at hb
-    obtain ⟨m, hm, hno⟩ := hblk b hb
-    exact ⟨m, by rw [hol]; exact nameAt_frame hm hf (le_refl _), by rw [hd]; exact hno⟩
-  · intro p hp hw
-    simp only [hzr] at hp ⊢
-    rw [hzo p _ (List.getElem_mem hp)]
-    exact hapex p hp hw
 
 /-- What `zone_rows` leaves when it writes the zone row and the SOA row, with
 the SOA RDATA at `dat`. -/
@@ -128,20 +47,47 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
         kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
         data_len := Slice.len soa }
 
-/-- `zone_rows`: refused, nothing read changed once the mark goes back;
-accepted, `ZoneRowsOut`. -/
-theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem ZoneRowsOut.from_kept {s s0 s1 : responder.Server M Z R B O S X} {z : Usize}
+    {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8} {dat : Usize}
+    (out : ZoneRowsOut MI s0 s1 z origin cls soa_ttl soa dat) (hk : Kept MI s s0) :
+    ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat where
+  zones_len := out.zones_len.trans hk.zones_len
+  records_len := out.records_len.trans hk.records_len
+  blocked_len := out.blocked_len.trans hk.blocked_len
+  config := out.config.trans hk.config
+  truncate := out.truncate.trans hk.truncate
+  blocked := out.blocked.trans hk.blocked
+  sections := out.sections.trans hk.sections
+  dat_val := by rw [← hk.octets_len]; exact out.dat_val
+  octets_len := by rw [← hk.octets_len]; exact out.octets_len
+  octets := frame_trans hk.octets out.octets (by rw [hk.octets_len])
+  octets_length := out.octets_length.trans hk.octets_length
+  octets_room := out.octets_room
+  origin_at := by rw [← hk.octets_len]; exact out.origin_at
+  soa_at := out.soa_at
+  decode := out.decode
+  stage := fun st view =>
+    have ⟨st0, view0, len0⟩ := hk.stage st view
+    have ⟨st1, view1, len1⟩ := out.stage st0 view0
+    ⟨st1, view1, len1.trans len0⟩
+  zones := by rw [← hk.octets_len, ← hk.records_len, ← hk.zones]; exact out.zones
+  records := by rw [← hk.octets_len, ← hk.records_len, ← hk.records]; exact out.records
+
+/-- `zone_rows` once the SOA RDATA is in the stage: refused, nothing read
+changed once the mark goes back; accepted, `ZoneRowsOut`. -/
+theorem zone_rows_staged (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s1 : responder.Server M Z R B O S X} {w : Option Nat}
     (hg : StoreGoodW MI w config s) (z : Usize) (origin : Slice U8) (cls : U16) (soa_ttl : U32)
     (soa : Slice U8) (res : core.result.Result Unit responder.Refusal)
     (hz : z.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
-    (hr : s.records_len.val < (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (hr : s.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
     (on : Dns.Name) (hv : on.Valid) (hx : wireOf origin.val = on.flat)
-    (h : responder.store.Server.zone_rows MI s z origin cls soa_ttl soa = ok (res, s1)) :
+    (h : DnsEffect.Responder.Store.ZoneRows.Run MI s z origin cls soa_ttl soa res s1) :
     (∀ e, res = .Err e → Kept MI s { s1 with octets_len := s.octets_len }) ∧
     (res = .Ok () → ∃ dat, ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat) := by
   have hmark := hg.sizes.octets
-  match (DnsEffect.Responder.Store.zone_rows_effect MI s z origin cls soa_ttl soa res s1).mp h with
+  match h with
   | .originFails (origin_ := ha1) .. =>
     refine ⟨fun _ _ => ?_, fun he => by cases he⟩
     obtain ⟨t1, n1, rfl, hao⟩ := append_spec MI hlaw.octets s _ origin _ ha1
@@ -310,6 +256,37 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [hZ, hzs1v, Slice.set_val_eq, ← hzsl, hzC, hat1, hrlC]
     · show listOf _ (backR rs1) = _
       rw [hR, hrs1v, Slice.set_val_eq, ← hrsl, hrC, hat1, hrlC]
+
+/-- `zone_rows`: refused, nothing read changed once the mark goes back;
+accepted, `ZoneRowsOut`. -/
+theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s s1 : responder.Server M Z R B O S X} {w : Option Nat}
+    (hg : StoreGoodW MI w config s) (z : Usize) (origin : Slice U8) (cls : U16) (soa_ttl : U32)
+    (soa : records.Soa) (res : core.result.Result Unit responder.Refusal)
+    (hz : z.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
+    (hr : s.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (on : Dns.Name) (hv : on.Valid) (hx : wireOf origin.val = on.flat)
+    (h : responder.store.Server.zone_rows MI s z origin cls soa_ttl soa = ok (res, s1)) :
+    (∀ e, res = .Err e → Kept MI s { s1 with octets_len := s.octets_len }) ∧
+    (res = .Ok () → ∃ rdata dat, ZoneRowsOut MI s s1 z origin cls soa_ttl rdata dat) := by
+  obtain ⟨w, s0, wrote⟩ := DnsEffect.Responder.Store.zone_rows_wrote MI h
+  have hk := wrote_kept MI hlaw hg (write_soa_fills soa) wrote
+  cases w with
+  | Err e =>
+    rw [DnsEffect.Responder.Store.zone_rows_refused MI wrote, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨fun _ _ => ?_, fun he => by cases he⟩
+    rw [← hk.octets_len]; exact hk
+  | Ok len =>
+    obtain ⟨rdata, front⟩ := wrote_front MI hlaw (write_soa_fills soa) wrote
+    obtain ⟨failed, written⟩ := zone_rows_staged MI hlaw (good_of_kept MI hg hk) z origin cls soa_ttl
+      rdata res (by rw [hk.zones]; exact hz) (by rw [hk.records, hk.records_len]; exact hr) on hv hx
+      ((DnsEffect.Responder.Store.zone_rows_effect MI wrote front ..).mp h)
+    rw [hk.octets_len] at failed
+    exact ⟨fun e he => hk.trans MI (failed e he), fun he =>
+      have ⟨dat, out⟩ := written he
+      ⟨rdata, dat, out.from_kept MI hk⟩⟩
 
 
 /-- The rules but the apex NS RRs of a zone holding its SOA RR only. -/

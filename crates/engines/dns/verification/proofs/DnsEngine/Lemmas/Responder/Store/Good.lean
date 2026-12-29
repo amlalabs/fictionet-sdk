@@ -5,6 +5,7 @@ import DnsEngine.Effect.Responder.BuildIn
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
+open fictionet_core.addresses
 
 namespace DnsResponderStore
 
@@ -17,28 +18,29 @@ invariant. -/
 theorem called_good {MI : responder.Memory M Z R B O S X}
     (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
-    (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
+    (hc : Called MI s c a s') {addresses : Slice Address} (hf : CallFits addresses c)
+    (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
     (ht : ∀ k st o b a', c ≠ .tcp k st o b a') : StoreGood MI config s' := by
   match c with
   | .udp .. => exact absurd rfl (hu _ _ _ _ _ _)
   | .tcp .. => exact absurd rfl (ht _ _ _ _ _)
-  | .addZone (origin := o) (cls := cl) (soaTtl := t) (soa := so) (ns := ns) =>
+  | .addZone zone =>
     cases a <;> simp only [Called] at hc
-    exact add_zone_good MI hlaw hg o cl t so ns _ hc
+    exact add_zone_good MI hlaw hg zone hf _ hc
   | .addRecord zone rec =>
     cases a <;> simp only [Called] at hc
-    exact add_record_good MI hlaw hg zone rec _ hc
+    exact add_record_good MI hlaw hg zone rec hf _ hc
   | .block nm =>
     cases a <;> simp only [Called] at hc
-    exact block_good MI hlaw hg nm _ hc
+    exact block_good MI hlaw hg nm hf _ hc
 
 /-- `DnsResponderLift.AnswerContracts.store` for `StoreGood`. -/
 theorem store_good {MI : responder.Memory M Z R B O S X} :
-    DnsResponderArena.MemoryLawful MI → ∀ config s c a s',
-      StoreGood MI config s →
+    DnsResponderArena.MemoryLawful MI → ∀ config addresses s c a s',
+      StoreGood MI config s → CallFits addresses c →
       (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
       Called MI s c a s' → StoreGood MI config s' :=
-  fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hg c a hc hu ht
+  fun hlaw _ _ _ c a _ hg hf hu ht hc => called_good hlaw hg c a hc hf hu ht
 
 /-! ## The builder -/
 

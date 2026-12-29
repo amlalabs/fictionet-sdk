@@ -566,10 +566,10 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
 
 /-- `block` keeps the invariant. -/
 theorem block_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (nm : Slice U8)
-    (res : core.result.Result Unit responder.Refusal)
+    {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (nm : names.Name)
+    (named : NameOk nm) (res : core.result.Result Unit responder.Refusal)
     (h : responder.store.Server.block MI s nm = ok (res, s')) : StoreGood MI config s' := by
-  obtain ⟨hgw, hz, hr, hf⟩ := block_goodW MI hlaw (hg.toW MI none) nm res h
+  obtain ⟨hgw, hz, hr, hf⟩ := block_goodW MI hlaw (hg.toW MI none) nm named res h
   exact StoreGood.ofCuts MI hgw (fun _ _ h => by cases h)
     (Cuts.of_view MI (SameView.of_frame MI (hg.toW MI none) hz hr hf) (Cuts.of_good MI hg))
 

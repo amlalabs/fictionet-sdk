@@ -1,8 +1,9 @@
 import DnsEngine.Lemmas.Responder.Store.AddRecord1
+import DnsEngine.Lemmas.Responder.Store.Stage
 import DnsEngine.Effect.Responder.Store.AddRecord
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun
+open DnsResponderRun DnsEffect.Responder.Store
 
 namespace DnsResponderStore
 
@@ -13,7 +14,8 @@ variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 the mark set back, nothing read changed. -/
 theorem add_record_not_encodable (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s2 s3 : responder.Server M Z R B O S X} {w : Option Nat}
-    (hg : StoreGoodW MI w config s) (rec : responder.store.Data) {at1 at2 : Usize} {cls : U16}
+    (hg : StoreGoodW MI w config s) (rec : DnsEffect.Responder.Store.StagedRecord)
+    {at1 at2 : Usize} {cls : U16}
     (appended : DnsEffect.Responder.Store.AddRecord.Appended MI s rec at1 at2 s2)
     (he : responder.store.Server.encodable MI s2 at1 (Slice.len rec.owner) rec.kind cls at2
       (Slice.len rec.data) = ok (false, s3)) :
@@ -79,8 +81,9 @@ theorem add_record_not_encodable (hlaw : DnsResponderArena.MemoryLawful MI)
 on both sides a copy in the other zone. -/
 theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat}
-    (hg : StoreGoodW MI w config s) (zone : Usize) (rec : responder.store.Data)
-    {zr : responder.ZoneRow} {val : Option Usize} {at1 at2 : Usize}
+    (hg : StoreGoodW MI w config s) (zone : Usize) (rec : DnsEffect.Responder.Store.StagedRecord)
+    {n : Dns.Name} (hv : n.Valid) (hx : wireOf rec.owner.val = n.flat) {zr : responder.ZoneRow}
+    {val : Option Usize} {at1 at2 : Usize}
     {s2 s3 s4 : responder.Server M Z R B O S X} {row1 : responder.RecordRow}
     (checked : DnsEffect.Responder.Store.AddRecord.Checked MI s zone rec zr val)
     (fits : DnsEffect.Responder.Store.AddRecord.Fits MI s zone rec val)
@@ -93,7 +96,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     (tail : ∀ other, val = some other →
       responder.store.Server.push_row MI s4 { row1 with zone := other } = ok s')
     (last : val = none → s' = s4) :
-    StoreGoodW MI w config s' ∧ AddOut MI s s' zone rec (.Ok ()) ∧ (Cuts MI s → Cuts MI s') := by
+    StoreGoodW MI w config s' ∧ AddOut MI s s' zone n rec.kind (.Ok ()) ∧ (Cuts MI s → Cuts MI s') := by
   have hmark := hg.sizes.octets
   match checked with
   | .mk (held := hzz) (read := read) (checks := hr0) (partner := hr1) (cuts := hdel) .. =>
@@ -106,7 +109,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
   obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
   rw [hzr, ok.injEq] at read
   subst read
-  obtain ⟨n, hf⟩ := record_ok_spec MI hlaw hg zone hz rec.owner rec.kind rec.ttl rec.data hr0
+  have hf := record_ok_spec MI hlaw hg zone hz rec.owner rec.kind rec.ttl rec.data hv hx hr0
   have hds0 := delegation_ok_spec MI hlaw hg zone hz rec.owner rec.kind n hf.valid hf.flat hdel
   have hroomv : (val = none ∧ (DnsEffect.Responder.Store.AddRecord.room val).val = 1) ∨ (val ≠ none ∧ (DnsEffect.Responder.Store.AddRecord.room val).val = 2) := by
     cases val
@@ -335,7 +338,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
         exact ⟨hc.nodup _ hk, List.pairwise_singleton _ _,
           fun a ha b hb => by rw [List.mem_singleton] at hb; subst hb; exact hnew a ha⟩
       · rw [ite_f hzk, List.append_nil]; exact hc.nodup k hk
-    exact ⟨hg4, { added := fun _ => ⟨n, { valid := hf.valid, flat := hf.flat, held := ⟨x1, hx4, rfl, eqv_refl _⟩ }⟩,
+    exact ⟨hg4, { added := fun _ => ⟨x1, hx4, rfl, eqv_refl _⟩,
                   kept := fun e he => (by cases he), grows := hgr4 }, hcuts⟩
   | some other =>
   have hp5 := tail other rfl
@@ -451,7 +454,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [hs5]; exact hgr4.zones_len
     · rw [show octetsOf MI s5 = octetsOf MI s4 by rw [hs5]; rfl]; exact hgr4.octets
     · rw [hs5]; exact hgr4.mark
-  refine ⟨hg5, { added := fun _ => ⟨n, { valid := hf.valid, flat := hf.flat, held := ⟨x1, ?_, rfl, eqv_refl _⟩ }⟩,
+  refine ⟨hg5, { added := fun _ => ⟨x1, ?_, rfl, eqv_refl _⟩,
                  kept := fun e he => (by cases he), grows := hgr5 }, ?_⟩
   · rw [hzrr5 zone.val]; exact List.mem_append_left _ hx4
   · intro hc
@@ -518,19 +521,21 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
           fun a ha b hb => by rw [List.mem_singleton] at hb; subst hb; exact hnew2 a ha⟩
       · rw [ite_f hok, List.append_nil]; exact hc.nodup k hk
 
-/-- `add_record` keeps the invariant, the zone `w` names short of its apex NS
+/-- `add_staged` keeps the invariant, the zone `w` names short of its apex NS
 RRs included, and the policy two zones share. -/
-theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
+theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat}
     (hg : StoreGoodW MI w config s)
-    (zone : Usize) (rec : responder.store.Data) (res : core.result.Result Unit responder.Refusal)
-    (h : responder.store.Server.add_record MI s zone rec = ok (res, s')) :
-    StoreGoodW MI w config s' ∧ AddOut MI s s' zone rec res ∧ (Cuts MI s → Cuts MI s') := by
+    (zone : Usize) (rec : DnsEffect.Responder.Store.StagedRecord) {n : Dns.Name} (hv : n.Valid)
+    (hx : wireOf rec.owner.val = n.flat) (res : core.result.Result Unit responder.Refusal)
+    (h : DnsEffect.Responder.Store.AddRecord.Run MI s zone rec res s') :
+    StoreGoodW MI w config s' ∧ AddOut MI s s' zone n rec.kind res ∧ (Cuts MI s → Cuts MI s') := by
   have hmark := hg.sizes.octets
-  have hkeep : ∀ e, StoreGoodW MI w config s ∧ AddOut MI s s zone rec (.Err e) ∧ (Cuts MI s → Cuts MI s) :=
+  have hkeep : ∀ e, StoreGoodW MI w config s ∧ AddOut MI s s zone n rec.kind (.Err e) ∧
+      (Cuts MI s → Cuts MI s) :=
     fun _ => ⟨hg, { added := fun hr => (by cases hr), kept := fun _ _ => Kept.refl MI hmark,
                     grows := (Kept.refl MI hmark).grows }, id⟩
-  match (DnsEffect.Responder.Store.add_record_effect MI s zone rec res s').mp h with
+  match h with
   | .noZone .. => exact hkeep _
   | .refused .. => exact hkeep _
   | .noPartner .. => exact hkeep _
@@ -538,17 +543,13 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   | .noRoom .. => exact hkeep _
   | .already (checked := checked) (held := hb) .. =>
     match checked with
-    | .mk (held := hzz) (checks := hr0) .. =>
-    have hz : zone.val < s.zones_len.val := by
-      simp only [ge_iff_le, UScalar.le_equiv, not_le] at hzz; exact hzz
-    obtain ⟨n, hf⟩ := record_ok_spec MI hlaw hg zone hz rec.owner rec.kind rec.ttl rec.data hr0
+    | .mk .. =>
     refine ⟨hg, { added := fun _ => ?_, kept := fun e he => (by cases he), grows := (Kept.refl MI hmark).grows },
       id⟩
-    obtain ⟨j, y, hm⟩ := held_true MI hlaw hg zone rec.owner rec.kind rec.data n hf.valid hf.flat hb
+    obtain ⟨j, y, hm⟩ := held_true MI hlaw hg zone rec.owner rec.kind rec.data n hv hx hb
     obtain ⟨hjz, hjk, he⟩ := hm.hit
     have hyk : y.type = fin16 rec.kind := by rw [(rrOf_fields hm.rr).1, hjk]
-    exact ⟨n, { valid := hf.valid, flat := hf.flat,
-                held := ⟨y, (mem_zoneRRs MI s _ y).mpr ⟨j, hm.lt, by rw [hjz], hm.rr⟩, hyk, he⟩ }⟩
+    exact ⟨y, (mem_zoneRRs MI s _ y).mpr ⟨j, hm.lt, by rw [hjz], hm.rr⟩, hyk, he⟩
   | .ownerFails (owner_ := ha1) .. =>
     obtain ⟨t1, n1, rfl, hao⟩ := append_spec MI hlaw.octets s _ rec.owner _ ha1
     have hl1 := hao.length_eq
@@ -581,19 +582,46 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
       Cuts.of_kept MI hg hk⟩
   | .added (checked := checked) (fits := fits) (appended := appended) (encode := he) (fields := fields)
       (push := hp4) .. =>
-    exact add_record_added MI hlaw hg zone rec checked fits appended he fields hp4
+    exact add_record_added MI hlaw hg zone rec hv hx checked fits appended he fields hp4
       (fun _ h => by cases h) (fun _ => rfl)
   | .addedPair (checked := checked) (fits := fits) (appended := appended) (encode := he) (fields := fields)
       (push := hp4) (pushOther := hp5) .. =>
-    exact add_record_added MI hlaw hg zone rec checked fits appended he fields hp4
+    exact add_record_added MI hlaw hg zone rec hv hx checked fits appended he fields hp4
       (fun _ h => by cases h; exact hp5) (fun h => by cases h)
+
+/-- `add_record` keeps the invariant, the zone `w` names short of its apex NS
+RRs included, and the policy two zones share. -/
+theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat}
+    (hg : StoreGoodW MI w config s) (zone : Usize) (rec : records.Record) {n : Dns.Name}
+    (named : IsName rec.owner n) {kind : U16} (hkind : rec.data.kind = ok kind)
+    (res : core.result.Result Unit responder.Refusal)
+    (h : responder.store.Server.add_record MI s zone rec = ok (res, s')) :
+    StoreGoodW MI w config s' ∧ AddOut MI s s' zone n kind res ∧ (Cuts MI s → Cuts MI s') := by
+  match (DnsEffect.Responder.Store.add_record_effect MI s zone rec res s').mp h with
+  | .refused wrote =>
+    have hk := wrote_kept MI hlaw hg (write_data_fills rec.data) wrote
+    exact ⟨good_of_kept MI hg hk,
+      { added := fun hr => (by cases hr), kept := fun _ _ => hk, grows := hk.grows }, Cuts.of_kept MI hg hk⟩
+  | .staged wrote kind_ add =>
+    rw [hkind, ok.injEq] at kind_
+    subst kind_
+    have hk := wrote_kept MI hlaw hg (write_data_fills rec.data) wrote
+    obtain ⟨_, front⟩ := wrote_front MI hlaw (write_data_fills rec.data) wrote
+    obtain ⟨hg', out, cuts⟩ := add_staged_goodW MI hlaw (good_of_kept MI hg hk) zone _ named.1 named.2 res
+      ((DnsEffect.Responder.Store.add_staged_effect MI front ..).mp add)
+    exact ⟨hg', { added := out.added, kept := fun e he => hk.trans MI (out.kept e he),
+                  grows := hk.grows.trans MI out.grows }, cuts ∘ Cuts.of_kept MI hg hk⟩
 
 /-- `add_record` keeps the invariant. -/
 theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
-    (zone : Usize) (rec : responder.store.Data) (res : core.result.Result Unit responder.Refusal)
+    (zone : Usize) (rec : records.Record) (named : NameOk rec.owner)
+    (res : core.result.Result Unit responder.Refusal)
     (h : responder.store.Server.add_record MI s zone rec = ok (res, s')) : StoreGood MI config s' :=
-  have hr := add_record_goodW MI hlaw (hg.toW MI none) zone rec res h
+  have ⟨_, named⟩ := named
+  have ⟨_, hkind⟩ := data_kind_ok rec.data
+  have hr := add_record_goodW MI hlaw (hg.toW MI none) zone rec named hkind res h
   StoreGood.ofCuts MI hr.1 (fun _ _ h => by cases h) (hr.2.2 (Cuts.of_good MI hg))
 end AddRecord
 

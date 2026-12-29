@@ -56,7 +56,7 @@ theorem query_wire_named (id : Std.U16) (question : Question) (opt : Option Std.
       refused := fun _ h => absurd (hbiff.mpr h) (by decide) }⟩
   | true =>
     obtain ⟨n, hv, hflat⟩ := hbiff.mp rfl
-    obtain ⟨qb, hqb, hqbv, hqbl⟩ : ∃ s, names.Name.bytes question.name = ok s ∧
+    obtain ⟨qb, hqb, hqbv, hqbl⟩ : ∃ s, names.Name.impl.wire question.name = ok s ∧
         s.val = question.name.wire.val.take question.name.len.val ∧
         s.length = question.name.len.val :=
       ⟨_, DnsEffect.Names.name_bytes_eq _, DnsEffect.Names.nameBytes_val _,

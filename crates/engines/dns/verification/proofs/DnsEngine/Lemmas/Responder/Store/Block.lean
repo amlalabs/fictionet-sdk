@@ -13,11 +13,11 @@ section Block
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- `block` keeps the invariant: refused, nothing read changes; accepted,
-the name is valid, no record is at or below it, and it is written past the
+no record is at or below it, and it is written past the
 mark. -/
 theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (nm : Slice U8) (res : core.result.Result Unit responder.Refusal)
+    (nm : names.Name) (named : NameOk nm) (res : core.result.Result Unit responder.Refusal)
     (h : responder.store.Server.block MI s nm = ok (res, s')) :
     StoreGoodW MI w config s' ∧ DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s ∧
       recordRows MI s' = recordRows MI s ∧ Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val := by
@@ -27,8 +27,10 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       recordRows MI s = recordRows MI s ∧ Frame (octetsOf MI s) (octetsOf MI s) s.octets_len.val :=
     ⟨hg, rfl, rfl, hfr0⟩
   have hmark := hg.sizes.octets
-  match (DnsEffect.Responder.Store.block_effect MI s nm res s').mp h with
-  | .invalid .. => exact hsame
+  obtain ⟨nn, hv, hx⟩ := named
+  have h := (DnsEffect.Responder.Store.block_effect MI s nm res s').mp h
+  generalize DnsEffect.Names.nameBytes nm = nm at hx h
+  match h with
   | .hasData .. => exact hsame
   | .full .. => exact hsame
   | .noOctets (append := happ) .. =>
@@ -43,8 +45,7 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       (room := room) (append := happ) (open_ := hopen) (rowName := hname) (rowLen := hlen) (write := hw)
       (count := hn) .. =>
     match room with
-    | .mk (valid := hvalid) (noData := hnoData) (view := hview) (room := hfull) =>
-    obtain ⟨nn, hv, hx⟩ := names_valid_true nm hvalid
+    | .mk (noData := hnoData) (view := hview) (room := hfull) =>
     obtain ⟨b1, hb1, hiff⟩ := any_data_below_spec MI hlaw hg nm nn hv hx
     rw [hnoData, ok.injEq] at hb1
     subst hb1

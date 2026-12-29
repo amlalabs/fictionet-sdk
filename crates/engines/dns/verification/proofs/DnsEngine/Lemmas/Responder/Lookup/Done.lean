@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup
-import DnsEngine.Lemmas.Responder.Lookup.Built.Follow
+import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Lemmas.Responder.Undecoded
 import DnsEngine.Lemmas.Responder.RunFields
 import DnsEngine.Lemmas.Responder.MessageFields
@@ -526,16 +526,8 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
     ask (by simp [echoReply, DnsBuild.reply]) hL0
     (rowsShort_staged MI s _ (storeGood_rowsShort MI hlaw hg)) (by simp only [echoReply, DnsBuild.reply]; omega) hfol
-  have hg0 : DnsResponderStore.StoreGood MI config (staged0 s t) :=
-    DnsResponderStore.StoreGood.frame MI hg t s.arenas.sections s.scratch
-      (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl1'⟩) (fun rs h => ⟨rs, h, rfl⟩)
-  have hb0 : Built MI (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) Secs.empty :=
-    built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply, DnsBuild.reply]; omega) (hrows1 rows hrows) rfl rfl rfl rfl
-  have hn0 : NameIn MI (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
-    ⟨q.qname, hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩
+  obtain ⟨hg0, hb0, hn0⟩ :=
+    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
   obtain ⟨g1, d1, L, _hr8⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol; obtain ⟨hb1, hf1⟩ := _hr8
   obtain ⟨hrc6, hcont⟩ := hc config s on query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
     hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb1 hf1
@@ -628,7 +620,7 @@ theorem responder_meets_rfc_of_content (MI : responder.Memory M Z R B O S X)
         obtain ⟨stage, sections, scratch, F⟩ := frame
         rw [F.eq]; exact good.frame MI stage sections scratch F.stage F.sections)
       (fun config s hg => DnsResponderLookup.storeGood_rowsShort MI hlaw hg)
-      (doneServes_of_content MI hlaw hc))) hlaw
+      (missing_named MI hlaw) (doneServes_of_content MI hlaw hc))) hlaw
 
 end DnsResponderLookupDone
 

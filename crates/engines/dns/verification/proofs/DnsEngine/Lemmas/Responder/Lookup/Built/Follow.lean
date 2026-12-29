@@ -412,6 +412,19 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   rw [hs4, hst3, ok.injEq] at h'; subst h'
   rw [e1]; exact hatm
 
+/-- `dname` never hands the name back as missing. -/
+theorem dname_never_missing {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
+    {rp rp' : responder.write.Reply} {d at_ len a l : Usize} {r}
+    (run : DnsEffect.Responder.Resolve.Dname.Run MI s rp d at_ len r s' rp') : r ≠ .Ok (.Missing a l) := by
+  cases run with
+  | onceFull once => exact fun h => by cases h
+  | long once shape newLen tooLong => exact fun h => by cases h
+  | short once shape newLen fits tail =>
+    cases tail with
+    | againFull again => exact fun h => by cases h
+    | dataFull again stage => exact fun h => by cases h
+    | pushed again stage nameEnd dataEnd built push => exact dnameStep_missing
+
 theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
@@ -421,7 +434,9 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     (h : responder.resolve.Server.dname MI s rp d at_ len = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
   obtain ⟨done, next⟩ := dname_answer_inv MI hlaw hI d at_ len hd hdk hn h
-  exact ⟨fun complete => (done complete).mono (by simp [rank]), next⟩
+  exact ⟨fun complete => (done complete).mono (by simp [rank]), next, fun _ _ missing =>
+    absurd missing (dname_never_missing
+      ((DnsEffect.Responder.Resolve.dname_effect MI s rp d at_ len r s' rp').mp h))⟩
 
 /-! ## One name -/
 
@@ -518,25 +533,22 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 
 /-! ## The lookup -/
 
-/-- The walk of `follow` over its turns keeps the invariant to a complete
-answer. -/
+/-- The walk of `follow` over its turns leaves what its last step leaves. -/
 theorem follow_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ask : responder.Ask} {turns : Usize}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize} {first : Bool}
     {turn : Usize} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Follow.Walk MI ask turns s rp at_ len first turn r s' rp') :
-    Inv MI config held .Answer s rp → NameIn MI s rp at_ len → r = .Ok .Done →
-      Inv MI config held .Extra s' rp' := by
+    Inv MI config held .Answer s rp → NameIn MI s rp at_ len → StepOk MI config held s' rp' r := by
   match w with
   | .next (one := one) (rest := rest) .. =>
-    intro hI hat hr
-    obtain ⟨I1, hn1⟩ := (one_name_inv MI hlaw hI _ _ hat _ ask one).2 _ _ rfl
-    exact follow_walk_inv MI hlaw rest I1 hn1 hr
-  | .done (one := one) .. => intro hI hat _; exact (one_name_inv MI hlaw hI _ _ hat _ ask one).1 rfl
-  | .missing .. => intro _ _ hr; cases hr
-  | .full .. => intro _ _ hr; cases hr
-  | .out .. => intro _ _ hr; cases hr
+    intro hI hat
+    obtain ⟨I1, hn1⟩ := (one_name_inv MI hlaw hI _ _ hat _ ask one).next _ _ rfl
+    exact follow_walk_inv MI hlaw rest I1 hn1
+  | .done (one := one) .. | .missing (one := one) .. | .full (one := one) .. =>
+    exact fun hI hat => one_name_inv MI hlaw hI _ _ hat _ ask one
+  | .out .. => exact fun _ _ => stepOk_err MI config held _ _ ()
 
 /-- A reply with no record yet stands for no RR. -/
 theorem built_empty (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
@@ -558,6 +570,27 @@ theorem built_empty (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     glue_flat := by simp [Secs.empty, hA, hN, hG, List.slice],
     extra_flat := by simp [Secs.empty, hA, hN, hG, hE, List.slice] }⟩
 
+/-- `Server::follow` from a reply with no record yet whose question's name is
+staged at the stage's front leaves what its last step leaves. -/
+theorem follow_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (rp : responder.write.Reply) (ask : responder.Ask)
+    (hb : Built MI s rp Secs.empty) (hq : NameIn MI s rp 0#usize rp.qname_len)
+    {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.follow MI s rp ask = ok (r, s', rp')) :
+    StepOk MI config (dataOf MI s).held s' rp' r := by
+  have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
+    Inv.ofFields fun f => by
+      cases f with
+      | good => exact hg
+      | data => rfl
+      | rows =>
+        exact ⟨Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx,
+          fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩
+  cases (DnsEffect.Responder.Resolve.follow_effect MI s rp ask r s' rp').mp h with
+  | mk view turns_ walk => exact follow_walk_inv MI hlaw walk I0 hq
+
 /-- The shared invariant of the zone lookup: when `Server::follow` completes
 an answer from a reply with no record yet whose question's name is staged at
 the stage's front, the store invariant still holds and the reply's rows
@@ -572,17 +605,9 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (h : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s', rp')) :
     DnsResponderStore.StoreGood MI config s' ∧ (dataOf MI s').held = (dataOf MI s).held ∧
       ∃ L, Built MI s' rp' L ∧ AllFrom (dataOf MI s).held L := by
-  have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
-    Inv.ofFields fun f => by
-      cases f with
-      | good => exact hg
-      | data => rfl
-      | rows => exact ⟨Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩
-  cases (DnsEffect.Responder.Resolve.follow_effect MI s rp ask _ s' rp').mp h with
-  | mk view turns_ walk =>
-    have _hs1 := follow_walk_inv MI hlaw walk I0 hq rfl
-    have g := _hs1.good; have d := _hs1.data; obtain ⟨L, hR316⟩ := _hs1.rows; have hb' := hR316.built; have hf := hR316.allFrom
-    exact ⟨g, d, L, ⟨hb', hf⟩⟩
+  have inv := (follow_inv MI hlaw hg rp ask hb hq h).done rfl
+  obtain ⟨L, rows⟩ := inv.rows
+  exact ⟨inv.good, inv.data, L, rows.built, rows.allFrom⟩
 
 end DnsResponderLookupBuilt
 

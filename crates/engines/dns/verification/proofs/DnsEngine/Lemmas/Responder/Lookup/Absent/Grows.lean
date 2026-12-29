@@ -381,7 +381,7 @@ theorem one_name_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   suffices H : (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧
       (∀ a l, r = .Ok (.Next a l) → AG MI config held .Answer A0 s' rp' ∧
         rp'.rcode = responder.write.NOERROR ∧ rp'.aa = (first || rp.aa)) from
-    ⟨H.1, fun a l hr => ⟨(H.2 a l hr).1, (H.2 a l hr).2.1, (H.2 a l hr).2.2, (hstep.2 a l hr).2⟩⟩
+    ⟨H.1, fun a l hr => ⟨(H.2 a l hr).1, (H.2 a l hr).2.1, (H.2 a l hr).2.2, (hstep.next a l hr).2⟩⟩
   have hdone : ∀ {r : core.result.Result responder.resolve.Step responder.resolve.Full}
       {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} {X : Prop},
       (∀ a l, r ≠ .Ok (.Next a l)) → (r = .Ok .Done → X) →

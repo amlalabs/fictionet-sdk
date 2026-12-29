@@ -58,16 +58,19 @@ theorem drop_of_at {x : List Std.U8} {k a : Nat} {b : Dns.Bytes}
 
 /-- What one step of the lookup leaves: when the answer is complete, the
 invariant; when it goes on to the name at `a`, the invariant with nothing
-past the answer section, and the name in the stage. -/
-def StepOk (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
+past the answer section, and the name in the stage; when it hands the name at
+`a` back as missing, that name in the stage. -/
+structure StepOk (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply)
-    (r : core.result.Result responder.resolve.Step responder.resolve.Full) : Prop :=
-  (r = .Ok .Done → Inv MI config held .Extra s rp) ∧
-  (∀ a l, r = .Ok (.Next a l) → Inv MI config held .Answer s rp ∧ NameIn MI s rp a l)
+    (r : core.result.Result responder.resolve.Step responder.resolve.Full) : Prop where
+  done : r = .Ok .Done → Inv MI config held .Extra s rp
+  next : ∀ a l, r = .Ok (.Next a l) → Inv MI config held .Answer s rp ∧ NameIn MI s rp a l
+  missing : ∀ a l, r = .Ok (.Missing a l) → NameIn MI s rp a l
 
 theorem stepOk_err (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (e : responder.resolve.Full) :
-    StepOk MI config held s rp (.Err e) := ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+    StepOk MI config held s rp (.Err e) :=
+  ⟨fun h => (by cases h), fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
 
 theorem stepOk_res (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply)
@@ -80,7 +83,7 @@ theorem stepOk_res (MI : responder.Memory M Z R B O S X) (config : responder.Con
 theorem stepOk_done (MI : responder.Memory M Z R B O S X) {config : responder.Config} {held : List Dns.RR}
     {ph : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (h : Inv MI config held ph s rp) : StepOk MI config held s rp (.Ok .Done) :=
-  ⟨fun _ => h.mono (by cases ph <;> simp [rank]), fun _ _ h => (by cases h)⟩
+  ⟨fun _ => h.mono (by cases ph <;> simp [rank]), fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩
 
 theorem Keeps.zones_len {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') : s'.zones_len = s.zones_len := by
@@ -249,7 +252,7 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     subst read
     rw [hy, Option.some.injEq] at hy'
     subst hy'
-    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    refine ⟨fun h => (by cases h), fun a l hal => ?_, fun _ _ h => (by cases h)⟩
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     exact ⟨I1, cname_next MI hlaw hI.good c _ hil hc y hy (hk _ rfl) hdl hat⟩
@@ -307,7 +310,7 @@ theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   | .full .. => intro _ _ _ _; exact stepOk_err MI config held _ _ ()
   | .follow .. =>
     intro hI hz hat hnext
-    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    refine ⟨fun h => (by cases h), fun a l hal => ?_, fun _ _ h => (by cases h)⟩
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     exact ⟨hI, hnext _ _ rfl⟩
@@ -432,14 +435,15 @@ the name handed back. -/
 theorem nxdomain_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
-    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (ask : responder.Ask) {r s' rp'}
-    (h : responder.resolve.Server.nxdomain MI s rp z at_ len ask = ok (r, s', rp')) :
+    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) (ask : responder.Ask)
+    {r s' rp'} (h : responder.resolve.Server.nxdomain MI s rp z at_ len ask = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
   cases (DnsEffect.Responder.Resolve.nxdomain_effect MI s rp z at_ len ask r s' rp').mp h with
   | blocked view isBlocked neg =>
     obtain ⟨-, hn1⟩ := negative_inv MI hlaw (hI.head rp.rcode rp.aa true) (by simp [rank]) z hz _ neg
     exact stepOk_doneOr MI (fun h => (hn1 h).1)
-  | missing view notBlocked asks => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+  | missing view notBlocked asks =>
+    exact ⟨fun h => (by cases h), fun _ _ h => (by cases h), fun _ _ h => (by cases h; exact hn)⟩
   | negative view notBlocked never neg =>
     obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
     exact stepOk_doneOr MI (fun h => (hn1 h).1)
@@ -460,6 +464,7 @@ structure ClosestStaged (MI : responder.Memory M Z R B O S X) (config : responde
   zone : z.val < s2.zones_len.val
   back : { rp2 with staged := rp.staged } = rp
   back_inv : Inv MI config held .Answer s2 rp
+  back_named : NameIn MI s2 rp at_ len
 
 theorem closest_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
@@ -497,8 +502,9 @@ theorem closest_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
       obtain ⟨L, hR410⟩ := hI.rows; obtain ⟨st0, rows, _hba⟩ := hR410.built
       have hst' := _hba.stage_ref; have hstg := _hba.staged_le
       rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)
-    rw [← es] at I3
-    exact { inv := I2, named := hn2, zone := hz2, back := e, back_inv := I3 }
+    have hn3 := hn.moves hm2' hlaw
+    rw [← es] at I3 hn3
+    exact { inv := I2, named := hn2, zone := hz2, back := e, back_inv := I3, back_named := hn3 }
 
 /-- `closest`: the wildcard below the closest encloser, or NXDOMAIN. -/
 theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -518,7 +524,7 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   | nxdomain staged view notHeld nx =>
     have cs := closest_staged MI hlaw hI hz hn staged
     rw [cs.back] at nx
-    exact nxdomain_inv MI hlaw cs.back_inv z at_ len cs.zone ask nx
+    exact nxdomain_inv MI hlaw cs.back_inv z at_ len cs.zone cs.back_named ask nx
 
 /-- The walk of `absent` up the name's ancestors. -/
 theorem absent_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -532,7 +538,7 @@ theorem absent_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
   match w with
   | .up (rest := rest) .. => exact absent_walk_inv MI hlaw hI hz hat rest
   | .closest (found := found) .. => exact closest_inv MI hlaw hI z hz (at_, len) hat _ ask found
-  | .none (nx := nx) .. => exact nxdomain_inv MI hlaw hI z at_ len hz ask nx
+  | .none (nx := nx) .. => exact nxdomain_inv MI hlaw hI z at_ len hz hat ask nx
 
 /-- `absent`: the closest encloser's wildcard, or NXDOMAIN. -/
 theorem absent_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

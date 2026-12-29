@@ -220,12 +220,8 @@ theorem done_start (MI : responder.Memory M Z R B O S X) {config : responder.Con
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   have hv : q.qname.Valid := Dns.Wire.decode_question_names hdw q (by rw [hq1]; exact List.mem_singleton_self q)
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
-  have hg0 : DnsResponderStore.StoreGood MI config (staged0 s t) :=
-    DnsResponderStore.StoreGood.frame MI hg t s.arenas.sections s.scratch
-      (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl1'⟩) (fun rs h => ⟨rs, h, rfl⟩)
-  have hb0 : Built MI (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) Secs.empty :=
-    built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply, DnsBuild.reply]; omega) (hrows1 rows hrows) rfl rfl rfl rfl
+  obtain ⟨hg0, hb0, -⟩ :=
+    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
   have hf0 : AllFrom (dataOf MI (staged0 s t)).held Secs.empty :=
     ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩
   refine ⟨AInv.ofRows hg0 rfl { built := hb0, allFrom := hf0, isOpen := ⟨rfl, rfl, rfl⟩, an := rfl }, rfl, ⟨hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩,
@@ -533,7 +529,7 @@ theorem follows_ok (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     exact ⟨hS, fun hne => by rw [hns hne]; exact hok L0 hb0, htl⟩
   | next h1 _ ih =>
     intro hI hn hrc hok
-    obtain ⟨I', hn'⟩ := (one_name_inv MI hlaw hI _ _ hn _ ask h1).2 _ _ rfl
+    obtain ⟨I', hn'⟩ := (one_name_inv MI hlaw hI _ _ hn _ ask h1).next _ _ rfl
     obtain ⟨L0, hR323⟩ := hI.rows; have hb0 := hR323.built; have hf0 := hR323.allFrom; have ho0 := hR323.isOpen
     have hAI : AInv MI config held .Answer L0.an _ _ := {
       good := hI.good,

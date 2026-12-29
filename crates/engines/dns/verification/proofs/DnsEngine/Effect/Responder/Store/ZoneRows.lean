@@ -1,9 +1,12 @@
 import DnsEngine.Effect.Responder.Store.Scan
 import DnsEngine.Effect.Responder.Store.Try
+import DnsEngine.Effect.Responder.Store.Stage
 
 /-! # `Server::zone_rows`, the one place proofs read it
 
-`zone_rows` appends the origin and the SOA RDATA to the octets arena
+`zone_rows` writes the SOA RDATA to the front of the stage
+(`data::write_soa`; `zone_rows_wrote`, `zone_rows_refused`). From there it
+appends the origin and the SOA RDATA to the octets arena
 (`append`, whose refusals it passes on), checks the SOA record is one the
 encoder writes back (`encodable`, else `Data`), and writes zone row `z`
 (`ZoneRows.ZoneFields`) and the SOA record row at `records_len`
@@ -46,7 +49,8 @@ inductive ZoneRows.Appended (s : responder.Server M Z R B O S X) (origin soa : S
       (soa_ : responder.store.Server.append MI s1 soa = ok (core.result.Result.Ok data, s2)) :
       ZoneRows.Appended s origin soa at_ data s2
 
-/-- What `zone_rows` answers and the server it leaves. -/
+/-- What `zone_rows` answers and the server it leaves, once the SOA RDATA
+`soa` is at the front of the stage. -/
 inductive ZoneRows.Run (s : responder.Server M Z R B O S X) (z : Usize) (origin : Slice U8)
     («class» : U16) (soa_ttl : U32) (soa : Slice U8) :
     core.result.Result Unit responder.Refusal → responder.Server M Z R B O S X → Prop
@@ -80,13 +84,39 @@ inductive ZoneRows.Run (s : responder.Server M Z R B O S X) (z : Usize) (origin 
       ZoneRows.Run s z origin «class» soa_ttl soa (core.result.Result.Ok ())
         { s3 with arenas := { s3.arenas with zones := zback zs', records := rback rs' } }
 
-/-- The effect of `Server::zone_rows`. -/
-theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origin : Slice U8)
-    («class» : U16) (soa_ttl : U32) (soa : Slice U8) (r : core.result.Result Unit responder.Refusal)
-    (s' : responder.Server M Z R B O S X) :
-    responder.store.Server.zone_rows MI s z origin «class» soa_ttl soa = ok (r, s') ↔
+/-- `zone_rows` starts by writing the SOA RDATA to the stage. -/
+theorem zone_rows_wrote {s : responder.Server M Z R B O S X} {z : Usize} {origin : Slice U8}
+    {«class» : U16} {soa_ttl : U32} {soa : records.Soa}
+    {r : core.result.Result Unit responder.Refusal} {s' : responder.Server M Z R B O S X}
+    (h : responder.store.Server.zone_rows MI s z origin «class» soa_ttl soa = ok (r, s')) :
+    ∃ w s1, Wrote MI (responder.data.write_soa soa) s w s1 := by
+  unfold responder.store.Server.zone_rows at h
+  obtain ⟨⟨st, back⟩, open_, h⟩ := bind_ok_iff.mp h
+  obtain ⟨⟨w, st1⟩, run, -⟩ := bind_ok_iff.mp h
+  exact ⟨w, _, .mk open_ run⟩
+
+/-- An SOA record the stage has no room for is refused. -/
+theorem zone_rows_refused {s s1 : responder.Server M Z R B O S X} {e : responder.Refusal}
+    {soa : records.Soa} (wrote : Wrote MI (responder.data.write_soa soa) s (.Err e) s1) (z : Usize)
+    (origin : Slice U8) («class» : U16) (soa_ttl : U32) :
+    responder.store.Server.zone_rows MI s z origin «class» soa_ttl soa = ok (.Err e, s1) := by
+  cases wrote with
+  | mk open_ run =>
+    unfold responder.store.Server.zone_rows
+    simp only [open_, run, bind_ok, uncurry_apply_pair, branch_err, from_residual_err]
+
+/-- The effect of `Server::zone_rows` once the SOA RDATA is in the stage. -/
+theorem zone_rows_effect {s0 s : responder.Server M Z R B O S X} {len : Usize} {record : records.Soa}
+    {soa : Slice U8} (wrote : Wrote MI (responder.data.write_soa record) s0 (.Ok len) s)
+    (front : Front MI s len soa) (z : Usize) (origin : Slice U8) («class» : U16) (soa_ttl : U32)
+    (r : core.result.Result Unit responder.Refusal) (s' : responder.Server M Z R B O S X) :
+    responder.store.Server.zone_rows MI s0 z origin «class» soa_ttl record = ok (r, s') ↔
       ZoneRows.Run MI s z origin «class» soa_ttl soa r s' := by
+  obtain rfl := front.len_eq
+  cases wrote with
+  | mk open_ run =>
   unfold responder.store.Server.zone_rows
+  simp only [open_, run, bind_ok, uncurry_apply_pair, branch_ok]
   constructor
   · intro h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.mp h
@@ -110,6 +140,7 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
       rw [branch_ok] at hcf
       have ecf := DnsEffect.Lib.ok_inj hcf
       subst ecf
+      rw [append_staged_eq (front.append hp)] at h
       obtain ⟨q, hq, h⟩ := bind_ok_iff.mp h
       obtain ⟨r2, s2⟩ := q
       obtain ⟨cf1, hcf1, h⟩ := bind_ok_iff.mp h
@@ -157,12 +188,13 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
     | originFails hp =>
       simp only [hp, bind_ok, uncurry_apply_pair, branch_err, from_residual_err]
     | soaFails hp hq =>
-      simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, hq, branch_err, from_residual_err]
+      simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, append_staged_eq (front.append hp), hq,
+        branch_err, from_residual_err]
     | notEncodable appended ht =>
       cases appended with
       | mk hp hq =>
-        simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, hq, ht, Bool.false_eq_true,
-          ↓reduceIte]
+        simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, append_staged_eq (front.append hp), hq, ht,
+          Bool.false_eq_true, ↓reduceIte]
     | @written at_ data s2 s3 zs zs' zback rs rs' rback zr row appended ht hm zf hzw hm2 rf hrw =>
       cases appended with
       | mk hp hq =>
@@ -176,7 +208,7 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
               | mk k1 k2 k3 k4 k5 k6 k7 k8 =>
                 simp only at f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8
                 subst f1 f2 f3 f4 k1 k2 k3 k4 k5 k6 k7 k8
-                simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, hq, ht, ↓reduceIte, hm, hzw,
-                  hm2, hrw]
+                simp only [hp, bind_ok, uncurry_apply_pair, branch_ok, append_staged_eq (front.append hp),
+                  hq, ht, ↓reduceIte, hm, hzw, hm2, hrw]
 
 end DnsEffect.Responder.Store

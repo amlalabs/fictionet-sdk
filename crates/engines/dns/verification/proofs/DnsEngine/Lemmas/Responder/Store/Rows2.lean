@@ -146,15 +146,15 @@ structure RecordOkFacts (s : responder.Server M Z R B O S X) (zone : Usize)
 theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (hz : zone.val < s.zones_len.val) (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8)
+    {n : Dns.Name} (hv : n.Valid) (hx : wireOf owner.val = n.flat)
     (h : responder.store.Server.record_ok MI s zone owner kind ttl data = ok (.Ok ())) :
-    ∃ n, RecordOkFacts MI s zone owner kind ttl data n := by
+    RecordOkFacts MI s zone owner kind ttl data n := by
   match (DnsEffect.Responder.Store.record_ok_effect MI s zone owner kind ttl data _).mp h with
   | .ttl (shape := shape) (place := place) (notBlocked := notBlocked) (rules := rules) (ttlOk := ttlOk) .. =>
     match shape with
-    | .mk (b1 := b1) (valid := valid) (storable := storable) (good := good) =>
+    | .mk (b1 := b1) (storable := storable) (good := good) =>
     match place with
     | .mk (read := read) (octets := octets) (below := below) .. =>
-    obtain ⟨n, hv, hx⟩ := names_valid_true owner valid
     have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
         n.flat ++ [] := by simpa [wireOf] using hx
     cases b1
@@ -179,7 +179,7 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     rw [hbl, ok.injEq] at notBlocked
     subst notBlocked
     have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx rules
-    refine ⟨n, {
+    refine {
         valid := hv,
         flat := hx,
         kindOk := hst,
@@ -187,7 +187,7 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
         inZone := ?_,
         notBlocked := hblv rfl,
         rules := hrules,
-        ttls := ?_ }⟩
+        ttls := ?_ }
     · intro hz' on' hon'
       rw [← nameAt_unique hon hon']
       exact hbbv.mp rfl

@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Record.Notation
 import DnsEngine.Record.Responder.Arena
+import DnsEngine.Effect.Names.NameBytes
 import Dns.Facts.ResponderData
 import Dns.Facts.Liveness
 
@@ -46,6 +47,14 @@ variable {M Z R B O S X : Type}
 
 /-- Translated octets as the spec's octets. -/
 def wireOf (x : List U8) : Dns.Bytes := x.map (fun b => UInt8.ofBitVec b.bv)
+
+/-- `nm` is the spec's name `n`, valid, its octets in wire form. -/
+structure IsName (nm : names.Name) (n : Dns.Name) : Prop where
+  valid : n.Valid
+  flat : wireOf (DnsEffect.Names.nameBytes nm).val = n.flat
+
+/-- `nm` is a valid name. -/
+def NameOk (nm : names.Name) : Prop := ∃ n, IsName nm n
 
 /-- An endpoint as the spec sees it: the address's four or sixteen octets,
 and the port. -/
@@ -161,18 +170,17 @@ inductive Call where
   taken, served by `stream::serve` into `out` with `buffer`. -/
   | tcp (conn : Nat) (stream out buffer : Slice U8) (ask : responder.Ask)
   /-- `Server::add_zone`. -/
-  | addZone (origin : Slice U8) (cls : U16) (soaTtl : U32) (soa : Slice U8)
-      (ns : responder.store.Data)
+  | addZone (zone : responder.store.Zone)
   /-- `Server::add_record`. -/
-  | addRecord (zone : Usize) (rec : responder.store.Data)
+  | addRecord (zone : responder.ZoneId) (rec : records.Record)
   /-- `Server::block`. -/
-  | block (nm : Slice U8)
+  | block (nm : names.Name)
 
 /-- What a call returned. -/
 inductive Returned where
   | udp (o : responder.Outcome) (out : Slice U8) (rep : Option responder.udp.UdpReply)
   | tcp (served : responder.stream.Served) (out buffer : Slice U8)
-  | zone (r : core.result.Result Usize responder.Refusal)
+  | zone (r : core.result.Result responder.ZoneId responder.Refusal)
   | added (r : core.result.Result Unit responder.Refusal)
 
 /-- The call `c` from state `s` returned `a` and left the state `s'`. -/
@@ -185,8 +193,8 @@ def Called (MI : responder.Memory M Z R B O S X)
       responder.udp.udp_reply l r addresses = ok rep
   | .tcp _ stream out buffer ask, .tcp sv out' buffer' =>
       responder.stream.serve MI s stream out buffer ask = ok (sv, s', out', buffer')
-  | .addZone origin cls soaTtl soa ns, .zone res =>
-      responder.store.Server.add_zone MI s origin cls soaTtl soa ns = ok (res, s')
+  | .addZone zone, .zone res =>
+      responder.store.Server.add_zone MI s zone = ok (res, s')
   | .addRecord zone rec, .added res =>
       responder.store.Server.add_record MI s zone rec = ok (res, s')
   | .block nm, .added res =>
@@ -197,8 +205,9 @@ def Called (MI : responder.Memory M Z R B O S X)
 on every UDP call, and a UDP query came to one of them or to an address of
 a family the interface holds (it was delivered to this host); every buffer
 holds the largest reply (a TCP frame's 65,535 octets; `out` of a TCP call
-one frame more); and every slice is far from the end of the address
-space. -/
+one frame more); every slice is far from the end of the address space; and
+a zone's origin, a record's owner and a blocked name are valid, as every
+`Name` a program can have is (`Top/Responder/Names.lean`). -/
 def CallFits (addresses : Slice Address) : Call → Prop
   | .udp _ _ addrs query out _ =>
       addrs = addresses ∧
@@ -207,21 +216,24 @@ def CallFits (addresses : Slice Address) : Call → Prop
       65537 ≤ out.length ∧ out.length + 65600 ≤ Usize.max ∧
       65535 ≤ buffer.length ∧ buffer.length + 65600 ≤ Usize.max ∧
       stream.length + 65600 ≤ Usize.max
-  | _ => True
+  | .addZone zone => NameOk zone.origin
+  | .addRecord _ rec => NameOk rec.owner
+  | .block nm => NameOk nm
 
 /-- The queries one call served, as the spec records them. A UDP query
 answered `Reply` or `Dropped` is served once, from `remote` to `local_`,
 with the reply the server sent between the endpoints `udp_reply` picked; a
-query handed back as `Missing` is not served yet, and `NoRoom` does not
-happen (`CallFits` gives the room). A TCP call served the
+query handed back as `Missing`, with a valid name, is not served yet, and
+`NoRoom` does not happen (`CallFits` gives the room). A TCP call served the
 whole frames of the octets it took (`Dns.deframe`; it takes whole frames only), in order, on
 connection `conn` between its endpoints `conns conn` (local, remote); its
 replies go back on the connection between the same endpoints, and their
-frames (`Dns.tcpFrame`) are the octets it wrote. -/
+frames (`Dns.tcpFrame`) are the octets it wrote; a name it stopped at as
+missing is valid. -/
 def CallServes (conns : Nat → Endpoint × Endpoint) : Call → Returned → List Dns.Run.Served → Prop
   | .udp l r _ query _ _, .udp o out' rep, ss =>
       match o with
-      | .Missing _ => ss = []
+      | .Missing nm => ss = [] ∧ NameOk nm
       | .NoRoom _ => False
       | .Dropped => ss = [{
         on := .udp,
@@ -243,7 +255,8 @@ def CallServes (conns : Nat → Endpoint × Endpoint) : Call → Returned → Li
       (∀ x ∈ ss, x.on = .tcp conn ∧ x.src = epOf (conns conn).2 ∧ x.dst = epOf (conns conn).1 ∧
         x.sessionUnavailable = false) ∧
       (ss.filterMap (fun x => x.reply.map (fun r => Dns.tcpFrame r.2.2))).flatten =
-        wireOf (out'.val.take sv.written.val)
+        wireOf (out'.val.take sv.written.val) ∧
+      ∀ nm, sv.stop = .Missing nm → NameOk nm
   | _, _, ss => ss = []
 
 /-- The octets call `c` took from TCP connection `conn`. -/
@@ -304,7 +317,8 @@ structure Contracts (MI : responder.Memory M Z R B O S X) where
   built : ∀ {A : Type} (builder : responder.builder.Builder A) arenas s0,
     responder.builder.Builder.build_in MI builder arenas = ok (.Ok s0) → Good builder.config s0
   /-- Adding data keeps it. -/
-  store : DnsResponderArena.MemoryLawful MI → ∀ config s c a s', Good config s →
+  store : DnsResponderArena.MemoryLawful MI → ∀ config addresses s c a s', Good config s →
+    CallFits addresses c →
     (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
     Called MI s c a s' → Good config s'
   /-- A UDP call keeps it and the data, and serves its query as `ServedOk`
@@ -364,14 +378,14 @@ theorem good_all {MI : responder.Memory M Z R B O S X} (C : Contracts MI)
       exact (C.udp hlaw config addrs _ l r q out ask _ _ conns hg ⟨rfl, hrest⟩ hc).1
     | tcp k stm out buf ask =>
       exact (C.tcp hlaw config addresses _ k stm out buf ask _ _ conns hg hf hc).1
-    | addZone o c t sa ns =>
-      exact C.store hlaw config _ _ _ _ hg (fun _ _ _ _ _ _ h => by cases h)
+    | addZone zone =>
+      exact C.store hlaw config addresses _ _ _ _ hg hf (fun _ _ _ _ _ _ h => by cases h)
         (fun _ _ _ _ _ h => by cases h) hc
     | addRecord z rec =>
-      exact C.store hlaw config _ _ _ _ hg (fun _ _ _ _ _ _ h => by cases h)
+      exact C.store hlaw config addresses _ _ _ _ hg hf (fun _ _ _ _ _ _ h => by cases h)
         (fun _ _ _ _ _ h => by cases h) hc
     | block nm =>
-      exact C.store hlaw config _ _ _ _ hg (fun _ _ _ _ _ _ h => by cases h)
+      exact C.store hlaw config addresses _ _ _ _ hg hf (fun _ _ _ _ _ _ h => by cases h)
         (fun _ _ _ _ _ h => by cases h) hc
 
 /-- What one call serves, chosen with the facts the composition needs. -/
@@ -390,7 +404,8 @@ theorem onConn_of_serves (conns : Nat → Endpoint × Endpoint) (c : Call) (a : 
   match c, a with
   | .udp l r _ q _ _, .udp o out' rep =>
     simp only [takenOn, hnil, and_true]
-    cases o <;> simp only [CallServes] at h <;> subst h <;> simp
+    cases o <;> simp only [CallServes] at h <;> first | subst h | obtain ⟨rfl, -⟩ := h
+    all_goals simp
   | .tcp k stm _ _ _, .tcp sv out' _ =>
     obtain ⟨hq, hrest, hall, -⟩ := h
     simp only [takenOn]
@@ -418,7 +433,9 @@ theorem conn_of_serves (conns : Nat → Endpoint × Endpoint) (c : Call) (a : Re
   intro x hx k hk
   match c, a with
   | .udp l r _ q _ _, .udp o out' rep =>
-    cases o <;> simp only [CallServes] at h <;> subst h <;> simp at hx <;> subst hx <;> cases hk
+    cases o <;> simp only [CallServes] at h <;> first | subst h | obtain ⟨rfl, -⟩ := h
+    all_goals simp at hx
+    all_goals subst hx; cases hk
   | .tcp k' stm _ _ _, .tcp sv out' _ =>
     obtain ⟨-, -, hall, -⟩ := h
     rw [(hall x hx).1] at hk
@@ -510,7 +527,7 @@ theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
           hft hc
         obtain ⟨h1, h2⟩ := _hr1
         exact ⟨l', fun _ => ⟨h1, h2⟩⟩
-      | addZone o c t sa ns =>
+      | addZone zone =>
         generalize ans i = a at hc ⊢
         refine ⟨[], fun _ => ⟨?_, by simp⟩⟩
         cases a <;> simp [Called] at hc

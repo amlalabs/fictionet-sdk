@@ -4,7 +4,6 @@ import DnsEngine.Lemmas.Responder.Encodable
 import DnsEngine.Lemmas.Responder.Store.ZoneShare
 import DnsEngine.Effect.Zones.ValidName
 import DnsEngine.Effect.Zones.NameEnd
-import DnsEngine.Effect.Responder.Names.Valid
 import DnsEngine.Lemmas.Responder.Store.SpecFields
 
 /-! # The responder's store invariant
@@ -673,34 +672,6 @@ theorem name_end_flat (x : Slice U8) (n : Dns.Name) (here : Usize)
     ∃ e, zones.name_end x here = ok e ∧ e.val = here.val + n.flat.length := by
   obtain ⟨e, he, hev⟩ := nameEnd_flat x n here hv hat hm
   exact ⟨e, (DnsEffect.Zones.name_end_effect x here e).mpr he, hev⟩
-
-/-- `names::valid` says yes exactly to a valid name, uncompressed, filling
-the slice. -/
-theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) :
-    ∃ n : Dns.Name, Dns.Name.Valid n ∧ wireOf x.val = n.flat := by
-  obtain ⟨b, hb, hv⟩ : ∃ b, b = true ∧ DnsEffect.Responder.Names.Valid x b :=
-    ⟨true, rfl, (DnsEffect.Responder.Names.valid_effect x true).mp h⟩
-  match hv with
-  | .invalid .. => cases hb
-  | .valid (e := e) (named := named) (ends := ends) =>
-    have hfe : e.val = x.length := of_decide_eq_true hb
-    obtain ⟨n, hn⟩ :=
-      validName_true ((DnsEffect.Zones.valid_name_effect x 0#usize true).mp named) rfl (le_refl _)
-    have hls := hn.labels; have hlen := hn.room
-    obtain ⟨post, hpost⟩ := hn.at_
-    rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at hpost
-    have hroom : n.flat.length ≤ x.length := by
-      have := congrArg List.length hpost
-      simp [wireOf] at this; simp only [Slice.length]; omega
-    obtain ⟨e', hend, hev⟩ := name_end_flat x n 0#usize hls ⟨post, by simpa using hpost⟩
-      (by scalar_tac)
-    rw [hend, ok.injEq] at ends
-    subst ends
-    have hfl : n.flat.length = x.length := by simp at hev; omega
-    have hp : post = [] := by
-      have := congrArg List.length hpost
-      simp [wireOf] at this; simp only [Slice.length] at hfl; rw [← List.length_eq_zero_iff]; omega
-    refine ⟨n, ⟨hls, by rw [← flat_length]; simp at hlen; omega⟩, by rw [hpost, hp, List.append_nil]⟩
 
 theorem fin16_val (k : U16) : (fin16 k).val = k.val := rfl
 
