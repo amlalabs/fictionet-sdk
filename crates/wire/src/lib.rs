@@ -12,7 +12,8 @@
 //! between them.
 //!
 //! If you depend on the one crate `fictionet` instead, write `fictionet::wire` for
-//! `fictionet_wire` and `fictionet` for `fictionet_core`.
+//! `fictionet_wire` and `fictionet` for `fictionet_core`. That crate can also write the headers
+//! of your packets: `write` in `fictionet::protocols::ip::ipv4` and in `ipv6`.
 //!
 //! # A first program
 //!
@@ -130,6 +131,9 @@
 //!   the time when the next packet arrives, so a program can go straight there.
 //! - **Room.** A packet takes up room on the link of the host it is for, from when it is
 //!   sent until that host takes it. So a host that takes nothing fills its link.
+//! - **Speed.** A link has none: it delays all packets by the same time, however many there
+//!   are. For a host that is slow, take its packets one by one, at the speed you want. The
+//!   others wait on its link.
 //! - **Loss and changes.** The network drops a packet only when no route leads to its
 //!   destination, when it is not an IP packet, or when the link of the host it is for is
 //!   full. To lose, delay or change others, do it in your program before `step`.
@@ -225,7 +229,7 @@ pub struct Dropped<P> {
 /// How many packets the network has dropped, for each [`Reason`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
-    /// Those with no destination.
+    /// Those that are not a whole IP packet: [`Reason::Malformed`].
     pub malformed: u64,
     /// Those with no route to their destination.
     pub unrouted: u64,
@@ -557,13 +561,14 @@ impl<M: Memory> Network<M> {
     /// That is the time when the next packet arrives for any host, `now` if one is waiting to be
     /// taken, and `None` if no packet is on its way. So take all [`delivery`](Self::delivery)s
     /// first, then ask with an empty `inputs`. Take and drop them also for a host that you have
-    /// switched off: otherwise the answer stays `now`, and your time stands still.
+    /// switched off: otherwise the answer stays `now`, and your time stands still. If a slow host
+    /// leaves packets on its link on purpose, keep the times of what comes next yourself.
     ///
     /// The time is a `u128` because the delays can add up to more than the clock can show. Such a
     /// packet never arrives.
     ///
-    /// Each packet it drops goes to `notes`, with the reason. A `now` before the last one leaves
-    /// the time as it is.
+    /// Each packet it drops goes to `notes`, with the reason. With a `now` before the
+    /// last one, the time stays at the last one.
     ///
     /// The network leaves in `inputs` what it does not take. That is everything at a port with no
     /// link, and everything once it has taken `u64::MAX` packets.

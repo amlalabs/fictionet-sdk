@@ -803,9 +803,9 @@ pub struct Outgoing {
     pub next_header: u8,
     /// Hop Limit.
     pub hop_limit: u8,
-    /// Source Address.
+    /// Source Address, as `u128::from(Ipv6Addr)` gives it.
     pub source: u128,
-    /// Destination Address.
+    /// Destination Address, as `u128::from(Ipv6Addr)` gives it.
     pub destination: u128,
 }
 

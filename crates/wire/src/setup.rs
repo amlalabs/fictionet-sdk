@@ -9,11 +9,12 @@ use fictionet_core::{Address, Cidr};
 /// The cable of one host: how long packets take on it, and how many it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
-    /// How long a packet is on it, in the unit of your clock. Packets take the delay of the
-    /// sender's link and of the receiver's.
+    /// The delay it adds, in the unit of your clock. A packet takes the delay of the sender's
+    /// link and then of the receiver's.
     pub delay: u64,
-    /// How many packets for this host it holds. One more is dropped as
-    /// [`Reason::Full`](crate::Reason::Full).
+    /// How many packets for this host it holds. Each counts from when it is sent until this host
+    /// takes it. One more is dropped as [`Reason::Full`](crate::Reason::Full). Packets that this
+    /// host sends don't count here.
     pub holds: usize,
 }
 

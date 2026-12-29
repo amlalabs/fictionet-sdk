@@ -243,9 +243,9 @@ pub struct Outgoing {
     pub ttl: u8,
     /// Protocol.
     pub protocol: u8,
-    /// Source Address.
+    /// Source Address, as `u32::from(Ipv4Addr)` gives it.
     pub source: u32,
-    /// Destination Address.
+    /// Destination Address, as `u32::from(Ipv4Addr)` gives it.
     pub destination: u32,
 }
 
