@@ -1604,3 +1604,24 @@ fn no_arp_lookup_starts_while_ip_is_owed_the_failure_of_the_last_one() {
     assert_eq!(told(&mut l, later), None);
     assert_eq!(drain(&mut l, later).len(), 1, "it asks");
 }
+
+/// A lookup that has had its three ARP requests and its last second is over
+/// even before IP pulls the failure: `want` ends it instead of letting a new
+/// packet join it.
+#[test]
+fn want_ends_an_arp_lookup_whose_time_is_over() {
+    let mut l = link();
+    for at in [0, 1000, 2000] {
+        l.want(at, &hop(YOU));
+        assert_eq!(drain(&mut l, at).len(), 1, "asked at {at}");
+    }
+    l.want(3000, &hop(YOU));
+    assert!(
+        !l.resolving(Address::v4(YOU)),
+        "the lookup is already over at 3000"
+    );
+    assert!(
+        l.resolution_failed(Address::v4(YOU)),
+        "its failure is now owed"
+    );
+}
