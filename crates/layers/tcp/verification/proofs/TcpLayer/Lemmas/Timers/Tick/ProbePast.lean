@@ -61,7 +61,7 @@ theorem tick_probePast (run : output.Conn.tick iR iM eR eM row now = ok out) (be
   | fin_wait_2_deleted _ _ _ delete =>
     rw [flush_and_close_eq] at delete
     exact past_of_ended (.inl (TcpLayerLate.closed_row delete))
-  | idle_closed _ _ _ idle => exact past_of_ended (.inl (TcpLayerLate.closed_idle idle))
+  | idle_closed _ _ _ idle => exact past_of_ended (.inl ((TcpLayerLate.closed_idle idle).elim fun _ => TcpLayerLate.closed_row))
   | timers _ _ _ _ _ tail => exact tail.probePast before rto
 
 end TcpEffect

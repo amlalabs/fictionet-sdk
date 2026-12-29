@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.output_next_path_retry_hole_loop
 import TcpLayer.Effect.Flight.RetriesFin
 import TcpLayer.Effect.Flight.RetryAt
+import TcpLayer.Effect.Output.DataMss
 import Library
 import FictionetLayerTcp.Groups.output_Conn_plan_path_retry
 
@@ -210,6 +211,18 @@ theorem plan_path_retry_context_eq {B E : Type _}
     output.Conn.plan_path_retry bR bM eR eM { row with now := now, incarnation.cc := cc } =
       output.Conn.plan_path_retry bR bM eR eM row := by
   unfold output.Conn.plan_path_retry
+  rfl
+
+/-- It reads no timer, and of the marks only `COLD_TX`. -/
+theorem plan_path_retry_timers {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row other : conn.Conn B E}
+    (tx : other.incarnation.cold_mask &&& conn.COLD_TX = row.incarnation.cold_mask &&& conn.COLD_TX) :
+    output.Conn.plan_path_retry bR bM eR eM (withTimersOf row other) =
+      output.Conn.plan_path_retry bR bM eR eM row := by
+  unfold output.Conn.plan_path_retry
+  simp only [data_mss_timers bR bM eR eM tx]
   rfl
 
 /-- The path retry planner does not read the path MSS. -/

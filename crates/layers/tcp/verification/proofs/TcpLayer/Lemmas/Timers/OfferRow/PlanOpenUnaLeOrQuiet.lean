@@ -345,7 +345,8 @@ private theorem plan_ask_quietAt (r : conn.Conn B E) (plan : output.Plan)
   obtain ⟨s, t, f⟩ := plan
   dsimp only at hseq htext hflags
   subst htext hflags
-  exact ⟨ack_not_occupies, Or.inr ⟨hseq, hmu, fun _ => TcpEffect.plan_ask_due bR bM eR eM h⟩, rfl⟩
+  have due := TcpEffect.plan_ask_due bR bM eR eM h
+  exact ⟨ack_not_occupies, Or.inr ⟨hseq, hmu, TcpEffect.ack_not_owed_of_askDue due, fun _ => due⟩, rfl⟩
 
 private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (counted : Bool) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)

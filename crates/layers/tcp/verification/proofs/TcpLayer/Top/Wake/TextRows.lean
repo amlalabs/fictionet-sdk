@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {since : Nat}
 
 /-- Each write of `prepare` to a row keeps the time its text waits from. -/
-theorem rest_steps (laws : TcpStorageLaws mem) : PrepareSteps mem (RestKept (runsLaw laws)) where
+theorem rest_steps (laws : TcpStorageLaws mem) {t : U64} : PrepareSteps mem t (RestKept (runsLaw laws)) where
   refl := .refl
   trans := .trans
   walked marked row := by
@@ -33,7 +33,7 @@ theorem rest_steps (laws : TcpStorageLaws mem) : PrepareSteps mem (RestKept (run
       · exact .refl row
     · exact .refl row
   ticked := .of_tick
-  planned := .of_plan_row
+  planned _ := .of_plan_row
   reset row owes _ same := by
     by_cases closed : row.incarnation.state = .Closed
     · exact .of_ended (by simp [TcpEffect.Opened, closed])

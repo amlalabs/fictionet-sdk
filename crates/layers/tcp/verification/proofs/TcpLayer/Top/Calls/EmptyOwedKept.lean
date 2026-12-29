@@ -320,7 +320,7 @@ theorem OwedFromPutOff.of_prepare (laws : TcpStorageLaws mem) (kept : OwedFromPu
   have ran := (TcpEffect.Tcp.prepare_effect mem s now header next).mp run
   obtain ⟨chosen, choice⟩ := ran.chosen_len
   have ⟨hKept, idle⟩ := TcpLayerNoHangs.choose_len_keeps (P := OwedFromPutOff mem t P)
-    (fun below offer p => slot_step_keeps_owed laws
+    (fun _ below offer p => slot_step_keeps_owed laws
       (below.trans (by rw [effNow_val]; exact Nat.max_le.mpr ⟨by_, kept.clock⟩)) p offer)
     (fun _ p => ⟨p.far, p.clock, p.counted, p.openRows, p.rowResets, p.ring⟩)
     (fun clear => of_clear_if_needed_kept laws (kept_of_stepped kept by_) clear) (fun _ => kept) choice

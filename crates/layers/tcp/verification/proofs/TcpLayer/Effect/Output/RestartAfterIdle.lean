@@ -1,5 +1,8 @@
 import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
 import Library
+import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Congestion.IdleRestart
+import TcpLayer.Effect.Seq.Min64
 
 /-! # `Conn::restart_after_idle`, the one place proofs read it
 
@@ -123,5 +126,27 @@ theorem restart_after_idle_shape {self : conn.Conn B E} {now : U64}
   | .unchanged .. => exact ⟨_, _, by simp, rfl⟩
   | .reno .. => exact ⟨_, _, rfl, rfl⟩
   | .cubic .. => exact ⟨_, _, rfl, rfl⟩
+
+/-- A window that is no smaller than it was is the same. -/
+theorem restart_after_idle_kept {self out : conn.Conn B E} {now : U64}
+    (run : output.Conn.restart_after_idle iR iM eR eM self now = ok (false, out)) :
+    ∃ cc, out = { self with incarnation.cc := cc } := by
+  have same {mss cwnd : U64} (clamped : seq.min64 mss self.incarnation.congestion.cwnd = ok cwnd)
+      (kept : false = decide (cwnd < self.incarnation.congestion.cwnd)) : cwnd = self.incarnation.congestion.cwnd :=
+    UScalar.eq_of_val_eq (Nat.le_antisymm ((min64_val clamped).trans_le (Nat.min_le_right ..))
+      (Nat.le_of_not_lt (of_decide_eq_false kept.symm)))
+  generalize is : (false, out) = res at run
+  cases (restart_after_idle_effect iR iM eR eM self now res).mp run with
+  | unchanged => cases is; exact ⟨_, rfl⟩
+  | reno _ _ _ _ _ restart =>
+    obtain ⟨kept, rfl⟩ := Prod.mk.inj is
+    cases (Congestion.idle_restart_effect ..).mp restart with
+    | restarted _ _ clamped => cases same clamped kept; exact ⟨_, rfl⟩
+    | kept => exact ⟨_, rfl⟩
+  | cubic _ _ _ _ _ restart =>
+    obtain ⟨kept, rfl⟩ := Prod.mk.inj is
+    cases (Congestion.cubic_idle_restart_effect ..).mp restart with
+    | restarted _ _ clamped => cases same clamped kept; exact ⟨_, rfl⟩
+    | kept => exact ⟨_, rfl⟩
 
 end TcpEffect

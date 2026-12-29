@@ -24,20 +24,53 @@ variable {M B E R O : Type} (mem : memory.Memory M B E R O) {s after : Tcp M B E
 
 local notation "countRows" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
 
-private theorem put_off_first_ran {P : Tcp M B E R O → Prop} {at_ : Usize}
+private theorem put_off_first_passed {P Q : Tcp M B E R O → Prop} {at_ : Usize}
     (run : Tcp.put_off_first mem s at_ now clock = ok after) (start : P s)
     (turned : ∀ {a}, P a → P { a with turn := at_ })
     (put_off : ∀ {a b c header}, P a → prepare mem a now = ok (some header, b) → deferred mem b now = ok c → P c)
-    (idle : ∀ {a b}, P a → prepare mem a now = ok (none, b) → P b) : P after := by
-  suffices all : ∀ a r, Tcp.put_off_first_loop mem a at_ now clock = ok r → P a → P r from all s after run start
-  refine Tcp.put_off_first_loop.fixpoint_induct mem at_ now clock (motive := fun f => ∀ a r, f a = ok r → P a → P r)
-    (Loop.answers_admissible1 fun a r => P a → P r) fun f ih a r run held => ?_
-  obtain ⟨_ | _, _, run⟩ := Library.bind_ok_inv run
-  · cases Library.ok_inj run; exact held
+    (idle : ∀ {a b}, P a → prepare mem a now = ok (none, b) → Q b)
+    (over : ∀ {a}, P a → Tcp.first_waits mem a at_ clock = ok false → Q a) : Q after := by
+  suffices all : ∀ a r, Tcp.put_off_first_loop mem a at_ now clock = ok r → P a → Q r from all s after run start
+  refine Tcp.put_off_first_loop.fixpoint_induct mem at_ now clock (motive := fun f => ∀ a r, f a = ok r → P a → Q r)
+    (Loop.answers_admissible1 fun a r => P a → Q r) fun f ih a r run held => ?_
+  obtain ⟨_ | _, asked, run⟩ := Library.bind_ok_inv run
+  · cases Library.ok_inj run; exact over held asked
   · obtain ⟨⟨_ | _, b⟩, offered, run⟩ := Library.bind_ok_inv run
     · cases Library.ok_inj run; exact idle (turned held) offered
     · obtain ⟨c, put, run⟩ := Library.bind_ok_inv run
       exact ih c r run (put_off (turned held) offered put)
+
+/-- `P k` holds once the first `k` places are passed. Each segment put off keeps it, and a place is passed when nothing
+there waits to go first (`over`), or when TCP has nothing to send (`idle`). -/
+theorem put_off_firsts_passed {P : Nat → Tcp M B E R O → Prop} {n : Usize}
+    (run : Tcp.put_off_firsts mem s now = ok after) (counted : countRows s.rows = ok n) (start : P 0 s)
+    (turned : ∀ {k a turn}, turn = s.turn ∨ turn.val < n.val → P k a → P k { a with turn := turn })
+    (put_off : ∀ {k a b c header}, P k a → prepare mem a now = ok (some header, b) → deferred mem b now = ok c → P k c)
+    (idle : ∀ {k a b}, P k a → prepare mem a now = ok (none, b) → P (k + 1) b)
+    (over : ∀ {a} {at_ : Usize}, P at_ a →
+      Tcp.first_waits mem a at_ (if now < s.clock then s.clock else now) = ok false → P (at_ + 1) a) : P n after := by
+  unfold Tcp.put_off_firsts at run
+  rw [← apply_ite ok, bind_ok, counted, bind_ok] at run
+  obtain ⟨last, walk, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  refine turned (.inl rfl) ?_
+  suffices all : ∀ a (at_ : Usize) r,
+      Tcp.put_off_firsts_loop mem a now (if now < s.clock then s.clock else now) n at_ = ok r →
+      at_.val ≤ n.val → P at_ a → P n r from all s _ last walk (Nat.zero_le _) start
+  refine Tcp.put_off_firsts_loop.fixpoint_induct mem now _ n
+    (motive := fun f => ∀ a at_ r, f a at_ = ok r → at_.val ≤ n.val → P at_ a → P n r)
+    (Loop.answers_admissible2 fun a (at_ : Usize) r => at_.val ≤ n.val → P at_ a → P n r) fun f ih a at_ r run within held => ?_
+  beta_reduce at run
+  split at run
+  · next inside =>
+    obtain ⟨b, first, run⟩ := Library.bind_ok_inv run
+    obtain ⟨next, added, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, added', value⟩ := Loop.loopIndex_next at_ n inside
+    cases Library.ok_inj (added.symm.trans added')
+    refine ih b next r run (by scalar_tac) (value ▸ ?_)
+    exact put_off_first_passed mem first held (turned (.inr inside)) put_off idle over
+  · cases Library.ok_inj run
+    rwa [show at_.val = n.val by scalar_tac] at held
 
 /-- What each segment put off keeps holds after the call, if the last `prepare`, which has none, keeps it too, and so
 does setting the turn to where it was or to a place of the table. -/
@@ -46,23 +79,11 @@ theorem put_off_firsts_ran {P : Tcp M B E R O → Prop} (run : Tcp.put_off_first
       P { a with turn := turn })
     (put_off : ∀ {a b c header}, P a → prepare mem a now = ok (some header, b) → deferred mem b now = ok c → P c)
     (idle : ∀ {a b}, P a → prepare mem a now = ok (none, b) → P b) : P after := by
-  obtain ⟨clock, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨n, counted, run⟩ := Library.bind_ok_inv run
-  obtain ⟨last, walk, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  refine turned (.inl rfl) ?_
-  suffices all : ∀ a at_ r, Tcp.put_off_firsts_loop mem a now clock n at_ = ok r → P a → P r from
-    all s _ last walk start
-  refine Tcp.put_off_firsts_loop.fixpoint_induct mem now clock n
-    (motive := fun f => ∀ a at_ r, f a at_ = ok r → P a → P r)
-    (Loop.answers_admissible2 fun a _ r => P a → P r) fun f ih a at_ r run held => ?_
-  beta_reduce at run
-  split at run
-  · next inside =>
-    obtain ⟨b, first, run⟩ := Library.bind_ok_inv run
-    obtain ⟨next, _, run⟩ := Library.bind_ok_inv run
-    exact ih b next r run (put_off_first_ran mem first held (turned (.inr ⟨n, counted, inside⟩)) put_off idle)
-  · cases Library.ok_inj run; exact held
+  have ran := run
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨n, counted, -⟩ := Library.bind_ok_inv ran
+  exact put_off_firsts_passed mem (P := fun _ => P) run counted start
+    (fun place => turned (place.imp_right fun inside => ⟨n, counted, inside⟩)) put_off idle fun held _ => held
 
 variable (law : RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 include law

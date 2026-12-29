@@ -17,7 +17,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {origin befo
 theorem RowsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64} (held : RowsKept mem origin before)
     (run : (tcpTakes mem).LayerInst.deferred before now = ok after) : RowsKept mem origin after :=
   held.trans <| (RowsRel.of_deferred laws run).mono fun _ old _ => by
-    rintro (rfl | ⟨_, armed, arm, rfl⟩)
+    rintro (rfl | ⟨-, armed, arm, rfl⟩)
     · exact .refl _
     · obtain ⟨_, again, shape⟩ := TcpEffect.arm_deferred_first_cases _ _ _ _ old _ _
       rw [Library.ok_inj (again.symm.trans arm)] at shape

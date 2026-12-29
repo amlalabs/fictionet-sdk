@@ -547,11 +547,11 @@ private theorem arm_deferred_first_step_ends {B E : Type}
   obtain rfl := Library.ok_inj run
   split <;> exact .of_same
 
-private theorem prepareSteps_stepEnds : PrepareSteps mem StepEnds where
+private theorem prepareSteps_stepEnds {t : U64} : PrepareSteps mem t StepEnds where
   toRowSteps := ⟨StepEnds.refl, fun h1 h2 => h1.trans h2⟩
   walked := walkRow_step_ends
   ticked := tick_step_ends
-  planned := plan_row_step_ends
+  planned _ := plan_row_step_ends
   reset _ _ _ _ := .of_same
 
 private theorem of_clear_deferred_ends (laws : TcpStorageLaws mem)
@@ -572,7 +572,7 @@ theorem SameRowEnds.of_prepare (laws : TcpStorageLaws mem) {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (header, next)) :
     SameRowEnds mem nm s next :=
   sameRowEnds_of_rowsRel
-    (prepareSteps_stepEnds.prepare (laws := laws) (RowsRel.of_rows (fun _ => StepEnds.refl) rfl) run)
+    (prepareSteps_stepEnds.prepare (laws := laws) (RowsRel.of_rows (fun _ => StepEnds.refl) rfl) run).1
 
 theorem SameRowEnds.of_unblocked (laws : TcpStorageLaws mem)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : SameRowEnds mem nm s next := by
@@ -770,7 +770,7 @@ theorem SameRowEnds.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : 
 theorem SameRowEnds.of_deferred (laws : TcpStorageLaws mem) {now : U64}
     (run : (tcpTakes mem).LayerInst.deferred s now = ok next) : SameRowEnds mem nm s next :=
   sameRowEnds_of_rowsRel ((RowsRel.of_deferred laws run).mono fun _ old row hRel => by
-    rcases hRel with rfl | ⟨_, armed, hArm, rfl⟩
+    rcases hRel with rfl | ⟨-, armed, hArm, rfl⟩
     · exact .refl row
     · refine (arm_deferred_first_step_ends hArm).trans ?_
       unfold TcpLayerTopTimersChosen.deferRow

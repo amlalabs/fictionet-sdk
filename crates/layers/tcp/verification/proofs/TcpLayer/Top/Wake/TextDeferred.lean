@@ -20,12 +20,12 @@ theorem deferred_rows (laws : TcpStorageLaws mem) (behind : ∀ i row, SlotSome 
     (run : (tcpTakes mem).LayerInst.deferred s now = ok s') : RowsRel mem (fun _ => Resting) s s' := by
   have rows := RowsRel.of_deferred laws run
   have one {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s i old)
-      (shape : row = old ∨ ∃ plan armed,
+      (shape : row = old ∨ s.prepared = .Row i ∧ ∃ armed,
         output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst old plan (TcpLayerStepClock.effNow s now) = ok armed ∧
+          mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built.plan (TcpLayerStepClock.effNow s now) = ok armed ∧
         row = TcpLayerTopTimersChosen.deferRow armed) : Resting old row := by
-    rcases shape with rfl | ⟨_, _, arm, rfl⟩
+    rcases shape with rfl | ⟨-, _, arm, rfl⟩
     · exact .refl _
     have clock : old.now.val ≤ (TcpLayerStepClock.effNow s now).val :=
       (behind i old slot).trans (by rw [TcpLayerStepClock.effNow_val]; omega)

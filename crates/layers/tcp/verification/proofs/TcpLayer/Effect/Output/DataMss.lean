@@ -1,7 +1,10 @@
 module
 
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
+public import TcpLayer.Effect.Output.WithTimers
 import all FictionetLayerTcp.Groups.output_Conn_data_mss
+import all FictionetLayerTcp.Groups.output_Conn_data_mss_cold
+import all FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 
 @[expose] public section
 
@@ -86,5 +89,19 @@ theorem data_mss_cold_eq (c : conn.Conn B E)
     output.Conn.data_mss iR iM eR eM c = output.Conn.data_mss_cold iR iM eR eM c := by
   unfold output.Conn.data_mss
   simp only [lift, bind_ok, h1, ↓reduceIte]
+
+/-- It reads no timer, and of the marks only `COLD_TX`. The planners of a resend ask it of the row as here. -/
+theorem data_mss_timers {row other : conn.Conn B E}
+    (tx : other.incarnation.cold_mask &&& conn.COLD_TX = row.incarnation.cold_mask &&& conn.COLD_TX)
+    (resend : conn.Resend) (fin : conn.Fin) (recovery : congestion.Recovery) (cold : conn.SendCold) :
+    output.Conn.data_mss iR iM eR eM { withTimersOf row other with
+        incarnation.resend := resend, incarnation.send.fin := fin, incarnation.congestion.recovery := recovery,
+        incarnation.send_cold := cold } =
+      output.Conn.data_mss iR iM eR eM { row with
+        incarnation.resend := resend, incarnation.send.fin := fin, incarnation.congestion.recovery := recovery,
+        incarnation.send_cold := cold } := by
+  unfold output.Conn.data_mss
+  simp only [tx]
+  rfl
 
 end TcpEffect

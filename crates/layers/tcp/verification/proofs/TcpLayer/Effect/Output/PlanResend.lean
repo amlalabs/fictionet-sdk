@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import Library
+public import TcpLayer.Effect.Output.DataMss
 public import FictionetLayerTcp.Groups.output_Conn_plan_first
 public import FictionetLayerTcp.Groups.output_Conn_plan_lost
 public import FictionetLayerTcp.Groups.output_Conn_plan_resend
@@ -129,5 +130,13 @@ theorem plan_resend_eq (self : conn.Conn B E) :
 theorem plan_resend_effect (self : conn.Conn B E) (o : Option output.Plan) :
     output.Conn.plan_resend iR iM eR eM self = ok o ↔ PlanResendRun iR iM eR eM self o :=
   ⟨plan_resend_to_run iR iM eR eM, plan_resend_of_run iR iM eR eM⟩
+
+/-- It reads no timer, and of the marks only `COLD_TX`. -/
+theorem plan_resend_timers {row other : conn.Conn B E}
+    (tx : other.incarnation.cold_mask &&& conn.COLD_TX = row.incarnation.cold_mask &&& conn.COLD_TX) :
+    output.Conn.plan_resend iR iM eR eM (withTimersOf row other) = output.Conn.plan_resend iR iM eR eM row := by
+  unfold output.Conn.plan_resend output.Conn.plan_first output.Conn.plan_lost
+  simp only [data_mss_timers iR iM eR eM tx]
+  rfl
 
 end TcpEffect

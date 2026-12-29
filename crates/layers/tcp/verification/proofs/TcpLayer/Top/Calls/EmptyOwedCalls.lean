@@ -442,7 +442,7 @@ theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromP
   have hResets : ∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
       row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) :=
     rowResets_of_rowsRel kept (hRel.mono fun _ old row hR => by
-      rcases hR with rfl | ⟨_, armed, hArm, rfl⟩
+      rcases hR with rfl | ⟨-, armed, hArm, rfl⟩
       · exact rfl
       · have hDefer : (TcpLayerTopTimersChosen.deferRow armed).reset = armed.reset := by
           unfold TcpLayerTopTimersChosen.deferRow; rfl

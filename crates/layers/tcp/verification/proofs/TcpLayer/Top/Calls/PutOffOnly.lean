@@ -56,7 +56,7 @@ theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key
   have ⟨fresh, _⟩ := TcpLayerNoHangs.choose_len_keeps
     (P := fun x => x.deferred_mask ≠ 0#u8 →
       x.clock = TcpLayerStepClock.effNow s now ∧ x.deferred_at = TcpLayerStepClock.effNow s now)
-    (fun below offer fresh on => by
+    (fun _ below offer fresh on => by
       have frame := TcpLayerColdWalk.offer_frame mem _ _ _ _ _ offer
       have ⟨clock, at_⟩ := fresh (frame.mask ▸ on)
       have low := frame.clock_ge

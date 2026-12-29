@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- What TCP puts off first keeps it (`deferred_rows`), and so does what the call does to each row then. -/
 private theorem run_timers_resting (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (run : Tcp.run_timers mem s now = ok s') : RowsRel mem (fun _ => Resting) s s' := by
-  have steps := rest_steps laws
+  have steps := rest_steps laws (t := now)
   obtain ⟨_, _, _, _, _, _, letGo, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
   have free := rel.unblocked letGo
   obtain ⟨⟨_, _, relDrained⟩, drained⟩ := TcpEffect.put_off_firsts_ran mem

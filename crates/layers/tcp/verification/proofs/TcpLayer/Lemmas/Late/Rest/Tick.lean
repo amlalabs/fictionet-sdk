@@ -202,7 +202,7 @@ theorem tick_rests (run : output.Conn.tick iR iM eR eM row now = ok out)
   | fin_wait_2_deleted _ _ _ delete =>
     rw [flush_and_close_eq] at delete
     exact .inl (.inl (closed_row delete))
-  | idle_closed _ _ _ idle => exact .inl (.inl (closed_idle idle))
+  | idle_closed _ _ _ idle => exact .inl (.inl ((closed_idle idle).elim fun _ => closed_row))
   | timers _ _ _ idle retrans tail =>
     have clocked : RestFrame row (tickOwedRow row now) := {}
     have first := idle_due_step idle

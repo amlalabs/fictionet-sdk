@@ -283,7 +283,7 @@ theorem askDue_of_plan_below (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B 
     (below : plan.seq.val < row.incarnation.send.max.val) : TcpEffect.askDue row = true := by
   rw [idle] at below
   rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan iss una next run with
-    hot | ⟨-, ⟨place, -⟩ | ⟨-, -, due⟩, -⟩
+    hot | ⟨-, ⟨place, -⟩ | ⟨-, -, -, due⟩, -⟩
   · exact absurd hot.1 (Nat.not_le.mpr below)
   · exact absurd (place ▸ TcpEffect.una_le_emptySeqOf (una.trans next)) (Nat.not_le.mpr below)
   · exact due cold
