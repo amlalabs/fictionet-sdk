@@ -25,10 +25,10 @@ theorem initial {config server knowledge clock}
       ok (some s)) : WriterSafe s := by
   cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _).mp made with
   | unfit _ none | noDecoder _ _ none => cases none
-  | created fits _ _ _ enc _ rules _ _ _ _ _ _ start eq fields =>
+  | created fits _ decoder _ enc _ rules _ table _ _ _ _ start eq fields =>
     have same := Option.some.inj eq
     subst start
-    rw [WriterSafe, fields.rules_eq, fields.encoder_eq]
+    rw [WriterSafe, fields.rules_eq, fields.encoder_eq, fields.exchanges_eq, fields.decoder_eq]
     have empty := Http1EngineRules.rules_new_post rules
     refine (Http1Bridge.Encoder.new_spec (LINES := LINES) kK knowledge config.decoder.limits).elim
       fun e spec => ?_
@@ -36,7 +36,9 @@ theorem initial {config server knowledge clock}
     have idle := (And.right (And.right (And.right spec))).1
     rw [Result.ok_injective (enc.symm.trans newEnc)]
     have capacity := http1_fits_pending_pos aR aM cB hH kK cC fits
-    simp [PendingFits, empty.start, empty.pending, capacity, EncoderSafe, idle]
+    refine ⟨?_, ?_, Offers.empty table, Offer.Ready.initial decoder⟩
+    · simp [PendingFits, empty.start, empty.pending, capacity]
+    · simp [EncoderSafe, idle]
 
 theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
     WriterSafe s → WriterSafe next := by

@@ -41,7 +41,12 @@ theorem encodeRequest {head line room kind wait ctx out}
 theorem insert {number head out}
     (run : rules.Http1.insert aR aM cB hH kK cC s number head = ok (out, next)) :
     WriterSafe s → WriterSafe next := by
-  cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;> subst next <;> exact id
+  cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run with
+  | inserted ex fresh _ _ added _ _ | overrun ex fresh _ _ added _ _ =>
+    subst next
+    intro h
+    have fits : OfferFits HEAD ex.request := by simp [OfferFits, fresh.upgrade_eq]
+    exact ⟨h.1, h.2.1, Offers.insert fits added h.2.2.1, h.2.2.2⟩
 
 theorem startBody {number kind wait expects}
     (run : rules.Http1.start_request_body aR aM cB hH kK cC s number kind wait expects = ok next) :
@@ -69,7 +74,10 @@ theorem processed {number done}
 
 theorem drop (run : rules.Http1.drop_oldest aR aM cB hH kK cC s = ok next) :
     WriterSafe s → WriterSafe next := by
-  cases (drop_oldest_iff aR aM cB hH kK cC _ _).mp run <;> subst next <;> exact id
+  cases (drop_oldest_iff aR aM cB hH kK cC _ _).mp run with
+  | empty _ _ removed _ _ | nonEmpty _ _ removed _ _ _ _ =>
+    subst next
+    exact fun h => ⟨h.1, h.2.1, Offers.remove removed h.2.2.1, h.2.2.2⟩
 
 theorem resume {connect}
     (run : rules.Http1.resume_after_connect aR aM cB hH kK cC s connect = ok next) :
@@ -195,7 +203,7 @@ theorem sendError {exchange} (run : rules.Http1.send_error aR aM cB hH kK cC s e
   cases (send_error_iff aR aM cB hH kK cC _ _ _).mp run
   case encodeNone heh _ | commit heh _ _ _ _ _ _ _ =>
     intro h
-    have encoded := errorHead kK h.2 (by split <;> simp) heh
+    have encoded := errorHead kK h.2.1 (by split <;> simp) heh
     grind only [WriterSafe, → send, → PendingFits.finalSent, → resume, → drop,
       → startResponse, ok.injEq]
   all_goals subst next; exact id

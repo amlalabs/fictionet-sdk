@@ -1,4 +1,4 @@
-import Http1Engine.Effect.Http1.RetryWriterCommand
+import Http1Engine.Effect.Http1.RetryWriterHeads
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (Ok ok_eq_ok bind_eq_ok)
@@ -143,33 +143,17 @@ theorem responseHead (run : rules.Http1.response_head aR aM cB hH kK cC s = ok n
   cases (response_head_iff aR aM cB hH kK cC _ _).mp run <;>
     grind only [→ clientUpgrade, → invalidUpgrade, → clientInterim, → clientTunnel, → clientFinal]
 
-theorem exposeFields {absolute}
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next) :
-    WriterSafe s → WriterSafe next := by
-  cases (expose_request_fields_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact id
-
-theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next) :
-    WriterSafe s → WriterSafe next := by
-  cases (server_head_iff aR aM cB hH kK cC _ _).mp run
-  all_goals
-    have received := (show ServerHeadPrefix aR aM cB hH kK cC s from by assumption).hrr
-    grind only [WriterSafe, → PendingFits.receive, → insert, → exposeFields, → active,
-      → emit, ok.injEq]
-
-theorem serverRejected {err}
-    (run : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok next) :
-    WriterSafe s → WriterSafe next := by
-  cases (server_rejected_iff aR aM cB hH kK cC _ _ _).mp run
-  all_goals
-    have received := (show ServerRejectedPrefix aR aM cB hH kK cC s err from by assumption).hrr
-    grind only [WriterSafe, → PendingFits.receive, → insert, → emit,
-      Http1EngineRules.rules_end_requests_eq, ok.injEq, PendingFits]
-
-theorem decoded {ev base} (run : rules.Http1.decoded aR aM cB hH kK cC s ev base = ok next) :
-    WriterSafe s → WriterSafe next := by
-  cases (decoded_iff aR aM cB hH kK cC _ _ _ _).mp run <;>
-    grind only [WriterSafe, → serverHead, → serverRejected, → responseHead, → clientRejected,
-      → receiveData, → receiveEnd, → bodyFailure]
+theorem decoded {ev base} (run : rules.Http1.decoded aR aM cB hH kK cC s ev base = ok next)
+    (report : Offer.Report s.decoder (some ev)) : WriterSafe s → WriterSafe next := by
+  cases (decoded_iff aR aM cB hH kK cC _ _ _ _).mp run
+  case reqHead eq read =>
+    subst ev
+    exact fun h => serverHead aR aM cB hH kK cC read (report (.inl rfl)) h
+  case rejHead err eq read =>
+    subst ev
+    exact fun h => serverRejected aR aM cB hH kK cC read (report (.inr ⟨err, rfl⟩)) h
+  all_goals grind only [WriterSafe, → responseHead, → clientRejected, → receiveData,
+    → receiveEnd, → bodyFailure]
 
 theorem gaveUp (run : rules.Http1.gave_up aR aM cB hH kK cC s = ok next) :
     WriterSafe s → WriterSafe next := by
@@ -190,8 +174,30 @@ theorem endStream {done} (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = 
     subst next
     intro h
     apply eofTail aR aM cB hH kK cC tail
-    cases decodedStep <;> grind only [WriterSafe, → decoded]
+    cases decodedStep with
+    | notStarted _ eq => rw [eq]; exact h
+    | decNone _ _ _ ended _ eq =>
+      rw [eq]
+      exact ⟨h.1, h.2.1, h.2.2.1, (h.2.2.2.eof ended).1⟩
+    | decEvent _ _ _ ended _ ev read =>
+      obtain ⟨ready, report⟩ := h.2.2.2.eof ended
+      rw [ev] at report
+      exact decoded aR aM cB hH kK cC read report ⟨h.1, h.2.1, h.2.2.1, ready⟩
   all_goals grind only [WriterSafe]
+
+private theorem stepRead {start : Engine} {held bytes rest step d i b}
+    (t : ReadMsgStepPost aR aM cB hH kK cC s start next held bytes rest step d i b)
+    (h : WriterSafe start) : WriterSafe next := by
+  obtain ⟨ready, report⟩ := h.2.2.2.step t.dec_step
+  cases t.disp with
+  | noneStay _ _ eq =>
+    rw [eq]
+    exact ⟨h.1, h.2.1, h.2.2.1, ready⟩
+  | noneGaveUp _ _ call =>
+    exact gaveUp aR aM cB hH kK cC call ⟨h.1, h.2.1, h.2.2.1, ready⟩
+  | someEvent _ ev read =>
+    rw [ev] at report
+    exact decoded aR aM cB hH kK cC read report ⟨h.1, h.2.1, h.2.2.1, ready⟩
 
 theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s = ok (done, next)) :
     WriterSafe s → WriterSafe next := by
@@ -200,8 +206,15 @@ theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s =
     have same := (Prod.mk.inj eq).2
     subst next
     exact close aR aM cB hH kK cC (extra_effect aR aM cB hH kK cC _ _ call)
-  case stepped t _ | startedServer t _ | startedClient t _ =>
-    cases t.disp <;> grind only [WriterSafe, → gaveUp, → decoded]
+  case stepped t eq =>
+    rw [(Prod.mk.inj eq).2]
+    exact stepRead aR aM cB hH kK cC t
+  case startedServer beginRead _ _ _ _ _ _ _ t eq =>
+    rw [(Prod.mk.inj eq).2]
+    exact fun h => stepRead aR aM cB hH kK cC t ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.begin beginRead⟩
+  case startedClient beginRead _ _ _ _ _ _ _ t eq =>
+    rw [(Prod.mk.inj eq).2]
+    exact fun h => stepRead aR aM cB hH kK cC t ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.response beginRead⟩
   all_goals grind only [→ endStream, → release]
 
 theorem receive {done} (run : rules.Http1.receive aR aM cB hH kK cC s = ok (done, next)) :

@@ -1,3 +1,5 @@
+import Http1Engine.Effect.Http1.RetryOffers
+import Http1Engine.Effect.Http1.RetryOfferInit
 import Http1Engine.Effect.Http1.RetryPending
 import Http1Engine.Effect.Http1.RetryEncoderSafe
 import Http1Engine.Effect.Http1.RetryQueuePublic
@@ -21,7 +23,8 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 /- The last chunk can consult the saved head. On the client, finishing
    can also mark the current request as sent in the pending ring. -/
-def WriterSafe (s : Engine) : Prop := PendingFits s.rules ∧ EncoderSafe s.encoder
+def WriterSafe (s : Engine) : Prop :=
+  PendingFits s.rules ∧ EncoderSafe s.encoder ∧ Offers HEAD s.exchanges ∧ Offer.Ready s.decoder
 
 namespace WriterSafe
 
@@ -86,9 +89,10 @@ private theorem clearPending (run : rules.Http1.clear_pending aR aM cB hH kK cC 
     · intro f ih s row next step held
       dsimp only at step
       split at step
-      · obtain ⟨_, _, step⟩ := bind_eq_ok.mp step
+      · obtain ⟨p, removed, step⟩ := bind_eq_ok.mp step
         obtain ⟨_, _, step⟩ := bind_eq_ok.mp step
-        exact ih _ _ _ step held
+        exact ih _ _ _ step ⟨held.1, held.2.1,
+          Offers.remove (result := p.1) (t' := p.2) removed held.2.2.1, held.2.2.2⟩
       · obtain rfl := ok_eq_ok.mp step
         exact held
   rw [clear_pending_eq] at run
@@ -169,26 +173,26 @@ private theorem sent {bytes length before}
     (t : SendDataSent aR aM cB hH kK cC s next bytes length before)
     (h : WriterSafe s) : WriterSafe next := by
   have first : WriterSafe t.s1 := by
-    have encoded := content_safe kK h.2 t.hcont
+    have encoded := content_safe kK h.2.1 t.hcont
     have pref := t.hs1
     split at pref
     · obtain ⟨_, _, sent⟩ := bind_eq_ok.mp pref
-      exact send aR aM cB hH kK cC sent ⟨h.1, encoded⟩
+      exact send aR aM cB hH kK cC sent ⟨h.1, encoded, h.2.2⟩
     · rw [← ok_eq_ok.mp pref]
-      exact ⟨h.1, encoded⟩
+      exact ⟨h.1, encoded, h.2.2⟩
   have second := send aR aM cB hH kK cC t.hs2 first
-  have encoded := content_end_safe kK second.2 t.hce
+  have encoded := content_end_safe kK second.2.1 t.hce
   apply active aR aM cB hH kK cC t.hact
   have suffix := t.hs3
   unfold sendDataSuffix at suffix
   split at suffix
   · split at suffix
     · obtain ⟨_, _, sent⟩ := bind_eq_ok.mp suffix
-      exact send aR aM cB hH kK cC sent ⟨second.1, encoded⟩
+      exact send aR aM cB hH kK cC sent ⟨second.1, encoded, second.2.2⟩
     · rw [← ok_eq_ok.mp suffix]
-      exact ⟨second.1, encoded⟩
+      exact ⟨second.1, encoded, second.2.2⟩
   · rw [← ok_eq_ok.mp suffix]
-    exact ⟨second.1, encoded⟩
+    exact ⟨second.1, encoded, second.2.2⟩
 
 theorem sendData {bytes done}
     (run : rules.Http1.send_data aR aM cB hH kK cC s bytes = ok (done, next)) :
