@@ -45,6 +45,7 @@ mod link_mss;
 mod long_echo_reply;
 mod maintenance_tells_sockets;
 mod malformed_packets;
+mod many_live_hosts;
 mod memory;
 mod neighbour_given_up;
 mod ninth_lookup;
