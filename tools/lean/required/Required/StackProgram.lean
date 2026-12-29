@@ -107,11 +107,11 @@ StackProofs.Acceptance.PublicCall 7680799970905960582
 StackProofs.Acceptance.PublicNetStart 11933569251690919795
 StackProofs.Acceptance.PublicProfile 10631707808647048870
 StackProofs.Acceptance.Reads 1017817403365995841
-StackProofs.Acceptance.Refused 4417633770452724527
+StackProofs.Acceptance.Refused 4677143905086362766
 StackProofs.Acceptance.Rules 17244185617917978320
-StackProofs.Acceptance.Sent 1480834541005301126
-StackProofs.Acceptance.Tells 7138202376808620542
-StackProofs.Acceptance.WholeStack 1357199133331622311
+StackProofs.Acceptance.Sent 12069006786922716858
+StackProofs.Acceptance.Tells 3197727914893683264
+StackProofs.Acceptance.WholeStack 15589360627173139356
 StackProofs.Acceptance.Wire 16826174446278503822
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876

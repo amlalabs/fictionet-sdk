@@ -159,10 +159,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.close_udp
 
 /--
-info: NetProofs.Acceptance.OpenCalls 2008941628114672663
+info: NetProofs.Acceptance.OpenCalls 5172477616884570103
 NetProofs.Acceptance.SocketCalls 17707865737602705828
 NetProofs.Lemmas.Calls.Base 9229907764649319772
-NetProofs.Top.Calls.Connect 4642581422761329153
+NetProofs.Top.Calls.Connect 5449204544527603347
 RfcFormLinkCalls.Memory 15924725978413161108
 StackProofs.Acceptance.PublicCall 10671169315232287849
 StackProofs.Acceptance.PublicProfile 10381833461254857864
@@ -191,10 +191,10 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetCalls.listen_with
 
 /--
-info: NetProofs.Acceptance.OpenCalls 9508864635380904000
+info: NetProofs.Acceptance.OpenCalls 8866278559829522452
 NetProofs.Lemmas.Calls.Base 1430621346861614119
 NetProofs.Lemmas.Calls.TcpNames 3706918751957672845
-NetProofs.Top.Calls.OpenNames 6938291418288944186
+NetProofs.Top.Calls.OpenNames 14336041586161658464
 RfcFormLinkCalls.Memory 15924725978413161108
 StackProofs.Acceptance.PublicProfile 2581094565866358616
 StorageLaws 3095842273577075836
