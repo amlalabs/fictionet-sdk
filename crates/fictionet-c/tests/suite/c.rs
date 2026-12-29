@@ -17,7 +17,7 @@ use fictionet_c::Code;
 use fictionet_c::types::{
     Allocator, BootstrapSocket, Cidr, Config, Device, Endpoint, FAMILY_IPV4, FAMILY_IPV6,
     FAMILY_NONE, Ip, Limits, MEDIUM_ETHERNET, MEDIUM_IP, TcpListener, TcpOptions, TcpStatus,
-    TcpStream, UdpSocket, UdpStatus,
+    TcpStream, UdpError, UdpSocket, UdpStatus,
 };
 
 /// The crate's folder.
@@ -319,6 +319,17 @@ fn socket_layouts(c: &mut String) {
             recv_queue
         }
     );
+    layout!(
+        c,
+        "fnet_udp_error_t",
+        UdpError {
+            kind,
+            icmp_type,
+            icmp_code,
+            icmp_rest,
+            most
+        }
+    );
     layout!(c, "fnet_tcp_listener_t", TcpListener { index, serial });
     layout!(c, "fnet_tcp_stream_t", TcpStream { index, serial });
     layout!(c, "fnet_udp_t", UdpSocket { index, serial });
@@ -377,6 +388,15 @@ fn constants(c: &mut String) {
         ("FNET_MEDIUM_ETHERNET", MEDIUM_ETHERNET),
         ("FNET_RENO", fictionet_c::RENO),
         ("FNET_CUBIC", fictionet_c::CUBIC),
+        ("FNET_UDP_ERROR_NONE", fictionet_c::UDP_ERROR_NONE),
+        ("FNET_UDP_ERROR_ICMP", fictionet_c::UDP_ERROR_ICMP),
+        ("FNET_UDP_ERROR_ARGUMENTS", fictionet_c::UDP_ERROR_ARGUMENTS),
+        ("FNET_UDP_ERROR_NO_ROUTE", fictionet_c::UDP_ERROR_NO_ROUTE),
+        ("FNET_UDP_ERROR_TOO_LARGE", fictionet_c::UDP_ERROR_TOO_LARGE),
+        (
+            "FNET_UDP_ERROR_LOCAL_NETWORK",
+            fictionet_c::UDP_ERROR_LOCAL_NETWORK,
+        ),
     ] {
         constant(c, name, i64::from(value));
     }

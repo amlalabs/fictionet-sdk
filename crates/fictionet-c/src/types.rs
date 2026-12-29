@@ -232,6 +232,23 @@ pub struct UdpStatus {
     pub recv_queue: usize,
 }
 
+/// `fnet_udp_error_t`: why a datagram did not arrive.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UdpError {
+    /// `FNET_UDP_ERROR_NONE` to `FNET_UDP_ERROR_LOCAL_NETWORK`.
+    pub kind: u8,
+    /// With `FNET_UDP_ERROR_ICMP`: the ICMP type.
+    pub icmp_type: u8,
+    /// With `FNET_UDP_ERROR_ICMP`: the ICMP code.
+    pub icmp_code: u8,
+    /// With `FNET_UDP_ERROR_ICMP`: the four octets after the checksum.
+    pub icmp_rest: [u8; 4],
+    /// With `FNET_UDP_ERROR_TOO_LARGE`: the most octets that go, the 8 of
+    /// the UDP header among them.
+    pub most: u32,
+}
+
 /// A handle's two fields, for the record table.
 pub(crate) trait Handle: Copy {
     /// The handle with these fields.

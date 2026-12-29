@@ -5,7 +5,7 @@ use crate::args::{Buffer, Put, put_optional, slice, value};
 use crate::error::Code;
 use crate::network::Network;
 use crate::state::{Net, Out, State, UdpSlot, enter, run};
-use crate::types::{BootstrapSocket, Endpoint, Handle, UdpSocket, UdpStatus};
+use crate::types::{BootstrapSocket, Endpoint, Handle, UdpError, UdpSocket, UdpStatus};
 
 /// Takes the socket out of the record `h` names and gives it to `change`,
 /// which gives what the record holds next: the record's new handle, under
@@ -71,8 +71,9 @@ pub unsafe extern "C" fn fnet_bind_udp(
 }
 
 /// Queues the `len` octets at `data` as one datagram to `*to`.
-/// `FNET_ERR_WOULD_BLOCK` when the send queue has no room. Without a route to
-/// `*to` the next poll drops it, and no call tells. lwIP's `udp_sendto`.
+/// `FNET_ERR_WOULD_BLOCK` when the send queue has no room, and
+/// `FNET_ERR_UNADDRESSABLE` when no route leads to `*to`. lwIP's
+/// `udp_sendto`.
 ///
 /// # Safety
 ///
@@ -156,6 +157,33 @@ pub unsafe extern "C" fn fnet_udp_status(
         let out = out?;
         let (net, u) = s.udp_socket(socket)?;
         out.put(UdpStatus::of(&net.udp_status(u)?));
+        Ok(())
+    })
+}
+
+/// Takes the last news of why a datagram the socket sent did not arrive,
+/// and writes it in `*error`: each is given once, and
+/// `FNET_UDP_ERROR_NONE` is no news.
+///
+/// # Safety
+///
+/// Each pointer is null or valid for its type; `net` is what `fnet_new`
+/// gave.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fnet_udp_take_error(
+    net: *mut Net,
+    socket: UdpSocket,
+    error: *mut UdpError,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let out = unsafe { Put::new(error) };
+    // SAFETY: the caller's contract.
+    let state = unsafe { enter(net) };
+    run(state, |s| {
+        s.nothing_out()?;
+        let out = out?;
+        let (net, u) = s.udp_socket(socket)?;
+        out.put(UdpError::of(net.udp_take_error(u)?));
         Ok(())
     })
 }

@@ -3,7 +3,9 @@
 use std::ptr;
 
 use super::common::{Host, OK, Queue, Shared, any, c, endpoint, ipv4, limits, loopback, pair};
-use fictionet_c::types::{BootstrapSocket, Endpoint, FAMILY_IPV6, Ip, UdpSocket, UdpStatus};
+use fictionet_c::types::{
+    BootstrapSocket, Endpoint, FAMILY_IPV4, FAMILY_IPV6, Ip, UdpError, UdpSocket, UdpStatus,
+};
 use fictionet_c::*;
 
 /// Polls both hosts until `done` holds.
@@ -52,6 +54,64 @@ fn two() -> Two {
         ub,
         _queues: (ab, ba),
     }
+}
+
+/// The news of why a datagram of `u` did not arrive.
+fn error(h: &Host, u: UdpSocket) -> UdpError {
+    let mut error = UdpError::default();
+    // SAFETY: live network and local.
+    let r = unsafe { fnet_udp_take_error(h.net, u, &raw mut error) };
+    assert_eq!(r, OK);
+    error
+}
+
+/// No route, no send: `sendto` fails with `ENETUNREACH`. A route that goes away
+/// after the send is told by `fnet_udp_take_error`, once.
+#[test]
+fn a_send_without_a_route_is_refused() {
+    let mut t = two();
+    let far = endpoint(ipv4(192, 0, 2, 1), 9);
+    let router = ipv4(10, 0, 0, 2);
+    let mut room: *mut u8 = ptr::null_mut();
+    unsafe {
+        let refused = c(Code::Unaddressable);
+        let send = |net| fnet_udp_send_to(net, t.ua, b"x".as_ptr(), 1, &raw const far);
+        assert_eq!(send(t.a.net), refused);
+        let r = fnet_udp_reserve(t.a.net, t.ua, 1, &raw const far, &raw mut room);
+        assert_eq!(r, refused);
+        assert_eq!(fnet_set_default_route(t.a.net, &raw const router), OK);
+        assert_eq!(send(t.a.net), OK);
+        assert_eq!(fnet_remove_default_route(t.a.net, FAMILY_IPV4), OK);
+    }
+    assert_eq!(error(&t.a, t.ua), UdpError::default());
+    assert_eq!(t.a.poll(0), OK);
+    let gone = UdpError {
+        kind: UDP_ERROR_NO_ROUTE,
+        ..UdpError::default()
+    };
+    assert_eq!(error(&t.a, t.ua), gone);
+    assert_eq!(error(&t.a, t.ua), UdpError::default());
+}
+
+/// The other side has no socket on the port, and says so.
+#[test]
+fn a_closed_port_is_told_with_its_icmp_message() {
+    let mut t = two();
+    let closed = endpoint(ipv4(10, 0, 0, 2), 9);
+    let r = unsafe { fnet_udp_send_to(t.a.net, t.ua, b"x".as_ptr(), 1, &raw const closed) };
+    assert_eq!(r, OK);
+    let mut told = UdpError::default();
+    until(&mut t.a, &mut t.b, |a, _| {
+        told = error(a, t.ua);
+        told.kind != UDP_ERROR_NONE
+    });
+    let port_unreachable = UdpError {
+        kind: UDP_ERROR_ICMP,
+        icmp_type: 3,
+        icmp_code: 3,
+        ..UdpError::default()
+    };
+    assert_eq!(told, port_unreachable);
 }
 
 /// B's end.

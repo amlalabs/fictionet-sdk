@@ -377,12 +377,30 @@ typedef struct {
     size_t recv_queue;
 } fnet_udp_status_t;
 
+#define FNET_UDP_ERROR_NONE 0          /* no news */
+#define FNET_UDP_ERROR_ICMP 1          /* sent back on the way or by the other side */
+#define FNET_UDP_ERROR_ARGUMENTS 2     /* IP does not send between such addresses */
+#define FNET_UDP_ERROR_NO_ROUTE 3      /* the route went away after the send */
+#define FNET_UDP_ERROR_TOO_LARGE 4     /* too large for the way to its remote */
+#define FNET_UDP_ERROR_LOCAL_NETWORK 5 /* the device or the next hop did not take it */
+
+/* Why a datagram did not arrive. */
+typedef struct {
+    uint8_t kind;         /* FNET_UDP_ERROR_NONE to FNET_UDP_ERROR_LOCAL_NETWORK */
+    uint8_t icmp_type;    /* the ICMP message, with FNET_UDP_ERROR_ICMP, else 0 */
+    uint8_t icmp_code;
+    uint8_t icmp_rest[4]; /* the four octets after its checksum */
+    uint32_t most;        /* with FNET_UDP_ERROR_TOO_LARGE: the most octets that go, */
+                          /* the 8 of the UDP header among them; else 0 */
+} fnet_udp_error_t;
+
 /* udp_new + udp_bind. local->addr family FNET_FAMILY_NONE: every address.
  * Port 0 takes an ephemeral one. FNET_ERR_IN_USE: another socket holds the
  * port; FNET_ERR_NOT_LOCAL: the interface does not hold the address. */
 fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp_t *socket);
-/* udp_sendto: one datagram, sent at the next poll. Without a route to *to
- * the poll drops it, and no call tells. */
+/* udp_sendto: one datagram, sent at the next poll. FNET_ERR_UNADDRESSABLE:
+ * the port is 0, the address names no other machine (0.0.0.0, 127.0.0.1,
+ * ::1), the network has no address of its family, or no route leads there (ERR_RTE). */
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
                             const fnet_endpoint_t *to);
 /* udp_recv: copies and takes the oldest datagram; from may be NULL.
@@ -390,6 +408,10 @@ fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *d
 fnet_err_t fnet_udp_recv_from(fnet_net_t *net, fnet_udp_t socket, uint8_t *buf, size_t cap,
                               size_t *len, fnet_endpoint_t *from);
 fnet_err_t fnet_udp_status(fnet_net_t *net, fnet_udp_t socket, fnet_udp_status_t *status);
+/* Why a datagram that fnet_udp_send_to or fnet_udp_commit took did not
+ * arrive, if the network has learned of it: the last such news, given once.
+ * FNET_UDP_ERROR_NONE does not mean that all arrived. */
+fnet_err_t fnet_udp_take_error(fnet_net_t *net, fnet_udp_t socket, fnet_udp_error_t *error);
 /* udp_remove: clears *socket. */
 fnet_err_t fnet_udp_close(fnet_net_t *net, fnet_udp_t *socket);
 

@@ -2,16 +2,34 @@
 
 use fictionet_core::{Address, Cidr as RustCidr, Endpoint as RustEndpoint};
 use fictionet_net::socket::tcp::{
-    Algorithm, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
+    Algorithm, IcmpMessage, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
 };
-use fictionet_net::socket::udp::UdpStatus as RustUdpStatus;
+use fictionet_net::socket::udp::{
+    SendRefusal, UdpError as RustUdpError, UdpStatus as RustUdpStatus,
+};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 use crate::error::Code;
 use crate::types::{
-    Cidr, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, TcpOptions, TcpStatus, UdpStatus,
+    Cidr, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, TcpOptions, TcpStatus, UdpError,
+    UdpStatus,
 };
+
+/// `FNET_UDP_ERROR_NONE`: no news.
+pub const UDP_ERROR_NONE: u8 = 0;
+/// `FNET_UDP_ERROR_ICMP`: a machine on the way, or the other side, sent it
+/// back; over IPv6 also: the next hop did not answer.
+pub const UDP_ERROR_ICMP: u8 = 1;
+/// `FNET_UDP_ERROR_ARGUMENTS`: IP does not send between such addresses.
+pub const UDP_ERROR_ARGUMENTS: u8 = 2;
+/// `FNET_UDP_ERROR_NO_ROUTE`: its route went away before it went.
+pub const UDP_ERROR_NO_ROUTE: u8 = 3;
+/// `FNET_UDP_ERROR_TOO_LARGE`: too large for the way to its remote.
+pub const UDP_ERROR_TOO_LARGE: u8 = 4;
+/// `FNET_UDP_ERROR_LOCAL_NETWORK`: the device did not take it, or over IPv4
+/// the next hop did not answer.
+pub const UDP_ERROR_LOCAL_NETWORK: u8 = 5;
 
 /// `FNET_RENO`.
 pub const RENO: u8 = 0;
@@ -203,6 +221,36 @@ impl TcpStatus {
             local: Endpoint::of_stack(s.local),
             remote: Endpoint::of_stack(s.remote),
             listen: Endpoint::of_listen(s.listen),
+        }
+    }
+}
+
+impl UdpError {
+    /// `e` as C holds it.
+    pub(crate) fn of(e: Option<RustUdpError>) -> Self {
+        let of_kind = |kind| Self {
+            kind,
+            ..Self::default()
+        };
+        let of_icmp = |m: IcmpMessage| Self {
+            icmp_type: m.kind,
+            icmp_code: m.code,
+            icmp_rest: m.rest,
+            ..of_kind(UDP_ERROR_ICMP)
+        };
+        match e {
+            None => of_kind(UDP_ERROR_NONE),
+            Some(RustUdpError::Icmp(m)) => of_icmp(m),
+            Some(RustUdpError::Refused(why)) => match why {
+                SendRefusal::Arguments => of_kind(UDP_ERROR_ARGUMENTS),
+                SendRefusal::NoRoute => of_kind(UDP_ERROR_NO_ROUTE),
+                SendRefusal::TooLarge(most) => Self {
+                    most,
+                    ..of_kind(UDP_ERROR_TOO_LARGE)
+                },
+                SendRefusal::LocalNetwork => of_kind(UDP_ERROR_LOCAL_NETWORK),
+                SendRefusal::AddressUnreachable6 => of_icmp(IcmpMessage::ADDRESS_UNREACHABLE6),
+            },
         }
     }
 }

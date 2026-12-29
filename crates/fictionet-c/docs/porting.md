@@ -100,6 +100,7 @@ that a network gets all its memory when it is made.
 | `tcp_nagle_disable`, `SOF_KEEPALIVE`, `pcb->ttl`, `pcb->tos` | `fnet_tcp_options`, change the field, `fnet_tcp_set_options` |
 | `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, &socket)` |
 | `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
+| `ERR_RTE` from `udp_sendto` | `FNET_ERR_UNADDRESSABLE` from `fnet_udp_send_to`; if the route goes away after the send, `fnet_udp_take_error` tells |
 | `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_peek` and `fnet_udp_consume` to read in place |
 | `udp_remove` | `fnet_udp_close(net, &socket)` |
 | a DHCP client's socket, sending from 0.0.0.0 | `fnet_start_bootstrap`, `fnet_bootstrap_send_broadcast`, `fnet_bootstrap_recv_from`, then `fnet_end_bootstrap` |
@@ -195,10 +196,9 @@ crate's tests build both with the system's C compiler and run them.
 - **The count acknowledged since the last call** (`tcp_sent`'s `len`):
   the status gives `send_queue`, the octets still unacknowledged, and the
   program takes the difference.
-- **Why packets were lost** (the Rust API's `take_error`): no C call yet.
-  How a connection ended comes from `fnet_tcp_recv`. A datagram to an
-  address without a route is dropped at the next poll, where `udp_sendto`
-  gives `ERR_RTE`.
+- **Why packets of a connection were lost** (the Rust API's `take_error`): no
+  C call yet. How a connection ended comes from `fnet_tcp_recv`. For
+  datagrams there is `fnet_udp_take_error`.
 - **Routes other than the default** (`set_routes`), reading back addresses
   and routes, `source_address`, `has_multicast_group`, `learn_neighbor`,
   `udp_max_sizes`, and a listener's status, settings and abort: in the Rust

@@ -7,7 +7,7 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::memory::{LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::socket::tcp::{TcpOptions, TcpStatus};
-use fictionet_net::socket::udp::UdpStatus;
+use fictionet_net::socket::udp::{UdpError, UdpStatus};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
@@ -128,6 +128,9 @@ network! {
     }
     fn udp_status(net, socket: &UdpSocket) -> Result<UdpStatus, Code> {
         Ok(net.udp(socket).status()?)
+    }
+    fn udp_take_error(net, socket: &UdpSocket) -> Result<Option<UdpError>, Code> {
+        Ok(net.udp_mut(socket).take_error()?)
     }
     fn udp_close(net, socket: UdpSocket) -> Result<(), (UdpSocket, Code)> {
         net.close(socket).map_err(back)
