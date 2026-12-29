@@ -55,10 +55,10 @@ theorem response_context_returns (req : RequestFacts) (bytes : Slice U8) (ctx : 
   cases date <;> simp only [rules.response_context, te, upgrade, acceptable, bind_ok, lift] <;>
     exact ⟨_, rfl⟩
 
-private def closeName := (Array.make 10#usize
+def closeName := (Array.make 10#usize
   [67#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8, 111#u8, 110#u8]).to_slice
 
-private def closeValue := (Array.make 5#usize [99#u8, 108#u8, 111#u8, 115#u8, 101#u8]).to_slice
+def closeValue := (Array.make 5#usize [99#u8, 108#u8, 111#u8, 115#u8, 101#u8]).to_slice
 
 /-- The exact encoder and output passed to head validation, including
 the optional Connection field. -/
