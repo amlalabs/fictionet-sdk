@@ -1,5 +1,8 @@
+import Http1Engine.Effect.Http1.Command
+import Http1Engine.Effect.Http1.Emit
 import Http1Engine.Effect.Http1.New
 import Http1Engine.Effect.Http1.GiveDown
+import Http1Engine.Effect.Http1.Send
 import Http1Engine.Effect.Http1.SettleLoop
 import Http1Engine.Effect.Http1.TakeBelow
 import Http1Engine.Effect.Http1.Time
@@ -187,5 +190,45 @@ theorem take_above_retryQueues_of_command {now : fictionet_core.Time} {command :
       have same := (Prod.mk.inj (Result.ok_injective done)).2
       subst after
       exact commandKeeps (time_retryQueues aR aM cB hH kK cC held tick) called
+
+private theorem push_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
+    {item : T} {answer : core.result.Result Unit T} (held : ∃ items, QueueProofs.Holds q items)
+    (pushed : fictionet_core.queue.Queue.push q item = ok (answer, q')) :
+    ∃ items, QueueProofs.Holds q' items := by
+  obtain ⟨items, held⟩ := held
+  obtain ⟨_, after, push, outcome⟩ := QueueProofs.push_spec q items held item
+  have same := (Prod.mk.inj (Result.ok_injective (push.symm.trans pushed))).2
+  subst after
+  rcases outcome with ⟨_, _, afterHeld⟩ | ⟨_, _, rfl⟩
+  · exact ⟨items ++ [item], afterHeld⟩
+  · exact ⟨items, held⟩
+
+theorem send_retryQueues {wire : Wire B} (held : RetryQueues s)
+    (run : rules.Http1.send aR aM cB hH kK cC s wire = ok next) : RetryQueues next := by
+  cases (Http1EngineRuns.send_iff aR aM cB hH kK cC s next wire).mp run with
+  | front _ _ same => subst next; exact held
+  | queued _ _ _ _ pushed same | overrun _ _ _ _ _ pushed same =>
+    subst next
+    exact ⟨held.1, push_holds held.2 pushed⟩
+
+theorem emit_retryQueues {event : Event B} (held : RetryQueues s)
+    (run : rules.Http1.emit aR aM cB hH kK cC s event = ok next) : RetryQueues next := by
+  cases (Http1EngineRuns.emit_iff aR aM cB hH kK cC s next event).mp run with
+  | parked _ _ _ pushed _ _ _ _ _ same | unparked _ _ _ pushed _ _ _ same
+  | overrun _ _ _ _ pushed same =>
+    subst next
+    exact ⟨push_holds held.1 pushed, held.2⟩
+
+theorem command_retryQueues_of_dispatch {command : Command B H} (held : RetryQueues s)
+    (dispatchKeeps : ∀ {after done},
+      Http1EngineRuns.CommandStepRun aR aM cB hH kK cC s after command done → RetryQueues after)
+    (run : rules.Http1.command aR aM cB hH kK cC s command = ok next) : RetryQueues next := by
+  cases (Http1EngineRuns.command_iff aR aM cB hH kK cC s next command).mp run with
+  | dead _ emit => exact emit_retryQueues aR aM cB hH kK cC held emit
+  | accepted _ dispatch => exact dispatchKeeps dispatch
+  | refused _ after encoder dispatch _ emit =>
+    have queued := dispatchKeeps dispatch
+    exact emit_retryQueues aR aM cB hH kK cC (s := { after with encoder := encoder })
+      queued emit
 
 end Http1EnginePorts

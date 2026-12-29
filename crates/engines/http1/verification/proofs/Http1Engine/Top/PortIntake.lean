@@ -1,4 +1,5 @@
 import Http1Engine.Effect.Http1.PortIntake
+import Http1Engine.Effect.Http1.RetryQueues
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EnginePortIntake
