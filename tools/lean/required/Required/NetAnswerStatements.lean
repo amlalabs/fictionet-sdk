@@ -26,13 +26,15 @@ pin goes in with the commit that changes the text. -/
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
 NetProofs.Acceptance.Heap 15223982988510739007
-NetProofs.Acceptance.HeapProfile 4309088020465137479
+NetProofs.Acceptance.HeapProfile 13758477077605992481
 NetProofs.Acceptance.NewMemory 5276272670004641100
-NetProofs.Acceptance.RowsRead 17689881329633313245
+NetProofs.Acceptance.RowsRead 17880690875304023205
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
+RfcFormIpCalls.Memory 471054482478723546
 RfcFormLinkCalls.Memory 353277467924509090
-StackProofs.Acceptance.PublicNetStart 13599201719624883371
-StackProofs.Acceptance.PublicProfile 6486149613799003098
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicNetStart 7228546512879055589
+StackProofs.Acceptance.PublicProfile 12260803450440306038
 StackProofs.Lemmas.StackStorageSliceVec 10040042937384078298
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -49,13 +51,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.rows_shown
 
 /--
-info: NetProofs.Acceptance.DataCalls 11448639748407097720
-NetProofs.Acceptance.SocketCalls 1423427258778854396
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+info: NetProofs.Acceptance.DataCalls 12179576978711780679
+NetProofs.Acceptance.SocketCalls 17848240740736995415
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.References 9232471315806640125
 NetProofs.Top.DataCalls 11918783009202988366
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 17581596412965257887
+StackProofs.Acceptance.PublicProfile 9969421455010391659
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -69,15 +72,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.data_calls_are_the_stacks
 
 /--
-info: NetProofs.Acceptance.OpenCalls 2291722219925683794
+info: NetProofs.Acceptance.OpenCalls 1521936575672767519
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.ListenAnswers 8123957960390696586
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -96,17 +101,19 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 /--
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.Builder 346314764590540774
-NetProofs.Acceptance.Heap 16328125937045988577
-NetProofs.Acceptance.HeapProfile 4309088020465137479
-NetProofs.Acceptance.LentMemory 8021420947498230014
-NetProofs.Acceptance.NewMemory 9923308083015805324
-NetProofs.Acceptance.NewNetwork 2867593030791919727
+NetProofs.Acceptance.Builder 3779228361675084092
+NetProofs.Acceptance.Heap 5426725129439101800
+NetProofs.Acceptance.HeapProfile 13758477077605992481
+NetProofs.Acceptance.LentMemory 12699312692223625770
+NetProofs.Acceptance.NewMemory 18103539012260338521
+NetProofs.Acceptance.NewNetwork 2419637376756781891
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
 NetProofs.Top.NewNetwork 9235179224611108504
+RfcFormIpCalls.Memory 471054482478723546
 RfcFormLinkCalls.Memory 353277467924509090
-StackProofs.Acceptance.PublicNetStart 9679762421809321442
-StackProofs.Acceptance.PublicProfile 6486149613799003098
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicNetStart 13174051615109293706
+StackProofs.Acceptance.PublicProfile 12260803450440306038
 StackProofs.Lemmas.StackStorageSliceVec 10040042937384078298
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -123,15 +130,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.new_network_is_as_asked
 
 /--
-info: NetProofs.Acceptance.OpenCalls 18151642352435771210
+info: NetProofs.Acceptance.OpenCalls 5227893847021240484
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenAnswers 12104060862428659967
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -148,15 +157,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.bind_udp_with_binds
 
 /--
-info: NetProofs.Acceptance.OpenCalls 12530469270943904513
+info: NetProofs.Acceptance.OpenCalls 4728097120173777461
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenAnswers 17954895130522693648
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
 StorageLaws 3095842273577075836
@@ -174,16 +185,18 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.bind_udp_with_returns
 
 /--
-info: NetProofs.Acceptance.OpenCalls 10416182629898349546
+info: NetProofs.Acceptance.OpenCalls 7231695933651598598
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenAnswers 18329323690943305851
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 7680799970905960582
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
-StackProofs.Top.Glue.PollNetTracePortDraws 1648135643971899594
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 12633901865520753231
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
+StackProofs.Top.Glue.PollNetTracePortDraws 18207432469056854087
 StackProofs.Top.Glue.PollNetTraceReplay 6007906954164661194
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -200,15 +213,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.connect_with_draws_returns
 
 /--
-info: NetProofs.Acceptance.OpenCalls 16802709678605564449
+info: NetProofs.Acceptance.OpenCalls 8287675073389199701
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenAnswers 18147105456314427018
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -225,15 +240,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.connect_with_returns
 
 /--
-info: NetProofs.Acceptance.OpenCalls 13756636399286813782
+info: NetProofs.Acceptance.OpenCalls 17398677935829302594
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenAnswers 9713970000168535101
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -250,14 +267,15 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.listen_with_returns
 
 /--
-info: NetProofs.Acceptance.OpenCalls 13255672536559360402
+info: NetProofs.Acceptance.OpenCalls 8917809318920675728
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.SocketCalls 11425177383287749586
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+NetProofs.Acceptance.SocketCalls 14642616678189405709
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Top.OpenCalls 17121671070700040111
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
 StackProofs.Acceptance.NewOptions 58353210869481643
-StackProofs.Acceptance.PublicProfile 1799439878090542451
+StackProofs.Acceptance.PublicProfile 17112243035064008803
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -271,18 +289,20 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.native_runs_meet
 
 /--
-info: NetProofs.Acceptance.OpenCalls 16399260720658363854
+info: NetProofs.Acceptance.OpenCalls 6852683181289090223
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.RefusedConnect 2293822463868347509
-NetProofs.Acceptance.RoutesPut 14607906309553166380
+NetProofs.Acceptance.RefusedConnect 14010628994520663138
+NetProofs.Acceptance.RoutesPut 8894031060979847887
 NetProofs.Acceptance.SocketCalls 8169342091406257207
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpensMeet 2173881139203708766
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 7680799970905960582
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
-StackProofs.Top.Glue.PollNetTracePortDraws 1648135643971899594
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 12633901865520753231
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
+StackProofs.Top.Glue.PollNetTracePortDraws 18207432469056854087
 StackProofs.Top.Glue.PollNetTraceReplay 6007906954164661194
 StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsState 17561172027864603507
 StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
@@ -301,15 +321,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.native_opens_meet
 
 /--
-info: NetProofs.Acceptance.OpenCalls 486799653913124878
+info: NetProofs.Acceptance.OpenCalls 5123407524759992666
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenFull 5105773882772350615
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -326,15 +348,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.connect_with_full
 
 /--
-info: NetProofs.Acceptance.OpenCalls 4149214750464762777
+info: NetProofs.Acceptance.OpenCalls 7462843757361995309
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenFull 883140708850695211
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -351,15 +375,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.listen_with_full
 
 /--
-info: NetProofs.Acceptance.OpenCalls 12530469270943904513
+info: NetProofs.Acceptance.OpenCalls 4728097120173777461
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenOptions 16175599364592289244
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -376,15 +402,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.bind_udp_with_refuses_option
 
 /--
-info: NetProofs.Acceptance.OpenCalls 16802709678605564449
+info: NetProofs.Acceptance.OpenCalls 8287675073389199701
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenOptions 12428841991907935854
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -401,15 +429,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.connect_with_refuses
 
 /--
-info: NetProofs.Acceptance.OpenCalls 7037846514600731514
+info: NetProofs.Acceptance.OpenCalls 4337674298482125504
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.OpenRefusals 10243091777494652436
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -434,13 +464,14 @@ StackProofs.Acceptance.NewOptions 58353210869481643
 #statement_pin NetAccept.native_options_meet
 
 /--
-info: NetProofs.Acceptance.ReadsThrough 6101131770833086734
+info: NetProofs.Acceptance.ReadsThrough 17815186522173197177
 NetProofs.Acceptance.SocketCalls 5676427059051373212
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.References 9232471315806640125
 NetProofs.Top.ReadsThrough 11845573581706053724
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 17581596412965257887
+StackProofs.Acceptance.PublicProfile 9969421455010391659
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -454,12 +485,13 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.reads_through_are_the_same
 
 /--
-info: NetProofs.Acceptance.SocketCalls 15719007078468645467
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+info: NetProofs.Acceptance.SocketCalls 3573868674863359182
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.References 9232471315806640125
 NetProofs.Top.SocketCalls 10986771278359221989
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 17581596412965257887
+StackProofs.Acceptance.PublicProfile 9969421455010391659
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -473,13 +505,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.socket_calls_are_the_stacks
 
 /--
-info: NetProofs.Acceptance.SocketCalls 16712522616221543073
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 17015412716541723375
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 11173479137350322629
+NetProofs.Top.SocketSteps 1970836434162439447
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -494,12 +527,13 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.abort_listener
 
 /--
-info: NetProofs.Acceptance.SocketCalls 294833876812052921
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+info: NetProofs.Acceptance.SocketCalls 9659408370884989531
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.References 9232471315806640125
 NetProofs.Top.SocketSteps 12478859637562133492
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 1389576105535571522
+StackProofs.Acceptance.PublicProfile 14016913177422065206
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -513,13 +547,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.abort_listener_waiting
 
 /--
-info: NetProofs.Acceptance.SocketCalls 3955418414946661650
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 15826289754218831536
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 1460415888628177722
+NetProofs.Top.SocketSteps 17033552429324756283
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -534,13 +569,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.abort_stream
 
 /--
-info: NetProofs.Acceptance.SocketCalls 12123468670950164388
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 11109866225240021518
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 9384821185526884485
+NetProofs.Top.SocketSteps 1804710886926342696
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -555,13 +591,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.end_bootstrap
 
 /--
-info: NetProofs.Acceptance.SocketCalls 4596482931038965531
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 13726484833621361377
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 2827179988900560891
+NetProofs.Top.SocketSteps 5840982653402019706
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -576,12 +613,13 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.listener_set_options
 
 /--
-info: NetProofs.Acceptance.SocketCalls 4596482931038965531
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+info: NetProofs.Acceptance.SocketCalls 13726484833621361377
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.References 9232471315806640125
 NetProofs.Top.SocketSteps 14992352141315372527
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 1389576105535571522
+StackProofs.Acceptance.PublicProfile 14016913177422065206
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -595,11 +633,12 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.listener_set_options_waiting
 
 /--
-info: NetProofs.Lemmas.Calls.Base 2975373444567815928
+info: NetProofs.Lemmas.Calls.Base 1102722142411093178
 NetProofs.Top.SocketSteps 4148432101398369542
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -614,13 +653,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.reached_after
 
 /--
-info: NetProofs.Acceptance.SocketCalls 13482605626343270953
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 3557085578076586103
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 3440626105876233739
+NetProofs.Top.SocketSteps 13076284105473388789
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -635,13 +675,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.start_bootstrap
 
 /--
-info: NetProofs.Acceptance.SocketCalls 15729165369038807872
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 15415826485113855630
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 6189595550658625639
+NetProofs.Top.SocketSteps 8797347215015810513
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -656,13 +697,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.tcp_set_options
 
 /--
-info: NetProofs.Acceptance.SocketCalls 7200369683411210647
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 3018231862920217381
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 9247229409294511363
+NetProofs.Top.SocketSteps 15317224369439922380
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -677,13 +719,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.tcp_shutdown
 
 /--
-info: NetProofs.Acceptance.SocketCalls 3803387825483873410
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 16458402132713818180
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 7902466164318943342
+NetProofs.Top.SocketSteps 8797721189447378626
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -698,13 +741,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.tcp_take_abandoned
 
 /--
-info: NetProofs.Acceptance.SocketCalls 12037630673186716393
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 2271764504178195611
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 12488453643410308936
+NetProofs.Top.SocketSteps 18043911998648214616
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -719,13 +763,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.tcp_take_error
 
 /--
-info: NetProofs.Acceptance.SocketCalls 14675514909652796124
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 3493155152421333746
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 13454471988534094232
+NetProofs.Top.SocketSteps 13246165972064659643
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -740,13 +785,14 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.udp_set_options
 
 /--
-info: NetProofs.Acceptance.SocketCalls 3706449325516876283
-NetProofs.Lemmas.Calls.Base 16549956490452919156
+info: NetProofs.Acceptance.SocketCalls 7088543040225499329
+NetProofs.Lemmas.Calls.Base 2172886670158014082
 NetProofs.Lemmas.Calls.References 9232471315806640125
-NetProofs.Top.SocketSteps 18256196764795458938
+NetProofs.Top.SocketSteps 7532676334628401806
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -763,19 +809,21 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 /--
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.BindGrows 14648354764575407957
+NetProofs.Acceptance.BindGrows 5618889641847503358
 NetProofs.Acceptance.Heap 13927182220410991804
-NetProofs.Acceptance.HeapProfile 4309088020465137479
-NetProofs.Acceptance.OpenCalls 12530469270943904513
+NetProofs.Acceptance.HeapProfile 13758477077605992481
+NetProofs.Acceptance.OpenCalls 4728097120173777461
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11417457676650835281
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
 NetProofs.Top.BindGrows 3172427452392856195
+RfcFormIpCalls.Memory 471054482478723546
 RfcFormLinkCalls.Memory 353277467924509090
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Lemmas.StackStorageSliceVec 10040042937384078298
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
@@ -795,9 +843,10 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 /--
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.CloneOwned 425912367473464189
+NetProofs.Acceptance.CloneOwned 5885310693685942411
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
-NetProofs.Top.Clone 1670408606352883227
+NetProofs.Top.Clone 7225152452336040251
+RfcFormIpCalls.Memory 15882109819269664421
 RfcFormLinkCalls.Memory 15542713730835846443
 StackProofs.Lemmas.StackStorageSliceVec 10040042937384078298
 StorageLaws 2801115541096138724
@@ -809,9 +858,10 @@ StorageLaws 2801115541096138724
 info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.Copies 9296394119069115378
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.CloneOwned 425912367473464189
+NetProofs.Acceptance.CloneOwned 5885310693685942411
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
-NetProofs.Top.Clone 6665431202234182527
+NetProofs.Top.Clone 490774294194815790
+RfcFormIpCalls.Memory 15882109819269664421
 RfcFormLinkCalls.Memory 15542713730835846443
 StackProofs.Lemmas.StackStorageSliceVec 10040042937384078298
 StorageLaws 2801115541096138724
@@ -828,13 +878,14 @@ NetProofs.Lemmas.Calls.GrowAlike 4108947208647812130
 #statement_pin NetCalls.grow_udp_alike
 
 /--
-info: NetProofs.Acceptance.NetworkCalls 17633105339382851613
-NetProofs.Acceptance.RoutesPut 14607906309553166380
-NetProofs.Lemmas.Calls.Base 1430621346861614119
+info: NetProofs.Acceptance.NetworkCalls 11103470777156209650
+NetProofs.Acceptance.RoutesPut 8894031060979847887
+NetProofs.Lemmas.Calls.Base 7523268086171722381
 NetProofs.Lemmas.Calls.GivenList 18415059541785708095
-NetProofs.Top.RoutesPut 4254952049198276950
+NetProofs.Top.RoutesPut 837190193805133474
+RfcFormIpCalls.Memory 17463716786569270726
 RfcFormLinkCalls.Memory 15924725978413161108
-StackProofs.Acceptance.PublicProfile 18137221540629242067
+StackProofs.Acceptance.PublicProfile 11222527093072857872
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
 UdpLayer.Effect.QueueClear 14801564396232962753
@@ -848,16 +899,18 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.set_routes_runs
 
 /--
-info: NetProofs.Acceptance.NetworkCalls 214597592868928815
+info: NetProofs.Acceptance.NetworkCalls 11910105255514069928
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 15663522814062564513
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Acceptance.RoutesPut 2134919566853542963
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.GivenList 18415059541785708095
-NetProofs.Top.RoutesPut 9863457021462372097
+NetProofs.Top.RoutesPut 11472762801035069853
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -878,15 +931,17 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 
 /--
 info: IpLayer.Top.Form.Groups 9901156842022879865
-NetProofs.Acceptance.NetworkCalls 4157397322035029169
-NetProofs.Acceptance.RoutesPut 14607906309553166380
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Acceptance.NetworkCalls 9592922665055166121
+NetProofs.Acceptance.RoutesPut 8894031060979847887
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.RoutesPut 6285413251232764632
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.ProgramCall 14332005649031435478
-StackProofs.Acceptance.PublicCall 11153508528027638941
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.ProgramCall 3485926724783216369
+StackProofs.Acceptance.PublicCall 2576366842078178982
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
@@ -902,14 +957,16 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 #statement_pin NetAccept.none_wait
 
 /--
-info: NetProofs.Acceptance.NetworkCalls 16182819165279265824
+info: NetProofs.Acceptance.NetworkCalls 7069414622073241356
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Lemmas.Calls.Base 15521238427588764032
+NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Top.RoutesPut 15444907771417876933
+RfcFormIpCalls.Memory 2163122802196651065
 RfcFormLinkCalls.Memory 8784612730153465676
-StackProofs.Acceptance.PublicCall 10671169315232287849
-StackProofs.Acceptance.PublicNetStart 11398585035418120784
-StackProofs.Acceptance.PublicProfile 8397408700572777417
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 11063458684991085011
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
 StorageLaws 3095842273577075836
