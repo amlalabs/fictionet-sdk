@@ -15,6 +15,7 @@ Each runs on a network with a datagram queued, and `connectLeaves` refuses it. -
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls NetAccept.Queued
+open StackAccept (newTcpOptions)
 
 set_option autoImplicit false
 
@@ -60,7 +61,7 @@ private theorem harm_seen {harm : ∀ p : PublicProfile, p.Sockets → Result p.
     {n : NetOf Lo} (reached : Reached n) : ∃ asked before after, harm Lo before.sockets = ok after ∧ Reached asked ∧
       RoutesPut n asked ∧ RowTried asked before ∧ RowTried asked (withSockets before after) := by
   let asIs {T : Type} : core.convert.Into T T := ⟨ok⟩
-  obtain ⟨_, _, ran, _⟩ := meets.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := plainTcp)
+  obtain ⟨_, _, ran, _⟩ := meets.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
     (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 })
     (from_ := { address := none, port := .Number 0#u16 }) (addressesSet_owned _ _ _ _) reached rfl rfl rfl
   obtain ⟨_, routes, put, tried⟩ := meets.connectLeaves reached ran
