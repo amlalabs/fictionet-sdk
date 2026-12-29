@@ -19,21 +19,19 @@ import StackProofs.Top.Glue.PollReturnsSyncSockets
   endpoint named, a stream in SYN-SENT to the remote named (RFC 9293 3.10.1), a UDP socket bound to
   the endpoint named; its handle named no socket before. A program that leaves the port to the network says so with
   `LocalPort::Any`, and a port given as 0 is refused by all three calls. `listen_with` is refused only for port 0, a
-  hop limit of 0 or want of a row, and `connect` never answers Ok for a remote no connection can have.
+  hop limit of 0, want of a row or want of a name for the connection, and `connect` never answers Ok for a remote no
+  connection can have or an IPv4 one the network has no way to.
 * `RefusalsMeet`: after a refusal other than `Full` one row was used and is free again, every
   other row has the state, tag and generation it had, and no call answers `Full` while a row is free. The TCP layer's row under the
   free one is CLOSED and unnamed and holds no reset and no report, and no reset waits in the layer that did
-  not wait before the call.
+  not wait before the call. A `connect` first puts the routes set since the last poll in force; for it, "before the call"
+  is after that.
 
 A free row has a generation, counted up at each use. At 4,294,967,295 the row is used no more, so the last
 rule is for a row below that; the documentation of the calls does not name this limit.
 
 "Reached" is a network of `PublicNetStart` after any calls of `PublicTrace`. That `Builder::build` makes
 such a start is not said here.
-
-**The code does not meet `OpensMeet.connects` today.** "`Unaddressable` for an unspecified, broadcast or
-unreachable remote", but a connect to an IPv4 remote that no address held and no route reaches is taken
-and waits in SYN-SENT. The run beside this file shows it.
 
 Named from the proofs beside the calls: `PublicProfile`, `PublicNetStart`, `PublicTrace`, `NetOf` and `stateOf`.
 Not public are the entries of a table with their `state`, `tag` and `generation`, and, for a refused open of TCP, the
@@ -183,6 +181,11 @@ def ends {S : Type} (n : NetOf p) (socket : S)
   let (answer, ss) ← run
   ok (gives socket () answer, withSockets n ss)
 
+/-- The network with the routes set since the last poll in force. -/
+def routed (n : NetOf p) : Result (NetOf p) := do
+  let (core, ss) ← iface.InterfaceOf.apply_routes p.tcp p.udp n.iface.core n.sockets
+  ok { n with iface := { core }, sockets := ss }
+
 /-- Whether a connection is on its way to a listener: then `close` still finishes it as a stream's. -/
 def onItsWay : sockets.tcp.State → Bool
   | .SynReceived => true
@@ -206,13 +209,14 @@ structure RunsMeet (calls : OpenCalls) : Prop where
       onNewTcp .Full .InvalidOption n options fun n h => do
         let (answer, tcp) ← sockets.tcp_calls.TcpSockets.listen p.tcp n.sockets.tcp h named
         ok (opened listenRefused { listening := { row := some h, «local» := named, options } } answer, withTcp n tcp)
-  /-- What `connect_with` draws, a port, is drawn from the interface's source. A port given as 0 does not get to the
-  stack. -/
+  /-- "The change takes effect at the next poll or `connect`": the routes come first. What `connect_with` draws, a port,
+  is drawn from the interface's source. A port given as 0 does not get to the stack. -/
   connectWith : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
     (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S) (options : TcpOptions),
     calls.connectWith p toRemote toLocal n remote from_ options = do
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
+      let n ← routed n
       onNewTcp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
@@ -290,13 +294,21 @@ def Covers (cidr : fictionet_core.addresses.Cidr) (a : Std.Array U8 4#usize) : P
   ∃ net, cidr.address = .V4 net ∧ (core.num.U32.from_be_bytes net).val / 2 ^ (32 - cidr.length.val) =
     (core.num.U32.from_be_bytes a).val / 2 ^ (32 - cidr.length.val)
 
-/-- An IPv4 remote the network has no way to: it is in the network of no address held and of no route set, and
-not link-local, 169.254.0.0/16, which every link has (RFC 3927 2.6.2). -/
-def NoWay {p : PublicProfile} (n : NetOf p) : addresses.Address → Prop
-  | .V4 a => ∃ held routes, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
+/-- 169.254.0.0/16, which every link has (RFC 3927 2.1). -/
+def LinkLocal (a : Std.Array U8 4#usize) : Prop := (core.num.U32.from_be_bytes a).val / 2 ^ 16 = 169 * 256 + 254
+
+/-- An IPv4 remote the network has no way to from `source`: it is in the network of no address held and of no route set,
+and neither end is link-local. A packet with a link-local end goes "directly to its destination on the same physical
+link" (RFC 3927 2.6.2). -/
+def NoWay {p : PublicProfile} (n : NetOf p) : addresses.Address → addresses.Address → Prop
+  | .V4 source, .V4 a => ∃ held routes, iface.InterfaceOf.ip_addrs n.iface.core = ok held ∧
       iface.InterfaceOf.routes n.iface.core = ok routes ∧ (∀ c ∈ held.val, ¬ Covers c a) ∧
-      (∀ route ∈ routes.val, ¬ Covers route.cidr a) ∧ (core.num.U32.from_be_bytes a).val / 2 ^ 16 ≠ 169 * 256 + 254
-  | .V6 _ => False
+      (∀ route ∈ routes.val, ¬ Covers route.cidr a) ∧ ¬ LinkLocal source ∧ ¬ LinkLocal a
+  | _, _ => False
+
+/-- The host has no name left for a connection: it gave 2^64 - 1. -/
+def NoNames {p : PublicProfile} (n : NetOf p) : Prop :=
+  fictionet_layer_tcp.stream.Tcp.names_left p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok false
 
 /-- The address no host has: 0.0.0.0 or `::`. -/
 def Unspecified : addresses.Address → Prop
@@ -316,7 +328,7 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   listenRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n left : NetOf p} {at_ : T}
     {options : TcpOptions} {named : ListenEnd} {e : ListenError}, Reached n → into.into at_ = ok named →
     calls.listenWith p into n at_ options = ok (.Err e, left) →
-      e = .Full ∨ (e = .InvalidOption ∧ NoHops options) ∨ (e = .Unaddressable ∧ named.port = 0#u16)
+      e = .Full ∨ (e = .InvalidOption ∧ NoHops options) ∨ (e = .Unaddressable ∧ (named.port = 0#u16 ∨ NoNames n))
   /-- "Active open": the connection is in SYN-SENT when the call answers, between the ends the program
   named. The network picks what it left open, and never port 0. -/
   connects : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
@@ -324,10 +336,10 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     {remote : RemoteEnd} {named : LocalEnd} {stream : TcpStream}, Reached n → toRemote.into to_ = ok remote →
     toLocal.into from_ = ok named →
     calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Ok stream, left) →
-      remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer remote.address ∧
-      ¬ NoWay n remote.address ∧ NoTcp n stream.h ∧
+      remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer remote.address ∧ NoTcp n stream.h ∧
       TcpIs left stream.h fun s => s.state = .SynSent ∧ s.remote = some remote ∧
-        ∃ here, s.local = some here ∧ here.port ≠ 0#u16 ∧ (∀ port, named.port = .Number port → here.port = port) ∧
+        ∃ here, s.local = some here ∧ ¬ NoWay n here.address remote.address ∧ here.port ≠ 0#u16 ∧
+          (∀ port, named.port = .Number port → here.port = port) ∧
           ∀ a, named.address = some a → here.address = a
   /-- `InvalidOption` is for a hop limit of 0, and such a limit gets no other refusal but `Full`. -/
   connectRefuses : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
@@ -353,8 +365,9 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   is `InvalidOption`, and `RefusalsMeet` when `Full`. -/
   connectNoPort : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
-    {remote : RemoteEnd} {named : LocalEnd}, Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
-    named.port = .Number 0#u16 → ∃ e left, calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) ∧
+    {remote : RemoteEnd} {named : LocalEnd}, AddressesSet p → Reached n → toRemote.into to_ = ok remote →
+    toLocal.into from_ = ok named → named.port = .Number 0#u16 →
+    ∃ e left, calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
   bindNoPort : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
     {options : UdpOptions} {named : LocalEnd}, Reached n → into.into at_ = ok named → named.port = .Number 0#u16 →
@@ -367,13 +380,13 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   connectReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
     {remote : RemoteEnd} {named : LocalEnd},
-    Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named → named.port ≠ .Any →
+    AddressesSet p → Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named → named.port ≠ .Any →
     ∃ answer, calls.connectWith p toRemote toLocal n to_ from_ options = ok answer
   /-- With `Any` too, when the stack chooses the port. -/
   connectDrawsReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
     {remote : RemoteEnd} {named : LocalEnd},
-    ReachedInConnects n (2 ^ 68) → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
+    AddressesSet p → ReachedInConnects n (2 ^ 68) → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
     ∃ answer, calls.connectWith p toRemote toLocal n to_ from_ options = ok answer
   bindReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
     {options : UdpOptions} {named : LocalEnd}, AddressesSet p → Reached n → into.into at_ = ok named →
@@ -429,9 +442,9 @@ structure RefusalsMeet (calls : OpenCalls) : Prop where
       (e ≠ .Full → TcpFreed n left) ∧ (e = .Full → ¬ TcpRoom n)
   connect : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
-    {e : ConnectError}, Reached n →
+    {e : ConnectError} {asked : NetOf p}, Reached n → routed n = ok asked →
     calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) →
-      (e ≠ .Full → TcpFreed n left) ∧ (e = .Full → ¬ TcpRoom n)
+      (e ≠ .Full → TcpFreed asked left) ∧ (e = .Full → ¬ TcpRoom asked)
   bindUdp : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {options : UdpOptions} {e : BindError},
     Reached n → calls.bindUdpWith p into n at_ options = ok (.Err e, left) →

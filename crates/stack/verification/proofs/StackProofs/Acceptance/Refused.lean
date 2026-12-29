@@ -10,7 +10,7 @@ shows, and of the records. A handle is unknown only when the program does not ha
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpError)
 open IpLayerHost IpLayerTop
-open FictionetSpec.Ip
+open FictionetSpec.Ip FictionetSpec.Ip.Host
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
@@ -65,6 +65,28 @@ def SourceFor (remote : addresses.Address) : Option addresses.Address → Prop
   | some a => isV6 a = isV6 remote ∧ HoldsNow addressing a ∧ ¬ Tentative s r addressing a ∧
       (isV6 remote = false → OnNetwork addressing remote →
         ∃ c ∈ heldBy addressing false, c.1 = valueOf a ∧ Shares false c (valueOf remote))
+
+/-! ## Next hops -/
+
+/-- The clock in whole milliseconds. -/
+def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
+
+def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16, from_, to_, tos⟩
+
+/-- `remote` is on a network of the interface for packets from `source`: over IPv4 on that of `source` itself ("If the IP
+destination address bits extracted by the address mask match the IP source address bits extracted by the same mask, then
+the destination is on the corresponding connected network", RFC 1122 3.3.1.1), over IPv6 on any (RFC 4861 5.2: "a longest
+prefix match against the Prefix List"). -/
+def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Address) : Prop :=
+  ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
+    Shares (isV6 remote) c (valueOf remote)
+
+/-- IP has nowhere to send a packet from `source` to `remote`: it is on no network of the interface, and no route leads
+there, whatever the type of service. -/
+def NoWay (now : Nat) (source remote : addresses.Address) : Prop :=
+  ¬ OnNetworkFrom addressing source remote ∧ IpNow s r fun st => ∀ (tos : U8) hop,
+    ¬ OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now
+      (pathOf (RfcFormIpReading.ipAddrOf source) (RfcFormIpReading.ipAddrOf remote) tos.val) hop
 
 /-! ## Sockets -/
 
@@ -146,30 +168,36 @@ def NoRoomForResets (h : sockets.TcpHandle) (remote : sockets.Endpoint) (port : 
     first.Sublist st.aborts ∧ (∀ a ∈ first, (∃ nm, g.nm h = some nm ∧ a.1 = tcpNameId nm) ∨ PairTo a.2.pair remote port) ∧
     s.tcp.resets.val < st.replies.length + first.length
 
-inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) :
+/-- `now`: the time of the call, in milliseconds. -/
+inductive ConnectRefused (now : Nat) (h : sockets.TcpHandle) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) :
     sockets.tcp.ConnectError → Prop where
-  | handle (unknown : h ∉ g.tcps) : ConnectRefused h remote from_ .InvalidHandle
+  | handle (unknown : h ∉ g.tcps) : ConnectRefused now h remote from_ .InvalidHandle
   /-- It has a connection past LISTEN: "error: connection already exists" (RFC 9293 3.10.1). -/
   | busy (nm : TcpName) (has : g.nm h = some nm) (live : StillOpen o s r nm fun _ log =>
-      pastListen log = true) : ConnectRefused h remote from_ .InvalidState
+      pastListen log = true) : ConnectRefused now h remote from_ .InvalidState
   /-- The port asked for, or every one it could draw, is in use to that remote, or the host's SYN,ACK with a cookie from
   it to that remote has not left. The RFC asks for no refusal in the second case: it is this host's own
   (`rfc/tcp/DEVIATIONS.md`). -/
   | ends (taken : ∀ port : U16, (if from_.port = 0#u16 then Ephemeral port else port = from_.port) →
-      EndsTaken o s r remote port ∨ CookieWaits r remote port) : ConnectRefused h remote from_ .InvalidState
+      EndsTaken o s r remote port ∨ CookieWaits r remote port) : ConnectRefused now h remote from_ .InvalidState
   /-- "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
   | resets (port : U16) (asked : if from_.port = 0#u16 then Ephemeral port else port = from_.port)
-      (full : NoRoomForResets s r g h remote port) : ConnectRefused h remote from_ .InvalidState
-  | names (used : NamesUsed r) : ConnectRefused h remote from_ .InvalidState
+      (full : NoRoomForResets s r g h remote port) : ConnectRefused now h remote from_ .InvalidState
+  | names (used : NamesUsed r) : ConnectRefused now h remote from_ .InvalidState
   | remote (bad : NoRemote remote.address ∨ DirectedBroadcast addressing remote.address ∨ remote.port = 0#u16) :
-      ConnectRefused h remote from_ .Unaddressable
+      ConnectRefused now h remote from_ .Unaddressable
   | source (bad : ∃ a, from_.address = some a ∧ (Unspecified a ∨ isV6 a ≠ isV6 remote.address)) :
-      ConnectRefused h remote from_ .Unaddressable
+      ConnectRefused now h remote from_ .Unaddressable
   | noSource (unnamed : from_.address = none) (none_ : SourceFor s r addressing remote.address none) :
-      ConnectRefused h remote from_ .Unaddressable
+      ConnectRefused now h remote from_ .Unaddressable
   /-- "IPv6 requires that every link in the Internet have an MTU of 1280 octets or greater"
   (RFC 8200 5). -/
-  | narrow (v6 : isV6 remote.address = true) (small : s.mtu.val < 1280) : ConnectRefused h remote from_ .Unaddressable
+  | narrow (v6 : isV6 remote.address = true) (small : s.mtu.val < 1280) : ConnectRefused now h remote from_ .Unaddressable
+  /-- There is no way from the address asked for, or from one the host takes for the remote. Linux answers `ENETUNREACH`. -/
+  | noRoute (source : addresses.Address)
+      (chosen : from_.address = some source ∨ from_.address = none ∧ SourceFor s r addressing remote.address (some source))
+      (none_ : NoWay s r addressing now source remote.address) :
+      ConnectRefused now h remote from_ .Unaddressable
 
 /-- The socket has no connection that takes data. -/
 def TakesNoData (h : sockets.TcpHandle) : Prop :=

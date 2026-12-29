@@ -50,9 +50,6 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- The clock in whole milliseconds. -/
-def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
-
 /-- The retransmission timeout, in whole milliseconds, that a host has after a measurement. It rounds up: SRTT and RTTVAR
 get three more binary digits with each measurement, so no host keeps them for ever without rounding, and one that rounded
 down would send early. "There is no requirement for the clock granularity G used for computing RTT measurements and the
@@ -119,8 +116,6 @@ def LinkWaits (hop : List UInt8) : Prop := LinkNow s r fun q => Resolving q.stat
 IP no hop is asked for. -/
 def Unanswered (since : Nat) (hop : List UInt8) : Prop :=
   s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, ∃ silent, .unreachable hop silent ∈ (linkRules s).up e
-
-def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16, from_, to_, tos⟩
 
 /-- `hop` is where a packet of this path goes first. -/
 def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
@@ -207,14 +202,6 @@ def serviceNow (nm : TcpName) : Nat :=
 def Dial.path (d : Dial) : PathKey :=
   pathOf (RfcFormIpReading.ipAddrOf d.source) (RfcFormIpReading.ipAddrOf d.remote.address)
     (serviceNow r d.nm)
-
-/-- `remote` is on a network of the interface for packets from `source`: over IPv4 on that of `source` itself ("If the IP
-destination address bits extracted by the address mask match the IP source address bits extracted by the same mask, then
-the destination is on the corresponding connected network", RFC 1122 3.3.1.1), over IPv6 on any (RFC 4861 5.2: "a longest
-prefix match against the Prefix List"). -/
-def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Address) : Prop :=
-  ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
-    Shares (isV6 remote) c (valueOf remote)
 
 /-- `x` went, and the time to send it again has not come: "When the retransmission timer expires, do the following: (5.4)
 Retransmit the earliest segment that has not been acknowledged by the TCP receiver" (RFC 6298 5). -/
