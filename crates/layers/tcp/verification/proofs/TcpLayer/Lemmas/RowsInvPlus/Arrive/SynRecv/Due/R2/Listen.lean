@@ -122,7 +122,7 @@ theorem synRecv_due_r2_listen_receipt {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩ v6ev
   obtain ⟨sg, wireSeg, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead,
-    hrec_raw, hseg_hdr, hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
+    hrec_raw, hseg_hdr, hcontrol, _, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
     steppedReads, hfind_s0, hslot_s0, htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt,
     hOT, hpublic, outcome, startRows, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
@@ -136,7 +136,7 @@ theorem synRecv_due_r2_listen_receipt {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     exact TcpLayerTopArriveOver.ArriveOblOver.mono
       (fun _ _ _ related => ⟨related.1, related.2.after_closed_tick hslot_after hst (fun _ _ => priorSlot)⟩)
       (synRecv_due_r2_closed (v6ev := v6ev) H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
-        hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
+        hign_sg ceRead hcontrol heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
         hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic
         (.closed _ hst) hst)
   | synRecv _ hst _ _ _ _ _ =>
