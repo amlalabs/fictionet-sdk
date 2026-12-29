@@ -1,4 +1,5 @@
 import DnsEngine.Inv.Responder.Run
+import DnsEngine.Effect.Responder.Resolve.AnswerOrFail
 import DnsEngine.Effect.Responder.New
 import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
@@ -43,7 +44,7 @@ def tOf (on : responder.Transport) (conn : Nat) : Dns.Transport :=
 
 /-- What one `Server::answer` of the query octets `q` on the transport `on`
 shows, for the responder `p`: a query handed back as `Missing` is not
-served; a dropped query is served with no reply; a reply of `len` octets
+served; `NoRoom` does not happen with the room `AnswerContracts` gives; a dropped query is served with no reply; a reply of `len` octets
 at the front of `out'`, sent between any endpoints the transport allows
 (`UdpReplyAddressing` over UDP; back between the same endpoints over TCP),
 is `ServedOk`. -/
@@ -51,6 +52,7 @@ def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
     (o : responder.Outcome) (out' : Slice U8) : Prop :=
   match o with
   | .Missing _ => True
+  | .NoRoom _ => False
   | .Dropped => ∀ src dst, Dns.Run.ServedOk p { on := on, src := src, dst := dst, query := q, reply := none, sessionUnavailable := false }
   | .Reply len => len.val ≤ out'.length ∧
       ∀ src dst rs rd, (on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd) →
@@ -84,6 +86,22 @@ structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
     Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
     ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
       (tOf on conn) (wireOf query.val) o out'
+
+/-- With room for any reply, `answer_or_fail` is `answer` over TCP. -/
+theorem AnswerContracts.answer_or_fail {MI : responder.Memory M Z R B O S X} (A : AnswerContracts MI)
+    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s s' : responder.Server M Z R B O S X} {query out out' : Slice U8} {ask : responder.Ask}
+    {o : responder.Outcome} (hg : A.Good config s) (hout : 65535 ≤ out.length)
+    (hout' : out.length + 65600 ≤ Usize.max) (hq : query.length + 65600 ≤ Usize.max)
+    (run : responder.resolve.Server.answer_or_fail MI s query out ask = ok (o, s', out')) :
+    A.Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
+    ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
+      (.tcp conn) (wireOf query.val) o out' := by
+  cases (DnsEffect.Responder.Resolve.answer_or_fail_effect MI s query out ask _).mp run with
+  | answered answer _ => exact A.answer hlaw config s .Tcp query out ask o s' out' hg hout hout' hq answer
+  | failed answer _ _ =>
+    exact ((A.answer hlaw config s .Tcp query out ask _ _ _ hg hout hout' hq answer).2.2.2
+      (Slice.new _) 0).elim
 
 /-- A successfully constructed responder owns the supplied arenas, with
 zero live rows and no served data. It keeps the arena views checked by
@@ -186,6 +204,7 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
     subst hrep
     cases o with
     | Missing len => exact ⟨[], rfl, by simp⟩
+    | NoRoom len => exact hs.elim
     | Dropped =>
       refine ⟨_, rfl, ?_⟩
       intro x hx
@@ -257,11 +276,11 @@ theorem deframe_take_frame (s : Dns.Bytes) (m rest : Dns.Bytes)
   · cases h
 
 /-- Projections out of `serve_loop`'s result tuple. -/
-@[simp] abbrev loopSrv (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+@[simp] abbrev loopSrv (r : Usize × Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
     responder.Server M Z R B O S X := match r with | (_, _, _, srv, _, _) => srv
-@[simp] abbrev loopOut (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+@[simp] abbrev loopOut (r : Usize × Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
     Slice U8 := match r with | (_, _, _, _, out, _) => out
-@[simp] abbrev loopBuf (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+@[simp] abbrev loopBuf (r : Usize × Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
     Slice U8 := match r with | (_, _, _, _, _, buf) => buf
 
 /-- What the list of served queries produced by `serve_loop` satisfies. -/
@@ -269,7 +288,7 @@ structure LoopServed (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (s : responder.Server M Z R B O S X)
     (stream : Slice U8) (i i1 : Nat)
-    (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8)
+    (r : Usize × Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice U8 × Slice U8)
     (ss : List Dns.Run.Served) : Prop where
   queries : ss.map Dns.Run.Served.query =
     (Dns.deframe (wireOf ((stream.val.drop i).take (r.1.val - i)))).1
@@ -286,7 +305,7 @@ structure LoopOk (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (s : responder.Server M Z R B O S X)
     (stream out buffer : Slice U8) (i i1 : Nat)
-    (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+    (r : Usize × Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
     Prop where
   good : Good config (loopSrv r)
   data_eq : dataOf MI (loopSrv r) = dataOf MI s
@@ -317,11 +336,11 @@ theorem loop_empty {MI : responder.Memory M Z R B O S X}
     {config : responder.Config} {addresses : Slice Address} {conn : Nat}
     {conns : Nat → Endpoint × Endpoint} {s : responder.Server M Z R B O S X}
     {stream out buffer : Slice U8} {i i1 : Usize}
-    (s1 : responder.Server M Z R B O S X) (buf1 : Slice U8) (mo : Option Usize)
+    (s1 : responder.Server M Z R B O S X) (buf1 : Slice U8) (stop : responder.stream.Stop)
     (hg1 : Good config s1) (hd1 : dataOf MI s1 = dataOf MI s) (hl1 : buf1.length = buffer.length)
     (hi : i.val ≤ stream.length) (hi1 : i1.val ≤ out.length) :
     LoopOk MI Good config addresses conn conns s stream out buffer i.val i1.val
-      (i, i1, mo, s1, out, buf1) := by
+      (i, i1, stop, s1, out, buf1) := by
   refine {
     good := hg1, data_eq := hd1, read_ge := le_refl _, read_le := hi,
     written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
@@ -387,14 +406,14 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
     (conns : Nat → Endpoint × Endpoint) (stream : Slice U8) (ask : responder.Ask)
     (hstream : stream.length + 65600 ≤ Usize.max)
     {st : DnsEffect.Responder.Stream.ServeState M Z R B O S X} {turn : Usize}
-    {fin : DnsEffect.Responder.Stream.ServeState M Z R B O S X} {missing : Option Usize}
-    (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turn fin missing) :
+    {fin : DnsEffect.Responder.Stream.ServeState M Z R B O S X} {stop : responder.stream.Stop}
+    (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turn fin stop) :
     A.Good config st.server → 65535 ≤ st.buffer.length → st.buffer.length + 65600 ≤ Usize.max →
       st.out.length + 65600 ≤ Usize.max →
       st.consumed.val ≤ stream.length → st.written.val ≤ st.out.length →
       turn.val ≤ st.consumed.val →
       LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer st.consumed.val
-        st.written.val (fin.tuple missing) := by
+        st.written.val (fin.tuple stop) := by
   induction walk with
   | spent _ =>
     intro hg _ _ _ hi hi1 _
@@ -402,19 +421,18 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
   | incomplete _ _ _ =>
     intro hg _ _ _ hi hi1 _
     exact loop_empty _ _ _ hg rfl rfl hi hi1
-  | @dropped st fin turn turn1 taken consumed1 sm server1 buffer1 missing _ framed answered moved
+  | @dropped st fin turn turn1 taken consumed1 sm server1 buffer1 stop _ framed answered moved
       next _ ih =>
     intro hg hb hb' ho' hi hi1 ht
     obtain ⟨htkv, hnext, hdef'⟩ := framed_deframe framed hi
     have hql : sm.message.length + 65600 ≤ Usize.max := by
       have : sm.message.length = sm.message.val.length := rfl
       omega
-    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
-      _ server1 buffer1 hg hb hb' hql answered
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer_or_fail hlaw hg hb hb' hql answered
     have hs := hserve addresses conn
     have hrec := ih hg1 (by dsimp only; omega) (by dsimp only; omega) ho' (by dsimp only; omega)
       hi1 (by dsimp only; omega)
-    generalize fin.tuple missing = r at hrec ⊢
+    generalize fin.tuple stop = r at hrec ⊢
     obtain ⟨ss, hss⟩ := hrec.served
     refine {
       good := hrec.good
@@ -459,14 +477,13 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
           · rw [← hd1]; exact hss.served_ok x hx
       }⟩ }
   | @replied st fin turn turn1 taken consumed1 written1 len n sm reply server1 buffer1 s1o s2 back
-      missing _ framed answered sliced view wrote advanced moved next _ ih =>
+      stop _ framed answered sliced view wrote advanced moved next _ ih =>
     intro hg hb hb' ho' hi hi1 ht
     obtain ⟨htkv, hnext, hdef'⟩ := framed_deframe framed hi
     have hql : sm.message.length + 65600 ≤ Usize.max := by
       have : sm.message.length = sm.message.val.length := rfl
       omega
-    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
-      _ server1 buffer1 hg hb hb' hql answered
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer_or_fail hlaw hg hb hb' hql answered
     obtain ⟨hlen, hrok⟩ := hserve addresses conn
     obtain ⟨sl, hsl, hslv⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8)
@@ -525,7 +542,7 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
       (by dsimp only; rw [hol1]; exact ho') (by dsimp only; omega)
       (by dsimp only; rw [hol1]; simp only [Slice.length] at hs1ol hsml ⊢; omega)
       (by dsimp only; omega)
-    generalize fin.tuple missing = r at hrec ⊢
+    generalize fin.tuple stop = r at hrec ⊢
     obtain ⟨ss, hss⟩ := hrec.served
     have hsl' : sl.val = buffer1.val.take len.val := hslv.1
     have hi4v := advanced
@@ -606,15 +623,14 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
             exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
           · rw [← hd1]; exact hss.served_ok x hx
       }⟩ }
-  | @unwritten st turn taken len sm reply server1 buffer1 s1o s2 back flaw _ framed answered sliced
-      view wrote =>
+  | @unwritten st turn taken len needed sm reply server1 buffer1 s1o s2 back flaw _ framed answered sliced
+      view wrote _ =>
     intro hg hb hb' ho' hi hi1 _
     obtain ⟨htkv, hnext, -⟩ := framed_deframe framed hi
     have hql : sm.message.length + 65600 ≤ Usize.max := by
       have : sm.message.length = sm.message.val.length := rfl
       omega
-    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
-      _ server1 buffer1 hg hb hb' hql answered
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer_or_fail hlaw hg hb hb' hql answered
     obtain ⟨hlen, -⟩ := hserve addresses conn
     obtain ⟨sl, hsl, -⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8)
@@ -649,18 +665,24 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
       rw [setSlice_full _ _ _ hi1 (by simp [])]
       exact List.take_append_drop _ _
     show LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer
-      st.consumed.val st.written.val (st.consumed, st.written, none, server1, back s2, buffer1)
+      st.consumed.val st.written.val (st.consumed, st.written, .OutFull needed, server1, back s2, buffer1)
     rw [hback]
-    exact loop_empty server1 buffer1 none hg1 hd1 hbl1 hi hi1
+    exact loop_empty server1 buffer1 _ hg1 hd1 hbl1 hi hi1
+  | @crowded st turn taken len sm server1 buffer1 _ framed answered =>
+    intro hg hb hb' _ hi hi1 _
+    obtain ⟨htkv, hnext, -⟩ := framed_deframe framed hi
+    have hql : sm.message.length + 65600 ≤ Usize.max := by
+      have : sm.message.length = sm.message.val.length := rfl
+      omega
+    exact ((A.answer_or_fail hlaw hg hb hb' hql answered).2.2.2 addresses conn).elim
   | @wanting st turn taken len sm server1 buffer1 _ framed answered =>
     intro hg hb hb' _ hi hi1 _
     obtain ⟨htkv, hnext, -⟩ := framed_deframe framed hi
     have hql : sm.message.length + 65600 ≤ Usize.max := by
       have : sm.message.length = sm.message.val.length := rfl
       omega
-    obtain ⟨hg1, hd1, hbl1, -⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
-      _ server1 buffer1 hg hb hb' hql answered
-    exact loop_empty server1 buffer1 (some len) hg1 hd1 hbl1 hi hi1
+    obtain ⟨hg1, hd1, hbl1, -⟩ := A.answer_or_fail hlaw hg hb hb' hql answered
+    exact loop_empty server1 buffer1 _ hg1 hd1 hbl1 hi hi1
 
 /-- `serve` on a whole call. -/
 theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
@@ -678,7 +700,7 @@ theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
   | tcp sv out' buf' =>
     simp only [Called] at hc
     cases (DnsEffect.Responder.Stream.serve_effect MI s stm out buf ask _).mp hc with
-    | @run fin missing _ walk consumed written _ =>
+    | @run fin stop _ walk consumed written _ =>
     have hlo := serves_ok A hlaw config addresses k conns stm ask hst walk hg hb hb' hout'
       (by simp [DnsEffect.Responder.Stream.start]) (by simp [DnsEffect.Responder.Stream.start])
       (le_refl _)

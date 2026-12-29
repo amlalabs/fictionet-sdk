@@ -27,10 +27,10 @@ variable {M Z R B O S X : Type}
 octets long, the scratch arena `sc'`, and `out'` beginning with the reply's
 encoding. -/
 structure EmitOutFlag (MI : responder.Memory M Z R B O S X) (srv : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize)
     (out : Slice Std.U8) (adds : List Dns.AdditionalRecord) (n : Std.Usize)
     (sc' : fictionet_proto_dns.dns_message.Scratch) (out' : Slice Std.U8) : Prop where
-  run : responder.write.Server.emit MI srv Q reply tc count out =
+  run : responder.write.Server.emit MI srv Q reply tc count size out =
     ok (.Reply n, { srv with scratch := sc' }, out')
   len : n.val = (Dns.Encode.message (headerOnly Q.id.val
     (if tc then flagWordTc Q.flags.val reply.rcode.val else flagWord Q.flags.val reply.rcode.val)
@@ -43,7 +43,7 @@ structure EmitOutFlag (MI : responder.Memory M Z R B O S X) (srv : responder.Ser
 
 private theorem emit_header_only_flag (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (Q : responder.read.Query)
-    (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize)
+    (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize)
     (out : Slice Std.U8) (st : Slice Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
     (bytes : Slice Std.U8) (adds : List Dns.AdditionalRecord)
     (hecho : reply.echo = false) (han : reply.answers = 0#usize) (hns : reply.authorities = 0#usize)
@@ -64,7 +64,7 @@ private theorem emit_header_only_flag (MI : responder.Memory M Z R B O S X)
         (if tc then flagWordTc Q.flags.val reply.rcode.val else flagWord Q.flags.val reply.rcode.val)
         adds)).length ≤ out.length)
     (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n sc' out', EmitOutFlag MI self Q reply tc count out adds n sc' out' := by
+    ∃ n sc' out', EmitOutFlag MI self Q reply tc count size out adds n sc' out' := by
   let fw : Nat :=
     if tc then flagWordTc Q.flags.val reply.rcode.val else flagWord Q.flags.val reply.rcode.val
   obtain ⟨F, hF, hFv⟩ := DnsEffect.Lib.ok_of_spec (DnsEffect.Responder.Write.flags_spec MI Q reply tc)
@@ -128,7 +128,7 @@ private theorem emit_header_only_flag (MI : responder.Memory M Z R B O S X)
       obtain ⟨w, sc', hem, _hr1⟩ := hencode qs msg staged hQ hM hs
       obtain ⟨n, w', o', wr⟩ := _hr1
       exact ⟨_, sc', hem, fun w1 hw1 => by cases hw1; exact ⟨_, wr.run⟩⟩)
-  cases (DnsEffect.Responder.Write.emit_effect MI self Q reply tc count out res s' out').mp he with
+  cases (DnsEffect.Responder.Write.emit_effect MI self Q reply tc count size out res s' out').mp he with
   | unfit stageView rowsView sum over =>
     have e1 := DnsEffect.Lib.ok_inj (stageView.symm.trans hst)
     have e2 := DnsEffect.Lib.ok_inj (rowsView.symm.trans hrows)
@@ -165,10 +165,10 @@ private theorem emit_header_only_flag (MI : responder.Memory M Z R B O S X)
 /-- What `emit` of a header-only reply leaves: the reply `n` octets long,
 the scratch arena `sc'`, and `out'` beginning with the reply's encoding. -/
 structure EmitOut (MI : responder.Memory M Z R B O S X) (srv : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (count : Std.Usize) (out : Slice Std.U8)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (count size : Std.Usize) (out : Slice Std.U8)
     (adds : List Dns.AdditionalRecord) (n : Std.Usize) (sc' : fictionet_proto_dns.dns_message.Scratch)
     (out' : Slice Std.U8) : Prop where
-  run : responder.write.Server.emit MI srv Q reply false count out =
+  run : responder.write.Server.emit MI srv Q reply false count size out =
     ok (.Reply n, { srv with scratch := sc' }, out')
   len : n.val = (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)).length
   take : (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
@@ -179,7 +179,7 @@ structure EmitOut (MI : responder.Memory M Z R B O S X) (srv : responder.Server 
 uncompressed encoding of the message its fields stand for, when that message
 is within the field limits and meets the sender rules and `out` holds it. -/
 theorem emit_header_only (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (count : Std.Usize)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (count size : Std.Usize)
     (out : Slice Std.U8) (st : Slice Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
     (bytes : Slice Std.U8) (adds : List Dns.AdditionalRecord)
     (hecho : reply.echo = false) (han : reply.answers = 0#usize) (hns : reply.authorities = 0#usize)
@@ -195,17 +195,17 @@ theorem emit_header_only (MI : responder.Memory M Z R B O S X) (self : responder
     (hout : (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)).length
       ≤ out.length)
     (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n sc' out', EmitOut MI self Q reply count out adds n sc' out' := by
-  obtain ⟨n, sc', out', h⟩ := emit_header_only_flag MI self Q reply false count out st rows bytes
+    ∃ n sc' out', EmitOut MI self Q reply count size out adds n sc' out' := by
+  obtain ⟨n, sc', out', h⟩ := emit_header_only_flag MI self Q reply false count size out st rows bytes
     adds hecho han hns haa hst hstg hmax hrows hcnt hbytes hadd hfits hout hout'
   exact ⟨n, sc', out', { run := h.run, len := h.len, take := h.take, out_len := h.out_len }⟩
 
 /-- What `emit` of a truncated header-only reply leaves. -/
 structure EmitOutTc (MI : responder.Memory M Z R B O S X) (srv : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (count : Std.Usize) (out : Slice Std.U8)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (count size : Std.Usize) (out : Slice Std.U8)
     (adds : List Dns.AdditionalRecord) (n : Std.Usize) (sc' : fictionet_proto_dns.dns_message.Scratch)
     (out' : Slice Std.U8) : Prop where
-  run : responder.write.Server.emit MI srv Q reply true count out =
+  run : responder.write.Server.emit MI srv Q reply true count size out =
     ok (.Reply n, { srv with scratch := sc' }, out')
   len : n.val = (Dns.Encode.message (headerOnly Q.id.val (flagWordTc Q.flags.val reply.rcode.val) adds)).length
   take : (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
@@ -215,7 +215,7 @@ structure EmitOutTc (MI : responder.Memory M Z R B O S X) (srv : responder.Serve
 /-- `emit` of a truncated reply with no question, answer or authority records
 writes the uncompressed encoding of `headerOnly` with TC set. -/
 theorem emit_header_only_tc (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (count : Std.Usize)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (count size : Std.Usize)
     (out : Slice Std.U8) (st : Slice Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
     (bytes : Slice Std.U8) (adds : List Dns.AdditionalRecord)
     (hecho : reply.echo = false) (han : reply.answers = 0#usize) (hns : reply.authorities = 0#usize)
@@ -231,8 +231,8 @@ theorem emit_header_only_tc (MI : responder.Memory M Z R B O S X) (self : respon
     (hout : (Dns.Encode.message (headerOnly Q.id.val (flagWordTc Q.flags.val reply.rcode.val) adds)).length
       ≤ out.length)
     (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n sc' out', EmitOutTc MI self Q reply count out adds n sc' out' := by
-  obtain ⟨n, sc', out', h⟩ := emit_header_only_flag MI self Q reply true count out st rows bytes
+    ∃ n sc' out', EmitOutTc MI self Q reply count size out adds n sc' out' := by
+  obtain ⟨n, sc', out', h⟩ := emit_header_only_flag MI self Q reply true count size out st rows bytes
     adds hecho han hns haa hst hstg hmax hrows hcnt hbytes hadd hfits hout hout'
   exact ⟨n, sc', out', { run := h.run, len := h.len, take := h.take, out_len := h.out_len }⟩
 

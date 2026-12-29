@@ -159,7 +159,7 @@ theorem standard_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serv
           responder.write.Server.finish MI s1 Q (failedOf rp1) on out = ok (o, s', out') ∨
        (∃ a l, r = .Ok (.Missing a l) ∧ ∃ st b, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage =
           ok st ∧ responder.names.copy st a l out 0#usize = ok (b, out') ∧ s' = s1 ∧
-          o = if b then .Missing l else .Dropped) ∨
+          o = if b then .Missing l else .NoRoom l) ∨
        ((r = .Ok .Done ∨ ∃ a l, r = .Ok (.Next a l)) ∧
           (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st →
             rp1.opt = true → rp1.staged.val + 7 ≤ st.length) ∧

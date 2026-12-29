@@ -141,7 +141,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
         (addsOf none))).length = 12 := by
       simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf]
     obtain ⟨n, sc', out', hEo⟩ := emit_header_only MI self Q { r0 with rcode := rcode }
-      0#usize out st rows (Slice.new Std.U8) (addsOf none) hr0_echo hr0_ans hr0_auth hr0_aa hst
+      0#usize (core.num.Usize.saturating_add 12#usize 0#usize) out st rows (Slice.new Std.U8) (addsOf none) hr0_echo hr0_ans hr0_auth hr0_aa hst
       (by simp [hr0_staged]) hstm hrows (by simp) (by simp [hr0_staged]) (by simp [addsOf])
       ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
     have he := hEo.run; have hn := hEo.len; have htake := hEo.take; have hol := hEo.out_len
@@ -238,7 +238,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     obtain ⟨n, sc', out', hEo⟩ := emit_header_only MI
       { self with arenas := { self.arenas with stage := t, sections := t2 } } Q
       { r0 with rcode := rcode, staged := 1#usize }
-      1#usize out st1 (rows.set 0#usize (optRecord self.config.udp_payload ttl)) bytes (addsOf (some o))
+      1#usize (core.num.Usize.saturating_add 12#usize 11#usize) out st1 (rows.set 0#usize (optRecord self.config.udp_payload ttl)) bytes (addsOf (some o))
       hr0_echo hr0_ans hr0_auth hr0_aa hst1' (by rw [hl1]; simpa using hst1) (by rw [hl1]; exact hstm) hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
       (by simp [bytes, hbytes0])
       (by simp only [show (1#usize : Std.Usize).val = 1 from rfl]; rw [hrow0]
@@ -382,9 +382,12 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
         ⟨0#usize, (DnsEffect.Responder.Write.additional_effect _ _).mpr
           (by simp [DnsEffect.Responder.Write.additionalCount, rp, hr0_opt, hr0_glue, hr0_extra]),
           by simp [rp, hr0_ans, hr0_auth]⟩
+    have hhead : ∀ srv, responder.write.Server.head_size MI srv rp = ok 12#usize := fun srv =>
+      (DnsEffect.Responder.Write.head_size_effect MI srv _ _).mpr
+        (by simp [DnsEffect.Responder.Write.headSize, rp, hr0_echo])
     obtain ⟨n, sc', out', hEo⟩ := emit_header_only_tc MI
       { self with arenas := { self.arenas with sections := t2 } } Q rp
-      0#usize out st (rows.set 0#usize (rows.val[0]'(by simp [Slice.length] at hrows1; omega)))
+      0#usize (core.num.Usize.saturating_add 12#usize 0#usize) out st (rows.set 0#usize (rows.val[0]'(by simp [Slice.length] at hrows1; omega)))
       (Slice.new Std.U8) (addsOf none) hr0_echo hr0_ans hr0_auth hr0_aa hst
       (by simp [rp, hr0_staged]) hstm hrows2 (by simp) (by simp [rp, hr0_staged]) (by simp [addsOf])
       ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
@@ -393,7 +396,8 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
         ok (.Reply n, { self with arenas := { self.arenas with sections := t2 }, scratch := sc' }, out') := by
       rw [DnsEffect.Responder.Write.emit_truncated_effect]
       exact .emitted (at_ := 0#usize) (by simp [rp, hr0_ans, hr0_auth]) hrow0 hput
-        (by rw [hbare]; exact hrecs0) (by rw [hbare]; exact he)
+        (by rw [hbare]; exact hrecs0) (by rw [hbare]; exact hhead _) (section_size_zero MI _ _)
+        (by rw [hbare]; exact he)
     have hsecF : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rs →
         ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧ rs'.length = rs.length := by
       intro rs h; rw [hrows, ok.injEq] at h; subst h; exact ⟨_, hrows2, by simp⟩
@@ -409,8 +413,7 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
     case finEq0 =>
       have measured : DnsEffect.Responder.Write.Measured MI self Q rp on 0#usize 12#usize 0#usize 0#usize :=
         { room_of := .always htr
-          head := (DnsEffect.Responder.Write.head_size_effect MI _ _ _).mpr
-            (by simp [DnsEffect.Responder.Write.headSize, rp, hr0_echo])
+          head := hhead _
           records := hrecs0
           size := section_size_zero MI self _ }
       have hgt : ¬ (12#usize : Std.Usize) ≤ 0#usize := by decide
@@ -493,9 +496,17 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
       rows1 (optRecord self.config.udp_payload ttl)
       hrows2 (by simp [Slice.length] at hrows1_len ⊢; omega)
       (by simp [rows1]) rfl rfl
+    have hhead : ∀ srv, responder.write.Server.head_size MI srv rp1 = ok 12#usize := fun srv =>
+      (DnsEffect.Responder.Write.head_size_effect MI srv _ _).mpr
+        (by simp [DnsEffect.Responder.Write.headSize, rp1, hr0_echo])
+    have hsec2 := section_size_opt MI
+      { self with arenas := { self.arenas with stage := t, sections := t3 } } rp1
+      rows2 (optRecord self.config.udp_payload ttl)
+      hrows3 (by simp [rows2, Slice.length] at hrows1_len ⊢; omega)
+      (by simp [rows2]) rfl rfl
     obtain ⟨n, sc', out', hEo⟩ := emit_header_only_tc MI
       { self with arenas := { self.arenas with stage := t, sections := t3 } } Q rp1
-      1#usize out st1 rows2 bytes (addsOf (some o))
+      1#usize (core.num.Usize.saturating_add 12#usize 11#usize) out st1 rows2 bytes (addsOf (some o))
       hr0_echo hr0_ans hr0_auth hr0_aa hst1' (by rw [hl1]; simp [rp1]; exact hst1) (by rw [hl1]; exact hstm)
       hrows3 (by simp [rows2, Slice.length] at hrows1_len ⊢; omega)
       (by simp [bytes, rp1, hbytes0])
@@ -508,7 +519,8 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
         ok (.Reply n, { self with arenas := { self.arenas with stage := t, sections := t3 }, scratch := sc' }, out') := by
       rw [DnsEffect.Responder.Write.emit_truncated_effect]
       exact .emitted (at_ := 0#usize) (by simp [rp1, hr0_ans, hr0_auth]) hrow0 hput2
-        (by rw [hbare]; exact hrecs1) (by rw [hbare]; exact he)
+        (by rw [hbare]; exact hrecs1) (by rw [hbare]; exact hhead _) (by rw [hbare]; exact hsec2)
+        (by rw [hbare]; exact he)
     have hstF : ∀ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st' →
         ∃ st'', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st'' ∧ st''.length = st'.length := by
       intro st' h; rw [hst, ok.injEq] at h; subst h; exact ⟨st1, hst1', hl1⟩
@@ -529,8 +541,7 @@ theorem finish_header_only_always (MI : responder.Memory M Z R B O S X)
           { self with arenas := { self.arenas with stage := t, sections := t2 } } Q
           rp1 on 0#usize 12#usize 1#usize 11#usize :=
         { room_of := .always htr
-          head := (DnsEffect.Responder.Write.head_size_effect MI _ _ _).mpr
-            (by simp [DnsEffect.Responder.Write.headSize, rp1, hr0_echo])
+          head := hhead _
           records := hrecs1
           size := hsec }
       have hgt : ¬ (23#usize : Std.Usize) ≤ 0#usize := by decide

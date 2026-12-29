@@ -8,7 +8,7 @@ import DnsEngine.Effect.Responder.Read.Version
 import DnsEngine.Effect.Responder.Names.Octet
 import DnsEngine.Effect.Responder.Write.Empty
 import DnsEngine.Effect.Responder.Resolve.Answer
-import DnsEngine.Effect.Responder.Resolve.Malformed
+import DnsEngine.Effect.Responder.Resolve.ErrorReply
 
 /-! # A standard query with more than one question: what the responder does
 
@@ -86,7 +86,7 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     have hecho : DnsEffect.Responder.Resolve.echoB Q 0#u16 = false := by
       unfold DnsEffect.Responder.Resolve.echoB; simp [hq1]
     exact DnsEffect.Responder.Resolve.Answer.of_run (.malformed head hopc rfl hQ
-      (DnsEffect.Responder.Resolve.Malformed.of_run (.plain hr0 hopc hecho hfin)))
+      (DnsEffect.Responder.Resolve.ErrorReply.of_run (.plain hr0 hopc hecho hfin)))
 
 /-- What the responder reads of a query that decodes as a standard query (QR
 clear) with more than one question: a whole header, QR clear in octet 2,

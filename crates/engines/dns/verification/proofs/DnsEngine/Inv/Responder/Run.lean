@@ -212,7 +212,8 @@ def CallFits (addresses : Slice Address) : Call → Prop
 /-- The queries one call served, as the spec records them. A UDP query
 answered `Reply` or `Dropped` is served once, from `remote` to `local_`,
 with the reply the server sent between the endpoints `udp_reply` picked; a
-query handed back as `Missing` is not served yet. A TCP call served the
+query handed back as `Missing` is not served yet, and `NoRoom` does not
+happen (`CallFits` gives the room). A TCP call served the
 whole frames of the octets it took (`Dns.deframe`; it takes whole frames only), in order, on
 connection `conn` between its endpoints `conns conn` (local, remote); its
 replies go back on the connection between the same endpoints, and their
@@ -221,6 +222,7 @@ def CallServes (conns : Nat → Endpoint × Endpoint) : Call → Returned → Li
   | .udp l r _ query _ _, .udp o out' rep, ss =>
       match o with
       | .Missing _ => ss = []
+      | .NoRoom _ => False
       | .Dropped => ss = [{
         on := .udp,
         src := epOf r,

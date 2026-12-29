@@ -27,9 +27,10 @@ octets. -/
 def noRoomB (reply : responder.write.Reply) (st : Slice U8) : Bool :=
   reply.opt && (core.num.Usize.saturating_sub (Slice.len st) reply.staged < responder.resolve.OPT_ROOM)
 
-/-- The outcome for a missing name: `Missing` when it was copied out. -/
+/-- The outcome for a missing name: `Missing` when it was copied out, else
+`NoRoom` with its length. -/
 def missingOutcome (copied : Bool) (len : Usize) : responder.Outcome :=
-  if copied then .Missing len else .Dropped
+  if copied then .Missing len else .NoRoom len
 
 /-- A lookup step that is not `Missing`. -/
 def Ends : responder.resolve.Step → Prop
@@ -159,7 +160,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
         obtain ⟨⟨b, out1⟩, copy, h⟩ := bind_inv h
         simp only [uncurry_apply_pair] at h
         have e : (if b = true then ok (responder.Outcome.Missing l, s1, out1)
-            else ok (responder.Outcome.Dropped, s1, out1) : Result _) =
+            else ok (responder.Outcome.NoRoom l, s1, out1) : Result _) =
             ok (missingOutcome b l, s1, out1) := by
           unfold missingOutcome; split <;> rfl
         rw [e] at h

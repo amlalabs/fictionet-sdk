@@ -1,6 +1,6 @@
 import DnsEngine.Lemmas.Responder.UndecodedBase
 import DnsEngine.Lemmas.Responder.MessageFields
-import DnsEngine.Effect.Responder.Resolve.Malformed
+import DnsEngine.Effect.Responder.Resolve.ErrorReply
 import DnsEngine.Effect.Responder.Write.Rcodes
 import DnsEngine.Lemmas.Responder.Decode
 import DnsEngine.Lemmas.Responder.Error.Finish
@@ -20,33 +20,33 @@ variable {M Z R B O S X : Type}
 
 /-! ## Routes through `Server::answer` -/
 
-/-- A query read with OPCODE 0 that the reader refused goes to `malformed`. -/
+/-- A query read with OPCODE 0 that the reader refused goes to `error`. -/
 theorem malformed_route (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask) (Q : responder.read.Query)
     (hlen : 12 ≤ query.val.length) (hqr : Dns.octet (wireOf query.val) 2 < 128)
     (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 = 0)
     (hW : Q.whole = false) :
     responder.resolve.Server.answer MI self on query out ask =
-      responder.resolve.Server.malformed MI self Q query on out := by
+      responder.resolve.Server.error MI self Q query responder.write.FORMERR on out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   exact DnsEffect.Responder.Resolve.Answer.eq_malformed
     (DnsResponderAnswer.head_of_read query Q hlen hqr hread) rop
     (DnsResponderAnswer.opcode_eq opval hop) hW
 
-/-- `malformed` without the echo: FORMERR with no question when the query
+/-- `error` without the echo: FORMERR with no question when the query
 does not have exactly one question read in full. -/
 theorem malformed_plain (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (query : Slice U8) (on : responder.Transport) (out : Slice U8)
     (hop : Q.flags.val / 2048 % 16 = 0)
     (hcond : ¬ (Q.qdcount.val = 1 ∧ Q.questions.val = 1)) :
     ∃ r0, responder.write.Reply.empty Q.opt_present = ok r0 ∧
-      responder.resolve.Server.malformed MI self Q query on out =
+      responder.resolve.Server.error MI self Q query responder.write.FORMERR on out =
         responder.write.Server.finish MI self Q { r0 with rcode := responder.write.FORMERR } on out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have ho0 := DnsResponderAnswer.opcode_eq opval hop
   subst ho0
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt_present
-  refine ⟨r0, empty, DnsEffect.Responder.Resolve.Malformed.eq_plain empty rop ?_⟩
+  refine ⟨r0, empty, DnsEffect.Responder.Resolve.ErrorReply.eq_plain empty rop ?_⟩
   cases he : DnsEffect.Responder.Resolve.echoB Q 0#u16
   · rfl
   · exfalso
@@ -56,7 +56,7 @@ theorem malformed_plain (MI : responder.Memory M Z R B O S X) (self : responder.
     refine ⟨by rw [h1]; rfl, ?_⟩
     rw [hq, h1]; simp
 
-/-- `malformed` with the echo: the one question read in full, its name
+/-- `error` with the echo: the one question read in full, its name
 staged by `expand`, echoed in the FORMERR reply. -/
 theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (query : Slice U8) (on : responder.Transport) (out : Slice U8)
@@ -66,7 +66,7 @@ theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.S
     (hm : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut self.arenas.stage = ok (s, back))
     (len : Std.Usize) (s1 : Slice U8)
     (hexp : responder.read.expand query asked.name.start s 0#usize = ok (some len, s1)) :
-    responder.resolve.Server.malformed MI self Q query on out =
+    responder.resolve.Server.error MI self Q query responder.write.FORMERR on out =
       responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
         (echoReply Q.opt_present responder.write.FORMERR len asked) on out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
@@ -78,7 +78,7 @@ theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.S
   have echo : DnsEffect.Responder.Resolve.echoB Q 0#u16 = true := by
     simp [DnsEffect.Responder.Resolve.echoB, h1, hq]
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt_present
-  rw [DnsEffect.Responder.Resolve.Malformed.eq_echoed empty rop echo hfirst hm hexp,
+  rw [DnsEffect.Responder.Resolve.ErrorReply.eq_echoed empty rop echo hfirst hm hexp,
     echoReply_of_empty empty, ((DnsEffect.Responder.Write.empty_effect Q.opt_present r0).mp empty).any]
 
 /-! ## A reply written whole serves the octets -/

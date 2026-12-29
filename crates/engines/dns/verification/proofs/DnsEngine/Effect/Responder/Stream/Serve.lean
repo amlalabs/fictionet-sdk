@@ -5,9 +5,9 @@ import Library
 
 `serve` answers the DNS messages framed in a TCP stream (RFC 7766 section 8),
 one after another: it parses the next framed message from where it is,
-answers it over TCP (`Server::answer`) and writes a framed reply after the
+answers it (`Server::answer_or_fail`) and writes a framed reply after the
 replies so far. It stops at a message not yet whole, a reply that does not
-fit, an answer that needs more of the stream, or after `len stream + 1`
+fit, a question about a missing name, or after `len stream + 1`
 messages. `Serves` is that walk; `serve_effect` is the only proof that reads
 the loop. -/
 
@@ -44,11 +44,11 @@ structure ServeState (M Z R B O S X : Type) where
   consumed : Std.Usize
   written : Std.Usize
 
-/-- The state as the loop answers it, with what it missed. -/
-def ServeState.tuple (s : ServeState M Z R B O S X) (missing : Option Std.Usize) :
-    Std.Usize × Std.Usize × Option Std.Usize × responder.Server M Z R B O S X × Slice Std.U8 ×
+/-- The state as the loop answers it, with why it stopped. -/
+def ServeState.tuple (s : ServeState M Z R B O S X) (stop : responder.stream.Stop) :
+    Std.Usize × Std.Usize × responder.stream.Stop × responder.Server M Z R B O S X × Slice Std.U8 ×
       Slice Std.U8 :=
-  (s.consumed, s.written, missing, s.server, s.out, s.buffer)
+  (s.consumed, s.written, stop, s.server, s.out, s.buffer)
 
 /-- The state `serve` starts in. -/
 def start (server : responder.Server M Z R B O S X) (out buffer : Slice Std.U8) :
@@ -67,40 +67,41 @@ inductive Framed (stream : Slice Std.U8) (at_ : Std.Usize) :
       (size : taken.val = sm.message.length + 2) : Framed stream at_ sm taken
 
 /-- The walk of `serve`'s loop from `st` at message `turn` to `fin`, with
-what it missed. -/
+why it stopped. -/
 inductive Serves (mem : responder.Memory M Z R B O S X) (stream : Slice Std.U8)
     (ask : responder.Ask) :
-    ServeState M Z R B O S X → Std.Usize → ServeState M Z R B O S X → Option Std.Usize → Prop
+    ServeState M Z R B O S X → Std.Usize → ServeState M Z R B O S X →
+      responder.stream.Stop → Prop
   /-- More messages than the stream has octets, and one: the loop stops. -/
   | spent {st : ServeState M Z R B O S X} {turn : Std.Usize} (over : stream.length < turn.val) :
-      Serves mem stream ask st turn st none
+      Serves mem stream ask st turn st .Incomplete
   /-- No whole framed message at the position: the loop stops. -/
   | incomplete {st : ServeState M Z R B O S X} {turn : Std.Usize} {rest : Slice Std.U8}
       (within : turn.val ≤ stream.length)
       (slice : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)
         stream { start := st.consumed } = ok rest)
       (parsed : fictionet_proto_dns.dns_framing.StreamMessage.parse rest = ok none) :
-      Serves mem stream ask st turn st none
+      Serves mem stream ask st turn st .Incomplete
   /-- A message answered with nothing: the loop goes on after it. -/
   | dropped {st fin : ServeState M Z R B O S X} {turn turn1 taken consumed1 : Std.Usize}
       {sm : fictionet_proto_dns.dns_framing.StreamMessage} {server1 : responder.Server M Z R B O S X}
-      {buffer1 : Slice Std.U8} {missing : Option Std.Usize}
+      {buffer1 : Slice Std.U8} {stop : responder.stream.Stop}
       (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
-      (answered : responder.resolve.Server.answer mem st.server responder.Transport.Tcp sm.message
-        st.buffer ask = ok (responder.Outcome.Dropped, server1, buffer1))
+      (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
+        ask = ok (responder.Outcome.Dropped, server1, buffer1))
       (moved : consumed1.val = st.consumed.val + taken.val) (next : turn1.val = turn.val + 1)
       (rest : Serves mem stream ask
-        { st with server := server1, buffer := buffer1, consumed := consumed1 } turn1 fin missing) :
-      Serves mem stream ask st turn fin missing
+        { st with server := server1, buffer := buffer1, consumed := consumed1 } turn1 fin stop) :
+      Serves mem stream ask st turn fin stop
   /-- A message answered with a reply, written framed after the replies so
   far: the loop goes on after it. -/
   | replied {st fin : ServeState M Z R B O S X} {turn turn1 taken consumed1 written1 length n : Std.Usize}
       {sm reply : fictionet_proto_dns.dns_framing.StreamMessage}
       {server1 : responder.Server M Z R B O S X} {buffer1 s1 s2 : Slice Std.U8}
-      {back : Slice Std.U8 → Slice Std.U8} {missing : Option Std.Usize}
+      {back : Slice Std.U8 → Slice Std.U8} {stop : responder.stream.Stop}
       (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
-      (answered : responder.resolve.Server.answer mem st.server responder.Transport.Tcp sm.message
-        st.buffer ask = ok (responder.Outcome.Reply length, server1, buffer1))
+      (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
+        ask = ok (responder.Outcome.Reply length, server1, buffer1))
       (sliced : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
         buffer1 { «end» := length } = ok reply.message)
       (view : core.slice.index.Slice.index_mut
@@ -113,35 +114,47 @@ inductive Serves (mem : responder.Memory M Z R B O S X) (stream : Slice Std.U8)
       (rest : Serves mem stream ask
         { st with
           server := server1, out := back s2, buffer := buffer1, consumed := consumed1,
-          written := written1 } turn1 fin missing) :
-      Serves mem stream ask st turn fin missing
+          written := written1 } turn1 fin stop) :
+      Serves mem stream ask st turn fin stop
   /-- A reply that does not fit after the replies so far: the loop stops. -/
-  | unwritten {st : ServeState M Z R B O S X} {turn taken length : Std.Usize}
+  | unwritten {st : ServeState M Z R B O S X} {turn taken length needed : Std.Usize}
       {sm reply : fictionet_proto_dns.dns_framing.StreamMessage}
       {server1 : responder.Server M Z R B O S X} {buffer1 s1 s2 : Slice Std.U8}
       {back : Slice Std.U8 → Slice Std.U8} {flaw : fictionet_codec.error.Flaw}
       (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
-      (answered : responder.resolve.Server.answer mem st.server responder.Transport.Tcp sm.message
-        st.buffer ask = ok (responder.Outcome.Reply length, server1, buffer1))
+      (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
+        ask = ok (responder.Outcome.Reply length, server1, buffer1))
       (sliced : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
         buffer1 { «end» := length } = ok reply.message)
       (view : core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) st.out { start := st.written } =
           ok (s1, back))
       (wrote : fictionet_proto_dns.dns_framing.StreamMessage.write_to_prefix reply s1 =
-        ok (core.result.Result.Err flaw, s2)) :
+        ok (core.result.Result.Err flaw, s2)) (size : needed.val = length.val + 2) :
       Serves mem stream ask st turn { st with server := server1, out := back s2, buffer := buffer1 }
-        none
-  /-- An answer that needs more of the stream: the loop stops and says how much. -/
+        (.OutFull needed)
+  /-- An answer, and a server failure in its place, that `buffer` is too small
+  for: the loop stops. -/
+  | crowded {st : ServeState M Z R B O S X} {turn taken length : Std.Usize}
+      {sm : fictionet_proto_dns.dns_framing.StreamMessage}
+      {server1 : responder.Server M Z R B O S X} {buffer1 : Slice Std.U8}
+      (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
+      (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
+        ask = ok (responder.Outcome.NoRoom length, server1, buffer1)) :
+      Serves mem stream ask st turn { st with server := server1, buffer := buffer1 }
+        (.BufferFull length)
+  /-- A question about a missing name: the loop stops and says how long the name
+  in `buffer` is. -/
   | wanting {st : ServeState M Z R B O S X} {turn taken length : Std.Usize}
       {sm : fictionet_proto_dns.dns_framing.StreamMessage}
       {server1 : responder.Server M Z R B O S X} {buffer1 : Slice Std.U8}
       (within : turn.val ≤ stream.length) (framed : Framed stream st.consumed sm taken)
-      (answered : responder.resolve.Server.answer mem st.server responder.Transport.Tcp sm.message
-        st.buffer ask = ok (responder.Outcome.Missing length, server1, buffer1)) :
-      Serves mem stream ask st turn { st with server := server1, buffer := buffer1 } (some length)
+      (answered : responder.resolve.Server.answer_or_fail mem st.server sm.message st.buffer
+        ask = ok (responder.Outcome.Missing length, server1, buffer1)) :
+      Serves mem stream ask st turn { st with server := server1, buffer := buffer1 }
+        (.Missing length)
 
-private theorem tuple_inj {s t : ServeState M Z R B O S X} {a b : Option Std.Usize}
+private theorem tuple_inj {s t : ServeState M Z R B O S X} {a b : responder.stream.Stop}
     (h : s.tuple a = t.tuple b) : s = t ∧ a = b := by
   cases s; cases t
   simp only [ServeState.tuple, Prod.mk.injEq] at h
@@ -153,13 +166,13 @@ private theorem tuple_inj {s t : ServeState M Z R B O S X} {a b : Option Std.Usi
 private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice Std.U8)
     (ask : responder.Ask) :
     ∀ (n : Nat) (st : ServeState M Z R B O S X) (turn : Std.Usize),
-      stream.length + 1 - turn.val = n → ∀ (fin : ServeState M Z R B O S X) (missing : Option Std.Usize),
+      stream.length + 1 - turn.val = n → ∀ (fin : ServeState M Z R B O S X) (stop : responder.stream.Stop),
         responder.stream.serve_loop mem st.server stream st.out st.buffer ask st.consumed st.written
-          turn = ok (fin.tuple missing) ↔ Serves mem stream ask st turn fin missing := by
+          turn = ok (fin.tuple stop) ↔ Serves mem stream ask st turn fin stop := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
-  intro st turn hn fin missing
+  intro st turn hn fin stop
   unfold responder.stream.serve_loop
   by_cases hin : turn ≤ Slice.len stream
   · have within : turn.val ≤ stream.length := by scalar_tac
@@ -170,7 +183,7 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
       obtain ⟨o, ho, e⟩ := Library.bind_eq_ok.mp e
       cases o with
       | none =>
-        obtain ⟨h1, h2⟩ := tuple_inj (s := st) (a := none) (Eq.mp ok.injEq e)
+        obtain ⟨h1, h2⟩ := tuple_inj (s := st) (a := .Incomplete) (Eq.mp ok.injEq e)
         subst h1 h2
         exact .incomplete within hrest ho
       | some p =>
@@ -187,7 +200,7 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
           exact .dropped within framed hans ((add_iff _ _ _).mp hc1)
             (by have := (add_iff _ _ _).mp ht1; simpa using this)
             ((ih (stream.length + 1 - t1.val) (by have := (add_iff _ _ _).mp ht1; simp at this; omega)
-              { st with server := server1, buffer := buffer1, consumed := c1 } t1 rfl fin missing).mp e)
+              { st with server := server1, buffer := buffer1, consumed := c1 } t1 rfl fin stop).mp e)
         | Reply length =>
           obtain ⟨s, hs, e⟩ := Library.bind_eq_ok.mp e
           obtain ⟨⟨s1, back⟩, hview, e⟩ := Library.bind_eq_ok.mp e
@@ -204,16 +217,24 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
                 (by have := (add_iff _ _ _).mp ht1; simp at this; omega)
                 { st with
                   server := server1, out := back s2, buffer := buffer1, consumed := c1,
-                  written := w1 } t1 rfl fin missing).mp e)
+                  written := w1 } t1 rfl fin stop).mp e)
           | Err flaw =>
+            obtain ⟨needed, hneeded, e⟩ := Library.bind_eq_ok.mp e
             obtain ⟨h1, h2⟩ := tuple_inj
-              (s := { st with server := server1, out := back s2, buffer := buffer1 }) (a := none)
-              (Eq.mp ok.injEq e)
+              (s := { st with server := server1, out := back s2, buffer := buffer1 })
+              (a := .OutFull needed) (Eq.mp ok.injEq e)
             subst h1 h2
             exact .unwritten (reply := fictionet_proto_dns.dns_framing.StreamMessage.mk s) within framed hans hs hview hwrote
+              ((add_iff _ _ _).mp hneeded)
+        | NoRoom length =>
+          obtain ⟨h1, h2⟩ := tuple_inj
+            (s := { st with server := server1, buffer := buffer1 }) (a := .BufferFull length)
+            (Eq.mp ok.injEq e)
+          subst h1 h2
+          exact .crowded within framed hans
         | Missing length =>
           obtain ⟨h1, h2⟩ := tuple_inj
-            (s := { st with server := server1, buffer := buffer1 }) (a := some length)
+            (s := { st with server := server1, buffer := buffer1 }) (a := .Missing length)
             (Eq.mp ok.injEq e)
           subst h1 h2
           exact .wanting within framed hans
@@ -248,8 +269,8 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
         refine Library.bind_eq_ok.mpr ⟨consumed1, (add_iff _ _ _).mpr moved, ?_⟩
         refine Library.bind_eq_ok.mpr ⟨turn1, (add_iff _ _ _).mpr (by rw [next]; rfl), ?_⟩
         exact (ih (stream.length + 1 - turn1.val) (by omega) _ turn1 rfl _ _).mpr rest
-      | @unwritten _ _ taken length sm reply server1 buffer1 s1 s2 back flaw _ framed answered
-          sliced view wrote =>
+      | @unwritten _ _ taken length needed sm reply server1 buffer1 s1 s2 back flaw _ framed answered
+          sliced view wrote room =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
         refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
@@ -258,7 +279,15 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
         refine Library.bind_eq_ok.mpr ⟨_, answered, ?_⟩
         refine Library.bind_eq_ok.mpr ⟨_, sliced, ?_⟩
         refine Library.bind_eq_ok.mpr ⟨_, view, ?_⟩
-        exact Library.bind_eq_ok.mpr ⟨_, wrote, rfl⟩
+        refine Library.bind_eq_ok.mpr ⟨_, wrote, ?_⟩
+        exact Library.bind_eq_ok.mpr ⟨needed, (add_iff _ _ _).mpr room, rfl⟩
+      | @crowded _ _ taken length sm server1 buffer1 _ framed answered =>
+        cases framed with
+        | @parse rest' tail _ _ slice parsed size =>
+        refine Library.bind_eq_ok.mpr ⟨_, slice, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨some (sm, tail), parsed, ?_⟩
+        refine Library.bind_eq_ok.mpr ⟨taken, (add_iff _ _ _).mpr (by rw [size]; simp), ?_⟩
+        exact Library.bind_eq_ok.mpr ⟨_, answered, rfl⟩
       | @wanting _ _ taken length sm server1 buffer1 _ framed answered =>
         cases framed with
         | @parse rest' tail _ _ slice parsed size =>
@@ -270,7 +299,7 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
     simp only [hin, ↓reduceIte, ok.injEq]
     constructor
     · intro e
-      obtain ⟨h1, h2⟩ := tuple_inj (s := st) (a := none) e
+      obtain ⟨h1, h2⟩ := tuple_inj (s := st) (a := .Incomplete) e
       subst h1 h2
       exact .spent over
     · intro w
@@ -280,18 +309,19 @@ private theorem loop_iff (mem : responder.Memory M Z R B O S X) (stream : Slice 
       | dropped within => omega
       | replied within => omega
       | unwritten within => omega
+      | crowded within => omega
       | wanting within => omega
 
 /-- What `serve` answers: the walk from the start of the stream, and the
-octets consumed, the octets written and what was missed. -/
+octets consumed, the octets written and why it stopped. -/
 inductive Serve (mem : responder.Memory M Z R B O S X) (server : responder.Server M Z R B O S X)
     (stream out buffer : Slice Std.U8) (ask : responder.Ask) :
     responder.stream.Served × responder.Server M Z R B O S X × Slice Std.U8 × Slice Std.U8 → Prop
-  | run {fin : ServeState M Z R B O S X} {missing : Option Std.Usize}
+  | run {fin : ServeState M Z R B O S X} {stop : responder.stream.Stop}
       {served : responder.stream.Served}
-      (walk : Serves mem stream ask (start server out buffer) 0#usize fin missing)
+      (walk : Serves mem stream ask (start server out buffer) 0#usize fin stop)
       (consumed : served.consumed = fin.consumed) (written : served.written = fin.written)
-      (missed : served.missing = missing) :
+      (stopped : served.stop = stop) :
       Serve mem server stream out buffer ask (served, fin.server, fin.out, fin.buffer)
 
 /-- The effect lemma of `stream::serve`. -/
@@ -316,9 +346,9 @@ theorem serve_effect (mem : responder.Memory M Z R B O S X) (server : responder.
     exact .run walk rfl rfl rfl
   · intro w
     cases w with
-    | @run fin missing served walk consumed written missed =>
+    | @run fin stop served walk consumed written stopped =>
     unfold responder.stream.serve
-    have hl := (loop_iff mem stream ask _ (start server out buffer) 0#usize rfl fin missing).mpr walk
+    have hl := (loop_iff mem stream ask _ (start server out buffer) 0#usize rfl fin stop).mpr walk
     simp only [start, ServeState.tuple] at hl
     simp only [hl, bind_ok]
     cases served

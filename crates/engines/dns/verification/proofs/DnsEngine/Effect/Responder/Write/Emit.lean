@@ -8,8 +8,8 @@ our question when the reply echoes it, and the first `count` section rows
 split into answers, authorities and additionals, with the staged octets the
 rows' spans point into. It drops the reply when `count` passes the rows, the
 staged length passes the stage, or the answers and authorities pass
-`count`; when the encoder refuses the message; and when the encoding does
-not fit `out`. Only the encoder's scratch changes in the server.
+`count`, and when the encoder refuses the message; it
+answers `NoRoom` with `size` when the encoding does not fit `out`. Only the encoder's scratch changes in the server.
 `emit_effect` states each outcome as `EmitRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -129,7 +129,7 @@ variable {M Z R B O S X : Type} (mem : responder.Memory M Z R B O S X)
 
 /-- A run of `emit`. -/
 inductive EmitRun (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize) (out : Slice Std.U8) :
+    (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize) (out : Slice Std.U8) :
     responder.Outcome → responder.Server M Z R B O S X → Slice Std.U8 → Prop
   /-- `count`, the staged length or the sections do not fit: dropped. -/
   | unfit {stage : Slice Std.U8} {rows : Slice fictionet_proto_dns.dns_message.Record}
@@ -139,7 +139,7 @@ inductive EmitRun (s : responder.Server M Z R B O S X) (query : responder.read.Q
         ok rows)
       (sum : n.val = reply.answers.val + reply.authorities.val)
       (over : rows.length < count.val ∨ stage.length < reply.staged.val ∨ count.val < n.val) :
-      EmitRun s query reply tc count out .Dropped s out
+      EmitRun s query reply tc count size out .Dropped s out
   /-- The encoder refuses the message: dropped, its scratch kept. -/
   | refused {stage staged : Slice Std.U8} {rows : Slice fictionet_proto_dns.dns_message.Record}
       {n : Std.Usize} {f : Std.U16} {qs : Slice fictionet_proto_dns.dns_message.Question}
@@ -156,9 +156,9 @@ inductive EmitRun (s : responder.Server M Z R B O S X) (query : responder.read.Q
       (stagedOctets : staged.val = stage.val.slice 0 reply.staged.val)
       (encode : fictionet_proto_dns.dns_message.Message.emitter msg staged s.scratch =
         ok (.Err e, scratch)) :
-      EmitRun s query reply tc count out .Dropped { s with scratch := scratch } out
+      EmitRun s query reply tc count size out .Dropped { s with scratch := scratch } out
   /-- The encoder takes the message and writes it into `out`: the reply's
-  length when it all fits, else dropped. -/
+  length when it all fits, else `NoRoom` with `size`. -/
   | encoded {stage staged : Slice Std.U8} {rows : Slice fictionet_proto_dns.dns_message.Record}
       {n : Std.Usize} {f : Std.U16} {qs : Slice fictionet_proto_dns.dns_message.Question}
       {msg : fictionet_proto_dns.dns_message.Message}
@@ -178,14 +178,14 @@ inductive EmitRun (s : responder.Server M Z R B O S X) (query : responder.read.Q
         ok (.Ok writer, scratch))
       (write : fictionet_proto_dns.dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
         writer out = ok ((length, done), writer', out')) :
-      EmitRun s query reply tc count out (if done then .Reply length else .Dropped)
+      EmitRun s query reply tc count size out (if done then .Reply length else .NoRoom size)
         { s with scratch := scratch } out'
 
 theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize) (out : Slice Std.U8)
+    (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8)
-    (h : responder.write.Server.emit mem s query reply tc count out = ok (res, s', out')) :
-    EmitRun mem s query reply tc count out res s' out' := by
+    (h : responder.write.Server.emit mem s query reply tc count size out = ok (res, s', out')) :
+    EmitRun mem s query reply tc count size out res s' out' := by
   unfold responder.write.Server.emit at h
   obtain ⟨qs, hqs, h⟩ := Library.bind_eq_ok.mp h
   have hQ : Questions reply qs := by
@@ -233,7 +233,7 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
     | Ok wm =>
       obtain ⟨⟨⟨len, done⟩, w, out1⟩, hw, h⟩ := Library.bind_eq_ok.mp h
       simp only [uncurry_apply_pair] at h
-      have run := EmitRun.encoded (mem := mem) (out := out) (tc := tc) hst hrows hnv
+      have run := EmitRun.encoded (mem := mem) (size := size) (out := out) (tc := tc) hst hrows hnv
         (by scalar_tac) (by scalar_tac) (by scalar_tac) hf hQ sec (to_val hst') henc hw
       cases done with
       | false =>
@@ -297,10 +297,10 @@ local macro "sections_ok" : tactic => `(tactic| (
   rw [m1, m2, m3, m4, m5, m6, e1] at encode))
 
 theorem emit_of_run {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {reply : responder.write.Reply} {tc : Bool} {count : Std.Usize} {out : Slice Std.U8}
+    {reply : responder.write.Reply} {tc : Bool} {count size : Std.Usize} {out : Slice Std.U8}
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-    (run : EmitRun mem s query reply tc count out res s' out') :
-    responder.write.Server.emit mem s query reply tc count out = ok (res, s', out') := by
+    (run : EmitRun mem s query reply tc count size out res s' out') :
+    responder.write.Server.emit mem s query reply tc count size out = ok (res, s', out') := by
   unfold responder.write.Server.emit
   cases run with
   | unfit stageView rowsView sum over =>
@@ -347,19 +347,19 @@ theorem emit_of_run {s : responder.Server M Z R B O S X} {query : responder.read
 
 /-- The effect lemma of `Server::emit`. -/
 theorem emit_effect (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize) (out : Slice Std.U8)
+    (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8) :
-    responder.write.Server.emit mem s query reply tc count out = ok (res, s', out') ↔
-      EmitRun mem s query reply tc count out res s' out' :=
-  ⟨emit_to_run mem s query reply tc count out res s' out', emit_of_run mem⟩
+    responder.write.Server.emit mem s query reply tc count size out = ok (res, s', out') ↔
+      EmitRun mem s query reply tc count size out res s' out' :=
+  ⟨emit_to_run mem s query reply tc count size out res s' out', emit_of_run mem⟩
 
 /-- `emit` changes only the server's encoder scratch. -/
 theorem emit_frame {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {reply : responder.write.Reply} {tc : Bool} {count : Std.Usize} {out : Slice Std.U8}
+    {reply : responder.write.Reply} {tc : Bool} {count size : Std.Usize} {out : Slice Std.U8}
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-    (h : responder.write.Server.emit mem s query reply tc count out = ok (res, s', out')) :
+    (h : responder.write.Server.emit mem s query reply tc count size out = ok (res, s', out')) :
     ∃ scratch, s' = { s with scratch := scratch } := by
-  cases emit_to_run mem s query reply tc count out res s' out' h with
+  cases emit_to_run mem s query reply tc count size out res s' out' h with
   | unfit => exact ⟨s.scratch, rfl⟩
   | refused => exact ⟨_, rfl⟩
   | encoded => exact ⟨_, rfl⟩
@@ -378,7 +378,7 @@ flag word is `f`, and on every message it can hand the encoder (questions
 `Questions`, sections `Sections`, the staged octets) the encoder ends and,
 when it takes the message, the writer ends. -/
 theorem emit_ends {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {reply : responder.write.Reply} {tc : Bool} {count : Std.Usize} {out : Slice Std.U8}
+    {reply : responder.write.Reply} {tc : Bool} {count size : Std.Usize} {out : Slice Std.U8}
     {stage : Slice Std.U8} {rows : Slice fictionet_proto_dns.dns_message.Record} {f : Std.U16}
     (stageView : mem.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok stage)
     (rowsView : mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections =
@@ -395,7 +395,7 @@ theorem emit_ends {s : responder.Server M Z R B O S X} {query : responder.read.Q
         ∀ w, r = .Ok w → ∃ x,
           fictionet_proto_dns.dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out =
             ok x) :
-    ∃ y, responder.write.Server.emit mem s query reply tc count out = ok y := by
+    ∃ y, responder.write.Server.emit mem s query reply tc count size out = ok y := by
   obtain ⟨n, hn, hnv⟩ := ok_of_spec
     (UScalar.add_spec (x := reply.answers) (y := reply.authorities) (by scalar_tac))
   have sum : n.val = reply.answers.val + reply.authorities.val := by simpa using hnv

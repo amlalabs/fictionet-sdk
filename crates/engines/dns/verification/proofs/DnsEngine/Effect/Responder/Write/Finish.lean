@@ -56,7 +56,8 @@ inductive Sized (s : responder.Server M Z R B O S X) (query : responder.read.Que
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
       (measured : Measured mem s query rp on room head count size)
       (fits : core.num.Usize.saturating_add head size ≤ room)
-      (emit : responder.write.Server.emit mem s query rp false count out = ok (res, s', out')) :
+      (emit : responder.write.Server.emit mem s query rp false count
+        (core.num.Usize.saturating_add head size) out = ok (res, s', out')) :
       Sized s query rp on out res s' out'
   | required {room head count size required part : Std.Usize} {res : responder.Outcome}
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
@@ -65,7 +66,8 @@ inductive Sized (s : responder.Server M Z R B O S X) (query : responder.read.Que
       (drop : required.val + rp.extra.val = count.val)
       (partSize : responder.write.Server.section_size mem s rp 0#usize required = ok part)
       (fits : core.num.Usize.saturating_add head part ≤ room)
-      (emit : responder.write.Server.emit mem s query rp false required out = ok (res, s', out')) :
+      (emit : responder.write.Server.emit mem s query rp false required
+        (core.num.Usize.saturating_add head part) out = ok (res, s', out')) :
       Sized s query rp on out res s' out'
   | truncated {room head count size required part : Std.Usize} {res : responder.Outcome}
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
@@ -165,13 +167,13 @@ private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder
       let i1 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize i
       let full ← lift (core.num.Usize.saturating_add head i1)
       if full <= room
-      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i out
+      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i full out
       else
         let required ← i - rp.extra
         let i2 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize required
         let part ← lift (core.num.Usize.saturating_add head i2)
         if part <= room
-        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required out
+        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required part out
         else responder.write.Server.emit_truncated mem { s with config := c, truncate := t } query rp out) = ok (res, s', out')) :
     Sized mem s query rp on out res s' out' := by
   obtain ⟨c, t, room, hrm, h⟩ := Library.bind_triple_ok_inv h
@@ -212,13 +214,13 @@ private theorem of_sized {s : responder.Server M Z R B O S X} {query : responder
       let i1 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize i
       let full ← lift (core.num.Usize.saturating_add head i1)
       if full <= room
-      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i out
+      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i full out
       else
         let required ← i - rp.extra
         let i2 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize required
         let part ← lift (core.num.Usize.saturating_add head i2)
         if part <= room
-        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required out
+        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required part out
         else responder.write.Server.emit_truncated mem { s with config := c, truncate := t } query rp out) = ok (res, s', out') := by
   cases sized with
   | whole measured fits emit =>

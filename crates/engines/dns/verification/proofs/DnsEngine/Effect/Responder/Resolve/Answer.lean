@@ -6,7 +6,7 @@ import DnsEngine.Effect.Responder.Resolve.Unsupported
 
 Answers the query `query` that came on `on`, into `out`. A message shorter
 than a header or with QR set is dropped. A query with an OPCODE other than
-QUERY goes to `unsupported`, one the reader refused to `malformed`. A whole
+QUERY goes to `unsupported`, one the reader refused to `error` with FORMERR. A whole
 query without exactly one question is FORMERR (BADVERS with no question and
 an EDNS version other than 0); one whose question name does not expand into
 the stage is dropped. Then BADVERS for an EDNS version other than 0,
@@ -87,7 +87,7 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
       (isQuery : op = 0#u16) (notWhole : q.whole = false)
-      (mal : responder.resolve.Server.malformed MI s q query on out = ok res) :
+      (mal : responder.resolve.Server.error MI s q query responder.write.FORMERR on out = ok res) :
       Run MI s on query out ask res
   | count {flags : Std.U8} {q : responder.read.Query} {op : Std.U16} {o : Option responder.read.Opt}
       {vok : Bool} {r : responder.write.Reply}
@@ -384,7 +384,7 @@ theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transp
     {op : Std.U16} (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
     (isQuery : op = 0#u16) (notWhole : q.whole = false) :
     responder.resolve.Server.answer MI s on query out ask =
-      responder.resolve.Server.malformed MI s q query on out := by
+      responder.resolve.Server.error MI s q query responder.write.FORMERR on out := by
   unfold responder.resolve.Server.answer
   rw [head.octet, bind_ok, short_eq, head.kept]
   simp only [Bool.false_eq_true, ↓reduceIte]

@@ -173,7 +173,7 @@ octets), within the field limits and the sender rules, writes `m`'s
 uncompressed encoding into any `out` that holds it, keeps `out`'s length,
 and changes only the encoder's scratch. -/
 theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (reply : responder.write.Reply) (tc : Bool) (count : Std.Usize)
+    (Q : responder.read.Query) (reply : responder.write.Reply) (tc : Bool) (count size : Std.Usize)
     (out st : Slice Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
     (bytes : Slice Std.U8) (m : Dns.Message)
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st)
@@ -191,7 +191,7 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
       (rows.val.slice (reply.answers.val + reply.authorities.val) count.val) m.additional)
     (hfits : Dns.Wire.MessageFits m ∧ Dns.SenderRules m)
     (hout : (Dns.Encode.message m).length ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n sc' out', responder.write.Server.emit MI self Q reply tc count out =
+    ∃ n sc' out', responder.write.Server.emit MI self Q reply tc count size out =
         ok (.Reply n, { self with scratch := sc' }, out') ∧
       n.val = (Dns.Encode.message m).length ∧
       (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val = Dns.Encode.message m ∧
@@ -241,7 +241,7 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
       obtain ⟨rfl, hm⟩ := hmean qs msg staged questions sections stagedOctets
       obtain ⟨w, sc', hem, n, w', o', hw⟩ := hwrites msg hm
       exact ⟨_, sc', hem, fun w2 h2 => by cases h2; exact ⟨_, hw.run⟩⟩)
-  cases (DnsEffect.Responder.Write.emit_effect MI _ _ _ _ _ _ _ _ _).mp hy with
+  cases (DnsEffect.Responder.Write.emit_effect MI _ _ _ _ _ _ _ _ _ _).mp hy with
   | unfit stageView rowsView sum over =>
     rw [hst, ok.injEq] at stageView
     rw [hrows, ok.injEq] at rowsView
