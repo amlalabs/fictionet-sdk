@@ -21,7 +21,7 @@ use fictionet_proto_http1::{
     http1 as proto,
     http1::{BodyKind, Field, Limits, Version},
 };
-use fictionet_tls_rustls::{Config, TlsClient, TlsServer, TlsStream};
+use fictionet_tls_rustls::{BuildError, Builder, TlsClient, TlsServer, TlsStream};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::{
@@ -227,15 +227,73 @@ fn tls_configs_for(
     (Arc::new(server), Arc::new(client))
 }
 
-fn make_pair(config: Config) -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) {
+type ServerBuilder<'a> = Builder<'a, Vec<u8>, VecMake, true>;
+
+fn make_pair() -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) {
+    make_pair_with(|server| server)
+}
+
+/// `make_pair` with other sizes for the server.
+fn make_pair_with(
+    sizes: impl FnOnce(ServerBuilder<'_>) -> ServerBuilder<'_>,
+) -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) {
     let (server_cfg, client_cfg) = tls_configs();
     let client_conn = ClientConnection::new(
         client_cfg,
         ServerName::try_from("example.test").expect("sni"),
     )
     .expect("client conn");
-    let tls = TlsServer::new(&server_cfg, config, VecMake).expect("valid config");
+    let tls = sizes(TlsServer::builder(&server_cfg, VecMake))
+        .build()
+        .expect("server");
     (tls, client_conn)
+}
+
+#[test]
+fn build_refuses_sizes_that_do_not_fit_each_other() {
+    let (server_cfg, _) = tls_configs();
+    let refused = |sizes: fn(ServerBuilder<'_>) -> ServerBuilder<'_>| {
+        matches!(
+            sizes(TlsServer::builder(&server_cfg, VecMake)).build(),
+            Err(BuildError::Sizes)
+        )
+    };
+    assert!(refused(|server| server.segment_bytes(0)));
+    assert!(refused(|server| server
+        .segment_bytes(512)
+        .plaintext_bytes(511)));
+    assert!(refused(|server| server
+        .segment_bytes(512)
+        .record_bytes(511)));
+    assert!(refused(|server| server
+        .segment_bytes(512)
+        .backing_bytes(511)));
+    assert!(!refused(|server| {
+        server
+            .segment_bytes(512)
+            .plaintext_bytes(512)
+            .record_bytes(512)
+            .backing_bytes(512)
+    }));
+}
+
+#[test]
+fn build_says_why_rustls_refused() {
+    let (server_cfg, client_cfg) = tls_configs();
+    let mut server_cfg = ServerConfig::clone(&server_cfg);
+    server_cfg.max_fragment_size = Some(1);
+    let mut client_cfg = ClientConfig::clone(&client_cfg);
+    client_cfg.max_fragment_size = Some(1);
+    let name = ServerName::try_from("example.test").expect("server name");
+    let why = BuildError::Rustls(rustls::Error::BadMaxFragmentSize);
+    assert_eq!(
+        TlsServer::builder(&server_cfg, VecMake).build().err(),
+        Some(why.clone())
+    );
+    assert_eq!(
+        TlsClient::builder(&client_cfg, name, VecMake).build().err(),
+        Some(why)
+    );
 }
 
 fn relay<const FROM_SERVER: bool, const TO_SERVER: bool>(
@@ -271,13 +329,15 @@ fn client_reports_the_alert_it_sends_when_the_certificate_is_untrusted() {
         .expect("protocol versions")
         .with_root_certificates(rustls::RootCertStore::empty())
         .with_no_client_auth();
-    let config = Config {
-        segment: 37,
-        ..default_config()
-    };
     let name = ServerName::try_from("example.test").expect("server name");
-    let mut client = TlsClient::new(&client_config, name, config, VecMake).expect("client");
-    let mut server = TlsServer::new(&server_config, config, VecMake).expect("server");
+    let mut client = TlsClient::builder(&client_config, name, VecMake)
+        .segment_bytes(37)
+        .build()
+        .expect("client");
+    let mut server = TlsServer::builder(&server_config, VecMake)
+        .segment_bytes(37)
+        .build()
+        .expect("server");
     client.pump();
     assert!(relay(&mut client, &mut server));
     assert!(relay(&mut server, &mut client));
@@ -365,13 +425,15 @@ fn client_and_server_preserve_writes_when_the_handshake_is_still_running() {
         (&rustls::version::TLS13, true),
     ] {
         let (server_cfg, client_cfg) = tls_configs_for(&[version]);
-        let config = Config {
-            segment: 37,
-            ..default_config()
-        };
         let name = ServerName::try_from("example.test").expect("server name");
-        let mut client = TlsClient::new(&client_cfg, name, config, VecMake).expect("client");
-        let mut server = TlsServer::new(&server_cfg, config, VecMake).expect("server");
+        let mut client = TlsClient::builder(&client_cfg, name, VecMake)
+            .segment_bytes(37)
+            .build()
+            .expect("client");
+        let mut server = TlsServer::builder(&server_cfg, VecMake)
+            .segment_bytes(37)
+            .build()
+            .expect("server");
         let request = b"client write before handshake";
         let reply = b"server write before handshake";
         let end = if close {
@@ -412,15 +474,6 @@ fn client_and_server_preserve_writes_when_the_handshake_is_still_running() {
                 closed: close,
             },
         );
-    }
-}
-
-const fn default_config() -> Config {
-    Config {
-        plaintext_octets: 16 * 1024,
-        record_octets: 32 * 1024,
-        segment: 4096,
-        backing: 4096,
     }
 }
 
@@ -553,7 +606,7 @@ fn pump_direct(
 
 #[test]
 fn handshake_session_and_write_data_flow() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     assert!(tls.session().is_none());
 
     client.writer().write_all(b"hello tls").expect("write");
@@ -588,7 +641,7 @@ fn handshake_session_and_write_data_flow() {
 
 #[test]
 fn finish_write_sends_close_notify_and_finish_down_while_keep_reading() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
     assert!(tls.session().is_some());
 
@@ -635,7 +688,7 @@ fn finish_write_sends_close_notify_and_finish_down_while_keep_reading() {
 
 #[test]
 fn close_sends_close_notify_and_close_down_then_passes_write_finished_and_closed() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     assert!(
@@ -667,7 +720,7 @@ fn close_sends_close_notify_and_close_down_then_passes_write_finished_and_closed
 
 #[test]
 fn abort_sends_abort_down_immediately_without_close_notify() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     assert!(send_upper(&mut tls, Command::Abort).is_ok());
@@ -683,7 +736,7 @@ fn abort_sends_abort_down_immediately_without_close_notify() {
 
 #[test]
 fn lower_ended_without_close_notify_emits_truncated() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     client.writer().write_all(b"partial").expect("write");
@@ -705,7 +758,7 @@ fn lower_ended_without_close_notify_emits_truncated() {
 
 #[test]
 fn lower_read_failed_emits_truncated_while_writing_continues() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     assert!(send_lower(&mut tls, Event::ReadFailed(Failure { code: 7 })).is_ok());
@@ -737,7 +790,7 @@ fn lower_write_failed_and_failed_end_tls_without_sending_alert() {
             Event::WriteFailed(f) | Event::Failed(f) => f.code,
             _ => unreachable!(),
         };
-        let (mut tls, mut client) = make_pair(default_config());
+        let (mut tls, mut client) = make_pair();
         let _ = pump_direct(&mut tls, &mut client);
 
         assert!(send_lower(&mut tls, event).is_ok());
@@ -764,7 +817,7 @@ fn lower_write_failed_and_failed_end_tls_without_sending_alert() {
 
 #[test]
 fn tls_protocol_error_sends_fatal_alert_down_then_failed_up() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     let garbage = vec![0xff, 0x03, 0x03, 0x00, 0x05, 1, 2, 3, 4, 5];
@@ -860,7 +913,9 @@ fn peer_fatal_alert_emits_failed_up_and_sends_nothing_more() {
             .with_custom_certificate_verifier(Arc::new(RejectAll))
             .with_no_client_auth(),
     );
-    let mut server_tls = TlsServer::new(&server_cfg, default_config(), VecMake).expect("tls");
+    let mut server_tls = TlsServer::builder(&server_cfg, VecMake)
+        .build()
+        .expect("tls");
     let mut bad_client = ClientConnection::new(
         bad_client_cfg,
         ServerName::try_from("example.test").expect("sni"),
@@ -879,13 +934,8 @@ fn peer_fatal_alert_emits_failed_up_and_sends_nothing_more() {
 
 #[test]
 fn plaintext_backpressure_preserves_data_and_normal_end_order() {
-    let tight = Config {
-        plaintext_octets: 256,
-        record_octets: 32 * 1024,
-        segment: 128,
-        backing: 128,
-    };
-    let (mut tls, mut client) = make_pair(tight);
+    let (mut tls, mut client) =
+        make_pair_with(|server| server.plaintext_bytes(256).segment_bytes(128));
     let _ = pump_direct(&mut tls, &mut client);
     assert!(tls.session().is_some());
 
@@ -935,7 +985,7 @@ fn plaintext_backpressure_preserves_data_and_normal_end_order() {
 
 #[test]
 fn write_finished_and_closed_wait_until_last_tls_record_leaves() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let _ = pump_direct(&mut tls, &mut client);
 
     assert!(
@@ -970,13 +1020,8 @@ fn write_finished_and_closed_wait_until_last_tls_record_leaves() {
 
 #[test]
 fn record_backpressure_refuses_write_without_losing_span_while_accepting_control() {
-    let tight = Config {
-        plaintext_octets: 16 * 1024,
-        record_octets: 512,
-        segment: 256,
-        backing: 256,
-    };
-    let (mut tls, mut client) = make_pair(tight);
+    let (mut tls, mut client) =
+        make_pair_with(|server| server.record_bytes(512).segment_bytes(256));
     let _ = pump_direct(&mut tls, &mut client);
     assert!(tls.session().is_some());
 
@@ -1014,7 +1059,7 @@ fn record_backpressure_refuses_write_without_losing_span_while_accepting_control
 
 #[test]
 fn mid_handshake_eof_emits_truncated_without_data() {
-    let (mut tls, _client) = make_pair(default_config());
+    let (mut tls, _client) = make_pair();
     assert!(tls.session().is_none());
     assert!(send_lower(&mut tls, Event::Ended(ReceiveEnd::Normal)).is_ok());
     assert!(matches!(
@@ -1159,8 +1204,8 @@ fn make_http1_server() -> TestHttp1 {
         user_octets: 16 * 1024,
         transport_octets: 16 * 1024,
         piece: 4096,
-        stream_segment: 4096,
-        stream_backing: 4096,
+        stream_segment: 8192,
+        stream_backing: 8192,
         failed_pipeline: false,
     };
     Http1::new(config, true, proto::Known, NoClock).expect("http1 server")
@@ -1269,9 +1314,9 @@ fn engine_down(engine: &mut TestHttp1, tls: &mut TlsServer<Vec<u8>, VecMake>) {
 
 #[test]
 fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_requests() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let mut stream: SocketStream<Vec<u8>, 16> =
-        SocketStream::new(32 * 1024, 4096, 4096).expect("socket stream");
+        SocketStream::new(32 * 1024, 8192, 8192).expect("socket stream");
     let mut sock = MockTcpSocket::new();
     let mut make = VecMake;
     let mut http: Option<TestHttp1> = None;
@@ -1327,8 +1372,10 @@ fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_request
     assert_eq!(responses_sent, 2);
 }
 
-fn handshake_done(config: Config) -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) {
-    let (mut tls, mut client) = make_pair(config);
+fn handshake_done(
+    sizes: impl FnOnce(ServerBuilder<'_>) -> ServerBuilder<'_>,
+) -> (TlsServer<Vec<u8>, VecMake>, ClientConnection) {
+    let (mut tls, mut client) = make_pair_with(sizes);
     let _ = pump_direct(&mut tls, &mut client);
     assert!(tls.session().is_some(), "handshake did not complete");
     (tls, client)
@@ -1336,13 +1383,13 @@ fn handshake_done(config: Config) -> (TlsServer<Vec<u8>, VecMake>, ClientConnect
 
 #[test]
 fn large_upload_under_tight_plaintext_budget_delivers_all_bytes() {
-    let tight = Config {
-        plaintext_octets: 256,
-        record_octets: 64 * 1024,
-        segment: 256,
-        backing: 64 * 1024,
-    };
-    let (mut tls, mut client) = handshake_done(tight);
+    let (mut tls, mut client) = handshake_done(|server| {
+        server
+            .plaintext_bytes(256)
+            .record_bytes(64 * 1024)
+            .segment_bytes(256)
+            .backing_bytes(64 * 1024)
+    });
     let payload: Vec<u8> = (0..40 * 1024).map(|i| (i % 251) as u8).collect();
     client.writer().write_all(&payload).expect("write");
     client.send_close_notify();
@@ -1397,7 +1444,7 @@ fn large_upload_under_tight_plaintext_budget_delivers_all_bytes() {
 
 #[test]
 fn no_busy_wake_after_bytes_following_close_notify() {
-    let (mut tls, mut client) = handshake_done(default_config());
+    let (mut tls, mut client) = handshake_done(|server| server);
     client.send_close_notify();
     let _ = pump_direct(&mut tls, &mut client);
     assert!(
@@ -1420,7 +1467,7 @@ fn no_busy_wake_after_bytes_following_close_notify() {
 
 #[test]
 fn failed_code_equals_alert_sent() {
-    let (mut tls, _client) = make_pair(default_config());
+    let (mut tls, _client) = make_pair();
     assert!(
         send_lower(
             &mut tls,
@@ -1450,7 +1497,7 @@ fn failed_code_equals_alert_sent() {
 
 #[test]
 fn empty_lower_data_span_is_ignored_without_eof_or_busy_wake() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     assert!(
         send_lower(
             &mut tls,
@@ -1534,7 +1581,7 @@ fn drain_upper_failures(tls: &mut TlsServer<Vec<u8>, VecMake>) -> Vec<u64> {
 
 #[test]
 fn handshake_decrypt_failure_code_equals_alert_sent() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let hello = drain_client_wire(&mut client);
     assert!(
         send_lower(
@@ -1570,7 +1617,7 @@ fn handshake_decrypt_failure_code_equals_alert_sent() {
 
 #[test]
 fn handshake_warning_alert_code_equals_alert_sent() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let hello = drain_client_wire(&mut client);
     assert!(
         send_lower(
@@ -1604,7 +1651,7 @@ fn handshake_warning_alert_code_equals_alert_sent() {
 
 #[test]
 fn no_busy_wake_on_writes_before_handshake() {
-    let (mut tls, _client) = make_pair(default_config());
+    let (mut tls, _client) = make_pair();
     let mut accepted = 0;
     for _ in 0..40 {
         match send_upper(
@@ -1626,7 +1673,7 @@ fn no_busy_wake_on_writes_before_handshake() {
 
 #[test]
 fn pre_handshake_buffered_writes_deliver_after_handshake() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let mut accepted = 0usize;
     for i in 0..40u8 {
         match send_upper(
@@ -1686,7 +1733,7 @@ fn pre_handshake_buffered_writes_deliver_after_handshake() {
 
 #[test]
 fn pre_handshake_write_and_finish_deliver_before_close_notify() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let payload = b"before-handshake-finish";
     assert!(
         send_upper(
@@ -1722,7 +1769,7 @@ fn pre_handshake_write_and_finish_deliver_before_close_notify() {
 
 #[test]
 fn pre_handshake_write_and_close_deliver_before_close_notify() {
-    let (mut tls, mut client) = make_pair(default_config());
+    let (mut tls, mut client) = make_pair();
     let payload = b"before-handshake-close";
     assert!(
         send_upper(
@@ -1759,7 +1806,7 @@ fn pre_handshake_write_and_close_deliver_before_close_notify() {
 
 #[test]
 fn pre_handshake_close_disposes_after_peer_truncation() {
-    let (mut tls, _client) = make_pair(default_config());
+    let (mut tls, _client) = make_pair();
     assert!(
         send_upper(
             &mut tls,
@@ -1836,14 +1883,14 @@ fn allocator_none_stalls_without_busy_wake_and_recovers() {
 
     let (server_cfg, client_cfg) = tls_configs();
     let mode = Arc::new(AtomicU8::new(ALLOC_NONE));
-    let mut tls = TlsServer::new(
+    let mut tls = TlsServer::builder(
         &server_cfg,
-        default_config(),
         ControlledMake {
             mode: Arc::clone(&mode),
         },
     )
-    .expect("valid config");
+    .build()
+    .expect("server");
     let mut client = ClientConnection::new(
         client_cfg,
         ServerName::try_from("example.test").expect("sni"),
@@ -1898,14 +1945,14 @@ fn allocator_overlong_buffer_does_not_busy_wake() {
 
     let (server_cfg, client_cfg) = tls_configs();
     let mode = Arc::new(AtomicU8::new(ALLOC_OVERLONG));
-    let mut tls = TlsServer::new(
+    let mut tls = TlsServer::builder(
         &server_cfg,
-        default_config(),
         ControlledMake {
             mode: Arc::clone(&mode),
         },
     )
-    .expect("valid config");
+    .build()
+    .expect("server");
     let mut client = ClientConnection::new(
         client_cfg,
         ServerName::try_from("example.test").expect("sni"),
@@ -1949,7 +1996,9 @@ fn tls12_encrypted_alert_code_equals_alert_sent() {
             .with_custom_certificate_verifier(Arc::new(AcceptAnyCert))
             .with_no_client_auth(),
     );
-    let mut tls = TlsServer::new(&server_cfg, default_config(), VecMake).expect("valid config");
+    let mut tls = TlsServer::builder(&server_cfg, VecMake)
+        .build()
+        .expect("server");
     let mut client = ClientConnection::new(
         client_cfg,
         ServerName::try_from("example.test").expect("sni"),
