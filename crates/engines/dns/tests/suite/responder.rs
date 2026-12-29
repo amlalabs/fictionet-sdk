@@ -817,6 +817,19 @@ fn a_small_buffer_is_told_the_length_it_needs() {
     );
 }
 
+/// Limits past the address space are an answer, not a panic.
+#[test]
+fn limits_past_the_address_space_are_refused() {
+    let limits = Limits {
+        zones: 1,
+        records: 2,
+        blocked: 0,
+        octets: usize::MAX,
+        reply_records: 1,
+    };
+    let _ = layout(&limits);
+}
+
 #[test]
 fn zone_rules_are_kept() {
     let mut s = server();
