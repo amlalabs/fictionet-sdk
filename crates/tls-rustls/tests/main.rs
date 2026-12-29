@@ -14,7 +14,7 @@ use fictionet_engine_http1::{
     ResponseContext,
 };
 use fictionet_interface_byte_stream::{
-    Command, Control, Event, Failure, ReceiveEnd,
+    Command, Control, Event, Failure, ReceiveEnd, Refusal, Refused,
     socket::{MakeBuffer, RecvOutcome, SendOutcome, SocketStream, TcpSocketFacade},
 };
 use fictionet_proto_http1::{
@@ -480,7 +480,7 @@ fn client_and_server_preserve_writes_when_the_handshake_is_still_running() {
 fn send_upper(
     tls: &mut TlsServer<Vec<u8>, VecMake>,
     cmd: Command<Vec<u8>>,
-) -> Result<(), Command<Vec<u8>>> {
+) -> Result<(), Refused<Vec<u8>>> {
     tls.take_command(cmd)
 }
 
@@ -1038,12 +1038,16 @@ fn record_backpressure_refuses_write_without_losing_span_while_accepting_control
     assert!(!tls.command_room());
 
     // A refused Write returns its exact span untouched.
-    let Err(Command::Write { span: returned }) = send_upper(
+    let Err(Refused {
+        command: Command::Write { span: returned },
+        why: Refusal::Full,
+    }) = send_upper(
         &mut tls,
         Command::Write {
             span: Octets::new(b"kept".to_vec()),
         },
-    ) else {
+    )
+    else {
         panic!("Write must be refused under record backpressure");
     };
     assert_eq!(returned.bytes(), b"kept");
@@ -2029,5 +2033,40 @@ fn tls12_encrypted_alert_code_equals_alert_sent() {
         failed,
         vec![u64::from(u8::from(sent))],
         "TLS 1.2 encrypted alert sent down was {sent:?}"
+    );
+}
+
+#[test]
+fn a_write_too_long_comes_back_with_its_length_and_the_next_write_goes_out() {
+    let (mut tls, mut client) = handshake_done(|server| server.segment_bytes(4).backing_bytes(8));
+    let mut write = |bytes: &[u8], len| {
+        let span = Octets::new(bytes.to_vec()).part(0, len);
+        let refused = tls.take_command(Command::Write { span }).err();
+        refused.map(|r| r.why)
+    };
+    let long = Refusal::Segment { bytes: 5, most: 4 };
+    assert_eq!(write(b"12345", 5), Some(long));
+    let large = Refusal::Backing { bytes: 9, most: 8 };
+    assert_eq!(write(b"123456789", 4), Some(large));
+    assert_eq!(write(b"", 0), Some(Refusal::Empty));
+    assert_eq!(write(b"1234", 4), None);
+
+    let (_, got) = pump_direct(&mut tls, &mut client);
+    assert_eq!(got, b"1234");
+    assert!(recv_upper(&mut tls).is_none());
+}
+
+#[test]
+fn a_write_after_the_end_comes_back_and_the_connection_goes_on() {
+    let (mut tls, mut client) = handshake_done(|server| server);
+    assert!(send_upper(&mut tls, Command::FinishWrite).is_ok());
+    let span = Octets::new(b"late".to_vec());
+    let refused = send_upper(&mut tls, Command::Write { span }).err();
+    assert_eq!(refused.map(|r| r.why), Some(Refusal::Ended));
+
+    client.writer().write_all(b"still here").expect("write");
+    let _ = pump_direct(&mut tls, &mut client);
+    assert!(
+        matches!(recv_upper(&mut tls), Some(Event::Data { span }) if span.bytes() == b"still here")
     );
 }
