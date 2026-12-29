@@ -1,0 +1,22 @@
+# These flags take the place of the repository's own, which a program that uses
+# Fictionet does not have.
+[target.'cfg(target_os = "none")']
+rustflags = ["-C", "link-arg=-Tarm.x"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "panic=abort"]
+
+[target.thumbv7em-none-eabihf]
+runner = "qemu-system-arm -M mps2-an386 -nographic -semihosting -kernel"
+
+# smoltcp's tables, as large as those of the other two.
+[env]
+SMOLTCP_IFACE_NEIGHBOR_CACHE_COUNT = "16"
+SMOLTCP_IFACE_MAX_ADDR_COUNT = "8"
+SMOLTCP_IFACE_MAX_MULTICAST_GROUP_COUNT = "8"
+SMOLTCP_IFACE_MAX_ROUTE_COUNT = "8"
+SMOLTCP_IFACE_MAX_PREFIX_COUNT = "4"
+SMOLTCP_ASSEMBLER_MAX_SEGMENT_COUNT = "8"
+SMOLTCP_REASSEMBLY_BUFFER_SIZE = "1500"
+SMOLTCP_REASSEMBLY_BUFFER_COUNT = "4"
+SMOLTCP_FRAGMENTATION_BUFFER_SIZE = "1500"

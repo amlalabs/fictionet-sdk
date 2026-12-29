@@ -1,4 +1,4 @@
-/* lwIP 2.1.3 for the `against` bench: NO_SYS=1 (the raw callback API),
+/* lwIP 2.1.3 for the `against` and `goodput` benches: NO_SYS=1 (the raw callback API),
  * IPv4 only, two interfaces in one lwIP (lwIP keeps its state in globals),
  * every checksum written and checked (lwIP's default), assertions off as in
  * a production build. Unset options are lwIP's defaults (opt.h). */
@@ -13,7 +13,7 @@
 #define LWIP_NOASSERT 1
 
 #define MEM_ALIGNMENT 8
-#define MEM_SIZE (4 * 1024 * 1024)
+#define MEM_SIZE (8 * 1024 * 1024)
 #define MEMP_NUM_PBUF 64
 #define MEMP_NUM_UDP_PCB 4
 #define MEMP_NUM_TCP_PCB 600
@@ -38,12 +38,22 @@
 #define LWIP_HAVE_LOOPIF 0
 #define LWIP_STATS 0
 
-/* The other stacks' sockets in the bench: 64 KiB buffers, MSS for a
- * 1500-octet MTU, no timestamps. */
+/* As the other stacks' sockets: 64 KiB buffers in the `against` bench, MSS
+ * for a 1500-octet MTU, no timestamps. */
 #define TCP_MSS 1460
+#ifdef BENCH_GOODPUT
+/* As the other stacks' sockets in the goodput bench: 1 MiB buffers. */
+#define LWIP_WND_SCALE 1
+#define TCP_RCV_SCALE 5
+#define TCP_WND (1024 * 1024)
+#define TCP_SND_BUF (1024 * 1024)
+#define TCP_SND_QUEUELEN 4096
+#define TCP_SNDLOWAT 32768
+#else
 #define TCP_WND 65535
 #define TCP_SND_BUF 65535
 #define TCP_SND_QUEUELEN 512
+#endif
 #define TCP_LISTEN_BACKLOG 0
 #define LWIP_TCP_TIMESTAMPS 0
 

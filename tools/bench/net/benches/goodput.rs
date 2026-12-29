@@ -53,6 +53,14 @@
 //! queue push and pop inside `poll`), and nothing of the emulator or the
 //! byte check.
 //!
+//! With the feature `bench-lwip`, a row for lwIP 2.1.3 runs too
+//! (`benches/lwip/bench.c`): one lwIP with the two ends as two interfaces,
+//! its raw API, 1 MiB buffers and window scaling, and otherwise its default
+//! TCP options: its own Reno, no SACK blocks sent, an ACK for every second
+//! segment or after 250 ms. Its clock counts milliseconds. Its work counts
+//! one copy of each packet more in each direction: its driver moves packets
+//! between the link and lwIP's own buffers.
+//!
 //! Run: `cargo bench -p fictionet-net-bench --features bench-smoltcp-cc --bench
 //! goodput`, optionally followed by `--` and words that select scenarios
 //! by name. Under `cargo test --benches` it runs a short transfer per row.
@@ -1224,6 +1232,146 @@ mod ours {
     }
 }
 
+/// The transfer on lwIP 2.1.3, which holds both ends (`benches/lwip/bench.c`).
+#[cfg(feature = "bench-lwip")]
+#[allow(
+    unsafe_code,
+    reason = "calls into lwIP's C program, with buffers that outlive the run"
+)]
+mod lwip {
+    use super::{
+        FlowOutcome, Link, Outcome, SIM_LIMIT_NS, Scenario, Shared, pattern, ports, start, stop,
+    };
+    use fictionet_bench_support::Counter;
+
+    /// The longest packet `lwip_goodput_output` writes (`FRAME` in bench.c).
+    const FRAME: usize = 1600;
+
+    #[link(name = "lwip_goodput", kind = "static")]
+    unsafe extern "C" {
+        fn lwip_goodput_new() -> i32;
+        fn lwip_goodput_flow(data: *const u8, got: *mut u8, len: usize);
+        fn lwip_goodput_input(side: i32, packet: *const u8, len: usize);
+        fn lwip_goodput_poll(ms: u32) -> u32;
+        fn lwip_goodput_output(side: i32, packet: *mut u8) -> usize;
+        fn lwip_goodput_read(flow: i32) -> usize;
+    }
+
+    /// Moves what lwIP sent to the link's outboxes.
+    fn take_output(shared: &Shared) {
+        let mut ports = shared.borrow_mut();
+        for side in 0..2 {
+            loop {
+                let mut packet = ports.pool.pop().unwrap_or_default();
+                packet.clear();
+                packet.resize(FRAME, 0);
+                // SAFETY: `packet` has the FRAME octets that may be written.
+                let len = unsafe { lwip_goodput_output(side as i32, packet.as_mut_ptr()) };
+                packet.truncate(len);
+                if len == 0 {
+                    ports.pool.push(packet);
+                    break;
+                }
+                ports.outbox[side].push(packet);
+            }
+        }
+    }
+
+    /// Hands lwIP what arrived and polls it at `now`. Gives when it wants the
+    /// next poll.
+    fn poll(shared: &Shared, now: u64, counter: Option<&Counter>) -> u64 {
+        let ms = now / 1_000_000;
+        start(counter);
+        for side in 0..2 {
+            loop {
+                let packet = shared.borrow_mut().ready[side].pop_front();
+                let Some(packet) = packet else { break };
+                // SAFETY: lwIP copies the `packet.len()` octets.
+                unsafe { lwip_goodput_input(side as i32, packet.as_ptr(), packet.len()) };
+                shared.borrow_mut().pool.push(packet);
+            }
+        }
+        // SAFETY: plain values.
+        let sleep = unsafe { lwip_goodput_poll(ms as u32) };
+        stop(counter);
+        (ms + u64::from(sleep)) * 1_000_000
+    }
+
+    /// Transfers `bytes` octets on each of the scenario's flows.
+    pub fn run(scenario: &Scenario, bytes: usize, counter: Option<&Counter>) -> Outcome {
+        let shared = ports();
+        let mut link = Link::new(scenario);
+        let n = scenario.flows;
+        let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
+        let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
+        let mut read = vec![0; n];
+        let mut done: Vec<Option<u64>> = vec![None; n];
+        let mut at_first_done = None;
+        if let Some(c) = counter {
+            c.reset();
+        }
+        // SAFETY: lwIP is driven from this thread only. `data` and `got` hold
+        // `bytes` octets each and outlive every call below.
+        unsafe {
+            assert_eq!(lwip_goodput_new(), 0, "lwIP: both ends up");
+            for f in 0..n {
+                lwip_goodput_flow(data[f].as_ptr(), got[f].as_mut_ptr(), bytes);
+            }
+        }
+        let mut now: u64 = 0;
+        let mut nudges = 0u64;
+        loop {
+            let mut progress = link.deliver(&shared, now);
+            let wake = poll(&shared, now, counter);
+            take_output(&shared);
+            progress |= link.take_outboxes(&shared, now);
+            let before = read.clone();
+            for f in 0..n {
+                // SAFETY: plain values.
+                read[f] = unsafe { lwip_goodput_read(f as i32) };
+                if read[f] == bytes && done[f].is_none() {
+                    done[f] = Some(now);
+                }
+            }
+            progress |= read != before;
+            if at_first_done.is_none() && done.iter().any(Option::is_some) {
+                at_first_done = Some(read.clone());
+            }
+            if done.iter().all(Option::is_some) || now > SIM_LIMIT_NS {
+                break;
+            }
+            let next = link.next_arrival().map_or(wake, |at| at.min(wake));
+            if next > now {
+                now = next;
+            } else if !progress {
+                nudges += 1;
+                now += 1000;
+            }
+        }
+        let counts = counter.map(Counter::read);
+        for f in 0..n {
+            assert!(
+                got[f][..read[f]] == data[f][..read[f]],
+                "flow {f}: what arrived differs from what was sent"
+            );
+        }
+        let at_first_done = at_first_done.unwrap_or_else(|| read.clone());
+        Outcome {
+            flows: (0..n)
+                .map(|f| FlowOutcome {
+                    delivered: read[f] as u64,
+                    done_ns: done[f],
+                    at_first_done: at_first_done[f] as u64,
+                })
+                .collect(),
+            end_ns: now,
+            link,
+            counts,
+            nudges,
+        }
+    }
+}
+
 fn smol_none(s: &mut smoltcp::socket::tcp::Socket<'static>) {
     s.set_congestion_control(smoltcp::socket::tcp::CongestionControl::None);
 }
@@ -1250,6 +1398,8 @@ const OURS_CUBIC: fictionet_net::socket::tcp::TcpOptions =
 enum Row {
     Smol(&'static str, smol::Setup),
     Ours(&'static str, fictionet_net::socket::tcp::TcpOptions),
+    #[cfg(feature = "bench-lwip")]
+    Lwip(&'static str),
 }
 
 /// The scenarios the recovery check runs: a slow-start overshoot into a
@@ -1334,6 +1484,8 @@ fn rows() -> Vec<Row> {
     }
     rows.push(Row::Ours("ours reno (default)", OURS_RENO));
     rows.push(Row::Ours("ours cubic", OURS_CUBIC));
+    #[cfg(feature = "bench-lwip")]
+    rows.push(Row::Lwip("lwip"));
     rows
 }
 
@@ -1500,12 +1652,16 @@ pub fn main() {
             if tracing() {
                 let name = match row {
                     Row::Smol(name, _) | Row::Ours(name, _) => name,
+                    #[cfg(feature = "bench-lwip")]
+                    Row::Lwip(name) => name,
                 };
                 println!("  -- trace of {} on {name}", s.name);
             }
             let (name, outcome) = match row {
                 Row::Smol(name, setup) => (name, smol::run(s, bytes, setup, counter.as_ref())),
                 Row::Ours(name, setup) => (name, ours::run(s, bytes, setup, counter.as_ref())),
+                #[cfg(feature = "bench-lwip")]
+                Row::Lwip(name) => (name, lwip::run(s, bytes, counter.as_ref())),
             };
             if !bench {
                 let total = bytes as u64 * s.flows as u64;

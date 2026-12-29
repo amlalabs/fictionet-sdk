@@ -1,6 +1,6 @@
 //! With the `bench-lwip` feature: compiles lwIP 2.1.3's IPv4 core and the
-//! `against` bench's lwIP program (`benches/lwip/`) into a static library
-//! the bench links. `LWIP_SRC` names the lwIP release's top directory (the
+//! lwIP programs of the `against` and `goodput` benches (`benches/lwip/`)
+//! into a static library for each, which that bench links. `LWIP_SRC` names the lwIP release's top directory (the
 //! one with `src/`). Without the feature it does nothing.
 
 fn main() {
@@ -59,6 +59,13 @@ mod lwip {
         for file in FILES {
             build.file(src.join(file));
         }
-        build.compile("lwip_bench");
+        // Each bench names the library it links. `goodput` has larger buffers.
+        build.cargo_metadata(false);
+        build.clone().compile("lwip_against");
+        build.define("BENCH_GOODPUT", None).compile("lwip_goodput");
+        println!(
+            "cargo:rustc-link-search=native={}",
+            std::env::var("OUT_DIR").unwrap()
+        );
     }
 }

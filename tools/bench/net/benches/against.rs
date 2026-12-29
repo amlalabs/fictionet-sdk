@@ -379,6 +379,7 @@ const STACKS: [&str; 3] = ["smoltcp", "fictionet", "lwip"];
     reason = "calls into lwIP's C program: plain values, no pointers"
 )]
 mod lwip {
+    #[link(name = "lwip_against", kind = "static")]
     unsafe extern "C" {
         fn lwip_bench_new(n: i32, ethernet: i32) -> i32;
         fn lwip_bench_segment(len: usize) -> usize;

@@ -1,4 +1,5 @@
-/* The `against` bench's program on lwIP 2.1.3: a client and a server joined
+/* The programs of the `against` and `goodput` benches on lwIP 2.1.3. For
+ * `against`: a client and a server joined
  * by an in-memory link, as `program!` in against.rs builds for smoltcp and
  * fictionet_net. lwIP keeps its state in globals, so both ends are two
  * interfaces of one lwIP (10.0.0.1 and 10.0.0.2), each sending by its own
@@ -254,3 +255,104 @@ size_t lwip_bench_datagram(void) {
   pbuf_free(p);
   return settle();
 }
+
+/* ---- the goodput bench: the link is emulated by goodput.rs ---- */
+
+struct flow {
+  struct tcp_pcb *client;
+  const u8_t *data;
+  u8_t *got;
+  size_t len, sent, read;
+};
+
+static struct flow flows[2];
+static int nflows;
+/* The clock of the run began here: lwIP's timers outlive a run. */
+static u32_t begin_ms;
+
+static err_t on_flow(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+  struct flow *f = arg;
+  LWIP_UNUSED_ARG(err);
+  if (p == NULL) return ERR_OK;
+  f->read += pbuf_copy_partial(p, f->got + f->read, p->tot_len, 0);
+  tcp_recved(pcb, p->tot_len);
+  pbuf_free(p);
+  return ERR_OK;
+}
+
+static err_t on_flow_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
+  if (err != ERR_OK || pcb == NULL) return ERR_VAL;
+  tcp_arg(pcb, arg);
+  tcp_recv(pcb, on_flow);
+  return ERR_OK;
+}
+
+/* The two ends, with no connection yet. */
+int lwip_goodput_new(void) {
+  int r = lwip_bench_new(0, 0);
+  tcp_close((struct tcp_pcb *)tcp_listen_pcbs.listen_pcbs);
+  nflows = 0;
+  begin_ms = now_ms;
+  return r;
+}
+
+/* Opens a connection from port 10000 + n to port 80 + n that carries the
+ * `len` octets of `data` to `got`. Both outlive the run. */
+void lwip_goodput_flow(const u8_t *data, u8_t *got, size_t len) {
+  struct flow *f = &flows[nflows];
+  struct tcp_pcb *l = tcp_new_ip_type(IPADDR_TYPE_V4);
+  f->data = data;
+  f->got = got;
+  f->len = len;
+  f->sent = f->read = 0;
+  tcp_bind(l, netif_ip_addr4(&b), (u16_t)(80 + nflows));
+  l = tcp_listen(l);
+  tcp_arg(l, f);
+  tcp_accept(l, on_flow_accept);
+  f->client = tcp_new_ip_type(IPADDR_TYPE_V4);
+  tcp_bind(f->client, netif_ip_addr4(&a), (u16_t)(10000 + nflows));
+  tcp_connect(f->client, netif_ip_addr4(&b), (u16_t)(80 + nflows), NULL);
+  nflows++;
+}
+
+/* A packet that arrived at `side`: 0 the sender's, 1 the receiver's. */
+void lwip_goodput_input(int side, const u8_t *packet, size_t len) {
+  struct netif *n = side == 0 ? &a : &b;
+  struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL);
+  if (p == NULL) return;
+  pbuf_take(p, packet, (u16_t)len);
+  if (n->input(p, n) != ERR_OK) pbuf_free(p);
+}
+
+/* Runs the timers due `ms` into the run and writes what the send buffers
+ * take. Gives the milliseconds to the next timer. */
+u32_t lwip_goodput_poll(u32_t ms) {
+  int i;
+  now_ms = begin_ms + ms;
+  sys_check_timeouts();
+  for (i = 0; i < nflows; i++) {
+    struct flow *f = &flows[i];
+    if (f->client->state != ESTABLISHED) continue;
+    while (f->sent < f->len && tcp_sndbuf(f->client) > 0) {
+      size_t k = LWIP_MIN(LWIP_MIN(f->len - f->sent, tcp_sndbuf(f->client)), 0xffff);
+      if (tcp_write(f->client, f->data + f->sent, (u16_t)k, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
+      f->sent += k;
+    }
+    tcp_output(f->client);
+  }
+  return sys_timeouts_sleeptime();
+}
+
+/* The next packet `side` sent, into `packet` of FRAME octets: its length, or
+ * 0 for none. */
+size_t lwip_goodput_output(int side, u8_t *packet) {
+  struct ring *r = side == 0 ? &to_b : &to_a;
+  unsigned slot = r->head % SLOTS;
+  if (r->head == r->tail) return 0;
+  r->head++;
+  memcpy(packet, r->data[slot], r->len[slot]);
+  return r->len[slot];
+}
+
+/* How many octets flow `i` has delivered. */
+size_t lwip_goodput_read(int i) { return flows[i].read; }

@@ -1,0 +1,67 @@
+# The same small program on Fictionet, smoltcp and lwIP, to compare their size:
+# one TCP echo and one UDP echo on Ethernet, without a heap. It is a workspace
+# of its own, with the profile of a firmware: small code, and a panic stops.
+[workspace]
+
+[package]
+name = "fictionet-size-bench"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# One of `fictionet`, `smoltcp` and `lwip`. `LWIP_SRC` names the directory of
+# the lwIP 2.1.3 release.
+[features]
+fictionet = []
+cubic = ["fictionet-net/socket-tcp-cubic"]
+small = ["fictionet-net/small"]
+smoltcp = ["dep:smoltcp"]
+lwip = ["dep:cc"]
+
+# `stack` has a Fictionet network as the other end of the cable, whatever is
+# measured.
+[dependencies]
+fictionet-core = { path = "../../../crates/base/core" }
+fictionet-net = { path = "../../../crates/net", default-features = false }
+smoltcp = { version = "=0.14.0", default-features = false, optional = true, features = [
+    "medium-ethernet", "proto-ipv4", "proto-ipv4-fragmentation", "proto-ipv6", "proto-ipv6-fragmentation",
+    "proto-ipv6-slaac", "multicast", "auto-icmp-echo-reply", "socket-tcp", "socket-tcp-reno", "socket-udp",
+] }
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
+
+[lints.clippy]
+empty_loop = "allow" # a chip with nothing left to do
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }
+
+# As the release profile of the repository: the network layers are built without
+# overflow checks. smoltcp too, as its own release profile builds it.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+overflow-checks = true
+
+[profile.release.package.fictionet-layer-tcp]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-ip]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-link]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-udp]
+overflow-checks = false
+
+[profile.release.package.fictionet-stack]
+overflow-checks = false
+
+[profile.release.package.smoltcp]
+overflow-checks = false
