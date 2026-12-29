@@ -1,7 +1,3 @@
-import Mathlib.Data.Finset.Sigma
-import Mathlib.Data.Finset.Card
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Order.Interval.Finset.Nat
 import TcpTwoEnds.Sender
 import StreamOver
 
