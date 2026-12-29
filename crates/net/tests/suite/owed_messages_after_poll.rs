@@ -4,8 +4,11 @@
 //! known go in the same poll. A message that waits for its hop keeps its
 //! place. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
+use std::mem::MaybeUninit;
+
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
+use fictionet_net::memory::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet};
 
@@ -33,21 +36,23 @@ fn address(v6: bool, host: u8) -> Vec<u8> {
     }
 }
 
+/// The address of host 1 and its network.
+fn own_address(v6: bool) -> Cidr {
+    if v6 {
+        let ours = Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+        Cidr::new(Address::from(ours), 64).unwrap()
+    } else {
+        Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()
+    }
+}
+
 /// The network of host 1 on `port`, its address usable, at 5 s.
 fn network(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
     let mut net = Net::builder(hardware, super::secrets_of(1, 5), Limits::new())
         .build(port, Instant::ZERO)
         .unwrap();
-    let ours = if v6 {
-        Cidr::new(
-            Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1)),
-            64,
-        )
-    } else {
-        Cidr::new(Address::V4([10, 0, 0, 1]), 24)
-    };
-    net.set_ip_addrs(&[ours.unwrap()]).unwrap();
+    net.set_ip_addrs(&[own_address(v6)]).unwrap();
     for ms in (0..5000).step_by(10) {
         net.poll(Instant::from_millis(ms), port);
         frames(wire);
@@ -281,4 +286,53 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
             assert!(answered, "v6 {v6}: host {host} has no answer");
         }
     }
+}
+
+/// A network that keeps as many ICMP messages as its `MB` octets hold, on
+/// memory of the caller. Host 3 sends an Echo Request in each of `requests`
+/// polls, and the frame that tells its link address comes only after them:
+/// the replies it gets.
+fn replies_after_the_lookup<const MB: usize>(v6: bool, requests: i64) -> usize {
+    const LIMITS: Limits = Limits::new();
+    let mut memory = [const { MaybeUninit::uninit() }; LIMITS.memory_bytes()];
+    let (mut port, mut wire) = FixedPipe::pair();
+    let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
+    let mut net = Net::builder(hardware, super::secrets_of(1, 5), LIMITS)
+        .ip_arenas::<STANDARD_REASSEMBLY, MB>()
+        .build_in(&mut memory, &mut port, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[own_address(v6)]).unwrap();
+    let mut poll = |ms, frame: Option<Vec<u8>>| {
+        if let Some(frame) = frame {
+            put(&mut wire, &frame);
+        }
+        net.poll(Instant::from_millis(ms), &mut port);
+        let sent = frames(&mut wire);
+        sent.iter().filter(|f| replies_to(v6, f, SILENT)).count()
+    };
+    for ms in (0..5000).step_by(10) {
+        poll(ms, None);
+    }
+    for ms in 5000..5000 + requests {
+        let answered = poll(ms, Some(echo_request(v6, SILENT)));
+        assert_eq!(answered, 0, "control: the replies wait");
+    }
+    poll(5100, Some(lookup_from(v6, SILENT)))
+}
+
+/// Each of five Echo Requests is answered once the link address is known
+/// (RFC 1122 section 3.2.2.6: "Every host MUST implement an ICMP Echo server
+/// function that receives Echo Requests and sends corresponding Echo
+/// Replies").
+#[test]
+fn requests_before_the_arp_reply_are_answered() {
+    let answered = replies_after_the_lookup::<STANDARD_MESSAGES>(false, 5);
+    assert_eq!(answered, 5);
+}
+
+/// The same over IPv6 (RFC 4443 section 4.2).
+#[test]
+fn requests_before_the_neighbor_advertisement_are_answered() {
+    let answered = replies_after_the_lookup::<STANDARD_MESSAGES>(true, 5);
+    assert_eq!(answered, 5);
 }

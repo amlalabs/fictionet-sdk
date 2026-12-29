@@ -466,3 +466,91 @@ fn a_reassembly_ends_at_its_deadline_when_the_device_refuses_the_links_frame() {
         open[0]
     );
 }
+
+/// An Echo Request that comes in the poll in which four reassemblies time out
+/// is answered, and each of the four senders gets its Time Exceeded (RFC 1122
+/// section 3.3.2, RFC 8200 section 4.5): no message takes the place of another.
+#[test]
+fn an_echo_and_four_reassembly_timeouts_all_get_replies() {
+    let mut seen = Vec::new();
+    for family in [Family::V4, Family::V6] {
+        let (mut wire, mut net) = host(1);
+        let whole = udp(family, &[1; 40]);
+        for id in 1..=4 {
+            wire.rx.push_back(first_fragment(family, id, &whole[..24]));
+        }
+        net.poll(Instant::from_millis(FIRST), &mut wire);
+        assert!(wire.wrote.is_empty());
+
+        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+        wire.rx.push_back(match family {
+            Family::V4 => arp_request(),
+            Family::V6 => solicitation(),
+        });
+        net.poll(Instant::from_millis(deadline - 1), &mut wire);
+        wire.wrote.clear();
+        wire.rx.push_back(echo_request(family));
+        net.poll(Instant::from_millis(deadline), &mut wire);
+
+        assert!(wire.refused.is_empty());
+        let sent = names(&wire.wrote);
+        seen.push((
+            sent.iter().filter(|f| *f == time_exceeded(family)).count(),
+            sent.iter().filter(|f| *f == echo_reply(family)).count(),
+        ));
+    }
+    assert_eq!(seen, [(4, 1), (4, 1)], "IPv4 and IPv6 (errors, replies)");
+}
+
+/// An Echo Request that comes right after the program joined four groups is
+/// answered, and the four membership reports go out.
+#[test]
+fn an_echo_and_four_membership_reports_all_go_out() {
+    let mut seen = Vec::new();
+    for family in [Family::V4, Family::V6] {
+        let (mut wire, mut net) = host(1);
+        wire.rx.push_back(match family {
+            Family::V4 => arp_request(),
+            Family::V6 => solicitation(),
+        });
+        net.poll(Instant::from_millis(FIRST), &mut wire);
+        wire.wrote.clear();
+
+        for last in 1..=4u8 {
+            let group = match family {
+                Family::V4 => Address::V4([239, 1, 1, last]),
+                Family::V6 => Address::from(Ipv6Address::new(
+                    0xff02,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0x100 + u16::from(last),
+                )),
+            };
+            net.join_multicast_group(group).unwrap();
+        }
+        wire.rx.push_back(echo_request(family));
+        net.poll(Instant::from_millis(FIRST + 1), &mut wire);
+
+        assert!(wire.refused.is_empty());
+        let reports = wire
+            .wrote
+            .iter()
+            .filter(|f| match family {
+                Family::V4 => f[12..14] == [8, 0] && f[23] == 2,
+                Family::V6 => {
+                    f[12..14] == [0x86, 0xdd] && f[20] == 0 && f[54] == 58 && f[62] == 143
+                }
+            })
+            .count();
+        let replies = names(&wire.wrote)
+            .iter()
+            .filter(|f| *f == echo_reply(family))
+            .count();
+        seen.push((reports, replies));
+    }
+    assert_eq!(seen, [(4, 1), (4, 1)], "IPv4 and IPv6 (reports, replies)");
+}
