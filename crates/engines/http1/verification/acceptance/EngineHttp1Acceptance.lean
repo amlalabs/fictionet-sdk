@@ -26,6 +26,7 @@ import Http1Engine.Top.Runs
 import Http1Reference.Config
 import EngineHttp1Acceptance.PipeExample
 import EngineHttp1Acceptance.Fixture
+import EngineHttp1Acceptance.RequestExample
 
 /-! # HTTP/1.1 engine: the RFC acceptance test
 
@@ -1256,6 +1257,12 @@ theorem pipe_retried_refusal
   let pending (i : Nat) : pipe.End → Option (fictionet_interface_byte_stream.Event (Slice U8))
     | .A => none
     | .B => if 6 ≤ i then some event else none
+  have untouched (i : Nat) (within : i < 7) (other : pipe.End) (different : other ≠ who i) :
+      ov (i + 1) other = ov i other ∧ eng (i + 1) other = eng i other ∧
+        pending (i + 1) other = pending i other := by
+    have turn : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
+    rcases turn with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      cases other <;> first | contradiction | exact ⟨rfl, rfl, rfl⟩
   have joint := Http1EngineOverPipe.http1_over_pipe sliceRef sliceMut sliceClone head kKU fixtureClock
     (fun _ => cfg) Http1OverPipeAcceptance.isServer (fun _ => ()) (fun _ => ()) (fun _ => 4#usize)
     Streams.Over.Example.world Streams.Over.Example.makeLaw 7 pp ov eng (fun _ => ())
@@ -1269,20 +1276,13 @@ theorem pipe_retried_refusal
     (fun e => by cases e <;> rfl)
     (fun i hi => by
       match i, hi with
-      | 0, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
-          Or.inl accepted, rfl, rfl, rfl, rfl⟩
-      | 1, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
-          Or.inl prime, rfl, rfl, rfl, rfl⟩
-      | 2, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
-          downFirst, rfl, rfl⟩
-      | 3, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
-          rfl, Streams.Over.Example.up₀, Or.inl ⟨intake, rfl⟩⟩
-      | 4, _ => exact ⟨fun other different => by cases other; contradiction; exact ⟨rfl, rfl, rfl⟩,
-          downNext, rfl, rfl⟩
-      | 5, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
-          rfl, Streams.Over.Example.up₀, Or.inr ⟨refused, rfl, rfl⟩⟩
-      | 6, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
-          ⟨event, rfl, rfl, Or.inr ⟨refused, rfl, rfl⟩⟩, rfl, rfl, rfl⟩)
+      | 0, h => exact ⟨untouched 0 h, Or.inl accepted, rfl, rfl, rfl, rfl⟩
+      | 1, h => exact ⟨untouched 1 h, Or.inl prime, rfl, rfl, rfl, rfl⟩
+      | 2, h => exact ⟨untouched 2 h, downFirst, rfl, rfl⟩
+      | 3, h => exact ⟨untouched 3 h, rfl, Streams.Over.Example.up₀, Or.inl ⟨intake, rfl⟩⟩
+      | 4, h => exact ⟨untouched 4 h, downNext, rfl, rfl⟩
+      | 5, h => exact ⟨untouched 5 h, rfl, Streams.Over.Example.up₀, Or.inr ⟨refused, rfl, rfl⟩⟩
+      | 6, h => exact ⟨untouched 6 h, ⟨event, rfl, rfl, Or.inr ⟨refused, rfl, rfl⟩⟩, rfl, rfl, rfl⟩)
   obtain ⟨_, ix, st, _, _, _, _, _, _, _, aligned, _⟩ := joint.2
   obtain ⟨initial, start, _, _, reads, keeps, _⟩ := aligned .B
   have progress : 0 < ix .B 5 := by
@@ -1296,6 +1296,16 @@ theorem pipe_retried_refusal
   exact ⟨ix, start, progress,
     keeps 5 (by decide) rfl (Or.inl ⟨Or.inr rfl, event, rfl, refused⟩),
     keeps 6 (by decide) rfl (Or.inl ⟨Or.inl rfl, event, rfl, refused⟩)⟩
+
+
+/-- A freshly constructed client and server run the refusal and retry on a real one-octet pipe. -/
+theorem intake_pipe_retry_witness :
+    ∃ ix : pipe.End → Nat → Nat, ix .B 0 = 0 ∧
+      0 < ix .B 5 ∧ ix .B 6 = ix .B 5 ∧ ix .B 7 = ix .B 6 := by
+  obtain ⟨_, _, _, _, _, created, taken, given, readable, longer, starts⟩ :=
+    Http1RequestFixture.actual_client_write
+  exact pipe_retried_refusal Http1RequestFixture.headApi Http1RequestFixture.request
+    created taken given readable longer starts
 
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
