@@ -9,7 +9,7 @@ use std::io::{self, Cursor, Read, Write};
 
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_interface_byte_stream::socket::MakeBuffer;
-use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveEnd};
+use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveEnd, Segment};
 pub use rustls;
 
 mod alerts;
@@ -835,6 +835,16 @@ where
     pub fn pump(&mut self) {
         self.stall.alloc_stalled = false;
         self.pump_internal();
+    }
+
+    /// The largest segment this stream gives, above and below, and the largest write it takes.
+    /// Make the stream below with it.
+    #[must_use]
+    pub const fn largest_segment(&self) -> Segment {
+        Segment {
+            bytes: self.sizes.segment,
+            backing_bytes: self.sizes.backing,
+        }
     }
 
     /// Whether [`take_command`](Self::take_command) takes any command now.

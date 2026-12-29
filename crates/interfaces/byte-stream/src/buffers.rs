@@ -1,6 +1,7 @@
 //! Owned byte ranges waiting at a stream boundary. The queue reserves room
 //! before a pull, and returning a refused push preserves its ownership.
 
+use crate::Refusal;
 use fictionet_core::Queue;
 use fictionet_core::byte_stream::octets::Octets;
 
@@ -86,6 +87,27 @@ impl<B: AsRef<[u8]>, const SLOTS: usize> Buffers<B, SLOTS> {
                 Ok(())
             }
             Err(span) => Err(span),
+        }
+    }
+
+    /// Why [`push`](Self::push) refuses `span` now.
+    pub(crate) fn refusal(&self, span: &Octets<B>) -> Refusal {
+        let bytes = span.len();
+        let backing_bytes = span.backing_len();
+        if bytes == 0 {
+            Refusal::Empty
+        } else if bytes > self.segment {
+            Refusal::Segment {
+                bytes,
+                most: self.segment,
+            }
+        } else if backing_bytes > self.backing {
+            Refusal::Backing {
+                bytes: backing_bytes,
+                most: self.backing,
+            }
+        } else {
+            Refusal::Full
         }
     }
 

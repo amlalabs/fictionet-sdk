@@ -10,8 +10,11 @@
 // Explicit matches translate cleanly to Lean without library axioms.
 #![allow(clippy::question_mark, clippy::redundant_pattern_matching)]
 
-use crate::{Buffers, Command, Control, Event, Failure, ReceiveEnd};
+use crate::{Buffers, Command, Control, Event, Failure, ReceiveEnd, Refusal, Refused};
 use fictionet_core::byte_stream::octets::Octets;
+
+mod builder;
+pub use builder::{Builder, SizeError};
 
 /// Result of pulling received octets from a TCP socket into a caller buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,14 +144,10 @@ struct State<B, const N: usize> {
     segment: usize,
     backing: usize,
     abort_pending: bool,
-    invalid_input: bool,
 }
 
 impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
     fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
-        if (capacity == 0) | (segment == 0) | (N == 0) {
-            return None;
-        }
         let Some(send) = Way::new(capacity, segment, backing) else {
             return None;
         };
@@ -163,7 +162,6 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
             segment,
             backing,
             abort_pending: false,
-            invalid_input: false,
         })
     }
 
@@ -202,15 +200,21 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
         }
     }
 
-    fn take(&mut self, c: Command<B>) -> Result<(), Command<B>> {
+    fn take(&mut self, c: Command<B>) -> Result<(), Refused<B>> {
         match c {
             Command::Write { span } => {
                 if self.notices.closed | self.send.failed | self.send.sealed {
-                    return Err(Command::Write { span });
+                    return Err(Refused {
+                        command: Command::Write { span },
+                        why: Refusal::Ended,
+                    });
                 }
                 match self.send.buffers.push(span) {
                     Ok(()) => Ok(()),
-                    Err(span) => Err(Command::Write { span }),
+                    Err(span) => Err(Refused {
+                        why: self.send.buffers.refusal(&span),
+                        command: Command::Write { span },
+                    }),
                 }
             }
             Command::FinishWrite => {
@@ -311,16 +315,6 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
     fn give(&mut self) -> Option<Event<B>> {
         let g = self.choose();
         self.apply(g)
-    }
-
-    /// One command from a producer bound by the interface contract: a refused
-    /// write breaks it, which fails the stream with code 3 and is
-    /// remembered.
-    fn command(&mut self, command: Command<B>) {
-        if let Err(_) = self.take(command) {
-            self.invalid_input = true;
-            self.fail(Failure { code: 3 });
-        }
     }
 
     fn drive_abort<S: TcpSocketFacade>(&mut self, tcp: &mut S) -> bool {
@@ -537,7 +531,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const N: usize> State<B, N> {
 /// One byte stream backed by a TCP socket facade.
 ///
 /// Applications and protocol engines (such as HTTP/1) give it commands with
-/// [`Self::command`] and [`Self::control`] and take its events with
+/// [`Self::take`] and [`Self::control`] and take its events with
 /// [`Self::give`]. The host drives socket I/O by calling [`Self::drive`]
 /// with its TCP socket and buffer allocator.
 pub struct SocketStream<B, const N: usize> {
@@ -545,20 +539,6 @@ pub struct SocketStream<B, const N: usize> {
 }
 
 impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
-    /// Creates an open byte stream with send and receive queues bounded by
-    /// `capacity` visible octets, `segment` octets per span, `backing`
-    /// retained backing octets per span, and `N` descriptors per direction.
-    ///
-    /// Returns `None` if `capacity == 0`, `segment == 0`, `N == 0`, or
-    /// `segment > capacity`.
-    #[must_use]
-    pub fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
-        let Some(state) = State::new(capacity, segment, backing) else {
-            return None;
-        };
-        Some(Self { state })
-    }
-
     /// Visible octets currently queued for sending to the socket.
     pub const fn charged_send(&self) -> usize {
         self.state.charged_send()
@@ -574,7 +554,8 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.room()
     }
 
-    /// Whether [`Self::command`] may be called now.
+    /// Whether to give [`Self::take`] the next command now: there is room for any segment, or
+    /// the stream takes no more writes and says so.
     pub const fn command_room(&self) -> bool {
         self.state.command_room()
     }
@@ -589,28 +570,15 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.notices.closed
     }
 
-    /// Whether a [`Self::command`] violated the stream's interface contract.
-    pub const fn invalid_input(&self) -> bool {
-        self.state.invalid_input
-    }
-
-    /// Applies one ordered command directly.
+    /// Takes the next command.
     ///
     /// # Errors
     ///
-    /// Returns an unaccepted `Command::Write` unchanged without modifying
-    /// state when the stream is closed, failed, or send-sealed, or when the
-    /// send queue refuses the span.
-    pub fn take(&mut self, c: Command<B>) -> Result<(), Command<B>> {
+    /// A write that is not taken comes back in [`Refused`], with the reason. The stream has not
+    /// changed, and the connection goes on. While [`command_room`](Self::command_room) is true
+    /// the reason is never [`Refusal::Full`]. The other commands are always taken.
+    pub fn take(&mut self, c: Command<B>) -> Result<(), Refused<B>> {
         self.state.take(c)
-    }
-
-    /// Applies one command from a producer that keeps the interface contract:
-    /// called only while [`Self::command_room`]. A write the stream refuses
-    /// breaks the contract: the stream fails with code 3 and
-    /// [`Self::invalid_input`] says so.
-    pub fn command(&mut self, c: Command<B>) {
-        self.state.command(c);
     }
 
     /// Applies one control command without consuming a data descriptor.

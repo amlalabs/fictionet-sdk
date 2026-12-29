@@ -26,10 +26,36 @@ extern crate alloc;
 
 mod buffers;
 pub mod pipe;
+mod refused;
 pub mod socket;
 
 pub use buffers::Buffers;
 use fictionet_core::byte_stream::octets::Octets;
+pub use refused::{Refusal, Refused};
+
+/// The largest segment that one side hands to the other. A segment is the range of octets in
+/// one [`Command::Write`] or [`Event::Data`].
+///
+/// The provider and the user of a stream must agree on it. Set it at one of them, and make the
+/// other with what the first one says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Segment {
+    /// The most octets of one segment.
+    pub bytes: usize,
+    /// The largest buffer that one segment keeps in memory. A segment can be a part of a buffer.
+    pub backing_bytes: usize,
+}
+
+impl Segment {
+    /// Segments of up to `bytes` octets, in buffers of up to `bytes` octets.
+    #[must_use]
+    pub const fn new(bytes: usize) -> Self {
+        Self {
+            bytes,
+            backing_bytes: bytes,
+        }
+    }
+}
 
 /// How the receiving direction ended.
 #[derive(Clone, Copy, Debug)]

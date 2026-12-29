@@ -8,16 +8,22 @@ use fictionet_codec::parse::Span;
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_engine_http1::{Command, Config, Event, Head, Http1, NoClock, ResponseContext};
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream};
+use fictionet_interface_byte_stream::{Refused, Segment};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpStream};
 use fictionet_proto_http1::http1::{self, BodyKind, Field, Known, Version};
 
 type Engine = Http1<Vec<u8>, NoContent, 1024, 64, 1, 8, 6, Known, NoClock>;
 type Transport = SocketStream<Vec<u8>, 8>;
+/// The largest segment between the engine and the stream.
+const SEGMENT: Segment = Segment {
+    bytes: 512,
+    backing_bytes: 1024,
+};
 const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
 
 struct Buffers;
@@ -64,8 +70,8 @@ fn server() -> Engine {
         user_octets: 4096,
         transport_octets: 4096,
         piece: 512,
-        stream_segment: 512,
-        stream_backing: 1024,
+        stream_segment: SEGMENT.bytes,
+        stream_backing: SEGMENT.backing_bytes,
         failed_pipeline: false,
     };
     Engine::new(config, true, Known, NoClock).expect("HTTP config")
@@ -77,7 +83,7 @@ fn serve(
     transport: &mut Transport,
     http: &mut Engine,
     now: Time,
-) {
+) -> Result<(), Refused<Vec<u8>>> {
     let _ = transport.drive(&mut net.tcp_mut(tcp), &mut Buffers);
     while http.room_below() {
         let Some(event) = transport.give() else { break };
@@ -110,11 +116,12 @@ fn serve(
         let Some(command) = http.stream_command() else {
             break;
         };
-        transport.command(command);
+        transport.take(command)?;
     }
+    Ok(())
 }
 
-fn main() -> Result<(), Error> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut device = Loopback::new(Medium::Ip);
     // Fixed for the example. Use randomness from the platform in a real program.
     let secrets = Secrets {
@@ -133,7 +140,7 @@ fn main() -> Result<(), Error> {
     let client = net.connect((address, 80), LocalPort::Any)?;
     let mut tcp = None;
     let mut http = server();
-    let mut transport = Transport::new(4096, 512, 1024).expect("stream limits");
+    let mut transport = Transport::builder(SEGMENT).build()?;
     let mut sent = 0;
     let mut response = Vec::new();
 
@@ -149,7 +156,7 @@ fn main() -> Result<(), Error> {
                 &mut transport,
                 &mut http,
                 Time(u64::from(ms)),
-            );
+            )?;
         }
         if sent < REQUEST.len() && net.tcp(&client).status()?.may_send {
             sent += net.tcp_mut(&client).send(&REQUEST[sent..])?;

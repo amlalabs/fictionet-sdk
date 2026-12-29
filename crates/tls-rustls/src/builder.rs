@@ -148,11 +148,10 @@ impl<'a, B, M, const SERVER: bool> Builder<'a, B, M, SERVER> {
     /// [`plaintext_bytes`](Self::plaintext_bytes) and [`record_bytes`](Self::record_bytes) must
     /// each have room for one piece: raise them too for more than 8,192.
     ///
-    /// What stands above and below must take pieces, and buffers, of this size: the
-    /// `stream_segment` and `stream_backing` of an HTTP/1 engine, the `segment` and `backing`
-    /// of a `SocketStream`. With a smaller limit, the first longer piece is refused: the
-    /// engine and `SocketStream::command` then fail the connection, and `SocketStream::take`
-    /// hands the piece back.
+    /// What stands above and below must take pieces, and buffers, of this size. Make the
+    /// `SocketStream` below with [`TlsStream::largest_segment`]. Give an HTTP/1 engine above the
+    /// same numbers as its `stream_segment` and `stream_backing`: with smaller ones, the first
+    /// longer piece fails the connection.
     pub const fn segment_bytes(mut self, bytes: usize) -> Self {
         self.segment_bytes = bytes;
         self
