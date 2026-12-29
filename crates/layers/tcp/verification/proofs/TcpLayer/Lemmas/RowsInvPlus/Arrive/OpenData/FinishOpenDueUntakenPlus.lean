@@ -613,9 +613,9 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
      old.2.1 hopen hpeer other hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-   old.2.2.2.of_same_hist id rfl (fun _ => by
-     rw [hag, hlog, sackedBlocksSinceRto_snoc]
-     simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
+   old.2.2.2.of_same_hist id rfl (fun _ places => by
+     rw [hag, hlog]
+     exact TcpLayerTopRowSack.sackReport_dropped places inc.agreed _ hne _) rfl (Nat.le_refl _)
      (old.2.2.2.first_owed.frame_drop id id rfl rfl id (fun _ => Nat.le_refl _) rfl rfl rfl
        hag hlog hne)
      (fun hft => by

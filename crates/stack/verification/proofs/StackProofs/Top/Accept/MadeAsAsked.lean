@@ -60,7 +60,8 @@ settings and keys and UDP's sizes are the ones given, and so are the receive lim
 theorem startSettings_asked (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m)
     (tcpPlaces udpPlaces : Nat) :
     (startSettings start m tcpPlaces udpPlaces).ip.mtu.val = (startSettings start m tcpPlaces udpPlaces).mtu.val ∧
-      (startSettings start m tcpPlaces udpPlaces).tcp = start.tcpCfg ∧
+      (startSettings start m tcpPlaces udpPlaces).tcp =
+        TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows ∧
       (startSettings start m tcpPlaces udpPlaces).tcpKey = start.tcpKey ∧
       (startSettings start m tcpPlaces udpPlaces).cookieKey = start.cookieKey ∧
       (startSettings start m tcpPlaces udpPlaces).udp = start.udpCfg ∧

@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.RunTimersWaiter
+import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.Timers.Run.Row
 import TcpLayer.Top.Assembly.Discharges.PhaseFourTimers
@@ -162,10 +163,12 @@ theorem run_timers_keeps_settle {log : List TcpSettleEv} {h : List LayerEvSettle
       (by simpa only [List.append_nil] using kept.toRel) (by simp [tookAbove]) atTime
     exact baseRel.2.1.of_quiet (xs := []) (lasting_settledBefore log) baseRel.1.kept
       (by simpa only [List.append_nil] using kept.kept) kept.only_logged (by simp [tookAbove]) rows.holders opened
+  obtain ⟨_, _, inv, _⟩ := baseRel.1.witness
+  have counted := inv.1.count_ok.imp fun _ found => found.1
   have next : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) after
       (project log ++ es) (hBase ++ []) :=
     baseRel.of_rowsKept ⟨by simpa only [List.append_nil] using kept, by simpa only [List.append_nil] using named⟩
-      rfl rows
+      rfl rows (TcpLayerNoHangs.run_timers_kept laws counted run (.refl s)).table.runs
   rw [time]
   refine ⟨after, es.map TcpSettleEv.base, run, ?_, settle_at_map_base (settled := SettledBefore log) atTime,
     settle_onTime_of_base hk.allowed.2 (next.onTime (onTime_strict named.refused onTime)), rows, clock, notOver⟩

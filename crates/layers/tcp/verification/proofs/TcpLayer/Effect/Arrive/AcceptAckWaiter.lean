@@ -23,15 +23,12 @@ private theorem ingest_sack_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect newUna = ok (learned, next)) :
     Keeps next row := by
   cases (ingest_sack_blocks_effect iR iM eR eM row sack len inspect newUna _).mp run with
-  | @run blocks covered _ _ _ refresh =>
-    have shaped : Keeps (ingestSackPreRefresh row blocks covered) row := by
-      unfold ingestSackPreRefresh
-      split
-      · unfold epRoundCheck
-        split <;> keeps_row
-      · keeps_row
-      · keeps_row
-    exact (refresh_cold_mask_waiter refresh).trans shaped
+  | @run _ blocks covered _ _ _ _ _ skip refresh =>
+    obtain ⟨_⟩ := (skip_sacked_effect iR iM eR eM _ _).mp skip
+    refine (refresh_cold_mask_waiter refresh).trans ?_
+    obtain ⟨_, -, shape⟩ := ingestSackRound_shape row blocks covered
+    rw [shape]
+    keeps_row
 
 private theorem handle_ece_waiter {row next : conn.Conn B E}
     (run : arrive.Conn.handle_ece iR iM eR eM row = ok next) : Keeps next row := by

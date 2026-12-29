@@ -140,7 +140,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     rw [h11]; split <;> rfl
   have hacked : at'.val < c2.send.una.val := by rw [huna]; exact hat'
   have empty := (TcpLayerTopCloseArriveFinAcked.fin_acked_idle hwf env.cold (.inr hla) hrun hlift hin hsent hacked).1
-  obtain ⟨timer, -⟩ := TcpEffect.arrive_ack_with_timer hrun
+  obtain ⟨timer, -⟩ := TcpEffect.arrive_ack_with_timer hrun hwf.sack_board
   have waited : c2.retrans.first_handoff = .None := by
     cases put : c2.retrans.first_handoff with
     | None => rfl

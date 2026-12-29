@@ -174,7 +174,7 @@ theorem deferred_backoff_rowRecords
   have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
   have hnot_lt : ¬ row.send.una.val < row.send.max.val := by
     rw [huna]; exact Nat.lt_irrefl _
-  obtain ⟨hrec0, hrd0, hpath0, _⟩ := hr0
+  obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := hr0
   obtain ⟨hpos0, _, _⟩ := hrec0.retryDeferred hft huna hdef
   have hcount := (deferred_rtoStallSince_and_count (now := now) hm hft hntw hiss huna hdef hrec0
     horig htr armed).2.2.2.2
@@ -512,26 +512,11 @@ theorem deferred_backoff_rowRecords
       g_pmss (by rw [hwf.congestion]) (by rw [hwf.agreed]) (fun _ => by rw [hproto])
       (sm := by rw [hwf.agreed]) (ss := fun h => by rwa [hwf.state] at h)
   · -- `RowSackCong (runsLaw laws) row1 inc'`
-    refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
-             sack_right := fun _ blk hb => ?_
-             sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
-             sack_hist := fun _ blk hb => ?_
-             sack_crossed := fun _ blk hb => ?_
-             first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hwf.send]; exact Nat.le_of_not_lt hnot_lt)
-             sack_dups_le := fun _ => by rw [hwf.send_cold]; exact Nat.zero_le _
-             sack_dups_idle := fun _ _ => by rw [hwf.send_cold] }
-    · rw [hwf.sacked] at hrn
-      obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
-    · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
-      cases hb
-    · rw [hwf.sacked] at hrn
-      obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
-    · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
-      cases hb
-    · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
-      cases hb
+    exact .of_empty (by rw [hwf.sacked]; exact TcpLayerSackInv.sacked_len_zero_of_una_eq_max hsack huna)
+      (fun _ => by rw [hag, hent0]; exact TcpLayerTopTimersTickRtoRmiLog.sackReport_rtoBackoff _ _ _ _ _ _ _ _)
+      (.of_none_out (by rw [hwf.send]; exact Nat.le_of_not_lt hnot_lt)) (fun _ => by rw [hwf.send_cold])
+      fun four => ((hsack0.cursor (hwf.state ▸ four)).of_same (.of_state hwf.state) hwf.send
+        (by rw [hwf.send_cold]) hwf.sacked).toSendMark
 
 end UnifiedBranches
 

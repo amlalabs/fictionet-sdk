@@ -6,8 +6,8 @@ import TcpLayer.Effect.RowKept.Kept
 
 /-! # Closing `RowKept` from the facts in context
 
-`kept_close` closes `RowKept after before`, or an equation of two storages, from the `RowKept` facts and the storage
-equations in context: the storage by `storage_close`, the mark (`closeMark`) and what makes the row plain (`closePlain`)
+`kept_close` closes `RowKept eM after before`, or an equation of two storages or of the places of two tables of runs,
+from the `RowKept` facts and the equations in context: the storage and the scoreboard's places by `storage_close`, the mark (`closeMark`) and what makes the row plain (`closePlain`)
 by a chain of the facts'. A row written in place, or by an effect file's definition, is read field by field, up to
 unfolding. -/
 
@@ -24,6 +24,18 @@ theorem TcpRowKept.send_buffer_ite {B E : Type} {c : Prop} [Decidable c]
 theorem TcpRowKept.storage_ite {B : Type} {c : Prop} [Decidable c]
     (a b : fictionet_layer_tcp.ring.Ring B) :
     (if c then a else b).storage = if c then a.storage else b.storage := by
+  split <;> rfl
+
+/-- A conditional's scoreboard is the scoreboard of the branch taken. -/
+theorem TcpRowKept.sacked_ite {B E : Type} {c : Prop} [Decidable c]
+    (a b : fictionet_layer_tcp.conn.Conn B E) :
+    (if c then a else b).sacked = if c then a.sacked else b.sacked := by
+  split <;> rfl
+
+/-- A conditional's store of runs is the store of the branch taken. -/
+theorem TcpRowKept.rows_ite {E : Type} {c : Prop} [Decidable c]
+    (a b : fictionet_layer_tcp.assemble.Runs E) :
+    (if c then a else b).rows = if c then a.rows else b.rows := by
   split <;> rfl
 
 /-- A conditional answer is the answer of the branch taken. -/
@@ -63,22 +75,23 @@ partial def TcpRowKept.chain (g : MVarId) (facts : List (Expr × Expr × Expr))
           return true
     return false
 
-/-- The storage facts in context, each `a = b` with its proof: the equations `_.storage = _`, and the field `storage` of
-each `RowKept`. -/
-def TcpRowKept.storageFacts : MetaM (List (Expr × Expr × Expr)) := do
+/-- The facts in context on `head`, each `a = b` with its proof: for `Ring.storage` the equations `_.storage = _` and
+the field `storage` of each `RowKept`, for `runsPlaces` the equations `runsPlaces _ _ = _` and the field `runs`. -/
+def TcpRowKept.storageFacts (head : Name) : MetaM (List (Expr × Expr × Expr)) := do
+  let field := if head == ``TcpEffect.runsPlaces then ``TcpRowKept.RowKept.runs else ``TcpRowKept.RowKept.storage
   let mut facts := []
   for ld in ← getLCtx do
     if ld.isImplementationDetail then continue
     let ty := (← instantiateMVars ld.type).consumeMData
-    let pf ← if ty.isAppOf ``TcpRowKept.RowKept then mkAppM ``TcpRowKept.RowKept.storage #[ld.toExpr]
+    let pf ← if ty.isAppOf ``TcpRowKept.RowKept then mkAppM field #[ld.toExpr]
       else pure ld.toExpr
     if let some (_, lhs, rhs) := (← instantiateMVars (← inferType pf)).eq? then
-      if lhs.isAppOf ``fictionet_layer_tcp.ring.Ring.storage then facts := facts ++ [(pf, lhs, rhs)]
+      if lhs.isAppOf head then facts := facts ++ [(pf, lhs, rhs)]
   return facts
 
-/-- The storage facts in context as simp lemmas. -/
-def TcpRowKept.factLemmas : TacticM (Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) := withMainContext do
-  (← TcpRowKept.storageFacts).toArray.mapM fun (pf, _) => do
+/-- The facts on `head` in context as simp lemmas. -/
+def TcpRowKept.factLemmas (head : Name) : TacticM (Array (TSyntax ``Lean.Parser.Tactic.simpLemma)) := withMainContext do
+  (← TcpRowKept.storageFacts head).toArray.mapM fun (pf, _) => do
     `(Lean.Parser.Tactic.simpLemma| $(← Term.exprToSyntax pf):term)
 
 /-- The effect file's definitions at the rows `e` reads: `D` in `r (D …)` for `r` in `reads`. -/
@@ -112,21 +125,23 @@ definitions: rewrite with the storage facts, push the storage through the
 conditionals (`send_buffer_ite`, `ite_self`), and unfold the definitions at
 the rows read, one layer at a time (a `match` they answer split), until the
 goal closes. -/
-def TcpRowKept.closeThroughDefs : TacticM Unit := do
+def TcpRowKept.closeThroughDefs (head : Name) : TacticM Unit := do
   let mut fuel := 40
   while fuel > 0 do
     fuel := fuel - 1
     if (← getGoals).isEmpty then return
-    let facts ← TcpRowKept.factLemmas
+    let facts ← TcpRowKept.factLemmas head
     let all := facts ++ #[← `(Lean.Parser.Tactic.simpLemma| TcpRowKept.send_buffer_ite),
       ← `(Lean.Parser.Tactic.simpLemma| TcpRowKept.storage_ite),
+      ← `(Lean.Parser.Tactic.simpLemma| TcpRowKept.sacked_ite),
+      ← `(Lean.Parser.Tactic.simpLemma| TcpRowKept.rows_ite),
       ← `(Lean.Parser.Tactic.simpLemma| TcpRowKept.snd_ite),
       ← `(Lean.Parser.Tactic.simpLemma| ite_self)]
     evalTactic (← `(tactic| set_option linter.unusedSimpArgs false in try simp only [$all,*]))
     if (← getGoals).isEmpty then return
     -- The rows left may be the storage facts' up to unfolding: chain them.
     let closed ← withMainContext do
-      let fs ← TcpRowKept.storageFacts
+      let fs ← TcpRowKept.storageFacts head
       let g ← getMainGoal
       let saved ← saveState
       if ← TcpRowKept.chain g fs (fs.length + 1) then return true
@@ -135,8 +150,8 @@ def TcpRowKept.closeThroughDefs : TacticM Unit := do
     if closed then
       replaceMainGoal []
       continue
-    let reads := [``fictionet_layer_tcp.conn.Conn.send_buffer, ``fictionet_layer_tcp.ring.Ring.storage, ``Prod.snd,
-      ``Prod.fst]
+    let reads := [``fictionet_layer_tcp.conn.Conn.send_buffer, ``fictionet_layer_tcp.ring.Ring.storage,
+      ``fictionet_layer_tcp.conn.Conn.sacked, ``fictionet_layer_tcp.assemble.Runs.rows, ``Prod.snd, ``Prod.fst]
     let heads ← withMainContext do TcpRowKept.headDefs reads (← instantiateMVars (← getMainTarget))
     if heads.isEmpty then
       evalTactic (← `(tactic| split))
@@ -145,19 +160,22 @@ def TcpRowKept.closeThroughDefs : TacticM Unit := do
       evalTactic (← `(tactic| unfold $ids*))
   throwError "storage_close: the definitions did not close"
 
-/-- Close `x.send_buffer.storage = y.send_buffer.storage` from the storage facts in context. -/
+/-- Close `x.send_buffer.storage = y.send_buffer.storage`, or `runsPlaces eM x.sacked.rows = runsPlaces eM y.sacked.rows`,
+from the facts in context. -/
 elab "storage_close" : tactic => withMainContext do
-  let facts ← TcpRowKept.storageFacts
+  let some (_, lhs, _) := (← instantiateMVars (← getMainTarget)).consumeMData.eq? | throwError "storage_close"
+  let head := if lhs.isAppOf ``TcpEffect.runsPlaces then ``TcpEffect.runsPlaces else ``fictionet_layer_tcp.ring.Ring.storage
+  let facts ← TcpRowKept.storageFacts head
   if ← TcpRowKept.chain (← getMainGoal) facts (facts.length + 1) then
     replaceMainGoal []
     return
-  let args ← TcpRowKept.factLemmas
+  let args ← TcpRowKept.factLemmas head
   let saved ← saveState
   try
     evalTactic (← `(tactic| (simp only [$args,*]; done)))
   catch _ =>
     saved.restore
-    TcpRowKept.closeThroughDefs
+    TcpRowKept.closeThroughDefs head
 
 /-- The value a `casesOn` reads. -/
 def TcpRowKept.casesOnValue? (c : Expr) : MetaM (Option Expr) := do
@@ -394,11 +412,11 @@ partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit
     unless rest.isEmpty do throwError "plain_close"
   replaceMainGoal []
 
-/-- Close `RowKept _ _`, `PlainKept _ _`, or an equation of two storages, from the facts in context. -/
+/-- Close `RowKept _ _ _`, `PlainKept _ _`, or an equation that `storage_close` closes, from the facts in context. -/
 elab "kept_close" : tactic => focus do
   let ty := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
   if ty.isAppOf ``TcpRowKept.RowKept then
-    evalTactic (← `(tactic| refine ⟨by storage_close, ?_, ?_⟩))
+    evalTactic (← `(tactic| refine ⟨by storage_close, ?_, ?_, by storage_close⟩))
     let [mark, plain] ← getGoals | throwError "kept_close"
     setGoals [mark]
     TcpRowKept.closeMark 24 []

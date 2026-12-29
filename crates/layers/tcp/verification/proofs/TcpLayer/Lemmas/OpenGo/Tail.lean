@@ -214,14 +214,14 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
 
 #print axioms ack_go_facts
 
-/-- The ACK stage keeps the connection's settings, and SND.NXT when it keeps SND.UNA
+/-- The ACK stage keeps the connection's settings and never lowers SND.NXT
 (`arrive_ack_with_sync_total_spec`). -/
 theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
-    c2.settings = c.settings ∧ (c2.send.una = c.send.una → c2.send.next = c.send.next) := by
+    c2.settings = c.settings ∧ c.send.next.val ≤ c2.send.next.val := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -239,17 +239,7 @@ theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have inRangeFacts := hin hrangeInside
-  have huna := inRangeFacts.una_after
-  have hnext := inRangeFacts.next_after
-  have hset := inRangeFacts.settings_kept
-  refine ⟨hset, fun same => ?_⟩
-  rw [hnext]
-  by_cases adv : c.send.una.val < ack.val
-  · rw [huna] at same
-    simp only [adv, ↓reduceIte] at same
-    rw [same] at adv
-    exact absurd adv (Nat.lt_irrefl _)
-  · simp only [adv, ↓reduceIte]
+  exact ⟨inRangeFacts.settings_kept, inRangeFacts.next_after.from_⟩
 
 /-- **The receive tail of a row that took the peer's FIN** (CLOSE-WAIT, CLOSING,
 LAST-ACK; RFC 9293 section 3.10.7.4, seventh check: "Ignore the segment text"):

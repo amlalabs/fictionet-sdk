@@ -687,7 +687,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       rw [hshape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
     case timer_resend_cursor =>
       have o := reads.timer_resend_cursor
-      rw [hshape]; exact TcpLayerTopRowReads.timeoutResendCursor_of_kept o (fun f => f) rfl rfl rfl rfl rfl rfl rfl rfl
+      rw [hshape]; exact TcpLayerTopRowReads.timeoutResendCursor_of_kept o (fun f => f) rfl rfl rfl rfl rfl rfl
     case fast_una_le =>
       have o := reads.fast_una_le
       rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl
@@ -742,14 +742,14 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
-      (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+      (by rw [hshape]) (by rw [hshape])
       (TcpLayerTopRowSack.FirstOwed.frame_cut sack.first_owed (by rw [hshape]; exact id)
         (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]; exact id) (fun _ => by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]; exact hcmle) (by rw [hshape]; exact hcpos) hag hlog
         (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (quiet e he))
         (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ quiet)))
-      (by rw [hshape])
+      (by rw [hshape]) fun old => old.of_same (.of_state (by rw [hshape])) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
 
 #print axioms pmtu_no_reduce_row_facts
 #print axioms explicit_no_reduce_pmtu_ok

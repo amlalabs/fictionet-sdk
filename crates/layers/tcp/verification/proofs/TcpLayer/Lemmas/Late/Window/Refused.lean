@@ -68,13 +68,12 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
     have probe := congrArg (·.probe_ms) kept.retrans
     exact TcpEffect.TimerView.Kept.toStep ⟨⟨runs, fun _ => back fun at_ => by rw [send]; exact at_,
       fun moved => absurd (congrArg UScalar.val una).symm moved.ne,
-      fun _ _ up => ⟨live up, iff_of_eq (congrArg (· = true) waits), kept.owes,
-        fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩, rto, congrArg (·.first_handoff) kept.retrans,
-        mark, (congrArg (·.len) kept.buffer).trans⟩, fun _ _ => .inl (congrArg (·.retry_since) kept.retrans)⟩, una,
+      fun _ _ up => .of_same (live up) (iff_of_eq (congrArg (· = true) waits)) kept.owes
+        (fun on => ⟨kept.hold.trans on, (congrArg UScalar.val kept.retransmit).ge⟩) rto
+        (congrArg (·.first_handoff) kept.retrans) mark (congrArg (·.len) kept.buffer).trans, fun _ _ => .inl (congrArg (·.retry_since) kept.retrans)⟩, una,
       ⟨congrArg (·.window) send, congrArg (·.una_since) kept.retrans, congrArg (·.retry_since) kept.retrans⟩, live,
       fun _ => ⟨probe, congrArg (·.probe_owed) kept.retrans, kept.persist.le, fun _ shut => (kept.starts shut).imp_right
-        (TcpEffect.TimerView.starts_iff (next := TcpEffect.timerView next) (row := TcpEffect.timerView { row with now := next.now })
-          rfl probe (iff_of_eq (congrArg (· = true) waits)) rto).mp⟩,
+        (·.back rfl probe (congrArg (· = true) waits).mp rto)⟩,
       fun _ _ stops => ⟨by rw [show next.incarnation.retrans = row.incarnation.retrans from kept.retrans]; exact stops.1,
         stops.2.frame send kept.answered kept.retrans (congrArg (·.r2_ms) kept.settings)⟩⟩
   · exact .of_syn runs syn una (back fun _ => by rw [kept.send]; exact iss.trans syn.symm)

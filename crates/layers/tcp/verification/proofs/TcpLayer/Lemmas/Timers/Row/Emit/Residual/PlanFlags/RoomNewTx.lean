@@ -309,16 +309,17 @@ private theorem held_new_cold {B E : Type}
     pl.seq.val < c.incarnation.send.max.val := by
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
   cases (TcpEffect.plan_new_cold_effect bR bM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit hlt =>
+  | awaits_ack _ ack => exact (plan_ack_not_occ bR bM eR eM c pl ack occ).elim
+  | limited_transmit _ hlt =>
     obtain ⟨bounds, _, _⟩ := TcpLayerSegmentOut.plan_limited_transmit_bounds bR bM eR eM c u pl hlt
     have free : c.incarnation.ecn.timer_hold = false := bounds.2.2.1
     rw [hold] at free; cases free
-  | initial _ hiw hinit =>
+  | initial _ _ hiw hinit =>
     cases (TcpEffect.plan_new_initial_effect bR bM eR eM c u (.Segment pl)).mp hinit with
     | cold_tx _ htx => exact held_new_tx bR bM eR eM c u true pl hold finLt occ htx
     | hot_pos hclear _ _ _ => exact (tail.right ⟨hiw, hclear⟩).elim
     | hot_zero hclear _ _ => exact (tail.right ⟨hiw, hclear⟩).elim
-  | tx _ _ htx => exact held_new_tx bR bM eR eM c u false pl hold finLt occ htx
+  | tx _ _ _ htx => exact held_new_tx bR bM eR eM c u false pl hold finLt occ htx
 
 theorem held_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -458,17 +459,18 @@ private theorem psh_new_cold {B E : Type}
     (unsent : conn.Conn.unsent bR bM eR eM c = ok u)
     (h : output.Conn.plan_new_cold bR bM eR eM c u = ok (.Segment pl)) : PshOk c pl := by
   cases (TcpEffect.plan_new_cold_effect bR bM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit hlt =>
+  | awaits_ack _ ack => exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c pl ack).1
+  | limited_transmit _ hlt =>
     obtain ⟨seq, iff⟩ := psh_limited_transmit bR bM eR eM c u pl hlt
     intro _ last
     rw [seq] at last
     exact iff.mpr (last_unsent bR bM eR eM unsent last)
-  | initial _ _ hinit =>
+  | initial _ _ _ hinit =>
     cases (TcpEffect.plan_new_initial_effect bR bM eR eM c u (.Segment pl)).mp hinit with
     | cold_tx _ htx => exact psh_new_tx bR bM eR eM c u true pl unsent htx
     | hot_pos _ _ _ htxt => exact psh_new_text bR bM eR eM c u _ pl unsent htxt
     | hot_zero _ _ htxt => exact psh_new_text bR bM eR eM c u 0#u64 pl unsent htxt
-  | tx _ _ htx => exact psh_new_tx bR bM eR eM c u false pl unsent htx
+  | tx _ _ _ htx => exact psh_new_tx bR bM eR eM c u false pl unsent htx
 
 theorem psh_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

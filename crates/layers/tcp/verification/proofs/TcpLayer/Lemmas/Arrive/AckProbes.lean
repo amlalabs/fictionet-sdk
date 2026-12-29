@@ -185,9 +185,10 @@ private theorem ingest_sack_entered {sack : Array fictionet_proto_tcp.segment.Sa
     (run : arrive.Conn.ingest_sack_blocks iR iM eR eM before sack len inspect newUna = ok (learned, after)) :
     Entered before after := by
   cases (ingest_sack_blocks_effect iR iM eR eM before sack len inspect newUna _).mp run with
-  | run _ refresh =>
+  | run _ _ skip refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
-    unfold ingestSackPreRefresh epRoundCheck
+    obtain ⟨_⟩ := (skip_sacked_effect iR iM eR eM _ _).mp skip
+    unfold ingestSackRound epRoundCheck
     repeat' split
     all_goals exact ⟨rfl, rfl, rfl, Nat.le_refl _⟩
 

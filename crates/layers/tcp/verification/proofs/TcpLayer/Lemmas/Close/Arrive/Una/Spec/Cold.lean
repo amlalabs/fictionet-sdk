@@ -180,7 +180,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   have huact : (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then ok false else ok c.incarnation.send_cold.urgent_active) =
       ok uact := by dsimp only [uact]; split <;> rfl
   obtain ⟨sk, hsk_ok, hsk_inv, hsk_cap⟩ :=
-    runs_prune_below_total lwE c.sacked ack (una.val + 1) c.incarnation.send.max.val hsacked (by omega) hack_le_max
+    runs_prune_below_total lwE c.sacked ack (una.val + 1) c.incarnation.send.max.val hsacked (by omega)
   let reopened := { c.reopen with from_tw := false }
   let c0 : conn.Conn B E := { cleared with
     incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },

@@ -29,7 +29,7 @@ theorem SizedRel.of_rowsHeld (given : SizedRel mem laws c s l h) {rows : Rw} (he
     (by simpa only [List.append_nil] using gives.1.of_rowsHeld held) (RowsKept.of_rowsHeld held).holders
     fun a member => (List.not_mem_nil (show a ∈ [] from member)).elim
   exact ⟨by simpa only [List.append_nil] using after, start, made,
-    kept.of_frame held.count rfl (placeTicks_of_rowsHeld laws held)⟩
+    kept.of_frame (.of_rowsHeld laws held) rfl⟩
 
 theorem SizedRel.rows (given : SizedRel mem laws c s l h) :
     ∃ cs, RowsInv mem laws c.config c.key c.cookieKey c.deviceMtu.val s cs (project l) := by

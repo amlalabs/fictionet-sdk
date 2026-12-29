@@ -328,7 +328,7 @@ theorem WindowWaits.of_arrival (kept : WindowWaits row inc.agreed (entries inc.l
     · have calm := kept'.calm (open_ ∘ over) old (none_ ∘ both.mpr)
       exact ⟨(persists.starts acked zero).elim (Eq.trans · calm.persist) fun starts => absurd
         (TcpLayerNothingLeft.dataWaits_of_waits matched' four' wf' grown.1 went
-          ((TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val next)).mp (kept_.waits.mpr starts.1))) none_,
+          ((TcpLayerTopTimersWaits.waitsWith_iff (TcpEffect.unsent_val next)).mp (kept_.rests (past grown.1).2.symm starts.1))) none_,
         persists.owed.trans calm.owed, persists.probe.trans calm.ms, fun counts => calm.uncounted (put_off counts).1⟩
   rw [log] at window waiting before keeps persists was origin textNow retried openRow timed probes ⊢
   refine kept'.append (fun open_ shut old now => ⟨open_ ∘ over, ?_⟩) (fun open_ grown => ?_)

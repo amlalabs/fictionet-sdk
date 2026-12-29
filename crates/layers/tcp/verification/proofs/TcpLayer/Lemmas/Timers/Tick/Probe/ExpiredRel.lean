@@ -117,22 +117,11 @@ theorem reports_probed {row : conn.Conn Bf Rn} {now wake : U64} {l : List (Calls
         rfl
       refine ⟨TcpLayerTopTimersTickReturnEvents.pending_r1 same pending, fun x => ?_⟩
       rw [TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 same x, fresh']
-  refine ⟨flags.1, fun prs reads unique matched => ?_⟩
-  obtain ⟨next, readNext, uniqueNext, matchNext⟩ :=
-    TcpLayerTopTimersTickReturnEvents.retEvs_prs (p := pair) (t := now.val)
-      flags.2 prs reads unique matched
-  refine ⟨next, ?_, uniqueNext, matchNext⟩
-  have folded : pendingReportsFrom prs ((rowProbeEntries row now).map (closeEv nm pair)) =
-      some (if report then upsertReport prs nm .excessiveRetransmission else prs) := by
-    unfold rowProbeEntries
-    rw [← reportDef]
-    generalize (TcpEffect.probeCounts row && r1Reached row) = advice
-    cases advice <;> cases report <;> rfl
-  unfold pendingReports at reads readNext ⊢
-  rw [pendingReportsFrom_append, reads, Option.bind_some,
-    TcpLayerTopTimersTickReturnEvents.pendingReportsFrom_retAll] at readNext
-  rw [pendingReportsFrom_append, reads, Option.bind_some, folded]
-  exact readNext
+  refine ⟨flags.1, TcpLayerTopTimersTickReturnEvents.retEvs_prs (fun prs => ?_) flags.2⟩
+  unfold rowProbeEntries
+  rw [← reportDef]
+  generalize (TcpEffect.probeCounts row && r1Reached row) = advice
+  cases advice <;> cases report <;> rfl
 
 /-- What a host is after its slot `at_` counted a probe timeout, `log` the entries it logged:
 the relation, the reading with the entries at the end of the slot's record, and the entries'
@@ -298,6 +287,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         DueInv deviceMtu mem laws s' cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := es.map (tickTag inc.pair))
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
       (quiet := fun e found => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp found
         exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)

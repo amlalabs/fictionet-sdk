@@ -85,7 +85,7 @@ theorem lesson_keeps {Rel : HostRel M Bf Rn Rw Ow}
     (taught : ∀ {s s' l h now proto e a}, Rel s l h → LessonKept c s l h →
       (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s') →
         LessonKept c s' l (h ++ [.below (.Upward (.Error proto e))])) :
-    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf c) tcpReadingWithSettle Rel
+    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf mem c) tcpReadingWithSettle Rel
       (LessonKept c) where
   grows es xs kept := kept.append es xs
   arrive {s s' l h now b a} es xs rel kept run := by

@@ -145,7 +145,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       cases sack_step with
       | ingest _ _ ingest_ok =>
         have rk := ingest_sack_blocks_round ingest_ok
-        obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
+        obtain ⟨learned', sk, segments, mask, _, hrun, -, -, -, sound, -⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
             (TcpEffect.acceptAckStart c offered) sack sack_len _ ack hsacked hlim
         rw [hrun] at ingest_ok

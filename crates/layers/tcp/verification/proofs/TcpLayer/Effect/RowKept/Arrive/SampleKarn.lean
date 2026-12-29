@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.sample_karn»
     {x0 : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.sample_karn_effect
 
 end TcpRowKept

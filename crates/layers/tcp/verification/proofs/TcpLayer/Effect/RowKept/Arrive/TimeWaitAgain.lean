@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.time_wait_again»
     {text : Std.Usize}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags sequence text = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.time_wait_again_effect
 
 end TcpRowKept

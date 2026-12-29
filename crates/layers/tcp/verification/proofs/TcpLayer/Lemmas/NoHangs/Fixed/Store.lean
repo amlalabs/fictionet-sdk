@@ -17,7 +17,7 @@ theorem «TcpLayerTickRowForTake.TickRun» {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {now : U64} {row1 : conn.Conn B E}
     (run : TcpLayerTickRowForTake.TickRun bR bM eR eM row now row1) :
-    RowKept row1 row := by
+    RowKept eM row1 row := by
   unfold TcpLayerTickRowForTake.TickRun at run
   dsimp only at run
   split at run

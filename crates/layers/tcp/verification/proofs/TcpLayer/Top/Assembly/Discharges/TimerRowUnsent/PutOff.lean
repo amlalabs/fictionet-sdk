@@ -2,6 +2,7 @@ import TcpLayer.Effect.Tcp.PutsOff
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.Plus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.RefusedKept
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Deferred.TimerRuns
+import TcpLayer.Lemmas.Sack.SkipsReported
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
@@ -15,7 +16,7 @@ ready for (`Layer::deferred`), and the log then has the refusal. -/
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (SkipsKept TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (deferred_slot refused_kept timerRowDeferred_plus timerRuns_put_off)
 open TcpLayerTopTimersRowEmit (ChosenRow emitIsnChosenAt)
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal)
@@ -42,10 +43,10 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧ SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have chosen := ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row slot
-  obtain ⟨s'', run, kept, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'
+  obtain ⟨s'', run, waited, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'
   obtain ⟨clock, _, -, slot', -, -, wait⟩ := deferred_slot laws selected slot run
   obtain ⟨cs, -, rows, -, -⟩ := H'.witness
   obtain ⟨inc, -, matched, -⟩ := ((rows.1.slot_wf at_ row slot).connected chosen.ready.live).matched
@@ -59,8 +60,8 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
       dontFragment := true
       loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
       isnChosenAt := emitIsnChosenAt row seg }
-  have due : LossesDue _ := .of_crossed (crossed := []) rfl H'.kept (by simpa only [List.append_nil] using kept.kept) (by simp)
-  obtain ⟨kept, atRefusal, onRefusal⟩ := refused_kept kept (why := f) (nm := slotRecordId at_ row) (tx := tx) rfl
+  have due : LossesDue _ := .of_crossed (crossed := []) rfl H'.kept (by simpa only [List.append_nil] using waited.kept) (by simp)
+  obtain ⟨kept, atRefusal, onRefusal⟩ := refused_kept waited (why := f) (nm := slotRecordId at_ row) (tx := tx) rfl
     down rfl (fun _ _ => by rcases waits.2 with rfl | rfl <;> simp [sizeRefusalOk, tcpRefusalOf, tcpIpRefusalOf]) fun _ reads rows =>
       have ⟨named, runs⟩ := timerRuns_put_off H' chosen run reads rows
       ⟨named, or_iff_not_imp_left.mpr fun occupies => runs (planOccupies_of_segLen text syn fin occupies)⟩
@@ -70,6 +71,7 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
   exact ⟨s'', _ ++ [_], (TcpEffect.Tcp.layer_unsent_puts_off waits).trans run,
     List.append_assoc _ _ _ ▸ kept, fun e member => (List.mem_append.mp member).elim (atTime e) (atRefusal e),
     fun recoverable => List.append_assoc _ _ _ ▸ onRefusal (onTime recoverable), ⟨row, slot, .inl ⟨_, slot', wait⟩⟩,
-    due.append (by simp [LossesDue, LossDue])⟩
+    due.append (by simp [LossesDue, LossDue]), fun skips =>
+      List.append_assoc _ _ _ ▸ (skips.of_silent H' waited rfl).append waited rfl⟩
 
 end TcpLayerTopAssemblyDischarges

@@ -4,8 +4,9 @@ import TcpLayer.Lemmas.NoHangs.RowSums
 
 /-! # The frame of `Fixed`
 
-`Fixed mem s₁ s`: the host `s` has the row count, the owed places and the
-places' send buffer capacities (`placeTicks`) of `s₁`. The rows are written only
+`Fixed mem s₁ s`: the host `s` has the row count, the owed places, the
+places' send buffer capacities (`placeTicks`) and the places of their
+scoreboards (`tablePlaces`) of `s₁`. The rows are written only
 through `row_mut`, whose write-back of a row where it read one, or of nothing
 where it read nothing, keeps the count (`RowsLawful`: `count_back`,
 `count_some`, `count_none`), and keeps `placeTicks` when the row written has
@@ -14,12 +15,12 @@ the send buffer storage of the row read (`ticks_back`, `ticks_some`,
 arena only through `as_mut`, whose write-back of a slice of the length it
 read keeps the places `as_ref` reads (`SliceLawful`: `owedPlaces_back`).
 
-* `Fixed.of_frame`: the row count, the owed arena and `placeTicks` kept;
-* `Fixed.of_owed`: the row count, the owed places and `placeTicks` kept; -/
+`Fixed.of_owed`: the row count, the owed places, `placeTicks` and `tablePlaces` kept. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpLayerSackInv (tablePlaces)
 
 set_option autoImplicit false
 
@@ -42,24 +43,17 @@ theorem owedPlaces_congr {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed = s.owed) :
     owedPlaces mem s' = owedPlaces mem s := by
   unfold owedPlaces; rw [ho]
 
-/-- The row count, the owed places and the rows' capacities kept. -/
+theorem Fixed.refl (s : Tcp M Bf Rn Rw Ow) : Fixed mem s s := ⟨rfl, rfl, rfl, rfl⟩
+
+/-- The row count, the owed places and the sizes of the rows kept. -/
 theorem Fixed.of_owed {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (ho : owedPlaces mem s' = owedPlaces mem s)
     (ht : placeTicks mem s'.rows =
-      placeTicks mem s.rows) : Fixed mem s₁ s' :=
-  ⟨(rowCount_congr hc).trans p.rows, ho.trans p.owed, ht.trans p.ticks⟩
-
-/-- **The frame of `Fixed`**: the row count, the owed arena and the rows'
-capacities kept. -/
-theorem Fixed.of_frame {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
-    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (ho : s'.owed = s.owed)
-    (ht : placeTicks mem s'.rows =
-      placeTicks mem s.rows) : Fixed mem s₁ s' :=
-  p.of_owed hc (owedPlaces_congr ho) ht
+      placeTicks mem s.rows)
+    (runs : tablePlaces mem s'.rows = tablePlaces mem s.rows) : Fixed mem s₁ s' :=
+  ⟨(rowCount_congr hc).trans p.rows, ho.trans p.owed, ht.trans p.ticks, runs.trans p.runs⟩
 
 /-- Two tables of one count whose rows agree in capacity, place by place. -/
 theorem placeTicks_congr {t t' : Rw}

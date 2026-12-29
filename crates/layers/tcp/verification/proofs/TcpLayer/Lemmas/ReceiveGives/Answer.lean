@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.RefusalsDue
 import TcpLayer.Lemmas.Cookie.OwnRebuilt
 import TcpLayer.Lemmas.ReceiveGives.Quiet
 import TcpLayer.Top.Join.SettleSpec
@@ -17,18 +18,6 @@ open TcpLayerTopInv TcpLayerTopJoin
 set_option autoImplicit false
 
 namespace TcpLayerReceiveGives
-
-/-- An event that a connection of the host has is of one event of its calls. -/
-private theorem event_of_host {l : List (CallsEv Msg)} {nm : Nat} {x : Tagged Msg}
-    (member : .conn nm x ∈ toHostLog l) : ∃ c ∈ l, .conn nm x ∈ toHostLog [c] := by
-  induction l with
-  | nil => cases member
-  | cons c l ih =>
-    rw [← List.singleton_append, toHostLog_append] at member
-    rcases List.mem_append.mp member with here | later
-    · exact ⟨c, List.mem_cons_self, here⟩
-    · obtain ⟨c', inside, there⟩ := ih later
-      exact ⟨c', List.mem_cons_of_mem _ inside, there⟩
 
 /-- An event of a connection that is a call comes from an event that took one from above. -/
 private theorem quiet_of_nothing_above {c : CallsEv Msg} (none_ : c.above = []) {nm : Nat} {x : Tagged Msg}

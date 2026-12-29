@@ -423,7 +423,7 @@ theorem rowRecords_of_rowStepOk
       hagreed hlog
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
-      (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.sacked])
+      (by rw [hpres.send]) (by rw [hpres.send])
       (TcpLayerTopRowSack.FirstOwed.frame sack0.first_owed (fun hf => hpres.state ▸ hf)
         (fun hf => hpres.resend.symm.trans hf) (by rw [hpres.congestion])
         (by rw [hpres.send]) (fun h => by rw [hpres.send] at h; exact h)
@@ -434,6 +434,7 @@ theorem rowRecords_of_rowStepOk
         (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ (fun e he => by
           rw [List.mem_singleton] at he; subst he; exact hquiet_e))))
       (Nat.le_of_eq (congrArg (fun sc => sc.sack_dups.val) hsc))
+      fun old => old.of_same (.of_state hpres.state) hpres.send (congrArg (·.rxt) hsc) hpres.sacked
 
 end StatusSet
 

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Sack.SendMarkTimeout
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -558,13 +559,14 @@ theorem rowRecords_synRecv_rto_backoff
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
       (fun _ => by
         rw [hagreed, hentries]
-        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
+        exact TcpLayerTopTimersTickRtoRmiLog.sackReport_rtoBackoff _ _ _ _ _ _ _ _)
       (by
         rcases fields.resend_none with hno | ⟨-, hnone⟩
         · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
         · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
           rw [hnext_rto, huna]; simp_all)
       (fun _ => fields.sack_dups_zero)
+      (fun _ => .of_timeout backoffRun.effects huna hiss hsmax hstate houtstanding (hinv.syn_una_iss_sync hft).1)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 #print axioms rowRecords_synRecv_rto_backoff

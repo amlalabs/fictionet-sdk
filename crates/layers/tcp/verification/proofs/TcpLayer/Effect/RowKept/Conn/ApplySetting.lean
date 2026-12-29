@@ -38,7 +38,7 @@ theorem «fictionet_layer_tcp.conn.Conn.apply_setting»
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.apply_setting coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self setting = ok r)
-    (noEcn : setting ≠ .Ecn true := by assumption) : RowKept r self := by
+    (noEcn : setting ≠ .Ecn true := by assumption) : RowKept coreconvertAsMutESliceRunInst r self := by
   cases setting with
   | Ecn on =>
     cases on with
@@ -46,15 +46,18 @@ theorem «fictionet_layer_tcp.conn.Conn.apply_setting»
     | false => rw [_root_.fictionet_layer_tcp.conn.Conn.apply_setting_eq] at h; exact «fictionet_layer_tcp.conn.Conn.set_ecn» h
   | _ => kept_read _root_.fictionet_layer_tcp.conn.Conn.apply_setting_effect
 
-/-- Every setting keeps the send buffer's storage. -/
-theorem apply_setting_storage {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+/-- Every setting keeps the send buffer's storage and the scoreboard's places. -/
+theorem apply_setting_sizes {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {self r : conn.Conn B E} {setting : fictionet_interface_streams.tcp.TcpSetting}
-    (h : conn.Conn.apply_setting iR iM eR eM self setting = ok r) : r.send_buffer.storage = self.send_buffer.storage := by
+    (h : conn.Conn.apply_setting iR iM eR eM self setting = ok r) :
+    r.send_buffer.storage = self.send_buffer.storage ∧
+      TcpEffect.runsPlaces eM r.sacked.rows = TcpEffect.runsPlaces eM self.sacked.rows := by
   by_cases ecn : setting = .Ecn true
   · subst ecn
     rw [conn.Conn.apply_setting_eq] at h
-    exact set_ecn_storage h
-  · exact («fictionet_layer_tcp.conn.Conn.apply_setting» h ecn).storage
+    exact set_ecn_sizes h
+  · have kept := «fictionet_layer_tcp.conn.Conn.apply_setting» h ecn
+    exact ⟨kept.storage, kept.runs⟩
 
 end TcpRowKept

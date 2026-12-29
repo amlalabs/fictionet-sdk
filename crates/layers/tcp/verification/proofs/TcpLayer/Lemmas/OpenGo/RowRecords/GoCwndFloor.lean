@@ -405,6 +405,10 @@ theorem ack_r1 (k : TailKeep c2 c')
     TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hack
   obtain ⟨settings2, next2⟩ :=
     TcpLayerTopOpenGoTail.ack_go_settings_next (bufLaw laws) (runsLaw laws) henv hack
+  have startsAtUna (same : c2.send.una = c.send.una) (after : c2.send.next = c2.send.una) :
+      c.send.next = c.send.una := by
+    rw [after, same] at next2
+    exact UScalar.eq_of_val_eq (Nat.le_antisymm next2 ((hRows.slot_wf at_ c hslot).connected four).una_le_next)
   obtain ⟨hissS, huS, hnxtS, hsynS, -⟩ := hm.snd_sync four sent
   have hiss0 : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hissS]; rfl
   have notTw : c.state ≠ .TimeWait := by
@@ -467,7 +471,7 @@ theorem ack_r1 (k : TailKeep c2 c')
       have stays : ¬ c.send.una.val < acked.val := fun moves => by
         rw [ite_eq_left moves, u2] at unaAcked
         exact Nat.ne_of_lt moves (congrArg UScalar.val unaAcked)
-      exact (·.of_le u2 (next2 u2) finKept (kept stays ▸ .refl _))
+      exact (·.of_le u2 (startsAtUna u2) finKept (kept stays ▸ .refl _))
     have notNew : acksNew inc.agreed inc.proto x = false := by
       rw [newLog]; exact decide_eq_false adv
     have shift (acked : c.send.iss.val < c.send.una.val) :
@@ -732,7 +736,8 @@ theorem ack_recovery (k : TailKeep c2 c') (reduced : c'.ecn.reduced_until = c2.e
     ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag, (ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
       ackFlag).1,
-    ack_goBack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+    ack_goBack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag
+      options sackArg,
     ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag,

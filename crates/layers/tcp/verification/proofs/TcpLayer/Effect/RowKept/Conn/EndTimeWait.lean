@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.conn.Conn.end_time_wait»
     {self : conn.Conn B E}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.end_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.end_time_wait_eq
 
 end TcpRowKept

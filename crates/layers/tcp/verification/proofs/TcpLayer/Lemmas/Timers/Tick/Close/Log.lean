@@ -74,6 +74,11 @@ theorem closeEv_sizeQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (
     (closeEv nm p e).sizeQuiet = true := by
   cases e <;> rfl
 
+/-- Close-time events queue no reset. -/
+theorem closeEvs_resets {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)} :
+    OwedResets (es.map (closeEv nm p)) :=
+  List.forall_mem_map.mpr fun e _ => by cases e <;> trivial
+
 /-- A close-time event is no RECEIVE the host refuses by itself. -/
 theorem closeEv_receiveQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (e : Entry Msg) :
     (closeEv nm p e).receiveQuiet = true := by

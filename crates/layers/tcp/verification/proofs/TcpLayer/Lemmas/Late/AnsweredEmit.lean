@@ -76,7 +76,7 @@ theorem rewound_of_ack {lwE : PoolProofs.Lawful eR eM} {now : U64} (back : Rewou
   have none_ := not_or.mp fun takes => cursor.end_ne.mpr takes empty
   have text : built.plan.text = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos none_.1)
   have unmoved : row'.incarnation.send.next.val = row.incarnation.send.next.val :=
-    cursor.next_val.trans (ite_eq_left empty)
+    congrArg UScalar.val (cursor.next_sent.stays empty)
   have rxt : row'.incarnation.send_cold.rxt = row.incarnation.send_cold.rxt :=
     ((TcpLayerTopTimersBurstSent.sent_rxt_frame bR bM eR eM now row row' built run).resolve_right
       fun resent => resent.2.2.1 text).1

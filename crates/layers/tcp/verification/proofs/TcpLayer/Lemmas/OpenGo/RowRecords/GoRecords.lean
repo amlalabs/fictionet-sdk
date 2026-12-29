@@ -556,7 +556,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
     omega
   obtain ⟨unaLog, -, -, -, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨nextGe, nextCases⟩ := ack_next henv hack
+  have next := ack_next henv hack
   obtain ⟨_, unaBefore, _, _, _, sent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
   have four := hst.four
   obtain ⟨l', nm', hm'⟩ := go_matched hout
@@ -762,9 +762,9 @@ theorem ack_firstOwed (k : TailKeep c2 c')
             rw [List.getElem?_append_right hi] at hg
             exact absurd rfl (nosent _ (List.mem_of_getElem? hg) s n)
       · refine Or.inr ⟨by rw [c2rec]; exact cnf, ?_⟩
-        rcases nextCases with h | h
+        rcases next.quiet fun _ => hnxt with h | h
         · rw [sameUna]; exact Nat.le_trans h hnxt
-        · exact h
+        · exact h.2
     · -- an ACK of new data
       have una2eq : c2.send.una = ack := by rw [una2]; simp only [advA, ↓reduceIte]
       have advU : c.send.una.val < c2.send.una.val := by rw [una2eq]; exact advA
@@ -822,9 +822,9 @@ theorem ack_firstOwed (k : TailKeep c2 c')
         refine Or.inr ⟨c2nf, ?_⟩
         rcases hrec.2.2.2.first_owed four cFirst hmax0 with ⟨cf, _⟩ | ⟨_, hnxt⟩
         · exact absurd cf cnf
-        · rcases nextCases with h | h
+        · rcases next.quiet fun _ => hnxt with h | h
           · omega
-          · exact h
+          · exact h.2
   · -- the window closed after an expiry
     have atUna : c2.send.next = c2.send.una := by rw [go.send]; exact back
     refine Or.inr ⟨fun fast => ?_, Nat.le_of_eq (congrArg UScalar.val atUna)⟩
@@ -972,12 +972,12 @@ theorem go_records {net : TcpProtoSpec.Network}
           TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
         rw [k.agreed.trans hag])
       (ss := fun h => absurd h st'.2.1)
-  · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes
+  · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       hrepD hsackD hseg hflags.2.2
       (ack_firstOwed hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k hseg
         hflags.2.1 hflags.2.2)
-    exact hs2.of_same_hist (fun _ => four2) (by rw [hsacked]) (fun _ => rfl)
-      (by rw [k.send]) (Nat.le_of_eq (by rw [k.send])) (by rw [hsacked])
+    exact hs2.of_same_hist (fun _ => four2) hsacked (fun _ _ => rfl)
+      (by rw [k.send]) (Nat.le_of_eq (by rw [k.send]))
       (hs2.first_owed.frame (es := []) (fun _ => four2)
         (fun hf => by
           change c'.incarnation.resend = .First at hf
@@ -988,6 +988,7 @@ theorem go_records {net : TcpProtoSpec.Network}
         (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
       (fun _ => by rw [k.cold]; exact hs2.sack_dups_le four2)
       (Nat.le_of_eq (by rw [k.cold]))
+      fun old => old.of_same (fun waits => (waits.elim st'.2.1 st'.2.2).elim) k.send (congrArg (·.rxt) k.cold) hsacked
 
 end Go
 end TcpLayerTopOpenGoRowRecords

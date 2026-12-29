@@ -17,7 +17,7 @@ namespace TcpLayerNoHangs
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem Fixed.symm {s₁ s : Tcp M Bf Rn Rw Ow} (kept : Fixed mem s₁ s) : Fixed mem s s₁ :=
-  ⟨kept.rows.symm, kept.owed.symm, kept.ticks.symm⟩
+  ⟨kept.rows.symm, kept.owed.symm, kept.ticks.symm, kept.runs.symm⟩
 
 theorem Fixed.sendBuffer {s₁ s : Tcp M Bf Rn Rw Ow} (kept : Fixed mem s₁ s) {i : Usize}
     {row₁ : conn.Conn Bf Rn} (slot : SlotSome mem s₁ i row₁) :

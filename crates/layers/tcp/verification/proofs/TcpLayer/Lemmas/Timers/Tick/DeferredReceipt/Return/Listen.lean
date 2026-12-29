@@ -278,7 +278,7 @@ theorem deferred_return_listen_branch
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)
       (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide) rfl
       (fun ht => TcpLayerTopTimersTickReturnListenRel.coldTx_listen (row := opened) ht
-        rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl)
+        rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl (Nat.le_refl _))
       (fun ha hr => coldRx_close_row (row := opened) hr rfl rfl (Nat.le_refl _) hrs1
         (by rw [ha]; rfl) rfl rfl rfl rfl)
   set nm := slotRecordId at_ row

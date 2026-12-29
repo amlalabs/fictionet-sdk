@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.observe_rtt»
     {x0 : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self observation = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.observe_rtt_effect
 
 end TcpRowKept

@@ -143,7 +143,7 @@ theorem tcp_no_hangs
   refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
     ⟨⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
       start cookieKey deviceMtu installed s₂ onDevice range, .of_new hRows start installed onDevice⟩,
-      rfl, rfl, rfl⟩, hm, ?_⟩
+      .refl s₂⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
       (∃ l h, Named s l h ∧ Fixed mem s₂ s) →

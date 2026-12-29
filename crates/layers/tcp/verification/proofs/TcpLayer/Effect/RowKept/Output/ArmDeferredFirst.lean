@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.output.Conn.arm_deferred_first»
     {now : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   rw [_root_.TcpEffect.arm_deferred_first_eq] at h
   obtain rfl := Library.ok_inj h
   split

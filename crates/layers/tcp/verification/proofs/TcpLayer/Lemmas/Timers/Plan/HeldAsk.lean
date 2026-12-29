@@ -59,7 +59,8 @@ private theorem new_tx_not_due {unsent : U64} {counted : Bool}
       | _ => cases same
   exact go _ ((TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted _).mp run) rfl
 
-private theorem new_not_due (cold : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8)
+private theorem new_not_due (idle : row.incarnation.send.una = row.incarnation.send.max)
+    (cold : (row.incarnation.cold_mask &&& conn.COLD_TX) ≠ 0#u8)
     (run : output.Conn.plan_no_resend iR iM eR eM row = ok .Held) :
     output.Conn.plan_ask iR iM eR eM row = ok none ∧ output.Conn.plan_ack iR iM eR eM row = ok none := by
   match (TcpEffect.plan_no_resend_effect iR iM eR eM row _).mp run with
@@ -67,6 +68,10 @@ private theorem new_not_due (cold : (row.incarnation.cold_mask &&& conn.COLD_TX)
   | .warm_zero (not_cold := hot) .. | .warm_pos (not_cold := hot) .. => exact absurd (cold_tx_clear hot) cold
   | .cold (cold_ok := slow) .. =>
     match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp slow with
+    | .awaits (awaits := waits) .. =>
+      have := TcpEffect.awaitsResent_iff.mp waits
+      rw [idle] at this
+      omega
     | .tx (tx_ok := tx) .. => exact new_tx_not_due tx
     | .initial (initial_ok := initial) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM row _ _).mp initial with
@@ -82,8 +87,8 @@ theorem held_not_due (probing : TcpEffect.probing row = true) (sync : ¬ TcpEffe
     (run : output.Conn.plan iR iM eR eM row = ok .Held) :
     row.incarnation.retrans.probe_owed = .No ∧
       ¬ ((TcpEffect.probeAt row).val ≤ row.now.val ∧ (TcpEffect.probeAt row).val < seq.FAR.val) :=
-  have none_ := passed_of_new (TcpEffect.probing_iff.mp probing).2.1.symm (new_not_due cold) law sack mss
-    retryEnd .held run
+  have idle := (TcpEffect.probing_iff.mp probing).2.1.symm
+  have none_ := passed_of_new idle (new_not_due idle cold) law sack mss retryEnd .held run
   not_due none_.1 none_.2 probing sync
 
 end TcpLayerTopTimersPlan

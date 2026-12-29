@@ -140,23 +140,16 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
-/-- **`RowReads.timer_resend_cursor` across the emit** (`TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent`): the
-segment starts at SND.NXT, or it repairs the path with SND.NXT = SND.MAX. -/
+/-- **`RowReads.timer_resend_cursor` across the emit** (`TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent`). -/
 theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     TcpLayerTopRowReads.TimeoutResendCursor row' := by
   intro _ active
   have timeout : row.incarnation.congestion.recovery = .Timeout := C.hcur.recovery.symm.trans active
-  obtain ⟨endSeq, cursor, frontier⟩ := TcpLayerTopTimersBurstSent.sent_cursor_timeout
-    _ _ _ _ s'.clock row row' s'.built (C.hRowsP.1.cold_mask_sound at_ row C.hslot) C.hsent
-  obtain rfl : endSeq = end1 := UScalar.eq_of_val_eq (by rw [cursor.end_val, C.hcur.end_val])
+  have cursor := C.hcur
   have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
   have ends := emit_end_val C
-  refine TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent s'.built.plan.seq endSeq
-    (s'.built.plan.flags &&& arrive.SYN) (reads.timer_resend_cursor C.hfour) cursor.recovery ?_ cursor.una
-    C.hcore.send_iss_eq ?_ cursor.next_val cursor.max_val C.ready.plan_facts.seq_le_max (by omega)
-    (fun occ => (timeout_plan_start C timeout (cursor.end_ne.mp occ)).imp_right fun repair =>
-      (Nat.le_add_right _ _).trans (repair.afterTimeout timeout))
-    (fun occ => timeout_plan_permitted C timeout (cursor.end_ne.mp occ)) frontier active
+  refine TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent s'.built.plan.seq end1
+    (reads.timer_resend_cursor C.hfour) cursor.recovery ?_ cursor.una C.hcore.send_iss_eq ?_ cursor.next_sent active
   · -- the resend stays owed only by an empty segment
     by_cases none : row'.resend = .No
     · exact .inl none

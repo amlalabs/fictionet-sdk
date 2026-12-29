@@ -30,7 +30,7 @@ theorem «fictionet_layer_tcp.user.Conn.accept_syn»
     {now : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.accept_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   exact «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu» (mtu := 0#u32) h
 
 end TcpRowKept

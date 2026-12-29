@@ -225,7 +225,8 @@ theorem plan_no_resend_no_syn (c : conn.Conn B E) (pl : output.Plan)
       output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl) → NoSynText pl := by
     intro u hs
     match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp hs with
-    | .limited_transmit (lt_ok := hlimited) =>
+    | .awaits_ack (ack_ok := ack) .. => exact plan_ack_no_syn iR iM eR eM c pl ack
+    | .limited_transmit (lt_ok := hlimited) .. =>
       exact plan_limited_transmit_no_syn iR iM eR eM c u pl hlimited
     | .initial (initial_ok := hinit) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp hinit with

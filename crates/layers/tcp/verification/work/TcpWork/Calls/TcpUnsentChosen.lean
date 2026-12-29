@@ -31,7 +31,7 @@ theorem Tcp.unsent_chosen.work {M Buffer Runs Rows Owed : Type}
     (now : Std.U64) :
     Bounded (Tcp.unsent_chosen mem self now)
       (9000 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
-        42 * F + 3 * R) := by
+        42 * F + 5 * R) := by
   unfold Counted.Bounded
   intro r c h
   unfold Tcp.unsent_chosen at h
@@ -55,7 +55,7 @@ theorem Tcp.unsent_chosen.work {M Buffer Runs Rows Owed : Type}
   clear hF hR hO
   dsimp only at h3
   have k3 : c3 ≤ 8900 + 6 * O + output.Conn.refused_after_sent.cost + 42 * F +
-      3 * R := Counted.Bounded.run_le (by bound_done_split) h3
+      5 * R := Counted.Bounded.run_le (by bound_done_split) h3
   omega
 
 end fictionet_layer_tcp.Counted

@@ -268,7 +268,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (sm := by rw [agreed]) (ss := fun h => absurd h notSS) (List.append_nil _).symm
       (fun _ hm => nomatch hm)
-  · exact sack.of_quiet (es := []) (inc' := inc) (fun _ => four) rfl (List.append_nil _).symm
+  · exact sack.of_quiet (es := []) (inc' := inc) (fun _ => four)
+      (by rintro (syn | syn) <;> rcases st' with e | e <;> cases e.symm.trans syn) rfl (List.append_nil _).symm
       (fun _ hm => nomatch hm) send sacked resend (by rw [congestion]) (by rw [sendCold])
       (by rw [congestion]) (by rw [sendCold])
 

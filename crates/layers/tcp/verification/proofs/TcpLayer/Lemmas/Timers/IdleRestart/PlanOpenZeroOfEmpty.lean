@@ -198,6 +198,10 @@ private theorem plan_no_resend_zero_of_empty {B E : Type}
         out = .Segment plan → plan.text = 0#u64 := by
       intro out run heq
       match run with
+      | .awaits_ack (ack_ok := ack) .. =>
+        obtain rfl := output.Planned.Segment.inj heq
+        exact plan_text_zero_of_plan_ack bR bM eR eM r0 (some _) _ ack rfl
+      | .awaits .. => cases heq
       | .limited_transmit (lt_ok := hlt) .. =>
         have e := output.Planned.Segment.inj heq; rw [e] at hlt
         have goLt : ∀ o, TcpEffect.PlanLimitedTransmitRun bR bM eR eM r0 0#u64 o →

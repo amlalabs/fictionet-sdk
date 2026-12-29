@@ -28,7 +28,7 @@ theorem «fictionet_layer_tcp.alive.Conn.keep_alive_due»
     {x0 : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.keep_alive_due_effect
 
 end TcpRowKept

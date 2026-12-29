@@ -175,7 +175,6 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey deviceMtu s
   obtain ⟨-, -, hnm0, -, -⟩ := emit_send_wf C
   have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := hnm0
   have hend_ge : s'.built.plan.seq.val ≤ e1.val := by rw [hcur.end_val]; omega
-  have hnext' := hcur.next_val
   have hmax' := hcur.max_val
   -- SND.NXT = SND.MAX before gives SND.NXT = SND.MAX after.
   have eqKeep : row.incarnation.send.next = row.incarnation.send.max →
@@ -183,12 +182,15 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey deviceMtu s
     intro heq
     have hv : row.incarnation.send.next.val = row.incarnation.send.max.val := by rw [heq]
     apply UScalar.eq_of_val_eq
-    rw [hnext', hmax']
-    split
-    · rename_i hes
-      have : e1.val = s'.built.plan.seq.val := by rw [hes]
+    have from_ := hcur.next_sent.from_
+    have within := hcur.next_sent.within
+    have past := hcur.next_sent.past
+    rw [hmax']
+    by_cases hes : e1 = s'.built.plan.seq
+    · have : e1.val = s'.built.plan.seq.val := congrArg UScalar.val hes
       omega
-    · omega
+    · have := past hes
+      omega
   have hstate : row'.incarnation.state = .SynSent ↔ row.incarnation.state = .SynSent := by
     rw [C.hpost.state_eq]
     split
@@ -206,11 +208,12 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey deviceMtu s
       apply hne
       apply UScalar.eq_of_val_eq
       change row'.incarnation.send.next.val = row'.incarnation.send.max.val
-      rw [hnext', hmax']
+      rw [hmax']
       have hne1 : ¬ e1 = s'.built.plan.seq := fun hes => by
         have : e1.val = s'.built.plan.seq.val := by rw [hes]
         omega
-      rw [ite_eq_right hne1]
+      have past := hcur.next_sent.past hne1
+      have within := hcur.next_sent.within
       omega
     · omega
   · change row'.incarnation.congestion.repair = .Sack

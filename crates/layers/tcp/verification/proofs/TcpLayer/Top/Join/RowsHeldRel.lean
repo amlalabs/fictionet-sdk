@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.SendHeldRecords
+import TcpLayer.Lemmas.NoHangs.Fixed.Host
 import TcpLayer.Top.Join.InPlace.Names
 import TcpLayer.Top.Join.RowsKeptSendHeld
 import TcpLayer.Top.Join.SettleRel
@@ -22,13 +23,14 @@ theorem OpenResolutionRelWithSettle.of_rowsHeld
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
     (held : RowsHeld mem laws s rows) :
     OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu { s with rows := rows } log h := by
-  obtain ⟨kept, crossed, top, names, waits, trace, history, waiting, holds, lost⟩ := related
+  obtain ⟨kept, crossed, top, names, waits, trace, history, waiting, holds, lost, skips, runs⟩ := related
   obtain ⟨cs, reads, ⟨inv, records⟩, notBefore, due⟩ := top.witness
   obtain ⟨after, inv1, notBefore1, due1⟩ := tcpTopRel_of_rowsHeld held top.toRel reads inv notBefore due
   have same := RowsKept.of_rowsHeld held
   exact ⟨kept, crossed,
     ⟨after.kept, after.clock_inv, after.host_queue,
       ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩,
-    names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same, lost⟩
+    names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same, lost, skips,
+    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.TableKept.of_rowsHeld laws held).runs).trans runs⟩
 
 end TcpLayerTopJoin

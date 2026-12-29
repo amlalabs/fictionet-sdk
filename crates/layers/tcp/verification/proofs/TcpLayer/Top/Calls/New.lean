@@ -3,6 +3,7 @@ import TcpLayer.Effect.Tcp.SetDeviceMtu
 import TcpLayer.Lemmas.Reads.NewTotal
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Start.ResolutionWaiters
+import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Calls.Relation
 
 /-! # The constructor: `Tcp::new`, then the cookie key, then the device's IP MTU
@@ -34,6 +35,10 @@ structure TcpInit (M Bf Rn Rw Ow : Type) where
   cookieKey : Option TcpCookieKey
   deviceMtu : StartMtu
 
+/-- What the host is made with: the configuration, and the places of each row's run table. -/
+noncomputable abbrev TcpInit.host (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) : TcpHostConfig :=
+  tcpHostConfig mem c.config c.arenas.rows
+
 /-- `Tcp::new`, `Tcp::set_cookie_key` when there is a key, `Tcp::set_device_mtu`. -/
 def startTcp (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :
     Result (Option (Tcp M Bf Rn Rw Ow)) := do
@@ -52,7 +57,7 @@ the empty log with nothing crossed. When it gives one is `startTcp_some_iff`. -/
 theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (counts : Counts mem) :
     Starts (startTcp mem)
-      (fun c s log h => TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s log h) := by
+      (fun c s log h => TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s log h) := by
   intro c
   obtain ⟨o, made, -⟩ := new_answers laws counts c.config c.arenas c.key
   cases o with
@@ -94,7 +99,7 @@ theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
         (TcpLayerTopStart.tcp_new_inv_plus_keyed mem laws.buf laws.runs laws.rows laws.owed c.config
           c.arenas c.key s₀ s₁ made c.cookieKey c.deviceMtu.val installed _ placed
           c.deviceMtu.property)
-        (untagged.on_device placed)
+        (untagged.on_device placed) (new_rowRuns laws made installed placed)
 
 /-- The constructor gives a host exactly when the configuration and the arenas fit (`Fits`). -/
 theorem startTcp_some_iff (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

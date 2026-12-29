@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.ep_round_ack»
     {ack : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.ep_round_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.ep_round_ack_eq
 
 end TcpRowKept

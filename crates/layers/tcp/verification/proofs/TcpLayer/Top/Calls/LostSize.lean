@@ -24,7 +24,7 @@ theorem TcpRel.lost_size (rel : TcpRel mem laws config key cookieKey deviceMtu s
     {e : CallsEv Msg} (here : e ∈ project l)
     (lost : e = .unsentSeg nm pair tx more (.tooLarge limit) true ∨ ∃ t, e = .pathLimited nm pair t limit tx more true) :
     (limit < 48 ∨ tx.bytes.length ≤ limit) ∧ tx.bytes.length ≤ tcpDeviceMms .v4 deviceMtu.val := by
-  obtain ⟨-, _, inv, -, _, -, -, -, -, due⟩ := rel
+  obtain ⟨-, _, inv, -, _, -, -, -, -, due, -⟩ := rel
   obtain ⟨_, reads, -⟩ := inv.witness
   obtain ⟨fits, plain⟩ : (limit < 48 ∨ tx.bytes.length ≤ limit) ∧ PlainTx tx := by
     rcases lost with rfl | ⟨_, rfl⟩

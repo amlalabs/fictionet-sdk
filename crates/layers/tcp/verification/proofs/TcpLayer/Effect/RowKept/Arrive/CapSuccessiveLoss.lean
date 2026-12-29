@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.cap_successive_loss»
     {prev_ssthresh : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.cap_successive_loss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una prev_cwnd prev_ssthresh = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.cap_successive_loss_effect
 
 end TcpRowKept

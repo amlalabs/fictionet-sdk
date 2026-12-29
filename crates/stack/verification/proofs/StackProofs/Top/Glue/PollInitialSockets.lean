@@ -4,6 +4,7 @@ import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Tcp.New
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Start.ResolutionWaiters
+import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Step.New
 import UdpLayer.Top.CallForm
@@ -232,14 +233,15 @@ theorem tcp_new_open_resolution_with_settle_start
     let laws : TcpLayerTopInv.TcpStorageLaws Tcp := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
     TcpLayerTopRowsInvPlus.TcpTopInvPlus Tcp laws tcpCfg tcpKey cookieKey deviceMtu tcpHost [] [] ∧
     TcpLayerTop.RowsUntagged Tcp tcpHost.rows ∧
-    TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp laws tcpCfg tcpKey cookieKey deviceMtu
+    TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp laws (TcpProtoSpec.HostCalls.tcpHostConfig Tcp tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
       tcpHost [] [] := by
   intro laws
   have hTop := TcpLayerTopStart.tcp_new_inv_plus_keyed Tcp hTBuf hTRuns hTRows hTOwed
     tcpCfg tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed tcpHost onDevice mtuRange
   have hUntag := (TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice
-  exact ⟨hTop, hUntag, TcpLayerTopJoin.OpenResolutionRelWithSettle.start hTop hUntag⟩
+  exact ⟨hTop, hUntag, TcpLayerTopJoin.OpenResolutionRelWithSettle.start hTop hUntag
+    (TcpTop.new_rowRuns laws startTcp installed onDevice)⟩
 
 /-- Convert standard `RowsLawful` into `UdpLayerSim.RowsOk`. -/
 theorem udp_new_rowsOk (hURows : RowsLawful udpRowOps) :

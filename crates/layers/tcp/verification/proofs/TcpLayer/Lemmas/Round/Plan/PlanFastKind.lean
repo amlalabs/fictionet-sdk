@@ -169,12 +169,13 @@ theorem new_cold_kind (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : Fast
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     NewPlanKind c pl := by
   cases (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit hlt =>
+  | awaits_ack _ ack => exact Or.inl (planQuiet_of_ack iR iM eR eM c pl ack)
+  | limited_transmit _ hlt =>
     exfalso
     obtain ⟨⟨_, credit, _⟩, _, _⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl hlt
     exact credit F.limited
-  | initial _ hiw hinit =>
+  | initial _ _ hiw hinit =>
     cases (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp hinit with
     | cold_tx _ htx => exact new_tx_kind iR iM eR eM c u true pl F htx
     | hot_pos hclear _ _ _ =>
@@ -185,7 +186,7 @@ theorem new_cold_kind (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : Fast
       exfalso
       have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask F.cold
       exact tail.right ⟨hiw, hclear⟩
-  | tx _ _ htx => exact new_tx_kind iR iM eR eM c u false pl F htx
+  | tx _ _ _ htx => exact new_tx_kind iR iM eR eM c u false pl F htx
 
 /-- `plan_no_resend` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_kind (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)

@@ -39,6 +39,7 @@ import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.RecordWindow
 import TcpLayer.Effect.Arrive.CloseRow
+import TcpLayer.Effect.Arrive.IngestSackBlocks
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -269,22 +270,8 @@ theorem cap_successive_loss_kc (x d : conn.Conn B E) (una cwnd thresh : U64)
 theorem ingest_sack_kc (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (inspect b : Bool) (newUna : U64)
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect newUna = ok (b, d)) : Kc d = Kc x := by
-  unfold arrive.Conn.ingest_sack_blocks at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨mid, run, h⟩ := bind_ok_inv h
-  have midStorage : Kc mid = Kc x := by
-    split at run
-    · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ _ _ run
-      rfl
-    · rw [← ok_inj run]
-  obtain ⟨_, refresh, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh).trans midStorage
+  obtain ⟨_, _, _, -, refresh⟩ := TcpEffect.ingest_sack_blocks_shape h
+  exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh :)
 
 theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
     {ended newSack : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended newSack = ok d) : Kc d = Kc x := by

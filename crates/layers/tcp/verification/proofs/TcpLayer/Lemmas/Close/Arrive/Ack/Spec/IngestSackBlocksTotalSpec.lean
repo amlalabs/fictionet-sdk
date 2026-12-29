@@ -11,12 +11,16 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Scoreboard.FirstHoleTotal
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
+import TcpLayer.Lemmas.Sack.IngestMoved
+import TcpLayer.Lemmas.Sack.SkipSacked
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Scoreboard
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
@@ -325,200 +329,73 @@ theorem runs_add_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
       (.mk run),
     inv, capacity⟩
 
-private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize)
-    (hlen : len.val ≤ rows.length) (max : U64) :
-    ∀ fuel (cur : U64) (i : Usize), len.val - i.val ≤ fuel → i.val ≤ len.val →
-      ∃ ab : U64 × U64, TcpEffect.FirstHoleLoopRun rows len max (cur, i) ab := by
-  have h1u : (1#usize).val = 1 := rfl
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro cur i hfuel _
-    have hge : ¬ (i < len) := by change ¬ (i.val < len.val); omega
-    exact ⟨(cur, max), .done (.past hge)⟩
-  | succ k ih =>
-    intro cur i hfuel hile
-    by_cases hlt : i < len
-    · have hltv : i.val < len.val := hlt
-      obtain ⟨run, hrun⟩ := slice_index_total rows i (by omega)
-      have hmaxU := usize_max_ge_slice_len rows
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by omega))
-      by_cases h1 : run.«end» <= cur
-      · obtain ⟨ab, hrec⟩ := ih cur i1 (by omega) (by omega)
-        exact ⟨ab, .step (.skip hlt hrun h1 hi1) hrec⟩
-      · by_cases h2 : run.start > cur
-        · obtain ⟨m, hm⟩ : ∃ m, seq.min64 run.start max = ok m := ⟨_, TcpEffect.min64_eq _ _⟩
-          exact ⟨(cur, m), .done (.gap hlt hrun h1 h2 hm)⟩
-        · by_cases h3 : run.«end» >= max
-          · exact ⟨(max, max), .done (.covered hlt hrun h1 h2 h3)⟩
-          · obtain ⟨ab, hrec⟩ := ih run.«end» i1 (by omega) (by omega)
-            exact ⟨ab, .step (.advance hlt hrun h1 h2 h3 hi1) hrec⟩
-    · exact ⟨(cur, max), .done (.past hlt)⟩
-
-theorem runs_first_hole_total {E : Type}
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (fr max : U64)
-    (hlen : r.len.val ≤ (lwE.view r.rows).length) :
-    ∃ a b : U64, assemble.Runs.first_hole eR eM r fr max = ok (a, b) := by
-  by_cases hge : fr >= max
-  · exact ⟨fr, fr, (TcpEffect.runs_first_hole_effect eR eM r fr max (fr, fr)).mpr
-      (.mk (lwE.as_ref r.rows) ((TcpEffect.first_hole_effect (lwE.view r.rows) r.len fr max (fr, fr)).mpr
-        (.empty hge)))⟩
-  · have h0u : (0#usize).val = 0 := rfl
-    obtain ⟨⟨a, b⟩, hloop⟩ := first_hole_loop_total (lwE.view r.rows) r.len hlen max r.len.val fr 0#usize
-      (by omega) (Nat.zero_le _)
-    exact ⟨a, b, (TcpEffect.runs_first_hole_effect eR eM r fr max (a, b)).mpr
-      (.mk (lwE.as_ref r.rows) ((TcpEffect.first_hole_effect (lwE.view r.rows) r.len fr max (a, b)).mpr
-        (.scan hge hloop)))⟩
+/-- The rounds over the blocks of a segment always answer on a well-formed scoreboard. -/
+private theorem ingest_fold_total (lwE : PoolProofs.Lawful eR eM) {sndUna sndMax last una : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {inspect : Bool} {limit i : Usize}
+    {before : assemble.Runs E × Bool × Bool} (low : sndUna.val < seq.LIMIT.val) (four : limit.val ≤ 4)
+    (board : TcpLayerSackInv.RunsInv lwE before.1 (una.val + 1) sndMax.val) :
+    ∃ after, Loop.LoopFold limit (TcpEffect.IngestSackStep eR eM sndUna sndMax sack inspect last una) i before after := by
+  induction left : limit.val - i.val generalizing i before with
+  | zero => exact ⟨before, .done (by omega)⟩
+  | succ _ ih =>
+    have below : i.val < limit.val := by omega
+    have inside : i.val < sack.val.length := by rw [sack.property]; exact Nat.lt_of_lt_of_le below four
+    obtain ⟨next, inc, value⟩ := Loop.loopIndex_next i limit below
+    have read : Array.index_usize sack i = ok sack.val[i.val] := by
+      unfold Array.index_usize
+      simp [List.getElem?_eq_getElem inside]
+    have limit_val := seq.LIMIT_val
+    obtain ⟨start, lift_left, -⟩ := ok_of_spec (lift_seq_spec sndUna sack.val[i.val].left (by omega))
+    obtain ⟨stop, lift_right, -⟩ := ok_of_spec (lift_seq_spec sndUna sack.val[i.val].right (by omega))
+    have one : ∃ mid, TcpEffect.IngestSackStep eR eM sndUna sndMax sack inspect last una i before mid := by
+      by_cases valid : una < start ∧ start < stop ∧ stop ≤ sndMax
+      · obtain ⟨above, nonempty, within⟩ := valid
+        obtain ⟨_, _, add, -, -⟩ := runs_add_total eR eM lwE before.1 start stop _ _ board above within
+        by_cases plain : inspect = false ∨ before.2.2 = true
+        · exact ⟨_, .add_plain read lift_left lift_right above nonempty within plain add⟩
+        · simp only [not_or, Bool.not_eq_false, Bool.not_eq_true] at plain
+          obtain ⟨_, _, hole, -⟩ := TcpLayerScoreboard.runs_first_hole_total lwE before.1 board.1
+            (TcpEffect.greater start before.1.dropped) stop
+          exact ⟨_, .add_inspect read lift_left lift_right above nonempty within plain.1 plain.2 hole add⟩
+      · exact ⟨_, .skip read lift_left lift_right valid⟩
+    obtain ⟨_, st⟩ := one
+    exact (ih (TcpLayerSackInv.ingest_step_board st board).1 (by omega)).imp fun _ rest => .step below st inc rest
 
 /-- SACK ingestion always returns on a well-formed scoreboard. It reports
-whether new data was learned and may reset the fast recovery round counter. -/
+whether new data was learned, may reset the fast recovery round counter, and
+moves SND.NXT past the runs there. -/
 theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : U8) (inspect : Bool) (new_una : U64)
     (hinv : TcpLayerSackInv.SackBoardInv lwE c)
     (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) :
-    ∃ (learned : Bool) (sk : assemble.Runs E) (segments : U64) (mask : U8),
+    ∃ (learned : Bool) (sk : assemble.Runs E) (segments : U64) (mask : U8) (nxt : U64),
       let c' := { c with
-        sacked := sk, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := mask }
+        sacked := sk, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := mask,
+        incarnation.send.next := nxt }
       arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect new_una = ok (learned, c') ∧
       TcpLayerSackInv.SackBoardInv lwE c' ∧
       (lwE.view sk.rows).length = (lwE.view c.sacked.rows).length ∧
       (mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound c' := by
-  let sending := c.incarnation.send
-  let last := c.incarnation.send_cold.ep_last_seq
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  have hfour : (4#usize).val = 4 := rfl
-  have husize_max : 4 ≤ UScalar.max UScalarTy.Usize := by
-    rw [UScalar.max_def]
-    rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-  have hloop_total (limit : Usize) (hlimit : limit.val ≤ 4) :
-      ∀ k (j : Usize) (runs : assemble.Runs E) (covered learned : Bool),
-        limit.val - j.val = k → j.val ≤ limit.val →
-        TcpLayerSackInv.RunsInv lwE runs (sending.una.val + 1) sending.max.val →
-        ∃ runs' covered' learned',
-          arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect new_una limit
-              last covered j learned = ok (sending, runs', covered', learned') ∧
-          TcpLayerSackInv.RunsInv lwE runs' (sending.una.val + 1) sending.max.val ∧
-          (lwE.view runs'.rows).length = (lwE.view runs.rows).length := by
-    intro k
-    induction k with
-    | zero =>
-      intro j runs covered learned hk hj hruns
-      have hnot : ¬ (j < limit) := by change ¬ (j.val < limit.val); omega
-      rw [arrive.Conn.ingest_sack_blocks_loop]
-      exact ⟨runs, covered, learned, by simp only [hnot, ↓reduceIte], hruns, rfl⟩
-    | succ k ih =>
-      intro j runs covered learned hk hj hruns
-      have hjval : j.val < limit.val := by omega
-      have hlt : j < limit := hjval
-      have hindex : j.val < sack.val.length := by have := sack.property; omega
-      have hblock : Array.index_usize sack j = ok sack.val[j.val] := by
-        unfold Array.index_usize
-        simp [List.getElem?_eq_getElem hindex]
-      obtain ⟨left, hleft, _⟩ := ok_of_spec
-        (lift_seq_spec sending.una sack.val[j.val].left (by dsimp [sending]; omega))
-      obtain ⟨right, hright, _⟩ := ok_of_spec
-        (lift_seq_spec sending.una sack.val[j.val].right (by dsimp [sending]; omega))
-      have hone : (1#usize).val = 1 := rfl
-      obtain ⟨j', hnext, hnextv⟩ :=
-        ok_of_spec (UScalar.add_spec (x := j) (y := 1#usize) (by omega))
-      rw [arrive.Conn.ingest_sack_blocks_loop]
-      simp only [hlt, ↓reduceIte, hblock, bind_ok, hleft, hright]
-      by_cases valid : ((left > sending.una) && (left < right)) && (right <= sending.max)
-      · have bounds := valid
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at bounds
-        have hlo : sending.una.val + 1 ≤ left.val := bounds.1.1
-        have hhi : right.val ≤ sending.max.val := bounds.2
-        obtain ⟨added, next, hadd, hnextinv, hcap⟩ :=
-          runs_add_total eR eM lwE runs left right _ _ hruns hlo hhi
-        have hnew : ∃ learned2 : Bool,
-            (if (inspect && decide (¬ learned = true)) && decide (left > new_una) then do
-              let i1 ← seq.max64 left runs.dropped
-              let (lo, hi) ← assemble.Runs.first_hole eR eM runs i1 right
-              let b ← if lo < hi then ok true else ok learned
-              ok (runs, b)
-            else ok (runs, learned)) = ok (runs, learned2) := by
-          by_cases hcond : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = true
-          · simp only [hcond, ↓reduceIte]
-            obtain ⟨m, hm⟩ : ∃ m, seq.max64 left runs.dropped = ok m := ⟨_, TcpEffect.max64_eq _ _⟩
-            obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs m right hruns.1
-            by_cases hlt2 : lo < hi
-            · exact ⟨true, by simp only [hm, bind_ok, hhole, uncurry_apply_pair, hlt2, ↓reduceIte]⟩
-            · exact ⟨learned, by simp only [hm, bind_ok, hhole, uncurry_apply_pair, hlt2, ↓reduceIte]⟩
-          · have hcondF : ((inspect && decide (¬ learned = true)) && decide (left > new_una)) = false :=
-              Bool.eq_false_iff.mpr hcond
-            exact ⟨learned, by simp only [hcondF, Bool.false_eq_true, ↓reduceIte]⟩
-        obtain ⟨learned2, hisNew⟩ := hnew
-        obtain ⟨runs', covered', learned', hrec, hruns', hcap'⟩ :=
-          ih j' next
-            (covered || ((left <= last) && (last < right)))
-            learned2 (by omega) (by omega) hnextinv
-        refine ⟨runs', covered', learned', ?_, hruns', hcap'.trans hcap⟩
-        simp only [valid, ↓reduceIte, hisNew, bind_ok, hadd, uncurry_apply_pair, hnext, hrec]
-      · obtain ⟨runs', covered', learned', hrec, hruns', hcap⟩ :=
-          ih j' runs covered learned (by omega) (by omega) hruns
-        exact ⟨runs', covered', learned', by simp only [valid, Bool.false_eq_true,
-          ↓reduceIte, bind_ok, uncurry_apply_pair, hnext, hrec], hruns', hcap⟩
-  let count := UScalar.cast .Usize sack_len
-  let limit := if count <= 4#usize then count else 4#usize
-  have hlimit : limit.val ≤ 4 := by
-    dsimp only [limit]
-    split
-    · exact ‹count ≤ 4#usize›
-    · exact hfour.le
-  have hlimitResult : (if count <= 4#usize then ok count else ok 4#usize) = ok limit := by
-    dsimp only [limit]
-    split <;> rfl
-  obtain ⟨runs, covered, learned, hloop, hruns, hcap⟩ :=
-    hloop_total limit hlimit limit.val 0#usize c.sacked false false (by simp) (Nat.zero_le _) hinv
-  let boarded := { c with sacked := runs }
-  let checked : Result (conn.Conn B E) :=
-    match c.incarnation.congestion.recovery with
-    | .Fast => arrive.Conn.ep_round_check iR iM eR eM boarded covered
-    | .None | .Timeout => ok boarded
-  have hround : ∃ segments : U64,
-      checked = ok { boarded with incarnation.send_cold.ep_seg_sent := segments } := by
-    unfold checked
-    cases c.incarnation.congestion.recovery
-    · exact ⟨c.incarnation.send_cold.ep_seg_sent, rfl⟩
-    · exact ep_round_check_total iR iM eR eM boarded covered
-    · exact ⟨c.incarnation.send_cold.ep_seg_sent, rfl⟩
-  obtain ⟨segments, hround⟩ := hround
-  obtain ⟨mask, hmask, hdeferred, hsound⟩ :=
-    refresh_cold_mask_spec iR iM eR eM { boarded with incarnation.send_cold.ep_seg_sent := segments }
-  refine ⟨learned, runs, segments, mask, ?_, hruns, hcap, hdeferred, hsound⟩
-  have hboard (mode : congestion.Recovery) (same : c.incarnation.congestion.recovery = mode) :
-      { boarded with incarnation.congestion.recovery := mode } = boarded := by
-    rw [← same]
-  have follows :
-      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect new_una =
-        Std.bind checked (fun next =>
-          Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM next) (fun masked => ok (learned, masked))) := by
-    unfold arrive.Conn.ingest_sack_blocks
-    change (if UScalar.cast .Usize sack_len <= 4#usize
-      then ok (UScalar.cast .Usize sack_len) else ok 4#usize) = ok limit at hlimitResult
-    dsimp only [sending, last] at hloop
-    simp only [lift, bind_ok]
-    rw [hlimitResult, bind_ok, hloop, bind_ok]
-    simp only [uncurry_apply_pair]
-    dsimp only [checked]
-    cases recovery : c.incarnation.congestion.recovery <;>
-      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.true_eq,
-        Bool.false_eq_true, ↓reduceIte]
-    all_goals
-      first
-      | exact congrArg
-          (fun next => Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM next)
-            (fun masked => ok (learned, masked))) (hboard _ recovery)
-      | exact congrArg
-          (fun next => Std.bind (arrive.Conn.ep_round_check iR iM eR eM next covered)
-            (fun checkedRow => Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM checkedRow)
-              (fun masked => ok (learned, masked)))) (hboard _ recovery)
-  rw [follows, hround, bind_ok, hmask, bind_ok]
+      ColdMaskSound c' ∧
+      TcpLayerSackInv.FirstUnsacked lwE { c with sacked := sk } nxt := by
+  have above := TcpEffect.greater_val c.incarnation.send.una new_una
+  obtain ⟨pruned, prune, kept, -⟩ := TcpLayerTopCloseArriveUnaSpec.runs_prune_below_total lwE c.sacked
+    (TcpEffect.greater c.incarnation.send.una new_una) _ _ hinv (by omega)
+  obtain ⟨⟨runs, covered, learned⟩, fold⟩ := ingest_fold_total eR eM lwE huna_lim
+    (TcpEffect.ingestSackLimit_le sack_len) (i := 0#usize) (before := (pruned, false, false)) kept
+  obtain ⟨board, size⟩ := TcpLayerSackInv.ingest_sack_board prune fold hinv
+  obtain ⟨segments, -, shape⟩ := TcpEffect.ingestSackRound_shape c runs covered
+  obtain ⟨nxt, skip, first⟩ := TcpLayerSackInv.skip_sacked_total (iR := iR) (iM := iM) board
+  obtain ⟨mask, refresh, deferred, sound⟩ := refresh_cold_mask_spec iR iM eR eM
+    { TcpEffect.ingestSackRound c runs covered with incarnation.send.next := nxt }
+  have run := (TcpEffect.ingest_sack_blocks_effect iR iM eR eM c sack sack_len inspect new_una _).mpr
+    (.run prune fold skip refresh)
+  rw [shape] at run board first deferred sound
+  exact ⟨learned, runs, segments, mask, nxt, run, board, size, deferred, sound,
+    ⟨first.from_, first.within, first.passed, first.free⟩⟩
 
 /-- `handle_ece` keeps `ece_owed` and never clears the timer hold; it sets the
 hold only on a cut at one segment (RFC 3168 section 6.1.2). -/

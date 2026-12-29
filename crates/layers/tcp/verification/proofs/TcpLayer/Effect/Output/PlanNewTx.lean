@@ -8,7 +8,7 @@ import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 `plan_new_tx` plans a new transmission on a cold or constrained path:
 - Under an active ECN timer hold (`ecn.timer_hold = true`), it delegates to
   `plan_ecn_hold`.
-- Otherwise it computes `data_mss_cold`, `ts_byte_room`, `ep_holds_new`, and
+- Otherwise it computes `next_mss`, `ts_byte_room`, `ep_holds_new`, and
   `ep_repairing`, and tests `planNewTxCanSend`.
   - When allowed, it computes `text` via `PlanNewTxText` (zero if no unsent or
     timestamp room, otherwise `sendable_counted` or `sendable_unsent` clamped by
@@ -165,7 +165,7 @@ inductive PlanNewTxRun (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
       PlanNewTxRun self unsent counted out
   | send {mss tsRoom text : U64} {epHolds epRepairing fin : Bool}
       (no_hold : self.incarnation.ecn.timer_hold = false)
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (ep_holds_ok : output.Conn.ep_holds_new iR iM eR eM self = ok epHolds)
       (ep_rep_ok : output.Conn.ep_repairing iR iM eR eM self = ok epRepairing)
@@ -178,7 +178,7 @@ inductive PlanNewTxRun (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
           flags := planNewTxFlags unsent text fin })
   | zero_text {mss tsRoom text : U64} {epHolds epRepairing : Bool} {out : output.Planned}
       (no_hold : self.incarnation.ecn.timer_hold = false)
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (ep_holds_ok : output.Conn.ep_holds_new iR iM eR eM self = ok epHolds)
       (ep_rep_ok : output.Conn.ep_repairing iR iM eR eM self = ok epRepairing)
@@ -190,7 +190,7 @@ inductive PlanNewTxRun (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
       PlanNewTxRun self unsent counted out
   | held_by_ep {mss tsRoom : U64} {epHolds epRepairing : Bool} {out : output.Planned}
       (no_hold : self.incarnation.ecn.timer_hold = false)
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (ep_holds_ok : output.Conn.ep_holds_new iR iM eR eM self = ok epHolds)
       (ep_rep_ok : output.Conn.ep_repairing iR iM eR eM self = ok epRepairing)
@@ -449,7 +449,7 @@ private def body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
   if self.incarnation.ecn.timer_hold
   then output.Conn.plan_ecn_hold iR iM eR eM self unsent
   else
-    let mss ← output.Conn.data_mss_cold iR iM eR eM self
+    let mss ← output.Conn.next_mss iR iM eR eM self
     let ts_room ← output.Conn.ts_byte_room iR iM eR eM self
     let ep_holds ← output.Conn.ep_holds_new iR iM eR eM self
     let ep_rep ← output.Conn.ep_repairing iR iM eR eM self

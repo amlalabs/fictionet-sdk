@@ -7,6 +7,7 @@ import FictionetLayerTcp
 import TcpSegment
 import TcpProtoSpec.Cubic
 import TcpProtoSpec.SackRecovery
+import TcpProtoSpec.Endpoint.SackedSkip
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
@@ -362,7 +363,19 @@ theorem sackedBlocksSinceRto_same {q : List (Entry Message)} (h : Same a a' (pro
   have h1 : Same a a' (proj r) := same_pe1 h hpe
   cases e with
   | received x m =>
-    simp only [sackHistStep, sndState_agreed_same a a' (proj r) h1, sndState_snoc_same a a' h1]
+    simp only [sackHistStep, validSackBlocks, sndState_agreed_same a a' (proj r) h1, sndState_snoc_same a a' h1]
+  | _ => rfl
+
+theorem sackedRuns_same (places : Nat) {q : List (Entry Message)} (h : Same a a' (proj q)) :
+    sackedRuns places a q = sackedRuns places a' q := by
+  unfold sackedRuns
+  apply foldl_congr_mem
+  intro pe hpe acc
+  obtain ⟨r, e⟩ := pe
+  have h1 : Same a a' (proj r) := same_pe1 h hpe
+  cases e with
+  | received x m =>
+    simp only [sackRunsStep, validSackBlocks, sndState_agreed_same a a' (proj r) h1, sndState_snoc_same a a' h1]
   | _ => rfl
 
 theorem sackIsLost_same {q : List (Entry Message)} (h : Same a a' (proj q)) (y : UInt32) :

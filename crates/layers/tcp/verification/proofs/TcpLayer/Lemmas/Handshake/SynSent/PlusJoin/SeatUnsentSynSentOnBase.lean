@@ -246,7 +246,7 @@ theorem seat_unsent_synSent_on_base
             (row' := rowSeat) rfl]
           exact last.of_kept (fun _ lastInc hr0 =>
             TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := row.now) (start := start)
-              hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
+              hr0 (Or.inl state) maxIss hUnaIss (rows.slot_wf at_ row slot).sack_board (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
               (TcpLayerTopRowsInvPlusPrepare.earliestOutstanding_none_of_unsent
                 (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rows slot four
                   lastInc).2.2.2 four maxIss))

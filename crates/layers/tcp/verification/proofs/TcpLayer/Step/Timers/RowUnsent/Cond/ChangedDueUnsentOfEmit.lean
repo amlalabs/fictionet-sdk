@@ -557,19 +557,26 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
                exact hto }
        case timer_resend_cursor =>
          intro four t
-         obtain ⟨owed, rxt, -⟩ := h.2.1.timer_resend_cursor four t
+         obtain ⟨owed, rxt⟩ := h.2.1.timer_resend_cursor four t
          have t' : after.incarnation.congestion.recovery = .Timeout := t
          have atMax : (refusedRow after).send.next = after.send.max := by
            simp only [refusedRow, conn.Conn.send, t']
          refine ⟨.inl (owed.resolve_right fun first =>
-             Nat.not_lt.mpr (hto t first.1) ((h.1.resent_sync four).2.2.2.2 t)), fun acked => ?_, fun below => ?_⟩
-         · rw [atMax]
-           exact (rxt acked).trans nextMax
-         · rw [atMax] at below
-           exact absurd below (Nat.lt_irrefl _)),
+             Nat.not_lt.mpr (hto t first.1) ((h.1.resent_sync four).2.2.2.2 t)), fun acked => ?_⟩
+         rw [atMax]
+         exact (rxt acked).trans nextMax),
    h.2.2.1.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => rfl),
-   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.sack_crossed,
-    fun four hf hmax => by
+   { h.2.2.2 with
+    cursor := fun four => by
+      have old := h.2.2.2.cursor four
+      cases hr : after.incarnation.congestion.recovery with
+      | Timeout =>
+        have atMax : (refusedRow after).send.next = after.send.max := by simp only [refusedRow, conn.Conn.send, hr]
+        exact .of_max (by rw [atMax]; exact Nat.le_refl _)
+          (old.toSendMark.of_same id rfl (by rw [atMax]; exact nextMax) id rfl)
+      | None | Fast =>
+        exact old.of_positions id rfl (by simp only [refusedRow, conn.Conn.send, hr]) rfl rfl rfl
+    first_owed := fun four hf hmax => by
       cases hr : after.incarnation.congestion.recovery with
       | Timeout =>
         exact absurd hmax (Nat.not_lt.mpr (hto hr hf))
@@ -584,8 +591,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
       | Fast =>
         rcases h.2.2.2.first_owed four hf hmax with h1 | ⟨n1, -⟩
         · exact Or.inl h1
-        · exact absurd hr n1,
-    h.2.2.2.sack_dups_le, h.2.2.2.sack_dups_idle⟩⟩
+        · exact absurd hr n1 }⟩
 
 theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -631,6 +637,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       after.congestion.mss = row.congestion.mss ∧
       after.send.next = row.send.next ∧ after.send.max = row.send.max ∧
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
+    (cursor : TcpLayerSackInv.SendCursor (runsLaw laws) row → TcpLayerSackInv.SendCursor (runsLaw laws) after)
     (hto : occ = true → after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val)
     (nextMax : after.send.next.val ≤ after.send.max.val)
@@ -646,7 +653,7 @@ theorem recordsInv_after_unsent {occ : Bool}
   have hrec_after : RowRecords deviceMtu (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore hmax hfirst⟩
+      rowSackCong_after_emit hs0 hcore hmax hfirst cursor⟩
   exact recordsInv_after H hold
     (rowRecords_unsentAfterSent after _ hrec_after hto nextMax)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)

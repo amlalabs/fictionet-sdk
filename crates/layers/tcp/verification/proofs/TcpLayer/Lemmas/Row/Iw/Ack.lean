@@ -138,7 +138,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
   subst hs1e
   obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   simp only [uncurry_apply_pair] at hgo
-  have hself1 : self1.congestion = x.congestion ∧ self1.send = { x.send with max_window := mw } ∧
+  have hself1 : self1.congestion = x.congestion ∧ (∃ next, self1.send = { x.send with max_window := mw, next := next }) ∧
       self1.agreed.ecn = x.agreed.ecn ∧ self1.cc = x.cc ∧ ColdMaskSound self1 ∧
       self1.state = x.state := by
     split at h1
@@ -152,10 +152,10 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       obtain ⟨e1, -, e3, -, e5, e6, e7, sound, -⟩ :=
         TcpLayerTopHandshakeSynRecvGoCong.ingest_sack_blocks_cc lwE ingested hsacked hlim
-      exact ⟨e1, e3, congrArg conn.Agreed.ecn e6, e7, sound, e5⟩
+      exact ⟨e1, ⟨_, e3⟩, congrArg conn.Agreed.ecn e6, e7, sound, e5⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, hcms, rfl⟩
-  obtain ⟨s1Cong, s1Send, s1Ecn, s1Cc, s1Sound, s1State⟩ := hself1
+      exact ⟨rfl, ⟨_, rfl⟩, rfl, rfl, hcms, rfl⟩
+  obtain ⟨s1Cong, ⟨next, s1Send⟩, s1Ecn, s1Cc, s1Sound, s1State⟩ := hself1
   have s1Wf : CongestionWf self1.congestion self1.cc.cubic := by rw [s1Cong, s1Cc]; exact hwfc
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hee : e = self1.agreed.ecn := by
@@ -170,7 +170,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
       self2.congestion.recovery = x.congestion.recovery ∧
       x.congestion.mss.val ≤ self2.congestion.cwnd.val ∧
       x.congestion.mss.val ≤ self2.congestion.ssthresh.val ∧
-      self2.send = { x.send with max_window := mw } ∧ self2.state = x.state ∧
+      self2.send = { x.send with max_window := mw, next := next } ∧ self2.state = x.state ∧
       ((b2 && b3) = false → self2.congestion = x.congestion ∧
         (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) := by
     cases hb : (b2 && b3)

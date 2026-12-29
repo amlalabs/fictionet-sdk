@@ -194,11 +194,11 @@ theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn 
     (hlim : r.incarnation.send.una.val < seq.LIMIT.val) :
     r'.congestion = r.congestion ∧
       r'.send_cold = { r.send_cold with ep_seg_sent := r'.send_cold.ep_seg_sent } ∧
-      r'.send = r.send ∧ r'.settings = r.settings ∧ r'.state = r.state ∧ r'.agreed = r.agreed ∧
+      r'.send = { r.send with next := r'.send.next } ∧ r'.settings = r.settings ∧ r'.state = r.state ∧ r'.agreed = r.agreed ∧
       r'.cc = r.cc ∧ ColdMaskSound r' ∧ r'.send_buffer = r.send_buffer ∧
       r'.rtt_config = r.rtt_config ∧ r'.rtt = r.rtt ∧ TcpLayerSackInv.SackBoardInv lwE r' ∧
       r'.ecn = r.ecn := by
-  obtain ⟨learned', sk, segments, mask, hrun, board, -, -, sound⟩ :=
+  obtain ⟨learned', sk, segments, mask, _, hrun, board, -, -, sound, -⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE r sack sack_len
       insp newUna hinv hlim
   rw [hrun] at h

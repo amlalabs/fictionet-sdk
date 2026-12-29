@@ -798,11 +798,11 @@ theorem onTime_backoff_of_step
 #print axioms rtoAfter_backoff
 #print axioms reducedThisWindow_backoff
 #print axioms report_stall_backoff
-/-- An RTO backoff empties the SACK history (RFC 2018 section 5.1: the
+/-- An RTO backoff empties what the peer reported (RFC 2018 section 5.1: the
 `.timerExpired` clears it, and the entries after it are no arrival). -/
-theorem sackedBlocks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+theorem sackReport_rtoBackoff {M : Type} (places : Nat) (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cong : Option CongestionVars) (cr na rep : Bool) :
-    sackedBlocksSinceRto a (tr ++ rtoBackoffEntries t cong cr na rep) = [] := by
+    TcpLayerTopRowSack.sackReport places a (tr ++ rtoBackoffEntries t cong cr na rep) = ([], []) := by
   have hq : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), ∀ t', e ≠ .timerExpired t' := by
     intro e he t' h
     rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases h
@@ -810,9 +810,9 @@ theorem sackedBlocks_rtoBackoff {M : Type} (a : Agreed) (tr : List (Entry M)) (t
       e = .received x m → x.d.action ≠ .process := by
     intro e he x m h
     rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases h
-  rw [append_backoff_eq, TcpLayerTopRowSack.sackedBlocks_append a _ _ hq hr,
-    TcpLayerTopRowSack.sackedBlocks_timeout]
+  rw [append_backoff_eq, TcpLayerTopRowSack.sackReport_append places a _ _ hq hr,
+    TcpLayerTopRowSack.sackReport_timeout]
 
-#print axioms sackedBlocks_rtoBackoff
+#print axioms sackReport_rtoBackoff
 
 end TcpLayerTopTimersTickRtoRmiLog

@@ -328,9 +328,7 @@ theorem emit_reads_after_fw1_keep
     have hnv : row'.incarnation.send.next.val = row'.incarnation.send.iss.val := congrArg UScalar.val hn'
     have hi1 : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
       congrArg UScalar.val hcore.send_iss_eq
-    have hnx := hcur.next_val
-    have hnle : row.incarnation.send.next.val ≤ row'.incarnation.send.next.val := by
-      rw [hnx]; split <;> omega
+    have hnle : row.incarnation.send.next.val ≤ row'.incarnation.send.next.val  := hcur.next_sent.from_
     have hn0 : row.incarnation.send.next = row.incarnation.send.iss :=
       UScalar.eq_of_val_eq (by omega)
     refine ⟨hn0, ?_⟩
@@ -352,7 +350,7 @@ theorem emit_reads_after_fw1_keep
       have hsv := congrArg UScalar.val hseq
       have hne : end1 ≠ s'.built.plan.seq := fun e => by
         have := congrArg UScalar.val e; omega
-      simp only [hne, ↓reduceIte] at hnx
+      have past := hcur.next_sent.past hne
       omega
 
 theorem emit_reads_after_rto

@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.output.Conn.sent_zwp»
     {now : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan «end» now = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.sent_zwp_eq
 
 end TcpRowKept

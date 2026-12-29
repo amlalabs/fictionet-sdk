@@ -28,7 +28,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.syn_acked»
     {seg : arrive.Seg}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.syn_acked_effect
 
 end TcpRowKept

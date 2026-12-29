@@ -265,7 +265,10 @@ theorem prepareStepPlus_of_plus_inputs
       TcpLayerTopTimersBurstHost.prepare_some_spec now hd rel run
     · obtain ⟨hbound, hemit, hunsent, hdef⟩ :=
         resetAfterPrepare_plus now hd H run hreset kept
-      exact ⟨hbound, trivial, onTime, hemit,
+      exact ⟨hbound, trivial, onTime,
+        fun out len =>
+          let ⟨after, out', es', emitted, sameLen, rel', atTime, onTime', _⟩ := hemit out len
+          ⟨after, out', es', emitted, sameLen, rel', atTime, onTime'⟩,
         fun f => (hunsent f).imp fun _ => .imp fun _ ⟨run, kept, atTime, onTime, _⟩ =>
           ⟨run, kept, atTime, onTime⟩,
         hdef.imp fun _ after => ⟨_, after⟩⟩

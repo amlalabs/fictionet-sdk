@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.ack_before_syn_ack»
     {x0 : arrive.Reply}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.ack_before_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.ack_before_syn_ack_effect
 
 end TcpRowKept

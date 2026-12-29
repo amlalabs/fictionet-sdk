@@ -448,8 +448,11 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-    hrec1.2.2.2.of_same_hist id rfl (fun _ => by
-      rw [hag2, hent2, sackedBlocksSinceRto_snoc]; rfl) rfl (Nat.le_refl _) rfl
+    hrec1.2.2.2.of_same_hist id rfl (fun _ places => by
+      rw [hag2, hent2]
+      exact TcpLayerTopRowSack.sackReport_append places _ _ _
+        (fun e he _ => by rw [List.mem_singleton.mp he]; nofun)
+        (fun e he _ _ same => by rw [List.mem_singleton.mp he] at same; cases same)) rfl (Nat.le_refl _)
       (fun four hf hmax => (hrec1.2.2.2.first_owed four hf hmax).elim
         (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
       (fun four => by

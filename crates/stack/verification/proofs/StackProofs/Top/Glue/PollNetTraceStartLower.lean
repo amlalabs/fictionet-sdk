@@ -90,7 +90,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
         simp [_root_.Link.Calls.linkLayerConfig, LinkConstants.default_unreachable]
       link := pack, linkRfc := form, linkRel := related
       ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
-      tcpCfg := start.tcpCfg, tcpKey := start.tcpKey, cookieKey := start.cookieKey
+      tcpCfg := TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
+      tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer, udpRows := udp.udpRows }
   let m : PublicModel p :=
     { base, applied := start.fresh.cx.addressing, linkTarget := 0#u64, linkLog := events, linkEvents := []

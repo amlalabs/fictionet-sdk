@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Sack.TablePlaces
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 
 /-! # TCP's bound on silent moves at one time
@@ -93,12 +94,13 @@ noncomputable def placeTicks (t : Rw) (k : Nat) : Nat :=
     TcpLayerTopTimersBurst.rowVal mem t (capTicks mem) k
   else 0
 
-/-- The arena counts of `s`, and the send buffer capacity of each of its places, are those
-of `s₁`. -/
+/-- The arena counts of `s`, and the send buffer capacity and the scoreboard's places of each of its places, are
+those of `s₁`. -/
 structure Fixed (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
   rows : rowCount mem s = rowCount mem s₁
   owed : owedPlaces mem s = owedPlaces mem s₁
   ticks : placeTicks mem s.rows = placeTicks mem s₁.rows
+  runs : TcpLayerSackInv.tablePlaces mem s.rows = TcpLayerSackInv.tablePlaces mem s₁.rows
 
 theorem rowCount_of_eq {s : Tcp M Bf Rn Rw Ow} {n : Usize}
     (h : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :

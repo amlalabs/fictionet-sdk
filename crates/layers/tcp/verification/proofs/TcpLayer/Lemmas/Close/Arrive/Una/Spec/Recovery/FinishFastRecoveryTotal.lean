@@ -11,6 +11,7 @@ import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Scoreboard.FirstHoleTotal
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -103,7 +104,7 @@ theorem sack_recovery_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             (.window_full hedge hpipe hflight hcw' hnf (Nat.lt_of_not_le hbud) hpm hlt),
           hcwle, (fun h => by cases h), floor⟩
       · obtain ⟨i1, hi1, _⟩ := TcpEffect.max64_exists c.incarnation.send.una c.incarnation.send_cold.rxt
-        obtain ⟨a, b, hfh⟩ := runs_first_hole_total eR eM lwE c.sacked i1 edge hsacked.len_le
+        obtain ⟨a, b, hfh, -⟩ := TcpLayerScoreboard.runs_first_hole_total lwE c.sacked hsacked.len_le i1 edge
         by_cases hge : b ≤ a
         · exact ⟨conn.Resend.No, cw', c.incarnation.send_cold.room,
             (TcpEffect.sack_recovery_effect iR iM eR eM c _).mpr

@@ -18,15 +18,12 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}
 
 theorem onTime_resolution {l : List (CallsEv Msg)} {e : ResolutionEvent} {t : Nat}
-    (allowed : (formWithResolution Msg cfgOf secret tolPpm cfg cookies settled).Allowed (l ++ [.resolution e]))
-    (passed : (formWithResolution Msg cfgOf secret tolPpm cfg cookies settled).latest l ≤ t) :
-    OnTime (formWithResolution Msg cfgOf secret tolPpm cfg cookies settled) l [.resolution e] t t := by
-  rintro ⟨suffix, own, later, finished, -⟩
-  obtain ⟨base, _, trace⟩ := allowed
-  refine recoverable_with_resolution trace (recoverable_of_report_queue base ?_ ?_ ?_
-    (fun _ _ => List.mem_append_left _) (fun _ runs => runs.append) ⟨suffix, own, later, finished⟩)
-  · rw [resolution_latest] at passed
-    rw [latest_append]
+    (allowed : (form Msg cfgOf secret tolPpm cfg cookies settled).Allowed (l ++ [.resolution e]))
+    (passed : (form Msg cfgOf secret tolPpm cfg cookies settled).latest l ≤ t) :
+    OnTime (form Msg cfgOf secret tolPpm cfg cookies settled) l [.resolution e] t t := by
+  refine recoverable_of_report_queue allowed ?_ ?_ ?_ (fun _ _ => List.mem_append_left _)
+    fun _ runs => runs.append
+  · rw [latest_append]
     exact Nat.max_le.mpr ⟨passed, Nat.zero_le _⟩
   · rw [toHostLog_append]
     exact List.append_nil _

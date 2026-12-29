@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.user.Conn.close»
     {x0 : core.result.Result Unit user.CallError}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.close_effect
 
 end TcpRowKept

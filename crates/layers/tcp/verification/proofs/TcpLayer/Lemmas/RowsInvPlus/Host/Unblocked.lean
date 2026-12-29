@@ -100,7 +100,7 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest),
-      { h3 with }, { h4 with }⟩,
+      { h3 with }, { h4 with cursor := fun four => (h4.cursor four).of_same id rfl rfl rfl }⟩,
     orphan_deadline := h.orphan_deadline.of_frame rfl rfl rfl rfl
     retry := by retry_kept }
 

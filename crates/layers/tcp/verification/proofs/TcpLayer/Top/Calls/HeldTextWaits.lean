@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.InPlace.Step
@@ -36,8 +37,8 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
   | true =>
     have ⟨_, _, base, _⟩ := rel
     obtain ⟨s', run, kept, -⟩ := held_text_waits_plus now untimed base
-    obtain ⟨es, after, timed, onTime⟩ := OpenResolutionRelWithSettle.of_rows_step now rel (crossed := []) rfl nofun
-      (kept.taken (taken := 0))
+    obtain ⟨es, after, timed, onTime⟩ := OpenResolutionRelWithSettle.of_rows_step now rel (crossed := []) rfl nofun rfl
+      (kept.taken (taken := 0)) (TcpLayerNoHangs.held_text_waits_kept laws run (.refl s)).table.runs
       fun lasting base names => by
         obtain ⟨_, again, _, after, timed, onTime⟩ := held_text_waits_plus now untimed base
         obtain rfl := Library.ok_inj (run.symm.trans again)

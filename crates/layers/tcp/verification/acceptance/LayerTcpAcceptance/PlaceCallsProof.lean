@@ -21,8 +21,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- A call that leaves the lesson, on `LessonRel`. -/
 theorem LessonRel.made (given : LessonRel mem laws c s l h) {now : U64} {q : HostQ} {a : HostA}
-    (same : s'.too_big = s.too_big) (made : Made c (SizedRel mem laws c) l h now q a s') :
-    Made c (LessonRel mem laws c) l h now q a s' :=
+    (same : s'.too_big = s.too_big) (made : Made mem c (SizedRel mem laws c) l h now q a s') :
+    Made mem c (LessonRel mem laws c) l h now q a s' :=
   let ⟨es, kept, at_, onTime⟩ := made
   ⟨es, ⟨kept, (given.2.of_same same).append es _⟩, at_, onTime⟩
 

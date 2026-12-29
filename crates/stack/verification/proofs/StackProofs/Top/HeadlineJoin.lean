@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Top.CallForm.ClosedResolution
 import TcpLayer.Lemmas.Start.ResolutionWaiters
 import TcpLayer.Top.Join.ResolutionCallbacks
+import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Join.ResolutionMeets
 import IpLayer.Top.Join.MeetsRfcJoin
 
@@ -558,7 +559,7 @@ theorem iface_reach_joined_open_api
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -591,12 +592,13 @@ theorem iface_reach_joined_open_api
   have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
   let laws : TcpLayerTopInv.TcpStorageLaws tcpMem := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
-  let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws tcpCfg tcpKey cookieKey deviceMtu
+  let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
-  have openStart := TcpLayerTopJoin.OpenResolutionRel.start start₃ cleared
+  have openStart : Rel₃ _ [] [] :=
+    .start start₃ cleared (TcpTop.new_rowRuns laws startTcp installed onDevice)
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
-    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := tcpCfg)
+    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows))
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
@@ -753,7 +755,7 @@ theorem stack_reach_joined_open_api
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -786,12 +788,13 @@ theorem stack_reach_joined_open_api
   have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
   let laws : TcpLayerTopInv.TcpStorageLaws tcpMem := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
-  let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws tcpCfg tcpKey cookieKey deviceMtu
+  let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
-  have openStart := TcpLayerTopJoin.OpenResolutionRel.start start₃ cleared
+  have openStart : Rel₃ _ [] [] :=
+    .start start₃ cleared (TcpTop.new_rowRuns laws startTcp installed onDevice)
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
-    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := tcpCfg)
+    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows))
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)

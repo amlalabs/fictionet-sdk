@@ -118,7 +118,8 @@ theorem seated_row {cs : List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {ro
         fin_sent := fun at_ sent => (finUnsent at_ sent).elim
         matched := ⟨inc, last, seatedMatches, generation⟩ } }
   · exact records.of_kept
-      (fun other known kept => seat_syn_iss_rowRecords kept opening maxIss unaIss noHandoff isDue le_rfl rfl finUnsent
+      (fun other known kept => seat_syn_iss_rowRecords kept opening maxIss unaIss wf.sack_board noHandoff isDue le_rfl rfl
+        finUnsent
         (Option.some.inj (last.symm.trans known) ▸ earliestOutstanding_none_of_unsent matched four maxIss))
       (retry := fun retry fourSeat inc last =>
         have before := wf.flight.beforeSyn maxIss

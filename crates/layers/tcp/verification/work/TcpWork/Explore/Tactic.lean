@@ -271,6 +271,25 @@ def runsField? (e : Expr) : Option Char :=
     if i == 18 then some 'e' else if i == 14 then some 's' else none
   | _ => none
 
+/-- The field of a row that the table `e` is, or that the walk knows `e` to have come from: a fact bounds the length of
+`e` by that of such a field. -/
+partial def runsFieldFrom? (e : Expr) : MetaM (Option Char) := do
+  if let some field := runsField? e then return some field
+  unless e.isFVar do return none
+  let tableOf? (len : Expr) : Option Expr := do
+    guard (len.isAppOfArity ``Aeneas.Std.UScalar.val 2)
+    let field := len.getArg! 1
+    guard (field.isAppOfArity ``fictionet_layer_tcp.assemble.Runs.len 2)
+    return field.getArg! 1
+  for d in (← getLCtx) do
+    let ty ← instantiateMVars d.type
+    unless ty.isAppOfArity ``LE.le 4 && tableOf? (ty.getArg! 2) == some e do continue
+    let bound := ty.getArg! 3
+    unless bound.isAppOfArity ``HAdd.hAdd 6 do continue
+    let some table := tableOf? (bound.getArg! 4) | continue
+    if let some field ← runsFieldFrom? table then return some field
+  return none
+
 /-- The growth a call's `keeps` lemma states, by the arguments of the call. -/
 def deltaOf (n : Name) (args : Array Expr) : MetaM KVec := do
   unless (← getEnv).contains (n ++ `keeps) do return {}
@@ -288,7 +307,7 @@ def deltaOf (n : Name) (args : Array Expr) : MetaM KVec := do
   if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Shrinks 4 then return {}
   if ty.isAppOfArity ``fictionet_layer_tcp.Counted.RunsGrows 4 then
     let k ← num (ty.getArg! 3)
-    let fields := args.filterMap runsField?
+    let fields ← args.filterMapM runsFieldFrom?
     if fields.contains 'e' && !fields.contains 's' then return { e := k }
     if fields.contains 's' && !fields.contains 'e' then return { s := k }
     -- A table that is not a row's: the walk's base is a table, its growth `e`.

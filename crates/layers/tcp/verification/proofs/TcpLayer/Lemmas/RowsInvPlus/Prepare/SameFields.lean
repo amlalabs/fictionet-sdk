@@ -233,9 +233,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     case timer_resend_cursor =>
       intro f t
       rw [hcong] at t
-      obtain ⟨owed, rxt, cur⟩ := hrd0.timer_resend_cursor (hft.mp f) t
+      obtain ⟨owed, rxt⟩ := hrd0.timer_resend_cursor (hft.mp f) t
       rw [hsend, hscold]
-      refine ⟨?_, rxt, cur⟩
+      refine ⟨?_, rxt⟩
       rcases hresend with e | e
       · rw [show r1.resend = r0.resend from e]; exact owed
       · exact .inl e
@@ -294,8 +294,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
   · exact hpath0.of_same (fun f t => ⟨hft.mp f, by rw [hstate] at t; exact t⟩) (by rw [hends])
       (by rw [hscold]) (by rw [hcong]) (by rw [hag]) (fun _ => rfl) (sm := by rw [hag]) (ss := fun h => by rwa [hstate] at h)
       (tw := TcpLayerTopRowPath.RowPathCong.tw_same hstate)
-  · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
-      (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked]) (by
+  · exact hsack0.of_same_hist hft.mp hsacked (fun _ _ => rfl) (congrArg (·.una) hsend)
+      (Nat.le_of_eq (by rw [hsend])) (by
         rcases hresend with hr | hr
         · exact hsack0.first_owed.frame (es := []) hft.mp
             (fun hf => by
@@ -311,6 +311,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
             rw [hr]; intro h; cases h))
       (fun four => by rw [hscold]; exact hsack0.sack_dups_le (hft.mp four))
       (Nat.le_of_eq (congrArg (fun sc => sc.sack_dups.val) hscold))
+      fun old => old.of_same (.of_state hstate) hsend (congrArg (·.rxt) hscold) hsacked
 
 end RowDeferredPlus
 

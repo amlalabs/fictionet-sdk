@@ -23,12 +23,15 @@ def sentHasFin (plan : output.Plan) : U64 := core.convert.num.FromU64Bool.from (
 /-- Updated `send.next` after transmitting a segment spanning `[plan.seq, endSeq)`. -/
 def sentNextSeq (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : U64 :=
   if (endSeq != plan.seq) && decide (endSeq > self4.incarnation.send.next) then endSeq else self4.incarnation.send.next
-/-- Row with `send.next`, `send.max`, and `flight` updated when `ACK` is clear. -/
+/-- Row with `send.next`, `send.max`, and `flight` updated. -/
 abbrev sentWithSend (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) (f1 : flight.Flight E) : conn.Conn B E :=
   { self4 with
     incarnation := { self4.incarnation with
       send := { self4.incarnation.send with next := sentNextSeq self4 plan endSeq, max := sentMaxSeq self4 endSeq } },
     flight := f1 }
+/-- Whether SND.NXT may stand on reported text: the segment uses sequence space and ends below SND.MAX. -/
+def sentSkips (moved : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : Bool :=
+  (endSeq != plan.seq) && decide (moved.incarnation.send.next < moved.incarnation.send.max)
 /-- Whether clearing the delayed-ACK timer changes the timer schedule. -/
 def sentAckTimerChanged (self4 : conn.Conn B E) (idle : Bool) : Bool :=
   if self4.incarnation.timers.ack != seq.FAR then true else idle
@@ -37,18 +40,15 @@ theorem sentAckTimerChanged_eq_false (row : conn.Conn B E) (idle : Bool) :
   by_cases same : row.incarnation.timers.ack = seq.FAR <;> simp [sentAckTimerChanged, same]
 
 /-- Row passed to `offered` when `ACK` is set and `SYN` is clear. -/
-abbrev sentPreOffered (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) (f1 : flight.Flight E) : conn.Conn B E :=
-  { self4 with
-    incarnation := { self4.incarnation with
-      ack_owed := false, last_ack_sent := self4.incarnation.recv.next,
-      timers := { self4.incarnation.timers with ack := seq.FAR },
-      send := { self4.incarnation.send with next := sentNextSeq self4 plan endSeq, max := sentMaxSeq self4 endSeq },
-      recv := { self4.incarnation.recv with unacknowledged := 0#u8 } },
-    flight := f1 }
+abbrev sentPreOffered (moved : conn.Conn B E) : conn.Conn B E :=
+  { moved with
+    incarnation := { moved.incarnation with
+      ack_owed := false, last_ack_sent := moved.incarnation.recv.next,
+      timers := { moved.incarnation.timers with ack := seq.FAR },
+      recv := { moved.incarnation.recv with unacknowledged := 0#u8 } } }
 /-- Row passed to `offered_syn` after committing the SYN-ACK's congestion and ECN fields. -/
-abbrev sentPreOfferedSyn (self4 : conn.Conn B E) (plan : output.Plan) (endSeq prevMax : U64)
-    (f1 : flight.Flight E) : conn.Conn B E :=
-  let row := sentPreOffered self4 plan endSeq f1
+abbrev sentPreOfferedSyn (moved : conn.Conn B E) (plan : output.Plan) (prevMax : U64) : conn.Conn B E :=
+  let row := sentPreOffered moved
   let fields := sentSynAckFields row plan.seq prevMax
   { row with incarnation := { row.incarnation with
       congestion := { row.incarnation.congestion with cwnd := fields.1 },

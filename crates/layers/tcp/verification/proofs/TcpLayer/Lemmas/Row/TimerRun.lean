@@ -23,11 +23,8 @@ theorem not_inRun_empty (pos : Nat) : ¬ InRun assemble.Run.EMPTY pos :=
 end TcpLayerTopInv
 
 /-- In timeout recovery nothing is owed again, or the first octet is, which goes into a closed window from
-SND.UNA; past the SYN the segments sent again end at or below SND.NXT; and SND.NXT, while below SND.MAX, is at
-most one octet past SND.UNA or the end of what the timer sent again. -/
+SND.UNA; and past the SYN the segments sent again end at or below SND.NXT. -/
 def TcpLayerTopTimersTickRtoOk.TimerResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.congestion.recovery = .Timeout →
     (row.resend = .No ∨ (row.resend = .First ∧ row.send.next = row.send.una ∧ row.send.una ≠ row.send.iss)) ∧
-    (row.send.una ≠ row.send.iss → row.send_cold.rxt.val ≤ row.send.next.val) ∧
-    (row.send.next.val < row.send.max.val →
-      row.send.next.val ≤ max (row.send.una.val + 1) row.send_cold.timer_resent.end.val)
+    (row.send.una ≠ row.send.iss → row.send_cold.rxt.val ≤ row.send.next.val)

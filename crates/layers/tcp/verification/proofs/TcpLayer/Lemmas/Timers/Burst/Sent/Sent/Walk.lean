@@ -154,11 +154,7 @@ private theorem sent_send_work (sil : SentSilent now c c1 built.plan)
       (rowSendProgress c1 ≤ rowSendProgress c ∧ PlanPathRetryProgress c built.plan) ∨
       probeWork now c1 < probeWork now c := by
   have next_lt := next_max.trans_lt max_lt
-  have next_ge : c.incarnation.send.next.val ≤ c1.incarnation.send.next.val := by
-    rw [cursor.next_val]
-    split
-    · exact Nat.le_refl _
-    · exact Nat.le_max_right _ _
+  have next_ge := cursor.next_sent.from_
   by_cases further : c.incarnation.send.next.val < c1.incarnation.send.next.val
   · exact .inl (rowSendProgress_lt_of_next_lt c c1 work.syn (by omega))
   have next : c1.incarnation.send.next.val = c.incarnation.send.next.val := by omega
@@ -183,8 +179,8 @@ private theorem sent_send_work (sil : SentSilent now c c1 built.plan)
       have value := cursor.end_val
       rw [same] at value
       omega
-    have value := cursor.next_val
-    rw [ite_eq_right used, cursor.end_val] at value
+    have reached := cursor.next_sent.past used
+    have value := cursor.end_val
     omega
   · have rank : resendRank c1 < resendRank c := by
       unfold resendRank; rw [resendFirst first, first]; exact Nat.zero_lt_one
@@ -250,10 +246,8 @@ theorem sent_row_progress
   obtain ⟨endSeq, cursor⟩ := sent_cursor iR iM eR eM now c c1 built h
   have work := sent_work sil (iss_una.trans una_max)
     (by rw [cursor.max_val]; exact Nat.le_max_right _ _) fun went => by
-      rw [cursor.una, cursor.next_val]
-      split
-      · exact went
-      · exact went.trans_le (Nat.le_max_right _ _)
+      rw [cursor.una]
+      exact went.trans_le cursor.next_sent.from_
   rcases sent_answers sil with less | ⟨answers, answered⟩
   · exact .ordinary (.inl less)
   have timers := work.ticking answered

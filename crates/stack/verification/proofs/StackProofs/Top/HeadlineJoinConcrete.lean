@@ -90,7 +90,7 @@ theorem iface_reach_joined_open_api_borrowed
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig borrowTcpMemory tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (borrowUdpMemory boot).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (borrowUdpMemory boot).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -192,7 +192,7 @@ theorem stack_reach_joined_open_api_borrowed
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig borrowTcpMemory tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (borrowUdpMemory boot).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (borrowUdpMemory boot).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -294,7 +294,7 @@ theorem iface_reach_joined_open_api_vec
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig vecTcpMemory tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (vecUdpMemory boot).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (vecUdpMemory boot).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -396,7 +396,7 @@ theorem stack_reach_joined_open_api_vec
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val ipLimits.slots.val)
       IpLayerHost.ipChoices
-    let r₃ := TcpLayerTopJoin.openResolutionForm tcpCfg deviceMtu tcpKey cookieKey
+    let r₃ := TcpLayerTopJoin.openResolutionForm (TcpProtoSpec.HostCalls.tcpHostConfig vecTcpMemory tcpCfg tcpArenas.rows) deviceMtu tcpKey cookieKey
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> (vecUdpMemory boot).AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> (vecUdpMemory boot).AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr

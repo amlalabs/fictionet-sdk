@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.conn.Conn.set_challenge_ack_limit»
     {limit : Std.U32}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_challenge_ack_limit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self limit = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.fictionet_layer_tcp.conn.Conn.set_challenge_ack_limit_eq
 
 end TcpRowKept

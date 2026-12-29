@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.HostSackedSkip
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Host.Reopens
 import TcpLayer.Lemmas.Data.General.Go.Syns
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Input.Observers
@@ -40,6 +41,11 @@ theorem sizeCalls_hostLog (nm : Nat) (pair : Lookup.Pair AddressesRoutes.Address
     (tx : Tx) (more : SendMore) (current : Option CongestionVars) :
     toHostLog (sizeCalls nm pair t L tx more current) =
       (sizeReductionHostTags pair t L current).map (HostEv.conn nm) := by
+  cases current <;> rfl
+
+theorem sizeCalls_sendsNoText (nm : Nat) (pair : Lookup.Pair AddressesRoutes.Address) (t L : Nat)
+    (tx : Tx) (more : SendMore) (current : Option CongestionVars) :
+    SendsNoText (sizeCalls nm pair t L tx more current) := by
   cases current <;> rfl
 
 theorem sizeCalls_time (nm : Nat) (pair : Lookup.Pair AddressesRoutes.Address) (t L : Nat)

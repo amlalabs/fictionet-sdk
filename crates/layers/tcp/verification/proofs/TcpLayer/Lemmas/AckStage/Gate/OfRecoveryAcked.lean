@@ -738,44 +738,5 @@ theorem record_window_gate (x d : conn.Conn B E) (position ack window : U64)
       send_cold := rfl, limited_bit := rfl,
       congestion := rfl, initial_window_bit := rfl }
 
-theorem ingest_loop_send (s : conn.Sending)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (newUna : U64) (limit : Usize)
-    (last : U64) : ∀ (n : Nat) (i : Usize) (r : assemble.Runs E) (cov l : Bool)
-      (out : conn.Sending × assemble.Runs E × Bool × Bool),
-      limit.val - i.val = n →
-      arrive.Conn.ingest_sack_blocks_loop eR eM s r sack insp newUna limit last cov i l = ok out →
-      out.1 = s := by
-  intro n
-  induction n with
-  | zero =>
-    intro i r cov l out hn h
-    rw [arrive.Conn.ingest_sack_blocks_loop] at h
-    split at h
-    · rename_i lt
-      have : i.val < limit.val := lt
-      omega
-    · rw [← ok_inj h]
-  | succ n ih =>
-    intro i r cov l out hn h
-    rw [arrive.Conn.ingest_sack_blocks_loop] at h
-    by_cases lt : i < limit
-    · simp only [lt, ↓reduceIte] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨r1, c1, l1⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      have lt' : i.val < limit.val := lt
-      obtain ⟨i1', hi1', hv⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.add_spec (x := i) (y := 1#usize) (by
-          have := limit.hBounds; scalar_tac))
-      rw [hi1'] at hi1
-      obtain rfl := ok_inj hi1
-      have hone : (1#usize).val = 1 := rfl
-      exact ih i1' r1 c1 l1 out (by omega) h
-    · simp only [lt, ↓reduceIte] at h
-      rw [← ok_inj h]
-
 end Steps
 end TcpLayerTopAckStageGate

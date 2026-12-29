@@ -455,11 +455,12 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
   exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
-    (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
+    (fun _ => TcpLayerTopRowSack.sackReport_not_agreed _ _ _ (by
       change sackAgreed inc'.proto = false
       rw [hproto']
       exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
     (fun _ => by change row'.send_cold.sack_dups = 0#u8; rw [hcold, conn.SendCold.EMPTY_eq])
+    (fun _ => .of_zero (by change row'.send_cold.rxt = 0#u64; rw [hcold, conn.SendCold.EMPTY_eq]))
 
 /-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -610,7 +611,7 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   refine ⟨rowRecovery_frame recovery [] (by rr_parts_by []) RFld.all
       (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
     path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
-    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed sack.sack_dups_le (Nat.le_refl _)⟩
+    sack.of_same_hist id rfl (fun _ _ => rfl) rfl (Nat.le_refl _) sack.first_owed sack.sack_dups_le (Nat.le_refl _)⟩
   refine RowReads.frame reads [.reopenFromTw] (by parts_same) [] (by xparts_same)
     RObs.all (RObs.kept_of_eq rfl _) [.SynReceived] (by
       change accepted.state ∈ [.SynReceived]

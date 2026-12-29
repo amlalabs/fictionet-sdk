@@ -13,7 +13,7 @@ variable {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Opt
 
 /-- The empty log is finished as it stands: no event of the host is owed. -/
 theorem finished_start : (tcpForm config key cookieKey deviceMtu).Finished [] := by
-  refine ⟨⟨?_, _, ResolutionTrace.empty⟩, trivial⟩
+  refine ⟨⟨?_, ⟨_, ResolutionTrace.empty⟩, fun _ _ _ named => nomatch named⟩, trivial⟩
   exact HostCalls.form_finished_nil (cookies := tcpCookieTags cookieKey)
 
 /-- The rules ask nothing by time 0 of a host that did nothing. -/

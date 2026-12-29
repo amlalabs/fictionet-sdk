@@ -587,7 +587,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (s' := ({ ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }))
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    (rs := []) (hloss := fun _ _ h => nomatch h) (step := TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss))
+    (rs := []) (hloss := fun _ _ h => nomatch h) (step := TcpEffect.arrive_open_general_with_timer hgen (fun _ => env.una_iss) (hRows.slot_wf at_ row hslot).sack_board)
     hRel hR hRows hcs_nm hm1 F.clock_eq.symm rfl kept hfresh (fun _ he => nomatch he)
     hreads hostF.generation hostF.ends hnc' hnl' hostF.clock hostF.deferred hostF.advice hnone
     hsome hok fields.rto_est

@@ -34,6 +34,7 @@ Every host call steps the clock and then writes one row back where
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpLayerSackInv (tablePlaces tablePlaces_of_read tablePlaces_some)
 
 set_option autoImplicit false
 
@@ -48,7 +49,7 @@ theorem named_mut_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow}
     (h : stream.Tcp.named_mut mem s slot = ok (o, restore)) (hq : HostKept mem s₁ s)
     (r : Option (conn.Conn Bf Rn))
-    (same : ∀ row r', o = some row → r = some r' → TcpRowKept.RowKept r' row) :
+    (same : ∀ row r', o = some row → r = some r' → TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst r' row) :
     HostKept mem s₁ (restore r) := by
   cases (TcpEffect.named_mut_effect mem s slot o restore).mp h with
   | missing lookup => exact hq.of_frame (.none laws lookup)
@@ -89,6 +90,21 @@ theorem TableKept.of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow
     (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows₁) : TableKept mem s.rows rows₁ where
   count := held.count
   ticks := placeTicks_of_rowsHeld laws held
+  runs := funext fun u => by
+    obtain ⟨old, _, before, -⟩ := laws.rows.1 s.rows u
+    obtain ⟨next, _, after, -⟩ := laws.rows.1 rows₁ u
+    rw [tablePlaces_of_read after, tablePlaces_of_read before]
+    cases next with
+    | some row' =>
+      obtain ⟨row, read, _, rfl, -⟩ := held.back u row' after
+      obtain rfl := Library.ok_inj (before.symm.trans read)
+      rfl
+    | none =>
+      cases old with
+      | none => rfl
+      | some row =>
+        obtain ⟨_, read, -⟩ := held.fwd u row before
+        cases Library.ok_inj (after.symm.trans read)
   rows i row' read := by
     obtain ⟨row, before, _, rfl, -⟩ := held.back i row' read
     exact ⟨row, before, .same rfl rfl, .same rfl⟩
@@ -205,30 +221,31 @@ theorem host_set_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {n
     {x : fictionet_interface_streams.tcp.TcpHostAnswer} (h : Tcp.host_set mem s now nm setting = ok (x, s'))
     (p : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   have counts {t} (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) (ticks : placeTicks mem t = placeTicks mem s.rows) :
-      Fixed mem s₁ { s with rows := t } := p.of_frame count rfl ticks
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) (ticks : placeTicks mem t = placeTicks mem s.rows)
+      (runs : tablePlaces mem t = tablePlaces mem s.rows) :
+      Fixed mem s₁ { s with rows := t } := p.of_owed count rfl ticks runs
   rw [TcpEffect.Tcp.host_set_eq] at h
   obtain ⟨⟨row, back⟩, slot, h⟩ := Library.bind_ok_inv h
   cases row with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact counts (count_none laws slot) (ticks_none laws slot)
+    exact counts (count_none laws slot) (ticks_none laws slot) (by rw [laws.rows.2.2.2 _ _ _ slot])
   | some row =>
     obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     split at h
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-      exact counts (count_some laws slot row) (ticks_some laws slot rfl)
+      exact counts (count_some laws slot row) (ticks_some laws slot rfl) (tablePlaces_some laws slot rfl)
     · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
       obtain ⟨row', applied, h⟩ := Library.bind_ok_inv h
-      have storage := TcpRowKept.apply_setting_storage applied
+      obtain ⟨storage, runs⟩ := TcpRowKept.apply_setting_sizes applied
       obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
       split at h
       · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-        exact counts (count_some laws slot _) (ticks_some laws slot storage)
+        exact counts (count_some laws slot _) (ticks_some laws slot storage) (tablePlaces_some laws slot runs)
       · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-        exact counts (count_some laws slot _) (ticks_some laws slot storage)
+        exact counts (count_some laws slot _) (ticks_some laws slot storage) (tablePlaces_some laws slot runs)
 
 /-- The call offers ECN on a connection. -/
 def OffersEcn (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop := ∃ slot, call = .Set slot (.Ecn true)

@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.reset»
     {self : conn.Conn B E}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpLayerReset.reset_effect
 
 end TcpRowKept

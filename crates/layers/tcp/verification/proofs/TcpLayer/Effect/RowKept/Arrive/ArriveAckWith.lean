@@ -30,7 +30,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.arrive_ack_with»
     {x0 : arrive.Step}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.arrive_ack_with_effect
 
 end TcpRowKept

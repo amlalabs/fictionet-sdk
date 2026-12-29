@@ -122,7 +122,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       subst hr0e
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
-      obtain ⟨learned', sk, segments, mask, hrun, _, _, _, _⟩ :=
+      obtain ⟨learned', sk, segments, mask, _, hrun, _, _, _, _⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.state := conn.State.Established,

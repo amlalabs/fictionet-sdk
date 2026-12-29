@@ -658,7 +658,7 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       not_closed := by rw [state]; intro h; cases h
       not_listen := by rw [state]; intro h; cases h
       now_eq := by rw [clk]; exact hnow
-      timer := (TcpEffect.arrive_open_general_with_timer hrun env.syn_una).at_now
+      timer := (TcpEffect.arrive_open_general_with_timer hrun env.syn_una (hRows.slot_wf at_ c hslot).sack_board).at_now
       deferred := defbit
       reports_none := fun hn => (hnone hn).2
       reports_some := hsome

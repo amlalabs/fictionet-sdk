@@ -675,7 +675,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reply
     }
 
-    /// Records incoming SACK blocks in `sacked` (RFC 2018 / RFC 6675).
+    /// Records the SACK blocks of an ACK of `new_una` in `sacked` (RFC 2018 /
+    /// RFC 6675), and moves SND.NXT past the text they report there. The runs
+    /// the ACK passes leave first, so their places are free for its blocks. A
+    /// block that starts at or below the new SND.UNA records nothing, as in
+    /// Linux (`tcp_is_sackblock_valid`).
     #[cold]
     #[inline(never)]
     fn ingest_sack_blocks(
@@ -688,6 +692,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
         let last = self.incarnation.send_cold.ep_last_seq;
+        let una = max64(self.incarnation.send.una, new_una);
+        self.sacked.prune_below(una);
         let mut covered = false;
         let mut i = 0;
         let mut learned = false;
@@ -695,15 +701,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let block = sack[i];
             let left = lift_seq(self.incarnation.send.una, block.left);
             let right = lift_seq(self.incarnation.send.una, block.right);
-            if (left > self.incarnation.send.una)
-                & (left < right)
-                & (right <= self.incarnation.send.max)
-            {
-                // New SACK information needs a hole at or past `dropped` and
-                // strictly above `new_una` (the ACK's new HighACK): below
-                // `dropped` the scoreboard may have had no place for a block
+            if (left > una) & (left < right) & (right <= self.incarnation.send.max) {
+                // New SACK information needs a hole at or past `dropped`:
+                // below it the scoreboard may have had no place for a block
                 // the peer already reported (RFC 6675 section 2).
-                if inspect_new & !learned & (left > new_una) {
+                if inspect_new & !learned {
                     let hole = self
                         .sacked
                         .first_hole(max64(left, self.sacked.dropped), right);
@@ -720,6 +722,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(self.incarnation.congestion.recovery, Recovery::Fast) {
             self.ep_round_check(covered);
         }
+        self.skip_sacked();
         self.refresh_cold_mask();
         learned
     }

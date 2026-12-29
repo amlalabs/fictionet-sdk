@@ -110,7 +110,10 @@ theorem loopback_echo_six_bytes_plan_initial
   have initialRun : output.Conn.plan_new_initial bRef bMut eRef eMut row 6#u64 = ok (.Segment plan) :=
     (plan_new_initial_effect bRef bMut eRef eMut _ _ _).2 (.hot_pos txWarm (by decide) counted text)
   have coldRun : output.Conn.plan_new_cold bRef bMut eRef eMut row 6#u64 = ok (.Segment plan) :=
-    (plan_new_cold_effect bRef bMut eRef eMut _ _ _).2 (.initial limited initial initialRun)
+    (plan_new_cold_effect bRef bMut eRef eMut _ _ _).2 (.initial
+      (Bool.eq_false_iff.mpr fun awaits =>
+        (awaitsResent_iff.mp awaits).2.1.ne (congrArg _ (sendNext.trans sendMax.symm)))
+      limited initial initialRun)
   have mask : row.incarnation.cold_mask &&& planNewColdMask ≠ 0#u8 := by
     intro clear
     apply initial

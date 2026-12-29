@@ -29,7 +29,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.agree»
     {offered_shift : Std.U8}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale stamps sack_permitted offered_shift = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.agree_effect
 
 end TcpRowKept

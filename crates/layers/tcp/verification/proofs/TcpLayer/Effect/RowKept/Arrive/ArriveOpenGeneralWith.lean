@@ -33,7 +33,7 @@ theorem «TcpEffect.GoSynAckEcn»
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row4 entered : conn.Conn B E} {seg : arrive.Seg} {syn : Bool}
     (h : _root_.TcpEffect.GoSynAckEcn iR iM eR eM row4 seg syn entered) :
-    RowKept entered row4 := by
+    RowKept eM entered row4 := by
   cases syn with
   | true =>
     obtain ⟨_, settle, refresh⟩ := h
@@ -49,15 +49,15 @@ theorem «TcpEffect.GoTail»
     {row1 row' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice Std.U8} {ce acc : Bool}
     {length : Std.U64}
     (h : _root_.TcpEffect.GoTail iR iM eR eM row1 seg bytes ce acc length row') :
-    RowKept row' row1 := by
+    RowKept eM row' row1 := by
   obtain ⟨heard, stamp, -, mark, -, synAck, text, owes⟩ := h
   have kept := «fictionet_layer_tcp.alive.Conn.heard» heard
   rename_i cwr syn row2 row3 row4 entered row5
-  have stamped : RowKept row3 row1 := by
+  have stamped : RowKept eM row3 row1 := by
     cases stamp with
     | noted _ _ note => exact («fictionet_layer_tcp.arrive.Conn.note_timestamp» note).trans kept
     | kept _ => exact kept
-  have marked : RowKept row4 row1 := by
+  have marked : RowKept eM row4 row1 := by
     cases mark with
     | marked _ _ _ refresh => kept_facts; kept_close
     | unmarked _ =>
@@ -65,10 +65,10 @@ theorem «TcpEffect.GoTail»
       unfold plainReads _root_.TcpEffect.ecnCleared
       dsimp only
       (repeat' split) <;> rfl
-  have texted : RowKept row5 row1 :=
+  have texted : RowKept eM row5 row1 :=
     («fictionet_layer_tcp.arrive.Conn.arrive_text» text).trans
       ((«TcpEffect.GoSynAckEcn» synAck).trans marked)
-  have answered : RowKept (_root_.TcpEffect.answerOutside acc length row5) row1 := by
+  have answered : RowKept eM (_root_.TcpEffect.answerOutside acc length row5) row1 := by
     obtain ⟨_, _, frame⟩ := _root_.TcpEffect.answerOutside_frame acc length row5
     rw [frame]
     exact texted.written rfl rfl rfl
@@ -92,7 +92,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.arrive_open_general_with»
     {x0 : arrive.Reply}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes sack sack_len ce = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   rw [_root_.TcpEffect.arrive_open_general_with_effect] at h
   cases h
   case go ackWith tail =>

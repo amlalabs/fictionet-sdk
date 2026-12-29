@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnEpRoundCheck
 import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
+import TcpLayer.Lemmas.Frame.Outer.OutputConnSkipSacked
 
 /-! # `arrive.Conn.ingest_sack_blocks` keeps the row's bound address and listener port
 
@@ -29,6 +30,6 @@ theorem arrive_Conn_ingest_sack_blocks_out
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una) Prod.snd := by
   unfold arrive.Conn.ingest_sack_blocks
-  outer_run [arrive_Conn_ep_round_check_out, conn_Conn_refresh_cold_mask_out]
+  outer_run [arrive_Conn_ep_round_check_out, output_Conn_skip_sacked_out, conn_Conn_refresh_cold_mask_out]
 
 end TcpLayerOuter

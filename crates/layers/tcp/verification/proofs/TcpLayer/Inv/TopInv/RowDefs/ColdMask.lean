@@ -14,6 +14,7 @@ namespace TcpLayerTopInv
 /-- Hot-line `COLD_TX` condition matching `Conn::refresh_cold_mask`
 (`crates/layers/tcp/src/conn.rs:1112-1121`). -/
 def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
+  (0 < row.sacked.len.val) ||
   (row.tos != 0#u8) ||
   row.hop_limit.isSome ||
   (match row.ecn.enabled with | .On => true | .Off => false) ||

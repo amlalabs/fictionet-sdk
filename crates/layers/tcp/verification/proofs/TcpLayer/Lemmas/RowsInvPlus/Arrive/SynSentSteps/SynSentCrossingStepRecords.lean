@@ -352,12 +352,12 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       row.agreed.receive_shift = ok (.None, after))
     (path : RowPathCong deviceMtu row inc) (sack : RowSackCong (runsLaw laws) row inc)
     (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
-    (unaIss : row.send.una = row.send.iss)
+    (unaIss : row.send.una = row.send.iss) (board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (readsAfter : RowReads deviceMtu after (crossingInc inc a' x m)) :
     RowPathCong deviceMtu after (crossingInc inc a' x m) ∧
       RowSackCong (runsLaw laws) after (crossingInc inc a' x m) := by
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨after', arrival', stateAfter, _, endsAfter, _, _, _, _, _, _, issAfter, unaAfter, _, _,
+  obtain ⟨after', arrival', stateAfter, _, endsAfter, _, _, _, _, _, _, issAfter, unaAfter, maxAfter, _,
       nextAfter, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -473,7 +473,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
           (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩))
       (fun _ _ => hsm_after ▸ fitsBase) (tw := fun tw => by cases stateAfter.symm.trans tw)
   · -- no SYN of the peer processed yet: SACK is not agreed before the crossing SYN, so
-    -- neither history holds a block
+    -- nothing is reported before it nor with it
     have hps : peerSyn inc.proto = none :=
       List.find?_eq_none.mpr (fun r hr hp => by
         simp only [Bool.and_eq_true, beq_iff_eq] at hp
@@ -482,18 +482,6 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       unfold sackAgreed
       rw [hps]
       simp
-    have hnil : ∀ a, sackedBlocksSinceRto a (entries inc.log) = [] := fun a =>
-      TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed a _ hsa
-    have hnil' : sackedBlocksSinceRto (crossingInc inc a' x m).agreed
-        (entries (crossingInc inc a' x m).log) = [] := by
-      rw [crossingInc_entries, show (crossingInc inc a' x m).agreed = a' from rfl,
-        sackedBlocksSinceRto_snoc, hnil a']
-      unfold sackHistStep
-      dsimp only
-      rw [show sackAgreed (proj (entries inc.log)) = false from hsa]
-      split
-      · simp
-      · rfl
     -- the crossing rewinds SND.NXT to the ISS, where SND.UNA is, and a SYN-RECEIVED row is
     -- not in fast recovery
     have firstAfter : TcpLayerTopRowSack.FirstOwed (runsLaw laws) after (crossingInc inc a' x m) := by
@@ -535,8 +523,13 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       have ha_dups : after.send_cold.sack_dups = c2.send_cold.sack_dups := by rw [afterShape]
       rw [ha_dups, agreeKeep.1, heardParts.1]
       exact hrow0
-    exact sack.of_hist_nil (fun _ => fourTuple) (by rw [hsacked_after]) (fun _ => hnil inc.agreed)
-      (fun _ => hnil') firstAfter (fun _ => hdups_after)
+    exact sack.of_unreported fourTuple hsacked_after
+      (fun places => TcpLayerTopRowSack.sackReport_not_agreed places _ _ hsa)
+      (fun places => by
+        rw [crossingInc_entries]
+        exact TcpLayerTopRowSack.sackReport_snoc_not_agreed places a' _ hsa _) firstAfter (fun _ => hdups_after)
+      fun old => old.of_repeated_syn board (.inl state) unaIss nextAfter issAfter maxAfter
+        (by rw [afterShape]; exact congrArg (·.rxt) (agreeKeep.1.trans heardParts.1)) hsacked_after
 
 /-- `SYN-SENT` crossing `<SYN>` step (`synSent_crossing_step_rel`) upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/

@@ -13,7 +13,7 @@ namespace TcpLayerAcceptance
 
 theorem tcp_settle_answers : SettleAnswers tcpTakes Tcp.settle := by
   intro M Bf Rn Rw Ow mem laws counts
-  refine ⟨fun c => GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val, gives_starts counts, fun c => ⟨?_, ?_⟩⟩
+  refine ⟨fun c => GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val, gives_starts counts, fun c => ⟨?_, ?_⟩⟩
   · rw [settlesBy_runs]
     exact tcp_meets_settle_form
   · intro s l h given slot did s' run

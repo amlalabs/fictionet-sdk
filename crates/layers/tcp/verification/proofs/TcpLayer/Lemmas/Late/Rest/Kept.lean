@@ -87,20 +87,35 @@ theorem RestFrame.trans (first : RestFrame a b) (second : RestFrame b c) : RestF
   send_mss := second.send_mss.trans first.send_mss
 
 /-- The row is past the handshake with nothing in flight. -/
-structure Stands (row : conn.Conn B E) : Prop where
+structure Stands (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) : Prop where
   open_ : TcpEffect.Opened row.incarnation.state ∨ row.incarnation.state = .TimeWait
   acked : row.incarnation.send.iss.val < row.incarnation.send.una.val
   una : row.incarnation.send.una = row.incarnation.send.max
-
-theorem TextRests.stands (rests : TextRests a) : Stands a := ⟨.inl rests.opened, rests.acked, rests.una⟩
+  board : TcpLayerSackInv.SackBoardInv law row
 
 theorem TextRests.some_text (rests : TextRests a) : a.send_buffer.len ≠ 0#usize := fun none_ => by
   have text := rests.text
   simp [none_] at text
 
-theorem Stands.not_opening (stands : Stands a) : a.incarnation.state ≠ .Closed ∧ a.incarnation.state ≠ .Listen ∧
-    a.incarnation.state ≠ .SynSent ∧ a.incarnation.state ≠ .SynReceived := by
-  rcases stands.open_ with (is | is | is | is | is | is) | is <;> simp [is]
+private theorem not_opening {state : conn.State} (open_ : TcpEffect.Opened state ∨ state = .TimeWait) :
+    state ≠ .Closed ∧ state ≠ .Listen ∧ state ≠ .SynSent ∧ state ≠ .SynReceived := by
+  rcases open_ with (is | is | is | is | is | is) | is <;> simp [is]
+
+theorem Stands.not_opening {law : PoolProofs.Lawful eR eM} (stands : Stands law a) : a.incarnation.state ≠ .Closed ∧
+    a.incarnation.state ≠ .Listen ∧ a.incarnation.state ≠ .SynSent ∧ a.incarnation.state ≠ .SynReceived :=
+  TcpLayerLate.not_opening stands.open_
+
+theorem Stands.of_same {law : PoolProofs.Lawful eR eM} (stands : Stands law a)
+    (state : b.incarnation.state = a.incarnation.state) (send : b.incarnation.send = a.incarnation.send)
+    (sacked : b.sacked = a.sacked) : Stands law b where
+  open_ := state ▸ stands.open_
+  acked := send ▸ stands.acked
+  una := send ▸ stands.una
+  board := by simpa only [TcpLayerSackInv.SackBoardInv, send, sacked] using stands.board
+
+theorem TextRests.not_opening (rests : TextRests a) : a.incarnation.state ≠ .Closed ∧ a.incarnation.state ≠ .Listen ∧
+    a.incarnation.state ≠ .SynSent ∧ a.incarnation.state ≠ .SynReceived :=
+  TcpLayerLate.not_opening (.inl rests.opened)
 
 theorem TextRests.of_same (rests : TextRests a) (state : b.incarnation.state = a.incarnation.state)
     (send : b.incarnation.send = a.incarnation.send) (buffer : b.send_buffer = a.send_buffer) : TextRests b where

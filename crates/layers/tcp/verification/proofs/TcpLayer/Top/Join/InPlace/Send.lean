@@ -1,3 +1,4 @@
+import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
 import TcpLayer.Top.Join.InPlace.Step
 import TcpLayer.Lemmas.Data.Send.SendInPlace
 import TcpLayer.Top.Join.ResolutionHost.ConnWaiter
@@ -44,7 +45,8 @@ theorem send_in_place_open
       OnlyAborts (project es) :=
   have kept : RowsKept mem s { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } :=
     .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
-  related.of_in_place now (kept.taken (taken := 0)) fun lasting base names =>
+  related.of_in_place now (kept.taken (taken := 0))
+    (TcpLayerSackInv.tablePlaces_some laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» ran).runs) fun lasting base names =>
     let ⟨es, is, after, timed, onTime⟩ := TcpLayerTopDataSend.send_in_place_plus now untimed base place owned ran written
     ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept.taken
       timed (fun _ _ is => nomatch is), is ▸ .send _ _ _ _ _⟩
@@ -74,7 +76,8 @@ theorem send_refused_in_place_open
       OnlyAborts (project es) :=
   have kept : RowsKept mem s { s with rows := back (some row') } :=
     .of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))
-  related.of_in_place 0#u64 (kept.taken (taken := 0)) fun lasting base names =>
+  related.of_in_place 0#u64 (kept.taken (taken := 0))
+    (TcpLayerSackInv.tablePlaces_some laws place (TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» ran).runs) fun lasting base names =>
     let ⟨es, is, after, timed, onTime⟩ := TcpLayerTopDataSend.send_refused_in_place_plus base place owned live told ran
     ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inl ⟨_, _, _, rfl⟩) after.toRel kept.taken
       timed (fun _ _ is => nomatch is), is ▸ .send _ _ _ _ _⟩

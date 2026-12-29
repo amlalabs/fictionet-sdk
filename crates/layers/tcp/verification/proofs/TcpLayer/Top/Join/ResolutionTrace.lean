@@ -3,6 +3,7 @@ import TcpLayer.Top.Join.ResolutionActiveFailure
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Top.Join.ResolutionWaiting
 import TcpLayer.Effect.Output.TickWaiter
+import TcpLayer.Lemmas.NoHangs.Keeps
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
@@ -50,12 +51,13 @@ theorem tcp_resolution_unblocked
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     ∃ next, (tcpTakes mem).LayerInst.unblocked s = ok next ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
   obtain ⟨next, run, kept⟩ := TcpLayerTopRowsInvPlusHost.unblocked_step_plus base
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
   have frame : RowsKept mem s next := (RowsKept.refl s).of_unblocked laws counted run
-  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame, lost⟩
+  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame, lost, skips.1,
+    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.unblocked_kept laws ⟨_, counted⟩ run).table.runs).trans skips.2⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
     (by simpa only [List.append_nil] using named.opened)
@@ -146,7 +148,8 @@ theorem waiting_v6_extends_resolution_trace
       r.At (r.clock log now) (events ++ [.resolution (.waiting token.val record)]) ∧
       OnTime r log (events ++ [.resolution (.waiting token.val record)])
         (r.clock log now) (r.clock log now) := by
-  obtain ⟨ready, named, waits, trace, _, accounted, held, lost⟩ := related
+  have before_ := related
+  obtain ⟨ready, named, waits, trace, _, accounted, held, lost, _, runs⟩ := related
   obtain ⟨marked, next, waited, deferred, events, kept, atTime, onTime, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared ready
   have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
@@ -159,6 +162,9 @@ theorem waiting_v6_extends_resolution_trace
   have holders : HoldersKept mem offered next :=
     .of_waiting laws (chosen.imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩)
       waited deferred
+  have places : rowRuns mem next.rows = config.rowRuns :=
+    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.deferred_fixed laws
+      ((TcpLayerNoHangs.Fixed.refl offered).kept (.of_waiting laws (.refl _) waited)) deferred).runs).trans runs
   have unwaiting := unwaiting_of_resolutions noResolution
   have recordWait (record : Option Nat)
       (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)))
@@ -173,7 +179,8 @@ theorem waiting_v6_extends_resolution_trace
         rw [← List.append_assoc]
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
     refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld,
-      (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue, LossDue])⟩
+      (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue, LossDue]),
+      (before_.skips_of_silent kept).resolution, places⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   have timed (record : Option Nat)
@@ -223,8 +230,8 @@ theorem waiting_v6_extends_resolution_trace
       cases owedFrom OwedState.empty (log ++ events) <;> rfl
     have replay := recoverable_of_report_queue (kept_strict after.1.kept after.2.1.refused).allowed clockAfter sameHost sameOwed
       (fun _ _ member => List.mem_append_left _ member) (fun _ runs => runs.append) recoverable
-    obtain ⟨_, _, _, trace', _⟩ := after
-    simpa only [List.append_assoc, openResolutionForm] using recoverable_with_resolution trace' replay
+    simpa only [List.append_assoc, openResolutionForm] using
+      recoverable_open after.1 (open_resolution_kept after).allowed replay
   cases selected : offered.prepared with
   | Nothing => simp [selected] at effect
   | Reset =>

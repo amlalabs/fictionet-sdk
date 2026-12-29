@@ -260,7 +260,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             · intro htx
               rw [hcm]; apply hcms3.1
               unfold coldTx at htx ⊢; dsimp only
-              rw [htos, hhl, hecn, hag, hsc, hcg, hsnd, hear, hcc] at htx
+              rw [htos, hhl, hecn, hag, hsc, hcg, hsnd, hear, hcc, hsk] at htx
               rcases hxst with hx | hx | hx <;> (rw [hx] at htx; rcases hstate with hs | hs | hs <;> (rw [h2_st, hs]; exact htx))
             · intro hrx
               rw [hcm]; apply hcms3.2

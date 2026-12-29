@@ -643,7 +643,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
           cases hk : c.congestion.recovery <;> rw [hk] at hr1 <;> exact (Prod.mk.inj (ok_inj hr1)).1.symm
         subst hr1e
         obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
-        obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
+        obtain ⟨l1, sk, segs, mask, _, hrun, -⟩ :=
           TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
             ({ c with
                 incarnation.state := c.incarnation.state,

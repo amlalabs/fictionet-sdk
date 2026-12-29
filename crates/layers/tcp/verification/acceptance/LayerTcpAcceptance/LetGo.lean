@@ -42,7 +42,7 @@ def LetGo
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
-      ∀ c, let form := settleForm c.config c.key c.cookieKey c.deviceMtu.val
+      ∀ c, let form := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
         MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem)) form tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧

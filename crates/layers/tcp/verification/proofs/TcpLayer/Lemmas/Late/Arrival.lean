@@ -68,7 +68,7 @@ theorem ProbePast.of_arrival {at_ : U64} (past : ProbePast at_ row) (step : Time
       have ms : next.retrans.probe_ms = row.retrans.probe_ms := persists.probe
       rw [same, due, ms]
       exact past (four_of_live kept.live.1 kept.live.2.1) kept.live.2.2
-        (TcpEffect.probing_iff.mpr ⟨window, flat', older, kept.waits.mp waits⟩)
+        (TcpEffect.probing_iff.mpr ⟨window, flat', older, kept.waits waits⟩)
     · refine .inl (past_of_due le (rto_positive rto) ?_ (.inl runs))
       rw [rto']
       exact (congrArg UScalar.val starts.2.2).ge

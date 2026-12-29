@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.alive.Conn.delete_timed_out»
     {report : conn.CloseReport}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self report = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.delete_timed_out_effect
 
 end TcpRowKept

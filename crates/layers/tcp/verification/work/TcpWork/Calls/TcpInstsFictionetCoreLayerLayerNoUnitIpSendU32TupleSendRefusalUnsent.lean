@@ -26,7 +26,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem self now why)
       (9003 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
-        icmp.Conn.resolution_failed_v6.cost + 1 + 42 * F + 3 * R) := by
+        icmp.Conn.resolution_failed_v6.cost + 1 + 42 * F + 5 * R) := by
   have chosen := Tcp.unsent_chosen.work mem law self hF hR hO now
   have deferral := Tcp.deferred_chosen.work mem self hO now
   cases why <;> unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
@@ -47,7 +47,7 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some conn) →
           conn.sacked.len.val ≤ R) :
         sendCost ≤ 9000 + Tcp.step_clock.cost + 6 * O +
-          output.Conn.refused_after_sent.cost + 42 * F + 3 * R :=
+          output.Conn.refused_after_sent.cost + 42 * F + 5 * R :=
       (Tcp.unsent_chosen.work mem law next flight sacked hO now).run_le sent
     split at read
     · obtain ⟨same, zero⟩ := Counted.run_pure_value_ok read

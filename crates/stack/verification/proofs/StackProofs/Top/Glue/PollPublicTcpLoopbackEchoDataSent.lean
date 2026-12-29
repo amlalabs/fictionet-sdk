@@ -149,7 +149,7 @@ private theorem echo_sent_preserved_after (row queued karn : LoopbackTcpRow)
     (plan : output.Plan) (endSeq : U64) (table : flight.Flight (alloc.vec.Vec assemble.Run))
     (limSent : U64) (limCredit : U8)
     (karnPreserved : LoopbackTcpEchoSentPreserved row karn) :
-    let pre := sentPreOffered karn plan endSeq table
+    let pre := sentPreOffered (sentWithSend karn plan endSeq table)
     let largest := greater pre.incarnation.send_cold.largest_flight_segment 6#u64
     let rto := rtoMs pre
     let largestRow := sentWithLargest pre largest
@@ -263,7 +263,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
       obtain ⟨⟨_, _, _, _, below, _⟩, _⟩ := est.flight.each present
       exact below.trans_eq (congrArg UScalar.val est.sendMax))
     endGt (Nat.le_refl _) (Nat.le_refl _) (by rw [endVal]; omega) est.pastIss
-  let pre := sentPreOffered karn plan endSeq table
+  let pre := sentPreOffered (sentWithSend karn plan endSeq table)
   have preNext : pre.incarnation.send.next = endSeq := nextSent
   have preMax : pre.incarnation.send.max = endSeq := maxSent
   have preUna : pre.incarnation.send.una = sendSeq := karnUna
@@ -466,8 +466,8 @@ theorem loopback_echo_six_bytes_sent_window_readback
     .mk (self8 := sent8) noUnsent (by rw [persistStep]; exact .off rfl) (by rw [persistStep]; exact settleRun)
       (.no_unsent (by decide))
   have noSynFin : sentSynFin plan = 0#u8 := by unfold sentSynFin; dsimp only [plan]; unfold arrive.SYN arrive.FIN arrive.ACK arrive.PSH; decide
-  have ackRun : SentAckRun bRef bMut eRef eMut karn plan window endSeq
-      queued.incarnation.send.max table false pre (sentAckTimerChanged karn false) := by
+  have ackRun : SentAckRun bRef bMut eRef eMut (sentWithSend karn plan endSeq table) plan window
+      queued.incarnation.send.max false pre (sentAckTimerChanged karn false) := by
     refine .ack ?_ ?_ offered
     · dsimp only [plan]
       unfold arrive.ACK arrive.PSH
@@ -497,7 +497,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
       (timerChanged2 := changed)
       repairRun (.no_resend est.resend) ?_ (.plain noSynFin endRun)
       (.karn endNe (sent_karn_eq bRef bMut eRef eMut cleared sendSeq endSeq queued.incarnation.send.max 0#u64))
-      flightRun ackRun nativeRtx (.skip (.inl noSynFin)) nativeTail
+      flightRun (.of_newest _ _ _ _ (karnNext.trans karnMax.symm)) ackRun nativeRtx (.skip (.inl noSynFin)) nativeTail
     refine .off ?_
     unfold alive.Conn.idle_on
     have h : queued.incarnation.idle = .Off := est.idle

@@ -107,10 +107,10 @@ private theorem on_log {nm : Nat} : ∀ log : List (CallsEv Msg), (∀ p ∈ log
     exact ⟨rfl, rfl⟩
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-  {cookies : Option Cookie.Tag} {es : List TcpSettleEv} {done xs : List LayerEvSettle}
+  {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat} {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg cookies settled
+  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
 
 /-- **The octets on the log are those of the calls**, one call after the other. -/
 theorem octets_in_order (answered : CallsAnswered xs)

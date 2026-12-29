@@ -71,7 +71,7 @@ theorem accept_ack_sync_retransmit_spec
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       -- Core invariants and exact post-`after_ack` transitions
-      (AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+      (AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
@@ -203,7 +203,7 @@ theorem accept_ack_sync_persist_spec
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
       -- Core invariants and exact post-`after_ack` transitions
-      (AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+      (AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `update_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update, else

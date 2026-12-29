@@ -120,7 +120,7 @@ end Row
 variable {c : TcpInit M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
 /-- Nothing stands for a name that no row, or a CLOSED one, has. -/
-theorem stands_of_no_row (rel : TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) {nm : Nat}
+theorem stands_of_no_row (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) {nm : Nat}
     {cs : Nat → List (Inc Msg)} (reads : Reads c l cs) (given : NameGiven l nm)
     (none_ : ∀ i row, SlotSome mem s i row → slotRecordId i row = nm → row.state = .Closed) :
     standsOf (recordAt cs (toHostLog (project l)) nm) = .closed := by

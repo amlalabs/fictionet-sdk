@@ -193,7 +193,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
       have hingKeep := hing
-      obtain ⟨l1, sk, segs, mask, hrun, hboard, -, -, hsound⟩ :=
+      obtain ⟨l1, sk, segs, mask, _, hrun, hboard, -, -, hsound, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.state := c.incarnation.state,
@@ -345,7 +345,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
       have hingKeep := hing
-      obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
+      obtain ⟨l1, sk, segs, mask, _, hrun, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.state := c.incarnation.state,
@@ -376,7 +376,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       subst hr0e
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
-      obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
+      obtain ⟨l1, sk, segs, mask, _, hrun, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
               incarnation.state := c.incarnation.state,

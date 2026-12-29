@@ -59,7 +59,7 @@ theorem SizedRel.host_call (given : SizedRel mem laws c s l h) (right : Answered
       let (answer, next) ← Tcp.host_call mem s now call
       ok ((answer, []), next))) :
     ∃ answer s', Tcp.host_call mem s now call = ok (answer, s') ∧
-      Made c (SizedRel mem laws c) l h now (call, Slice.new U8) (answer, []) s' ∧
+      Made mem c (SizedRel mem laws c) l h now (call, Slice.new U8) (answer, []) s' ∧
       ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 now (call, Slice.new U8) answer := by
   have admits : tcpAdmits c.deviceMtu.val (call, Slice.new U8) := by
     cases call <;> trivial
@@ -84,7 +84,7 @@ theorem SizedRel.refused_call (given : SizedRel mem laws c s l h) (now : U64) {r
     (wrote : RowsHeld mem laws (stepped s now) rows) {q : HostQ} {who : Nat} {asked : UserAsk}
     (asks : ∀ us, tcpReading.above us (.call q) = .call who asked) (other : asked ≠ .receive)
     (unread : ∀ nm count, q.1 ≠ .ReceiveRead nm count) :
-    Made c (SizedRel mem laws c) l h now q (.Refused .ConnectionDoesNotExist, [])
+    Made mem c (SizedRel mem laws c) l h now q (.Refused .ConnectionDoesNotExist, [])
       { stepped s now with rows := rows } := by
   have rowsSame : (stepped s now).rows = s.rows := by rw [stepped_eq]
   obtain ⟨es, rel, at_, onTime⟩ := TcpRel.of_refused given.1.1 now asks other unread
@@ -94,8 +94,7 @@ theorem SizedRel.refused_call (given : SizedRel mem laws c s l h) (now : U64) {r
   refine ⟨es, ⟨given.1.of_answered (OpenResolutionRelWithSettle.of_rowsHeld rel wrote)
     (given.1.2.unheld.of_holders holders) holders.seats (given.1.2.listens.of_holders holders)
       (fun _ _ is => nomatch is) fun _ _ _ => rfl, start, made, ?_⟩, ?_, ?_⟩
-  · exact (kept.of_frame (s' := stepped s now) (by rw [rowsSame]) (by rw [stepped_eq]) (by rw [rowsSame])).of_frame
-      wrote.count rfl (placeTicks_of_rowsHeld laws wrote)
+  · exact kept.of_frame (rowsSame ▸ .of_rowsHeld laws wrote) (by rw [stepped_eq])
   · dsimp only [formOf]
     rw [settleForm_clock]
     exact at_
@@ -132,7 +131,7 @@ theorem SizedRel.place_call {O : Type} (given : SizedRel mem laws c s l h)
       inPlaceCall mem s now (call ⟨place, row.generation⟩, Slice.new U8) = ok ((answer, []), next) →
       answer = .Refused .ConnectionDoesNotExist) :
     ∃ o s' who, byPlace = ok (o, s') ∧ s'.too_big = s.too_big ∧ NameOf l place who ∧
-      Made c (SizedRel mem laws c) l h now (call who, Slice.new U8) (said o, []) s' ∧
+      Made mem c (SizedRel mem laws c) l h now (call who, Slice.new U8) (said o, []) s' ∧
       ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 now (call who, Slice.new U8) (said o) := by
   have rowsSame : (stepped s now).rows = s.rows := by rw [stepped_eq]
   obtain ⟨seat, back, read, select⟩ := laws.rows.1 s.rows place
@@ -141,7 +140,7 @@ theorem SizedRel.place_call {O : Type} (given : SizedRel mem laws c s l h)
   have through : ∀ who : TcpName, NameOf l place who →
       Tcp.host_call mem s now (call who) = (do let (o, next) ← byPlace; ok (said o, next)) →
       ∃ o s' who, byPlace = ok (o, s') ∧ s'.too_big = s.too_big ∧ NameOf l place who ∧
-        Made c (SizedRel mem laws c) l h now (call who, Slice.new U8) (said o, []) s' ∧
+        Made mem c (SizedRel mem laws c) l h now (call who, Slice.new U8) (said o, []) s' ∧
         ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 now (call who, Slice.new U8) (said o) := by
     intro who isName same
     obtain ⟨_, _, host, made, answers⟩ := given.host_call right now (named who) (plain who)
@@ -175,7 +174,7 @@ theorem SizedRel.place_call {O : Type} (given : SizedRel mem laws c s l h)
 theorem SizedRel.closeAt (given : SizedRel mem laws c s l h) (right : Answered mem (inPlaceCall mem) c s l)
     (now : U64) (place : Usize) :
     ∃ o s' who, stream.Tcp.close_at mem s now place = ok (o, s') ∧ s'.too_big = s.too_big ∧ NameOf l place who ∧
-      Made c (SizedRel mem laws c) l h now (.Close who, Slice.new U8) (TcpEffect.closeSaid o, []) s' ∧
+      Made mem c (SizedRel mem laws c) l h now (.Close who, Slice.new U8) (TcpEffect.closeSaid o, []) s' ∧
       ∀ cs, Reads c l cs →
         AnswerOk mem c l cs (fun _ => true) 0 now (.Close who, Slice.new U8) (TcpEffect.closeSaid o) :=
   given.place_call right now place TcpEffect.closeSaid (call := .Close) (asked := .close) (fun _ => rfl)
@@ -189,7 +188,7 @@ theorem SizedRel.closeAt (given : SizedRel mem laws c s l h) (right : Answered m
 theorem SizedRel.abortAt (given : SizedRel mem laws c s l h) (right : Answered mem (inPlaceCall mem) c s l)
     (now : U64) (place : Usize) :
     ∃ o s' who, stream.Tcp.abort_at mem s now place = ok (o, s') ∧ s'.too_big = s.too_big ∧ NameOf l place who ∧
-      Made c (SizedRel mem laws c) l h now (.Abort who, Slice.new U8) (TcpEffect.abortSaid o, []) s' ∧
+      Made mem c (SizedRel mem laws c) l h now (.Abort who, Slice.new U8) (TcpEffect.abortSaid o, []) s' ∧
       ∀ cs, Reads c l cs →
         AnswerOk mem c l cs (fun _ => true) 0 now (.Abort who, Slice.new U8) (TcpEffect.abortSaid o) :=
   given.place_call right now place TcpEffect.abortSaid (call := .Abort) (asked := .abort) (fun _ => rfl)

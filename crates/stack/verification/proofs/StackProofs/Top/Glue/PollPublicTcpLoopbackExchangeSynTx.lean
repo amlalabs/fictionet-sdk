@@ -533,6 +533,9 @@ theorem bare_ip_loopback_native_syn_tx
           rw [hRepFinFalse]; exact hEndRun _)
       (.karn hNextNe hKarn)
       .no_text
+      (.of_newest _ _ _ _ (by
+        change rowSeated.incarnation.send.next = rowSeated.incarnation.send.max
+        rw [hSeatedEq]))
       (.no_ack (by change synPlan.flags &&& arrive.ACK = 0#u8; dsimp only [synPlan]; unfold arrive.SYN arrive.ACK; decide))
       (.empty hNeedsRetrans (by dsimp only [synBuilt, synPlan]; decide) hRto)
       (.skip (Or.inr (Or.inr hColdClear)))

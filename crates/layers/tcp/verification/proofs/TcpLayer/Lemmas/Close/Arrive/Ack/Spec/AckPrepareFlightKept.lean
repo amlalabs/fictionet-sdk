@@ -26,7 +26,7 @@ theorem ingest_sack_blocks_flight (lwE : PoolProofs.Lawful eR eM) {c c' : conn.C
     (hinv : TcpLayerSackInv.SackBoardInv lwE c)
     (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) :
     c'.flight = c.flight := by
-  obtain ⟨learned', sk, segments, mask, hrun, -⟩ :=
+  obtain ⟨learned', sk, segments, mask, _, hrun, -⟩ :=
     ingest_sack_blocks_total_spec iR iM eR eM lwE c sack sack_len inspect newUna hinv huna_lim
   rw [hrun] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)

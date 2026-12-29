@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.conn.Conn.set_challenge_ack_interval»
     {interval_ms : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_challenge_ack_interval coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.fictionet_layer_tcp.conn.Conn.set_challenge_ack_interval_eq
 
 end TcpRowKept

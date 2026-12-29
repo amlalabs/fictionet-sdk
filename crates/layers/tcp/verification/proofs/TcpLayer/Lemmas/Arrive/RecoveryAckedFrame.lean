@@ -444,37 +444,6 @@ theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
   obtain ⟨rfl, _, _⟩ := after_ack_go iR iM eR eM x d st hst h
   exact after_ack_go_storage iR iM eR eM full x d h
 
-/-- The SACK blocks' loop hands back the sender's record it was given. -/
-theorem ingest_sack_loop_send
-    (s s' : conn.Sending) (r r' : assemble.Runs E)
-    (a : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspectNew : Bool)
-    (newUna : U64) (limit : Usize) (last : U64) (covered learned covered' learned' : Bool)
-    (i : Usize) (fuel : Nat) (hfuel : limit.val - i.val ≤ fuel)
-    (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew newUna limit last
-      covered i learned = ok (s', r', covered', learned')) :
-    s' = s := by
-  induction fuel generalizing r covered learned i with
-  | zero =>
-    unfold arrive.Conn.ingest_sack_blocks_loop at h
-    have hge : ¬ (i < limit) := fun hlt => by
-      have : i.val < limit.val := hlt
-      omega
-    simp only [hge, ↓reduceIte] at h
-    exact (Prod.mk.inj (ok_inj h)).1.symm
-  | succ fuel ih =>
-    unfold arrive.Conn.ingest_sack_blocks_loop at h
-    split at h
-    · rename_i hlt
-      have hltv : i.val < limit.val := hlt
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      have hi1v : i1.val = i.val + 1 := add_ok i 1#usize i1 hi1
-      exact ih _ _ _ _ (by omega) h
-    · exact (Prod.mk.inj (ok_inj h)).1.symm
-
 end ackcheck
 
 section text

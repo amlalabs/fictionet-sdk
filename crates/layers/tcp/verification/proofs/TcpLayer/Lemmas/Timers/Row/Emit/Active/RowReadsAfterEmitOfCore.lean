@@ -183,8 +183,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     · intro heq
       have hv : row'.incarnation.send.next.val = row'.incarnation.send.iss.val :=
         congrArg UScalar.val heq
-      have hn := hcur.next_val
-      simp only [hne, ↓reduceIte] at hn
+      have hn := hcur.next_sent.past hne
       rw [hcore.send_iss_eq] at hv
       omega
   have hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
@@ -200,10 +199,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     simp only [hfin0, hm, Bool.false_eq_true, ↓reduceIte, htext] at hend
     have heq : end1 = pl.seq := UScalar.eq_of_val_eq (by omega)
     constructor
-    · apply UScalar.eq_of_val_eq
-      show row'.incarnation.send.next.val = row.incarnation.send.next.val
-      rw [hcur.next_val]
-      simp only [heq, ↓reduceIte]
+    · exact hcur.next_sent.stays heq
     · apply UScalar.eq_of_val_eq
       show row'.incarnation.send.max.val = row.incarnation.send.max.val
       rw [hcur.max_val]

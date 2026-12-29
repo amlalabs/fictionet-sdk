@@ -422,6 +422,10 @@ private theorem plan_new_cold_una_le_or_quiet (r : conn.Conn B E) (u : U64) (pla
       out = .Segment plan → UnaLeHot r plan ∨ QuietAt r plan := by
     intro out run heq
     match run with
+    | .awaits_ack (ack_ok := ack) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact Or.inr (plan_ack_quietAt bR bM eR eM r _ ack)
+    | .awaits .. => cases heq
     | .limited_transmit (lt_ok := hlt) .. =>
       have e := output.Planned.Segment.inj heq; rw [e] at hlt
       have goLt : ∀ o, TcpEffect.PlanLimitedTransmitRun bR bM eR eM r u o →

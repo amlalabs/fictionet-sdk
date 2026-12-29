@@ -69,12 +69,12 @@ theorem duplicateAckEntry_iff {before : conn.Conn B E} {seg : arrive.Seg} {ack :
       ⟨duplicateAckTest_iff.mpr ⟨runs, first.1.no_text, first.1.no_fin⟩, first.guard⟩⟩
 
 /-- The native ACK path learned from the incoming SACK option. -/
-def SackLearned (before : conn.Conn B E)
+def SackLearned (before : conn.Conn B E) (ack : U64)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) : Prop :=
-  ∃ (inspect : Bool) (newUna : U64) (seed ingested : conn.Conn B E),
+  ∃ (inspect : Bool) (seed ingested : conn.Conn B E),
     seed.sacked = before.sacked ∧ seed.send.una = before.send.una ∧
     seed.send.max = before.send.max ∧
-    arrive.Conn.ingest_sack_blocks iR iM eR eM seed sack sack_len inspect newUna = ok (true, ingested)
+    arrive.Conn.ingest_sack_blocks iR iM eR eM seed sack sack_len inspect ack = ok (true, ingested)
 
 /-- A duplicate ACK with the same advertised window is counted by the native sender. -/
 def CountedDuplicate (before : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop :=
@@ -425,7 +425,7 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
     ∃ holdEnd : U64, acked.ecn = { prepared.ecn with hold_end := holdEnd })
   duplicate_run : (¬ before.send.una.val < ack.val →
     ∃ ns : Bool, TcpEffect.DuplicateStage iR iM eR eM prepared prepared acked seg ack ece ns ∧
-      (ns = true → SackLearned iR iM eR eM before sack sack_len))
+      (ns = true → SackLearned iR iM eR eM before ack sack sack_len))
   acked_agreed : acked.agreed = before.agreed
   row_ecn : row.ecn = selected.ecn
   row_recovery_exit : row.recovery_exit = selected.recovery_exit
@@ -434,7 +434,7 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   row_next : row.send.next = selected.send.next
   row_limited_bit : TcpLayerTopAckStageGate.limBit row = TcpLayerTopAckStageGate.limBit selected
   prepared_resend : prepared.incarnation.resend = before.incarnation.resend
-  prepared_next : prepared.send.next = before.send.next
+  prepared_next : before.send.next = before.send.max → prepared.send.next = before.send.max
   prepared_cold : prepared.send_cold = { before.send_cold with ep_seg_sent := prepared.send_cold.ep_seg_sent }
   prepared_count : ((prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
     prepared.send_cold.ep_seg_sent = 0#u64) ∧
@@ -516,7 +516,7 @@ theorem AckSackStage.nonadvancing_credit
     (¬ CountedDuplicate before seg ack ∧
       row.send_cold.limited_credit = before.send_cold.limited_credit) ∨
     (CountedDuplicate before seg ack ∧ row.congestion.duplicate_acks.val < 3 ∧
-      (before.agreed.sack = .Off ∨ SackLearned iR iM eR eM before sack sack_len)) := by
+      (before.agreed.sack = .Off ∨ SackLearned iR iM eR eM before ack sack sack_len)) := by
   obtain ⟨prepared, acked, selected, facts⟩ := stage
   have frame := facts.ece_frame
   have prepUna := facts.prepared_una

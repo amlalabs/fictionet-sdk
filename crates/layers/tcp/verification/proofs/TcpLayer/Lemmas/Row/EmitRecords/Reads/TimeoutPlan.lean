@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Emit.Plan.Window
+import TcpLayer.Lemmas.Timers.Plan.AwaitingPlan
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -10,8 +10,8 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
 /-! # The segment timeout recovery plans
 
 In timeout recovery a planned segment that uses sequence space starts at SND.NXT, also when the first octet is
-owed again, or repairs the path (`timeout_plan_start`). Below SND.MAX it needs an open window, carries the SYN, or
-ends at most one octet past SND.UNA (`timeout_plan_permitted`). -/
+owed again, or repairs the path (`timeout_plan_start`). Below SND.MAX it starts next to what the timer sent again
+(`timeout_plan_near`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,7 +53,7 @@ theorem timeout_plan_start (C : EmitRecCtx mem laws config key cookieKey deviceM
     (occupies : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
     s'.built.plan.seq = row.incarnation.send.next ∨ PlanPathRetry row s'.built.plan := by
   have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
-  obtain ⟨none | ⟨first, atUna, acked⟩, rxt, -⟩ := reads.timer_resend_cursor C.hfour timeout
+  obtain ⟨none | ⟨first, atUna, acked⟩, rxt⟩ := reads.timer_resend_cursor C.hfour timeout
   · exact (C.ready.plan_start none occupies).imp_left (·.1)
   · have slot := C.hRowsP.1.slot_wf at_ row C.hslot
     have live := slot.connected C.hfour
@@ -75,75 +75,38 @@ theorem timeout_plan_start (C : EmitRecCtx mem laws config key cookieKey deviceM
     · exact nomatch owed.symm.trans lost
     · exact nomatch owed.symm.trans none
 
-/-- A planned FIN is the last octet sent: its segment ends at or past SND.MAX. -/
-theorem fin_ends_at_max (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (bit0 : s'.built.plan.flags.val.testBit 0 = true) :
-    row.incarnation.send.max.val ≤ s'.built.plan.seq.val + s'.built.plan.text.val + 1 := by
-  have rows := C.hRowsP.1
-  have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
-  have issUna := ((rows.slot_wf at_ row C.hslot).connected C.hfour).iss_le_una
-  obtain ⟨fin, -, unaSeq, lenSeq, -⟩ := C.hfinOk bit0
-  have maxBuf := rows.send_max_le_buf at_ row C.hslot C.hfour
-  have finAt := (rows.connected C.hslot C.hfour).fin_sent
-  -- with SND.UNA = ISS no text is queued
-  have empty : row.incarnation.send.una.val = row.incarnation.send.iss.val → row.send_buffer.len.val = 0 := by
-    intro same
-    have unaIss : row.send.una = row.send.iss := UScalar.eq_of_val_eq same
-    refine congrArg UScalar.val (?_ : row.send_buffer.len = 0#usize)
-    rcases (rows.syn_una_iss_sync at_ row C.hslot C.hfour).2 unaIss with synSent | synRecv | finWait | closing
-    · exact nomatch bit0.symm.trans (C.hplan.1.synSent_only synSent).2.1
-    · exact C.hplan.1.synRecv_fin_empty synRecv bit0
-    · exact C.hrm0.syn_unacked_no_text C.hfour unaIss finWait
-    · exact reads.closing_no_text closing unaIss
-  unfold textStart at maxBuf finAt
-  cases state : row.incarnation.send.fin with
-  | None => exact absurd state fin
-  | Queued =>
-    rw [state] at maxBuf
-    dsimp only [conn.Conn.send, conn.Conn.send_buffer] at *
-    omega
-  | Sent at0 =>
-    rw [state] at maxBuf
-    have past := reads.fin_past_iss C.hfour at0 state
-    have place := finAt at0 state
-    have fresh := (C.hplan.1.fin_sent_fresh bit0 at0 state).imp_right fun h =>
-      And.intro (congrArg UScalar.val h.1) (mt UScalar.eq_of_val_eq h.2)
-    dsimp only [conn.Conn.send, conn.Conn.send_buffer] at *
-    split at maxBuf <;> omega
-
-/-- In timeout recovery a planned segment that uses sequence space and ends below SND.MAX needs an open window,
-carries the SYN, or ends at most one octet past SND.UNA: the probe of a closed window. -/
-theorem timeout_plan_permitted (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+/-- In timeout recovery a planned segment that uses sequence space below SND.MAX starts at most one octet past SND.UNA
+or at the end of what the timer sent again: past a gap nothing goes until that segment is acknowledged. -/
+theorem timeout_plan_near (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (timeout : row.incarnation.congestion.recovery = .Timeout)
     (occupies : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
-    (below : end1.val < row.incarnation.send.max.val) :
-    0 < row.incarnation.send.window.val ∨ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8 ∨
-      row.incarnation.send.una = row.incarnation.send.iss ∨ end1.val ≤ row.incarnation.send.una.val + 1 := by
-  have ends := emit_end_val C
-  have used : end1.val ≠ s'.built.plan.seq.val := fun same =>
-    C.hcur.end_ne.mpr occupies (UScalar.eq_of_val_eq same)
-  cases fin : s'.built.plan.flags.val.testBit 0 with
-  | true =>
-    have last := fin_ends_at_max C fin
-    have noSyn := (C.hfinOk fin).2.1
-    simp only [fin, noSyn, Bool.false_eq_true, ↓reduceIte] at ends
+    (below : s'.built.plan.seq.val < row.incarnation.send.max.val) :
+    s'.built.plan.seq.val ≤
+      max (row.incarnation.send.una.val + 1) row.incarnation.send_cold.timer_resent.end.val := by
+  rcases timeout_plan_start C timeout occupies with atNext | repair
+  swap
+  · have := repair.afterTimeout timeout
     omega
-  | false =>
-    cases syn : s'.built.plan.flags.val.testBit 1 with
-    | true => exact .inr (.inl ((syn_and_ne_iff _).mpr syn))
-    | false =>
-      simp only [fin, syn, Bool.false_eq_true, ↓reduceIte] at ends
-      rcases timeout_plan_start C timeout occupies with atNext | repair
-      swap
-      · exact .inl repair.windowOpen
-      have nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := C.ready.next_max
-      obtain ⟨source, same, -, planned⟩ := C.ready.plan_source occupies
-      have send : source.incarnation.send = row.incarnation.send := congrArg (·.incarnation.send) same
-      have window := TcpLayerTopEmitPlanWindow.plan_window _ _ _ _ source _ planned (by rw [send]; exact nextMax)
-      have again : row.incarnation.send.next ≠ row.incarnation.send.max := fun atMax => by
-        rw [atNext, atMax] at ends
-        omega
-      rw [TcpLayerTopEmitPlanWindow.PlanInWindow, send, TcpEffect.openWindow_of_ne again] at window
-      omega
+  rw [atNext] at below ⊢
+  refine Nat.not_lt.mp fun past => ?_
+  have waits := TcpEffect.awaitsResent_iff.mpr ⟨timeout, below, past⟩
+  have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
+  have issUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).iss_le_una
+  have resend : row.incarnation.resend = .No := (reads.timer_resend_cursor C.hfour timeout).1.resolve_right fun first => by
+    have atUna := congrArg UScalar.val first.2.1
+    dsimp only [conn.Conn.send] at atUna
+    omega
+  have cold : (row.incarnation.cold_mask &&& TcpEffect.planNewColdMask) ≠ 0#u8 :=
+    bne_iff_ne.mp (TcpLayerTopTimersBurstSent.textColdTail_of_tx _
+      ((C.hRowsP.1.cold_mask_sound at_ row C.hslot).1 (by simp [coldTx, timeout]))).1
+  have emptied : row.incarnation.send.fin = .Queued → row.send_buffer.len = 0#usize →
+      row.incarnation.send.max.val ≤ row.incarnation.send.una.val + 1 := fun queued empty => by
+    have most := C.hRowsP.1.send_max_le_buf at_ row C.hslot C.hfour
+    unfold textStart at most
+    simp only [conn.Conn.send, queued, empty, show (0#usize).val = 0 from rfl] at most
+    omega
+  obtain ⟨source, same, -, planned⟩ := C.ready.plan_source occupies
+  rw [← same] at waits cold issUna emptied resend atNext
+  exact TcpLayerTopTimersPlan.plan_awaiting_resends (row := source) waits cold issUna emptied planned atNext occupies resend
 
 end TcpLayerTopRowEmitRecords

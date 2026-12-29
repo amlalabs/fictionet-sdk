@@ -647,8 +647,11 @@ theorem changedRows_after_emit
         · -- `HasFourTuple` 30-tuple
           refine ⟨by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_iss_eq]; exact f_iss_cy,
             by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_iss_eq, hcore.send_una_eq]; exact f_iss_una,
-            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_una_eq, hcur.next_val]; split; exact f_una_nxt; exact le_trans f_una_nxt (Nat.le_max_right _ _),
-            by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcur.next_val, hcur.max_val]; have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max; split <;> omega,
+            by rw [hcore.send_una_eq]; exact f_una_nxt.trans hcur.next_sent.from_,
+            by
+              rw [hcur.max_val]
+              exact hcur.next_sent.within.trans (max_le (max_le (le_max_left _ _) (le_trans f_nxt_max (le_max_right _ _)))
+                (le_max_right _ _)),
             hmax_span'.2, ⟨hmax_span'.1, hsendEnd'⟩,
             by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_window_eq]; exact f_wnd,
             by (try dsimp only [conn.Conn.send, conn.Conn.recv, conn.Conn.agreed, conn.Conn.rtt, conn.Conn.rtt_config, conn.Conn.keep_alive_from, conn.Conn.retrans, conn.Conn.retrans, conn.Conn.last_heard, conn.Conn.congestion, conn.Conn.cc]); rw [hcore.send_max_window_eq]; exact f_mwnd,

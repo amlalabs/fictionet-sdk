@@ -8,11 +8,13 @@ import TcpLayer.Effect.Arrive.EnterSackRecovery
 import TcpLayer.Effect.Arrive.HandleEce
 import TcpLayer.Effect.Arrive.IngestSackBlocks
 import TcpLayer.Effect.Arrive.TimerStep
+import TcpLayer.Lemmas.Sack.IngestMoved
+import TcpLayer.Lemmas.Sack.SkipSacked
 
 /-! # `TimerStep` through the processing of an acknowledgment -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpLayerArrive
+open TcpLayerArrive TcpLayerSackInv
 
 set_option autoImplicit false
 
@@ -71,7 +73,7 @@ theorem duplicate_timer {row next : conn.Conn B E} {seg : arrive.Seg} {eceBlock 
   exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1,
       rxt.elim (fun kept => (congrArg UScalar.val kept).trans_le old.2.2.1) fun atUna => (congrArg UScalar.val atUna).le,
       fun past closed => (old.2.2.2 past closed).imp_left first⟩, fun moved => absurd moved (Nat.lt_irrefl _),
-      fun _ _ live => ⟨live, .rfl, id, fun on => ⟨hold.trans on, Nat.le_refl _⟩, rfl, rfl, mark, id⟩,
+      fun _ _ live => .of_same live .rfl id (fun on => ⟨hold.trans on, Nat.le_refl _⟩) rfl rfl mark id,
       fun _ _ => .inl rfl⟩,
     rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => .of_eq, fun _ _ => id⟩
 
@@ -80,6 +82,7 @@ theorem ack_of_syn_timer {row next : conn.Conn B E} {seq : U32} {offered : U64} 
     (run : arrive.Conn.ack_of_syn iR iM eR eM row seq offered ack = ok next) :
     TimerRuns next row ∧ next.send.iss = row.send.iss ∧ next.send.next = row.send.next ∧
       next.send.una = row.send.una ∧ next.send.max = row.send.max ∧ next.send_cold.rxt = row.send_cold.rxt ∧
+      next.sacked = row.sacked ∧
       (row.state = .SynReceived → next.state ≠ .TimeWait) ∧ (next.state = .SynSent → row.state = .SynSent) ∧
       next.timers = row.timers ∧ next.retrans = row.retrans := by
   have masked {shown : conn.Conn B E} (refresh : conn.Conn.refresh_cold_mask iR iM eR eM shown = ok next) :
@@ -90,10 +93,10 @@ theorem ack_of_syn_timer {row next : conn.Conn B E} {seq : U32} {offered : U64} 
   | established _ _ _ refresh | finWait1 _ _ _ refresh =>
     obtain ⟨_, rfl⟩ := masked refresh
     exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl, id, fun _ _ => nofun⟩,
-      rfl, rfl, rfl, rfl, rfl, fun _ => nofun, nofun, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, fun _ => nofun, nofun, rfl, rfl⟩
   | other other _ refresh =>
     obtain ⟨_, rfl⟩ := masked refresh
-    exact ⟨by timer_runs, rfl, rfl, rfl, rfl, rfl, fun received => absurd received other, id, rfl, rfl⟩
+    exact ⟨by timer_runs, rfl, rfl, rfl, rfl, rfl, rfl, fun received => absurd received other, id, rfl, rfl⟩
 
 /-- The steps between the entry into recovery and `after_ack` leave the timer. -/
 private theorem tail_runs {row later : conn.Conn B E} (tail : TailStep row later)
@@ -245,9 +248,8 @@ private theorem window_tail {before entered windowed : conn.Conn B E} {seg : arr
       rw [closedSince_of_not still] at waited ⊢
       have persist : taken.timers.persist = entered.timers.persist := congrArg (·.persist) timers
       refine ⟨probe, owed, waited.persist.le.trans_eq (congrArg UScalar.val persist), fun _ shut => ?_⟩
-      exact (waitTimers_starts (row := taken) shut).imp (·.trans persist) (TimerView.starts_iff
-        (next := timerView taken) (row := timerView entered) now probe (iff_of_eq (congrArg TimerView.waits early :))
-        (congrArg TimerView.rto early :)).mp
+      exact (waitTimers_starts (row := taken) shut).imp (·.trans persist)
+        (·.back now probe (congrArg TimerView.waits early).mp (congrArg TimerView.rto early :))
     · exact moves.imp (·.trans (since.resolve_right fun flight => flight.2 rest.symm)) fun moved =>
         ⟨moved.2.1.resolve_right (· (same nothing)), moved.2.2⟩
     · have before : (timerView (closedSince before.send.una ack (acceptAckRxWindow entered seg.window) taken)).Settled := by
@@ -315,8 +317,8 @@ private theorem tail_waits {before entered windowed probed last : conn.Conn B E}
         refine ⟨(since.resolve_right fun flight => flight.2 (max.symm.trans (rest.trans una))).trans before.since,
           probe.trans before.probe, owed.trans before.owed, ?_⟩
         change probed.timers.persist = seq.FAR ∨ TimerView.Starts _ probed.timers.persist
-        rw [persist, TimerView.starts_iff clock probe waits rto]
-        exact before.starts
+        rw [persist]
+        exact before.starts.imp_right (·.back clock.symm probe.symm waits.mpr rto.symm)
       · exact (first.syn syn).imp (congrArg (·.persist) (timers (una.trans (syn.trans iss.symm)))).trans
           (congrArg (·.persist) (timers (una.trans (syn.trans iss.symm)))).trans
   cases idle with
@@ -468,20 +470,47 @@ theorem after_ack_timer {row next : conn.Conn B E} {step : arrive.Step}
     obtain rfl := Library.ok_inj close
     exact ⟨kept, .inr rfl⟩
 
-private theorem ingest_sack_timer {row next : conn.Conn B E}
+/-- SND.NXT past the text the peer reported: less waits, and nothing changes with nothing in flight. -/
+private theorem skip_timer {lw : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {at_ : U64}
+    (first : FirstUnsacked lw row at_) (board : SackBoardInv lw row) :
+    TimerKept { row with incarnation.send.next := at_ } row := by
+  have fewer : TcpLayerTopTimersWaits.Waits { row with incarnation.send.next := at_ } →
+      TcpLayerTopTimersWaits.Waits row := by
+    refine Or.imp (fun text => ?_) fun fin => ?_
+    · have := first.from_
+      change 0 < row.send_buffer.len.val - (at_.val - row.incarnation.send.una.val) at text
+      omega
+    · unfold finUnsent at fin ⊢
+      revert fin
+      dsimp only
+      cases row.incarnation.send.fin with
+      | Sent => exact fun fin => decide_eq_true (first.from_.trans (of_decide_eq_true fin))
+      | None | Queued => exact id
+  have waits (shown : conn.Conn B E) := TcpLayerTopTimersWaits.waitsWith_iff (unsent_val shown)
+  have rests (idle : row.send.max = row.send.una) (waited : (timerView row).waits) :
+      (timerView { row with incarnation.send.next := at_ }).waits := by
+    rw [first.idle board idle]
+    exact waited
+  exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inr ⟨rfl, rfl⟩, .inl rfl,
+      fun settled finite => (settled finite).imp_left fun idle => ⟨idle.1, rests idle.1 idle.2⟩,
+      fun _ _ opens => ⟨opens, .inl rfl⟩⟩,
+    fun _ old => ⟨(first.stays board (congrArg UScalar.val old.1).le).trans old.1, old.2⟩,
+    fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, (waits _).mpr ∘ fewer ∘ (waits _).mp, id,
+      fun on => ⟨on, Nat.le_refl _⟩, rfl, rfl, rfl, id, rests⟩, fun _ _ => .inl rfl⟩, rfl, ⟨rfl, rfl, rfl⟩, id,
+    fun _ => .of_eq, fun _ _ => id⟩
+
+private theorem ingest_sack_timer {lw : PoolProofs.Lawful eR eM} {row next : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {inspect learned : Bool} {newUna : U64}
-    (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect newUna = ok (learned, next)) :
-    TimerKept next row := by
+    (run : arrive.Conn.ingest_sack_blocks iR iM eR eM row sack len inspect newUna = ok (learned, next))
+    (board : SackBoardInv lw row) : TimerKept next row := by
   cases (ingest_sack_blocks_effect iR iM eR eM row sack len inspect newUna _).mp run with
-  | @run blocks covered _ _ _ refresh =>
-    have shaped : TimerKept (ingestSackPreRefresh row blocks covered) row := by
-      unfold ingestSackPreRefresh
-      split
-      · unfold epRoundCheck
-        split <;> timer_row
-      · timer_row
-      · timer_row
-    exact (refresh_cold_mask_timer refresh).trans shaped
+  | @run _ blocks covered _ _ _ prune fold skip refresh =>
+    have grown := (ingest_sack_board prune fold board).1
+    obtain ⟨_, rfl, first⟩ := skip_sacked_rfc grown skip
+    refine (refresh_cold_mask_timer refresh).trans ((skip_timer first grown).trans ?_)
+    obtain ⟨_, -, shape⟩ := ingestSackRound_shape row blocks covered
+    rw [shape]
+    timer_row
 
 private theorem handle_ece_timer {row next : conn.Conn B E}
     (run : arrive.Conn.handle_ece iR iM eR eM row = ok next) : TimerKept next row := by
@@ -493,48 +522,53 @@ private theorem handle_ece_timer {row next : conn.Conn B E}
     cases timer with
     | keep =>
       exact ⟨⟨by timer_runs, fun _ => id, fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live =>
-        ⟨live, .rfl, id, fun _ => ⟨rfl, Nat.le_refl _⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩,
+        .of_same live .rfl id (fun _ => ⟨rfl, Nat.le_refl _⟩) rfl rfl rfl id, fun _ _ => .inl rfl⟩,
           rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => .of_eq, fun _ _ => id⟩
     | rearm due set =>
       rw [conn.Conn.set_retransmit_eq] at set
       obtain rfl := Library.ok_inj set
       exact ⟨⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, id, fun _ => .inl (Nat.le_refl _), .inl rfl, id,
         fun _ _ opens => ⟨opens, .inl rfl⟩⟩, fun _ => id,
-        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, .rfl, id, fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩, rfl, rfl, rfl, id⟩, fun _ _ => .inl rfl⟩,
+        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => .of_same live .rfl id (fun on => ⟨rfl, (due.resolve_left fun free => absurd (free.2.symm.trans on) nofun).le⟩) rfl rfl rfl id, fun _ _ => .inl rfl⟩,
         rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => .of_eq, fun _ _ => id⟩
   | aboveMss _ _ _ _ _ _ _ refresh =>
     have kept := refresh_cold_mask_timer refresh
     exact kept
 
+private theorem sack_dups_timer {row next : conn.Conn B E} {newSack : Bool}
+    (step : EnterSackDupStep iR iM eR eM row newSack next) : TimerKept next row := by
+  cases step with
+  | bump_inc _ _ _ _ _ _ refresh | bump_cap _ _ _ _ _ refresh =>
+    have kept := refresh_cold_mask_timer refresh
+    exact kept
+  | keep => timer_row
+
 private theorem enter_sack_recovery_timer {row next : conn.Conn B E} {eceBlock advancing newSack : Bool}
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row eceBlock advancing newSack = ok next) :
     TimerKept next row := by
-  have counted {out : conn.Conn B E} (step : EnterSackDupStep iR iM eR eM row newSack out) : TimerKept out row := by
-    cases step with
-    | bump_inc _ _ _ _ _ _ refresh | bump_cap _ _ _ _ _ refresh =>
-      have kept := refresh_cold_mask_timer refresh
-      exact kept
-    | keep => timer_row
   cases (enter_sack_recovery_effect iR iM eR eM row eceBlock advancing newSack next).mp run with
   | inRecovery | noFlight => timer_row
-  | beforeRecover _ dup _ _ => exact counted dup
-  | noLostEdge _ dup _ _ _ _ _ _ => exact counted dup
+  | beforeRecover _ dup _ _ => exact sack_dups_timer dup
+  | noLostEdge _ dup _ _ _ _ _ _ => exact sack_dups_timer dup
   | @entered _ _ _ _ _ _ _ row1 capped _ _ _ _ dup _ _ _ _ _ _ _ _ cap clear _ budget refresh =>
     obtain ⟨_, _, rfl⟩ := cap_successive_loss_writes iR iM eR eM cap
     rw [conn.Conn.clear_limited_transmit_eq] at clear
     obtain rfl := Library.ok_inj clear
     rw [init_recovery_budget_eq] at budget
     obtain rfl := Library.ok_inj budget
-    refine (refresh_cold_mask_timer refresh).trans (.trans ?_ (counted dup))
+    refine (refresh_cold_mask_timer refresh).trans (.trans ?_ (sack_dups_timer dup))
+    refine .trans (ecn_timer { enterSackPreRefresh _ _ with incarnation.ecn := _ } _ (enterSackEcnState_hold _ _)) ?_
+    have una := (sack_dups_timer dup).una
     cases eceBlock <;>
-      exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, (counted dup).una, fun _ _ => .inl rfl⟩,
-        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => ⟨live, .rfl, id, fun on => ⟨(enterSackEcnState_hold _ _).trans on, Nat.le_refl _⟩, rfl, rfl, clear_limited_mark _, id⟩, fun _ _ => .inl rfl⟩,
-          rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => .of_eq, fun _ _ => id⟩
+      exact ⟨⟨by timer_runs, fun _ old => ⟨old.1, old.2.1, una, fun _ _ => .inl rfl⟩,
+        fun moved => absurd moved (Nat.lt_irrefl _), fun _ _ live => .of_same live .rfl id
+          (fun on => ⟨on, Nat.le_refl _⟩) rfl rfl (clear_limited_mark _) id, fun _ _ => .inl rfl⟩,
+        rfl, ⟨rfl, rfl, rfl⟩, id, fun _ => .of_eq, fun _ _ => id⟩
 
 /-- `accept_ack` takes SND.UNA to an acknowledgment of new data; one that goes no further has closed the row. -/
-theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
+theorem accept_ack_timer {lw : PoolProofs.Lawful eR eM} {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ack : U64} {out : arrive.Step}
-    (run : arrive.Conn.accept_ack iR iM eR eM row seg sack len ack = ok (out, next)) :
+    (run : arrive.Conn.accept_ack iR iM eR eM row seg sack len ack = ok (out, next)) (board : SackBoardInv lw row) :
     TimerAcked next row ∧ (row.state ≠ .TimeWait → row.send.una.val < ack.val → ack.val ≤ row.send.max.val →
       row.send.una.val < next.send.una.val) ∧ (out = .Go ∨ next.state = .Closed) := by
   cases (accept_ack_effect iR iM eR eM row seg sack len ack _).mp run with
@@ -545,7 +579,7 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     have sackKept : TimerKept sackRow row := by
       cases sackStep with
       | ingest _ _ ingest =>
-        have kept := ingest_sack_timer ingest
+        have kept := ingest_sack_timer ingest board
         exact kept
       | skip => timer_row
     have eceKept : TimerKept eceRow sackRow := by
@@ -579,10 +613,9 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
             (waits.una_since nothing idle).resolve_right fun closes => closes.1 (shut.mp closes.2), fun before after =>
             waits.retry_since.resolve_right fun moved => moved.2.elim before after⟩, fun _ _ _ => waits.persists nothing,
           fun _ _ rest shut new _ => waits.closes rest shut (.inl (new.resolve_left (congrArg (·.una.val) same).le.not_gt))⟩
-        exact ⟨(congrArg TimerView.live same).mp live, iff_of_eq (congrArg TimerView.waits same :), waits.owes,
-          fun on => ⟨(congrArg TimerView.hold same).trans on, (congrArg UScalar.val steps.2).ge⟩,
-          (congrArg TimerView.rto same :), (congrArg TimerView.handoff same :),
-          waits.mark, (congrArg TimerView.len same).trans⟩
+        exact .of_same ((congrArg TimerView.live same).mp live) (iff_of_eq (congrArg TimerView.waits same :)) waits.owes
+          (fun on => ⟨(congrArg TimerView.hold same).trans on, (congrArg UScalar.val steps.2).ge⟩)
+          (congrArg TimerView.rto same :) (congrArg TimerView.handoff same :) waits.mark (congrArg TimerView.len same).trans
       refine ⟨last.acked (window.after entered (congrArg TimerView.una same :)), fun _ new inside => new.trans_le (.trans ?_
         ((last.toRuns.trans tail).trans (recoveryKept.trans kept).toRuns).una), goes⟩
       exact still.resolve_right fun past => absurd (max ▸ inside) past.not_ge
@@ -618,9 +651,9 @@ theorem accept_ack_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     | keep not_ => exact still (by timer_row) not_
 
 /-- The processing of an acknowledgment; one that goes no further takes no window, or has closed the row. -/
-theorem arrive_ack_with_timer {row next : conn.Conn B E} {seg : arrive.Seg}
+theorem arrive_ack_with_timer {lw : PoolProofs.Lawful eR eM} {row next : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {out : arrive.Step}
-    (run : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack len = ok (out, next)) :
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack len = ok (out, next)) (board : SackBoardInv lw row) :
     TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) := by
   have dropped {next : conn.Conn B E} (kept : TimerKept next row) :
       TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) := ⟨kept.toAcked, .inr kept.toStep⟩
@@ -630,13 +663,19 @@ theorem arrive_ack_with_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     exact dropped (by timer_row)
   | reset => exact dropped (by timer_row)
   | @accept _ opened _ _ inside _ opening accept =>
-    obtain ⟨kept, moves, goes⟩ := accept_ack_timer accept
+    have boarded : SackBoardInv lw opened := by
+      cases opening with
+      | kept => exact board
+      | ackOfSyn _ _ syn =>
+        obtain ⟨-, -, -, una, max, -, sacked, -⟩ := ack_of_syn_timer syn
+        simpa only [SackBoardInv, una, max, sacked] using board
+    obtain ⟨kept, moves, goes⟩ := accept_ack_timer accept boarded
     have stops (whole : TimerAcked next row) : TimerAcked next row ∧ (out = .Go ∨ TimerStep next row) :=
       ⟨whole, goes.imp_right fun closed => ⟨whole, fun _ _ live => absurd closed live.1⟩⟩
     cases opening with
     | kept => exact stops kept
     | ackOfSyn due _ syn =>
-      obtain ⟨runs, iss, sndNxt, una, max, rxt, live, opens, timers, retrans⟩ := ack_of_syn_timer syn
+      obtain ⟨runs, iss, sndNxt, una, max, rxt, -, live, opens, timers, retrans⟩ := ack_of_syn_timer syn
       have closes (up : Live next.state) (acked : next.send.iss.val < next.send.una.val)
           (idle : next.send.max = next.send.una) (shut : next.send.window = 0#u64) (moved : opened.send.una.val < next.send.una.val)
           (off : row.send.una = row.send.iss → row.state = .SynSent → row.timers.persist = seq.FAR) :

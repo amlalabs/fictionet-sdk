@@ -40,7 +40,7 @@ private theorem dated_of_event {c : CallsEv Msg} (resets : OwedResets [c])
       · cases inside
     | _ => simp [toHostLog, subLog] at inside
   | connRstOwe t n pair y m tx more =>
-    have reset := (resets _ _ _ _ _ _ _ List.mem_cons_self).2
+    have reset := (resets _ List.mem_cons_self).2.1
     simp only [toHostLog, subLog] at inside
     split at inside <;> simp at inside
     rcases inside with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩
@@ -70,8 +70,8 @@ theorem wait_dated (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
   · obtain ⟨past, later, cut⟩ := List.append_of_mem ofC
     rw [project_append, cut, ← List.singleton_append, subLog_hostLog_append, subLog_hostLog_append,
       subLog_hostLog_append, List.map_append, List.map_append, List.map_append] at ordered
-    exact ⟨c, there, dated_of_event (fun _ _ _ _ _ _ _ member => resets _ _ _ _ _ _ _ (by
-      rw [project_append]; exact List.mem_append_right _ (List.mem_singleton.mp member ▸ ofC)))
+    exact ⟨c, there, dated_of_event (.one (resets _ (by
+      rw [project_append]; exact List.mem_append_right _ ofC)))
       (List.pairwise_append.mp (List.pairwise_append.mp (List.pairwise_append.mp ordered).2.1).2.1).1 here is starts⟩
   · cases here
 

@@ -429,7 +429,7 @@ private theorem early_release_slot
     (fun h => (Bool.or_eq_false_iff.mp h).2) old.advice_owed_sound
     (TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed rfl
       (fun cold => old.cold_mask_sound.1 (TcpLayerTopTimersTickCloseRow.coldTx_close_row
-        cold rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl))
+        cold rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl (Nat.le_refl _)))
       (fun cold => old.cold_mask_sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
         cold rfl rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl)))
     rfl sendStorage rfl rfl old.slot_wf.recv_ring sendRing old.slot_wf.sack_board old.slot_wf.early_runs
@@ -548,6 +548,7 @@ private theorem early_release_frame
     (xs := tags) (recordsFit := fun result => result = records)
     (stillReopen := fun nonclosed => (nonclosed rfl).elim)
     (way := by cases report <;> exact Or.inl rfl)
+    (resets := by cases report <;> exact .of_none rfl)
     (timer := .none (by cases report <;> rfl))
     (ordinary := by
       intro i tag t present impossible

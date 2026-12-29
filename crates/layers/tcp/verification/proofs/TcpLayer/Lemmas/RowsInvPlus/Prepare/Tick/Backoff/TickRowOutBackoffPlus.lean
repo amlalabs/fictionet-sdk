@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Sack.SendMarkTimeout
 import TcpLayer.Lemmas.Row.Recovery.Base.TimerTimeout
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
@@ -448,6 +449,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
       (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
       (recordsFit := fun cs' => cs' = records)
@@ -830,13 +832,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       exact TcpLayerTopRowSack.RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
         (fun _ => by
           rw [show after.agreed = inc.agreed from rfl, hafter_ent_assoc,
-            TcpLayerTopRowSack.sackedBlocks_append _ _ tail
+            TcpLayerTopRowSack.sackReport_append _ _ _ tail
               (fun e he t => (htail_quiet e he).2.1 t)
               (fun e he x m heq => by
                 have hq := (htail_quiet e he).1
                 subst heq
                 simp [Entry.event?] at hq),
-            TcpLayerTopRowSack.sackedBlocks_timeout])
+            TcpLayerTopRowSack.sackReport_timeout])
         (by
           rcases fields.resend_none with hno | ⟨-, hnone⟩
           · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
@@ -844,6 +846,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             rw [hnext_rto, kept .sendUna (by decide)]
             by_cases hui : r.send.una = r.send.iss <;> simp [hui])
         (fun _ => fields.sack_dups_zero)
+        (fun _ => .of_timeout backoffRun.effects (kept .sendUna (by decide)) (kept .sendIss (by decide))
+          (kept .sendMax (by decide)) state branch.outstanding (rows.1.syn_una_iss_sync i r present four).1)
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step

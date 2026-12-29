@@ -274,6 +274,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (h : TcpLayerTopRowSack.RowSackCong lwE row inc)
     (st : HasFourTuple row'.state → HasFourTuple row.state)
+    (syn : TcpLayerSackInv.Unanswered row' → TcpLayerSackInv.Unanswered row)
     (hag : inc'.agreed = inc.agreed) (hent : entries inc'.log = entries inc.log ++ es)
     (q : ∀ e ∈ es, Quiet e)
     (hsend : row'.send = row.send) (hS : row'.sacked = row.sacked)
@@ -281,13 +282,13 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (hR : row'.send_cold.rxt = row.send_cold.rxt) (hmss : row'.congestion.mss = row.congestion.mss)
     (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
     TcpLayerTopRowSack.RowSackCong lwE row' inc' :=
-  h.of_append st (by rw [hS]) hag hent (fun e he => (q e he).2.1)
+  h.of_append st hS hag hent (fun e he => (q e he).2.1)
     (fun e he x m hrx => by rcases (q e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
-    (by rw [hsend]) (by rw [hsend]) (by rw [hS])
+    (by rw [hsend]) (by rw [hsend])
     (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend])
       (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent (fun e he => Calm.of_quiet (q e he))
       (congrArg (·.una) (sndState_append_quiet _ _ _ q)))
-    hdups
+    hdups fun old => old.of_same syn hsend hR hS
 
 #print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 

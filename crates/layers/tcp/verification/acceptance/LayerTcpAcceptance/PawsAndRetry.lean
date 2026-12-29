@@ -78,8 +78,8 @@ def RefusalAnswered (cfg : LocalConfig) (log : List (CallsEv Message)) (nm : Nat
 end Rules
 
 /-- `settleForm` with a finished log in which every segment PAWS refused was answered. -/
-noncomputable def pawsForm {M Bf Rn Rw Ow : Type} (c : TcpInit M Bf Rn Rw Ow) :=
-  let base := settleForm c.config c.key c.cookieKey c.deviceMtu.val
+noncomputable def pawsForm {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :=
+  let base := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
   { base with
     Finished := fun l => base.Finished l ∧ ∀ cs, Reads c l cs →
       ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
@@ -97,7 +97,7 @@ def PawsAndRetry
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
       ∀ c, MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem))
-          (pawsForm c) tcpReadingWithSettle
+          (pawsForm mem c) tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → ∀ cs, Reads c l cs →

@@ -107,7 +107,7 @@ private theorem arrive_ack_with_sync_take_spec
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
       (
-        AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+        AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
@@ -242,7 +242,7 @@ private theorem arrive_ack_with_sync_take_spec
       iss_kept := hin'.iss_kept
       una_after := hin'.una_after
       max_kept := hin'.max_kept
-      next_after := hin'.next_after
+      next_after := { hin'.next_after with }
       max_window_after := a14'
       recv_kept := hin'.recv_kept
       clock_kept := hin'.clock_kept
@@ -326,7 +326,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
-        AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+        AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
@@ -567,7 +567,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
         step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
-        AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+        AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
@@ -641,7 +641,7 @@ theorem arrive_ack_with_sync_total_persist_spec
         step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
-        AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+        AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       PersistAcked c c' ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 (taken from the segment when the ACK
       -- acknowledges our SYN, SND.UNA = ISS < SEG.ACK, as RFC 9293 section 3.10.7.4
@@ -715,7 +715,7 @@ theorem arrive_ack_with_sync_total_spec
         step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
-        AckInRange iR iM eR eM lwB lwE c c' seg ack step) := by
+        AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) := by
   obtain ⟨ack, step, final, run, lifted, outside, inside, _⟩ :=
     arrive_ack_with_sync_total_persist_spec iR iM eR eM lwB lwE c seg sack sack_len
       hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim

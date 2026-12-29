@@ -683,7 +683,7 @@ theorem R1Row.of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (h : R1Row ro
     (count : row'.retrans.retransmissions = row.retrans.retransmissions := by rr_keep) :
     R1Row row' inc :=
   h.append_quiet (es := []) four iss una smax
-    (fun may => may.of_le una next fin (flight ▸ .refl _)) recover recovery handoff rfl
+    (fun may => may.of_le una (fun atUna => next.symm.trans (atUna.trans una)) fin (flight ▸ .refl _)) recover recovery handoff rfl
     (by simp) (by simp) (fun _ a s => ⟨by rw [← advised]; exact a, by rw [← settings]; exact s⟩)
     (fun c => c.of_same four iss una smax handoff window probeSince answered fun _ => count)
 

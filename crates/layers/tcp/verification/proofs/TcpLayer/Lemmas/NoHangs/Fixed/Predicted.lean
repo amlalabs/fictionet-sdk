@@ -36,14 +36,14 @@ theorem take_predicted_state_ack_kept (laws : TcpStorageLaws mem) {s s' : Tcp M 
     HostKept mem s₁ s' := by
   have kept : ∀ {row X : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw},
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at' =
-        ok (some row, back) → TcpRowKept.RowKept X row →
+        ok (some row, back) → TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst X row →
       HostKept mem s₁ (TcpEffect.predictedHost s back X) := by
     intro row X back row_some hs
     unfold TcpEffect.predictedHost
     split <;> exact hq.of_frame (.some laws row_some hs)
   have opened : ∀ {rowNow row1 : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack : U64},
       TcpEffect.PredictedOpened mem rowNow seqWire window ack row1 →
-      TcpRowKept.RowKept row1 rowNow := by
+      TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row1 rowNow := by
     intro _ _ _ _ _ o
     cases o with
     | ackOfSyn _ _ run => exact TcpRowKept.«fictionet_layer_tcp.arrive.Conn.ack_of_syn» run

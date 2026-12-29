@@ -20,16 +20,17 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {before after : Tcp M Bf Rn Rw Ow}
   {i : Usize} {bytes : Slice U8} {now : U64} {answer : Arrived}
 
 /-- What a predicted segment does to a row, for text that rested before it and for text that rests after it. -/
-def Predicted (old row : conn.Conn Bf Rn) : Prop := Received old row ∧ Carried old row
+def Predicted (laws : TcpStorageLaws mem) (old row : conn.Conn Bf Rn) : Prop :=
+  Received (runsLaw laws) old row ∧ Carried old row
 
-private theorem Predicted.of_same {old row : conn.Conn Bf Rn} (same : SameSend old row) : Predicted old row :=
+private theorem Predicted.of_same {old row : conn.Conn Bf Rn} (same : SameSend old row) : Predicted laws old row :=
   ⟨.of_held ⟨same.buffer, same.kept⟩, same.resting.carried⟩
 
-private theorem predicted_refl (_ : Usize) (row : conn.Conn Bf Rn) : Predicted row row := .of_same (.refl row)
+private theorem predicted_refl (_ : Usize) (row : conn.Conn Bf Rn) : Predicted laws row row := .of_same (.refl row)
 
 /-- `after_ack` keeps what `start_wait` reads, or it leaves no open row. -/
 private theorem after_ack_still {iR iM eR eM} {row next : conn.Conn Bf Rn} {step : arrive.Step}
@@ -57,11 +58,11 @@ private theorem after_ack_still {iR iM eR eM} {row next : conn.Conn Bf Rn} {step
 
 private theorem state_ack_predicted (laws : TcpStorageLaws mem)
     (run : Tcp.take_predicted_state_ack mem before i bytes now = ok (some answer, after)) :
-    RowsRel mem (fun _ => Predicted) before after := by
+    RowsRel mem (fun _ => Predicted laws) before after := by
   have written {row next : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows i = ok (some row, back))
-      (predicted : Predicted row next) :
-      RowsRel mem (fun _ => Predicted) before (predictedHost before back next) := by
+      (predicted : Predicted laws row next) :
+      RowsRel mem (fun _ => Predicted laws) before (predictedHost before back next) := by
     unfold predictedHost
     split <;> exact .of_write laws read rfl predicted_refl predicted
   cases (Tcp.take_predicted_state_ack_effect mem before i bytes now _).mp run with
@@ -93,7 +94,7 @@ private theorem text_taken_still {iR iM eR eM} {row next : conn.Conn Bf Rn} (sti
 
 theorem predicted_rows (laws : TcpStorageLaws mem) {seq ack w3 w4 offset header flags window}
     (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some answer, after)) :
-    RowsRel mem (fun _ => Predicted) before after := by
+    RowsRel mem (fun _ => Predicted laws) before after := by
   rw [Tcp.take_predicted_eq] at run
   obtain ⟨⟨entry, back⟩, read, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run

@@ -48,9 +48,9 @@ theorem SizedRel.waitsBelow (given : SizedRel mem laws c s l h) :
 theorem SizedRel.deferredWaits (given : SizedRel mem laws c s l h) {now : U64}
     {hd : fictionet_core.layer.Header Rd} {s₁ s₂ : Tcp M Bf Rn Rw Ow}
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
-    (early : Tcp.prepared_is_row mem s₁ = ok true ∨ (formOf c).clock l now + 2 < 2 ^ 64)
+    (early : Tcp.prepared_is_row mem s₁ = ok true ∨ (formOf mem c).clock l now + 2 < 2 ^ 64)
     (deferred : (tcpTakes mem).LayerInst.deferred s₁ now = ok s₂) : Tcp.waits_below mem s₂ = ok true :=
   TcpTop.deferredWaits given.1.1 prepared deferred (by
-    rwa [show (formOf c).clock l now = _ from settleForm_clock l now] at early)
+    rwa [show (formOf mem c).clock l now = _ from settleForm_clock l now] at early)
 
 end TcpLayerAcceptance

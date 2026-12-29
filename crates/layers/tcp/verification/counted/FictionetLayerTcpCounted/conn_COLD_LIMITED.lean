@@ -74,13 +74,14 @@ def conn.Conn.refresh_cold_mask
     | congestion.Algorithm.Reno => _root_.Counted.C.pure true
     | congestion.Algorithm.Cubic => _root_.Counted.C.pure false
   let i ←
-    _root_.Counted.lift (lift (UScalar.cast_fromBool .U8 (((((((((((((((self.settings.tos != 0#u8)
+    _root_.Counted.lift (lift (UScalar.cast_fromBool .U8 ((((((((((((((((self.settings.tos != 0#u8)
       || b) || b1) || b2) || self.incarnation.ecn.timer_hold) ||
       self.incarnation.ecn.ece_owed) || self.incarnation.ecn.cwr_owed) ||
       self.incarnation.send_cold.urgent_active) ||
       (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
       in_timeout) || ((¬ b3) && (self.incarnation.send.window = 0#u64))) ||
-      (self.early.len > 0#usize)) || b4) || (¬ b5))))
+      (self.early.len > 0#usize)) || (self.sacked.len > 0#usize)) || b4) || (¬
+      b5))))
   let i1 ←
     _root_.Counted.lift (lift (UScalar.cast_fromBool .U8
       ((((((((((self.incarnation.send_cold.urgent_active ||

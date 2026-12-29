@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.init_recovery_budget»
     {next : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.init_recovery_budget coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flight una next = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.init_recovery_budget_eq
 
 end TcpRowKept

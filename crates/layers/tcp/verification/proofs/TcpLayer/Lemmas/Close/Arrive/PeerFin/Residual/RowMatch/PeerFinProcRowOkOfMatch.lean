@@ -652,7 +652,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             exact TcpLayerOuter.Out.initial (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sackLen) hgo)
           g_iss (by rw [g_max]),
         deferred_first := by
-          obtain ⟨step, -⟩ := TcpEffect.arrive_ack_with_timer hgo
+          obtain ⟨step, -⟩ := TcpEffect.arrive_ack_with_timer hgo (hRows.slot_wf at_ c hslot).sack_board
           exact (hRows.slot_wf at_ c hslot).deferred_first.of_frame (by rw [htk.retrans]; exact step.handoff)
             (by rw [htk.send]; exact step.una) g_max (g_un.trans g_nm),
         connected := fun _ => ⟨by rw [g_iss]; exact o_ci,

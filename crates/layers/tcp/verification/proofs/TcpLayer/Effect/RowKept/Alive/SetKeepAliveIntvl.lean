@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl»
     {interval_ms : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.set_keep_alive_intvl_eq
 
 end TcpRowKept

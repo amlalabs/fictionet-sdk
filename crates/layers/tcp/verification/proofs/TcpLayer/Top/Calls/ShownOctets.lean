@@ -20,11 +20,12 @@ namespace TcpTop
 local notation "Msg" => fictionet_interface_datagrams.IcmpMessage
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-  {cookies : Option Cookie.Tag} {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm k : Nat} {z : Inc Msg}
+  {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
+  {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm k : Nat} {z : Inc Msg}
   {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg cookies settled
+  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
 
 theorem octets_shown (reads : HostReads cfgOf secret tolPpm cfg (before ++ after) cs cookies) (named : nm ∈ names (before ++ after))
     (at_ : (cs nm)[k]? = some z) (opens : ∀ k x, (subLog nm (before ++ after))[k]? = some x → x.ev.isOpen = true → k = 0)

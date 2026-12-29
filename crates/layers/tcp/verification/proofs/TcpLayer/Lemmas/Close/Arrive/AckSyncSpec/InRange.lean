@@ -55,7 +55,7 @@ variable {B E : Type}
 
 /-- The row facts shared by the in-range ACK proofs. -/
 structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (c c' : conn.Conn B E) (seg : arrive.Seg) (ack : U64) (step : arrive.Step) : Prop where
+    (c c' : conn.Conn B E) (seg : arrive.Seg) (sack_len : U8) (ack : U64) (step : arrive.Step) : Prop where
   cold_mask_sound : ColdMaskSound c'
   deferred_mask : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val))
@@ -70,8 +70,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   iss_kept : c'.send.iss = c.send.iss
   una_after : c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una)
   max_kept : c'.send.max = c.send.max
-  next_after : c'.send.next = (if c.send.una.val < ack.val then
-      (if c.send.next < ack then ack else c.send.next) else c.send.next)
+  next_after : NextAcked c.send c'.send (0 < sack_len.val ∧ c.agreed.sack = .On)
   max_window_after : c'.send.max_window.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg)
   recv_kept : c'.recv = c.recv
   clock_kept : c'.now = c.now
@@ -158,8 +157,8 @@ variable {iR iM eR eM} in
 /-- The ACK check only sets `owes` on a row it leaves open (`Conn::advance_una_inner` and
 `record_window` set it; only `close_row`, on the LAST-ACK close, writes it otherwise). -/
 theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
-    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) (open_ : c'.state ≠ .Closed)
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {sack_len : U8} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) (open_ : c'.state ≠ .Closed)
     (owed : c.owes = true) : c'.owes = true := by
   obtain ⟨beforeFin, post, same⟩ := facts.flight_stage
   rw [(same open_).1]
@@ -168,21 +167,16 @@ theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
 variable {iR iM eR eM} in
 /-- SND.NXT stays between SND.UNA and the highest number sent. -/
 theorem AckInRange.cursor {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
-    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step)
-    (low : c.send.una.val ≤ c.send.next.val) (high : c.send.next.val ≤ c.send.max.val)
-    (sent : ack.val ≤ c.send.max.val) :
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {sack_len : U8} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step)
+    (low : c.send.una.val ≤ c.send.next.val) (high : c.send.next.val ≤ c.send.max.val) :
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
-  rw [facts.una_after, facts.next_after, facts.max_kept]
-  by_cases advances : c.send.una.val < ack.val
-  · simp only [advances, ↓reduceIte]
-    split
-    · exact ⟨Nat.le_refl _, sent⟩
-    · rename_i past
-      have past : ¬ c.send.next.val < ack.val := past
-      exact ⟨Nat.le_of_not_lt past, high⟩
-  · simp only [advances, ↓reduceIte]
-    exact ⟨low, high⟩
+  obtain ⟨from_, reaches, within, -⟩ := facts.next_after
+  rw [facts.max_kept] at within ⊢
+  refine ⟨?_, within.trans (Nat.max_le.mpr ⟨high, Nat.le_refl _⟩)⟩
+  by_cases advances : c.send.una.val < c'.send.una.val
+  · exact reaches advances
+  · exact (Nat.not_lt.mp advances).trans (low.trans from_)
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
@@ -210,7 +204,7 @@ theorem accept_ack_sync_detail_spec
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
     ∃ (step : arrive.Step) (c' : conn.Conn B E),
       arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
-      (AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
+      (AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step) ∧
       (c.send.una.val < ack.val → ack.val < c.send.max.val →
         c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckRtoArmed c c') ∧
@@ -551,7 +545,7 @@ theorem accept_ack_sync_detail_spec
       obtain ⟨hfw1, hcl, hla, hoth⟩ := hfa hfa'
       have unchangedState (notFinWait1 : c.state ≠ .FinWait1)
           (notClosing : c.state ≠ .Closing) (notLastAck : c.state ≠ .LastAck)
-          (notClosed : c.state ≠ .Closed) : AckInRange iR iM eR eM lwB lwE c c' seg ack step := by
+          (notClosed : c.state ≠ .Closed) : AckInRange iR iM eR eM lwB lwE c c' seg sack_len ack step := by
         obtain ⟨rfl, rfl⟩ := hoth (fun h => notFinWait1 (h6_st.symm.trans h))
           (fun h => notClosing (h6_st.symm.trans h)) (fun h => notLastAck (h6_st.symm.trans h))
         exact {
@@ -763,7 +757,7 @@ theorem accept_ack_sync_detail_spec
           sacked_runs := (by rw [hc'_eq]; exact h3_sk)
           sack_storage_length := (by rw [hc'_eq]; exact h3_skcap)
           iss_kept := (by rw [hc'_eq]; exact h3_iss), una_after := (by rw [hc'_eq]; exact h3_una)
-          max_kept := (by rw [hc'_eq]; exact h3_max), next_after := (by rw [hc'_eq]; exact h3_nxt)
+          max_kept := (by rw [hc'_eq]; exact h3_max), next_after := (by rw [hc'_eq]; exact ⟨h3_nxt.from_, h3_nxt.reaches, h3_nxt.within, h3_nxt.quiet⟩)
           max_window_after := (by rw [hc'_eq]; exact h_mw), recv_kept := (by rw [hc'_eq]; exact h3_rcv)
           clock_kept := (by rw [hc'_eq]; exact h3_now), ends_kept := (by rw [hc'_eq]; exact h3_en)
           agreed_kept := (by rw [hc'_eq]; exact h3_ag), tx_base_sum_kept := (by rw [hc'_eq]; exact h3_tbs)

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.HostSackedSkip
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Lemmas.Queue.WithCookieSentAt
 import TcpLayer.Lemmas.Queue.WriteOwed
@@ -47,7 +48,7 @@ theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U
       out'.length = (TcpEffect.wireLen reply).val ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ [.down (.unit rq out'.val)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ SendsNoText es := by
   intro r
   obtain ⟨ost, owes, -⟩ := H.host_queue.owed_match
   obtain ⟨entry, matched, -, first⟩ := chosen.entry H.host_queue owes
@@ -65,7 +66,7 @@ theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U
         (octets.trans (matched.octets_eq source destination seq ack flags window urgent options text))))
   refine ⟨_, out', _, ?_, size, written (reply := reply)
     (left := { s with owed := owed, owed_start := start, owed_len := len, clock := effNow s now })
-    kept, atTime, onTime⟩
+    kept, atTime, onTime, by cases entry <;> rfl⟩
   show Tcp.write_chosen mem s now out = _
   have prepared : (stepped s now).prepared = .Reset := by rw [stepped_eq]; exact selected
   rw [TcpEffect.Tcp.write_chosen_eq, step_clock_eq, bind_ok]

@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckBoard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -754,49 +755,18 @@ theorem ack_lt_credit (k : TailKeep c2 c')
         cases setting : c.agreed.sack
         · exact (off setting).elim
         · rfl
-      obtain ⟨inspect, newUna, seed, ingested, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
-      have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
-      have cycle : 4294967296 ≤ c.send.una.val := by
-        have value : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
-        rw [← value]
-        exact Nat.le_trans henv.iss_lo henv.iss_le_una
-      have optX : TcpSegmentRfc.Rep decoded x.seg.options := by rw [hx]; exact options
-      have fromWire : (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
-        have values : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
-          unfold TcpProtoSpec.Segment.sackValues
-          refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
-          cases o <;> rfl
-        rw [values, ← optX.sack]
-        rcases sackArg with ⟨rfl, rfl⟩ | ⟨zero, disabled | empty⟩
-        · rfl
-        · rw [disabled] at on
-          cases on
-        · rw [zero, empty]
-          rfl
-      have length : sack_len.val ≤ 4 := by
-        rcases sackArg with ⟨_, rfl⟩ | ⟨rfl, _⟩
-        · exact options.len
-        · decide
-      have hsc := hrec.2.2.2
-      let history := sackedBlocksSinceRto inc.agreed (entries inc.log)
-      have boardHistory : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val
-          c.sacked.dropped.val (TcpLayerSackInv.boardOf ((runsLaw laws).view c.sacked.rows) c.sacked.len)
-          history := ⟨hsc.sack_right hst.four, hsc.sack_above hst.four, hsc.sack_hist hst.four,
-            hsc.sack_crossed hst.four⟩
-      have seedHistory : TcpLayerTopRowSackNative.HistOk seed.send.una.val seed.send.max.val
-          seed.sacked.dropped.val (TcpLayerSackInv.boardOf ((runsLaw laws).view seed.sacked.rows) seed.sacked.len)
-          history := by rw [seedSack, seedUna, seedMax]; exact boardHistory
-      obtain ⟨_, _, _, _, witness⟩ := TcpLayerTopRowSackNative.ingest_sack_blocks_hist _ _ (runsLaw laws)
-        seed ingested sack sack_len inspect newUna ingest length (by rw [seedSack, seedUna, seedMax]; exact henv.sacked)
-        (by rw [seedUna]; exact cycle)
-        (by rw [seedUna]; exact Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim)
-        (by rw [seedUna, seedMax]; exact henv.una_le_max)
-        (by rw [seedUna, seedMax]; exact span) seedHistory
-      have hole := witness rfl
-      rw [seedSack, seedUna, seedMax, fromWire] at hole
-      obtain ⟨block, inOption, p, marker, start, stop, absent, -⟩ := hole
-      obtain ⟨member, valid⟩ := List.mem_filter.mp inOption
-      have newBlock := TcpLayerTopRowSackNative.sack_hole_is_new span boardHistory valid start stop marker absent
+      obtain ⟨_, _, _, seedSack, seedUna, seedMax, ingest⟩ := learns.resolve_left off
+      have atUna : ack.val ≤ c.send.max.val := by
+        have source := yes.1
+        simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at source
+        rw [source.1.1.1.1]
+        exact henv.una_le_max
+      obtain ⟨block, member, valid, p, marker, start, stop, absent, -⟩ :=
+        TcpLayerTopDataGeneralGoReactCong.learned_block henv hm hrec.2.2.2
+          (show TcpSegmentRfc.Rep decoded x.seg.options by rw [hx]; exact options) sackArg on seedSack seedUna
+          seedMax ingest atUna
+      have newBlock := TcpLayerTopRowSackNative.sack_hole_is_new (by have := henv.flight_le; omega)
+        (TcpLayerTopDataGeneralGoReactCong.row_histOk henv hrec.2.2.2) valid start stop marker absent
       simp only [newSack, duplicate, ↓reduceIte, List.any_eq_true]
       exact ⟨block, member, by rw [newBlock]; rfl⟩
 

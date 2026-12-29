@@ -146,10 +146,11 @@ private theorem retry_passive_syn_timer {row next : conn.Conn B E} {seg : arrive
     exact sent (rest.1.trans syn)
 
 /-- In SYN-RECEIVED our SYN is not acknowledged (`unacked`): a SYN that comes again takes SND.NXT back to it. -/
-theorem arrive_open_general_with_timer {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+theorem arrive_open_general_with_timer {lw : PoolProofs.Lawful eR eM} {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ce : Bool} {reply : arrive.Reply}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes sack len ce = ok (reply, next))
-    (unacked : row.state = .SynReceived → row.send.una = row.send.iss) : TimerStep next row := by
+    (unacked : row.state = .SynReceived → row.send.una = row.send.iss) (board : TcpLayerSackInv.SackBoardInv lw row) :
+    TimerStep next row := by
   cases (arrive_open_general_with_effect iR iM eR eM row seg bytes sack len ce reply next).mp run with
   | reset _ reset => exact (arrive_reset_timer reset).toStep
   | passiveRetry checks retry =>
@@ -175,10 +176,10 @@ theorem arrive_open_general_with_timer {row next : conn.Conn B E} {seg : arrive.
     refine TimerView.Kept.toStep (show TimerKept next row from ?_)
     cases (ack_before_syn_ack_effect iR iM eR eM row _ _).mp answer <;> timer_row
   | stopped _ _ _ _ _ ack stops =>
-    have kept := (arrive_ack_with_timer ack).2.resolve_left stops
+    have kept := (arrive_ack_with_timer ack board).2.resolve_left stops
     exact TimerView.Kept.step (owes_timer _ _ fun owes => Bool.or_eq_true_iff.mpr (.inr owes)) kept
   | go _ _ _ _ _ ack tail =>
     obtain ⟨kept, owes⟩ := go_tail_timer tail
-    exact ⟨kept.acked (arrive_ack_with_timer ack).1, fun _ _ live => .inr (owes live)⟩
+    exact ⟨kept.acked (arrive_ack_with_timer ack board).1, fun _ _ live => .inr (owes live)⟩
 
 end TcpEffect

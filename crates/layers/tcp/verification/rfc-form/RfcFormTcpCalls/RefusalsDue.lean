@@ -71,6 +71,18 @@ theorem refusalsAnswered_of_ended
 
 /-! ## Events of a record in the host's log -/
 
+/-- An event that a connection of the host has is of one event of its calls. -/
+theorem event_of_host {l : List (CallsEv Message)} {nm : Nat} {x : Tagged Message}
+    (member : .conn nm x ∈ toHostLog l) : ∃ c ∈ l, .conn nm x ∈ toHostLog [c] := by
+  induction l with
+  | nil => cases member
+  | cons c l ih =>
+    rw [← List.singleton_append, toHostLog_append] at member
+    rcases List.mem_append.mp member with here | later
+    · exact ⟨c, List.mem_cons_self, here⟩
+    · obtain ⟨c', inside, there⟩ := ih later
+      exact ⟨c', List.mem_cons_of_mem _ inside, there⟩
+
 /-- An event of the added logs has the time of an event the host added. -/
 theorem added_time (c : Inc Message) {nm : Nat} {more : List (HostEv Message)} {e : Event}
     (member : e ∈ proj (entries ((subLog nm more).map Tagged.ev))) :
@@ -91,13 +103,13 @@ theorem Arrives.time {e : Ev Message} {x : Rx} (arrives : Arrives e x) : e.time 
     | (rename_i call; cases call <;> cases is)
 
 /-- Events at `T` or later take segments at `T` or later. -/
-theorem ArrivalsFrom.of_dated (dated : OwedResets es)
+theorem ArrivalsFrom.of_dated (dated : ∀ t nm pair x m tx more, .connRstOwe t nm pair x m tx more ∈ es → x.t = t)
     (times : ∀ e ∈ es, ∀ ta, e.time = some ta → T ≤ ta) : ArrivalsFrom T es := by
   induction es with
   | nil => exact fun _ _ _ inside => nomatch inside
   | cons e rest ih =>
-    have later := ih (fun t nm pair x m tx more inside => dated t nm pair x m tx more
-      (List.mem_cons_of_mem _ inside)) fun e inside => times e (List.mem_cons_of_mem _ inside)
+    have later := ih (fun _ _ _ _ _ _ _ inside => dated _ _ _ _ _ _ _ (List.mem_cons_of_mem _ inside)) fun e inside =>
+      times e (List.mem_cons_of_mem _ inside)
     intro nm y x inside arrives
     have here := times e List.mem_cons_self
     have skip {n : Nat} {p o} {entry : Entry Message} (is : HostEv.conn nm y = .conn n ⟨p, o, .entry entry⟩)
@@ -111,7 +123,7 @@ theorem ArrivalsFrom.of_dated (dated : OwedResets es)
       · exact here x.t arrives.time
       · exact later nm y x inside arrives
     | connRstOwe t n pair r m tx more =>
-      have same := (dated t n pair r m tx more List.mem_cons_self).1
+      have same := dated _ _ _ _ _ _ _ List.mem_cons_self
       rcases List.mem_cons.mp inside with is | inside
       · cases is
         obtain ⟨entry, is | is, event⟩ := arrives <;> cases is

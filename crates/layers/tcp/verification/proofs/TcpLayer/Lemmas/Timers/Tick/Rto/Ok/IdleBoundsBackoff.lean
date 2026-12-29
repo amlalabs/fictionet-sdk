@@ -340,10 +340,8 @@ theorem timer_resend_cursor_backoff
       exact same.symm
     · rfl
   refine fun timeout => ⟨.inl (fields.resend_none.resolve_right (fun first => by
-    rw [first.2] at timeout; cases timeout)), fun _ => ?_, fun _ => ?_⟩
-  · exact Nat.le_of_eq (congrArg UScalar.val (fields.rxt_una.trans (una.symm.trans cursor.symm)))
-  · rw [cursor]
-    exact (Nat.le_succ _).trans (Nat.le_max_left _ _)
+    rw [first.2] at timeout; cases timeout)), fun _ =>
+    Nat.le_of_eq (congrArg UScalar.val (fields.rxt_una.trans (una.symm.trans cursor.symm)))⟩
 
 #print axioms timer_resend_cursor_backoff
 

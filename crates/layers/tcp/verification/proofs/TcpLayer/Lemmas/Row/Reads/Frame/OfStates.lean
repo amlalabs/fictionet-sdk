@@ -271,7 +271,7 @@ def Clause.rowReads : Clause → List Part
   | .fast_recover_lt_ru => [.state, .agreed, .congestion]
   | .syn_recv_unheld => [.state]
   | .syn_timers_quiet => [.state, .timersAck, .probesUnanswered]
-  | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendIss, .sendNext, .sendMax]
+  | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendIss, .sendNext]
   | .cwnd_floor => [.state, .congestion, .sendUna, .sendIss]
   | .first_syn_ack => [.state, .sendUna, .sendIss, .sendMax]
   | .closing_tw_early => [.state, .recvEarly]

@@ -50,23 +50,23 @@ theorem sendBuffer_of_fixed (laws : TcpStorageLaws mem) (made : startTcp mem c =
 /-- The relation of `tcp_meets_settle_form`, with the arenas of the host the constructor gave. -/
 def SizedRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c : TcpInit M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
-  GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h ∧
+  GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h ∧
     ∃ start, startTcp mem c = ok (some start) ∧ Fixed mem start s
 
 theorem sized_starts (laws : TcpStorageLaws mem) (counts : Counts mem) :
     Starts (startTcp mem) (SizedRel mem laws) := by
   intro c
   obtain ⟨o, made, start⟩ := gives_starts (laws := laws) counts c
-  refine ⟨o, made, fun s given => ⟨start s given, s, ?_, rfl, rfl, rfl⟩⟩
+  refine ⟨o, made, fun s given => ⟨start s given, s, ?_, .refl s⟩⟩
   rw [made, given]
 
 theorem sized_meets (laws : TcpStorageLaws mem) (c : TcpInit M Bf Rn Rw Ow) :
     MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val)
-      (settleForm c.config c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
+      (settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
       TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (SizedRel mem laws c)
       (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) :=
   (tcp_meets_settle_form (laws := laws)).restrict
-    ((Keeps.some fun start => keeps_fixed_settle (laws := laws) (config := c.config) (key := c.key)
+    ((Keeps.some fun start => keeps_fixed_settle (laws := laws) (config := c.host mem) (key := c.key)
       (cookieKey := c.cookieKey) (deviceMtu := c.deviceMtu.val) start).of_sub
       fun ⟨_, _, given⟩ => ⟨_, _, given.1.2.choose_spec.1⟩)
 

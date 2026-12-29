@@ -425,7 +425,7 @@ theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
   apply coldMaskSound_of_mono hs1 hcm
   · intro h
     unfold coldTx at h ⊢
-    rw [htos, hhop, he_en, hag_e, hag_s, he_cw, hsu, hple, hrec, hst, hwin, her, hcc] at h
+    rw [htos, hhop, he_en, hag_e, hag_s, he_cw, hsu, hple, hrec, hst, hwin, her, hcc, hsck] at h
     revert h he_th he_ec
     cases c2.ecn.timer_hold <;> cases c2.ecn.ece_owed <;> cases c1.ecn.timer_hold <;>
       cases c1.ecn.ece_owed <;> simp

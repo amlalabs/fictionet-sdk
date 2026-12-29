@@ -200,6 +200,10 @@ theorem plan_no_resend_fin_span (c : conn.Conn B E) (pl : output.Plan)
         out = .Segment pl → FinOk c' pl ∧ PlanTextSpan c' pl := by
       intro out run heq
       match run with
+      | .awaits_ack (ack_ok := ack) .. =>
+        obtain rfl := output.Planned.Segment.inj heq
+        exact plan_ack_fin_span iR iM eR eM c' _ ack
+      | .awaits .. => cases heq
       | .limited_transmit (lt_ok := hlimited) .. =>
         have e := output.Planned.Segment.inj heq; subst e
         obtain ⟨_, seq, flags, available⟩ :=

@@ -109,6 +109,8 @@ structure RowEmitPlusStepResidual
     let more := TcpLayerTopTimersRowEmit.rowSendMore row inc.pair
     RowReads deviceMtu row inc →
       RowReads deviceMtu row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])
+  /-- The segment carries no text that the peer reported. -/
+  skips : ∀ tx : Tx, tx.seg = seg → SackedSkipAtSend ((runsLaw laws).view row.sacked.rows).length inc.agreed (entries inc.log) tx
 
 /-- Host-wide `RowEmitPlusResidual` bundle over `RowsInvPlus` / `TcpTopInvPlus`. -/
 structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

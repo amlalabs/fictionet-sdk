@@ -65,7 +65,7 @@ theorem take_owed_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw 
     (p : Fixed mem s₁ s) (h : Tcp.take_owed mem s = ok (o, s')) : Fixed mem s₁ s' := by
   obtain ⟨_, _, _, lent, size, back⟩ := TcpEffect.Tcp.take_owed_places h
   obtain ⟨_, _, _, -, rfl⟩ := TcpEffect.Tcp.take_owed_shape h
-  exact p.of_owed rfl (owedPlaces_back laws lent size back) rfl
+  exact p.of_owed rfl (owedPlaces_back laws lent size back) rfl rfl
 
 /-! `K` holds after `emit` and `unsent` if it held before, when a kept host keeps it and so does the
 reset taken. -/
@@ -233,7 +233,7 @@ theorem unsent_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
       | some conn =>
         simp only [TcpEffect.conn_resolution_failed_v6_eq mem, bind_ok, Aeneas.Std.uncurry_apply_pair] at changed
         cases Library.ok_inj changed
-        have failed : TcpRowKept.RowKept (TcpEffect.failedResolutionRow conn) conn := by
+        have failed : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.failedResolutionRow conn) conn := by
           unfold TcpEffect.failedResolutionRow
           cases conn.settings.reports <;> exact .same rfl rfl rfl
         exact unsent_chosen_keeps frame laws (by rintro ⟨⟩)

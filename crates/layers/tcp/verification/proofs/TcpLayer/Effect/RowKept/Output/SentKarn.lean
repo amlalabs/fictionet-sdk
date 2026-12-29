@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.output.Conn.sent_karn»
     {now : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.sent_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seq «end» prev_max now = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.sent_karn_eq
 
 end TcpRowKept

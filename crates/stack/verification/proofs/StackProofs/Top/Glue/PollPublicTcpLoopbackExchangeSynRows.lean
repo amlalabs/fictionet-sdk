@@ -226,11 +226,11 @@ theorem loopback_refresh_cold_mask_cold_tx_zero (c c' : LoopbackTcpRow)
     (hState : c.incarnation.state = .SynSent ∨
       (c.incarnation.state = .SynReceived ∧ c.incarnation.send.window ≠ 0#u64))
     (hSCold : c.incarnation.send_cold = conn.SendCold.EMPTY)
-    (hEarly : c.early.len = 0#usize) :
+    (hEarly : c.early.len = 0#usize) (hSacked : c.sacked.len = 0#usize) :
     (c'.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
   rw [conn.Conn.refresh_cold_mask_eq] at hRefr
   rcases hState with hS | ⟨hS, hW⟩
-  · simp [hRec, hTos, hHop, hAlg, hEcn, hAEcn, hStamps, hS, hSCold, hEarly,
+  · simp [hRec, hTos, hHop, hAlg, hEcn, hAEcn, hStamps, hS, hSCold, hEarly, hSacked,
       conn.EcnState.OFF, conn.SendCold.EMPTY, lift] at hRefr
     obtain ⟨sh, hSh, hShSpec⟩ := Library.ok_of_spec
       (U8.ShiftLeft_IScalar_spec (x := UScalar.cast_fromBool .U8 _) (y := 1#i32)
@@ -266,7 +266,7 @@ theorem loopback_refresh_cold_mask_cold_tx_zero (c c' : LoopbackTcpRow)
         rw [Nat.testBit_zero]; simp [hB0]
       simp [hSh0]
     | succ k => simp [Nat.testBit_succ]
-  · simp [hRec, hTos, hHop, hAlg, hEcn, hAEcn, hStamps, hS, hSCold, hEarly, hW,
+  · simp [hRec, hTos, hHop, hAlg, hEcn, hAEcn, hStamps, hS, hSCold, hEarly, hSacked, hW,
       conn.EcnState.OFF, conn.SendCold.EMPTY, lift] at hRefr
     obtain ⟨sh, hSh, hShSpec⟩ := Library.ok_of_spec
       (U8.ShiftLeft_IScalar_spec (x := UScalar.cast_fromBool .U8 _) (y := 1#i32)
@@ -422,6 +422,13 @@ theorem loopback_syn_sent_row_ready_fields_from_open
           (Or.inl rfl)
           (by change started.incarnation.send_cold = _; exact hStSendCold)
           (by change started.early.len = _; exact hStEarly)
+          (by
+            change started.sacked.len = _
+            rw [hStartEq, hIdleEq, hSettleEq]
+            change sacked0.len = _
+            rw [TcpEffect.runs_clear_eq] at hClrSk
+            obtain rfl := Result.ok_injective hClrSk
+            rfl)
       obtain ⟨_, hRefrEq⟩ := TcpLayerTier1.refresh_cold_mask_result bRef bMut eRef eMut _ _ hRefr
       have hSeatedIss : seated.incarnation.send.iss = seq.CYCLE := by
         have hIss := clientIss

@@ -34,7 +34,7 @@ theorem «TcpEffect.EnterSackDupStep»
     {self self1 : conn.Conn B E}
     {newSack : Bool}
     (h : _root_.TcpEffect.EnterSackDupStep iR iM eR eM self newSack self1) :
-    RowKept self1 self := by
+    RowKept eM self1 self := by
   cases h <;> (kept_facts; kept_close)
 
 theorem «fictionet_layer_tcp.arrive.Conn.enter_sack_recovery»
@@ -50,7 +50,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.enter_sack_recovery»
     {new_sack : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.enter_sack_recovery_effect
 
 end TcpRowKept

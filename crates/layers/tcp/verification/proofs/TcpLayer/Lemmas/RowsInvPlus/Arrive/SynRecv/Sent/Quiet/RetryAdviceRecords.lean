@@ -114,7 +114,7 @@ theorem rowRecords_synRecv_retry_advice
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc inc1 inc2 : Inc Msg} {x : Rx} {m : RecvMore} {t : Nat}
-    (eff : U64) (old : RowRecords deviceMtu lwE row inc)
+    (eff : U64) (old : RowRecords deviceMtu lwE row inc) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
@@ -158,10 +158,10 @@ theorem rowRecords_synRecv_retry_advice
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl <;> exact ⟨nofun, nofun⟩)
   · rw [passiveSynRetryRow_eq]
-    exact sack.of_same_hist id rfl (fun _ => by
-      rw [hag2, hag, hlog2, TcpLayerTopDataRfcTick.sackedBlocksSinceRto_snoc_negativeAdvice, hlog,
-        sackedBlocksSinceRto_snoc]
-      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
+    exact sack.of_same_hist id rfl (fun _ places => by
+      rw [hag2, hag, hlog2, sackReport_append _ _ _ _ (fun e member _ => by rw [List.mem_singleton.mp member]; nofun)
+        (fun e member _ _ => by rw [List.mem_singleton.mp member]; nofun), hlog, sackReport_dropped _ _ _ hne])
+      rfl (Nat.le_refl _)
       (fun _ _ _ => Or.inr ⟨fresh.not_fast, by
         show row.send.iss.val ≤ row.send.una.val
         rw [una]⟩)
@@ -169,7 +169,7 @@ theorem rowRecords_synRecv_retry_advice
         rw [hag2, hag, hlog2, TcpLayerTopRowSackDup.sackDupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h),
           hlog, TcpLayerTopRowSackDup.sackDupAcks_snoc_received_not_process _ _ _ _ hne]
         exact sack.sack_dups_le four)
-      (Nat.le_refl _)
+      (Nat.le_refl _) fun cursor => cursor.of_repeated_syn board (.inr hsr) una rfl rfl rfl rfl rfl
 
 #print axioms rowRecovery_synRecv_retry_advice
 #print axioms rowRecords_synRecv_retry_advice

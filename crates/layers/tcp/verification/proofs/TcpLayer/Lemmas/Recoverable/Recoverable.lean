@@ -307,7 +307,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
     exact ⟨⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c,
-      hret_c, fun _ _ _ => .inr (.inr hcl.1), hact_c⟩, c, hc, hcl.1, ⟨[], by simp⟩, .inl rfl⟩
+      hret_c, fun _ _ _ => .inr (.inr hcl.1), hact_c⟩, c, hc, hcl.1, ⟨[], by simp, rfl⟩, .inl rfl⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →
@@ -390,7 +390,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           hm_i.not_ended hm_i.not_awaiting_rst hm_i.not_pending_abort hm_i.no_owed_rst
           hm_i.no_pending_obl hm_i.no_abort_call hack_nm hno_missed_nm
       let cs_next : Nat → List (Inc Msg) := fun n => if n = nm then pre ++ [c'] else cs_cur n
-      obtain ⟨more, goes_on⟩ := ends1.2.1
+      obtain ⟨more, goes_on, -⟩ := ends1.2.1
       have runs1 : TimerRunsWhileKept cs_next (l_cur ++ ext1) :=
         (runs.last (inc' := c') (more := more) hcs_cur_split (by simp [cs_next])
           (subLog_length_last hR_c hnm_in_cur hcs_cur_split) (by rw [goes_on]) (by rw [goes_on])

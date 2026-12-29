@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.alive.Conn.owe_keep_alive»
     {now : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.owe_keep_alive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.owe_keep_alive_effect
 
 end TcpRowKept

@@ -410,8 +410,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       show (arrive.ACK &&& arrive.FIN != 0#u8) = false by unfold arrive.ACK arrive.FIN; decide]
     simp
   let cleared : LoopbackTcpRow := { clientEstab with incarnation.wait_v6 := 0#u128 }
-  let preOffered : LoopbackTcpRow :=
-    TcpEffect.sentPreOffered cleared ackPlan cliNext64 cleared.flight
+  let moved : LoopbackTcpRow := TcpEffect.sentWithSend cleared ackPlan cliNext64 cleared.flight
+  let preOffered : LoopbackTcpRow := TcpEffect.sentPreOffered moved
   have hShlWin : core.convert.num.FromU64U16.from 8192#u16 <<< preOffered.incarnation.agreed.receive_shift =
       ok 8192#u64 := by
     have hCast : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
@@ -440,8 +440,9 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       recv := { preOffered.incarnation.recv with edge := srvEdge64 } } }
   have hOffered : arrive.Conn.offered bRef bMut eRef eMut preOffered 8192#u16 = ok self5 :=
     (TcpEffect.offered_effect bRef bMut eRef eMut _ _ _).mpr (.offered hShlWin hAddEdge hMaxEdge)
-  have hAckTcF : TcpEffect.sentAckTimerChanged clientEstab false = false := by
-    unfold TcpEffect.sentAckTimerChanged; rw [hE.timers]; unfold conn.Timers.NONE; simp
+  have hAckTcF : TcpEffect.sentAckTimerChanged moved false = false :=
+    (TcpEffect.sentAckTimerChanged_eq_false _ _).mpr
+      ⟨(congrArg conn.Timers.ack hE.timers).trans (by unfold conn.Timers.NONE; rfl), rfl⟩
   have hNoRetrans : TcpEffect.sentNeedsRetrans clientEstab self5 ackPlan cliNext64 = false := by
     unfold TcpEffect.sentNeedsRetrans; dsimp only [ackPlan]; simp
   have hUnsent5 : conn.Conn.unsent bRef bMut eRef eMut self5 = ok 0#u64 := by
@@ -460,7 +461,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     dsimp only [self5, preOffered, TcpEffect.sentPreOffered]; rw [hE.timers]; unfold conn.Timers.NONE; rfl
   let clientQuiet : LoopbackTcpRow := TcpEffect.sentFinalRow self8 false
   have hRetransRun : TcpEffect.SentRetransRun bRef bMut eRef eMut clientEstab self5 ackPlan
-      cliNext64 0#u64 (TcpEffect.sentAckTimerChanged clientEstab false) self5 false := by
+      cliNext64 0#u64 (TcpEffect.sentAckTimerChanged moved false) self5 false := by
     rw [hAckTcF]; exact .skip hNoRetrans
   have hSent : output.Conn.sent bRef bMut eRef eMut clientEstab ackBuilt 0#u64 = ok clientQuiet := by
     refine (TcpEffect.sent_effect bRef bMut eRef eMut _ _ _ _).mpr ?_
@@ -473,6 +474,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
           rw [hRepFinF]; exact .plain hSynFin0 hAdd0)
       (.skip rfl)
       .no_text
+      (.of_newest (self4 := cleared) _ _ _ _ (hE.sendNext.trans hE.sendMax.symm))
       (.ack (by dsimp only [ackBuilt, ackPlan]; unfold arrive.ACK; decide)
         (by rw [hSynFin0]; unfold arrive.SYN; decide) hOffered)
       hRetransRun

@@ -152,7 +152,7 @@ theorem ResendGoes.ecn_hold (goes : ResendGoes row) {unsent : U64} {out : output
   | .zero_text (mss_ok := mss) (ts_ok := room) (room_ok := rest) (avail_ok := sendable) (min1_ok := first)
       (min2_ok := second) (text_zero := none_) (tail_run := run) .. =>
     rcases text_or_fin waits open_ with ⟨some_, open_⟩ | empty
-    · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
+    · have positive := (next_mss_bounds mss).2 goes.mss.1
       have := goes.sendable open_ some_ positive sendable
       have := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
       have := sub0_val rest
@@ -164,7 +164,7 @@ theorem ResendGoes.ecn_hold (goes : ResendGoes row) {unsent : U64} {out : output
     · exact tail empty run
   | .no_room (mss_ok := mss) (ts_ok := room) (room_ok := rest) (cannot_send := none_) (tail_run := run) .. =>
     rcases text_or_fin waits open_ with ⟨some_, _⟩ | empty
-    · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
+    · have positive := (next_mss_bounds mss).2 goes.mss.1
       have := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
       have := sub0_val rest
       have := goes.out
@@ -192,7 +192,7 @@ theorem ResendGoes.new_tx (goes : ResendGoes row) {unsent : U64} {counted : Bool
     have zero : (0#u64 : U64).val = 0 := rfl
     have room := room_of_new goes.stamps ((TcpEffect.ts_byte_room_effect iR iM eR eM row _).mp room)
     rcases text_or_fin waits open_ with ⟨some_, open_⟩ | ⟨rfl, empty⟩
-    · have positive := (data_mss_cold_bounds mss).2 goes.mss.1
+    · have positive := (next_mss_bounds mss).2 goes.mss.1
       cases sized with
       | no_room noRoom =>
         simp only [TcpEffect.planNewTxHasRoom, Bool.and_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt,
@@ -233,7 +233,11 @@ theorem ResendGoes.new_ (goes : ResendGoes row) {out : output.Planned}
   | .cold (unsent_ok := read) (cold_ok := cold) .. =>
     have waits := goes.unsent read
     match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp cold with
-    | .limited_transmit .. => exact ⟨_, rfl⟩
+    | .awaits_ack .. | .limited_transmit .. => exact ⟨_, rfl⟩
+    | .awaits (awaits := waits) .. =>
+      have := TcpEffect.awaitsResent_iff.mp waits
+      rw [goes.next] at this
+      omega
     | .tx (tx_ok := tx) .. => exact goes.new_tx waits open_ tx
     | .initial (initial_ok := initial) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM row _ _).mp initial with

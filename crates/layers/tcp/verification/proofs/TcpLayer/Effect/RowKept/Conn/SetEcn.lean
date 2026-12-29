@@ -23,14 +23,15 @@ theorem «fictionet_layer_tcp.conn.Conn.set_ecn»
     {self : conn.Conn B E}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_ecn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self false = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.fictionet_layer_tcp.conn.Conn.set_ecn_effect
 
-/-- It keeps the send buffer's storage. -/
-theorem set_ecn_storage {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+/-- It keeps the send buffer's storage and the scoreboard's places. -/
+theorem set_ecn_sizes {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {self r : conn.Conn B E} {on : Bool} (h : conn.Conn.set_ecn iR iM eR eM self on = ok r) :
-    r.send_buffer.storage = self.send_buffer.storage := by
-  kept_read _root_.fictionet_layer_tcp.conn.Conn.set_ecn_effect
+    r.send_buffer.storage = self.send_buffer.storage ∧
+      TcpEffect.runsPlaces eM r.sacked.rows = TcpEffect.runsPlaces eM self.sacked.rows := by
+  constructor <;> kept_read _root_.fictionet_layer_tcp.conn.Conn.set_ecn_effect
 
 end TcpRowKept

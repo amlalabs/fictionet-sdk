@@ -708,6 +708,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
       (recordsFit := fun cs' => cs' = records)
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)

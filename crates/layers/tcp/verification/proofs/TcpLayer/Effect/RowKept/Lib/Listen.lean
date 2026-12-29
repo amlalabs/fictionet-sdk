@@ -32,7 +32,7 @@ theorem «fictionet_layer_tcp.listen»
     {x0 : arrive.Reply}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key mss window_scale sack_permitted seg ends now = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   exact «fictionet_layer_tcp.listen_with_mtu» (mtu := 0#u32) h
 
 end TcpRowKept

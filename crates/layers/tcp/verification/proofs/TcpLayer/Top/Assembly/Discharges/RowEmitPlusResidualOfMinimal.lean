@@ -39,6 +39,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Wake.Step.WakeStep
 import TcpLayer.Step.Row.EmitRecords.Ctx.EmitRecCtxOf
+import TcpLayer.Step.Row.EmitRecords.EmitSkips
 import TcpLayer.Step.Row.EmitRecords.Reads.EmitReadsAfter
 import TcpLayer.Step.RowEmitRecordsRecovery.EmitRecovery
 import TcpLayer.Step.RowsInvPlus.PreparePhase4
@@ -198,7 +199,8 @@ theorem rowEmitPlusResidual_of_minimal :
     exact
       { toRowEmitStepResidual := C.hbase
         recovery_after := fun hrec => TcpLayerTopRowEmitRecords.emit_recovery C hrec
-        reads_after := TcpLayerTopRowEmitRecords.emit_reads_after C }
+        reads_after := TcpLayerTopRowEmitRecords.emit_reads_after C
+        skips := fun _ => TcpLayerTopRowEmitRecords.emit_skips C }
 
 end Phase4Minimal
 

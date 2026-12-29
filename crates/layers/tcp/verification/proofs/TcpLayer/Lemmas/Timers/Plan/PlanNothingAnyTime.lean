@@ -201,12 +201,12 @@ private theorem cold_any (t : U64) {out : output.Planned}
   have limited (none : output.Conn.plan_limited_transmit iR iM eR eM row 0#u64 = ok .none) :=
     limited_any t ((plan_limited_transmit_effect iR iM eR eM _ _ _).mp none) rfl
   cases run with
-  | limited_transmit => cases nothing
-  | initial lt_none iw_set initial_ok =>
-    exact .initial (limited lt_none) iw_set
+  | awaits_ack | awaits | limited_transmit => cases nothing
+  | initial goes lt_none iw_set initial_ok =>
+    exact .initial goes (limited lt_none) iw_set
       (initial_any still edge t ((plan_new_initial_effect iR iM eR eM _ _ _).mp initial_ok) nothing)
-  | tx lt_none iw_clear tx_ok =>
-    exact .tx (limited lt_none) iw_clear
+  | tx goes lt_none iw_clear tx_ok =>
+    exact .tx goes (limited lt_none) iw_clear
       (tx_any still edge t false ((plan_new_tx_effect iR iM eR eM _ _ _ _).mp tx_ok) nothing)
 
 include still edge in

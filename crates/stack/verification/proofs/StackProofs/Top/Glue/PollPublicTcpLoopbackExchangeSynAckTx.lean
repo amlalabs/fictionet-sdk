@@ -357,7 +357,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
     karn := { cleared.incarnation.karn with
           seq := srvNext64, sent_at := 0#u64, active := true } } }
   let self5Pre : LoopbackTcpRow :=
-    TcpEffect.sentPreOfferedSyn self4 synAckPlan srvNext64 serverSynRcvd.incarnation.send.max self4.flight
+    TcpEffect.sentPreOfferedSyn (TcpEffect.sentWithSend self4 synAckPlan srvNext64 self4.flight) synAckPlan
+      serverSynRcvd.incarnation.send.max
   have hOfferedSyn : arrive.Conn.offered_syn bRef bMut eRef eMut self5Pre 8192#u16 = ok self5Pre := by
     unfold arrive.Conn.offered_syn
     have hCast8192 : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
@@ -476,6 +477,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
           rw [hRepFinFalse]; exact hEndRun _)
       (.karn hNextNe hKarn)
       .no_text
+      (.of_newest _ _ _ _ (hR.sendNext.trans hR.sendMax.symm))
       (.ack_syn (by change fl &&& arrive.ACK ≠ 0#u8; unfold fl arrive.SYN arrive.ACK; decide)
         (by unfold TcpEffect.sentSynFin; dsimp only [synAckBuilt, synAckPlan]; unfold fl arrive.SYN arrive.ACK arrive.FIN; decide)
         hOfferedSyn)

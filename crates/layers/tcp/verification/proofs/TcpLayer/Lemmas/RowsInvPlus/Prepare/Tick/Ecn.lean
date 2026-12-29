@@ -596,30 +596,11 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (by rw [g_sc]) (by rw [g_cong]) (by rw [g_ag]) (fun _ => by rw [hinc'_proto])
           (sm := by rw [g_ag]) (ss := fun h => by rwa [g_st] at h)
       · -- `RowSackCong (runsLaw laws) main inc'`
-        refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
-                 sack_right := fun _ blk hb => ?_
-                 sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
-                 sack_hist := fun _ blk hb => ?_
-                 sack_crossed := fun _ blk hb => ?_
-                 first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt)
-                 sack_dups_le := fun four => by
-                   rw [g_sc, hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt)]
-                   exact Nat.zero_le _
-                 sack_dups_idle := fun four _ => by
-                   rw [g_sc]
-                   exact hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt) }
-        · rw [g_sack] at hrn
-          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
-          exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
-        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
-          cases hb
-        · rw [g_sack] at hrn
-          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
-          exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
-        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
-          cases hb
-        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
-          cases hb
+        exact .of_empty (by rw [g_sack]; exact TcpLayerSackInv.sacked_len_zero_of_una_eq_max hsack_wf huna_max)
+          (fun _ => by rw [hinc'_ag, hinc'_ent]; exact TcpLayerTopRowSack.sackReport_timeout _ _ _ _)
+          (.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt))
+          (fun four => by rw [g_sc]; exact hr0.2.2.2.sack_dups_idle (g_st ▸ four) (Nat.le_of_not_lt hnot_lt))
+          fun four => ((hr0.2.2.2.cursor (g_st ▸ four)).of_same (.of_state g_st) g_send (by rw [g_sc]) g_sack).toSendMark
   exact ⟨es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
     notBefore', due', off, logged, gen, state⟩
 

@@ -39,8 +39,7 @@ theorem rowRecords_snoc_advice {B E : Type}
     RowReads.frame reads [] (by parts_same) [] (by xparts_same) RObs.all
       (RObs.kept_of_eq rfl _) allStates (mem_allStates _) ?_,
     path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
-    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed sack.sack_dups_le
-      (Nat.le_refl _)⟩
+    sack.of_same_hist id rfl (fun _ _ => rfl) rfl (Nat.le_refl _) sack.first_owed sack.sack_dups_le (Nat.le_refl _)⟩
   reads_rest
 
 variable {M B E W O : Type} {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}

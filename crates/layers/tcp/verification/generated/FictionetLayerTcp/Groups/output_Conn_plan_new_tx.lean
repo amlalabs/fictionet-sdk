@@ -14,10 +14,10 @@ public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
-public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_plan_ask
+public import FictionetLayerTcp.Groups.output_Conn_next_mss
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_ep_repairing
 public import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
@@ -57,7 +57,7 @@ def output.Conn.plan_new_tx
       coreconvertAsMutESliceRunInst self unsent
   else
     let mss ←
-      output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
+      output.Conn.next_mss coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let ts_room ←

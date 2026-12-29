@@ -62,7 +62,7 @@ theorem plan_again_store {B E : Type}
         let (planned2, row3, b3) ← plan_row bR bM eR eM row1 key micros b1 eff
         ok (b3, row3, planned2)
       else ok (b1, row1, planned)) = ok (b2, row2, planned1)) :
-    TcpRowKept.RowKept row2 row := by
+    TcpRowKept.RowKept eM row2 row := by
   have h1 := TcpRowKept.«fictionet_layer_tcp.plan_row» plan
   split at again
   · obtain ⟨⟨_, row3, _⟩, p2, again⟩ := Library.bind_ok_inv again
@@ -112,7 +112,7 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
         have q1 := owe_with_ts_kept laws h1
           (fun was => by simpa only [owedReset, TcpRowKept.PlainReset] using ((hq.plain was).slot laws hmut).reset)
           (hq.of_frame (.some laws hmut
-            ⟨rfl, .same rfl rfl rfl (by listens_by read), fun plain => { plain with reset := .none_ }⟩))
+            ⟨rfl, .same rfl rfl rfl (by listens_by read), fun plain => { plain with reset := .none_ }, rfl⟩))
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -160,7 +160,7 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
         simp only [uncurry_apply_pair] at h
         obtain ⟨⟨b4, row4, planned1⟩, again, h⟩ := Library.bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        have hs4 : TcpRowKept.RowKept row4 row1 := (plan_again_store plan again).from_written rfl rfl rfl
+        have hs4 : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row4 row1 := (plan_again_store plan again).from_written rfl rfl rfl
         split at h
         · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
           exact hq.of_frame (.some laws hmut1 hs4)
@@ -232,7 +232,7 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
           simp only [uncurry_apply_pair] at h
           obtain ⟨⟨b3, row2, planned1⟩, again, h⟩ := Library.bind_ok_inv h
           simp only [uncurry_apply_pair] at h
-          have hs2 : TcpRowKept.RowKept row2 row := (plan_again_store plan again).from_written rfl rfl rfl
+          have hs2 : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row2 row := (plan_again_store plan again).from_written rfl rfl rfl
           split at h
           · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
             exact hq.of_frame (.some laws hmut hs2)
@@ -264,11 +264,49 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
   subst h
   suffices table : TableKept mem s.rows t' from .cleared (hq.table.trans table) ((owedPlaces_congr rfl).trans hq.owed) rfl
     fun was => (hq.plain was).kept table rfl rfl rfl
-  refine ⟨hcount, placeTicks_congr hcount fun n hn u hu => ?_, fun i row' read => ?_⟩
-  rotate_left
-  · obtain ⟨n, counted⟩ := hcnt
-    by_cases inside : i.val < n.val
-    · obtain ⟨row, ⟨_, _, _, before⟩, rfl⟩ := (hslot i row').mp ⟨n, hcount.trans counted, inside, read⟩
+  obtain ⟨n, counted⟩ := hcnt
+  have walked (u : Usize) : ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok o ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' u =
+        ok (o.map (TcpLayerTopTimersDeferred.walkRow ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8))) := by
+    obtain ⟨o, _, before, -⟩ := laws.rows.1 s.rows u
+    refine ⟨o, before, ?_⟩
+    by_cases inside : u.val < n.val
+    · cases o with
+      | some row =>
+        obtain ⟨_, -, -, after⟩ := (hslot u _).mpr ⟨row, ⟨n, counted, inside, before⟩, rfl⟩
+        exact after
+      | none =>
+        obtain ⟨o', _, after, -⟩ := laws.rows.1 t' u
+        cases o' with
+        | none => exact after
+        | some row' =>
+          obtain ⟨_, ⟨_, _, _, read⟩, -⟩ := (hslot u row').mp ⟨n, hcount.trans counted, inside, after⟩
+          cases Library.ok_inj (before.symm.trans read)
+    · rw [laws.rows.2.2.1 s.rows n u counted (Nat.le_of_not_lt inside)] at before
+      obtain rfl := Library.ok_inj before
+      exact laws.rows.2.2.1 t' n u (hcount.trans counted) (Nat.le_of_not_lt inside)
+  refine ⟨hcount, placeTicks_congr hcount fun _ _ u _ => ?_, funext fun u => ?_, fun i row' read => ?_⟩
+  · obtain ⟨o, before, after⟩ := walked u
+    refine ⟨o, _, before, after, ?_⟩
+    cases o with
+    | none => rfl
+    | some row =>
+      simp only [Option.map_some, Option.some.injEq]
+      unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
+      split <;> (try split) <;> rfl
+  · obtain ⟨o, before, after⟩ := walked u
+    rw [TcpLayerSackInv.tablePlaces_of_read after, TcpLayerSackInv.tablePlaces_of_read before]
+    cases o with
+    | none => rfl
+    | some row =>
+      simp only [Option.map_some]
+      unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
+      split <;> (try split) <;> rfl
+  · obtain ⟨o, before, after⟩ := walked i
+    cases o with
+    | none => cases Library.ok_inj (read.symm.trans after)
+    | some row =>
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans after))
       refine ⟨row, before, ?_⟩
       unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
       split
@@ -279,27 +317,6 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
             .same rfl⟩
         · exact ⟨.same rfl rfl, .same rfl⟩
       · exact ⟨.same rfl rfl, .same rfl⟩
-    · rw [laws.rows.2.2.1 t' n i (hcount.trans counted) (by omega)] at read
-      cases Library.ok_inj read
-  obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
-  obtain ⟨o', _, hrow', -⟩ := laws.rows.1 t' u
-  refine ⟨o, o', hrow, hrow', ?_⟩
-  cases o' with
-  | some r' =>
-    obtain ⟨r, ⟨n2, hn2, _, hr⟩, hwalk⟩ :=
-      (hslot u r').mp ⟨n, hcount.trans hn, hu, hrow'⟩
-    rw [hrow, ok.injEq] at hr
-    subst hr hwalk
-    simp only [Option.map_some, Option.some.injEq]
-    unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
-    split <;> (try split) <;> rfl
-  | none =>
-    cases o with
-    | none => rfl
-    | some r =>
-      obtain ⟨_, hn', _, hr'⟩ := (hslot u _).mpr ⟨r, ⟨n, hn, hu, hrow⟩, rfl⟩
-      rw [hrow', ok.injEq] at hr'
-      cases hr'
 
 theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64}

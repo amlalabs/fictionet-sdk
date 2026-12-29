@@ -30,6 +30,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open Machines Machines.Calls
 open TcpLayerTopInv
+open TcpLayerSackInv (tablePlaces tablePlaces_some)
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
@@ -46,8 +47,7 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
   have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
   have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
-    p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
-      (by rw [TcpLayerStepClock.stepped_eq])
+    p.kept (by rw [TcpLayerStepClock.stepped_eq]; exact (HostKept.refl s).of_frame (.refl _))
   generalize TcpLayerStepClock.stepped s now = s1 at e' p1
   generalize TcpLayerStepClock.effNow s now = now1 at e'
   simp only [Aeneas.Std.uncurry_apply_pair] at e'
@@ -57,23 +57,24 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
     split at e'
     · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      rw [ok.injEq] at e'; subst e'; exact p1.of_frame rfl rfl rfl
+      rw [ok.injEq] at e'; subst e'; exact p1.of_owed rfl rfl rfl rfl
     · -- At the clock's ceiling the chosen reply is dropped.
       obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq] at e'; subst e'
-      exact (take_owed_fixed laws p1 h2).of_frame rfl rfl rfl
+      exact (take_owed_fixed laws p1 h2).of_owed rfl rfl rfl rfl
   · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
         placeTicks mem t =
-          placeTicks mem s1.rows := by
+          placeTicks mem s1.rows ∧
+        tablePlaces mem t = tablePlaces mem s1.rows := by
       cases o with
       | none =>
         try dsimp only at ht
         rw [ok.injEq, Prod.mk.injEq] at ht
-        rw [← ht.1]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
+        rw [← ht.1]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut, by rw [laws.rows.2.2.2 _ _ _ hmut]⟩
       | some c =>
         try dsimp only at ht
         obtain ⟨_, harm, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
@@ -84,11 +85,12 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
         obtain rfl := TcpLayerScoreboard.ok_inj put
         rw [ok.injEq, Prod.mk.injEq] at ht
         rw [← ht.1]
-        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by kept_facts; kept_close)⟩
+        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by kept_facts; kept_close),
+          tablePlaces_some laws hmut (by kept_facts; kept_close)⟩
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-    split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
+    split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_owed hc.1 rfl hc.2.1 hc.2.2)
 
 /-- Every call of the application that does not offer ECN keeps the host. -/
 theorem call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}

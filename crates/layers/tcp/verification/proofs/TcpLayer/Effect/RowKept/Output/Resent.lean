@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.output.Conn.resent»
     {prev_max : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.resent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text prev_max = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.resent_effect
 
 end TcpRowKept

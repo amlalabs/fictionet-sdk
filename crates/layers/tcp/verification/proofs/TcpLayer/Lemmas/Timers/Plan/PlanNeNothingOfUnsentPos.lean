@@ -66,12 +66,13 @@ theorem finSent_eq_finAlreadySent (c : conn.Conn B E) :
   cases c.incarnation.send.fin <;> rfl
 
 theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
+    (hsize : ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
-  obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
+  obtain ⟨mss, hmss⟩ := hsize
   obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
   obtain ⟨rr, hrr, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
   have htail : ∃ out, TcpEffect.PlanEcnHoldTail iR iM eR eM row unsent out := by
@@ -106,16 +107,17 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
 
 theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hsize : ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_tx iR iM eR eM row unsent counted = ok p := by
   by_cases hhold : row.incarnation.ecn.timer_hold = true
-  · obtain ⟨out, hout⟩ := plan_ecn_hold_total iR iM eR eM row unsent hnext hwin hu2
+  · obtain ⟨out, hout⟩ := plan_ecn_hold_total iR iM eR eM row unsent hsize hnext hwin hu2
     exact ⟨out, (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted out).mpr (.ecn_hold hhold hout)⟩
   · have hno_hold : row.incarnation.ecn.timer_hold = false := Bool.eq_false_iff.mpr hhold
-    obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
+    obtain ⟨mss, hmss⟩ := hsize
     obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
     obtain ⟨epHolds, heph⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM row = ok h :=
       ⟨_, TcpLayerSegmentOut.ep_holds_new_spec iR iM eR eM row⟩

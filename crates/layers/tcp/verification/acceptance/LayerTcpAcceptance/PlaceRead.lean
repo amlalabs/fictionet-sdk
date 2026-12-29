@@ -1,4 +1,5 @@
 import LayerTcpAcceptance.PlaceWrite
+import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Lemmas.Data.Recv.ReadTaken
 import TcpLayer.Top.Answers.Receive
 import TcpLayer.Top.Calls.Reads
@@ -72,11 +73,11 @@ theorem SizedRel.read_made (given : SizedRel mem laws c s l h) (now : U64) {who 
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows who.row = ok (some row, back))
     (present : SlotSome mem s who.row row) (owned : TcpEffect.ownsName row who.generation)
     {x : TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') (same : HeldAs row row')
-    (stored : row'.send_buffer.storage = row.send_buffer.storage) :
-    Made c (SizedRel mem laws c) l h now (.ReceiveRead who asked, Slice.new U8) x
+    (kept : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) :
+    Made mem c (SizedRel mem laws c) l h now (.ReceiveRead who asked, Slice.new U8) x
       { s with clock := effNow s now, rows := back (some row') } :=
   given.made_in_place present owned rfl (.of_write laws select rfl same)
-    (fun _ arenas => arenas.of_frame (count_some laws select _) rfl (ticks_some laws select stored))
+    (fun _ arenas => arenas.of_frame (.some laws select kept) rfl)
     (have ⟨es, rel, timed, onTime, _⟩ := receive_in_place_open now given.1.1 (Slice.new U8) select owned ran
      ⟨es, rel, timed, onTime⟩)
 
@@ -117,7 +118,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
         SizedRel mem laws c s' l h ∧ o = .Err .ConnectionDoesNotExist ∧ out' = out) ∧
       ∀ who : TcpName, who.row = place → NameHeld l (tcpNameId who) →
         match o with
-        | .Ok (n, owes) => Made c (SizedRel mem laws c) l h (movedAt n now)
+        | .Ok (n, owes) => Made mem c (SizedRel mem laws c) l h (movedAt n now)
             (.ReceiveRead who (Slice.len out), Slice.new U8)
               (.Received n, out'.val.take n.val) s' ∧
             out'.val.drop n.val = out.val.drop n.val ∧
@@ -125,7 +126,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
               NoSooner (tcpTakes mem) s s') ∧
             ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 (movedAt n now)
               (.ReceiveRead who (Slice.len out), Slice.new U8) (.Received n)
-        | .Err why => Made c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
+        | .Err why => Made mem c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
               (.Refused why, []) s' ∧ out' = out ∧
             ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 0#u64
               (.ReceiveRead who (Slice.len out), Slice.new U8) (.Refused why) := by
@@ -158,13 +159,13 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
   -- A read that leaves the row as it was.
   have still {who : TcpName} (at_ : who.row = place) (held : NameHeld l (tcpNameId who)) {x : TcpHostAnswer × List U8}
       (ran : ReadInPlace laws row (Slice.len out) x row) :
-      Made c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8) x
+      Made mem c (SizedRel mem laws c) l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8) x
           { s with rows := back (some row) } ∧
         ∀ cs, Reads c l cs → AnswerOk mem c l cs (fun _ => true) 0 0#u64
           (.ReceiveRead who (Slice.len out), Slice.new U8) x.1 := by
     subst at_
     have owned := given.owns present held
-    have made := given.read_made 0#u64 select present owned ran (.refl row) rfl
+    have made := given.read_made 0#u64 select present owned ran (.refl row) (.same rfl rfl rfl)
     rw [effNow_zero] at made
     exact ⟨made, given.read_answers right 0#u64 present owned ran⟩
   have quiet := given.noSooner (wake_alike (tablesAlike_of_rowsHeld (laws := laws) wrote))
@@ -196,7 +197,7 @@ theorem SizedRel.readAt (given : SizedRel mem laws c s l h) (right : Answered me
       dsimp only
       rw [show movedAt count now = now from ite_eq_right (Nat.ne_of_gt positive)]
       refine ⟨given.read_made now select present owned read_ (HeldStill.of_consume consumed).1.toHeldAs
-          (by rw [same]), rest, fun no quiet => given.noSooner (wake_same (tablesAlike_of_taken laws select ?_) ?_),
+          (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed), rest, fun no quiet => given.noSooner (wake_same (tablesAlike_of_taken laws select ?_) ?_),
         given.read_answers right now present owned read_⟩
       swap
       · obtain ⟨free, early⟩ := quiet.resolve_left (Nat.ne_of_gt positive)

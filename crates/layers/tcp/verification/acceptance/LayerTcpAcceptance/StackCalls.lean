@@ -164,15 +164,15 @@ abbrev HostRel (M Bf Rn Rw Ow : Type) :=
   Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop
 
 /-- The form of a host started from `c`. -/
-noncomputable abbrev formOf (c : TcpInit M Bf Rn Rw Ow) :=
-  settleForm c.config c.key c.cookieKey c.deviceMtu.val
+noncomputable abbrev formOf (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :=
+  settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
 
 /-- The host `s'` made the call `q` of the application at `now`, answered `a`, after the log `l`. -/
-def Made (c : TcpInit M Bf Rn Rw Ow) (Rel : HostRel M Bf Rn Rw Ow) (l : List TcpSettleEv)
-    (h : List LayerEvSettle) (now : U64) (q : HostQ) (a : HostA) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
+def Made (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) (Rel : HostRel M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) (h : List LayerEvSettle) (now : U64) (q : HostQ) (a : HostA) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ es, Rel s' (l ++ es) (h ++ [.above (.call (.inl q)), .up (.answer (.inl a))]) ∧
-    (formOf c).At ((formOf c).clock l now) es ∧
-    OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now)
+    (formOf mem c).At ((formOf mem c).clock l now) es ∧
+    OnTime (formOf mem c) l es ((formOf mem c).clock l now) ((formOf mem c).clock l now)
 
 /-- `who` is the name of the place `slot` the application holds, if it holds one. -/
 def NameOf (l : List TcpSettleEv) (slot : Usize) (who : TcpName) : Prop :=
@@ -231,7 +231,7 @@ def ReadsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
   -- A segment of a connection put off waits at any time; an owed reset, up to the last two
   -- milliseconds of the host's clock.
   ∀ now hd s₁ s₂, m.LayerInst.prepare s now = ok (some hd, s₁) →
-    f.isRow s₁ = ok true ∨ (formOf c).clock l now + 2 < 2 ^ 64 →
+    f.isRow s₁ = ok true ∨ (formOf mem c).clock l now + 2 < 2 ^ 64 →
     m.LayerInst.deferred s₁ now = ok s₂ → f.waitsBelow s₂ = ok true
 
 /-- The time of a SEND or a RECEIVE by place that moved `n` octets. With none the host's clock stays, as in a
@@ -250,18 +250,18 @@ def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow
       | some (.Ok _) => .Taken
       | some (.Err why) => .Refused why
       | none => .Refused .ConnectionDoesNotExist
-    Made c Rel l h now (.Close who, Slice.new U8) (said, []) s' ∧ right now (.Close who) said) ∧
+    Made mem c Rel l h now (.Close who, Slice.new U8) (said, []) s' ∧ right now (.Close who) said) ∧
   (∀ now slot, ∃ o s' who, f.abortAt s now slot = ok (o, s') ∧ NameOf l slot who ∧
     let said : TcpHostAnswer := if o = some true then .Taken else .Refused .ConnectionDoesNotExist
-    Made c Rel l h now (.Abort who, Slice.new U8) (said, []) s' ∧ right now (.Abort who) said) ∧
+    Made mem c Rel l h now (.Abort who, Slice.new U8) (said, []) s' ∧ right now (.Abort who) said) ∧
   (∀ now slot data, ∃ o s', f.writeAt s now slot data = ok (o, s') ∧
     ((∀ who : TcpName, who.row = slot → ¬ NameHeld l (tcpNameId who)) → Rel s' l h ∧ ∃ why, o = .Err why) ∧
     ∀ who : TcpName, who.row = slot → NameHeld l (tcpNameId who) →
       (match o with
         | .Ok n => (∃ part : Slice U8, part.val = data.val.take n.val ∧
-            Made c Rel l h (movedAt n now) (.SendWritten who n false, part) (.Taken, []) s') ∧
+            Made mem c Rel l h (movedAt n now) (.SendWritten who n false, part) (.Taken, []) s') ∧
           (n.val = 0 → NoSooner m s s')
-        | .Err why => Made c Rel l h 0#u64 (.SendWritten who (Slice.len data) false, data)
+        | .Err why => Made mem c Rel l h 0#u64 (.SendWritten who (Slice.len data) false, data)
             (.Refused why, []) s') ∧
       ∀ cs, Reads c l cs → ∃ last buffer, lastLog (cs (tcpNameId who)) = some last ∧
         SendBuffer mem c slot buffer ∧ WriteAnswer buffer last.agreed (entries last.log) data.length o
@@ -271,19 +271,19 @@ def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow
       Rel s' l h ∧ o = .Err .ConnectionDoesNotExist ∧ out' = out) ∧
     ∀ who : TcpName, who.row = slot → NameHeld l (tcpNameId who) →
       match o with
-      | .Ok (n, owes) => Made c Rel l h (movedAt n now) (.ReceiveRead who (Slice.len out), Slice.new U8)
+      | .Ok (n, owes) => Made mem c Rel l h (movedAt n now) (.ReceiveRead who (Slice.len out), Slice.new U8)
             (.Received n, out'.val.take n.val) s' ∧
           out'.val.drop n.val = out.val.drop n.val ∧
           -- What the layers below put off is due at a later clock, and so is work near the end of the clock.
           (owes = false → n.val = 0 ∨ f.waitsBelow s = ok false ∧ callTime now < U64.max / 2 →
             NoSooner m s s') ∧
           right (movedAt n now) (.ReceiveRead who (Slice.len out)) (.Received n)
-      | .Err why => Made c Rel l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
+      | .Err why => Made mem c Rel l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
             (.Refused why, []) s' ∧ out' = out ∧
           right 0#u64 (.ReceiveRead who (Slice.len out)) (.Refused why))
 
 /-- What changes nothing the log shows, and what the layers below say. -/
-def BelowOk (f : StackFns M Bf Rn Rw Ow)
+def BelowOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
     (m : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
     (c : TcpInit M Bf Rn Rw Ow) (Rel : HostRel M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
@@ -300,14 +300,14 @@ def BelowOk (f : StackFns M Bf Rn Rw Ow)
       ∃ told s₂, f.learned s₁ = ok (told, s₂) ∧
         ∀ cs, Reads c l cs → ∀ t, told = some t ↔ Lesson cs l b t)) ∧
   (∀ now, ∃ s' es, f.textWaits s now = ok s' ∧ Rel s' (l ++ es) h ∧
-    (formOf c).At ((formOf c).clock l now) es ∧
-    OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now)) ∧
+    (formOf mem c).At ((formOf mem c).clock l now) es ∧
+    OnTime (formOf mem c) l es ((formOf mem c).clock l now) ((formOf mem c).clock l now)) ∧
   (∀ (now : U64) (token : U128) hd s₁, token ≠ 0#u128 → m.LayerInst.prepare s now = ok (some hd, s₁) →
     ∃ row s₂ s₃ es, f.isRow s₁ = ok row ∧ m.LayerInst.waiting_for_v6 s₁ token = ok s₂ ∧
       m.LayerInst.deferred s₂ now = ok s₃ ∧
       Rel s₃ (l ++ es) (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
-      (formOf c).At ((formOf c).clock l now) es ∧
-      OnTime (formOf c) l es ((formOf c).clock l now) ((formOf c).clock l now) ∧
+      (formOf mem c).At ((formOf mem c).clock l now) es ∧
+      OnTime (formOf mem c) l es ((formOf mem c).clock l now) ((formOf mem c).clock l now) ∧
       (row = true ↔ ∃ nm, .base (.resolution (.waiting token.val (some nm))) ∈ es)) ∧
   ∀ (now : U64) (token : U128), token ≠ 0#u128 → ∃ s' told, m.LayerInst.failed_v6 s now token = ok s' ∧
     Rel s' (l ++ [.base (.resolution (.failed token.val told))]) (h ++ [.failed token.val]) ∧
@@ -325,12 +325,12 @@ def StackCalls
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → HostRel M Bf Rn Rw Ow,
       Starts (startTcp mem) Rel ∧
-      ∀ c, MeetsRfc (takes mem) (callsBy mem c.deviceMtu.val (settle mem) (caller mem)) (formOf c)
+      ∀ c, MeetsRfc (takes mem) (callsBy mem c.deviceMtu.val (settle mem) (caller mem)) (formOf mem c)
           tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → Answered mem (caller mem) c s l ∧ ReadsOk mem (fns mem) (takes mem) c s l ∧
           PlaceCallsOk mem (fns mem) (takes mem) c (Rel c) s l h ∧
-          BelowOk (fns mem) (takes mem) c (Rel c) s l h
+          BelowOk mem (fns mem) (takes mem) c (Rel c) s l h
 
 /-- A port drawn from the dynamic range, each as likely as any other: "49152-65535" (RFC 6335 6), "min_ephemeral
 + (random() % num_ephemeral)" (RFC 6056 3.3.1). -/

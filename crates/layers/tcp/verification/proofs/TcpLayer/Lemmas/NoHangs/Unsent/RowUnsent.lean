@@ -69,10 +69,7 @@ theorem row_unsent_lt
     (TcpLayerPathRetry.ready_repair_selected ready)
   obtain ⟨_, _, _, ⟨_, _, _, dataEnd, _, hde, _, _, _, _, _, _, _, _, finEq⟩⟩ :=
     TcpLayerFlight.sent_flight_trace iR iM eR eM run
-  have nextA : c.incarnation.send.next.val ≤ a.incarnation.send.next.val := by
-    rw [cur.next_val]; split
-    · exact le_refl _
-    · exact le_max_right _ _
+  have nextA : c.incarnation.send.next.val ≤ a.incarnation.send.next.val := cur.next_sent.from_
   have maxA : a.incarnation.send.max.val = max endSeq.val c.incarnation.send.max.val := cur.max_val
   have boundA : a.incarnation.send.next.val ≤ a.incarnation.send.max.val :=
     sent_next_le_max iR iM eR eM now c a built ready.next_max run
@@ -188,9 +185,8 @@ theorem row_unsent_lt
       simp only [↓reduceIte] at endV
       have ne : endSeq ≠ built.plan.seq := fun h => by
         have := congrArg UScalar.val h; omega
-      have nextV := cur.next_val
-      rw [ite_neg' ne] at nextV
-      have zero := finUnsentBit_sent finEq (by rw [nextV, dataV]; omega)
+      have nextV := cur.next_sent.past ne
+      have zero := finUnsentBit_sent finEq (by omega)
       omega
   -- The resend cursor.
   have maxEqOfEnd : endSeq.val ≤ c.incarnation.send.max.val →
@@ -268,8 +264,7 @@ theorem row_unsent_lt
       have endV := cur.end_val
       have ne : endSeq ≠ built.plan.seq := fun h => by
         have := congrArg UScalar.val h; omega
-      have nextV := cur.next_val
-      rw [ite_neg' ne] at nextV
+      have nextV := cur.next_sent.past ne
       exact cursorP_lt_of una_r unaNext (by have := rN.1; omega) (by rw [hFr]; exact post)
         (le_of_eq hFr)
     · rcases sil.resend with ⟨_, _, owed, flags, _⟩ | ⟨_, hFirst, _, _⟩

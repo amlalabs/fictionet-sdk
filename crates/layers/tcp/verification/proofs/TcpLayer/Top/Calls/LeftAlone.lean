@@ -62,6 +62,7 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
       have rows := (RowsKept.refl s).of_arrive (laws := laws) run
       have named := base.named.of_quiet (·.toRel) (lasting_settledBefore log) after none_ rows.holders timed
       have next := base.of_rowsKept (crossed := [.below b]) named rfl rows
+        ((TcpLayerNoHangs.keeps_fixed s).arrive ⟨_, _, base.1⟩ (.refl _) run).runs
       have clock := settle_clock_eq (config := config) (key := key) (cookieKey := cookieKey)
         (deviceMtu := deviceMtu) kept.allowed.2 now
       have open_ : (openResolutionForm config deviceMtu key cookieKey (SettledBefore log)).clock (project log) now =

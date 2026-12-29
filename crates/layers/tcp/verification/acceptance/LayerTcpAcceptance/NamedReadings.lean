@@ -90,7 +90,7 @@ variable {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSet
   {octets : Slice U8} {answer : TcpHostAnswer} {read : List U8}
 
 /-- A row whose name the application does not hold, and did not release, is CLOSED and keeps nothing. -/
-theorem closed_of_not_held (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+theorem closed_of_not_held (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     {i : Usize} {row : conn.Conn Bf Rn} (present : SlotSome mem s i row) (owned : row.orphaned = false)
     (no : ¬ NameHeld l (slotRecordId i row)) :
     row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize ∧ row.incarnation.recv.fin = false ∧
@@ -111,7 +111,7 @@ theorem closed_of_not_held (given : GivesRel mem laws c.config c.key c.cookieKey
 
 /-- A call on a name the application does not hold. -/
 theorem not_held_refused
-    (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+    (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (asked : calledName call = some who)
     (run : inPlaceCall mem s now (call, octets) = ok ((answer, read), s'))
     (no : ¬ NameHeld l (tcpNameId who)) : answer = .Refused .ConnectionDoesNotExist := by

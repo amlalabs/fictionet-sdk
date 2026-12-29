@@ -1,6 +1,7 @@
 import TcpLayer.Inv.TopInv.RtoFloor
 import TcpLayer.Effect.Output.BackoffMark
 import TcpLayer.Lemmas.Row.Recovery.Waits
+import TcpLayer.Lemmas.Timers.Tick.Return.Events
 import TcpLayer.Lemmas.Timers.Tick.Row.Unexpired
 import TcpLayer.Lemmas.Handshake.StatusSet.ArmIdle
 import TcpLayer.Lemmas.Timers.Tick.TimerMade
@@ -516,56 +517,8 @@ theorem deferred_backoff_branch
           rw [hwf.reports]; simp only [marked, h1, ↓reduceIte]; exact rr.reports
         simp only [h1, ↓reduceIte, Bool.false_eq_true, false_and, or_false]
         unfold rowPendingReports; rw [hB]
-    have hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
-        (∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row) →
-        ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
-          ∀ n r, (n, r) ∈ prs' ↔ ((n, r) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ r ∈ rowPendingReports row1) := by
-      have foldReports (na0 rep0 : Bool) (prs : List (Nat × Report)) :
-          pendingReportsFrom prs
-            ((rtoBackoffEntries now.val none false na0 rep0 : List (Entry Msg)).map (closeEv nm p)) =
-          some (if rep0 then upsertReport prs nm .excessiveRetransmission else prs) := by
-        cases na0 <;> cases rep0 <;> rfl
-      have hpf : ∀ prs, pendingReportsFrom prs es =
-          some (if rep then upsertReport prs nm .excessiveRetransmission else prs) := by
-        intro prs; dsimp only [es]; rw [hentriesB]; exact foldReports na rep prs
-      intro prs hprs0 hnd hmem0
-      refine ⟨if rep then upsertReport prs nm .excessiveRetransmission else prs, ?_, ?_, ?_⟩
-      · unfold pendingReports at hprs0 ⊢
-        rw [pendingReportsFrom_append, hprs0, Option.bind_some, hpf]
-      · cases hrep : rep
-        · exact hnd
-        · exact (TcpLayerTopTimersTickShared.upsertReport_r1_spec nm prs hnd).1
-      · intro n r
-        cases hrep : rep with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          by_cases hn : n = nm
-          · subst n
-            simp only [hmem0, hpendReports, hrep, Bool.false_eq_true, false_and, or_false,
-              ne_eq, not_true_eq_false, and_false, false_or, true_and]
-          · simp only [hn, ne_eq, not_false_eq_true, and_true, false_and, or_false]
-        | true =>
-          simp only [↓reduceIte]
-          rw [(TcpLayerTopTimersTickShared.upsertReport_r1_spec nm prs hnd).2]
-          by_cases hn : n = nm
-          · subst n
-            constructor
-            · rintro (heq | hmem')
-              · obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                exact Or.inr ⟨rfl, (hpendReports _).2 (Or.inr ⟨hrep, rfl⟩)⟩
-              · exact Or.inr ⟨rfl, (hpendReports _).2 (Or.inl ((hmem0 r).1 hmem'))⟩
-            · rintro (⟨_, hne⟩ | ⟨_, hr1⟩)
-              · exact (hne rfl).elim
-              · rcases (hpendReports r).1 hr1 with hold | ⟨_, rfl⟩
-                · exact Or.inr ((hmem0 r).2 hold)
-                · exact Or.inl rfl
-          · constructor
-            · rintro (heq | hmem')
-              · exact (hn (Prod.mk.inj heq).1).elim
-              · exact Or.inl ⟨hmem', hn⟩
-            · rintro (⟨hmem', _⟩ | ⟨heq, _⟩)
-              · exact Or.inr hmem'
-              · exact (hn heq).elim
+    have hprs := TcpLayerTopTimersTickReturnEvents.retEvs_prs (l := l)
+      (TcpLayerTopTimersTickReturnEvents.pendingReportsFrom_rtoBackoffEntries nm p now.val none false na rep) hpendReports
     obtain ⟨_, _, _, hp2, _⟩ := hRel.host_queue.pending_reports_match
     have hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [] := by
       have hp0 := hp2 at_ row hslot
@@ -927,6 +880,7 @@ theorem deferred_backoff_branch
       (timer := by rw [hentriesB]; exact TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+      (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
       (stillReopen := fun _ => hwf.reopen)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         rw [hentriesB]

@@ -147,7 +147,8 @@ private theorem not_unsettled_iff {hBase : List LayerEv} (rel : TcpTopRel mem la
 
 /-- What `Tcp::settle` answers in a state of the release theorem's relation, under every reading of
 its log: `true` exactly when no `Unsettled` cause holds, and `false` changes nothing. -/
-theorem settle_answers_of_rel (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
+theorem settle_answers_of_rel {config : TcpHostConfig}
+    (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     {at_ : Usize} {did : Bool} (run : Tcp.settle mem s at_ = ok (did, s')) :
     (did = false → s' = s) ∧
       ∀ row ring, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok row →

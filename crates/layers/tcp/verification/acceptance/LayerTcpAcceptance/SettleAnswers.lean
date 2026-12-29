@@ -93,7 +93,7 @@ def SettleAnswers
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
       ∀ c, MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem))
-          (settleForm c.config c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
+          (settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → ∀ slot did s', settle mem s slot = ok (did, s') →

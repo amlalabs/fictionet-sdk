@@ -185,8 +185,9 @@ theorem changedDue_after_emit
     · exact .inl runs
   have nextMax : row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
     have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-    rw [hcur.next_val, hcur.max_val]
-    split <;> omega
+    have within := hcur.next_sent.within
+    rw [hcur.max_val]
+    omega
   have textServes (some_ : 0 < row'.send_buffer.len.val) (same : row'.send.max = row'.send.una) :
       row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s''.clock.val := by
     refine persistServes (.of_text ?_) same
@@ -293,9 +294,10 @@ theorem changedDue_after_emit
       apply UScalar.eq_of_val_eq
       dsimp only [conn.Conn.send]
       have h1 : row'.incarnation.send.next.val = row'.incarnation.send.iss.val := congrArg UScalar.val hni'
-      rw [hcore.send_iss_eq, hcur.next_val] at h1
+      have from_ := hcur.next_sent.from_
+      rw [hcore.send_iss_eq] at h1
       have h2 : row.incarnation.send.iss.val ≤ row.incarnation.send.next.val := ready.iss_next
-      split at h1 <;> omega
+      omega
     rcases hDue.active_open_syn_due at_ row inc hact0 hss hni with hready | ⟨hlt_um, hret | hsat⟩
     · exact Or.inl (hready_of_owes how hready)
     · have hlt_um' : row'.send.una.val < row'.send.max.val := by
@@ -489,10 +491,8 @@ theorem changedDue_after_emit
     intro _ _ same some_ _ _ _
     refine .inl (Or.inl ((hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_))))))).trans owes))
     have lower : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val := by
-      rw [hcore.send_una_eq, hcur.next_val]
-      have h1 : row.send.una.val ≤ row.send.next.val :=
-        ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
-      split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
+      rw [hcore.send_una_eq]
+      exact ((hRows.slot_wf at_ row hslot).connected hft).una_le_next.trans hcur.next_sent.from_
     have same' : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg UScalar.val same
     exact ⟨by omega, UScalar.eq_of_val_eq (by omega)⟩
   · -- `resend_kept`: a segment sent with SND.NXT still at ISS leaves the row owing the SYN,ACK

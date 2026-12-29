@@ -640,9 +640,11 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       (fun e he _ _ => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl <;> exact ⟨nofun, nofun⟩),
-    h.2.2.2.of_same_hist id rfl (fun _ => by
-      rw [hag, hlog, sackedBlocksSinceRto_snoc, sackedBlocksSinceRto_snoc]
-      simp [sackHistStep, hact]) rfl (Nat.le_refl _) rfl
+    h.2.2.2.of_same_hist id rfl (fun _ places => by
+      rw [hag, hlog, sackReport_append _ _ _ _ (fun e member _ => by rw [List.mem_singleton.mp member]; nofun)
+        (fun e member _ _ => by rw [List.mem_singleton.mp member]; nofun),
+        sackReport_dropped _ _ _ (by rw [hact]; nofun)])
+      rfl (Nat.le_refl _)
       (fun four hf hmax => (h.2.2.2.first_owed four hf hmax).elim
         (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)
       (fun four => by

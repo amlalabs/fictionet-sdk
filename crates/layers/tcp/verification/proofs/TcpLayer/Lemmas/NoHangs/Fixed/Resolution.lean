@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpLayerSackInv (tablePlaces_of_read)
 
 set_option autoImplicit false
 
@@ -30,13 +31,18 @@ theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁
   obtain ⟨_, again, frame, same, -, reads⟩ := TcpEffect.failed_v6_effect mem laws.rows s now names counted
   obtain rfl := Library.ok_inj (run.symm.trans again)
   have counts := same.trans counted.symm
-  refine kept.of_frame ⟨counts, placeTicks_congr counts fun _ _ place _ => ?_, fun i row' read => ?_⟩
+  refine kept.of_frame ⟨counts, placeTicks_congr counts fun _ _ place _ => ?_, funext fun place => ?_, fun i row' read => ?_⟩
     (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl⟩)
   · obtain ⟨row, _, read, -⟩ := laws.rows.1 s.rows place
     refine ⟨row, _, read, (reads place).trans (by rw [read, bind_ok]), ?_⟩
     cases row with
     | none => rfl
     | some row => simp only [Option.map_some, capTicks]; split <;> rfl
+  · obtain ⟨row, _, read, -⟩ := laws.rows.1 s.rows place
+    rw [tablePlaces_of_read ((reads place).trans (by rw [read, bind_ok])), tablePlaces_of_read read]
+    cases row with
+    | none => rfl
+    | some row => simp only [Option.map_some]; split <;> rfl
   · obtain ⟨row, _, before, -⟩ := laws.rows.1 s.rows i
     have read := (reads i).symm.trans read
     rw [before, bind_ok] at read

@@ -35,7 +35,7 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   now : state.ifaceState.now = start.now
   receiveLimit : state.ifaceState.stack.link.receive_limit = start.receiveLimit
   medium : m.base.medium = state.ifaceState.stack.link.medium
-  tcpCfg : m.base.tcpCfg = start.tcpCfg
+  tcpCfg : m.base.tcpCfg = TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
   tcpKey : m.base.tcpKey = start.tcpKey
   cookieKey : m.base.cookieKey = start.cookieKey
   udpRows : (udpRowsOf p.udp).count state.sockets.udp.udp.rows = ok m.base.udpRows

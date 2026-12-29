@@ -15,7 +15,7 @@ import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
-import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Segment.Out.NextMss
 import TcpLayer.Effect.Output.LimitedTransmitRoom
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
@@ -224,7 +224,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | .data (mss := mss) (mss_ok := hmss) (avail_ok := hi)
       (min1_ok := hi1) (min2_ok := htext) .. =>
-    have hmss_le := data_mss_cold_le iR iM eR eM c mss hmss
+    have hmss_le := next_mss_le hmss
     have hiv := sendable_unsent_val iR iM eR eM c u mss _ hi
     have hle := (sendable_unsent_bounds iR iM eR eM c u mss _ hi).2
     have hi1v := TcpEffect.min64_val hi1
@@ -296,7 +296,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         exact plan_ecn_hold_ok iR iM eR eM _ _ _ left hecn
       | .send (mss := mss) (text := text) (mss_ok := hmss) (text_run := htext) .. =>
         have e := output.Planned.Segment.inj heq; subst e
-        have hmss_le := data_mss_cold_le iR iM eR eM c' mss hmss
+        have hmss_le := next_mss_le hmss
         have htv : text.val = 0 ∨
             (c'.incarnation.send.next.val + text.val ≤
               c'.incarnation.send.una.val + min (TcpEffect.openWindow c'.incarnation.send) c'.incarnation.congestion.cwnd.val ∧
@@ -327,9 +327,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         · exact Or.inl ⟨rfl, Or.inl h0⟩
         · exact Or.inl ⟨rfl, Or.inr (Or.inl h1)⟩
       | .zero_text (mss_ok := hmss) (tail_run := htail) .. =>
-        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) left htail heq
+        exact handle_tx_tail c' u _ _ _ (next_mss_le hmss) left htail heq
       | .held_by_ep (mss_ok := hmss) (tail_run := htail) .. =>
-        exact handle_tx_tail c' u _ _ _ (data_mss_cold_le iR iM eR eM c' _ hmss) left htail heq
+        exact handle_tx_tail c' u _ _ _ (next_mss_le hmss) left htail heq
     exact hrun ((TcpEffect.plan_new_tx_effect iR iM eR eM c' u counted (.Segment pl)).mp hs) rfl
   have handle_text : ∀ (u t : U64), u.val ≤ unsentLength c →
       (t.val = 0 ∨ (c.incarnation.send.next.val + t.val ≤
@@ -374,7 +374,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     intro c' u hceq huv hs
     rcases hceq with rfl
     match (TcpEffect.plan_new_cold_effect iR iM eR eM c' u (.Segment pl)).mp hs with
-    | .limited_transmit (lt_ok := hlimited) =>
+    | .awaits_ack (ack_ok := ack) .. => exact plan_ack_ok iR iM eR eM c' pl ack
+    | .limited_transmit (lt_ok := hlimited) .. =>
       exact (plan_limited_transmit_ok iR iM eR eM c' u pl huv hlimited).1
     | .initial (initial_ok := hinit) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM c' u (.Segment pl)).mp hinit with

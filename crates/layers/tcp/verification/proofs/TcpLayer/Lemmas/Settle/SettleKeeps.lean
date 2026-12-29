@@ -446,8 +446,9 @@ theorem settle_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
 private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
     (reset : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') : TcpRowKept.RowKept row' row := by
-  obtain ⟨_, _, mask, _, _, _, _, _, _, _, _, _, storage, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
+    TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row := by
+  obtain ⟨_, _, mask, _, _, _, _, _, _, _, _, _, storage, _, _, _, _, runs, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
   exact ⟨storage, fun marked => (marked (by change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)).elim, fun _ => by
     rw [conn.Conn.reset_closed_in_place_eq] at reset
     obtain ⟨_, empty, reset⟩ := bind_ok_inv reset
@@ -456,7 +457,7 @@ private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
     rw [conn.Incarnation.EMPTY_eq] at empty
     iterate 2 obtain ⟨_, -, empty⟩ := bind_ok_inv empty
     obtain rfl := ok_inj empty
-    constructor <;> simp [conn.EcnState.OFF, conn.Settings.DEFAULT, TcpRowKept.PlainReset]⟩
+    constructor <;> simp [conn.EcnState.OFF, conn.Settings.DEFAULT, TcpRowKept.PlainReset], congrArg _ runs⟩
 
 /-- `Tcp::settle` keeps the host: the row it resets is closed, and not put off. -/
 theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}

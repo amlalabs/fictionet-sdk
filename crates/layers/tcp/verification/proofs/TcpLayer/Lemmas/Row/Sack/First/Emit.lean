@@ -70,8 +70,7 @@ theorem sent_first_facts {B E : Type}
     rw [hdlen, htext, hsyn0, hfin0]; rfl
   refine ⟨hres, hrxt, cur.recovery, hcm, ?_, ?_, hsyn0,
     fun y => TcpLayerTopRowSackFirst.retransmits_of_segLen_zero y hlen⟩
-  · apply UScalar.eq_of_val_eq
-    rw [cur.next_val]; simp [hend]
+  · exact cur.next_sent.stays hend
   · apply UScalar.eq_of_val_eq
     rw [cur.max_val, hend]
     exact Nat.max_eq_right hseq_le

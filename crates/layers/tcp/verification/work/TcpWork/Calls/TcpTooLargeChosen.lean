@@ -53,7 +53,7 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     (now : Std.U64) (limit : icmp.Limit) :
     Bounded (Tcp.too_large_chosen mem self now limit)
       (9002 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost +
-        icmp.Conn.limit_segment.cost + 42 * F + 3 * R) := by
+        icmp.Conn.limit_segment.cost + 42 * F + 5 * R) := by
   unfold Counted.Bounded
   intro r c h
   unfold Tcp.too_large_chosen at h

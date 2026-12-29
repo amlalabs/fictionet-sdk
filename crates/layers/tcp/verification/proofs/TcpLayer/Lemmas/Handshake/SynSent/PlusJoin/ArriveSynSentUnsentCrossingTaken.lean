@@ -816,6 +816,7 @@ theorem arrive_synSent_unsent_crossing_taken
           (by simp [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn noProc rfl hsyn]) setup)
     refine ⟨?_, readsRow, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat
+      (sb.rows.slot_wf at_ rowSeat sb.slot).sack_board
       readsRow⟩
     have nextSeat : rowSeat.send.next = rowSeat.send.una := by
       have unaNext := boundSeat.una_le_next

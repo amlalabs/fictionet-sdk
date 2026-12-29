@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Sack.SegmentBlocks
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
@@ -255,7 +256,7 @@ theorem syn_unacked (unacked : c.send.una = c.send.iss) :
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- **Timeout recovery after the ACK stage** (`ack_adv_recovery`,
 `arrive_ack_with_nonadvancing_resend_spec`): an ACK of new data ends it, so the ACK did not
-advance; then SND.UNA, SND.NXT, SND.MAX, the ISS, `timer_resent` and `HighRxt` are kept, the resend
+advance; then SND.UNA, the ISS and `HighRxt` are kept, the resend
 owed is kept or the first octet is owed again since the window closed after an expiry, and the
 row was in timeout recovery before (`duplicate` and the SACK entry move them only into or in
 fast recovery). -/
@@ -263,9 +264,7 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
     c.congestion.recovery = .Timeout ∧
       (c2.incarnation.resend = c.incarnation.resend ∨
         TcpLayerTopCloseArriveAckSyncSpec.ResentIntoClosed c c2) ∧
-      c2.send.una = c.send.una ∧ c2.send.next = c.send.next ∧ c2.send.max = c.send.max ∧
-      c2.send.iss = c.send.iss ∧ c2.send_cold.timer_resent = c.send_cold.timer_resent ∧
-      c2.send_cold.rxt = c.send_cold.rxt := by
+      c2.send.una = c.send.una ∧ c2.send.iss = c.send.iss ∧ c2.send_cold.rxt = c.send_cold.rxt := by
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := henv.flight_le
@@ -277,40 +276,27 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   have notAdv2 : ¬ c.send.una.val < c2.send.una.val := fun adv =>
     (ack_adv_recovery (hR := hR) (hRows := hRows) (hslot := hslot) (hst := hst) (hcs := hcs)
       (hm := hm) (hrec := hrec) (henv := henv) (hack := hack) adv).1 hto
-  obtain ⟨ack, lifted, -, -, -, -, -, una, smax, -⟩ := ack_stage henv hack
+  obtain ⟨ack, lifted, -, -, -, -, -, una, -⟩ := ack_stage henv hack
   have notAdv : ¬ c.send.una.val < ack.val := by
     intro a
     apply notAdv2
     rw [una, ite_eq_left a]
     exact a
   have una2 : c2.send.una = c.send.una := by rw [una, ite_eq_right notAdv]
-  obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
-      henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
-      (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
-      henv.rtt_valid henv.rtt_bounded width
-  have e1 : ack' = ack := TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)
-  subst e1
-  rw [hack] at hstep'
-  obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
-  subst e2
   have inside := TcpEffect.inside_of_go _ _ _ _ hack lifted
-  have hnext := (hin inside).next_after
-  rw [ite_eq_right notAdv] at hnext
   obtain ⟨step, c3, run, frame⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_resend_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack' lifted inside henv.state henv.cold
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state henv.cold
       henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width notAdv
   rw [hack] at run
   obtain ⟨-, e3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   subst e3
-  obtain ⟨r1, r2, rxt, r3⟩ := frame (by rw [hto]; intro h; cases h)
+  obtain ⟨r1, -, rxt, r3⟩ := frame (by rw [hto]; intro h; cases h)
   obtain ⟨-, -, -, -, -, -, iss, -⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  exact ⟨r3.symm.trans hto, r1, una2, hnext, smax, iss, r2, rxt⟩
+  exact ⟨r3.symm.trans hto, r1, una2, iss, rxt⟩
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- `RowReads.timer_resend_cursor` of the final row: timeout recovery after the tail is
@@ -320,18 +306,23 @@ resend owed (`tail_resend`). -/
 theorem go_resendCursor (k : TailKeep c2 c')
     (hres : c'.incarnation.resend = c2.incarnation.resend) : TcpLayerTopRowReads.TimeoutResendCursor c' := by
   intro _ t
-  obtain ⟨before, resend, una, next, max, iss, resent, rxt⟩ :=
+  obtain ⟨before, resend, una, iss, rxt⟩ :=
     ack_timeout_cursor hR hRows hslot hst hcs hm hrec henv hack (k.cong ▸ t)
   have old := hrec.2.1.timer_resend_cursor hst.four before
+  have next := ack_next henv hack
   have owed : c'.resend = c2.resend := hres
   have send : c'.send = c2.send := k.send
   have cold : c'.send_cold = c2.send_cold := k.cold
-  rw [owed, send, cold, una, next, max, iss, resent, rxt]
-  refine ⟨?_, old.2⟩
+  rw [owed, send, cold, una, iss, rxt]
+  refine ⟨?_, fun acked => (old.2 acked).trans next.from_⟩
   rcases resend with kept | closed
   · rw [show c2.resend = c.resend from kept]
-    exact old.1
-  · refine .inr ⟨closed.first_owed, next.symm.trans (closed.back.trans una), fun unacked => ?_⟩
+    refine old.1.imp_right fun ⟨first, atUna, acked⟩ => ⟨first, UScalar.eq_of_val_eq (Nat.le_antisymm ?_ ?_), acked⟩
+    · rcases next.quiet fun _ => Nat.le_of_eq (congrArg UScalar.val atUna) with stays | moved
+      · exact atUna ▸ stays
+      · exact absurd moved.1 (una ▸ Nat.lt_irrefl _)
+    · exact atUna ▸ next.from_
+  · refine .inr ⟨closed.first_owed, closed.back.trans una, fun unacked => ?_⟩
     have shrunk := (TcpLayerTopOpenGoReads.ack_buffer_frame (bufLaw laws) (runsLaw laws) henv hack).1
     rw [(syn_unacked hRows hslot hst hm hrec henv unacked).2] at shrunk
     exact absurd closed.text (Nat.not_lt.mpr shrunk)
@@ -348,20 +339,32 @@ theorem go_path_keep (k : TailKeep c2 c') : c'.send_cold.path_mss = c.send_cold.
 
 omit hrel hNB hDue hrun in
 /-- `RowRecovery.go_back` of `c2` against `inc'`: the arrival and its reactions add no timeout,
-SND.UNA does not go down, and SND.NXT moves up only together with SND.UNA (`ack_next`). -/
+SND.UNA does not go down, and SND.NXT moves up only together with SND.UNA (`ack_next`), or past text
+the segment's blocks report. -/
 theorem ack_goBack (segment : SegRel sg arv.segment)
-    (ackFlag : arv.segment.header.flags.ack = true) :
+    (ackFlag : arv.segment.header.flags.ack = true) {decoded : fictionet_proto_tcp.segment.Summary}
+    (options : TcpSegmentRfc.Rep decoded arv.segment.options)
+    (sackArg : (sack = decoded.sack ∧ sack_len = decoded.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = .Off ∨ decoded.sack_len = 0#u8))) :
     TcpLayerTopRowRecovery.GoBackCover c2 inc' := by
   have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
   have hagreed := go_agreed henv hout
   obtain ⟨_, _, _, _, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
   obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨nextGe, nextCases⟩ := ack_next henv hack
+  by_cases bare : x.seg.sackValues = []
+  swap
+  · refine .of_blocks hlog (fun e he t => ?_) (by rw [hx]; rfl) bare
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · exact (react e he).not_timer t
+  have next := ack_next henv hack
+  rw [hx] at bare
+  have nextCases := next.quiet fun blocks => (TcpLayerSackInv.no_sack_read options sackArg bare blocks).elim
   refine hrec.1.go_back.of_step_quiet (fun _ hlt hgt => ⟨hst.four, ?_, unaLe, ?_⟩) hagreed
     (.received x m :: es) hlog (fun e he t => ?_)
-  · have hm2 : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
-    omega
+  · rw [smax] at hlt
+    exact Nat.lt_of_le_of_lt next.from_ hlt
   · rcases nextCases with h | h
     · exact h
     · omega
@@ -380,9 +383,9 @@ theorem ack_goBackPending (segment : SegRel sg arv.segment)
   obtain ⟨_, _, _, iss, smax⟩ :=
     ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
   obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨nextGe, -⟩ := ack_next henv hack
+  have next := ack_next henv hack
   refine hrec.1.go_back_pending.of_step
-    (fun _ _ => ⟨hst.four, nextGe, Nat.le_of_eq (by rw [smax]), iss, unaLe⟩) hagreed
+    (fun _ _ => ⟨hst.four, next.from_, Nat.le_of_eq (by rw [smax]), iss, unaLe⟩) hagreed
     (.received x m :: es) hlog (fun e he z n => ?_) (fun hs => ?_)
     (.of_received hagreed es hlog
       (fun e he => by

@@ -281,8 +281,8 @@ theorem idleRestartReceipt_plus
           case timer_resend_cursor =>
               exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hOldRec.2.1.timer_resend_cursor
                 (by rw [hframe.state]; exact id) hframe.recovery (by rw [hframe.send])
-                (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq])
-                (by rw [hframe.send_cold]) (by rw [hframe.send_cold])
+                (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq])
+                (by rw [hframe.send_cold])
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
                 hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh
@@ -306,7 +306,7 @@ theorem idleRestartReceipt_plus
           (tw := TcpLayerTopRowPath.RowPathCong.tw_same hframe.state)
           hent' (fun _ hm _ _ => by obtain rfl := List.mem_singleton.mp hm; exact ⟨(fun h => by cases h), (fun h => by cases h)⟩),
         TcpLayerTopRowSack.RowSackCong.of_quiet hOldRec.2.2.2
-          (fun hft => by rw [← hframe.state]; exact hft) rfl hent' hquiet_rec
+          (fun four => hframe.state ▸ four) (.of_state hframe.state) rfl hent' hquiet_rec
           (by rw [hframe.send]) (by rw [hframe.sacked]) (by rw [hframe.eq]) hframe.recovery
           (by rw [hframe.eq]) hframe.mss (by rw [hframe.eq]) ⟩
     · have hslot0 : SlotSome mem s j r' := by

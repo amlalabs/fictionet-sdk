@@ -20,16 +20,16 @@ namespace TcpLayerLate
 
 variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-  {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {reply : arrive.Reply}
+  {law : PoolProofs.Lawful eR eM} {row next : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {reply : arrive.Reply}
 
 private theorem Received.of_general {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {len : U8} {ce : Bool}
     (run : arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes sack len ce = ok (reply, next)) :
-    Received row next :=
-  .of_timer fun stands => arrive_open_general_with_timer run fun syn => (stands.not_opening.2.2.2 syn).elim
+    Received law row next :=
+  .of_timer fun stands => arrive_open_general_with_timer run (fun syn => (stands.not_opening.2.2.2 syn).elim) stands.board
 
 /-- `reset` leaves no open row. -/
 private theorem Received.of_reset {old : conn.Conn B E} (run : arrive.Conn.reset iR iM eR eM row = ok next) :
-    Received old next := fun _ rests => by
+    Received law old next := fun _ rests => by
   have opened := rests.opened
   cases (TcpLayerReset.reset_effect iR iM eR eM row next).mp run with
   | listen _ _ back refresh => simp [Opened, refreshed_state refresh, listening_row back] at opened
@@ -38,7 +38,7 @@ private theorem Received.of_reset {old : conn.Conn B E} (run : arrive.Conn.reset
     simp [Opened, refreshed_state refresh, state] at opened
 
 theorem Received.of_open (run : arrive.Conn.arrive_open iR iM eR eM row seg bytes = ok (reply, next)) :
-    Received row next := by
+    Received law row next := by
   rw [arrive_open_eq] at run
   obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
   obtain rfl : row.incarnation.state = state := by
@@ -53,7 +53,7 @@ theorem Received.of_open (run : arrive.Conn.arrive_open iR iM eR eM row seg byte
     -- A new acknowledgment.
     | exact .of_ack (by simpa using ‹(decide (_ < _) && decide (_ ≤ _)) = true›)
     | (rw [arrive_open_general_eq] at run
-       have received := Received.of_general run
+       have received := Received.of_general (law := law) run
        refine SameSend.received { kept := ?_ } received
        exact fun _ from_ => from_.of_frame id)
     | (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -67,9 +67,9 @@ theorem Received.of_open (run : arrive.Conn.arrive_open iR iM eR eM row seg byte
 
 theorem Received.of_open_with {decoded : fictionet_proto_tcp.segment.Decoded} {ce twOffers : Bool}
     (run : arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers = ok (reply, next)) :
-    Received row next := by
+    Received law row next := by
   have path {mid : conn.Conn B E} (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply mid) :
-      Received row mid := by
+      Received law row mid := by
     cases path with
     | options _ general => exact .of_general general
     | plain _ arrive => exact .of_open arrive
@@ -90,7 +90,7 @@ theorem Received.of_open_with {decoded : fictionet_proto_tcp.segment.Decoded} {c
 theorem Received.of_row {key micros decoded network src dst ce tw} {now : U64} {mtu}
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
         ok (reply, next)) :
-    Received row next := by
+    Received law row next := by
   rw [arrive_row_with_mtu_eq] at run
   obtain ⟨handled, run, waits⟩ := thenWaits_inv run
   rw [waits]
@@ -98,10 +98,10 @@ theorem Received.of_row {key micros decoded network src dst ce tw} {now : U64} {
   obtain ⟨clock, stepped, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
-  have clocked : Readied row { row with now := clock } := .of_same rfl rfl rfl fun _ => .of_clock (clock_later stepped)
-  have ready : Readied row ticked := by
+  have clocked : Readied law row { row with now := clock } := .of_same rfl rfl rfl rfl fun _ => .of_clock (clock_later stepped)
+  have ready : Readied law row ticked := by
     split at tick
-    · have ticks := Readied.of_tick tick
+    · have ticks := Readied.of_tick (law := law) tick
       exact clocked.trans ticks
     · obtain rfl := Library.ok_inj tick
       exact clocked

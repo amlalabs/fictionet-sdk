@@ -1,4 +1,5 @@
 import TcpLayer.Top.Calls.MeetsRfc
+import TcpLayer.Top.Calls.Start
 import LayerTcpAcceptance.ClosedAck
 import LayerTcpAcceptance.DroppedArrival
 import LayerTcpAcceptance.Discharged
@@ -56,7 +57,7 @@ def ReleaseWith
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
       ∀ c, MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem))
-        (tcpForm c.config c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
+        (tcpForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
         TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
         (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val))
 
@@ -108,22 +109,15 @@ theorem dropped_arrival_refused : ¬ ReleaseWith dropsArrivals Tcp.settle := by
   obtain ⟨Rel, starts, meets⟩ := claim topMem top_laws top_counts
   obtain ⟨o, given, start⟩ := starts topInit
   have start := start topHost (Library.ok_inj (given.symm.trans top_starts))
-  have calls_fresh : (tcpHostFormStrict topConfig.receive_bytes 0#u32 topInit.key none
-      (SettledBefore [])).Recoverable [] 0 :=
-    tcp_recoverable_empty
-  have fresh : (tcpForm topInit.config topInit.key topInit.cookieKey topInit.deviceMtu.val).Recoverable
-      [] 0 :=
-    (settle_recoverable_iff settleFlushTimeOk_nil 0).mpr
-      (recoverable_with_resolution (log := []) .empty calls_fresh)
   obtain ⟨l, timed, finished, kept⟩ :=
-    finished_after_drop (meets topInit) start fresh (.Upward (.Transport 6#u8 ackDg))
+    finished_after_drop (meets topInit) start recoverable_start (.Upward (.Transport 6#u8 ackDg))
       (by rintro _ ⟨⟩; trivial)
   obtain ⟨calls, rfl⟩ := calls_of_above_nil kept.above
   have finished := ((settle_finished_iff _).mp finished).1.1
   rw [project_map_base] at finished
   have below := kept.below
   have above := kept.above
-  have down : (tcpForm topInit.config topInit.key topInit.cookieKey topInit.deviceMtu.val).madeDown
+  have down : (tcpForm (topInit.host topMem) topInit.key topInit.cookieKey topInit.deviceMtu.val).madeDown
       (calls.map .base) = [] := List.forall₂_nil_left_iff.mp kept.down
   rw [Rfc.madeDown] at down
   rw [List.flatMap_map] at below above down
@@ -180,9 +174,9 @@ end Unchecked
 private theorem unchanged_settle_accepted (did : Bool) :
     ReleaseWith tcpTakes (fun _ s _ => ok (did, s)) := by
   intro M Bf Rn Rw Ow mem laws counts
-  refine ⟨fun c => TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val,
+  refine ⟨fun c => TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val,
     tcp_starts mem laws counts, fun c => ?_⟩
-  have runs := tcp_meets_open_resolution_with_settle (mem := mem) (laws := laws) (config := c.config)
+  have runs := tcp_meets_open_resolution_with_settle (mem := mem) (laws := laws) (config := c.host mem)
     (key := c.key) (cookieKey := c.cookieKey) (deviceMtu := c.deviceMtu.val)
   exact
     { kept := runs.kept

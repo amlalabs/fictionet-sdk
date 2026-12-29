@@ -28,7 +28,7 @@ theorem «fictionet_layer_tcp.user.Conn.send_written_urgent»
     {x0 : core.result.Result Unit user.CallError}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.send_written_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count urgent = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.send_written_urgent_effect
 
 end TcpRowKept

@@ -37,7 +37,7 @@ structure PublicBase (p : PublicProfile) where
   ipCfg : fictionet_layer_ip.Config
   ipMtu : ipCfg.mtu.val = mtu.val
   ipStart : Whole.State → Prop
-  tcpCfg : fictionet_layer_tcp.memory.Config
+  tcpCfg : TcpProtoSpec.HostCalls.TcpHostConfig
   tcpKey : Std.Array U8 32#usize
   cookieKey : Option TcpCookieKey
   udpCfg : UdpLayerSim.Cfg

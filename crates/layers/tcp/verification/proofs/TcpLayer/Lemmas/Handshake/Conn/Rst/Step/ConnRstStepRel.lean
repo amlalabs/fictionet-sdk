@@ -263,7 +263,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     refine hclk.frame [.log, .clock, .owed, .owedLen, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
-      case resets => exact fun before => before.append (.connRst hxt hquiet_tx.rst)
+      case resets => exact fun before => before.append (.one ⟨hxt, hquiet_tx.rst, hquiet_tx.data⟩)
     · clock_rest
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case owed_cap_pos => rw [hs'_cap]; exact hclk.owed_cap_pos

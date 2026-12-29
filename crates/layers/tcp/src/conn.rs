@@ -1564,6 +1564,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 State::Closed | State::Listen | State::SynSent
             ) & (self.incarnation.send.window == 0))
             | (self.early.len > 0)
+            | (self.sacked.len > 0)
             | matches!(self.incarnation.agreed.stamps, Stamps::On)
             | !matches!(self.settings.algorithm, Algorithm::Reno);
         let rx = self.incarnation.send_cold.urgent_active

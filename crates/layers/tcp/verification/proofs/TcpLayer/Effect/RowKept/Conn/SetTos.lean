@@ -32,13 +32,13 @@ theorem «fictionet_layer_tcp.conn.Conn.set_tos»
     {tos : Std.U8}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   rw [_root_.fictionet_layer_tcp.conn.Conn.set_tos_eq] at h
   obtain ⟨refreshed, refresh, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
   have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh
   obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame refreshed
   exact ⟨frame ▸ kept.storage, fun marked => (cleared_unmarked marked).elim,
-    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl))⟩
+    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl)), by rw [frame]; exact kept.runs⟩
 
 end TcpRowKept

@@ -35,7 +35,7 @@ const BA: Network = Network::V4 {
 /// `arriveRowBound R E F S V L` of `StackWork/Tcp/Bounds.lean`.
 /// `S` and `V` do not enter it.
 pub(super) fn arrive_row_bound(r: usize, e: usize, f: usize, l: usize) -> usize {
-    68725 + 3112 * r + 1353 * e + 1599 * f + 303 * l + 82 * e * l
+    69405 + 3272 * r + 1353 * e + 1599 * f + 303 * l + 82 * e * l
 }
 
 /// The sizes of one host's rows.

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Join.InPlace.Names
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
@@ -97,11 +98,12 @@ theorem openResolutionRel_of_rowsAgree
     (H : TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s l h) :
     TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled
       { s with rows := rows' } l h := by
-  obtain ⟨base, names, waits, trace, agrees, accounted, held, lost⟩ := H
+  obtain ⟨base, names, waits, trace, agrees, accounted, held, due, skips, runs⟩ := H
   have kept : TcpLayerTopJoin.RowsKept mem s { s with rows := rows' } :=
     .of_reads hAgree.count fun i => .inl (hAgree.row i)
   exact ⟨tcpTopInvPlus_of_rowsAgree hAgree base, names.of_same_log kept.holders, waits, trace, agrees,
-    accounted.of_rowsKept kept, held.of_same_log kept, lost⟩
+    accounted.of_rowsKept kept, held.of_same_log kept, due, skips,
+    (TcpTop.rowRuns_of_reads laws hAgree.row).trans runs⟩
 
 /-- Row-agreement transfer of `OpenResolutionRelWithSettle`. -/
 theorem openResolutionRelWithSettle_of_rowsAgree

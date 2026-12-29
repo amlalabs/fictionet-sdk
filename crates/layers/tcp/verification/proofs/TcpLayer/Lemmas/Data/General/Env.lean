@@ -148,6 +148,8 @@ theorem openEnv_of_slot
       iss_lo := hiss_lo
       iss_le_una := hiss_una
       una_le_max := by omega
+      una_le_next := huna_nxt
+      next_le_max := hnxt_max
       max_lim := hmax_lim
       flight_le := span_of_room hflight
       max_window_le := hmaxw

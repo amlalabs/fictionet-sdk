@@ -54,6 +54,19 @@ theorem GoBackCover.of_step_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     rw [log, List.getElem?_append_right hj] at hjt
     exact quiet _ (List.mem_of_getElem? hjt) t rfl)
 
+/-- A processed segment with SACK blocks: no timeout is left that the cover has to answer for. -/
+theorem GoBackCover.of_blocks {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    {es : List (Entry Msg)} (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (quiet : ∀ e ∈ Entry.received x m :: es, ∀ t, e ≠ .timerExpired t)
+    (processed : x.d.action = .process) (blocks : x.seg.sackValues ≠ []) : GoBackCover row inc' := by
+  intro _ _ i t timer _ bare
+  rw [log] at timer bare
+  have before : i < (entries inc.log).length := by
+    by_contra after
+    rw [List.getElem?_append_right (Nat.le_of_not_lt after)] at timer
+    exact quiet _ (List.mem_of_getElem? timer) t rfl
+  exact absurd (bare _ x m before (by simp) processed) blocks
+
 /-- The frame with the row's send sequence and four-tuple kept. -/
 theorem GoBackCover.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : GoBackCover row inc)

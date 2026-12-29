@@ -42,7 +42,7 @@ theorem emit_may (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' 
   have unaNext : row.send.una.val ≤ row.send.next.val := (slot.connected C.hfour).una_le_next
   have nextMax : row.send.next.val ≤ row.send.max.val := (slot.connected C.hfour).next_le_max
   have una : row'.send.una = row.send.una := C.hcur.una
-  have next := C.hcur.next_val
+  have next := C.hcur.next_sent
   have wf := slot.flight.bounds
   obtain ⟨_, retry, _, _⟩ := TcpLayerNoHangs.sent_retry _ _ _ _ C.hsent
     (TcpLayerPathRetry.ready_repair_selected C.ready)
@@ -52,14 +52,13 @@ theorem emit_may (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' 
   have finBit := TcpLayerPathRetry.sentHasFin_val s'.built.plan
   by_cases empty : end1 = s'.built.plan.seq
   · -- The segment carried nothing: SND.NXT, the FIN and the retry are as they were.
-    rw [ite_eq_left empty] at next
     have noFin : TcpEffect.sentHasFin s'.built.plan = 0#u64 := by
       by_contra some
       have none := mt C.hcur.end_ne.mpr (not_not.mpr empty)
       exact some (TcpLayerFlight.hasFin_of_none (not_not.mp (not_or.mp none).2))
     rw [ite_eq_left noFin] at fin
-    exact ⟨may.of_le una (UScalar.eq_of_val_eq next) fin retry, Or.inl empty⟩
-  rw [ite_eq_right empty] at next
+    exact ⟨may.of_le una (fun atUna => (next.stays empty).symm.trans (atUna.trans una)) fin retry, Or.inl empty⟩
+  have past := next.past empty
   have sequence := C.hcur.end_ne.mp empty
   have unaSeq : row.send.una.val ≤ s'.built.plan.seq.val :=
     C.hplan.2.2.1 (runsLaw laws) issUna unaNext nextMax sequence

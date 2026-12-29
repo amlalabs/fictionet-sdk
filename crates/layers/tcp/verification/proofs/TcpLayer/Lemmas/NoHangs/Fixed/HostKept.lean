@@ -20,6 +20,7 @@ and the setting that offers ECN.
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpRowKept
+open TcpLayerSackInv (tablePlaces tablePlaces_some)
 
 set_option autoImplicit false
 
@@ -27,12 +28,13 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- The table `t'` has the places of `t` and the capacity of each, and each of its rows was in its place
+/-- The table `t'` has the places of `t` and the sizes of each, and each of its rows was in its place
 in `t`, put off there if it is now, and plain now if it was there. -/
 structure TableKept (t t' : Rw) : Prop where
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t
   ticks : placeTicks mem t' = placeTicks mem t
+  runs : tablePlaces mem t' = tablePlaces mem t
   rows : ∀ i row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i = ok (some row') →
     ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
       MarkKept row' row ∧ PlainKept row' row
@@ -114,11 +116,12 @@ structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
 
 variable {mem} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
 
-@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl, id⟩⟩
+@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl, id⟩⟩
 
 theorem TableKept.trans (h : TableKept mem t₁ t) (k : TableKept mem t t') : TableKept mem t₁ t' where
   count := k.count.trans h.count
   ticks := k.ticks.trans h.ticks
+  runs := k.runs.trans h.runs
   rows i row' read :=
     let ⟨row, before, kept, plain⟩ := k.rows i row' read
     let ⟨row₁, first, keeps, plain₁⟩ := h.rows i row before
@@ -134,9 +137,10 @@ theorem TableKept.none (laws : TcpStorageLaws mem) {i : Usize} {back : Option (c
 theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (some row, back))
-    (kept : RowKept row' row) : TableKept mem t (back (.some row')) where
+    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) : TableKept mem t (back (.some row')) where
   count := count_some laws hmut row'
   ticks := ticks_some laws hmut kept.storage
+  runs := tablePlaces_some laws hmut kept.runs
   rows u r read := by
     obtain ⟨_, _, before, again⟩ := laws.rows.1 t i
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (again.symm.trans hmut)
@@ -151,7 +155,7 @@ theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.
 theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (conn.Conn Bf Rn)}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back))
-    (kept : Option.Rel (fun a b => RowKept b a) o o') : TableKept mem t (back o') := by
+    (kept : Option.Rel (fun a b => RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst b a) o o') : TableKept mem t (back o') := by
   cases kept with
   | none => exact .none laws hmut
   | some kept => exact .some laws hmut kept
@@ -203,9 +207,14 @@ theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPl
     (mask : s.deferred_mask = 0#u8) (plain : PlainHost mem s₁ → PlainHost mem s) : HostKept mem s₁ s :=
   ⟨table, owed, fun on => (on.1 mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
 
+/-- **The frame of `Fixed`**: the row table kept, and the owed arena the same. -/
+theorem Fixed.of_frame (p : Fixed mem s₁ s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed) :
+    Fixed mem s₁ s' :=
+  p.of_owed table.count (owedPlaces_congr owed) table.ticks table.runs
+
 /-- A host that is kept has the arena counts. -/
 theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem s s') : Fixed mem s₁ s' :=
-  p.of_owed kept.table.count kept.owed kept.table.ticks
+  p.of_owed kept.table.count kept.owed kept.table.ticks kept.table.runs
 
 end TcpLayerNoHangs
 

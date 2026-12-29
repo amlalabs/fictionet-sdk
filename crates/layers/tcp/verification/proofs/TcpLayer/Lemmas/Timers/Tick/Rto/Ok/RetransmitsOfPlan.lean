@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
@@ -642,79 +643,26 @@ theorem saved_flight_from_log {Secret : Type} {cfgOf : Secret → LocalConfig}
 
 #print axioms saved_flight_from_log
 
-/-- A send from SND.NXT moves the cursor and the end of what the timer sent again together: it goes with an open
-window, carries the SYN, or is the probe of a closed window. An empty segment moves neither. -/
-theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64)
-    (synFlags : U8) (prior : TimerResendCursor old)
+/-- A send in timeout recovery keeps the segments sent again at or below SND.NXT. -/
+theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64) (prior : TimerResendCursor old)
     (phase : row.congestion.recovery = old.congestion.recovery)
     (resend : row.resend = .No ∨ (row.resend = old.resend ∧ endSeq = seqNo))
     (una : row.send.una = old.send.una) (iss : row.send.iss = old.send.iss)
     (rxt : row.send_cold.rxt = old.send_cold.rxt ∨
       (endSeq ≠ seqNo ∧ row.send_cold.rxt.val ≤ endSeq.val))
-    (next : row.send.next.val =
-      if endSeq = seqNo then old.send.next.val else max endSeq.val old.send.next.val)
-    (maxSent : row.send.max.val = max endSeq.val old.send.max.val)
-    (planBound : seqNo.val ≤ old.send.max.val) (endBound : seqNo.val ≤ endSeq.val)
-    (starts : endSeq ≠ seqNo → seqNo = old.send.next ∨
-      seqNo.val ≤ max old.send.una.val old.send_cold.timer_resent.end.val)
-    (permitted : endSeq ≠ seqNo → endSeq.val < old.send.max.val →
-      0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss ∨
-        endSeq.val ≤ old.send.una.val + 1)
-    (frontier : old.congestion.recovery = .Timeout →
-      row.send_cold.timer_resent =
-        TcpLayerTopTimersEmitSent.timerResentAfter old.send_cold old.send.una old.send.iss
-          seqNo old.send.max endSeq old.send.window synFlags true) :
-    TimerResendCursor row := by
+    (next : TcpLayerTopTimersBurstSent.NextSent old seqNo endSeq row.send.next) : TimerResendCursor row := by
   intro active
-  rw [phase] at active
-  obtain ⟨owed, rxtNext, oldCursor⟩ := prior active
-  by_cases empty : endSeq = seqNo
-  · rw [ite_eq_left empty] at next
-    have sameNext : row.send.next = old.send.next := UScalar.eq_of_val_eq next
-    have sameMax : row.send.max.val = old.send.max.val := by rw [maxSent, empty, Nat.max_eq_right planBound]
-    have sameRun := frontier active
-    rw [empty, TcpLayerTopTimersEmitSent.timerResentAfter_empty] at sameRun
-    rw [sameNext, una, iss, sameMax, sameRun, rxt.resolve_right (fun used => used.1 empty)]
-    refine ⟨?_, rxtNext, oldCursor⟩
-    rcases resend with none | ⟨same, -⟩
+  obtain ⟨owed, rxtNext⟩ := prior (phase ▸ active)
+  rw [una, iss]
+  refine ⟨?_, fun acked => ?_⟩
+  · rcases resend with none | ⟨same, empty⟩
     · exact .inl none
-    · rwa [same]
-  · rw [ite_eq_right empty] at next
-    have used : seqNo.val < endSeq.val :=
-      Nat.lt_of_le_of_ne endBound (fun same => empty (UScalar.eq_of_val_eq same.symm))
-    refine ⟨.inl (resend.resolve_right fun kept => empty kept.2), fun acked => ?_, fun within => ?_⟩
-    · rw [una, iss] at acked
-      have kept := rxtNext acked
-      rcases rxt with same | ⟨-, moved⟩
-      · rw [same]
-        omega
-      · omega
-    · have below := oldCursor (by omega)
-      have start : seqNo.val ≤ max (old.send.una.val + 1) old.send_cold.timer_resent.end.val := by
-        rcases starts empty with atNext | known
-        · rwa [atNext]
-        · omega
-      rw [frontier active, una]
-      unfold TcpLayerTopTimersEmitSent.timerResentAfter
-      by_cases goes : TcpLayerTopTimersEmitSent.ByTimer old.send.una old.send.iss seqNo old.send.max endSeq
-          old.send.window synFlags true
-      · rw [ite_eq_left goes]
-        unfold TcpEffect.joinedRun
-        split
-        · next behind =>
-          have behind : old.send_cold.timer_resent.end.val ≤ old.send.una.val := behind
-          simp only [TcpEffect.lesser_val]
-          omega
-        · simp only [TcpEffect.lesser_val, TcpEffect.greater_val]
-          omega
-      · have probe : endSeq.val ≤ old.send.una.val + 1 := by
-          rcases permitted empty (by omega) with window | syn | unacked | probe
-          · exact absurd ⟨rfl, by omega, used, .inl window⟩ goes
-          · exact absurd ⟨rfl, by omega, used, .inr (.inl syn)⟩ goes
-          · exact absurd ⟨rfl, by omega, used, .inr (.inr unacked)⟩ goes
-          · exact probe
-        rw [ite_eq_right goes]
-        omega
+    · rw [same, show row.send.next = old.send.next from next.stays empty]
+      exact owed
+  · rcases rxt with same | ⟨used, moved⟩
+    · rw [same]
+      exact (rxtNext acked).trans next.from_
+    · exact moved.trans (next.past used)
 
 #print axioms timer_resend_cursor_sent
 

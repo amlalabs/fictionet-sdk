@@ -87,7 +87,10 @@ private theorem plan_new_cold_facts {B E : Type}
     ((ProbeCold c → PlanFacts c pl) ∧ PlanNew eR eM c pl) ∧
       PlanRespectsInitialWindow eR eM c pl := by
   cases (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit limitedRun =>
+  | awaits_ack _ ack =>
+    have facts := plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max ack
+    exact ⟨cond_of facts, plan_initial_of_quiet facts.1.seq_le_max (plan_ack_quiet iR iM eR eM c pl ack).1⟩
+  | limited_transmit _ limitedRun =>
     obtain ⟨boundsFor, atNext, _, room⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun
     have bounds := TcpLayerSegmentOut.limitedTransmitPlan_of_for
@@ -101,7 +104,7 @@ private theorem plan_new_cold_facts {B E : Type}
       fun _ _ => Or.inr ⟨atNext, bounds, room⟩⟩
     rw [atNext]
     constructor <;> omega
-  | initial _ _ hinit =>
+  | initial _ _ _ hinit =>
     match (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp hinit with
     | .cold_tx _ htx =>
       obtain ⟨facts, limit⟩ := plan_new_tx_facts iR iM eR eM c u true pl
@@ -121,7 +124,7 @@ private theorem plan_new_cold_facts {B E : Type}
       obtain ⟨facts, limit⟩ := plan_new_text_facts iR iM eR eM c u 0#u64 pl
         hiss_una huna_max hiss_next hnext_max hntw hclear (Or.inl rfl) htxt
       exact ⟨facts, fun _ _ => Or.inl (limit (Nat.zero_le _))⟩
-  | tx _ initialOff htx =>
+  | tx _ _ initialOff htx =>
     refine ⟨cond_of (plan_new_tx_facts iR iM eR eM c u false pl
       hiss_una huna_max hiss_next hnext_max hntw htx).1, ?_⟩
     intro initialOn _

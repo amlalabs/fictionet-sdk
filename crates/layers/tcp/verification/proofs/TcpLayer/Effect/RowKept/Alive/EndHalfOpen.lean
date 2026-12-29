@@ -12,7 +12,7 @@ namespace TcpRowKept
 theorem «fictionet_layer_tcp.alive.Conn.end_half_open» {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)} {row left : conn.Conn B E} {now : U64} {ended : Bool}
-    (h : alive.Conn.end_half_open iR iM eR eM row now = ok (ended, left)) : RowKept left row := by
+    (h : alive.Conn.end_half_open iR iM eR eM row now = ok (ended, left)) : RowKept eM left row := by
   kept_read _root_.TcpEffect.end_half_open_eq
 
 end TcpRowKept

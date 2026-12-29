@@ -632,7 +632,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
   case timer_resend_cursor =>
     -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
     exact TcpLayerTopRowReads.timeoutResendCursor_of_kept old.timer_resend_cursor (fun _ => four0)
-      (by rw [congestion]) una sendNext smax iss resend (by rw [sendCold]) (by rw [sendCold])
+      (by rw [congestion]) una sendNext iss resend (by rw [sendCold])
   case cwnd_floor =>
     -- CLOSE keeps the congestion state, SND.UNA and the probe position
     exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])

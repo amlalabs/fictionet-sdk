@@ -577,8 +577,6 @@ theorem crossing_row_reads_unsent {B E : Type}
       (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
         clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run)
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
-      (fun _ => (Nat.le_of_eq (congrArg UScalar.val (nextRead.trans (unaIss.symm.trans una.symm)))).trans
-        (Nat.le_succ _))
   case fast_recover_lt_ru =>
     exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

@@ -79,13 +79,13 @@ theorem no_owed_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore} (plain : tx.seg.header.flags.rst = false) :
     .connRstOwe t nm pair x m tx more ∉ project l := fun owed => by
   obtain ⟨-, _, base, -⟩ := rel
-  exact Bool.false_ne_true (plain.symm.trans (base.clock_inv.owed_resets _ _ _ _ _ _ _ owed).2)
+  exact Bool.false_ne_true (plain.symm.trans (base.clock_inv.owed_resets _ owed).2.1)
 
 /-- **What a segment was not lost for.** -/
 theorem TcpRel.lost_for (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} {pair : Lookup.Pair Address}
     {tx : Tx} {more : SendMore} {why : IpRefusal} (here : .unsentSeg nm pair tx more why true ∈ project l) :
     why ∉ [.refused .noRoute, .refused .arguments, .refused .tooLarge] := by
-  obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
+  obtain ⟨-, _, -, -, _, -, -, -, -, due, -⟩ := rel
   exact (due _ here).1
 
 /-- **A lost SYN is short**: a header, and at most 20 octets of options. -/
@@ -93,7 +93,7 @@ theorem TcpRel.lost_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     {tx : Tx} (syn : tx.seg.isSyn = true) {e : CallsEv Msg} (here : e ∈ project l)
     (lost : (∃ more why, e = .unsentSeg nm pair tx more why true) ∨ ∃ t limit more, e = .pathLimited nm pair t limit tx more true) :
     tx.bytes.length ≤ 40 := by
-  obtain ⟨-, _, -, -, _, -, -, -, -, due⟩ := rel
+  obtain ⟨-, _, -, -, _, -, -, -, -, due, -⟩ := rel
   rcases lost with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩
   · exact (due _ here).2.2.short syn
   · exact (due _ here).2.short syn

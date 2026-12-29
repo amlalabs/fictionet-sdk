@@ -197,7 +197,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     (hr0 : RowRecords deviceMtu (runsLaw laws) row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
-    (hUnaIss : row.send.una = row.send.iss)
+    (hUnaIss : row.send.una = row.send.iss) (board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (hNoHandoff : row.retrans.first_handoff = .None) (hDue : row.isn = .Due)
     (hNowLe : row.now.val ≤ eff.val)
     (hSeatNowEq : seatedNow = { row with
@@ -225,6 +225,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
   have hsc_lim : seatedNow.send_cold.limited_sent = row.send_cold.limited_sent := by
     rw [hSeatNowEq]; dsimp only; split <;> rfl
   have hsc_pm : seatedNow.send_cold.path_mss = row.send_cold.path_mss := by
+    rw [hSeatNowEq]; dsimp only; split <;> rfl
+  have hsc_rx : seatedNow.send_cold.rxt = row.send_cold.rxt := by
     rw [hSeatNowEq]; dsimp only; split <;> rfl
   have hsc_cr : seatedNow.send_cold.crossing = row.send_cold.crossing := by
     rw [hSeatNowEq]; dsimp only; split <;> rfl
@@ -515,15 +517,16 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => hFin at' (by rw [hSeatNowEq] at h; exact h))
   · exact hpath0.of_same (fun _ t => ⟨four0, by rw [hSeatNowEq] at t; exact t⟩) (by rw [hSeatNowEq])
       hsc_pm (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ => rfl) (sm := by rw [hSeatNowEq]) (ss := fun h => by rw [hSeatNowEq] at h; exact h)
-  · exact
-      hsack0.of_hist_nil (fun _ => four0) (by subst hSeatNowEq; rfl)
-        (fun four => hsack0.hist_nil_of_una_eq_max four (by rw [huna_max0]))
-        (fun _ => hsack0.hist_nil_of_una_eq_max four0 (by rw [huna_max0]))
+  · have empty := TcpLayerSackInv.sacked_len_zero_of_una_eq_max board huna_max0
+    exact
+      .of_empty (by subst hSeatNowEq; exact empty)
+        (fun _ => by subst hSeatNowEq; exact hsack0.report_nil four0 (by rw [huna_max0]) empty)
         (TcpLayerTopRowSack.FirstOwed.of_none_out (by subst hSeatNowEq; exact Nat.le_refl _))
         (fun _ => by
           subst hSeatNowEq
           show (if row.incarnation.send_cold.urgent_active = true then _ else row.incarnation.send_cold).sack_dups = 0#u8
           split <;> exact hsack0.sack_dups_idle four0 (Nat.le_of_eq (congrArg UScalar.val huna_max0.symm)))
+        (fun _ => .of_zero (hsc_rx.trans ((hsack0.cursor four0).unsent hState hMaxIss)))
 
 end RowTickOfferAndPreparePlus
 

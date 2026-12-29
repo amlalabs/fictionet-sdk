@@ -330,32 +330,32 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         show row'.agreed.send_mss.val + 0 ≤ _
         omega)
       hr'_pmss (fun _ => by rw [hproto])
+  have cold : row'.send_cold.sack_dups = 0#u8 ∧ row'.send_cold.rxt = 0#u64 := by
+    cases TcpEffect.open_active_with_mtu_to_run bR bM eR eM hoa with
+  | @opened _ _ _ _ _ _ _ _ _ _ _ _ _ _ startSending _ refreshColdMask =>
+    obtain ⟨_, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
+    obtain rfl := ok_inj (refreshColdMask.symm.trans hmask)
+    rw [TcpEffect.start_sending_eq] at startSending
+    iterate 10 (obtain ⟨_, _, startSending⟩ := bind_ok_inv startSending)
+    simp only [lift, bind_ok] at startSending
+    obtain ⟨settled, hset, startSending⟩ := bind_ok_inv startSending
+    obtain ⟨idled, hid, startSending⟩ := bind_ok_inv startSending
+    obtain ⟨_, hmk⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM idled
+    obtain rfl := ok_inj (startSending.symm.trans hmk)
+    rw [TcpEffect.start_idle_eq] at hid
+    obtain rfl := (ok_inj hid).symm
+    rw [TcpLayerSettleIdle.settle_idle_eq] at hset
+    obtain rfl := (ok_inj hset).symm
+    change conn.SendCold.EMPTY.sack_dups = 0#u8 ∧ conn.SendCold.EMPTY.rxt = 0#u64
+    rw [conn.SendCold.EMPTY_eq]
+    exact ⟨rfl, rfl⟩
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
     TcpLayerTopRowSack.RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))) (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
-      (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
+      (fun _ => TcpLayerTopRowSack.sackReport_not_agreed _ _ _ (by
         change sackAgreed inc.proto = false
         rw [hproto]
         rfl))
-      (fun _ => by
-        have hsd : row'.send_cold.sack_dups = 0#u8 := by
-          cases TcpEffect.open_active_with_mtu_to_run bR bM eR eM hoa with
-          | @opened _ _ _ _ _ _ _ _ _ _ _ _ _ _ startSending _ refreshColdMask =>
-            obtain ⟨_, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
-            obtain rfl := ok_inj (refreshColdMask.symm.trans hmask)
-            rw [TcpEffect.start_sending_eq] at startSending
-            iterate 10 (obtain ⟨_, _, startSending⟩ := bind_ok_inv startSending)
-            simp only [lift, bind_ok] at startSending
-            obtain ⟨settled, hset, startSending⟩ := bind_ok_inv startSending
-            obtain ⟨idled, hid, startSending⟩ := bind_ok_inv startSending
-            obtain ⟨_, hmk⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM idled
-            obtain rfl := ok_inj (startSending.symm.trans hmk)
-            rw [TcpEffect.start_idle_eq] at hid
-            obtain rfl := (ok_inj hid).symm
-            rw [TcpLayerSettleIdle.settle_idle_eq] at hset
-            obtain rfl := (ok_inj hset).symm
-            change conn.SendCold.EMPTY.sack_dups = 0#u8
-            rw [conn.SendCold.EMPTY_eq]
-        exact hsd)
+      (fun _ => cold.1) (fun _ => .of_zero cold.2)
   have expiry : TcpLayerSynExpiry.Row row_ts inc :=
     TcpLayerSynExpiry.Row.start (by rw [hent]; simp) hret'
   refine ⟨?_, expiry⟩

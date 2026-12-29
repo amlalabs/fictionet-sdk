@@ -98,8 +98,8 @@ theorem RowReads.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 theorem RowSackCong.sendFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : TcpLayerTopRowSack.RowSackCong lwE row inc) (fields : SendFields) :
-    TcpLayerTopRowSack.RowSackCong lwE (fields.row row) inc := by
-  cases h; constructor <;> assumption
+    TcpLayerTopRowSack.RowSackCong lwE (fields.row row) inc :=
+  { h with cursor := fun four => (h.cursor four).of_same id rfl rfl rfl }
 
 theorem FlightAtWireCut.sendFields {row : conn.Conn Bf Rn} {a : Agreed} {tr : List (Entry Msg)}
     (h : TcpLayerTopHandshakeIcmpSpecs.FlightAtWireCut lwE row a tr) (fields : SendFields) :

@@ -95,7 +95,7 @@ theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
     by_cases hA : (decide (sack_len > 0#u8) &&
         (match c.agreed.sack with | .Off => false | .On => true)) = true
     · simp only [hA, ↓reduceIte] at hp
-      obtain ⟨found, sk, segments, cm, h, -⟩ := ingest_sack_blocks_total_spec iR iM eR eM lwE
+      obtain ⟨found, sk, segments, cm, _, h, -⟩ := ingest_sack_blocks_total_spec iR iM eR eM lwE
         ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
         sack sack_len inspect newUna hsacked hlim
       rw [h, bind_ok] at hp

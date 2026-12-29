@@ -35,7 +35,7 @@ theorem Tcp.write_chosen.work {M Buffer Runs Rows Owed : Type}
     (now : Std.U64) (out : Slice Std.U8) :
     Bounded (Tcp.write_chosen mem self now out)
       (20000 + Tcp.step_clock.cost + 6 * O + ring.Ring.run_at.cost +
-        42 * F + 3 * R + 8 * E + 100 * out.length) := by
+        42 * F + 5 * R + 8 * E + 100 * out.length) := by
   unfold Counted.Bounded
   intro r c h
   unfold Tcp.write_chosen at h
@@ -61,7 +61,7 @@ theorem Tcp.write_chosen.work {M Buffer Runs Rows Owed : Type}
       places.length ≤ O := Tcp.step_clock_owed mem self now now1 self1 c2 h2 ▸ hO
   clear hF hR hO hE
   dsimp only at h3
-  have k3 : c3 ≤ 19900 + 6 * O + ring.Ring.run_at.cost + 42 * F + 3 * R + 8 * E +
+  have k3 : c3 ≤ 19900 + 6 * O + ring.Ring.run_at.cost + 42 * F + 5 * R + 8 * E +
       100 * out.length := Counted.Bounded.run_le (by bound_done_split) h3
   omega
 

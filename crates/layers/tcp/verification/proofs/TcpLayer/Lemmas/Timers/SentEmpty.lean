@@ -4,6 +4,7 @@ import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Arrive.OfferedSyn
 import TcpLayer.Effect.Output.Resent
 import TcpLayer.Effect.Output.Sent
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Timers.Waits
 
 /-! # A segment that uses no sequence space
@@ -177,8 +178,8 @@ theorem sent_empty {row out : conn.Conn B E} {built : output.Built} {now : U64}
     EmptySent row out built.plan.seq now ∧ out.incarnation.send = row.incarnation.send ∧ out.send_buffer = row.send_buffer ∧
       out.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at := by
   have no_text : ¬ built.plan.text > 0#u64 := by rw [text]; decide
-  obtain @⟨f0, f1, self1, self2, self3, self4, self5, self6, self7, _, dataEnd, endSeq, _, _, _,
-    _, resend, idled, ends, karn, _, ack, retrans, cold, tail⟩ := (sent_effect iR iM eR eM row built now out).mp run
+  obtain @⟨f0, f1, self1, self2, self3, self4, moved, self5, self6, self7, _, dataEnd, endSeq, _, _, _,
+    _, resend, idled, ends, karn, _, skip, ack, retrans, cold, tail⟩ := (sent_effect iR iM eR eM row built now out).mp run
   have s1 : Same row self1 := by
     cases resend with
     | no_resend | waits => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -198,19 +199,20 @@ theorem sent_empty {row out : conn.Conn B E} {built : output.Built} {now : U64}
   obtain rfl : self4 = self3 := by
     cases karn with
     | skip _ => rfl
-    | karn moved _ => exact absurd rfl moved
-  have next : sentNextSeq self4 built.plan built.plan.seq = self4.incarnation.send.next := by simp [sentNextSeq]
+    | karn advances _ => exact absurd rfl advances
+  obtain ⟨_, rfl, next⟩ := TcpLayerTopTimersBurstSent.sent_skip_next skip
+  obtain rfl := next.stays rfl
   have max : sentMaxSeq self4 built.plan.seq = self4.incarnation.send.max :=
     ite_eq_right (Nat.not_lt.mpr (within.trans_eq (congrArg (·.max.val) (s1.trans s2).send).symm))
   have s5 : Same self4 self5 := by
     cases ack with
-    | no_ack _ => exact ⟨by simp only [next, max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | no_ack _ => exact ⟨by simp only [max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | ack_syn _ _ offered =>
       cases (offered_syn_effect iR iM eR eM _ _ _).mp offered
-      exact ⟨by simp only [next, max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨by simp only [max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | ack _ _ offered =>
       cases (offered_effect iR iM eR eM _ _ _).mp offered
-      exact ⟨by simp only [next, max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨by simp only [max], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain rfl : self6 = self5 := by
     cases retrans with
     | skip _ => rfl

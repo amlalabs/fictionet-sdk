@@ -79,13 +79,17 @@ private theorem new_keep_alive (h : output.Conn.plan_no_resend iR iM eR eM row =
   | ack_only _ _ none_ => rw [owed] at none_; cases none_
   | cold _ _ _ run =>
     cases (TcpEffect.plan_new_cold_effect iR iM eR eM row _ p).mp run with
-    | limited_transmit => exact ⟨nofun, nofun⟩
-    | initial _ _ run =>
+    | awaits_ack | limited_transmit => exact ⟨nofun, nofun⟩
+    | awaits waits _ =>
+      have := TcpEffect.awaitsResent_iff.mp waits
+      rw [empty] at this
+      omega
+    | initial _ _ _ run =>
       cases (TcpEffect.plan_new_initial_effect iR iM eR eM row _ p).mp run with
       | cold_tx _ run => exact tx_keep_alive iR iM eR eM run owed empty quiet noAck
       | hot_pos _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
       | hot_zero _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
-    | tx _ _ run => exact tx_keep_alive iR iM eR eM run owed empty quiet noAck
+    | tx _ _ _ run => exact tx_keep_alive iR iM eR eM run owed empty quiet noAck
   | warm_zero _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
   | warm_pos _ _ _ _ run => exact text_keep_alive iR iM eR eM run owed empty noAck
 

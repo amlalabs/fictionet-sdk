@@ -67,7 +67,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     have same : n = pos := UScalar.eq_of_val_eq (by simpa using value)
     simpa only [same] using run
   let cleared : LoopbackTcpRow := { row with incarnation.wait_v6 := 0#u128 }
-  let advert := TcpEffect.sentPreOffered cleared built.plan pos row.flight
+  let advert := TcpEffect.sentPreOffered (TcpEffect.sentWithSend cleared built.plan pos row.flight)
   let window := core.convert.num.FromU64U16.from built.window
   have windowVal : window.val = built.window.val := core.convert.num.FromU64U16.from_val_eq _
   have shift : window <<< advert.incarnation.agreed.receive_shift = ok window := by
@@ -108,8 +108,9 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     have call := (TcpEffect.offered_effect bRef bMut eRef eMut advert built.window _).mpr
       (.offered shift add sameMax)
     simpa only [unchanged, ackBookkept] using call
-  have noTimerChange : TcpEffect.sentAckTimerChanged cleared false = false :=
-    (TcpEffect.sentAckTimerChanged_eq_false cleared false).mpr ⟨ackTimer, rfl⟩
+  have noTimerChange :
+      TcpEffect.sentAckTimerChanged (TcpEffect.sentWithSend cleared built.plan pos row.flight) false = false :=
+    (TcpEffect.sentAckTimerChanged_eq_false _ false).mpr ⟨ackTimer, rfl⟩
   have noRetrans : TcpEffect.sentNeedsRetrans row (ackBookkept row) built.plan pos = false := by
     simp [TcpEffect.sentNeedsRetrans, textZero, seqEq]
   have unsent : conn.Conn.unsent bRef bMut eRef eMut (ackBookkept row) = ok 0#u64 :=
@@ -131,6 +132,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     (.no_resend resend) (.off (by unfold alive.Conn.idle_on; rw [idle]))
     (.plain noSynFin textEnd)
     (.skip seqEq.symm) (by rw [← seqEq]; exact .no_text)
+    (.of_newest _ _ _ _ (drained.trans allAcked.symm))
     (.ack ackBit (by rw [noSynFin, arrive.SYN_eq]; decide) offer)
     (by rw [noTimerChange]; exact .skip noRetrans)
     (.skip (Or.inl noSynFin)) ?_

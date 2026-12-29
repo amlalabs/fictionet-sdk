@@ -49,7 +49,7 @@ theorem runs_prune_below_total {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (ack : U64) (lo hi : Nat)
-    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hle : lo ≤ ack.val + 1) (_hhi : ack.val ≤ hi) :
+    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hle : lo ≤ ack.val + 1) :
     ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' ∧
       TcpLayerSackInv.RunsInv lwE r' (ack.val + 1) hi ∧
       (lwE.view r'.rows).length = (lwE.view r.rows).length := by

@@ -142,7 +142,7 @@ theorem tcp_meets_settle_form :
 
 /-- The host that the constructor gives. -/
 theorem gives_starts (counts : Counts mem) :
-    Starts (startTcp mem) (fun c s l h => GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) := by
+    Starts (startTcp mem) (fun c s l h => GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) := by
   intro c
   obtain ⟨o, made, start⟩ := tcp_starts mem laws counts c
   exact ⟨o, made, fun s given => ⟨start s given, .nil, fun early _ _ split => by simp at split, .nil,

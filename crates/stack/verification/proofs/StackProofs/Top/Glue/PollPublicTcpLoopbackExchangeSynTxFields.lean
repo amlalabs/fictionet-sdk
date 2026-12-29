@@ -425,6 +425,9 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
           rw [hRepFinFalse]; exact hEndRun _)
       (.karn hNextNe hKarn)
       .no_text
+      (.of_newest _ _ _ _ (by
+        change rowSeated'.incarnation.send.next = rowSeated'.incarnation.send.max
+        rw [hSeatedEq']))
       (.no_ack (by change synPlan'.flags &&& arrive.ACK = 0#u8; dsimp only [synPlan']; unfold arrive.SYN arrive.ACK; decide))
       (.empty hNeedsRetrans (lt_irrefl 0#u64) hRto)
       (.skip (Or.inr (Or.inr hColdClear)))

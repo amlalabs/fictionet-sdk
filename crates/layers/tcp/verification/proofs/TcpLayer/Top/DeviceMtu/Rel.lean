@@ -251,13 +251,13 @@ section EvolvingRel
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
 /-- Evolving RFC specification over `TcpDynamicMtuEv` starting from `initMtu`:
 shares the exact boundary projections of `openResolutionFormWithSettle` (with
 `.setDeviceMtu _` silent on wire/host boundaries), while checking `MtuHostReads`
 under per-incarnation opening MTUs and per-event dispatch MTUs. -/
-noncomputable def dynamicMtuForm (config : memory.Config) (key : Std.Array U8 32#usize)
+noncomputable def dynamicMtuForm (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (initMtu : U32) :
     Rfc TcpDynamicMtuEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down :=
   let base := openResolutionFormWithSettle config 0#u32 key cookieKey
@@ -280,7 +280,7 @@ noncomputable def dynamicMtuForm (config : memory.Config) (key : Std.Array U8 32
 
 /-- `dynamicMtuForm` boundary projections ignore `.setDeviceMtu` and agree with
 `openResolutionFormWithSettle` at any MTU `m`. -/
-theorem dynamicMtuForm_projections_eq (config : memory.Config) (key : Std.Array U8 32#usize)
+theorem dynamicMtuForm_projections_eq (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (initMtu m : U32) (dynLog : List TcpDynamicMtuEv) :
     dynLog.flatMap (dynamicMtuForm config key cookieKey initMtu).below =
       (projectDynamicMtu dynLog).flatMap (openResolutionFormWithSettle config m key cookieKey).below ∧
@@ -317,7 +317,7 @@ arbitrary valid `Tcp.set_device_mtu` writes and subsequent ordinary TCP RFC
 history events (preserving every surviving row's effective `openMtu` and
 historical `MtuHostReads`). -/
 structure TcpEventMtuOpenRel (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (initMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (dynLog : List TcpDynamicMtuEv) (h : List LayerEvSettle) : Prop where
@@ -546,7 +546,7 @@ theorem TcpEventMtuOpenRel.with_too_big {initMtu : U32}
 `LayerSyncStep` (capable of advancing both `Tcp.set_device_mtu` and subsequent
 ordinary TCP RFC history events). -/
 def DynamicTcpEventMtuInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (h : List LayerEvSettle) : Prop :=
   ∃ initMtu dynLog,

@@ -516,9 +516,9 @@ theorem rowRecords_synRecv_nonProc
    rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc heard hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-   old.2.2.2.of_same_hist id rfl (fun _ => by
-     rw [hag, hlog, sackedBlocksSinceRto_snoc]
-     simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
+   old.2.2.2.of_same_hist id rfl (fun _ places => by
+     rw [hag, hlog]
+     exact TcpLayerTopRowSack.sackReport_dropped places inc.agreed _ hne _) rfl (Nat.le_refl _)
      (fun four hf hmax => (old.2.2.2.first_owed four hf hmax).elim
        (fun fast => absurd fast.1 (old.2.1.syn_recv_fresh hsr).not_fast) Or.inr)
      (fun four => by

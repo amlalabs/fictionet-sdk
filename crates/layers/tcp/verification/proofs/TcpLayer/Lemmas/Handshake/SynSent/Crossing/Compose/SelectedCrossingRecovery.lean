@@ -210,8 +210,6 @@ theorem selected_crossing_row_reads {B E : Type}
         clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
         bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run)
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
-      (fun _ => (Nat.le_of_eq (congrArg UScalar.val (nextRead.trans (unaIss.symm.trans una.symm)))).trans
-        (Nat.le_succ _))
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

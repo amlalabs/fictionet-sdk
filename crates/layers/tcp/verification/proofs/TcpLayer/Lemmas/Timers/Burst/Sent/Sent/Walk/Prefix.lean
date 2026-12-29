@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Retrans.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
@@ -133,8 +134,7 @@ theorem sent_walk_prefix_karn {B E : Type}
       (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
     (_hend1_ne : end1 ≠ built.plan.seq ↔
       0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
-    (_hnext1_v : next1.val = if end1 = built.plan.seq then c.incarnation.send.next.val
-      else max end1.val c.incarnation.send.next.val)
+    (_hnext1 : NextSent c built.plan.seq end1 next1)
     (_hmax1_v : max1.val = max end1.val c.incarnation.send.max.val)
     (_hs5_ack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
       self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR)
@@ -165,7 +165,7 @@ theorem sent_walk_prefix_karn {B E : Type}
   | .mk (f0 := f0) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
       (self6 := self6) (self7 := self7) (dataEnd := dataEnd) (endSeq := end1) (idle := idle)
       (timerChanged1 := tc1) (timerChanged2 := tc2)
-      repairRun hres_run hidle_run hend_run hkarn_run _ hack_run hretrans_run hsf_cold_run htail_run =>
+      repairRun hres_run hidle_run hend_run hkarn_run _ hskip_run hack_run hretrans_run hsf_cold_run htail_run =>
     -- Step 1: resend bookkeeping on the row with the flight repair applied
     let c0 : conn.Conn B E := { c with flight := f0, incarnation.wait_v6 := 0#u128 }
     obtain ⟨resendFacts, waits⟩ := sent_resent_facts iR iM eR eM hres_run
@@ -240,29 +240,11 @@ theorem sent_walk_prefix_karn {B E : Type}
       | skip heq =>
         simp only [heq, ne_eq, not_true_eq_false, ↓reduceIte, hk3]
     -- Step 5: `next` / `max` + `ACK` / `offer_window` / `offered`
-    set next1 : U64 := TcpEffect.sentNextSeq self4 built.plan end1
+    obtain ⟨next1, rfl, sent⟩ := sent_skip_next hskip_run
+    have hnext1 : NextSent c built.plan.seq end1 next1 :=
+      sent.of_same (by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]) (by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq])
+        (by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq])
     set max1 : U64 := TcpEffect.sentMaxSeq self4 end1
-    have hnext1_v : next1.val =
-        if end1 = built.plan.seq then c.incarnation.send.next.val else max end1.val c.incarnation.send.next.val := by
-      have hsn : self4.incarnation.send.next = c.incarnation.send.next := by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]
-      dsimp only [next1, TcpEffect.sentNextSeq]; rw [hsn]
-      by_cases advances : ((end1 != built.plan.seq) && decide (end1 > c.incarnation.send.next)) = true
-      · simp only [advances, ↓reduceIte]
-        obtain ⟨used, ahead⟩ := (Bool.and_eq_true _ _).mp advances
-        rw [ite_eq_right (bne_iff_ne.mp used)]
-        have : c.incarnation.send.next.val < end1.val := of_decide_eq_true ahead
-        exact (Nat.max_eq_left (Nat.le_of_lt this)).symm
-      · have advances_f : ((end1 != built.plan.seq) && decide (end1 > c.incarnation.send.next)) = false :=
-          Bool.eq_false_iff.mpr advances
-        simp only [advances_f, Bool.false_eq_true, ↓reduceIte]
-        by_cases empty : end1 = built.plan.seq
-        · rw [ite_eq_left empty]
-        · rw [ite_eq_right empty]
-          have ahead : ¬ c.incarnation.send.next < end1 := by
-            intro greater
-            apply advances
-            exact (Bool.and_eq_true _ _).mpr ⟨bne_iff_ne.mpr empty, decide_eq_true greater⟩
-          exact (Nat.max_eq_right (Nat.le_of_not_gt ahead)).symm
     have hmax1_v : max1.val = max end1.val c.incarnation.send.max.val := by
       have hsm : self4.incarnation.send.max = c.incarnation.send.max := by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]
       dsimp only [max1, TcpEffect.sentMaxSeq]; rw [hsm]
@@ -285,7 +267,7 @@ theorem sent_walk_prefix_karn {B E : Type}
           self5.incarnation.recv = c.incarnation.recv) := by
       cases hack_run with
       | no_ack hack_0 =>
-        exact ⟨by cases self4; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_0, next1, max1], fun hne => absurd hack_0 hne,
+        exact ⟨by cases self4; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_0, max1], fun hne => absurd hack_0 hne,
           fun _ => ⟨by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq],
             by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
       | ack_syn hack_ne hsyn hc_ack =>
@@ -305,7 +287,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         rw [offered_fields iR iM eR eM _ self5 _ hc_ack]
     exact finish self1 self2 self3 self4 self5 self6 self7 idle tc1 tc2 end1 next1 max1
       hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_keeps hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle hs2_lka
-      hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f
+      hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1 hmax1_v hs5_ack_t hs5_ack_f
       hretrans_run hsf_cold_run htail_run hs1_cold hs4_karn hs1_cong hs5_cwnd
 
 open Classical in
@@ -379,8 +361,7 @@ theorem sent_walk_prefix {B E : Type}
       (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
     (_hend1_ne : end1 ≠ built.plan.seq ↔
       0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
-    (_hnext1_v : next1.val = if end1 = built.plan.seq then c.incarnation.send.next.val
-      else max end1.val c.incarnation.send.next.val)
+    (_hnext1 : NextSent c built.plan.seq end1 next1)
     (_hmax1_v : max1.val = max end1.val c.incarnation.send.max.val)
     (_hs5_ack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
       self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR)

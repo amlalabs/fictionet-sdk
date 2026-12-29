@@ -33,7 +33,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.arrive_open_with»
     {x0 : arrive.Reply}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self decoded seg bytes ce tw_offers = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.arrive_open_with_effect
 
 end TcpRowKept

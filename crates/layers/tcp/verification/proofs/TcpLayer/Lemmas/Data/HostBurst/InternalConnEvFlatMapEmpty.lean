@@ -77,6 +77,10 @@ theorem internalConnEv_time {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnE
   · rfl
   · rfl
 
+theorem internalConnEvs_owe_nothing {nm t : Nat} {es : List (CallsEv Msg)} (internal : ∀ e ∈ es, IsInternalConnEv nm t e) :
+    OwedResets es := fun e member => by
+  rcases internal e member with ⟨_, rfl, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+
 theorem internalConnEv_only_logged {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     OnlyLogged (toHostLog [e]) := by
   rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩

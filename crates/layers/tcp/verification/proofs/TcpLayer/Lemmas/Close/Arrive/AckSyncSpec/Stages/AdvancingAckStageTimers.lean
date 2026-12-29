@@ -64,13 +64,13 @@ theorem ack_stage_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (ack mw' : U64) (ece_on newSack tells : Bool)
     (plain : seg.text = 0#usize → seg.flags &&& arrive.FIN = 0#u8 → tells = true)
-    (sk1 : assemble.Runs E) (segments : U64) (cm1 cm2 : U8)
+    (sk1 : assemble.Runs E) (segments nxt : U64) (cm1 cm2 : U8)
     (tm2 : conn.Timers) (cg2 : congestion.Congestion)
     (ecn2 : conn.EcnState) (cb2 : congestion.Cubic)
     (hack_le : ack.val ≤ c.send.max.val)
     (hcms2 : ColdMaskSound ({ c with
-      sacked := sk1, incarnation.send.max_window := mw', incarnation.send_cold.ep_seg_sent := segments,
-      incarnation.cold_mask := cm2, incarnation.timers := tm2,
+      sacked := sk1, incarnation.send.max_window := mw', incarnation.send.next := nxt,
+      incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm2, incarnation.timers := tm2,
       incarnation.congestion := cg2, incarnation.ecn := ecn2,
       incarnation.cc.cubic := cb2 } : conn.Conn B E))
     (hsend_buf : RingWf lwB c.send_buffer)
@@ -93,7 +93,8 @@ theorem ack_stage_spec
       tm2 = c.timers) :
     let c0 : conn.Conn B E := { c with incarnation.send := { c.send with max_window := mw' }, recovery_exit := none }
     let self1 : conn.Conn B E := { c0 with
-      sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
+      sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1,
+      incarnation.send.next := nxt }
     let self2 : conn.Conn B E := { self1 with
       incarnation.cold_mask := cm2, incarnation.timers := tm2, incarnation.congestion := cg2,
       incarnation.ecn := ecn2, incarnation.cc := { self1.cc with cubic := cb2 } }
@@ -120,8 +121,7 @@ theorem ack_stage_spec
     self3.tx_base_sum = c.tx_base_sum ∧ self3.tx_max_len = c.tx_max_len ∧ self3.agreed = c.agreed ∧
     self3.send.iss = c.send.iss ∧
     self3.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-    self3.send.next = (if c.send.una.val < ack.val then
-      (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
+    self3.send.next = (if c.send.una.val < ack.val then (if nxt < ack then ack else nxt) else nxt) ∧
     self3.send.max = c.send.max ∧ self3.send.max_window = mw' ∧ self3.send.fin = c.send.fin ∧
     self3.recv = c.recv ∧ self3.opened = c.opened ∧ self3.isn = c.isn ∧
     self3.probes_unanswered = c.probes_unanswered ∧ self3.bound = c.bound ∧ self3.reset = c.reset ∧

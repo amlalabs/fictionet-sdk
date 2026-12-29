@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Arrive.HoldEnd
+import TcpLayer.Effect.Arrive.IngestSackBlocks
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -335,23 +336,8 @@ theorem ingest_sack_ack_storage (x d : conn.Conn B E)
     (inspect : Bool) (newUna : U64) (b : Bool)
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect newUna = ok (b, d)) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.ingest_sack_blocks at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨limit, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s', _, _, _⟩, loop, h⟩ := bind_ok_inv h
-  obtain rfl := ingest_sack_loop_send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ limit.val (Nat.sub_le _ _) loop
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨mid, run, h⟩ := bind_ok_inv h
-  have midStorage : ackReceiveStorage full mid = ackReceiveStorage full x := by
-    split at run
-    · obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM _ _ _ run
-      rfl
-    · rw [← ok_inj run]
-  obtain ⟨_, refresh, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh).trans midStorage
+  obtain ⟨_, _, _, -, refresh⟩ := TcpEffect.ingest_sack_blocks_shape h
+  exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ refresh).trans rfl
 
 end ackcheck
 

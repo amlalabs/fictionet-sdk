@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
 import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Retrans.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
@@ -54,7 +55,7 @@ private theorem sent_cold_end {B E : Type}
 
 /-- The sender state `output.Conn.sent` leaves (`crates/layers/tcp/src/output.rs`, `Conn::sent`).
 `endSeq` is the end of the sequence space the planned segment `pl` uses. SND.UNA and the
-window stay; SND.NXT moves to `endSeq` only when the segment uses sequence space; SND.MAX
+window stay; SND.NXT moves only when the segment uses sequence space (`NextSent`); SND.MAX
 covers `endSeq`; the recovery phase stays; no resend is owed again; and the timer resend
 end is the one `Conn::sent_cold` computes when the row's `COLD_TX` bit calls it. -/
 structure SentCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) (c1 : conn.Conn B E)
@@ -64,8 +65,7 @@ structure SentCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) (c1 : c
     (if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0)
   end_ne : endSeq ≠ pl.seq ↔ (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
   una : c1.incarnation.send.una = c.incarnation.send.una
-  next_val : c1.incarnation.send.next.val =
-    if endSeq = pl.seq then c.incarnation.send.next.val else max endSeq.val c.incarnation.send.next.val
+  next_sent : NextSent c pl.seq endSeq c1.incarnation.send.next
   max_val : c1.incarnation.send.max.val = max endSeq.val c.incarnation.send.max.val
   window : c1.incarnation.send.window = c.incarnation.send.window
   recovery : c1.incarnation.congestion.recovery = c.incarnation.congestion.recovery
@@ -88,7 +88,7 @@ theorem SentCursor.before_clock {B E : Type} {old after : conn.Conn B E}
     {clock endSeq : U64} {plan : output.Plan}
     (cursor : SentCursor (rowAtClock clock old) plan after endSeq) :
     SentCursor old plan after endSeq :=
-  ⟨cursor.end_val, cursor.end_ne, cursor.una, cursor.next_val, cursor.max_val,
+  ⟨cursor.end_val, cursor.end_ne, cursor.una, cursor.next_sent.of_same rfl rfl rfl, cursor.max_val,
     cursor.window, cursor.recovery, cursor.resend_no, cursor.resent_end,
     cursor.resend_kept⟩
 
@@ -140,8 +140,7 @@ theorem sent_cursor_assemble {B E : Type}
       (if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
     (hend1_ne : end1 ≠ pl.seq ↔
       (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8))
-    (hnext1_v : next1.val =
-      if end1 = pl.seq then c.incarnation.send.next.val else max end1.val c.incarnation.send.next.val)
+    (hnext1 : NextSent c pl.seq end1 next1)
     (hmax1_v : max1.val = max end1.val c.incarnation.send.max.val)
     (hs1_no : c.incarnation.resend = .No → self1.incarnation.resend = .No)
     (rec5 : self5.incarnation.congestion.recovery = c.incarnation.congestion.recovery)
@@ -182,7 +181,7 @@ theorem sent_cursor_assemble {B E : Type}
           (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
     intro x e1 e2 e5 e3 e4
     rw [TcpLayerTopTimersEmitSent.timerResentAfter_congr e1, e2, e5, e3, e4]
-  refine ⟨hend1_v, hend1_ne, by rw [c1_send, s5_una], by rw [c1_send, s5_nxt]; exact hnext1_v,
+  refine ⟨hend1_v, hend1_ne, by rw [c1_send, s5_una], by rw [c1_send, s5_nxt]; exact hnext1,
     by rw [c1_send, s5_max]; exact hmax1_v, by rw [c1_send, s5_win],
     by rw [c1_cong]; exact k_rec.trans (tp_rec.trans rec5),
     fun hno => by rw [c1_res, k_res, tp_res, s5_res]; exact hs1_no hno, ?_, ?_⟩

@@ -130,7 +130,7 @@ private theorem row_rests {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (notBefore : NotBeforeInv deviceMtu mem laws s own l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l i row inc)
     (four : HasFourTuple row.state) (rested : RestedWith false inc.agreed (entries inc.log)) :
-    Stands row ∧ (row.send_buffer.len ≠ 0#usize → TextRests row) := by
+    Stands (runsLaw laws) row ∧ (row.send_buffer.len ≠ 0#usize → TextRests row) := by
   have wf := (rows.slot_wf _ _ active.1).connected four
   obtain ⟨past, idle, -⟩ := TcpLayerNothingLeft.row_acked active.2.2.2 four wf
     ((Bool.and_eq_true _ _).mp rested.1.1).2 rested.1.2
@@ -142,7 +142,7 @@ private theorem row_rests {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)
     | SynSent => exact (opening (.inr (.inl state)) rested.1.1).elim
     | SynReceived => exact (opening (.inr (.inr state)) rested.1.1).elim
     | _ => simp [TcpEffect.Opened]
-  refine ⟨⟨open_, past, idle⟩, fun text => ?_⟩
+  refine ⟨⟨open_, past, idle, (rows.slot_wf _ _ active.1).sack_board⟩, fun text => ?_⟩
   have live : row.state ≠ .TimeWait := fun over =>
     text (TcpLayerTopCloseArriveCommon.timeWait_empty reads rows notBefore active.1 over)
   exact {
@@ -158,7 +158,7 @@ theorem WaitedOn.before (waited : WaitedOn config key cookieKey deviceMtu l es n
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {i : Usize} {old : conn.Conn Bf Rn}
     (slot : SlotSome mem s i old) (called : slotRecordId i old = nm) :
-    Stands old ∧ (old.send_buffer.len ≠ 0#usize → TextRests old) := by
+    Stands (runsLaw laws) old ∧ (old.send_buffer.len ≠ 0#usize → TextRests old) := by
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨-, _, inv', -⟩ := rel'
   obtain ⟨cs, reads, named, c, _, _, before_, now_, live, ⟨option, first, took⟩, stood⟩ := waited

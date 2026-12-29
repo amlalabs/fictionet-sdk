@@ -223,6 +223,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sub0(self.incarnation.agreed.send_mss, extra)
     }
 
+    /// The octets one segment from SND.NXT takes while `COLD_TX` is set: it
+    /// ends where text begins that the peer reported since the timeout ("the
+    /// data sender will skip that segment during any later retransmission",
+    /// RFC 2018 section 5).
+    fn next_mss(&self) -> u64 {
+        let mss = self.data_mss_cold();
+        let s = &self.incarnation.send;
+        let (_, end) = self.sacked.first_hole(s.next, s.max);
+        if end < s.max {
+            min64(mss, sub0(end, s.next))
+        } else {
+            mss
+        }
+    }
+
+    /// SND.NXT, pulled back by a timeout, moves past the text there that the
+    /// peer has reported since (RFC 2018 section 5).
+    pub(crate) fn skip_sacked(&mut self) {
+        let s = &self.incarnation.send;
+        let (next, _) = self.sacked.first_hole(s.next, s.max);
+        self.incarnation.send.next = next;
+    }
+
     /// As much of the `unsent` octets as the send window, cwnd and one
     /// segment take from SND.NXT.
     #[inline]
@@ -731,11 +754,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | matches!(self.incarnation.resend, Resend::First))
     }
 
+    /// Whether SND.NXT has passed reported text since the timer's last
+    /// segment. The loss window went with that segment, and the text past the
+    /// gap waits for its ACK (RFC 5681 section 3.1), as in Linux, which sends
+    /// one packet after a timeout.
+    const fn awaits_resent(&self) -> bool {
+        let s = &self.incarnation.send;
+        let resent = self.incarnation.send_cold.timer_resent.end;
+        matches!(
+            self.incarnation.congestion.recovery,
+            congestion::Recovery::Timeout
+        ) & (s.next < s.max)
+            & (s.next > max64(s.una.saturating_add(1), resent))
+    }
+
     /// Cold path of [`plan_no_resend`](Self::plan_no_resend) when `COLD_TX` or `COLD_IW`
     /// is set (initial window segment count, ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
     #[cold]
     #[inline(never)]
     fn plan_new_cold(&self, unsent: u64) -> Planned {
+        if self.awaits_resent() {
+            return match self.plan_ack() {
+                Some(p) => Planned::Segment(p),
+                None => Planned::Held,
+            };
+        }
         if let Some(plan) = self.plan_limited_transmit(unsent) {
             return Planned::Segment(plan);
         }
@@ -800,7 +843,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// initial window's segment count.
     #[allow(clippy::inline_always, reason = "one call, from plan_new_cold")]
     #[inline(always)]
-    const fn plan_new_initial(&self, unsent: u64) -> Planned {
+    fn plan_new_initial(&self, unsent: u64) -> Planned {
         if (self.incarnation.cold_mask & COLD_TX) != 0 {
             return self.plan_new_tx(unsent, true);
         }
@@ -820,11 +863,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "one body for plan_new_cold and plan_new_initial"
     )]
     #[inline(always)]
-    const fn plan_new_tx(&self, unsent: u64, counted: bool) -> Planned {
+    fn plan_new_tx(&self, unsent: u64, counted: bool) -> Planned {
         if self.incarnation.ecn.timer_hold {
             return self.plan_ecn_hold(unsent);
         }
-        let mss = self.data_mss_cold();
+        let mss = self.next_mss();
         let ts_room = self.ts_byte_room();
         let in_fast = matches!(
             self.incarnation.congestion.recovery,
@@ -952,8 +995,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// acknowledgment, a keep-alive or a probe.
     #[cold]
     #[inline(never)]
-    const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
-        let mss = self.data_mss_cold();
+    fn plan_ecn_hold(&self, unsent: u64) -> Planned {
+        let mss = self.next_mss();
         let ts_room = self.ts_byte_room();
         let fin_sent = matches!(self.incarnation.send.fin, Fin::Sent(_));
         let retransmit_room = sub0(self.incarnation.send.max, self.incarnation.send.next);
@@ -1764,6 +1807,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 let once = if plan.seq < prev_max { RESENT } else { now };
                 self.flight.record(fresh, data_end, una, once);
             }
+        }
+        if occupies & (self.incarnation.send.next < self.incarnation.send.max) {
+            self.skip_sacked();
         }
         if plan.flags & ACK != 0 {
             self.incarnation.last_ack_sent = self.incarnation.recv.next;

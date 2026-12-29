@@ -102,12 +102,12 @@ theorem RetryOwesUna.of_le {row row' : conn.Conn Bf Rn} (owes : RetryOwesUna row
   · rw [sameEnd] at what
     exact ⟨moved.trans cursor, what.imp_right fun ⟨at_, owed, on⟩ => ⟨at_, finOwed owed, on⟩⟩
 
-/-- A step that keeps the send cursor and keeps or ends the path retry. -/
+/-- A step that brings the send cursor to no new SND.UNA and keeps or ends the path retry. -/
 theorem MaySendUna.of_le {row row' : conn.Conn Bf Rn} (may : MaySendUna row')
-    (una : row'.send.una = row.send.una) (next : row'.send.next = row.send.next)
+    (una : row'.send.una = row.send.una) (next : row'.send.next = row'.send.una → row.send.next = row.send.una)
     (fin : row'.send.fin = row.send.fin)
     (flight : TcpLayerNoHangs.RetryLe row.flight row'.flight) : MaySendUna row :=
-  may.imp (fun atUna => next.symm.trans (atUna.trans una)) (·.of_le una (by rw [fin]) flight)
+  may.imp next (·.of_le una (by rw [fin]) flight)
 
 /-- A step that keeps the send sequence state and the path retry. -/
 theorem MaySendUna.of_same {row row' : conn.Conn Bf Rn} (may : MaySendUna row')

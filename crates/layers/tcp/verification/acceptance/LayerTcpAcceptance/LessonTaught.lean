@@ -121,7 +121,7 @@ variable {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSet
   {e : fictionet_interface_datagrams.Errored (Slice U8)} {a : fictionet_core.layer.Arrival Ab Rf} {t : TooBig}
 
 /-- The arrival of an ICMP error steps the clock and reports the error. -/
-private theorem finds (rel : TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+private theorem finds (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) : ReportFinds mem s s' e := by
   replace run := (TcpEffect.Tcp.takes_arrive_mtu_eq mem s now (.Upward (.Error proto e))).symm.trans run
   obtain ⟨⟨_, stepped⟩, clock, run⟩ := Library.bind_ok_inv run
@@ -136,7 +136,7 @@ private theorem finds (rel : TcpRel mem laws c.config c.key c.cookieKey c.device
   | row i row number pos slot four quotes lift kept => exact .row i row number pos slot four quotes lift kept
 
 /-- The lesson the host keeps after an ICMP error is the lesson of that error, in every reading. -/
-theorem error_teaches (rel : TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+theorem error_teaches (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads c l cs)
     (is : s'.too_big = some t) : Lesson cs l (.Upward (.Error proto e)) t := by
   cases finds rel run with
@@ -160,7 +160,7 @@ theorem error_teaches (rel : TcpRel mem laws c.config c.key c.cookieKey c.device
     next => rw [kept] at is; cases is
 
 /-- The lesson of an ICMP error for a connection of the log is kept. -/
-theorem lesson_is_kept (rel : TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+theorem lesson_is_kept (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads c l cs)
     {p : Lookup.Pair AddressesRoutes.Address} {nm : Nat} {last : Inc Msg} (tcp : e.protocol.val = 6)
     (big : fictionet_interface_datagrams.ErroredSharedASliceU8.too_big e = ok (some t))
@@ -203,7 +203,7 @@ theorem lesson_is_kept (rel : TcpRel mem laws c.config c.key c.cookieKey c.devic
     exact Library.ok_inj ((DatagramsEffect.errored_too_big_eq e).symm.trans big)
 
 /-- The lesson kept after an ICMP error was taught by it. -/
-theorem error_keeps_lesson (rel : TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+theorem error_keeps_lesson (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) :
     LessonKept c s' l (h ++ [.below (.Upward (.Error proto e))]) := by
   intro t is

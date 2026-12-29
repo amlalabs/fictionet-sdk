@@ -508,7 +508,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case timer_resend_cursor =>
       exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hrd0.timer_resend_cursor
         (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
     case ecn_may_mark =>
       exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (fun hm => by
         rw [hproto', TcpLayerEcnRefused.ecnMayMark_quiet hq_ev]
@@ -656,7 +656,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
-      (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
+      (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape]))
       (TcpLayerTopRowSack.FirstOwed.frame_cut hsack0.first_owed (by rw [ha_shape]; exact id)
         (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]; exact id) (fun _ => by rw [ha_shape]) (by rw [ha_shape])
@@ -674,6 +674,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             unfold proj; simp [List.filterMap_append, Entry.event?]]
           rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
       (Nat.le_of_eq (by rw [ha_shape]))
+      fun old => by subst ha_shape; exact old.of_same id rfl rfl rfl
 
 /-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
 value is the path room less the headers (`pmtu_cmss_pos`), and the written row

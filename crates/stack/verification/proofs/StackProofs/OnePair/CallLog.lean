@@ -25,7 +25,7 @@ theorem kept_of_replay {o : Offsets} {s : Settings} {steps : List Step} {g : Pro
     Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle r.tcpLog r.tcpEvents := by
   cases replay with
   | nil =>
-    exact ⟨⟨⟨TcpProtoSpec.HostCalls.form_allowed_nil, _, .empty⟩, trivial⟩, rfl, rfl, .nil, .nil⟩
+    exact ⟨⟨⟨TcpProtoSpec.HostCalls.form_allowed_nil, ⟨_, .empty⟩, fun _ _ _ named => nomatch named⟩, trivial⟩, rfl, rfl, .nil, .nil⟩
   | next _ _ _ _ _ hold => exact hold.crossed.tcp
 
 variable {host : Host} {c : Conn} {i : Nat}

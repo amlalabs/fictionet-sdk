@@ -471,7 +471,7 @@ private theorem sent_step_ends {B E : Type}
     exact .of_same
   match (TcpEffect.sent_effect iR iM eR eM row built now out).mp run with
   | .mk (self1 := s1) (self2 := s2) (self3 := s3) (self4 := s4) (self5 := s5) (self6 := s6) (self7 := s7)
-      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (ack_run := ack)
+      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (skip_run := skip) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) .. =>
     have h1 : StepEnds row s1 := by
       cases resend with
@@ -497,6 +497,7 @@ private theorem sent_step_ends {B E : Type}
         have hEq := TcpLayerTopTimersBurstSent.sent_karn_fields iR iM eR eM _ _ _ _ _ _ hRun
         rw [hEq]
         exact .of_same
+    obtain ⟨_, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next skip
     have h5 : StepEnds s4 s5 := by
       cases ack with
       | no_ack _ => exact .of_same

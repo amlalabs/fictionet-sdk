@@ -442,7 +442,7 @@ theorem idle_due_preserves_wf {B E : Type}
         unfold coldTx at hct
         have tosSame : updated.tos = row.tos := congrArg conn.Settings.tos settingsSame
         have hopsSame : updated.hop_limit = row.hop_limit := congrArg conn.Settings.hop_limit settingsSame
-        rw [tosSame, hopsSame, ecnSame, agreedSame, coldSame, congestionSame, stateSame, sendSame,
+        rw [sackedSame, tosSame, hopsSame, ecnSame, agreedSame, coldSame, congestionSame, stateSame, sendSame,
           earlySame, settingsSame] at hct
         change (updated.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
         rw [maskSame]

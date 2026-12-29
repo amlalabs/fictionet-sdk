@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.update_window_scaled»
     {window : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack window = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.update_window_scaled_eq
 
 end TcpRowKept

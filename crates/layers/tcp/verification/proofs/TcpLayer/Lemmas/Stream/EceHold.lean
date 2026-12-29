@@ -165,7 +165,8 @@ theorem new_cold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     WithinMax c pl := by
   match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
-  | .limited_transmit (lt_ok := limitedRun) =>
+  | .awaits_ack (ack_ok := ack) .. => exact withinMax_of_quiet c pl (planQuiet_of_ack iR iM eR eM c pl ack)
+  | .limited_transmit (lt_ok := limitedRun) .. =>
     exfalso
     obtain ⟨⟨_, _, unheld, _⟩, _, _⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun

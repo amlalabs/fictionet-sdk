@@ -85,7 +85,7 @@ theorem at_row_kept (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at' 
     cases arrive with
     | vacant slot => exact kept.of_frame (.none laws slot)
     | @live row _ row' back _ _ _ _ _ slot _ _ fields owe =>
-      have row_ : RowKept row' row := by kept_auto
+      have row_ : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row := by kept_auto
       have hp : HostKept mem s₁ (if row'.reports.pending
           then { h1 with rows := back (some row'), reports_owed := true }
           else { h1 with rows := back (some row') }) := by

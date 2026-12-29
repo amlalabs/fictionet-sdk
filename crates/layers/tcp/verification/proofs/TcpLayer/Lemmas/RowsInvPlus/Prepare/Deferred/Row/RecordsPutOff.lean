@@ -96,7 +96,7 @@ private theorem rowReads_put_off (old : TcpLayerTopRowReads.RowReads deviceMtu r
 
 private theorem sack_put_off (old : TcpLayerTopRowSack.RowSackCong lwE row inc) (why : ArmsDeferred row plan) :
     TcpLayerTopRowSack.RowSackCong lwE (armDeferredRow row now) (Inc.appendOwn inc [.entry (putOffEntry row now)]) :=
-  .of_append old id rfl rfl log_put_off (by simp) (by simp) rfl le_rfl rfl
+  .of_append old id rfl rfl log_put_off (by simp) (by simp) rfl le_rfl
     (.of_none_out (congrArg UScalar.val why.empty).le) le_rfl
 
 theorem rowRecords_put_off (old : RowRecords deviceMtu lwE row inc)

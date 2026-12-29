@@ -24,7 +24,7 @@ theorem output.Conn.plan.work {B : Type _} {E : Type _}
     (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E) (X : Nat)
     (hX : PlansOpen self.incarnation.state → (self.incarnation.send.next.val - self.incarnation.send.una.val + 1) * (13 + 15 * self.flight.len.val + 2 * self.sacked.len.val) ≤ X) :
-    Bounded (output.Conn.plan i1 i2 i3 i4 self) (140 + 10 * self.sacked.len.val + X) := by
+    Bounded (output.Conn.plan i1 i2 i3 i4 self) (165 + 12 * self.sacked.len.val + X) := by
   unfold output.Conn.plan
   cases hs : self.incarnation.state
   all_goals dsimp only

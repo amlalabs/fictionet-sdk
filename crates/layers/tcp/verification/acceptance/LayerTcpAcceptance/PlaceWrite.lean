@@ -40,11 +40,11 @@ theorem SizedRel.made_in_place (given : SizedRel mem laws c s l h) {who : TcpNam
     {q : HostQ} {x : HostA}
     (called : calledName q.1 = some who) (kept : HoldersKept mem s s')
     (fixed : ∀ start, Fixed mem start s → Fixed mem start s')
-    (step : let r := tcpForm c.config c.key c.cookieKey c.deviceMtu.val
-      ∃ es, TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s' (l ++ es)
+    (step : let r := tcpForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
+      ∃ es, TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s' (l ++ es)
           (h ++ [.above (.call (.inl q)), .up (.answer (.inl x))]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) :
-    Made c (SizedRel mem laws c) l h now q x s' := by
+    Made mem c (SizedRel mem laws c) l h now q x s' := by
   obtain ⟨es, rel, at_, onTime⟩ := step
   obtain ⟨start, made, arenas⟩ := given.2
   refine ⟨es, ⟨given.1.of_answered rel (given.1.2.unheld.of_holders kept) kept.seats
@@ -107,7 +107,7 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (unt
       ringBytes (bufLaw laws) { copied.send_buffer with len } =
         ringBytes (bufLaw laws) copied.send_buffer ++ data.val.take count.val) :
     ∃ part : Slice U8, part.val = data.val.take count.val ∧
-      Made c (SizedRel mem laws c) l h now (.SendWritten ⟨place, row.generation⟩ count false, part) (.Taken, [])
+      Made mem c (SizedRel mem laws c) l h now (.SendWritten ⟨place, row.generation⟩ count false, part) (.Taken, [])
         { s with text_untimed := untimed, clock := effNow s now, rows := back (some (TcpEffect.plainRow row count held)) } := by
   have bound : (data.val.take count.val).length = count.val := by
     rw [List.length_take]; exact Nat.min_eq_left fits
@@ -146,11 +146,8 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (unt
     ⟨es, OpenResolutionRelWithSettle.of_rowsHeld
       (s := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
   have kept := TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» sent
-  exact ((arenas.of_frame (s' := { s with rows := back (some copied) }) wrote.count rfl
-    (placeTicks_of_rowsHeld laws wrote)).of_frame
-      (s' := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) })
-      (count_some laws select' _) rfl (ticks_some laws select' kept.storage)).of_frame
-    last.count rfl (placeTicks_of_rowsHeld laws last)
+  exact arenas.of_frame (((TableKept.of_rowsHeld laws wrote).trans (.some laws select' kept)).trans
+    (.of_rowsHeld laws last)) rfl
 
 /-- The clause of `PlaceCallsOk` for a write, which leaves the lesson `Tcp::learned` tells. -/
 theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place : Usize) (data : Slice U8) :
@@ -160,9 +157,9 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
       ∀ who : TcpName, who.row = place → NameHeld l (tcpNameId who) →
         (match o with
           | .Ok n => (∃ part : Slice U8, part.val = data.val.take n.val ∧
-              Made c (SizedRel mem laws c) l h (movedAt n now) (.SendWritten who n false, part) (.Taken, []) s') ∧
+              Made mem c (SizedRel mem laws c) l h (movedAt n now) (.SendWritten who n false, part) (.Taken, []) s') ∧
             (n.val = 0 → NoSooner (tcpTakes mem) s s')
-          | .Err why => Made c (SizedRel mem laws c) l h 0#u64 (.SendWritten who (Slice.len data) false, data)
+          | .Err why => Made mem c (SizedRel mem laws c) l h 0#u64 (.SendWritten who (Slice.len data) false, data)
               (.Refused why, []) s') ∧
         ∀ cs, Reads c l cs → ∃ last buffer, lastLog (cs (tcpNameId who)) = some last ∧
           SendBuffer mem c place buffer ∧ WriteAnswer buffer last.agreed (entries last.log) data.length o
@@ -191,12 +188,12 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
       (ran : user.Conn.send_written_urgent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row (Slice.len data) false = ok (.Err e, row)) :
-      Made c (SizedRel mem laws c) l h 0#u64 (.SendWritten who (Slice.len data) false, data) (.Refused te, [])
+      Made mem c (SizedRel mem laws c) l h 0#u64 (.SendWritten who (Slice.len data) false, data) (.Refused te, [])
         { s with rows := back (some row) } := by
     subst at_
     have owned := given.owns present held
     exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote).holders
-      (fun _ arenas => arenas.of_frame wrote.count rfl (placeTicks_of_rowsHeld laws wrote))
+      (fun _ arenas => arenas.of_frame (.of_rowsHeld laws wrote) rfl)
       (have ⟨es, rel, timed, onTime, _⟩ := send_refused_in_place_open given.1.1 select owned live told ran
        ⟨es, rel, timed, onTime⟩)
   cases refusal : TcpEffect.sendRefusal row with

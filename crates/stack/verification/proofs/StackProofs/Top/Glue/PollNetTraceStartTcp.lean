@@ -48,7 +48,7 @@ theorem initial_socket_set_tcp_at_mtu
       ok (.Ok ss))
     (mtuRange : 68 ≤ mtu.val ∧ mtu.val ≤ 65535) :
     ss.tcp.host.device_mtu = 0#u32 ∧
-      TcpLayerTopJoin.OpenResolutionRelWithSettle Mem laws cfg key cookie mtu
+      TcpLayerTopJoin.OpenResolutionRelWithSettle Mem laws (TcpProtoSpec.HostCalls.tcpHostConfig Mem cfg arenas.rows) key cookie mtu
         { ss.tcp.host with device_mtu := mtu } [] [] := by
   rw [(socket_set_new_fields newSockets).tcpHostEq]
   have zero := (tcp_new_device_mtu_zero newTcp).1

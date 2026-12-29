@@ -505,7 +505,7 @@ theorem sent_ack_step {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM)
     (c self4 self5 : conn.Conn B E) (b : output.Built) (endSeq : U64)
-    (flight : flight.Flight E) (idle tc0 : Bool)
+    (next : U64) (flight : flight.Flight E) (idle tc0 : Bool)
     (built : output.Conn.build bR bM eR eM c b.plan = ok (some b))
     (hcms4 : ColdMaskSound self4)
     (hrcv : self4.incarnation.recv = c.incarnation.recv)
@@ -522,14 +522,15 @@ theorem sent_ack_step {B E : Type}
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val)
     (hnxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hedge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
-    (run : TcpEffect.SentAckRun bR bM eR eM self4 b.plan b.window endSeq c.incarnation.send.max flight idle self5 tc0) :
+    (run : TcpEffect.SentAckRun bR bM eR eM { TcpEffect.sentWithSend self4 b.plan endSeq flight with incarnation.send.next := next }
+      b.plan b.window c.incarnation.send.max idle self5 tc0) :
     ColdMaskSound self5 ∧
     self5.incarnation.state = self4.incarnation.state ∧
     self5.reopen = self4.reopen ∧
     self5.incarnation.send.fin = self4.incarnation.send.fin ∧
     self5.incarnation.send.iss = self4.incarnation.send.iss ∧
     self5.incarnation.send.una = self4.incarnation.send.una ∧
-    self5.incarnation.send.next = TcpEffect.sentNextSeq self4 b.plan endSeq ∧
+    self5.incarnation.send.next = next ∧
     self5.incarnation.send.max = TcpEffect.sentMaxSeq self4 endSeq ∧
     self5.incarnation.send.window = self4.incarnation.send.window ∧
     self5.incarnation.agreed = self4.incarnation.agreed ∧
@@ -590,7 +591,8 @@ theorem sent_ack_step {B E : Type}
       else self4.incarnation.send_cold.first_syn_ack := by
   cases run with
   | ack_syn hack hsyn hc0 =>
-      let base5syn := TcpEffect.sentPreOfferedSyn self4 b.plan endSeq c.incarnation.send.max flight
+      let base5syn := TcpEffect.sentPreOfferedSyn
+        { TcpEffect.sentWithSend self4 b.plan endSeq flight with incarnation.send.next := next } b.plan c.incarnation.send.max
       obtain ⟨edge', how, hedge'⟩ :=
         TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM base5syn b.window
         (by change self4.incarnation.recv.next.val < _; rw [hrcv]; omega)
@@ -619,7 +621,8 @@ theorem sent_ack_step {B E : Type}
           fun _ => hedge'_v⟩,
         fun h0 => absurd h0 hack, rfl⟩
   | ack hack hsf hc0 =>
-      let base5 := TcpEffect.sentPreOffered self4 b.plan endSeq flight
+      let base5 := TcpEffect.sentPreOffered
+        { TcpEffect.sentWithSend self4 b.plan endSeq flight with incarnation.send.next := next }
       obtain ⟨edge', hof, hedge'⟩ := TcpLayerTopTimersEmitSent.offered_spec bR bM eR eM base5 b.window
         (by change self4.incarnation.agreed.receive_shift.val ≤ 14; rw [hag]; exact hrx_sh)
         (by change self4.incarnation.recv.next.val < _; rw [hrcv]; omega)

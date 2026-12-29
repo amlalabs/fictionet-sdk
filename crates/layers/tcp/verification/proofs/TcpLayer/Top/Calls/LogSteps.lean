@@ -155,6 +155,7 @@ theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     (base.2.1.opened.of_call base.1.toRel after.toRel made timed)
   have both := base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_callRows rows))
     (·.of_callRows · inv.1.gen_mono rows) (.of_crossed rfl base.1.kept after.kept (by simp))
+    (base.skips_of_silent after) (TcpLayerNoHangs.call_fixed base.1 made (.refl s)).runs
   exact ⟨x, rfl, _, by rw [clock], step_on_clock kept base both timed onTime⟩
 
 /-- `TcpRel.of_named` for a call that is no RECEIVE, whose steps read no names. -/
@@ -224,7 +225,9 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept
       after.toRel.only_logged quiet rows.holders
       (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
-    have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows (by cases p <;> simp [pulled])
+    have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows
+      ((TcpLayerNoHangs.keeps_fixed s).pull ⟨_, _, base.1⟩ (.refl _) made).runs (by cases p <;> simp [pulled])
+      (by cases p <;> rfl)
     dsimp only [tcpTakes] at made
     dsimp only [tcpHostApiWithSettleOn] at run
     rw [made, bind_ok] at run

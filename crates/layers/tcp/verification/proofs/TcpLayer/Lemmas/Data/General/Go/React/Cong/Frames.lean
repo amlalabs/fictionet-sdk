@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.IngestSackBlocks
 
 /-! # TcpLayerTopDataGeneralGoReactCong: RowFrame, RoundKeep, SackRoundRead, RoundRepair and ColdFrame -/
 
@@ -109,19 +110,9 @@ theorem ingest_sack_blocks_round {x d : conn.Conn B E}
     {newUna : U64}
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack sack_len insp newUna = ok (l, d)) :
     RoundKeep x d := by
-  unfold arrive.Conn.ingest_sack_blocks at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s1, r1, cv, lr⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨rc, b⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
-  obtain ⟨self2, hs2, h⟩ := bind_ok_inv h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM self1 _ hs2
-  split at hs1
-  · have h1 := ep_round_check_round hs1
-    exact h1
-  · rw [← ok_inj hs1]; exact Or.inl rfl
+  obtain ⟨_, _, _, count, refresh⟩ := TcpEffect.ingest_sack_blocks_shape h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+  exact count
 
 /-- A non-advancing ACK can reset the send count by ingesting a SACK. -/
 def SackRoundRead (c d : conn.Conn B E) : Prop :=

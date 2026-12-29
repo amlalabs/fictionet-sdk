@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
@@ -372,22 +373,26 @@ theorem sent_total_and_core_at {B E : Type}
       exact ⟨f1, .recorded fresh.1 fresh.2 run, recorded⟩
     · exact ⟨self4.flight, .kept fresh, keepFlight⟩
   obtain ⟨f1, hrec_run, flightRecorded⟩ := hs5f_ex
-  -- ACK and send cursor updates
+  -- SND.NXT past reported text, then the ACK
+  obtain ⟨next1, hskip_run⟩ := TcpLayerTopTimersBurstSent.sent_skip_total (iR := bR) (iM := bM) lwE
+    (TcpEffect.sentWithSend self4 b.plan end1 f1) b.plan end1
+    (by change self4.sacked.len.val ≤ (lwE.view self4.sacked.rows).length; rw [hp4.sacked_eq]; exact hsack.1)
+  let moved : conn.Conn B E := { TcpEffect.sentWithSend self4 b.plan end1 f1 with incarnation.send.next := next1 }
   have hs5_ex : ∃ (self5 : conn.Conn B E) (tc0 : Bool),
-      TcpEffect.SentAckRun bR bM eR eM self4 b.plan b.window end1 c.incarnation.send.max f1 idle self5 tc0 ∧
+      TcpEffect.SentAckRun bR bM eR eM moved b.plan b.window c.incarnation.send.max idle self5 tc0 ∧
       SentCorePreserved c self5 ∧ ColdMaskSound self5 ∧
       self5.flight = f1 ∧ self5.send.max = maxAfter := by
     by_cases haf : (b.plan.flags &&& arrive.ACK) = 0#u8
     · exact ⟨_, idle, .no_ack haf, hp4.trans (by sent_core_rfl), hcms4, rfl, rfl⟩
     · by_cases hsf : (TcpEffect.sentSynFin b.plan &&& arrive.SYN) = 0#u8
       · obtain ⟨_, hof, _⟩ := TcpLayerTopTimersEmitSent.offered_spec bR bM eR eM
-          (TcpEffect.sentPreOffered self4 b.plan end1 f1) b.window
+          (TcpEffect.sentPreOffered moved) b.window
           (by change self4.incarnation.agreed.receive_shift.val ≤ 14; rw [hp4.agreed_eq]; exact hrx_sh)
           (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; exact next_lt)
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack haf hsf hof,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4, rfl, rfl⟩
       · obtain ⟨_, how, _⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM
-          (TcpEffect.sentPreOfferedSyn self4 b.plan end1 c.incarnation.send.max f1) b.window
+          (TcpEffect.sentPreOfferedSyn moved b.plan c.incarnation.send.max) b.window
           (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; exact next_lt)
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack_syn haf hsf how,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4, rfl, rfl⟩
@@ -634,7 +639,7 @@ theorem sent_total_and_core_at {B E : Type}
         obtain ⟨_, consumes⟩ := TcpLayerFlight.flight_record_fin_retry_work recorded
         exact consumes actualCapacity beforePending
   exact ⟨c1, (TcpEffect.sent_effect bR bM eR eM c b now c1).mpr
-    (.mk hrep_run hres_run hidle_run hend_run hkarn_run hrec_run hack_run hretrans_run hsf_cold_run htail_run),
+    (.mk hrep_run hres_run hidle_run hend_run hkarn_run hrec_run hskip_run hack_run hretrans_run hsf_cold_run htail_run),
     hp_fin, flightFinal, beforeSyn, repairShrinks⟩
 
 /-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row.

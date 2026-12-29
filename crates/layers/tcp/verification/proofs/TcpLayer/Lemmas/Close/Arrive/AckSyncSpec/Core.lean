@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.NextAcked
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Core.Steps
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AdvancingAckStageTimers
@@ -177,8 +178,7 @@ theorem accept_ack_stage_core
       r.send.iss = c.send.iss ∧
       r.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       r.send.max = c.send.max ∧
-      r.send.next = (if c.send.una.val < ack.val then
-        (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
+      NextAcked c.send r.send (0 < sack_len.val ∧ c.agreed.sack = .On) ∧
       r.send.max_window.val = max c.send.max_window.val (TcpEffect.offeredWindow c.agreed.send_shift seg) ∧
       r.recv = c.recv ∧
       r.now = c.now ∧ r.ends = c.ends ∧ r.agreed = c.agreed ∧
@@ -285,9 +285,10 @@ theorem accept_ack_stage_core
     set inFast : Bool := match c.congestion.recovery with | .Fast => true | _ => false
     let inspectNew : Bool :=
       ((c.send.una ≤ ack) && (ack ≤ c.send.max)) && ((!inFast) || (ack > c.congestion.recover))
-    have hs1 : ∃ (learned : Bool) (sk1 : assemble.Runs E) (segments : U64) (cm1 : U8),
+    have hs1 : ∃ (learned : Bool) (sk1 : assemble.Runs E) (segments : U64) (cm1 : U8) (nxt : U64),
         let row := { c0 with
-          sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
+          sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1,
+          incarnation.send.next := nxt }
         (if (sack_len > 0#u8) && sack_on then
           do
             let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack
@@ -301,19 +302,29 @@ theorem accept_ack_stage_core
           (((sack_len > 0#u8) && sack_on) = true ∧
             ∃ c1 : conn.Conn B E,
               arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew ack =
-                ok (learned, c1) ∧ sk1 = c1.sacked)) := by
+                ok (learned, c1) ∧ sk1 = c1.sacked)) ∧
+        NextAcked c.send row.send (0 < sack_len.val ∧ c.agreed.sack = .On) := by
       by_cases hsl : (sack_len > 0#u8) && sack_on
-      · obtain ⟨found, sk1, segments, cm1, hing, hinv1, hcap1, hdef1, hcms1⟩ :=
+      · have blocks : 0 < sack_len.val ∧ c.agreed.sack = .On := by
+          obtain ⟨some, on⟩ := (Bool.and_eq_true _ _).mp hsl
+          refine ⟨of_decide_eq_true some, ?_⟩
+          cases read : c.agreed.sack with
+          | On => rfl
+          | Off => simp [sack_on, read] at on
+        obtain ⟨found, sk1, segments, cm1, nxt, hing, hinv1, hcap1, hdef1, hcms1, first⟩ :=
           ingest_sack_blocks_total_spec iR iM eR eM lwE c0 sack sack_len inspectNew ack hsacked huna_lim
-        exact ⟨found, sk1, segments, cm1,
+        exact ⟨found, sk1, segments, cm1, nxt,
           by simp only [hsl, ↓reduceIte, hing, bind_ok, uncurry_apply_pair], hinv1, hcap1, hdef1, hcms1,
-          Or.inr ⟨hsl, _, hing, rfl⟩⟩
-      · exact ⟨false, c.sacked, c.send_cold.ep_seg_sent, c.cold_mask,
+          Or.inr ⟨hsl, _, hing, rfl⟩, first.from_, fun moved => (Nat.lt_irrefl _ moved).elim, first.within,
+          fun low => Or.inl (Nat.le_of_eq (congrArg UScalar.val (first.stays hinv1 (low blocks))))⟩
+      · exact ⟨false, c.sacked, c.send_cold.ep_seg_sent, c.cold_mask, c.send.next,
           by simp only [hsl, Bool.false_eq_true, ↓reduceIte]; rfl,
-          hsacked, rfl, rfl, hcms0, Or.inl ⟨Bool.eq_false_iff.mpr hsl, rfl⟩⟩
-    obtain ⟨learned, sk1, segments, cm1, hs1_ok, hsk1_inv, hsk1_cap, hdef1, hcms1, h1_src⟩ := hs1
+          hsacked, rfl, rfl, hcms0, Or.inl ⟨Bool.eq_false_iff.mpr hsl, rfl⟩,
+          Nat.le_refl _, fun moved => (Nat.lt_irrefl _ moved).elim, Nat.le_max_left _ _, fun _ => Or.inl (Nat.le_refl _)⟩
+    obtain ⟨learned, sk1, segments, cm1, nxt, hs1_ok, hsk1_inv, hsk1_cap, hdef1, hcms1, h1_src, nextRead⟩ := hs1
     let self1 : conn.Conn B E := { c0 with
-      sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1 }
+      sacked := sk1, incarnation.send_cold.ep_seg_sent := segments, incarnation.cold_mask := cm1,
+      incarnation.send.next := nxt }
     -- Step 2: ECE handling
     set ecn_on : Bool := match c.agreed.ecn with | .Off => false | .On => true
     set ece_on : Bool := ecn_on && ((seg.flags &&& arrive.ECE) != 0#u8)
@@ -374,7 +385,7 @@ theorem accept_ack_stage_core
       ack_stage_spec iR iM eR eM lwB lwE c seg ack mw' ece_on learned
         (((sack_len > 0#u8) && sack_on) ||
           ((seg.text = 0#usize) && (¬ ((seg.flags &&& arrive.FIN) != 0#u8))))
-        (fun text fin => by simp [text, fin]) sk1 segments cm1 cm2 tm2 cg2 ecn2 cb2
+        (fun text fin => by simp [text, fin]) sk1 segments nxt cm1 cm2 tm2 cg2 ecn2 cb2
         hir.2 hcms2 hsend_buf flightWf hsk1_inv hsk1_cap hiss_lo hiss_hi huna_ge hmax_lim hflight_usize hwf2
         hvalid hbound hdef2 he2_1 he2_2 h2_persist h2_ack h2_tw h2_wake
     have advanceStage (adv : c.send.una.val < ack.val) :=
@@ -871,7 +882,7 @@ theorem accept_ack_stage_core
           cases mode : c.agreed.sack <;> simp [sack_on, mode] at inspecting ⊢
         obtain ⟨⟨f, n⟩, run, done⟩ := TcpLayerArrive.bind_ok_inv hs1_ok
         obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj done)
-        obtain ⟨-, -, -, g4, g5, -, g7⟩ :=
+        obtain ⟨-, -, g4, g5, -, g7⟩ :=
           TcpLayerTopAckStageGate.ingest_gate iR iM eR eM _ _ _ _ _ _ _ run
         exact ⟨⟨g4, Or.inr ⟨{
           input := c0, inspect := _, newUna := ack, learned := _, output := _, una := rfl, max := rfl,
@@ -887,14 +898,14 @@ theorem accept_ack_stage_core
       · have same := (TcpLayerArrive.ok_inj hs2_ok).symm
         exact ⟨congrArg TcpLayerTopAckStageGate.limBit same,
           congrArg TcpLayerTopAckStageGate.iwBit same⟩
-    have learnedFrom (yes : learned = true) : SackLearned iR iM eR eM c sack sack_len := by
+    have learnedFrom (yes : learned = true) : SackLearned iR iM eR eM c ack sack sack_len := by
       rcases h1_src with ⟨no, _⟩ | ⟨_, ingested, run, _⟩
       · simp only [no, Bool.false_eq_true, ↓reduceIte] at hs1_ok
         have flag := congrArg Prod.snd (TcpLayerArrive.ok_inj hs1_ok)
         rw [yes] at flag
         cases flag
       · rw [yes] at run
-        exact ⟨inspectNew, ack, c0, ingested, rfl, rfl, rfl, run⟩
+        exact ⟨inspectNew, c0, ingested, rfl, rfl, rfl, run⟩
     have resent : self6.incarnation.resend = self3.incarnation.resend ∨ ResentIntoClosed self3 self6 := by
       rcases TcpEffect.closedResend_cases windowed with same | ⟨first, closed, expired, back, flight, text⟩
       · exact Or.inl same
@@ -917,7 +928,7 @@ theorem accept_ack_stage_core
         duplicate_run := fun hn => ⟨_, h3_dupRun hn, learnedFrom⟩,
         acked_agreed := h3_ag, row_ecn := rfl, row_recovery_exit := rfl,
         row_resend := resent, row_cold := rfl, row_next := rfl, row_limited_bit := gateRow,
-        prepared_resend := rfl, prepared_next := rfl, prepared_cold := rfl,
+        prepared_resend := rfl, prepared_next := nextRead.at_max rfl, prepared_cold := rfl,
         prepared_count := ⟨gateIngest.1.1, rfl, gateIngest.1.2⟩,
         prepared_limited := fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1),
         row_repair := repair, prepared_iss := rfl, row_initial_bit := initialBit,
@@ -1047,7 +1058,8 @@ theorem accept_ack_stage_core
       fun unacked => hna (hna' unacked), fun acked waiting => (hfa (hfa' acked)).1 (h3_st.trans waiting),
       fun acked closing => (hfa (hfa' acked)).2.1 (h3_st.trans closing)⟩,
       haa, ⟨stageSack, ackStall⟩, stageSyn, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
-      h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max, h3_nxt,
+      h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max,
+      { nextRead.advanced (after := acked.send) rfl hir.2 h3_una h3_max h3_nxt with },
       by rw [show self6.send.max_window = mw' from h3_mw]; exact hmw_val,
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,

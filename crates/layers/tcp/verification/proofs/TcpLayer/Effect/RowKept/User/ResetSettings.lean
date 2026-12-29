@@ -26,6 +26,13 @@ theorem «fictionet_layer_tcp.user.Conn.reset_settings»
     r.send_buffer.storage = self.send_buffer.storage := by
   kept_read _root_.TcpEffect.reset_settings_eq
 
+/-- It leaves the scoreboard. -/
+theorem reset_settings_sacked {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)} {row next : conn.Conn B E}
+    (h : user.Conn.reset_settings iR iM eR eM row = ok next) : next.sacked = row.sacked := by
+  rw [_root_.TcpEffect.reset_settings_eq] at h
+  exact Library.ok_inj h ▸ rfl
+
 /-- It turns ECN off, and names no hop limit. -/
 theorem reset_settings_plain {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)} {row next : conn.Conn B E}

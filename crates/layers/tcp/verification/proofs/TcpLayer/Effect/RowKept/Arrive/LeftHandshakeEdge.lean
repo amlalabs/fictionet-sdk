@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.left_handshake_edge»
     {ack : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.left_handshake_edge coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una ack = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.left_handshake_edge_effect
 
 end TcpRowKept

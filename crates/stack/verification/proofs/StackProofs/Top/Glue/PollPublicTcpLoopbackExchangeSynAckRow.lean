@@ -116,10 +116,10 @@ private theorem loopback_refresh_cold_mask_estab_cold_tx_zero (c c' : LoopbackTc
     (hStE : c.incarnation.state = .Established)
     (hW8 : c.incarnation.send.window = 8192#u64)
     (hSC : c.incarnation.send_cold = conn.SendCold.EMPTY)
-    (hEar : c.early.len = 0#usize) :
+    (hEar : c.early.len = 0#usize) (hSacked : c.sacked.len = 0#usize) :
     (c'.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
   rw [conn.Conn.refresh_cold_mask_eq] at hRefr
-  simp [hRec, hSet, hEcn, hAE, hStp, hStE, hW8, hSC, hEar,
+  simp [hRec, hSet, hEcn, hAE, hStp, hStE, hW8, hSC, hEar, hSacked,
     conn.Settings.DEFAULT, conn.EcnState.OFF, conn.SendCold.EMPTY, lift] at hRefr
   obtain ⟨sh, hSh, hShSpec⟩ := Library.ok_of_spec
     (U8.ShiftLeft_IScalar_spec (x := UScalar.cast_fromBool .U8 _) (y := 1#i32) (by scalar_tac) (by scalar_tac))
@@ -485,7 +485,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   have hColdZero : (clientEstab.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
     refine loopback_refresh_cold_mask_estab_cold_tx_zero preRefr5 afterRefr5 hRefr5 ?_
       hC.settings hC.ecn hC.agreedEcn (by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl)
-      rfl hWinVal8192 hC.sendCold hC.earlyLen
+      rfl hWinVal8192 hC.sendCold hC.earlyLen hC.sackedLen
     dsimp only [preRefr5, TcpEffect.synAckedPreRefresh, sampledRow, TcpEffect.observed,
       unkarnRow, TcpEffect.unkarned, roundedRow, TcpEffect.rounded, postBegin, synAckedIn,
       TcpEffect.synSentSynAckedInput, self4, self2, preAgree, TcpEffect.agreePreRefresh]

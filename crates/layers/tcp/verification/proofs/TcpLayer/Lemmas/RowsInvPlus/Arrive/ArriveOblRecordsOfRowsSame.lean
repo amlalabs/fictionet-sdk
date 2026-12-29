@@ -717,13 +717,10 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
    h.2.2.1.of_append (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    h.2.2.2.of_same_hist id rfl
-     (fun _ => by
+     (fun _ places => by
        rw [hag, hlog]
-       exact TcpLayerTopRowSack.sackedBlocks_append inc.agreed (entries inc.log) [.received x m]
-         (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
-         (fun e he x' m' heq => by
-           rw [List.mem_singleton] at he; subst he; cases heq; rw [hact]; exact nofun))
-     rfl le_rfl rfl
+       exact TcpLayerTopRowSack.sackReport_dropped places inc.agreed _ (by rw [hact]; exact nofun) m)
+     rfl le_rfl
      (TcpLayerTopRowSack.FirstOwed.frame_drop h.2.2.2.first_owed id id rfl rfl id
        (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))
      (fun four => by

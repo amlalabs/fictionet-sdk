@@ -795,7 +795,7 @@ theorem sent_reset_eq {B E : Type}
     rw [(TcpLayerTopTimersBurstSent.sent_cold_fields iR iM eR eM _ _ _ _ _ _ hRun).1]
   match (TcpEffect.sent_effect iR iM eR eM row built now out).mp run with
   | .mk (self1 := s1) (self2 := s2) (self3 := s3) (self4 := s4) (self5 := s5) (self6 := s6) (self7 := s7)
-      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (ack_run := ack)
+      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (skip_run := skip) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) .. =>
     have h1 : s1.reset = row.reset := by
       cases resend with
@@ -814,6 +814,7 @@ theorem sent_reset_eq {B E : Type}
       cases karn with
       | skip _ => rfl
       | karn _ hRun => rw [TcpLayerTopTimersBurstSent.sent_karn_fields iR iM eR eM _ _ _ _ _ _ hRun]
+    obtain ⟨_, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next skip
     have h5 : s5.reset = s4.reset := by
       cases ack with
       | no_ack _ => rfl

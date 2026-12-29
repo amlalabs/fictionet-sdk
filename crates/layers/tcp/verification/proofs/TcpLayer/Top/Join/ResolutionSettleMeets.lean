@@ -22,9 +22,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem OpenResolutionRelWithSettle.start {s : Tcp M Bf Rn Rw Ow}
     (initial : TcpTopInvPlus mem laws config key cookieKey deviceMtu s [] [])
-    (untagged : TcpLayerTop.RowsUntagged mem s.rows) :
+    (untagged : TcpLayerTop.RowsUntagged mem s.rows) (runs : rowRuns mem s.rows = config.rowRuns) :
     OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s [] [] := by
-  have hbase := OpenResolutionRel.start initial untagged
+  have hbase := OpenResolutionRel.start initial untagged runs
   obtain ⟨base, named, rest⟩ := hbase
   exact ⟨kept_empty_with_settle (open_resolution_kept ⟨base, named, rest⟩).allowed, [],
     base, named.mono fun _ _ => False.elim, rest⟩
@@ -84,9 +84,10 @@ theorem tcp_settle_keeps_open_resolution
       OnTime r log [e] (r.clock log now) (r.clock log now) := by
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨topInv, named, waits, trace, agrees, accounted, held, lost⟩ := baseRel
+  obtain ⟨topInv, named, waits, trace, agrees, accounted, held, lost, skips, runs⟩ := baseRel
   obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSettle.settle_step at_ topInv
   have hwaits' := TcpLayerSettle.settle_waiters_accounted laws accounted hrun
+  have runs' := (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerSettle.settle_kept laws hrun (.refl s)).table.runs).trans runs
   have hlatest :
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log) =
         r.latest log := by
@@ -124,14 +125,14 @@ theorem tcp_settle_keeps_open_resolution
       ⟨kept_append_settle_noop at_ hk, hBase, ?_⟩,
       settle_at_settleNoop _ at_.val, settle_onTime_settleNoop hk.allowed.2 at_.val _⟩
     rw [project_append, project_settleNoop, List.append_nil]
-    exact ⟨ofNil topInv', named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held, lost⟩
+    exact ⟨ofNil topInv', named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held, lost, skips, runs⟩
   | clean read free =>
     refine ⟨true, next, .settleClean at_.val, hrun, .clean read free,
       ⟨kept_append_settle_clean at_ hk, hBase, ?_⟩,
       settle_at_settleClean _ at_.val, settle_onTime_settleClean hk.allowed.2 at_.val _⟩
     rw [project_append, project_settleClean, List.append_nil]
     refine ⟨ofNil topInv', ?_, waits, trace, agrees, hwaits', by
-      simpa only [List.append_nil] using heldAfter (es := []) (by simp), lost⟩
+      simpa only [List.append_nil] using heldAfter (es := []) (by simp), lost, skips, runs'⟩
     simpa only [List.append_nil] using namesAfter (ev := .settleClean at_.val) rfl rfl
   | @flush row read owes =>
     let nm := slotRecordId at_ row
@@ -142,23 +143,26 @@ theorem tcp_settle_keeps_open_resolution
     have trace' : ResolutionTrace (resolutions (project log ++ [.flushAbort t₀ nm])) waits := by
       rw [resolutions_append]
       exact (List.append_nil (resolutions (project log))).symm ▸ trace
+    have skips' := skips.of_silent topInv topInv' rfl
+    have allowed : (openResolutionForm config deviceMtu key cookieKey (SettledBefore log)).Allowed
+        (project log ++ [.flushAbort t₀ nm]) :=
+      ⟨form_allowed_strict topInv'.kept.allowed refused, ⟨waits, trace'⟩, skips'⟩
     have tLe : t₀ ≤ r.latest log := by
       dsimp only [t₀]
       rw [hlatest]
     have hOT_res : OnTime (openResolutionForm config deviceMtu key cookieKey (SettledBefore log))
         (project log) [.flushAbort t₀ nm] (r.clock log now) (r.clock log now) := by
       rintro ⟨suffix, own, fromNow, finished, _⟩
-      exact recoverable_with_resolution trace'
+      exact recoverable_open topInv' allowed
         (onTime_strict refused (hOT (r.clock log now) hClockLe) ⟨suffix, own, fromNow, finished⟩)
     have now_ : s.clock.val = t₀ := topInv.clock_inv.clock_eq
     refine ⟨true, next, .settleFlush at_.val t₀ nm, hrun, now_ ▸ .flush read owes,
-      ⟨kept_append_settle_flush at_ t₀ nm hk
-        ⟨form_allowed_strict topInv'.kept.allowed refused, waits, trace'⟩ tLe, hBase, ?_⟩,
+      ⟨kept_append_settle_flush at_ t₀ nm hk allowed tLe, hBase, ?_⟩,
       settle_at_settleFlush _ at_.val t₀ nm, settle_onTime_settleFlush hk.allowed.2 tLe hOT_res⟩
     rw [project_append, project_settleFlush]
     exact ⟨topInv', namesAfter (ev := .settleFlush at_.val t₀ nm) rfl rfl, waits, trace',
       ResolutionHistoryAgrees.of_kept topInv', hwaits', heldAfter (by simp),
-      lost.append (by simp [TcpLayerTopTimersRowUnsentCond.LossesDue, TcpLayerTopTimersRowUnsentCond.LossDue])⟩
+      lost.append (by simp [TcpLayerTopTimersRowUnsentCond.LossesDue, TcpLayerTopTimersRowUnsentCond.LossDue]), skips', runs'⟩
 
 /-- Ordinary host calls, settlements and report pulls keep the open TCP
 resolution relation. -/
@@ -444,7 +448,8 @@ theorem tcp_resolution_failed_with_settle {s : Tcp M Bf Rn Rw Ow} {log : List Tc
     obtain rfl := List.mem_singleton.mp member
     cases timed
   · rw [settle_clock_eq hk.allowed.2]
-    exact onTime_resolution (open_resolution_kept after).allowed (Nat.le_max_right _ _)
+    exact after.onTime (onTime_resolution (open_resolution_kept after).allowed.1
+      (by rw [← resolution_latest]; exact Nat.le_max_right _ _))
 
 /-- A segment put off for want of the next hop's IPv6 address (`waiting_for_v6`, then `deferred`) keeps
 `OpenResolutionRelWithSettle`. Its events are at the clock of the call, and every deadline that could

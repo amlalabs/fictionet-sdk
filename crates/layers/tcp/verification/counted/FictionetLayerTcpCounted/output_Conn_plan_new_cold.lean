@@ -2,6 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 import all FictionetLayerTcp.Groups.output_Conn_plan_new_cold
+public import FictionetLayerTcpCounted.output_Conn_awaits_resent
+public import FictionetLayerTcpCounted.output_Conn_plan_ack
 public import FictionetLayerTcpCounted.output_Conn_plan_limited_transmit
 public import FictionetLayerTcpCounted.output_Conn_plan_new_initial
 public import FictionetLayerTcpCounted.output_Conn_plan_new_tx
@@ -26,23 +28,37 @@ def output.Conn.plan_new_cold
   C output.Planned
   := counted_do
   _root_.Counted.tick.{0}
-  let o ←
-    output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst
+  let b ←
+    output.Conn.awaits_resent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent
-  match o with
-  | none =>
-    let i ← _root_.Counted.lift (lift (self.incarnation.cold_mask &&& conn.COLD_IW))
-    if i != 0#u8
-    then
-      output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutESliceRunInst self
+  if b
+  then
+    let o ←
+      output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    match o with
+    | none => _root_.Counted.C.pure output.Planned.Held
+    | some p => _root_.Counted.C.pure (output.Planned.Segment p)
+  else
+    let o ←
+      output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self unsent
-    else
-      output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self unsent false
-  | some plan => _root_.Counted.C.pure (output.Planned.Segment plan)
+    match o with
+    | none =>
+      let i ← _root_.Counted.lift (lift (self.incarnation.cold_mask &&& conn.COLD_IW))
+      if i != 0#u8
+      then
+        output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent
+      else
+        output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent false
+    | some plan => _root_.Counted.C.pure (output.Planned.Segment plan)
 
 theorem output.Conn.plan_new_cold.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -51,6 +67,8 @@ theorem output.Conn.plan_new_cold.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.awaits_resent.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_limited_transmit.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_new_initial.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_new_tx.up
@@ -64,6 +82,8 @@ theorem output.Conn.plan_new_cold.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.awaits_resent.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_limited_transmit.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_new_initial.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_new_tx.down

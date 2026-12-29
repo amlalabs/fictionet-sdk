@@ -11,6 +11,7 @@ table is kept: `TableKept.skimmed`, `TableKept.loopOut`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopClosePull
+open TcpLayerSackInv (tablePlaces tablePlaces_of_read)
 
 set_option autoImplicit false
 
@@ -36,9 +37,22 @@ theorem placeTicks_skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
       split <;> rfl
   · exact ⟨o, o, hrow, by rw [(hs.2 u).2 hin]; exact hrow, rfl⟩
 
+/-- A skim changes no scoreboard. -/
+private theorem tablePlaces_skimmed {t t' : Rw} {lo hi : Nat}
+    (hs : Skimmed mem t t' lo hi) : tablePlaces mem t' = tablePlaces mem t := by
+  funext u
+  by_cases inside : lo ≤ u.val ∧ u.val < hi
+  · obtain ⟨old, before, -, after⟩ := (hs.2 u).1 inside.1 inside.2
+    rw [tablePlaces_of_read after, tablePlaces_of_read before]
+    cases old with
+    | none => rfl
+    | some row => dsimp only [skim]; split <;> rfl
+  · unfold tablePlaces
+    rw [(hs.2 u).2 inside]
+
 theorem TableKept.skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
     (hs : Skimmed mem t t' lo hi) : TableKept mem t t' := by
-  refine ⟨hs.1, placeTicks_skimmed laws hs, fun i row' read => ?_⟩
+  refine ⟨hs.1, placeTicks_skimmed laws hs, tablePlaces_skimmed hs, fun i row' read => ?_⟩
   by_cases inside : lo ≤ i.val ∧ i.val < hi
   · obtain ⟨old, before, -, after⟩ := (hs.2 i).1 inside.1 inside.2
     have same := Library.ok_inj (after.symm.trans read)
@@ -58,12 +72,19 @@ theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} 
   · exact .skimmed laws hs
   · have htr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr i = ok (.some r) := by
       rw [(hs.2 i).2 (by omega)]; exact hr
-    refine (TableKept.skimmed laws hs).trans ⟨hct, placeTicks_congr hct fun _ _ u _ => ?_, fun u row' read => ?_⟩
+    refine (TableKept.skimmed laws hs).trans ⟨hct, placeTicks_congr hct fun _ _ u _ => ?_, funext fun u => ?_,
+      fun u row' read => ?_⟩
     · obtain ⟨o, _, hrow, -⟩ := laws.rows.1 tr u
       by_cases hu : u = i
       · subst hu
         exact ⟨.some r, .some { r with reports := rs }, htr, by rw [hrow' u]; simp, rfl⟩
       · exact ⟨o, o, hrow, by rw [hrow' u]; simp only [hu, ↓reduceIte]; exact hrow, rfl⟩
+    · by_cases at_ : u = i
+      · subst at_
+        rw [tablePlaces_of_read ((hrow' u).trans (ite_eq_left rfl)), tablePlaces_of_read htr]
+        rfl
+      · unfold tablePlaces
+        rw [hrow' u, ite_eq_right at_]
     · rw [hrow' u] at read
       split at read
       · next at_ =>

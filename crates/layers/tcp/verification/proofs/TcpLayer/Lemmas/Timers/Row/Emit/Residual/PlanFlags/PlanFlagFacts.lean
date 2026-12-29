@@ -124,13 +124,17 @@ private theorem plan_new_cold_flag_facts {B E : Type}
       pl.seq.val + pl.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
     pl.flags.val.testBit 4 = true := by
   cases (TcpEffect.plan_new_cold_effect bR bM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit ho => exact plan_limited_transmit_flag_facts bR bM eR eM c u pl ho
-  | initial _ _ hinit =>
+  | awaits_ack _ ack =>
+    obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ack
+    exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
+      (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
+  | limited_transmit _ ho => exact plan_limited_transmit_flag_facts bR bM eR eM c u pl ho
+  | initial _ _ _ hinit =>
     match (TcpEffect.plan_new_initial_effect bR bM eR eM c u (.Segment pl)).mp hinit with
     | .cold_tx _ htx => exact plan_new_tx_flag_facts bR bM eR eM c u true pl htx
     | .hot_pos (text := text) _ _ _ htxt => exact plan_new_text_flag_facts bR bM eR eM c u text pl htxt
     | .hot_zero _ _ htxt => exact plan_new_text_flag_facts bR bM eR eM c u 0#u64 pl htxt
-  | tx _ _ htx => exact plan_new_tx_flag_facts bR bM eR eM c u false pl htx
+  | tx _ _ _ htx => exact plan_new_tx_flag_facts bR bM eR eM c u false pl htx
 
 private theorem plan_no_resend_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -234,13 +238,14 @@ private theorem room_new_cold {B E : Type}
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) : RoomOk c pl := by
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
   cases (TcpEffect.plan_new_cold_effect bR bM eR eM c u (.Segment pl)).mp h with
-  | limited_transmit ho => exact room_limited_transmit bR bM eR eM c u pl ho
-  | initial _ hiw hinit =>
+  | awaits_ack _ ack => exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c pl ack).1
+  | limited_transmit _ ho => exact room_limited_transmit bR bM eR eM c u pl ho
+  | initial _ _ hiw hinit =>
     match (TcpEffect.plan_new_initial_effect bR bM eR eM c u (.Segment pl)).mp hinit with
     | .cold_tx _ htx => exact room_new_tx bR bM eR eM c u true pl htx
     | .hot_pos (clear := hz) .. => exact (tail.2 ⟨hiw, hz⟩).elim
     | .hot_zero (clear := hz) .. => exact (tail.2 ⟨hiw, hz⟩).elim
-  | tx _ _ htx => exact room_new_tx bR bM eR eM c u false pl htx
+  | tx _ _ _ htx => exact room_new_tx bR bM eR eM c u false pl htx
 
 private theorem room_new {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

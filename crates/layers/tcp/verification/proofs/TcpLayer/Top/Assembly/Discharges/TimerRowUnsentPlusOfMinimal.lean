@@ -39,7 +39,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn)
-open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (SkipsKept TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
@@ -72,7 +72,8 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
-      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
+      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have due : f ≠ .NoRoute ∧ f ≠ .Arguments :=
     ⟨fun is => waits ⟨⟨at_, selected⟩, .inr is⟩, fun is => waits ⟨⟨at_, selected⟩, .inl is⟩⟩
@@ -158,13 +159,14 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
-        SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
+        SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
+      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
-    obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told, lost⟩ :=
+    obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told, lost, skips⟩ :=
       plain_unsent_step now hd at_ H prep selected H' f due row hslot back backCount backRow _
         turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pathSet sized
-    refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost⟩
+    refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost, skips⟩
     rw [heq]
     exact unsent_chosen_row mem (s := { s' with rows := t_ref }) selected clockAt hmut hrow_now0
       (TcpLayerSentFrame.sent_ok_path pm hsent) ((backCount _).trans hcnt) hnext
@@ -177,10 +179,10 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       row limit 0#u16 0#u16
     by_cases lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss
     · -- the limit lowers the send MSS: the chosen segment is cleared
-      obtain ⟨s'', es', run, hPlus, hAt, hOn, waits, lost⟩ :=
+      obtain ⟨s'', es', run, hPlus, hAt, hOn, waits, lost, skips⟩ :=
         TcpLayerSizeRefusal.size_refusal_send_lowered_step now hd at_ H prep selected H'
           limit row w hslot hrun lowered
-      exact ⟨s'', es', run, hPlus, hAt, hOn, ⟨row, hslot, .inl waits⟩, lost⟩
+      exact ⟨s'', es', run, hPlus, hAt, hOn, ⟨row, hslot, .inl waits⟩, lost, skips⟩
     -- the limit keeps the send MSS: it writes the path MSS alone
     have pathCong0 : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast
     have atLeast : 28 ≤ limit.val - 20 := by omega
@@ -247,13 +249,13 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         refine ⟨?_, lowersLimit⟩
         unfold fixedHeaderLen leastDeviceMss
         omega
-      obtain ⟨after, hsent, es', hPlus, hAt, hOn, told, lost⟩ :=
+      obtain ⟨after, hsent, es', hPlus, hAt, hOn, told, lost, skips⟩ :=
         lost_unsent_step now hd at_ H prep selected H' limit row hslot back backCount backRow _
           turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pmVal atLeast sendFits lowersAll
           (fun cs₀ hr₀ => by
             rw [lowersRead cs₀ hr₀, versionRead]
             exact decide_eq_true (lowersAll config.receive_bytes key))
-      refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost⟩
+      refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost, skips⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
         selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_path pm hsent)
@@ -395,7 +397,8 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     refine ⟨actual, [ev], run.trans (congrArg ok actualEq), ?_, atTime, onTime, ⟨row, hslot, .inr .unsentSeg⟩,
       fun _ here => by
         obtain rfl := List.mem_singleton.mp here
-        exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩⟩
+        exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩,
+      .of_slot step hR plain.reads rows' plain.skips⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,
@@ -451,7 +454,8 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
+      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
   by_cases waits : TcpEffect.PutsOff s' f
   · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
     exact put_off_step now hd at_ H prep selected H' waits slot

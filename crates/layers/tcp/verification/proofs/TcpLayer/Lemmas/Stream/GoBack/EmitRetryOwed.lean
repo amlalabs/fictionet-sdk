@@ -101,12 +101,11 @@ theorem emit_retry_owed_kept
   have htxseg : tx.seg = seg := by rw [C.htx]
   obtain ⟨issUna, unaNext, nextMax, _, _⟩ := emit_send_wf C
   have hend := emit_end_val C
-  have hnext := C.hcur.next_val
   have hft := C.hfour
   -- the emit takes no sequence space: one that does moves SND.NXT past the ISS
   have hocc : end1 = s'.built.plan.seq := by
     by_contra hocc
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hocc)] at hnext
+    have hnext := C.hcur.next_sent.past hocc
     have occ' : 0 < s'.built.plan.text.val ∨
         (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp hocc
     have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=

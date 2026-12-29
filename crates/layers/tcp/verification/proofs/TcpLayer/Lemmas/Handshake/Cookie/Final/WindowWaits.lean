@@ -78,7 +78,7 @@ theorem seated_window_waits
   have four' : HasFourTuple c'.state := by rw [opened]; trivial
   have una : (TcpEffect.cookieSynAckSent seatedRow sent eff).send.una =
       (TcpEffect.cookieSynAckSent seatedRow sent eff).send.iss := by rw [closed]; rfl
-  have step := TcpEffect.arrive_open_general_with_timer arrived fun _ => una
+  have step := TcpEffect.arrive_open_general_with_timer arrived (fun _ => una) wf.sack_board
   have now_ : c'.now = eff := (step.now : c'.now = _).trans clock
   have wf' := hok.slot_wf.connected four'
   have matched' := wf'.matched.1

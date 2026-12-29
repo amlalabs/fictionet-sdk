@@ -538,7 +538,7 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have fin : row'.send.fin = row.send.fin := e .sendFin (by simp [RFld.reads])
     have marks : TcpEffect.FlightRetryFields row.flight row'.flight :=
       e .pathRetry (by simp [RFld.reads])
-    exact old.append_quiet (es := []) s i u m (fun may => may.of_le u n fin (.of_fields marks)) rc ry d rfl (by simp) (by simp)
+    exact old.append_quiet (es := []) s i u m (fun may => may.of_le u (fun atUna => n.symm.trans (atUna.trans u)) fin (.of_fields marks)) rc ry d rfl (by simp) (by simp)
       (fun _ a' s' => ⟨by rw [← a]; exact a', by rw [← rs]; exact s'⟩)
       (fun c => c.of_same s i u m d w p pa fun _ => c2)
   | recover_cover =>

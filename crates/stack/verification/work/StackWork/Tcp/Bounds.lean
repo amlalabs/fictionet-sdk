@@ -26,9 +26,9 @@ state's eight arms that call `arrive_open_with`, a SYN-SENT arrival
 and the step's own steps; a call may add one early run (the text it holds)
 and four scoreboard runs (its SACK blocks), so the calls read `E + 1` runs
 and `R + 4`. Each term:
-* `3112 * R`: in each of the eight arms the ACK walks the scoreboard (its
-  SACK blocks ingested, the duplicate ACK and recovery checks, the runs
-  below SND.UNA pruned), `389` a run;
+* `3272 * R`: in each of the eight arms the ACK walks the scoreboard (its
+  SACK blocks ingested, SND.NXT moved past the runs there, the duplicate ACK
+  and recovery checks, the runs below SND.UNA pruned), `409` a run;
 * `1353 * E`: the text taken in order joins the held early runs and holds
   out-of-order text among them, `165` a run in each arm, `33` in a SYN-SENT
   arrival;
@@ -38,7 +38,7 @@ and `R + 4`. Each term:
 * `303 * L` and `82 * E * L`: the segment's text written into the receive
   buffer, around each early run it overlaps (one copy of at most `L` octets
   for each run, and one more);
-* `72390`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
+* `73070`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included,
   the floor a peer's MSS option is raised to (`conn::floored_send_mss`), the
   pacing of the reply to an empty segment past a closed window, CUBIC's
   one cut of a window of data and its application-limited time, the ECN
@@ -53,7 +53,7 @@ and `R + 4`. Each term:
 The buffers' sizes (`S`, `V`) do not enter: the step copies only the
 segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  72390 + 3112 * R + 1353 * E + 1599 * F + 303 * L + 82 * E * L
+  73070 + 3272 * R + 1353 * E + 1599 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 
@@ -97,7 +97,7 @@ def pullBound (n : Nat) : Nat := 5 * n + 8
 SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.NXT lies
 within the send buffer's `S` octets, SYN and FIN of SND.UNA), each over the
 `F` flight groups and the `R` runs. -/
-def planBound (R F S : Nat) : Nat := 140 + 10 * R + (S + 3) * (13 + 15 * F + 2 * R)
+def planBound (R F S : Nat) : Nat := 165 + 12 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `wake`: one walk over the `n` rows, a row that owes a segment planned once
 (`planBound`), and one more walk at the clock's ceiling. -/
@@ -167,15 +167,15 @@ reset taken from the ring's `O` places, or the row's segment with its SACK block
 text copied from the send buffer, then the row updated as sent: a
 retransmission or repair in the flight table (its `F` groups), a resend
 checked against the scoreboard (its `R` runs), the new text recorded. -/
-def emitBound (O F R E L : Nat) : Nat := 21000 + 6 * O + 42 * F + 3 * R + 8 * E + 100 * L
+def emitBound (O F R E L : Nat) : Nat := 21000 + 6 * O + 42 * F + 5 * R + 8 * E + 100 * L
 
 /-- `unsent`: the segment `prepare` chose dropped: an owed reset taken from
 the ring's `O` places, or the row updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
-def unsentBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 3 * R
+def unsentBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 5 * R
 
 /-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
 path's, then, unless that shrank it, the segment dropped as unsent. -/
-def tooLargeChosenBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 3 * R
+def tooLargeChosenBound (O F R : Nat) : Nat := 10000 + 6 * O + 42 * F + 5 * R
 
 /-! ## Prepare lane -/
 

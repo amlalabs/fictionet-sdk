@@ -610,22 +610,8 @@ theorem backoff_reports {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
       refine ⟨TcpLayerTopTimersTickReturnEvents.pending_r1 reports pending, ?_⟩
       rw [fresh]
       exact TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 reports
-  refine ⟨reportFlags.1, ?_⟩
-  intro prs reads unique matched
-  obtain ⟨next, readNext, uniqueNext, matchNext⟩ :=
-    TcpLayerTopTimersTickReturnEvents.retEvs_prs (p := inc.pair) (t := clk.val)
-      reportFlags.2 prs reads unique matched
-  have foldReports (cong : Option CongestionVars) (cr na report : Bool) :
-      pendingReportsFrom prs
-        ((rtoBackoffEntries clk.val cong cr na report : List (Entry Msg)).map (closeEv nm inc.pair)) =
-      some (if report then upsertReport prs nm .excessiveRetransmission else prs) := by
-    cases cong <;> cases cr <;> cases na <;> cases report <;> rfl
-  refine ⟨next, ?_, uniqueNext, matchNext⟩
-  unfold pendingReports at reads readNext ⊢
-  rw [pendingReportsFrom_append, reads, Option.bind_some,
-    TcpLayerTopTimersTickReturnEvents.pendingReportsFrom_retAll] at readNext
-  rw [pendingReportsFrom_append, reads, Option.bind_some, rtoEntries, foldReports]
-  exact readNext
+  exact ⟨reportFlags.1, TcpLayerTopTimersTickReturnEvents.retEvs_prs
+    (fun prs => by rw [rtoEntries, TcpLayerTopTimersTickReturnEvents.pendingReportsFrom_rtoBackoffEntries]) reportFlags.2⟩
 
 /-- The host reads the timeout entries in the same incarnation and keeps
 the earlier incarnations in that record. -/

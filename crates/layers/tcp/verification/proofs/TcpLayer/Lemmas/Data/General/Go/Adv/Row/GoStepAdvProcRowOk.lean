@@ -844,7 +844,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
         .of_four ht'.hasFourTuple,
         TcpLayerOuter.open_general_deferred_first hwf.deferred_first hrun env.syn_una
-          (by rw [k_una, k_max]; exact hrange.2)⟩
+          (by rw [k_una, k_max]; exact hrange.2) hwf.sack_board⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,

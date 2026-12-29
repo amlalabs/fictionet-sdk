@@ -326,7 +326,8 @@ theorem deferred_r2_abort_branch
     (by rw [hrowF])
     (fun hc => coldTx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
-      (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]; simp [cleared]) (by rw [hrowF]))
+      (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]; simp [cleared]) (by rw [hrowF])
+      (by rw [hrowF]; simp [cleared]))
     (fun ha hc => coldRx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]; simp [cleared]) (by rw [hrowF]; exact hftw0)
       (by rw [hrowF]; exact ha.symm) (by rw [hrowF]) (by rw [hrowF])
@@ -417,6 +418,7 @@ theorem deferred_r2_abort_branch
     (timer := ⟨by cases fresh <;> rfl, fun _ => hft⟩)
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
+    (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets)
     (stillReopen := fun live => (live hstClosed).elim)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
       (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection

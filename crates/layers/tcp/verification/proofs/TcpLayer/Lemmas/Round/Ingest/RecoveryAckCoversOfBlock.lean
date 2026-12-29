@@ -41,126 +41,7 @@ variable {B E : Type}
 
 open TcpLayerTopAckStageGate (ep_round_check_reason ep_round_ack_reason)
 
-/-- **The ingest loop's covered flag.** From block `j` on, the loop keeps the send state, and
-the flag it returns is set only if it was set, or one of the blocks the spec finds valid
-holds `last`. -/
-theorem ingest_loop_covered (sending : conn.Sending)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect : Bool) (newUna : U64)
-    (limit : Usize) (last : U64) (hlimit : limit.val ≤ 4)
-    (hU : 4294967296 ≤ sending.una.val) (hulim : sending.una.val < seq.LIMIT.val)
-    (hUM : sending.una.val ≤ sending.max.val)
-    (hspan : sending.max.val - sending.una.val < 2147483648) :
-    ∀ k (j : Usize) (runs : assemble.Runs E) (covered learned : Bool)
-      (s' : conn.Sending) (runs' : assemble.Runs E) (covered' learned' : Bool),
-      limit.val - j.val = k → j.val ≤ limit.val →
-      arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect newUna limit
-          last covered j learned = ok (s', runs', covered', learned') →
-      s' = sending ∧
-        (covered' = true → covered = true ∨
-          ∃ blk ∈ (((sack.val.take limit.val).drop j.val).map TcpSegmentRfc.blk).filter
-              (specValid sending.una.val sending.max.val),
-            sending.una.val + seqOff sending.una.val blk.left ≤ last.val ∧
-              last.val < sending.una.val + seqOff sending.una.val blk.right) := by
-  intro k
-  induction k with
-  | zero =>
-    intro j runs covered learned s' runs' covered' learned' hk hj h
-    have hnot : ¬ (j < limit) := by change ¬ (j.val < limit.val); omega
-    rw [arrive.Conn.ingest_sack_blocks_loop] at h
-    simp only [hnot, ↓reduceIte] at h
-    have e := ok_inj h
-    simp only [Prod.mk.injEq] at e
-    obtain ⟨rfl, -, rfl, -⟩ := e
-    exact ⟨rfl, fun c => Or.inl c⟩
-  | succ k ih =>
-    intro j runs covered learned s' runs' covered' learned' hk hj h
-    have hjval : j.val < limit.val := by omega
-    have hlt : j < limit := hjval
-    have hlen4 : sack.val.length = 4 := sack.property
-    have hindex : j.val < sack.val.length := by omega
-    have hblock : Array.index_usize sack j = ok sack.val[j.val] := by
-      unfold Array.index_usize
-      simp [List.getElem?_eq_getElem hindex]
-    obtain ⟨left, hleft, hleftv⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec sending.una sack.val[j.val].left (by
-        have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-        omega))
-    obtain ⟨right, hright, hrightv⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec sending.una sack.val[j.val].right (by
-        have : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-        omega))
-    have hone : (1#usize).val = 1 := rfl
-    obtain ⟨j', hnext, hnextv⟩ :=
-      TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := j) (y := 1#usize) (by
-        have : 4 ≤ UScalar.max UScalarTy.Usize := by
-          rw [UScalar.max_def]
-          rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-        omega))
-    have hj' : j'.val = j.val + 1 := by rw [hnextv, hone]
-    have hdrop : (sack.val.take limit.val).drop j.val =
-        sack.val[j.val] :: (sack.val.take limit.val).drop j'.val := by
-      have hlt' : j.val < (sack.val.take limit.val).length := by
-        simp only [List.length_take]; omega
-      rw [List.drop_eq_getElem_cons hlt', List.getElem_take, hj']
-    have hvalid_iff :
-        (((left > sending.una) && (left < right)) && (right <= sending.max)) = true ↔
-          specValid sending.una.val sending.max.val (TcpSegmentRfc.blk sack.val[j.val]) = true := by
-      unfold TcpSegmentRfc.blk
-      rw [← TcpLayerTopRowSackNative.block_valid hU hUM hspan sack.val[j.val].left
-        sack.val[j.val].right, ← hleftv, ← hrightv]
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      constructor
-      · rintro ⟨⟨a, b⟩, c⟩
-        exact ⟨a, b, c⟩
-      · rintro ⟨a, b, c⟩
-        exact ⟨⟨a, b⟩, c⟩
-    rw [arrive.Conn.ingest_sack_blocks_loop] at h
-    simp only [hlt, ↓reduceIte, hblock, bind_ok, hleft, hright] at h
-    by_cases valid : ((left > sending.una) && (left < right)) && (right <= sending.max)
-    · have bounds := valid
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at bounds
-      have hUl : sending.una.val < left.val := bounds.1.1
-      have hle : left.val < right.val := bounds.1.2
-      have hends := TcpLayerTopRowSackNative.block_ends hU sack.val[j.val].left
-        sack.val[j.val].right
-        ⟨by rw [← hleftv]; exact hUl, by rw [← hleftv, ← hrightv]; exact hle⟩
-      have hspec := hvalid_iff.mp valid
-      simp only [valid, ↓reduceIte] at h
-      obtain ⟨⟨r1, cv1, l1⟩, hin, h⟩ := bind_ok_inv h
-      obtain ⟨⟨r2, isNew⟩, -, hin⟩ := bind_ok_inv hin
-      simp only [uncurry_apply_pair] at hin
-      obtain ⟨⟨b, r3⟩, -, hin⟩ := bind_ok_inv hin
-      simp only [uncurry_apply_pair] at hin
-      have e := ok_inj hin
-      simp only [Prod.mk.injEq] at e
-      obtain ⟨rfl, rfl, rfl⟩ := e
-      simp only [uncurry_apply_pair, hnext, bind_ok] at h
-      obtain ⟨hs, hc⟩ := ih j' _ _ _ s' runs' covered' learned' (by omega) (by omega) h
-      refine ⟨hs, fun c => ?_⟩
-      rw [hdrop, List.map_cons, List.filter_cons_of_pos hspec]
-      rcases hc c with now | ⟨blk, hb, b1, b2⟩
-      · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at now
-        rcases now with old | ⟨l1, l2⟩
-        · exact Or.inl old
-        · have l1' : left.val ≤ last.val := l1
-          have l2' : last.val < right.val := l2
-          refine Or.inr ⟨TcpSegmentRfc.blk sack.val[j.val], List.mem_cons_self, ?_, ?_⟩
-          · show sending.una.val +
-                seqOff sending.una.val (UInt32.ofNat sack.val[j.val].left.val) ≤ last.val
-            rw [← hends.1, ← hleftv]; exact l1'
-          · show last.val < sending.una.val +
-                seqOff sending.una.val (UInt32.ofNat sack.val[j.val].right.val)
-            rw [← hends.2, ← hrightv]; exact l2'
-      · exact Or.inr ⟨blk, List.mem_cons_of_mem _ hb, b1, b2⟩
-    · have hspec : ¬ specValid sending.una.val sending.max.val
-          (TcpSegmentRfc.blk sack.val[j.val]) = true := fun h => valid (hvalid_iff.mpr h)
-      simp only [valid, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, hnext] at h
-      obtain ⟨hs, hc⟩ := ih j' _ _ _ s' runs' covered' learned' (by omega) (by omega) h
-      refine ⟨hs, fun c => ?_⟩
-      rw [hdrop, List.map_cons, List.filter_cons_of_neg hspec]
-      exact hc c
-
-/-- **`ingest_sack_blocks` with its reason.** The step keeps the send state, the congestion
+/-- **`ingest_sack_blocks` with its reason.** The step keeps the send state but SND.NXT, the congestion
 state, the pending resend, the clock and every round field but the send count. The count is
 kept, or it is zero on a row in fast recovery and either the repair is by SACK and the clock
 is at or past `ep_round_until`, or the clock is at or past `ep_min_until` and one of the
@@ -174,7 +55,7 @@ theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
     (hU : 4294967296 ≤ x.send.una.val) (hulim : x.send.una.val < seq.LIMIT.val)
     (hUM : x.send.una.val ≤ x.send.max.val)
     (hspan : x.send.max.val - x.send.una.val < 2147483648) :
-    d.incarnation.send = x.incarnation.send ∧
+    d.incarnation.send = { x.incarnation.send with next := d.incarnation.send.next } ∧
       d.incarnation.congestion = x.incarnation.congestion ∧
       d.incarnation.resend = x.incarnation.resend ∧ d.now = x.now ∧
       d.incarnation.send_cold = { x.incarnation.send_cold with
@@ -192,58 +73,22 @@ theorem ingest_sack_blocks_reason (x d : conn.Conn B E)
                     x.incarnation.send_cold.ep_last_seq.val ∧
                   x.incarnation.send_cold.ep_last_seq.val <
                     x.send.una.val + seqOff x.send.una.val blk.right)))) := by
-  have hfour : (4#usize).val = 4 := rfl
-  have hcv : (UScalar.cast UScalarTy.Usize sack_len).val = sack_len.val := by
-    rw [UScalar.cast_val_eq]
-    apply Nat.mod_eq_of_lt
-    have hb : sack_len.val < 256 := sack_len.hBounds
-    rcases System.Platform.numBits_eq with hn | hn <;>
-      simp only [UScalarTy.numBits, hn, Nat.reducePow] <;> omega
-  unfold arrive.Conn.ingest_sack_blocks at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨limit, hlimitRes, h⟩ := bind_ok_inv h
-  have hlimv : limit.val = sack_len.val := by
-    split at hlimitRes
-    · rw [← ok_inj hlimitRes]; exact hcv
-    · rename_i hgt
-      exfalso
-      apply hgt
-      show (UScalar.cast UScalarTy.Usize sack_len).val ≤ (4#usize).val
-      rw [hcv, hfour]
-      exact hlen
-  have h0 : (0#usize).val = 0 := rfl
-  obtain ⟨⟨s1, r1, cv, lr⟩, hloop, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨hs1, hcov⟩ := ingest_loop_covered x.incarnation.send sack inspect newUna limit
-    x.incarnation.send_cold.ep_last_seq (by omega) hU hulim hUM hspan
-    limit.val 0#usize x.sacked false false s1 r1 cv lr (by rw [h0]; simp) (Nat.zero_le _) hloop
-  subst hs1
-  obtain ⟨⟨rc, b⟩, hrb, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hrc : rc = x.incarnation.congestion.recovery ∧
-      (b = true → x.incarnation.congestion.recovery = .Fast) := by
-    cases hr : x.incarnation.congestion.recovery <;> rw [hr] at hrb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> exact ⟨rfl, by simp⟩
-  obtain ⟨rfl, hfast⟩ := hrc
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-  obtain ⟨self2, hself2, h⟩ := bind_ok_inv h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM self1 _ hself2
-  split at hself1
-  · rename_i hb
-    obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM hself1
-    rw [shape]
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
-    rcases reason with kept | ⟨zero, ⟨cov, late⟩ | ⟨sackRepair, late⟩⟩
-    · exact Or.inl kept
-    · refine Or.inr ⟨zero, hfast hb, Or.inr ⟨late, ?_⟩⟩
-      rcases hcov cov with f | found
-      · cases f
-      · rw [← hlimv]
-        simpa only [h0, List.drop_zero] using found
-    · exact Or.inr ⟨zero, hfast hb, Or.inl ⟨sackRepair, late⟩⟩
-  · rw [← ok_inj hself1]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+  obtain ⟨-, fold, skip, refresh⟩ := (TcpEffect.ingest_sack_blocks_effect iR iM eR eM x sack sack_len inspect newUna _).mp h
+  rename_i pruned r covered moved
+  obtain ⟨_⟩ := (TcpEffect.skip_sacked_effect iR iM eR eM _ _).mp skip
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
+  have over := fun yes => (TcpLayerTopRowSackNative.ingest_fold_covered fold hU hulim
+    (by rw [TcpEffect.greater_val]; exact Nat.le_max_left _ _) hUM hspan yes).resolve_left Bool.false_ne_true
+  rw [TcpEffect.ingestSackLimit_val hlen] at over
+  by_cases fast : x.incarnation.congestion.recovery = .Fast
+  · have round : arrive.Conn.ep_round_check iR iM eR eM { x with sacked := r } covered =
+        ok (TcpEffect.ingestSackRound x r covered) := by
+      rw [TcpEffect.ingestSackRound_fast r covered fast, TcpEffect.ep_round_check_eq]
+    obtain ⟨shape, reason⟩ := ep_round_check_reason iR iM eR eM round
+    refine ⟨?_, ?_, ?_, ?_, ?_, reason.imp_right fun ⟨zero, why⟩ => ⟨zero, fast,
+      why.symm.imp_right fun ⟨covers, late⟩ => ⟨late, over covers⟩⟩⟩ <;> rw [shape]
+  · rw [TcpEffect.ingestSackRound_not_fast r covered fast]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, .inl rfl⟩
 
 end Native
 

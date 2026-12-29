@@ -37,7 +37,7 @@ theorem paws_exact_of_given (given : GivesOf mem laws c s l h) (reads : Reads c 
 /-- The statement of `PawsAndRetry` for this TCP. -/
 theorem paws_and_retry : PawsAndRetry tcpTakes Tcp.settle := by
   intro M Bf Rn Rw Ow mem laws counts
-  refine ⟨fun c => GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val, gives_starts counts,
+  refine ⟨fun c => GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val, gives_starts counts,
     fun c => ⟨?_, fun s l h given cs reads nm named inc member =>
       paws_exact_of_given given reads named member⟩⟩
   rw [settlesBy_runs]

@@ -509,14 +509,15 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
       row'.congestion.recovery = row.congestion.recovery ∧
       row'.congestion.mss = row.congestion.mss ∧
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
-      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
+    (cursor : TcpLayerSackInv.SendCursor lwE row → TcpLayerSackInv.SendCursor lwE row') :
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   hs.of_append
     (first := TcpLayerTopRowSack.FirstOwed.after_sent hs.first_owed
       (fun four => hcore.hasFourTuple_iff.mp four) hcore.send_una_eq
       hcore.sacked_eq hkept rfl (by rw [appendOwn_entries]; rfl))
     (fun four => hcore.hasFourTuple_iff.mp four)
-    (by rw [hcore.sacked_eq])
+    hcore.sacked_eq
     rfl
     (by rw [appendOwn_entries])
     (fun e he t0 => by
@@ -527,8 +528,8 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
       simp only [entries, List.mem_singleton] at he
       subst he
       intro hc; cases hc)
-    hcore.send_una_eq hmax (by rw [hcore.sacked_eq])
-    (Nat.le_of_eq (congrArg UScalar.val hcore.send_cold_sack_dups_eq))
+    hcore.send_una_eq hmax
+    (Nat.le_of_eq (congrArg UScalar.val hcore.send_cold_sack_dups_eq)) cursor
 
 end FrameAndRecords
 

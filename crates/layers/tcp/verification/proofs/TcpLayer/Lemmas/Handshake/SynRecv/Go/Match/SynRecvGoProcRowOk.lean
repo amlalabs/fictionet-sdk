@@ -534,7 +534,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun).2,
     initial_none := TcpLayerOuter.open_general_initial_none wf.initial_none hrun k.iss k.max,
     unconnected_empty := .of_live hncl' hnl',
-    deferred_first := TcpLayerOuter.open_general_deferred_first wf.deferred_first hrun (fun _ => hui) (r_un.trans r_nm),
+    deferred_first := TcpLayerOuter.open_general_deferred_first wf.deferred_first hrun (fun _ => hui) (r_un.trans r_nm) wf.sack_board,
     connected := fun _ => ?_ }
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by

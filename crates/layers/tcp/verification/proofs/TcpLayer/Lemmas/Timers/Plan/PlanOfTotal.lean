@@ -70,6 +70,7 @@ variable {B E : Type}
 /-- `Conn::plan_new_initial` is total. -/
 theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hsize : ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
@@ -88,34 +89,42 @@ theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
       obtain ⟨p, hp⟩ := plan_new_text_total iR iM eR eM row unsent 0#u64 hwin hnext
       exact ⟨p, (TcpEffect.plan_new_initial_effect iR iM eR eM row unsent p).mpr
         (.hot_zero htx hzero hp)⟩
-  · obtain ⟨p, hp⟩ := plan_new_tx_total iR iM eR eM row unsent true hiss hnext hwin hu2
+  · obtain ⟨p, hp⟩ := plan_new_tx_total iR iM eR eM row unsent true hiss hsize hnext hwin hu2
     exact ⟨p, (TcpEffect.plan_new_initial_effect iR iM eR eM row unsent p).mpr (.cold_tx htx hp)⟩
 
 /-- `Conn::plan_new_cold` is total. -/
 theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hsize : ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss)
     (hroom : ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
       max row.incarnation.send.window.val row.incarnation.send.taken.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
+  cases goes : TcpEffect.awaitsResent row with
+  | true =>
+    obtain ⟨_ | _, ack, -⟩ := plan_ack_total iR iM eR eM row
+    · exact ⟨_, (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent _).mpr (.awaits goes ack)⟩
+    · exact ⟨_, (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent _).mpr (.awaits_ack goes ack)⟩
+  | false =>
   obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hiss hroom hmss
   cases limited with
   | some p =>
     exact ⟨output.Planned.Segment p,
-      (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent _).mpr (.limited_transmit hlimited)⟩
+      (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent _).mpr (.limited_transmit goes hlimited)⟩
   | none =>
     by_cases hiw : (row.incarnation.cold_mask &&& conn.COLD_IW) = 0#u8
-    · obtain ⟨p, hp⟩ := plan_new_tx_total iR iM eR eM row unsent false hiss hnext hwin hu2
+    · obtain ⟨p, hp⟩ := plan_new_tx_total iR iM eR eM row unsent false hiss hsize hnext hwin hu2
       exact ⟨p, (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent p).mpr
-        (.tx hlimited hiw hp)⟩
-    · obtain ⟨p, hp⟩ := plan_new_initial_total iR iM eR eM row unsent hiss hnext hwin hu2
+        (.tx goes hlimited hiw hp)⟩
+    · obtain ⟨p, hp⟩ := plan_new_initial_total iR iM eR eM row unsent hiss hsize hnext hwin hu2
       exact ⟨p, (TcpEffect.plan_new_cold_effect iR iM eR eM row unsent p).mpr
-        (.initial hlimited hiw hp)⟩
+        (.initial goes hlimited hiw hp)⟩
 
 theorem plan_no_resend_total (row : conn.Conn B E)
     (hiss : row.incarnation.send.iss.val < U64.max)
+    (hsize : ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss)
     (hroom : ∃ room, output.Conn.limited_transmit_room iR iM eR eM row = ok room)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val +
@@ -146,7 +155,7 @@ theorem plan_no_resend_total (row : conn.Conn B E)
         obtain ⟨p, hp⟩ := plan_new_text_total iR iM eR eM row u t1 hwin hnext
         exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
           (.warm_pos hu hpos hcold ht1 hp)⟩
-    · obtain ⟨p, hp⟩ := plan_new_cold_total iR iM eR eM row u hiss hroom hnext hwin hu2 hmss
+    · obtain ⟨p, hp⟩ := plan_new_cold_total iR iM eR eM row u hiss hsize hroom hnext hwin hu2 hmss
       exact ⟨p, (TcpEffect.plan_no_resend_effect iR iM eR eM row p).mpr
         (.cold hu hnao hcold hp)⟩
 
@@ -199,25 +208,30 @@ private theorem plan_new_text_zero_passed (row : conn.Conn B E) {out : output.Pl
   | .ack (fin_ok := fin) (no_seg := idle) .., _ => exact ⟨back fin idle, nofun⟩
   | .no_ack (fin_ok := fin) (no_seg := idle) .., _ => exact ⟨back fin idle, held_waits_fin⟩
 
-private theorem plan_new_cold_zero_passed (row : conn.Conn B E) {out : output.Planned} (passed : PassedBy row out)
-    (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok out) :
+private theorem plan_new_cold_zero_passed (row : conn.Conn B E)
+    (buffered : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + 2) {out : output.Planned}
+    (passed : PassedBy row out) (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok out) :
     FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true) := by
-  match (TcpEffect.plan_new_cold_effect iR iM eR eM row 0#u64 _).mp run, passed with
-  | .limited_transmit limited, passed => exact (passed.not_limited limited).elim
-  | .initial (initial_ok := hinit) .., passed =>
+  cases (TcpEffect.plan_new_cold_effect iR iM eR eM row 0#u64 _).mp run with
+  | awaits_ack waits | awaits waits =>
+    have := TcpEffect.awaitsResent_iff.mp waits
+    omega
+  | limited_transmit _ limited => exact (passed.not_limited limited).elim
+  | initial _ _ _ hinit =>
     match (TcpEffect.plan_new_initial_effect iR iM eR eM row 0#u64 _).mp hinit with
     | .cold_tx (tx_ok := htx) .. => exact plan_new_tx_zero_passed iR iM eR eM row true passed htx
     | .hot_pos (pos := hp) .. => exact absurd hp (by decide)
     | .hot_zero (text_ok := htext) .. => exact plan_new_text_zero_passed iR iM eR eM row passed htext
-  | .tx (tx_ok := htx) .., passed => exact plan_new_tx_zero_passed iR iM eR eM row false passed htx
+  | tx _ _ _ htx => exact plan_new_tx_zero_passed iR iM eR eM row false passed htx
 
 /-- What a Held answer waits for: text in the send buffer, or a FIN that is
 held back. -/
 def HeldFor (row : conn.Conn B E) : Prop :=
   0 < row.send_buffer.len.val ∨ (TcpEffect.finUnsent row = true ∧ FinHeldBack row)
 
-private theorem plan_no_resend_passed (row : conn.Conn B E) {out : output.Planned} (passed : PassedBy row out)
-    (run : output.Conn.plan_no_resend iR iM eR eM row = ok out) :
+private theorem plan_no_resend_passed (row : conn.Conn B E)
+    (buffer : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + row.send_buffer.len.val + 2)
+    {out : output.Planned} (passed : PassedBy row out) (run : output.Conn.plan_no_resend iR iM eR eM row = ok out) :
     0 < row.send_buffer.len.val ∨ (FinHeldBack row ∧ (out = .Held → TcpEffect.finUnsent row = true)) := by
   by_cases buffered : 0 < row.send_buffer.len.val
   · exact .inl buffered
@@ -232,7 +246,7 @@ private theorem plan_no_resend_passed (row : conn.Conn B E) {out : output.Planne
     rw [read, Result.ok.injEq] at hu
     subst hu
     rw [zero] at hcold
-    exact plan_new_cold_zero_passed iR iM eR eM row passed hcold
+    exact plan_new_cold_zero_passed iR iM eR eM row (by omega) passed hcold
   | .warm_zero (text_ok := htext) .. => exact plan_new_text_zero_passed iR iM eR eM row passed htext
   | .warm_pos (unsent_ok := hu) (unsent_pos := hpos) .. =>
     rw [read, Result.ok.injEq] at hu
@@ -241,9 +255,10 @@ private theorem plan_no_resend_passed (row : conn.Conn B E) {out : output.Planne
     cases hpos
 
 private theorem plan_no_resend_held_waits (row : conn.Conn B E)
+    (buffer : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + row.send_buffer.len.val + 2)
     (run : output.Conn.plan_no_resend iR iM eR eM row = ok output.Planned.Held) :
     HeldFor row :=
-  (plan_no_resend_passed iR iM eR eM row .held run).imp_right fun back => ⟨back.2 rfl, back.1⟩
+  (plan_no_resend_passed iR iM eR eM row buffer .held run).imp_right fun back => ⟨back.2 rfl, back.1⟩
 
 /-- With nothing in flight and no text, a planner that passes by the FIN has it held back. -/
 theorem fin_held_back_of_passed {row : conn.Conn B E} (una : row.incarnation.send.una = row.incarnation.send.max)
@@ -251,7 +266,7 @@ theorem fin_held_back_of_passed {row : conn.Conn B E} (una : row.incarnation.sen
     (mss : row.incarnation.congestion.mss.val ≤ 65535)
     (retryEnd : row.flight.retry_end.val ≤ row.incarnation.send.max.val) {out : output.Planned} (passed : PassedBy row out)
     (run : output.Conn.plan iR iM eR eM row = ok out) : FinHeldBack row :=
-  passed_of_new una (fun run => ((plan_no_resend_passed iR iM eR eM row passed run).resolve_left
+  passed_of_new una (fun run => ((plan_no_resend_passed iR iM eR eM row (by rw [una]; omega) passed run).resolve_left
     (by rw [empty]; exact Nat.lt_irrefl 0)).1) law sack mss retryEnd passed run
 
 private theorem plan_owed_held_waits (lwE : PoolProofs.Lawful eR eM)
@@ -259,10 +274,11 @@ private theorem plan_owed_held_waits (lwE : PoolProofs.Lawful eR eM)
     (mss : row.incarnation.congestion.mss.val ≤ 65535) (maximum : row.incarnation.send.max.val < seq.LIMIT.val)
     (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
     (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
+    (buffer : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + row.send_buffer.len.val + 2)
     (run : output.Conn.plan_owed iR iM eR eM row = ok output.Planned.Held) :
     HeldFor row := by
   match (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Held).mp run with
-  | .none (new_ok := hnew) .. => exact plan_no_resend_held_waits iR iM eR eM row hnew
+  | .none (new_ok := hnew) .. => exact plan_no_resend_held_waits iR iM eR eM row buffer hnew
   | .held (p := plan) (resend_some := selected) (held_true := capped) .. =>
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     have bound : plan.text.val ≤ row.send_buffer.len.val := by
@@ -280,6 +296,7 @@ private theorem plan_open_held_waits (lwE : PoolProofs.Lawful eR eM)
     (mss : row.incarnation.congestion.mss.val ≤ 65535) (maximum : row.incarnation.send.max.val < seq.LIMIT.val)
     (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
     (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
+    (buffer : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + row.send_buffer.len.val + 2)
     (run : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Held) :
     HeldFor row := by
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
@@ -288,8 +305,8 @@ private theorem plan_open_held_waits (lwE : PoolProofs.Lawful eR eM)
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     obtain ⟨_, _, _, _, _, heldText, _, _, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
     exact .inl (by omega)
-  | fresh _ _ _ run => exact plan_no_resend_held_waits iR iM eR eM row run
-  | owed _ _ run => exact plan_owed_held_waits iR iM eR eM lwE row sack mss maximum ordered span run
+  | fresh _ _ _ run => exact plan_no_resend_held_waits iR iM eR eM row buffer run
+  | owed _ _ run => exact plan_owed_held_waits iR iM eR eM lwE row sack mss maximum ordered span buffer run
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -310,8 +327,14 @@ theorem plan_held_waits (mem : memory.Memory M Bf Rn Rw Ow)
       HeldFor row := by
     have sack := wf.sack_board
     have hc := wf.connected four
+    have buffer : row.incarnation.send.max.val ≤ row.incarnation.send.una.val + row.send_buffer.len.val + 2 := by
+      have most := rows.send_max_le_buf i row slot four
+      have first := hc.iss_le_una
+      unfold textStart at most
+      dsimp only [conn.Conn.send] at most first
+      split at most <;> (try split at most) <;> omega
     exact plan_open_held_waits _ _ _ _ (runsLaw laws) row sack hc.congestion_wf.1 hc.max_lt_limit
-      (hc.una_le_next.trans hc.next_le_max) (span_of_room hc.send_room) run
+      (hc.una_le_next.trans hc.next_le_max) (span_of_room hc.send_room) buffer run
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
   cases (TcpEffect.plan_effect _ _ _ _ _ _).mp held with
   | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
@@ -370,6 +393,9 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) row hsack hmss hmax_lim
       (Nat.le_trans huna_next hnext_max) (span_of_room h4w.send_room)
+    have hsize := next_mss_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) row hsack.len_le
     by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row (arrive.SYN ||| arrive.ACK)
       exact ⟨_, (TcpEffect.plan_open_effect _ _ _ _ row _).mpr
@@ -383,7 +409,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             (flightRows i row hslot) h4w.max_lt_limit hsack.1
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hsize hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
               (.fresh hni hr (Or.inr ⟨hhas, hpr⟩) hp)⟩
           | some pl =>
@@ -403,7 +429,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
                   (.pathRetryAck hni hr hhas hpr hhb ho1)⟩
         · have hno : flight.Flight.has_retry row.flight = ok false := by
             rw [TcpEffect.flight_has_retry_eq, Bool.eq_false_iff.mpr hret]
-          obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
+          obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hsize hroom hnext hwin hbuf2 hmss
           exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
             (.fresh hni hr (Or.inl hno) hp)⟩
       | First =>
@@ -419,7 +445,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hsize hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
@@ -451,7 +477,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
             mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
           cases o with
           | none =>
-            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hroom hnext hwin hbuf2 hmss
+            obtain ⟨p, hp⟩ := plan_no_resend_total _ _ _ _ row hiss hsize hroom hnext hwin hbuf2 hmss
             exact ⟨p, (TcpEffect.plan_owed_effect _ _ _ _ row p).mpr (.none hres hp)⟩
           | some p =>
             obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
@@ -503,7 +529,11 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   match (TcpEffect.plan_new_cold_effect iR iM eR eM row u p).mp h with
-  | .limited_transmit .. => exact ⟨_, rfl⟩
+  | .awaits_ack .. | .limited_transmit .. => exact ⟨_, rfl⟩
+  | .awaits _ none_ =>
+    obtain ⟨_, answer, some_⟩ := plan_ack_total iR iM eR eM row
+    obtain ⟨_, rfl⟩ := some_ ha h1 h2 h3
+    cases ok_inj (none_.symm.trans answer)
   | .initial (initial_ok := hinit) .. =>
     match (TcpEffect.plan_new_initial_effect iR iM eR eM row u p).mp hinit with
     | .cold_tx (tx_ok := htx) .. => exact plan_new_tx_ack_owed iR iM eR eM row u true p htx ha h1 h2 h3

@@ -35,7 +35,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una_cold»
     {ece_block : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una ack acked stamps ece_block = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.advance_una_cold_effect
 
 end TcpRowKept

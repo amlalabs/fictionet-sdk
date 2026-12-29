@@ -423,16 +423,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
     intro again
     have occ : endSeq ≠ s'.built.plan.seq := fun same => Nat.ne_of_gt again.2.2.1 (congrArg UScalar.val same)
     have timeout := inTiff.mp again.1
-    have reads := C.hRowsP.reads (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
-    refine ⟨seqGe occ, ?_⟩
-    rcases timeout_plan_start C timeout (C.hcur.end_ne.mp occ) with atNext | repair
-    · have below := again.2.1
-      rw [atNext] at below ⊢
-      exact (reads.timer_resend_cursor C.hfour timeout).2.2 below
-    · -- a path repair after a timeout ends at or below the timer's resent end
-      have after := repair.afterTimeout timeout
-      change _ ≤ max (row.incarnation.send.una.val + 1) row.incarnation.send_cold.timer_resent.end.val
-      omega
+    exact ⟨seqGe occ, timeout_plan_near C timeout (C.hcur.end_ne.mp occ) again.2.1⟩
   have bounds := TcpLayerTopTimersEmitSent.timerResentAfter_bounds bound0.1 bound0.2 adjacent
   rw [← emitted] at bounds
   have active : (timerResentPosition inc.agreed (entries inc.log) 0).1 = inT := by

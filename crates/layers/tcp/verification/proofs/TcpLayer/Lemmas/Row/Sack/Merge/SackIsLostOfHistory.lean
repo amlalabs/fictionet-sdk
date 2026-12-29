@@ -383,7 +383,9 @@ theorem sackAgreed_of_mem_history {Message : Type} (a : Agreed) :
       · have hb' := (List.mem_filter.mp hb).1
         rcases List.mem_append.mp hb' with h | h
         · exact old h
-        · split at h
+        · unfold validSackBlocks at h
+          dsimp only at h
+          split at h
           · rename_i hag
             exact sackAgreed_append hag _
           · cases h
@@ -479,7 +481,9 @@ theorem sackedBlocks_ack_to_max {Message : Type} (a : Agreed) (tr : List (Entry 
     rcases List.mem_append.mp hb with hb | hb
     · rw [lt32_ofNat_false_of_off_le b.right (Nat.le_of_lt hUM) hspan (hold b hb)]
       exact Bool.false_ne_true
-    · split at hb
+    · unfold validSackBlocks at hb
+      dsimp only at hb
+      split at hb
       · have hv := (List.mem_filter.mp hb).2
         simp only [Bool.and_eq_true] at hv
         rw [hnxt] at hv

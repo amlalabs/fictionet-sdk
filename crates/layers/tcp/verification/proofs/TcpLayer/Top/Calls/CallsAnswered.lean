@@ -148,10 +148,10 @@ private theorem forall₂_zip {A B C D : Type} {R : C → D → Prop} {f : A →
 section Events
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-  {cookies : Option Cookie.Tag} {es : List TcpSettleEv} {done xs : List LayerEvSettle}
+  {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat} {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg cookies settled
+  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
 
 /-- The call that an event of the log takes, with the answer it gives. -/
 def callOf (e : CallsEv Msg) : List (Above × Up) := e.above.zip (e.up.filter isAnswer)
@@ -169,7 +169,8 @@ private theorem asked_project : (es.flatMap (settleForm).above).filterMap asked 
 theorem crossed_of_above (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs) {w : Above}
     (inside : w ∈ (project es).flatMap CallsEv.above) :
     (∃ q, .above (.call (.inl q)) ∈ xs ∧ w = tcpReading.above [] (.call q)) ∨ w = .call 0 .abort := by
-  rw [← asked_project (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) (cookies := cookies), above] at inside
+  rw [← asked_project (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) (cookies := cookies)
+    (sackRuns := sackRuns), above] at inside
   obtain ⟨s, inside, is⟩ := List.mem_filterMap.mp inside
   obtain ⟨_, w', crossed, rfl⟩ | none_ := TcpLayerTopRouteFree.mem_tookAbove _ _ _ inside
   · cases w' with

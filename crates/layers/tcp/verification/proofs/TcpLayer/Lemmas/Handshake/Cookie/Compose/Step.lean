@@ -303,7 +303,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       rfl rfl rfl rfl (cookieEs_ackObs y.t optUrg cv)
       (cookieEs_one y.t optUrg cv) (npo ym ctx) hawaits (seatFieldsHyp ym ctx htr)
       (by show clock.val ≤ after.clock.val; rw [F.clock_after]) clockFar
-  have timed := TcpEffect.arrive_open_general_with_timer hrun fun _ => by rw [hseat]; rfl
+  have timed := TcpEffect.arrive_open_general_with_timer hrun (fun _ => by rw [hseat]; rfl) wf.sack_board
   have wake := TcpEffect.settled_iff.mp (timed.settled fun finite => absurd run.seatedFacts.timerPersist finite)
   have rowNow : c'.now = after.clock := hostF.clock.trans (Eq.trans (show c.now = clock from now0) F.clock_after.symm)
   -- The host groups.

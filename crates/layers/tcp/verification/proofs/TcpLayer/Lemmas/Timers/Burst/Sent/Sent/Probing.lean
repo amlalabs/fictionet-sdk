@@ -22,7 +22,7 @@ theorem sent_probing {c c1 : conn.Conn B E} {built : output.Built} {now : U64}
   have finKept := sent_fin_kept run
   apply sent_walk_prefix iR iM eR eM now c c1 built run
   intro self1 self2 self3 self4 self5 self6 self7 _ _ _ end1 next1 max1
-    shape1 shape2 shape3 shape4 shape5 _ _ _ _ _ _ _ _ _ _ _ _ end_ne next_v max_v _ _ retransRun controlRun tailRun _
+    shape1 shape2 shape3 shape4 shape5 _ _ _ _ _ _ _ _ _ _ _ _ end_ne sentNext max_v _ _ retransRun controlRun tailRun _
   have shape6 := sent_retrans_frame retransRun
   have shape7 := sent_control_frame controlRun
   have shape8 := sent_tail_frame tailRun
@@ -36,9 +36,8 @@ theorem sent_probing {c c1 : conn.Conn B E} {built : output.Built} {now : U64}
     unfold TcpEffect.sentHasFin TcpEffect.sentSynFin
     simp [not_not.mp (not_or.mp empty).2]
     decide
-  rw [ite_eq_left same] at next_v
   rw [same, max_eq_right seq_le_max] at max_v
   exact TcpEffect.probing_congr (by rw [send]) (by rw [send]; exact UScalar.eq_of_val_eq max_v) (by rw [send])
-    (by rw [send]) (by rw [send]; exact UScalar.eq_of_val_eq next_v) (finKept none) buffer
+    (by rw [send]) (by rw [send]; exact sentNext.stays same) (finKept none) buffer
 
 end TcpLayerTopTimersBurstSent

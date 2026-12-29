@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
+import TcpLayer.Effect.Output.SkipSacked
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Arrive.OfferedSyn
 import FictionetLayerTcp
@@ -142,9 +143,9 @@ theorem sent_preserves_path_and_cmss {B E : Type}
     | .other .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
   match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hsent with
   | .mk (f0 := f0) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4)
-      (self5 := self5) (self6 := self6) (self7 := self7) (endSeq := endSeq)
+      (moved := moved) (self5 := self5) (self6 := self6) (self7 := self7) (endSeq := endSeq)
       (idle := _) (timerChanged1 := _) (timerChanged2 := _)
-      _ hresend hidle hend hkarn _ hack hretrans hsynfin htail =>
+      _ hresend hidle hend hkarn _ hskip hack hretrans hsynfin htail =>
     have hs1_p : self1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self1.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self1.reopen = c.reopen ∨ self1.reopen.from_tw = false) ∧ ColdMaskSound self1 := by
@@ -200,17 +201,25 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hs4
         obtain rfl := ok_inj hs4
         split <;> [exact hs3_p; (split <;> exact hs3_p)]
+    have hmoved_p : moved.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
+        moved.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
+        (moved.reopen = c.reopen ∨ moved.reopen.from_tw = false) ∧ ColdMaskSound moved := by
+      cases hskip with
+      | stays _ => exact hs4_p
+      | skips _ skip =>
+        cases (TcpEffect.skip_sacked_effect bR bM eR eM _ _).mp skip
+        exact hs4_p
     have hs5_p : self5.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self5.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self5.reopen = c.reopen ∨ self5.reopen.from_tw = false) ∧ ColdMaskSound self5 := by
       cases hack with
-      | no_ack _ => exact hs4_p
+      | no_ack _ => exact hmoved_p
       | ack_syn _ _ hc0 =>
         cases (TcpEffect.offered_syn_effect bR bM eR eM _ _ _).mp hc0 with
-        | offered => exact hs4_p
+        | offered => exact hmoved_p
       | ack _ _ hc0 =>
         cases (TcpEffect.offered_effect bR bM eR eM _ _ _).mp hc0 with
-        | offered => exact hs4_p
+        | offered => exact hmoved_p
     have hs6_p : self6.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self6.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self6.reopen = c.reopen ∨ self6.reopen.from_tw = false) ∧

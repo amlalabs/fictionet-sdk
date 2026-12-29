@@ -251,7 +251,7 @@ theorem listen_refusal_answers (rel : TcpRel mem laws config key cookieKey devic
   have before := rel
   obtain ⟨kept, _, base⟩ := before
   have opened := open_resolution_kept base
-  obtain ⟨invariant, names, waits, trace, -⟩ := base
+  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips, -⟩ := base
   obtain ⟨_, -, rows, -⟩ := invariant.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   refine ⟨no_runs rel read owned ((rows.rows.pre_sync_clean nm.row row slot).2.1 at_).2.2.1, ?_⟩
@@ -260,8 +260,8 @@ theorem listen_refusal_answers (rel : TcpRel mem laws config key cookieKey devic
     _ (.receive []) .InsufficientResources .insufficientResources [] trivial rfl allowed).1
     (hostReceiveRefusedOk_append names.refused (by simp [CallsEv.receiveQuiet]))
   exact ⟨[.base _], _, [], kept_append_base kept opened (es := [_])
-    ⟨⟨after.allowed, waits, by
-        rw [resolutions_append]; exact (List.append_nil _).symm ▸ trace⟩,
+    ⟨⟨after.allowed, ⟨waits, by
+        rw [resolutions_append]; exact (List.append_nil _).symm ▸ trace⟩, skips.append invariant rfl⟩,
       after.below, after.above, after.up, after.down⟩⟩
 
 /-- When `Tcp::read_refusal` returns `none` with nothing ready, the row owns `nm` and the RFC log

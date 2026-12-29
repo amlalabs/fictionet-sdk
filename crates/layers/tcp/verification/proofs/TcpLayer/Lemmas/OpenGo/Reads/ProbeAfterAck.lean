@@ -107,12 +107,14 @@ private theorem asks_after_ack (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc
       have flat : c.send.max.val = c.send.una.val := congrArg UScalar.val flight
       rw [show c2.send.max = c.send.max from max_] at unaMax
       omega
-    obtain ⟨buffer, next⟩ := (ack_buffer_frame lwB lwE env ack).2 una
+    obtain ⟨-, buffer, stays⟩ := ack_buffer_frame lwB lwE env ack
+    have at_max : c.send.next = c.send.max := UScalar.eq_of_val_eq
+      (Nat.le_antisymm env.next_le_max ((congrArg UScalar.val flight).trans_le env.una_le_next))
     have iss := (TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env ack).2.2.2.2.2.2.1
     refine (TcpEffect.probing_congr ?_ ((congrArg (·.max) kept.send).trans max_)
       ((congrArg (·.una) kept.send).trans una) ((congrArg (·.iss) kept.send).trans iss)
-      ((congrArg (·.next) kept.send).trans next) ((congrArg (·.fin) kept.send).trans fin)
-      (kept.buffer.trans buffer)).trans probing
+      ((congrArg (·.next) kept.send).trans ((stays at_max).trans at_max.symm)) ((congrArg (·.fin) kept.send).trans fin)
+      (kept.buffer.trans (buffer una))).trans probing
     exact (Decidable.byContradiction fun opened => (not_probes_of_ended (probes.opened acked shut opened)).2 running).trans shut.symm
   · intro running
     rw [kept.retrans]

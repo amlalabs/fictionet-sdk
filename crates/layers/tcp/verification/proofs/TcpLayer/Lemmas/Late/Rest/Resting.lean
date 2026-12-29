@@ -32,6 +32,7 @@ structure SameSend (old row : conn.Conn B E) : Prop where
   state : row.incarnation.state = old.incarnation.state := by rfl
   send : row.incarnation.send = old.incarnation.send := by rfl
   buffer : row.send_buffer = old.send_buffer := by rfl
+  sacked : row.sacked = old.sacked := by rfl
   kept : TimeKept old row
 
 theorem SameSend.refl (row : conn.Conn B E) : SameSend row row := { kept := .refl row }
@@ -40,6 +41,7 @@ theorem SameSend.trans (first : SameSend a b) (second : SameSend b c) : SameSend
   state := second.state.trans first.state
   send := second.send.trans first.send
   buffer := second.buffer.trans first.buffer
+  sacked := second.sacked.trans first.sacked
   kept := first.kept.trans second.kept
 
 def Resting (old row : conn.Conn B E) : Prop := TextRests row → TextRests old ∧ TimeKept old row

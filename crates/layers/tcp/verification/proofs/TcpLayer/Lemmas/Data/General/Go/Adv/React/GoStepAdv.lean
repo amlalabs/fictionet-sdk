@@ -393,7 +393,7 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hfinal]
     exact postmask.trans hk.2.2.2.2.2.2.2.2.2.1
   refine ⟨hrecvx, hnp, fun hok est => ?_⟩
-  exact procOut_of_adv (taken := by rfl) (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+  exact procOut_of_adv (taken := by rfl) (step := TcpEffect.arrive_open_general_with_timer hrun env.syn_una (hRows.slot_wf at_ c hslot).sack_board) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl (.of_no_syn hsyn) hfresh hrs
     hreads gen ends (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rcases state.takesText hest.takesText with e | e | e <;> rw [e] <;> intro h <;> cases h) clk defbit

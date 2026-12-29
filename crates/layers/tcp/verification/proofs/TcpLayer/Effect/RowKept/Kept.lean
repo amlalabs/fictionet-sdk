@@ -1,23 +1,26 @@
 import Library
 import FictionetLayerTcp.Groups.assemble_Runs
 import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+import TcpLayer.Effect.Assemble.Places
 import TcpLayer.Lemmas.Walk
 
 /-! # What a call on a row keeps of it
 
 `RowKept after before`: the row `after` has the send buffer's storage of `before`, and is put off by the layer below
 (`Marked`) only if `before` was, between the same ends and with the same type of service octet, which are what its next
-hop goes by, and listens only if `before` did. And it is plain (`PlainRow`) if `before` was. Every function of a row
+hop goes by, and listens only if `before` did. It is plain (`PlainRow`) if `before` was, and its scoreboard has the places
+of the one of `before` (`runsPlaces`). Every function of a row
 keeps it (`Effect/RowKept/`) but `put_off`, which writes the mark, `reset_settings`, which an OPEN calls on a row that is
 not put off, and `set_ecn`, which may offer ECN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpEffect (runsPlaces)
 
 set_option autoImplicit false
 
 namespace TcpRowKept
 
-variable {B E : Type} {a b c : conn.Conn B E}
+variable {B E : Type} {eM : core.convert.AsMut E (Slice assemble.Run)} {a b c : conn.Conn B E}
 
 /-- The layer below put the row off. -/
 def Marked (row : conn.Conn B E) : Prop := (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
@@ -51,10 +54,11 @@ structure PlainRow (row : conn.Conn B E) : Prop where
 /-- A row is plain if it was. -/
 def PlainKept (after before : conn.Conn B E) : Prop := PlainRow before → PlainRow after
 
-structure RowKept (after before : conn.Conn B E) : Prop where
+structure RowKept (eM : core.convert.AsMut E (Slice assemble.Run)) (after before : conn.Conn B E) : Prop where
   storage : after.send_buffer.storage = before.send_buffer.storage
   mark : MarkKept after before
   plain : PlainKept after before
+  runs : runsPlaces eM after.sacked.rows = runsPlaces eM before.sacked.rows
 
 /-- A state is `Listen` only where the one it was read from is, by the `match` that answered it. -/
 macro "listens_by " read:ident : tactic => `(tactic|
@@ -84,30 +88,33 @@ theorem PlainKept.same (reads : plainReads a = plainReads b) : PlainKept a b := 
   exact ⟨offers ▸ plain.offers, enabled ▸ plain.enabled, agreed ▸ plain.agreed, hop ▸ plain.lives,
     reset ▸ plain.reset⟩
 
-theorem RowKept.trans (h : RowKept a b) (k : RowKept b c) : RowKept a c :=
-  ⟨h.storage.trans k.storage, h.mark.trans k.mark, h.plain.trans k.plain⟩
+theorem RowKept.trans (h : RowKept eM a b) (k : RowKept eM b c) : RowKept eM a c :=
+  ⟨h.storage.trans k.storage, h.mark.trans k.mark, h.plain.trans k.plain, h.runs.trans k.runs⟩
 
 theorem RowKept.same (storage : a.send_buffer.storage = b.send_buffer.storage)
     (mask : a.incarnation.cold_mask = b.incarnation.cold_mask) (ends : a.incarnation.ends = b.incarnation.ends)
     (tos : a.settings.tos = b.settings.tos := by rfl) (reads : plainReads a = plainReads b := by rfl)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
-    RowKept a b :=
-  ⟨storage, .same mask ends tos listens, .same reads⟩
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h))
+    (runs : a.sacked.rows = b.sacked.rows := by rfl) :
+    RowKept eM a b :=
+  ⟨storage, .same mask ends tos listens, .same reads, congrArg _ runs⟩
 
 /-- A row written from one that kept it, with the storage, the mark and the ends as they were. -/
-theorem RowKept.written (h : RowKept b c) (storage : a.send_buffer.storage = b.send_buffer.storage)
+theorem RowKept.written (h : RowKept eM b c) (storage : a.send_buffer.storage = b.send_buffer.storage)
     (mask : a.incarnation.cold_mask = b.incarnation.cold_mask) (ends : a.incarnation.ends = b.incarnation.ends)
     (tos : a.settings.tos = b.settings.tos := by rfl) (reads : plainReads a = plainReads b := by rfl)
-    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
-    RowKept a c :=
-  (RowKept.same storage mask ends tos reads listens).trans h
+    (listens : a.incarnation.state = .Listen → b.incarnation.state = .Listen := by first | exact id | (intro h; cases h))
+    (runs : a.sacked.rows = b.sacked.rows := by rfl) :
+    RowKept eM a c :=
+  (RowKept.same storage mask ends tos reads listens runs).trans h
 
 /-- A row kept from one written with the storage, the mark and the ends of `c`. -/
-theorem RowKept.from_written (h : RowKept a b) (storage : b.send_buffer.storage = c.send_buffer.storage)
+theorem RowKept.from_written (h : RowKept eM a b) (storage : b.send_buffer.storage = c.send_buffer.storage)
     (mask : b.incarnation.cold_mask = c.incarnation.cold_mask) (ends : b.incarnation.ends = c.incarnation.ends)
     (tos : b.settings.tos = c.settings.tos := by rfl) (reads : plainReads b = plainReads c := by rfl)
-    (listens : b.incarnation.state = .Listen → c.incarnation.state = .Listen := by first | exact id | (intro h; cases h)) :
-    RowKept a c := h.trans (.same storage mask ends tos reads listens)
+    (listens : b.incarnation.state = .Listen → c.incarnation.state = .Listen := by first | exact id | (intro h; cases h))
+    (runs : b.sacked.rows = c.sacked.rows := by rfl) :
+    RowKept eM a c := h.trans (.same storage mask ends tos reads listens runs)
 
 /-- The mark is bit 2 of `cold_mask`. -/
 theorem marked_iff : Marked a ↔ a.incarnation.cold_mask.bv.getLsbD 2 = true := by

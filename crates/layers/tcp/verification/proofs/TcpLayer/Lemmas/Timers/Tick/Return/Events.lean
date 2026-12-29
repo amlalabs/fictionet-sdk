@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Return.Ended
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
@@ -51,6 +52,14 @@ theorem pendingReportsFrom_retAll (nm : Nat) (p : Lookup.Pair AddressesRoutes.Ad
     pendingReportsFrom prs ((retAll t fresh).map (closeEv nm p)) =
       some (if fresh then upsertReport prs nm .excessiveRetransmission else prs) := by
   cases fresh <;> rfl
+
+/-- The queued reports after a timeout that backs off. -/
+theorem pendingReportsFrom_rtoBackoffEntries (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (t : Nat)
+    (cong : Option CongestionVars) (reduced advised report : Bool) (prs : List (Nat × Report)) :
+    pendingReportsFrom prs
+        ((TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong reduced advised report : List (Entry Msg)).map (closeEv nm p)) =
+      some (if report then upsertReport prs nm .excessiveRetransmission else prs) := by
+  cases cong <;> cases reduced <;> cases advised <;> cases report <;> rfl
 
 section
 
@@ -104,22 +113,24 @@ theorem pending_r1 {A B : conn.Conn Bf Rn} (hB : B.reports = r1Reports A)
         · rw [h0] at hy'; cases hy'
         · rw [hf] at hf'; cases hf'
 
-/-- **The queued reports after an R2 return**, as Frame D asks them. -/
+/-- **The queued reports after the events `es`** that add at most the excessive-retransmission report, as Frame D asks
+them. -/
 theorem retEvs_prs {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
-    {p : Lookup.Pair AddressesRoutes.Address} {l : List (CallsEv Msg)} {t : Nat} {fresh : Bool}
+    {l es : List (CallsEv Msg)} {fresh : Bool}
+    (told : ∀ prs, pendingReportsFrom prs es =
+      some (if fresh then upsertReport prs nm .excessiveRetransmission else prs))
     (hrpr : ∀ r, r ∈ rowPendingReports row1 ↔
       r ∈ rowPendingReports row0 ∨ (fresh = true ∧ r = .excessiveRetransmission)) :
     ∀ prs, pendingReports l = some prs → prs.Nodup →
       (∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row0) →
-      ∃ prs', pendingReports (l ++ (retAll t fresh).map (closeEv nm p)) = some prs' ∧
-        prs'.Nodup ∧
+      ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
         ∀ n r, (n, r) ∈ prs' ↔
           (((n, r) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ r ∈ rowPendingReports row1)) := by
   intro prs hprs hnd hmem
-  have hpr : pendingReports (l ++ (retAll t fresh).map (closeEv nm p)) =
+  have hpr : pendingReports (l ++ es) =
       some (if fresh then upsertReport prs nm .excessiveRetransmission else prs) := by
     unfold pendingReports at hprs ⊢
-    rw [pendingReportsFrom_append, hprs, Option.bind_some, pendingReportsFrom_retAll]
+    rw [pendingReportsFrom_append, hprs, Option.bind_some, told]
   cases fresh with
   | false =>
     refine ⟨prs, hpr, hnd, fun n r => ?_⟩
@@ -215,7 +226,7 @@ theorem retListenEvs_prs {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
     rw [TcpLayerScoreboard.cast_usize_u64]
   by_cases pos : 0 < row0.send_buffer.len.val
   · obtain ⟨mid, midRun, midNodup, midMem⟩ :=
-      retEvs_prs (row0 := row0) (row1 := midRow) (t := t) (fresh := r1Fresh row0)
+      retEvs_prs (row1 := midRow) (pendingReportsFrom_retAll nm p t _)
         (rowPendingReports_r1 rfl) prs hprs hnd hmem
     have midUnique : TcpLayerTopCloseReports.NoDupSlot mid := by
       have hpr : pendingReports (l ++ (retAll t (r1Fresh row0)).map (closeEv nm p)) =
@@ -249,7 +260,7 @@ theorem retListenEvs_prs {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
           (closeEv nm p) = (retAll t (r1Fresh row0)).map (closeEv nm p) := by
       simp [TcpLayerTopTimersTickReturnEnded.retListenAll, hab]
     rw [logsEq]
-    exact retEvs_prs (rowPendingReports_r1 repEq) prs hprs hnd hmem
+    exact retEvs_prs (pendingReportsFrom_retAll nm p t _) (rowPendingReports_r1 repEq) prs hprs hnd hmem
 
 end
 

@@ -96,7 +96,7 @@ theorem coldMaskSound_of_window_nz {c c' : conn.Conn B E}
   · intro htx
     rw [h16]; apply hc.1
     unfold coldTx at htx ⊢
-    rw [h1, h2, h3, h4, h5, h6, h7, h8, h10, h11] at htx
+    rw [h1, h2, h3, h4, h5, h6, h7, h8, h10, h11, h12] at htx
     exact or3_mono (fun hx => by
       rw [Bool.and_eq_true] at hx ⊢
       exact ⟨hx.1, beq_iff_eq.mpr (h9 (beq_iff_eq.mp hx.2))⟩) htx
@@ -126,7 +126,7 @@ theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
   · intro htx
     rw [h16]; apply hc.1
     unfold coldTx at htx ⊢
-    rw [h1, h2, h3, h4, h5, h6, h7, h9, h10, h11] at htx
+    rw [h1, h2, h3, h4, h5, h6, h7, h9, h10, h11, h12] at htx
     exact or3_mono (fun hx => by
       rw [Bool.and_eq_true] at hx ⊢
       exact ⟨h8 hx.1, hx.2⟩) htx

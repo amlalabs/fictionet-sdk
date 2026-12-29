@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.icmp.Conn.path_mtu»
     {quoted_ihl_bytes : Std.U16}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mtu quoted_total_len quoted_ihl_bytes = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.path_mtu_effect
 
 end TcpRowKept

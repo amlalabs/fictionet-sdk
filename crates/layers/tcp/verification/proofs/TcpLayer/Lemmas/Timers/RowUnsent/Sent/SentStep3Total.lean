@@ -405,7 +405,7 @@ theorem sent_step2_total {Bf Rn : Type}
     hs1_cm, hs1_set, hs1_id, hs1_ls, hs1_tm, hs1_rt, hs1_ecn, hs1_ua, hs1_pl, hs1_sd, hs1_rc,
     hs1_sb, hs1_rb, hs1_ea, hs1_sk, hs1_reo, hs1_now⟩
   have hcm1 : ColdMaskSound self1 := coldMaskSound_of hcold hs1_cm
-    (by unfold coldTx conn.Conn.tos conn.Conn.hop_limit; simp [hs1_set, hs1_ag, hs1_ecn, hs1_ua, hs1_pl, hs1_rec, hs1_st, hs1_snd, hs1_ea])
+    (by unfold coldTx conn.Conn.tos conn.Conn.hop_limit; simp [hs1_set, hs1_ag, hs1_ecn, hs1_ua, hs1_pl, hs1_rec, hs1_st, hs1_snd, hs1_ea, hs1_sk])
     (fun h => by unfold coldRx at h ⊢; simpa [hs1_ua, hs1_pl, hs1_sd, hs1_rec, hs1_sk, hs1_reo, hs1_rt, hs1_ecn, hs1_ag, hs1_set, hs1_rc] using h)
   cases hi : idle
   · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -418,7 +418,7 @@ theorem sent_step2_total {Bf Rn : Type}
       hs1_rb, hs1_ea, hs1_sk, hs1_reo, hs1_now, coldMaskSound_of hcm1 rfl ?_ ?_⟩
     · unfold coldTx conn.Conn.tos conn.Conn.hop_limit conn.Conn.ecn conn.Conn.agreed
         conn.Conn.send_cold conn.Conn.congestion conn.Conn.state conn.Conn.send conn.Conn.early
-      simp [hs1_set, hs1_ag, hs1_ecn, hs1_ua, hs1_pl, hs1_rec, hs1_st, hs1_snd, hs1_ea]
+      simp [hs1_set, hs1_ag, hs1_ecn, hs1_ua, hs1_pl, hs1_rec, hs1_st, hs1_snd, hs1_ea, hs1_sk]
     · intro h
       unfold coldRx conn.Conn.send_cold conn.Conn.congestion conn.Conn.sacked conn.Conn.reopen
         conn.Conn.retrans conn.Conn.ecn conn.Conn.agreed conn.Conn.recv_cold at h ⊢

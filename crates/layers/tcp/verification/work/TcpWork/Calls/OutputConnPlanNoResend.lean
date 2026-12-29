@@ -15,7 +15,7 @@ theorem output.Conn.plan_no_resend.work {B : Type _} {E : Type _}
     (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
     (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E) :
-    Bounded (output.Conn.plan_no_resend i1 i2 i3 i4 self) (87 + 7 * self.sacked.len.val) := by
+    Bounded (output.Conn.plan_no_resend i1 i2 i3 i4 self) (112 + 9 * self.sacked.len.val) := by
   unfold output.Conn.plan_no_resend
   bound_done
 

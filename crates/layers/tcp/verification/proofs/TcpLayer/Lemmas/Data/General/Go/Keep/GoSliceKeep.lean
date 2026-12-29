@@ -126,7 +126,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hos : c.retrans.retry_since.val ≤ c.now.val) :
     c'.rtt_config = c.rtt_config ∧
     PersistAcked c c' ∧
-    c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
+    c'.send.una = c.send.una ∧ c'.send.next.val ≤ max c.send.next.val c.send.max.val ∧
     c'.now = c.now ∧ c'.state = c.state ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     (c'.timers.wake.val = min c'.timers.retransmit.val
@@ -216,7 +216,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have h2fa := inRangeFacts.fin_transition
   have hnlt : ¬ c.send.una.val < ack.val := by omega
   have h2una' : c2.send.una = c.send.una := by rw [h2una]; simp [hnlt]
-  have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]
+  have h2next' : c2.send.next.val ≤ max c.send.next.val c.send.max.val := h2max ▸ h2next.within
   have hne2 : c.state ≠ .Closing := TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest
   have hne3 : c.state ≠ .LastAck := TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest
   have h2st : c2.state = c.state := by
@@ -415,8 +415,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (by show c6.send.una = _; rw [sent]) (by show c6.send.iss = _; rw [sent])
   · show c6.send.una = _
     rw [e6.2.1, h54.2.2.1, h43.2.2.1, h3.2.1, h2una']
-  · show c6.send.next = _
-    rw [e6.2.1, h54.2.2.1, h43.2.2.1, h3.2.1, h2next']
+  · show c6.send.next.val ≤ _
+    rw [e6.2.1, h54.2.2.1, h43.2.2.1, h3.2.1]
+    exact h2next'
   · show c6.now = _
     rw [e6.2.2, h5now]
   · show c6.timers.time_wait = _

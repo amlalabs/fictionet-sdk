@@ -274,7 +274,6 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
   have a_iss := inRangeFacts.iss_kept
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept
-  have a_next := inRangeFacts.next_after
   have a_mw := inRangeFacts.max_window_after
   have a_ends := inRangeFacts.ends_kept
   have a_agr := inRangeFacts.agreed_kept
@@ -322,22 +321,8 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     htk.has_rx_ack_window.trans a_has,
     htk.last_rx_ack_window.trans a_last,
     htk.settings.trans a_settings⟩
-  · rw [htk.send, a_una, a_next]
-    by_cases h1 : c.send.una.val < ack.val
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : c.send.next < ack
-      · simp only [h2, ↓reduceIte]; exact le_refl _
-      · simp only [h2, ↓reduceIte]
-        have h3 : ¬ c.send.next.val < ack.val := h2
-        omega
-    · simp only [h1, ↓reduceIte]; exact o_un
-  · rw [htk.send, a_next, a_max]
-    by_cases h1 : c.send.una.val < ack.val
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : c.send.next < ack
-      · simp only [h2, ↓reduceIte]; exact hrange.2
-      · simp only [h2, ↓reduceIte]; exact o_nm
-    · simp only [h1, ↓reduceIte]; exact o_nm
+  · rw [htk.send]; exact (inRangeFacts.cursor o_un o_nm).1
+  · rw [htk.send]; exact (inRangeFacts.cursor o_un o_nm).2
 
 /-- Discharges `ProcRowOk.send_max_le_buf` and `slot_wf`'s `fin_wf` across any open-data
 peer-`<FIN>` transition with `FinTailKeep c2 c'` (for `Established`, `CloseWait`, `FinWait2`,

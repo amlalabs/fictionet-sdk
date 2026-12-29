@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Sack.SendCursorEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.RtoFields
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -70,6 +71,7 @@ import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.RowUnsent.Told
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Sack.SkipsReported
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -120,7 +122,8 @@ theorem timer_row_emit_told
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' := by
+      TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' ∧
+      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
@@ -531,7 +534,11 @@ theorem timer_row_emit_told
           rw [cur.max_val]
           exact Nat.le_max_right _ _)
           (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row row' s'.built seg
-            inc.agreed _ hsent ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
+            inc.agreed _ hsent ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
+          (fun old => old.after_emit (hRows.slot_wf at_ row hslot).sack_board
+            (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected hslot).1 hcore
+            (have bounds := hwf_ft0 ready0.live;
+              bounds.iss_le_una.trans (bounds.una_le_next.trans bounds.next_le_max)) hsent)⟩
       (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
         (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
         hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
@@ -696,9 +703,10 @@ theorem timer_row_emit_told
     · subst j; subst r0; subst cur
       exact Or.inl ⟨rfl, rfl, ⟨ext, hproto_ext, hext_props.1⟩, TcpLayerTopFrameHost.recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, TcpLayerTopFrameHost.other_id_ne j r0 hne_j, hprev⟩
-  exact ⟨s'', out', evs, hemit, hout'_len,
+  refine ⟨s'', out', evs, hemit, hout'_len,
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
-    row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩
+    ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
+    .of_slot hStep hR hR' hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl)⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
 def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

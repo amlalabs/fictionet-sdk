@@ -215,7 +215,8 @@ theorem new_cold_gate (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : Fast
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
   match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
-  | .limited_transmit (lt_ok := limitedRun) =>
+  | .awaits_ack (ack_ok := ack) .. => exact Or.inl (planQuiet_of_ack iR iM eR eM c pl ack)
+  | .limited_transmit (lt_ok := limitedRun) .. =>
     exfalso
     obtain ⟨⟨_, credit, _⟩, _, _⟩ :=
       TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun

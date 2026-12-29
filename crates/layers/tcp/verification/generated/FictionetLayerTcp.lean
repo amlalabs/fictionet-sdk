@@ -276,6 +276,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_handle_ece
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_resend_into_closed
 public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
+public import FictionetLayerTcp.Groups.output_Conn_skip_sacked
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_ingest_sack_blocks_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_accept_ack
@@ -731,6 +732,7 @@ public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_build
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_plan_ask
+public import FictionetLayerTcp.Groups.output_Conn_next_mss
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_ep_repairing
 public import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
@@ -742,6 +744,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_initial
 public import FictionetLayerTcp.Groups.output_Conn_limited_transmit_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
+public import FictionetLayerTcp.Groups.output_Conn_awaits_resent
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_cold
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_plan_no_resend

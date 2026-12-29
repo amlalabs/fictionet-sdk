@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Duplicate
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckBoard
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Iff
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Quiet
@@ -45,7 +46,6 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.Row.Sack.Merge.SackLostOfEdge
 import TcpLayer.Lemmas.Row.Sack.Native.IngestSackBlocksHist
-import TcpLayer.Lemmas.Row.Sack.Native.SackStepHist
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
@@ -74,85 +74,6 @@ open TcpLayerTopDataGeneralRxBridge (SegRel)
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
-  TcpLayerTopCloseArriveCcSpec TcpLayerTopRowRecovery in
-
-/-- The SACK blocks the ACK check reads (the arguments the dispatch passes, `hsackArg`: the
-decoded blocks, or none when SACK is off or the segment carries none) against the spec's
-history step (`sackHistStep`): at most four; with SACK on, their spec-valid ones are the
-arrival's spec-valid SACK values (SACK agreed on both SYNs, `agreed_sack_sync`); with no block
-read, the spec adds none. -/
-theorem sack_read_added (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {ds : fictionet_proto_tcp.segment.Summary}
-    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hnss : c.state ≠ .SynSent) (hntw : c.state ≠ .TimeWait)
-    (hiss : (sndState inc.agreed inc.proto).iss.isSome = true)
-    (hrep : TcpSegmentRfc.Rep ds x.seg.options)
-    (hsackArg : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
-      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8))) :
-    sack_len.val ≤ 4 ∧
-    (c.agreed.sack = conn.Sack.On →
-      ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) =
-      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else [])) ∧
-    ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) →
-      (if sackAgreed inc.proto then x.seg.sackValues.flatten.filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) = []) := by
-  obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
-  have hsynsNe : ourSyns inc.proto ≠ [] := by
-    intro hnil
-    have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
-    rw [hnone] at hiss; cases hiss
-  have hagreedOn : c.agreed.sack = conn.Sack.On → sackAgreed inc.proto = true := by
-    intro on
-    unfold sackAgreed
-    simp only [Bool.and_eq_true]
-    exact ⟨hourOn on hsynsNe, hpeerOn.mp on⟩
-  have hagreedOff : c.agreed.sack ≠ conn.Sack.On → sackAgreed inc.proto = false := by
-    intro off
-    cases h : sackAgreed inc.proto
-    · rfl
-    · unfold sackAgreed at h
-      simp only [Bool.and_eq_true] at h
-      exact absurd (hpeerOn.mpr h.2) off
-  have hvalues : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
-    unfold TcpProtoSpec.Segment.sackValues
-    refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
-    cases o <;> rfl
-  have hz8 : (0#u8).val = 0 := rfl
-  -- the blocks the ACK check reads are the segment's when SACK is on
-  have hread : c.agreed.sack = conn.Sack.On →
-      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
-    intro on
-    rw [hvalues, ← hrep.sack]
-    rcases hsackArg with ⟨rfl, rfl⟩ | ⟨h0, hoff | hd0⟩
-    · rfl
-    · rw [hoff] at on; cases on
-    · rw [h0, hd0, hz8]; rfl
-  have hlen : sack_len.val ≤ 4 := by
-    rcases hsackArg with ⟨-, rfl⟩ | ⟨rfl, -⟩
-    · exact hrep.len
-    · rw [hz8]; omega
-  refine ⟨hlen, fun on => ?_, fun why => ?_⟩
-  · simp only [hagreedOn on, ↓reduceIte]
-    rw [hread on]
-  · by_cases on : c.agreed.sack = conn.Sack.On
-    · have hz : sack_len.val = 0 := by
-        rcases why with hle | hoff
-        · have hle' : ¬ (0 < sack_len.val) := hle
-          omega
-        · rw [hoff] at on; cases on
-      have hflat : x.seg.sackValues.flatten = [] := by
-        rw [← hread on, hz]; rfl
-      rw [hflat]
-      split <;> rfl
-    · rw [hagreedOff on]
-      rfl
-
-#print axioms sack_read_added
 
 open TcpLayerTopCloseArriveUnaSpec in
 open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
@@ -170,8 +91,8 @@ gives, so the SACK check cannot enter recovery there), so `cwndReduced` keeps
 the rules in LAST-ACK too (RFC 9293 section 3.10.7.4 closes only once our FIN
 is acknowledged). The SACK agreement and RFC 6675
 `IsLost (SND.UNA)` after the receive come from the scoreboard the ACK check
-leaves (`same_ack_congestion`) against the history of the log
-(`sack_step_hist`, `sackedBlocks_snoc_same_ack`, `sack_lost_of_edge`), read
+leaves against the history of the log
+(`ack_board`, `sack_lost_of_edge`), read
 with the row's scoreboard clause `hsc`, its `agreed_sack_sync`, the decoded
 options `hrep` and the SACK arguments the dispatch passes (`hsackArg`: the
 decoded blocks, or none when SACK is off or the segment carries no block,
@@ -299,44 +220,15 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
   have htw : timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
     simp only [timeWait, hofa, Bool.and_false, Bool.false_and]
   -- the SACK history after the receive and `IsLost (SND.UNA)` on it
-  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hspan : c.send.max.val - c.send.una.val < 2147483648 := by
     have := env.flight_le; omega
-  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
-  have hU : 4294967296 ≤ c.send.una.val := by
-    have := env.iss_lo; have := env.iss_le_una; omega
   obtain ⟨_, lifted, _, same⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   rw [same.mp hak] at lifted
-  obtain ⟨_, _, -, -, -, -, -, ⟨mw, hr⟩, -⟩ := same_ack_congestion lwE env.sacked hlim env.cong
-    env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) env.state hgo
-    lifted le_rfl
-  have hnss : c.state ≠ .SynSent := by
-    rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hntw : c.state ≠ .TimeWait := by
-    rcases env.state with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hlen, hadd0, hnone0⟩ := sack_read_added lwB lwE hm hft hnss hntw hiss hrep hsackArg
-  obtain ⟨added, hadded⟩ : ∃ l : List SackBlock, l = (if sackAgreed inc.proto then
-      x.seg.sackValues.flatten.filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) else []) := ⟨_, rfl⟩
-  have hadd : c.agreed.sack = conn.Sack.On →
-      ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
-        (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added :=
-    fun on => (hadd0 on).trans hadded.symm
-  have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] :=
-    fun why => hadded.trans (hnone0 why)
-  have hok : TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
-      (TcpLayerSackInv.boardOf (lwE.view c.sacked.rows) c.sacked.len)
-      (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
-    ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft, hsc.sack_crossed hft⟩
-  obtain ⟨hinv2, hok2⟩ := TcpLayerTopRowSackNative.sack_step_hist iR iM lwE c c2.sacked sack
-    sack_len mw (hr.imp id fun ⟨on, i, l, c1, h⟩ => ⟨on, i, l, c.send.una, c1, h⟩)
-    hlen env.sacked hU hlim env.una_le_max hspan hok hadd hnone
-  have hhist' : sackedBlocksSinceRto inc.agreed rxLog =
-      sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added := by
-    rw [hadded]
-    exact TcpLayerTopRowSackNative.sackedBlocks_snoc_same_ack inc.agreed (entries inc.log) x m
-      hact hack env.snd_una env.snd_nxt hunaAfter hspan (hsc.sack_right hft)
+  have hatUna : max c.send.una.val c.send.una.val = c.send.una.val := Nat.max_self _
+  obtain ⟨hinv2, hok2⟩ := ack_board (m := m) env hm hsc hrep hsackArg hgo lifted
+    (.of_una_le hiu (Nat.le_refl _) env.una_le_max) hact hack (by rw [hatUna]; exact hunaAfter)
+  rw [hatUna] at hinv2 hok2
   have hcongRx : congestionNow rxLog = some pc := by
     show congestionNow (entries inc.log ++ [Entry.received x m]) = some pc
     rw [TcpLayerTopDataProcSnd.congestionNow_snoc_rx, hpc]
@@ -392,15 +284,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
        sackIsLost inc.agreed (entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n))))
          (UInt32.ofNat c.send.una.val) = true) := by
     rcases hevidence with ⟨hsackOn, hdups⟩ | ⟨edge, hedge, hlost⟩
-    · obtain ⟨hpeerOn, hourOn⟩ := hm.agreed_sack_sync hft hnss hntw
-      have hsynsNe : ourSyns inc.proto ≠ [] := by
-        intro hnil
-        have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
-        rw [hnone] at hiss; cases hiss
-      have hsaPre : sackAgreed inc.proto = true := by
-        unfold sackAgreed
-        simp only [Bool.and_eq_true]
-        exact ⟨hourOn hsackOn hsynsNe, hpeerOn.mp hsackOn⟩
+    · have hsaPre := ((sack_read_added env hm hrep hsackArg).2.1 hsackOn).1
       have hsaLog : sackAgreed (inc.proto ++ [.received x]) = true :=
         TcpLayerTopRowSackMerge.sackAgreed_append hsaPre [.received x]
       have hneutral : sackDupAcks inc.agreed (entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) =
@@ -421,78 +305,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
             inc.agreed (entries inc.log) x m hnew
           show 3 ≤ sackDupAcks inc.agreed (entries inc.log ++ [Entry.received x m])
           omega
-        · have hisSackDup : isSackDupAck inc.agreed (entries inc.log) x = true := by
-            have hingHist := TcpLayerTopRowSackNative.ingest_sack_blocks_hist iR iM lwE
-              _ c1' sack sack_len inspect' c.send.una hing hlen env.sacked hU hlim env.una_le_max hspan hok
-            obtain ⟨blk, hblkF, p, hpD, hpL, hpR, hpNotBoard, hpUnaL⟩ := hingHist.2.2.2.2 rfl
-            change c.sacked.dropped.val ≤ p at hpD
-            change c.send.una.val + TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.left ≤ p at hpL
-            change p < c.send.una.val + TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.right at hpR
-            change c.send.una.val < c.send.una.val + TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.left at hpUnaL
-            have hblkAdded : blk ∈ added := by
-              rw [← hadd hsackOn]; exact hblkF
-            simp only [hadded, hsaPre, ↓reduceIte] at hblkAdded
-            obtain ⟨hblkMem, hblkValid⟩ := List.mem_filter.mp hblkAdded
-            unfold TcpLayerTopRowSackNative.specValid at hblkValid
-            simp only [Bool.and_eq_true] at hblkValid
-            obtain ⟨⟨⟨hltUl, hltLR⟩, hltUr⟩, hleRM⟩ := hblkValid
-            have hlo_lt : TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.left < 2147483648 :=
-              (TcpLayerTopRowSackMerge.lt32_base_iff c.send.una.val blk.left).mp hltUl |>.2
-            have hro_lt : TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.right < 2147483648 :=
-              (TcpLayerTopRowSackMerge.lt32_base_iff c.send.una.val blk.right).mp hltUr |>.2
-            have hlr_off : TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.left < TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.right :=
-              (TcpLayerTopRowSackMerge.lt32_seqOff_iff c.send.una.val blk.left blk.right hlo_lt hro_lt).mp hltLR
-            have hrM_off : TcpLayerTopRowSackMerge.seqOff c.send.una.val blk.right ≤ c.send.max.val - c.send.una.val := by
-              have hMo : TcpLayerTopRowSackMerge.seqOff c.send.una.val (UInt32.ofNat c.send.max.val) = c.send.max.val - c.send.una.val :=
-                TcpLayerTopRowSackMerge.seqOff_ofNat env.una_le_max (by omega)
-              have := (TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val blk.right
-                (UInt32.ofNat c.send.max.val) hro_lt (by omega)).mp hleRM
-              omega
-            have huncov : ∀ e ∈ sackedBlocksSinceRto inc.agreed (entries inc.log),
-                ¬ (le32 e.left (UInt32.ofNat p) = true ∧ lt32 (UInt32.ofNat p) e.right = true) := by
-              intro e he ⟨hleEp, hltPe⟩
-              have heR := hok.right e he
-              have hpOff : TcpLayerTopRowSackMerge.seqOff c.send.una.val (UInt32.ofNat p) = p - c.send.una.val :=
-                TcpLayerTopRowSackMerge.seqOff_ofNat (by omega) (by omega)
-              have hpLtR : p < c.send.una.val + TcpLayerTopRowSackMerge.seqOff c.send.una.val e.right := by
-                have := (TcpLayerTopRowSackMerge.lt32_seqOff_iff c.send.una.val (UInt32.ofNat p) e.right
-                  (by omega) (by omega)).mp hltPe
-                omega
-              by_cases hvalidE : 0 < TcpLayerTopRowSackMerge.seqOff c.send.una.val e.left ∧
-                  TcpLayerTopRowSackMerge.seqOff c.send.una.val e.left < TcpLayerTopRowSackMerge.seqOff c.send.una.val e.right
-              · have hpGeL : c.send.una.val + TcpLayerTopRowSackMerge.seqOff c.send.una.val e.left ≤ p := by
-                  have := (TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val e.left (UInt32.ofNat p)
-                    (by omega) (by omega)).mp hleEp
-                  omega
-                rcases hok.hist e he hvalidE.1 hvalidE.2 with hcov | hdrop
-                · exact hpNotBoard (hcov p hpGeL hpLtR)
-                · omega
-              · have hdrop := hok.crossed e he hvalidE
-                omega
-            have hhasU : hasUnsackedOctet (UInt32.ofNat c.send.una.val) (UInt32.ofNat c.send.max.val)
-                (sackedBlocksSinceRto inc.agreed (entries inc.log)) blk = true :=
-              TcpLayerTopRowSackDup.hasUnsackedOctet_of_uncovered le_rfl env.una_le_max hspan
-                hpUnaL (by omega) (by omega) hpL hpR huncov
-            unfold isSackDupAck
-            simp only [Bool.and_eq_true, beq_iff_eq]
-            rw [show proj (entries inc.log) = inc.proto from rfl]
-            have hleAckNxt : le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt = true := by
-              rw [hack_una, env.snd_una, env.snd_nxt]
-              have hUo : TcpLayerTopRowSackMerge.seqOff c.send.una.val (UInt32.ofNat c.send.una.val) = 0 :=
-                (TcpLayerTopRowSackMerge.seqOff_ofNat (U := c.send.una.val) le_rfl (by omega)).trans (Nat.sub_self _)
-              have hMo : TcpLayerTopRowSackMerge.seqOff c.send.una.val (UInt32.ofNat c.send.max.val) = c.send.max.val - c.send.una.val :=
-                TcpLayerTopRowSackMerge.seqOff_ofNat env.una_le_max (by omega)
-              rw [TcpLayerTopRowSackMerge.le32_seqOff_iff c.send.una.val _ _ (by omega) (by omega), hUo, hMo]
-              omega
-            have hltAfterNxt : lt32 (sndState inc.agreed (inc.proto ++ [.received x])).una
-                (sndState inc.agreed inc.proto).nxt = true := by
-              rw [hunaAfter, env.snd_nxt, TcpLayerTopRowSackMerge.lt32_base_iff,
-                TcpLayerTopRowSackMerge.seqOff_ofNat env.una_le_max (by omega)]
-              omega
-            refine ⟨⟨⟨⟨⟨⟨⟨⟨hact, hack⟩, hsaPre⟩, hiss⟩, hsynA⟩, ?_⟩, hleAckNxt⟩, hltAfterNxt⟩, ?_⟩
-            · unfold le32; simp [hack_una]
-            · rw [hunaAfter, env.snd_nxt]
-              exact List.any_eq_true.mpr ⟨blk, hblkMem, hhasU⟩
+        · have hisSackDup := sack_dup_of_learned env hm hsc hrep hsackArg hsackOn (by rfl) (by rfl) (by rfl) hing hiu (Nat.le_refl _)
+            eflight hact hack hak hunaAfter
           have hinc := TcpLayerTopRowSackDup.sackDupAcks_snoc_received_inc
             inc.agreed (entries inc.log) x m hnew hno_episode hisSackDup
           show 3 ≤ sackDupAcks inc.agreed (entries inc.log ++ [Entry.received x m])
@@ -501,8 +315,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     · obtain ⟨hsa, hsl⟩ := TcpLayerTopRowSackMerge.sack_lost_of_edge lwE c2.sacked hedge inc.agreed
         rxLog hlost (TcpLayerSackInv.runsInv_mono hinv2 (Nat.le_succ _) (Nat.le_refl _))
         (by rw [hrxProj]; exact hol) (by rw [hrxProj]; exact hs.2) hcongRx hpsm
-        env.una_le_max hspan (by rw [hhist']; exact hok2.right) (by rw [hhist']; exact hok2.above)
-        (by rw [hhist']; exact hok2.hist)
+        env.una_le_max hspan hok2.right hok2.above hok2.hist
       have hsackLog : sackIsLost inc.agreed (entries inc.log ++ Entry.received x m :: (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n))))
           (UInt32.ofNat c.send.una.val) = true := by
         have hblocks : sackedBlocksSinceRto inc.agreed (rxLog ++ (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)))) = sackedBlocksSinceRto inc.agreed rxLog := by

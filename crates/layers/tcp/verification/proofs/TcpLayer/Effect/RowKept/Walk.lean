@@ -2,15 +2,18 @@ import Library
 import FictionetLayerTcp.Groups.assemble_Runs
 import FictionetLayerTcp.Groups.ring_Ring
 import TcpLayer.Lemmas.Walk
+import TcpLayer.Effect.RowKept.Assemble
 import TcpLayer.Effect.RowKept.Close
 
 /-! # Walking a translated function for what it keeps of its row
 
 A row's send buffer keeps its storage through every call on the row: the code writes the send ring only through
 `clear`, `consume`, `commit` and `extend`, which move its start and length, and the octets a user writes go in through
-`send_room`, outside the row's calls. And no call but `put_off` puts a row off, or gives a row that is put off other
-ends. `Effect/RowKept/` states both per translated function: `TcpRowKept.<f>` says that a run of `f` on the row `self`
-answers a row `r` with `RowKept r self` (a ring's own function: a ring with the storage it was given).
+`send_room`, outside the row's calls. Its scoreboard keeps its places the same way: the code writes it only through
+`Runs::add`, `Runs::prune_below` and `Runs::clear`. And no call but `put_off` puts a row off, or gives a row that is put off other
+ends. `Effect/RowKept/` states these per translated function: `TcpRowKept.<f>` says that a run of `f` on the row `self`
+answers a row `r` with `RowKept eM r self` (a ring's own function: a ring with the storage it was given, a table's: a
+table with the places it was given).
 
 No lemma here unfolds the function it is about: `kept_read L` rewrites
 `h : f … = ok r` with `f`'s effect lemma `L` (its `_eq` or `_effect`, in the
@@ -41,23 +44,36 @@ def lemmaOf? (ty : Expr) : MetaM (Option Name) := do
   let l := Name.str `TcpRowKept n.toString
   if (← getEnv).contains l then return some l else return none
 
-/-- The parts of the value `ok v` answers that are rows or rings. -/
+/-- The parts of the value `ok v` answers that are rows, rings or tables of runs. -/
 partial def parts (e : Expr) : MetaM (List Expr) := do
   let e ← whnfR e
   if e.isAppOfArity ``Prod.mk 4 then
     return (← parts (e.getArg! 2)) ++ (← parts (e.getArg! 3))
   let ty ← whnfR (← inferType e)
-  if ty.isAppOf ``fictionet_layer_tcp.conn.Conn || ty.isAppOf ``fictionet_layer_tcp.ring.Ring then
+  if ty.isAppOf ``fictionet_layer_tcp.conn.Conn || ty.isAppOf ``fictionet_layer_tcp.ring.Ring ||
+      ty.isAppOf ``fictionet_layer_tcp.assemble.Runs then
     return [e]
   return []
 
-/-- The rows and rings `h : _ = ok v` answers. -/
+/-- The rows, rings and tables of runs `h : _ = ok v` answers. -/
 def answered (h : FVarId) : MetaM (List Expr) := do
   let ty ← instantiateMVars (← h.getType)
   let some (_, _, rhs) := ty.eq? | return []
   let rhs ← whnfR rhs
   unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do return []
   parts (rhs.getArg! 1)
+
+/-- How the runs of the goal's rows are written: the first argument of its `RowKept` or `runsPlaces`, or else the
+instance in context. -/
+def runsInst : TacticM Term := withMainContext do
+  let goal ← instantiateMVars (← getMainTarget)
+  if let some at_ := goal.find? fun e => e.isAppOfArity ``RowKept 5 || e.isAppOfArity ``TcpEffect.runsPlaces 3 then
+    return ← Term.exprToSyntax (at_.getAppArgs[at_.getAppNumArgs - (if at_.isAppOf ``RowKept then 3 else 2)]!)
+  for ld in ← getLCtx do
+    let ty ← instantiateMVars ld.type
+    if ty.isAppOfArity ``core.convert.AsMut 2 && (ty.find? (·.isConstOf ``fictionet_layer_tcp.assemble.Run)).isSome then
+      return ← Term.exprToSyntax ld.toExpr
+  throwError "runsInst: no instance for the runs"
 
 end TcpRowKept
 
@@ -88,6 +104,7 @@ def TcpRowKept.answersRow (ty : Expr) : MetaM Bool :=
       | 0 => false
       | fuel + 1 =>
         e.isAppOf ``fictionet_layer_tcp.conn.Conn || e.isAppOf ``fictionet_layer_tcp.ring.Ring ||
+          e.isAppOf ``fictionet_layer_tcp.assemble.Runs ||
           ((e.isAppOf ``Prod || e.isAppOf ``Aeneas.Std.Result) && e.getAppArgs.any (holds · fuel))
     return holds body 8
 
@@ -132,7 +149,10 @@ elab_rules : tactic
       let ty ← whnfR (← inferType v)
       let claim ← if ty.isAppOf ``fictionet_layer_tcp.ring.Ring then
           `(($vs).storage = self.send_buffer.storage)
-        else `(TcpRowKept.RowKept $vs self)
+        else if ty.isAppOf ``fictionet_layer_tcp.assemble.Runs then
+          `(TcpEffect.runsPlaces $(← TcpRowKept.runsInst) ($vs).rows =
+            TcpEffect.runsPlaces $(← TcpRowKept.runsInst) self.sacked.rows)
+        else `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $vs self)
       let claimE ← Term.withoutErrToSorry <| Term.elabTermAndSynthesize claim (some (mkSort 0))
       let pf ← mkFreshExprMVar claimE
       let saved ← saveState
@@ -299,7 +319,7 @@ elab "kept_cases" : tactic => do
 
 /-- `kept_rels`: for every run `R … row'` in context answering a row (an
 effect file's relation for one stage of the function), the fact
-`RowKept row' row` for the first row `row` it is stated from that the stage keeps: the run split into its
+`RowKept eM row' row` for the first row `row` it is stated from that the stage keeps: the run split into its
 outcomes on its own, each closed as above. The stages are read one at a
 time, so their outcomes do not multiply. -/
 elab "kept_rels" : tactic => withMainContext do
@@ -312,7 +332,7 @@ elab "kept_rels" : tactic => withMainContext do
     if ← isRing e then `(($s).storage) else `(($s).send_buffer.storage)
   let kept (o p : Expr) : TacticM Term := do
     if (← isRing o) || (← isRing p) then `($(← store o) = $(← store p))
-    else `(TcpRowKept.RowKept $(← Term.exprToSyntax o) $(← Term.exprToSyntax p))
+    else `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $(← Term.exprToSyntax o) $(← Term.exprToSyntax p))
   for ld in ← getLCtx do
     if ld.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars ld.type)

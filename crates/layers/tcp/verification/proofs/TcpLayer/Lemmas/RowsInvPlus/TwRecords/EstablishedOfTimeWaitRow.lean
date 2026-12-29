@@ -267,7 +267,7 @@ theorem rowRecords_tw_stay
     (htw : row.state = .TimeWait)
     (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
-    (huna_max : row.send.una = row.send.max)
+    (huna_max : row.send.una = row.send.max) (empty : row.sacked.len.val = 0)
     (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
@@ -288,8 +288,6 @@ theorem rowRecords_tw_stay
       entries (inc.carried ++ inc.own) ++ [.received x m]
     rw [← List.append_assoc, closeEntries_snoc_entry]
   have hfour := four_of_timeWait htw
-  have historyEmpty : sackedBlocksSinceRto inc.agreed (entries inc.log) = [] :=
-    old.2.2.2.hist_nil_of_una_eq_max hfour (by rw [huna_max])
   refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hiss_max
       old.2.1.fast_una_le hu hnxt hu' hlast_send,
     rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max
@@ -299,30 +297,30 @@ theorem rowRecords_tw_stay
       (by rw [stay.send_cold]) (by rw [stay.congestion]) (by rw [stay.agreed]) hent
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
       (by rw [stay.agreed]) (fun s => by rw [stay.state] at s; cases s) (fun _ => hfour),
-    old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_
+    TcpLayerTopRowSack.RowSackCong.of_empty (by rw [stay.sacked]; exact empty) ?_
       (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))
       (fun _ => by
         rw [stay.send_cold]
-        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))⟩
+        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))
+      (fun _ => .of_answered (by unfold TcpLayerSackInv.Unanswered; rw [stay.state]; nofun)
+        (by rw [stay.send_cold, stay.send_next]; exact (old.2.2.2.cursor hfour).mark))⟩
   intro _
-  have agreed : inc'.agreed = inc.agreed := rfl
-  rw [hent, agreed, sackedBlocksSinceRto_snoc, historyEmpty]
-  unfold sackHistStep
-  dsimp only
-  rw [show proj (entries inc.log) = inc.proto from rfl]
-  split
-  · rw [List.nil_append]
-    apply List.filter_eq_nil_iff.mpr
-    intro block member
-    rw [hu', huna_max]
-    split at member
-    · have valid := (List.mem_filter.mp member).2
+  obtain ⟨blocks, runs⟩ := Prod.mk.inj (old.2.2.2.report_nil hfour (by rw [huna_max]) empty)
+  -- the segment cannot report text past SND.NXT, and SND.UNA is there
+  have valid : validSackBlocks inc.agreed (entries inc.log) x = [] := by
+    unfold validSackBlocks
+    dsimp only
+    split
+    · refine List.filter_eq_nil_iff.mpr fun block _ valid => ?_
+      rw [show proj (entries inc.log) = inc.proto from rfl, hu', huna_max, hnxt] at valid
       simp only [Bool.and_eq_true] at valid
-      rw [hnxt] at valid
-      rw [TcpLayerTopRowSackMerge.lt32_ofNat_false_of_le32 block.right valid.2]
-      exact Bool.false_ne_true
-    · cases member
-  · rfl
+      rw [TcpLayerTopRowSackMerge.lt32_ofNat_false_of_le32 block.right valid.2] at valid
+      exact Bool.false_ne_true valid.1.2
+    · rfl
+  rw [stay.sacked, hent]
+  show (sackedBlocksSinceRto inc.agreed _, sackedRuns _ inc.agreed _) = _
+  rw [sackedBlocksSinceRto_snoc, sackedRuns_snoc, blocks, runs]
+  simp [sackHistStep, sackRunsStep, valid]
 
 /-- `LastRecords` preserved across `TwStayRel` onto `pre ++ [extendLast inc (.entry (.received x m))]`. -/
 theorem lastRecords_tw_stay
@@ -334,7 +332,7 @@ theorem lastRecords_tw_stay
     (htw : row.state = .TimeWait)
     (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
-    (huna_max : row.send.una = row.send.max)
+    (huna_max : row.send.una = row.send.max) (empty : row.sacked.len.val = 0)
     (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
@@ -350,7 +348,7 @@ theorem lastRecords_tw_stay
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
     LastRecords deviceMtu lwE c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))]) :=
   old.of_snoc
-    (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
+    (fun r => rowRecords_tw_stay r htw stay hest huna_max empty hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
     (.of_state (by rw [stay.state]; exact conn.State.noConfusion))
     (fun r => r.of_quiet stay.flight stay.send_una stay.send_max stay.send_fin
       (by rw [stay.agreed]) (fun _ => four_of_timeWait htw) rfl
@@ -391,7 +389,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (htw : row.state = .TimeWait)
     (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
-    (huna_max : row.send.una = row.send.max)
+    (huna_max : row.send.una = row.send.max) (empty : row.sacked.len.val = 0)
     (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
@@ -412,7 +410,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (fun _ => .of_four (by rw [stay.state]; trivial))
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
-  exact lastRecords_tw_stay last htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal
+  exact lastRecords_tw_stay last htw stay hest huna_max empty hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal
 
 end TwStay
 

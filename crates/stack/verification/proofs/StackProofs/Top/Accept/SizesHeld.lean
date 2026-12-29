@@ -34,9 +34,9 @@ theorem SizesHeld.start {start : PublicNetStart p before} (made : MadeAsRun o st
   have new := UdpLayerTop.udp_new_made _ _ _ _ _ start.udpNew
   obtain ⟨receive, send⟩ := start.tcp_sizes
   obtain ⟨entries, octets⟩ := start.udp_sizes
-  rw [← made.asked.tcp] at receive send
   rw [← made.asked.udp] at entries octets
-  exact ⟨receive, send, entries, octets, made.asked.udp ▸ new.entries, made.asked.udp ▸ start.udp_places,
+  have sizes := made.asked.tcp
+  exact ⟨receive.trans (congrArg (·.receive_bytes) sizes).symm, send.trans (congrArg (·.send_bytes) sizes).symm, entries, octets, made.asked.udp ▸ new.entries, made.asked.udp ▸ start.udp_places,
     made.asked.udp ▸ made.asked.udpBuffer⟩
 
 theorem SizesHeld.step {m : PublicModel p} (held : SizesHeld s before) (reached : PublicReached p before m)

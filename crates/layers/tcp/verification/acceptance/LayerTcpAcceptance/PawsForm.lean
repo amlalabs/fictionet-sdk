@@ -20,13 +20,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {h : List LayerEvSettle} {t : Nat}
 
 /-- `settleForm` of the host that `c` starts. -/
-noncomputable abbrev settleFormOf (c : TcpInit M Bf Rn Rw Ow) :=
-  settleForm c.config c.key c.cookieKey c.deviceMtu.val
+noncomputable abbrev settleFormOf (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :=
+  settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
 
 /-- The relation of `tcp_meets_settle_form` for the host that `c` starts. -/
 abbrev GivesOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (c : TcpInit M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop :=
-  GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val
+  GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val
 
 /-- The answers to segments PAWS refused, due at `t`, in the log of the host that `c` starts. -/
 abbrev AnswersDue (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) (t : Nat) : Prop :=
@@ -38,17 +38,17 @@ abbrev AllAnswered (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
   RefusalsAnswered (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig
     (project l) (tcpCookieTags c.cookieKey)
 
-theorem pawsForm_latest (l : List TcpSettleEv) : (pawsForm c).latest l = (settleFormOf c).latest l := by
+theorem pawsForm_latest (l : List TcpSettleEv) : (pawsForm mem c).latest l = (settleFormOf mem c).latest l := by
   induction l with
   | nil => rfl
   | cons e rest ih => exact congrArg (max _) ih
 
 theorem pawsForm_clock (l : List TcpSettleEv) (now : U64) :
-    (pawsForm c).clock l now = (settleFormOf c).clock l now :=
+    (pawsForm mem c).clock l now = (settleFormOf mem c).clock l now :=
   congrArg (max _) (pawsForm_latest l)
 
 /-- What TCP drops without an answer is what the rules let it drop (`refused_action`). -/
-theorem paws_finished_iff : (pawsForm c).Finished l ↔ (settleFormOf c).Finished l ∧ AllAnswered c l := by
+theorem paws_finished_iff : (pawsForm mem c).Finished l ↔ (settleFormOf mem c).Finished l ∧ AllAnswered c l := by
   unfold AllAnswered
   rw [tcpCookieTags_eq_map]
   refine and_congr_right fun _ => ⟨fun all cs reads nm named inc member i x found refused kept => ?_,
@@ -68,34 +68,34 @@ theorem GivesRel.base (given : GivesOf mem laws c s l h) :
   obtain ⟨⟨-, hBase, base, -⟩, -⟩ := given
   exact ⟨hBase, base.toRel⟩
 
-theorem clock_of_given (given : GivesOf mem laws c s l h) : s.clock.val = (settleFormOf c).latest l := by
+theorem clock_of_given (given : GivesOf mem laws c s l h) : s.clock.val = (settleFormOf mem c).latest l := by
   obtain ⟨_, rel⟩ := given.base
   exact rel.clock_inv.clock_eq.trans <| ((resolution_latest _).trans (strict_latest _)).symm.trans
-    ((settleForm_latest l).trans (settle_latest_eq (config := c.config) (key := c.key) (cookieKey := c.cookieKey)
+    ((settleForm_latest l).trans (settle_latest_eq (config := c.host mem) (key := c.key) (cookieKey := c.cookieKey)
       (deviceMtu := c.deviceMtu.val) given.1.1.allowed.2)).symm
 
 /-- `settleForm`'s own events are the base log's. -/
 theorem settle_recoverable_base (given : GivesOf mem laws c s l h) :
-    (settleFormOf c).Recoverable l t ↔
+    (settleFormOf mem c).Recoverable l t ↔
       (tcpHostForm c.config.receive_bytes c.deviceMtu.val c.key
         (tcpCookieTags c.cookieKey)).Recoverable (project l) t := by
   have allowed := given.1.1.allowed
-  have iff_ := settle_recoverable_iff (config := c.config) (key := c.key) (cookieKey := c.cookieKey)
+  have iff_ := settle_recoverable_iff (config := c.host mem) (key := c.key) (cookieKey := c.cookieKey)
     (deviceMtu := c.deviceMtu.val) allowed.2 t
-  refine (show (settleFormOf c).Recoverable l t ↔ _ from iff_).trans ⟨?_, fun before => ?_⟩
+  refine (show (settleFormOf mem c).Recoverable l t ↔ _ from iff_).trans ⟨?_, fun before => ?_⟩
   · rintro ⟨ext, own, later, finished, -⟩
     exact form_recoverable_weaken ⟨ext, own, later, finished⟩
-  · obtain ⟨waits, trace⟩ := allowed.1.2
-    exact recoverable_with_resolution trace (form_recoverable_strict before allowed.1.1.2.2.2.2.2.2.2)
+  · obtain ⟨⟨-, _, base, -⟩, -⟩ := given
+    exact recoverable_open base allowed.1 (form_recoverable_strict before allowed.1.1.2.2.2.2.2.2.2)
 
-theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settleFormOf c).latest l ≤ t) :
-    (pawsForm c).Recoverable l t ↔ (settleFormOf c).Recoverable l t ∧ AnswersDue c l t := by
+theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settleFormOf mem c).latest l ≤ t) :
+    (pawsForm mem c).Recoverable l t ↔ (settleFormOf mem c).Recoverable l t ∧ AnswersDue c l t := by
   obtain ⟨hBase, rel⟩ := given.base
   constructor
   · rintro ⟨ext, own, from_, finished⟩
     obtain ⟨settled, answered⟩ := paws_finished_iff.mp finished
     refine ⟨⟨ext, own, from_, settled⟩, ?_⟩
-    obtain ⟨ext, rfl, ownBase⟩ := own_list_eq_map_base (config := c.config) (key := c.key)
+    obtain ⟨ext, rfl, ownBase⟩ := own_list_eq_map_base (config := c.host mem) (key := c.key)
       (cookieKey := c.cookieKey) (deviceMtu := c.deviceMtu.val) own
     have times : ∀ e ∈ ext, ∀ ta, e.time = some ta → t ≤ ta := fun e inside =>
       from_ (.base e) (List.mem_map_of_mem inside)
@@ -109,26 +109,22 @@ theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settle
       (deviceMtu := c.deviceMtu.val) ownBase inside time
     exact times e listed ta same
   · rintro ⟨before, due⟩
-    obtain ⟨ext, own, from_, finished, answered⟩ := recoverable_answered rel
-      (by rw [clock_of_given given]; exact later) ((settle_recoverable_base given).mp before) due
     have allowed := given.1.1.allowed
-    obtain ⟨waits, trace⟩ := allowed.1.2
+    obtain ⟨ext, own, from_, finished, skips, answered⟩ :=
+      recoverable_answered rel allowed.1.2.2 ((settle_recoverable_base given).mp before)
     refine ⟨ext.map TcpSettleEv.base, fun e inside => ?_, fun e inside => ?_, paws_finished_iff.mpr ⟨⟨?_, ?_⟩, ?_⟩⟩
     · obtain ⟨e, listed, rfl⟩ := List.mem_map.mp inside
-      exact (settle_own_iff (config := c.config) (key := c.key) (cookieKey := c.cookieKey)
+      exact (settle_own_iff (config := c.host mem) (key := c.key) (cookieKey := c.cookieKey)
         (deviceMtu := c.deviceMtu.val) (.base e)).mpr ⟨e, rfl, own e listed⟩
     · obtain ⟨e, listed, rfl⟩ := List.mem_map.mp inside
       exact from_ e listed
     · rw [project_append, project_map_base]
       dsimp only
       rw [settledBefore_append_base]
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, -⟩ := finished
-      refine ⟨⟨h1, h2, h3, h4, h5, h6, h7, hostReceiveRefusedOk_append allowed.1.1.2.2.2.2.2.2.2
-        fun e listed => CallsEv.receiveQuiet_of_above_nil (own e listed).2⟩, ?_⟩
-      exact resolutionTrace_own_suffix trace own
+      exact finished_with_resolution allowed.1 own finished skips
     · exact (settleFlushTimeOk_append_map_base l ext).mpr allowed.2
     · unfold AllAnswered
       rw [project_append, project_map_base]
-      exact answered
+      exact answered (by rw [clock_of_given given]; exact later) due
 
 end TcpLayerAcceptance

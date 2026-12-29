@@ -16,7 +16,7 @@ rebuilt <SYN,ACK> `s`, the <ACK> `y` and its reaction entries `es`
   final row is fresh on the path (`RowPathCong.fresh`).
 * `seated_final_rowSackCong`: the rebuilt <SYN> offers no SACK (RFC 4987
   section 3.6: a cookie carries the MSS only), so the log never agrees SACK
-  and its block history is empty (`sackedBlocks_nil_of_not_agreed`); after the
+  and nothing is reported on it (`sackReport_not_agreed`); after the
   <ACK> SND.UNA = SND.MAX, so the scoreboard holds no run
   (`synRecv_go_tail_rows`) and no first segment is owed
   (`FirstOwed.of_none_out`).
@@ -116,13 +116,22 @@ theorem seated_final_rowSackCong
       TcpLayerSackInv.runsInv_mono hsack (Nat.le_succ _) (Nat.le_refl _)
     rwa [← heq] at h'
   have noSack : r.seg.hasSackPermitted = false := by rw [op.synSeg]; rfl
+  have unsent : (TcpEffect.cookieSynAckSent seatedRow sent eff).send_cold.rxt = 0#u64 := by
+    obtain ⟨start, -, -, heq⟩ := run.closed
+    rw [heq]
+    change accepted.send_cold.rxt = 0#u64
+    rw [run.acceptedCold]
+    simp [conn.SendCold.EMPTY_eq]
+  have cold := TcpLayerTopRowsInvPlusArriveSynRecvRowRecords.synRecv_go_send_cold g.state g.wf g.recv.hlo g.recv.hwnd
+    g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict
+    g.recv.hrfin g.recv.hnoKept hbytes g.go hrun (congrArg UScalar.val g.facts.una) (Nat.le_of_eq g.facts.max)
+    (.of_zero unsent)
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)
     (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
-    (fun _ => TcpLayerTopRowsInvPlusArriveSynRecvRowRecords.synRecv_go_sack_dups_zero g.state g.wf g.recv.hlo g.recv.hwnd
-      g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst (TcpLayerOldSyn.past_of_no_syn g.syn) g.ack g.goVerdict g.recv.hrfin
-      g.recv.hnoKept hbytes g.go hrun (congrArg UScalar.val g.facts.una) (Nat.le_of_eq g.facts.max))
-  apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
+    (fun _ => cold.1) (fun _ => .of_answered (by
+      unfold TcpLayerSackInv.Unanswered; rcases g.keep.live_state with e | e | e | e | e <;> rw [e] <;> nofun) cold.2)
+  apply TcpLayerTopRowSack.sackReport_not_agreed
   change sackAgreed (openInc inc p a r rm s sm y ym es).proto = false
   rw [openInc_proto op.listenClean]
   have sh := op.shape

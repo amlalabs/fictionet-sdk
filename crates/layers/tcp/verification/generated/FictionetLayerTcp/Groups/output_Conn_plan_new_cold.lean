@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_COLD_IW
+public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_initial
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
+public import FictionetLayerTcp.Groups.output_Conn_awaits_resent
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,22 +37,36 @@ def output.Conn.plan_new_cold
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result output.Planned
   := do
-  let o ←
-    output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst
+  let b ←
+    output.Conn.awaits_resent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent
-  match o with
-  | none =>
-    let i ← lift (self.incarnation.cold_mask &&& conn.COLD_IW)
-    if i != 0#u8
-    then
-      output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutESliceRunInst self
+  if b
+  then
+    let o ←
+      output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    match o with
+    | none => ok output.Planned.Held
+    | some p => ok (output.Planned.Segment p)
+  else
+    let o ←
+      output.Conn.plan_limited_transmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self unsent
-    else
-      output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self unsent false
-  | some plan => ok (output.Planned.Segment plan)
+    match o with
+    | none =>
+      let i ← lift (self.incarnation.cold_mask &&& conn.COLD_IW)
+      if i != 0#u8
+      then
+        output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent
+      else
+        output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent false
+    | some plan => ok (output.Planned.Segment plan)
 
 end fictionet_layer_tcp

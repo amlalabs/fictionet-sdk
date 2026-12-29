@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Retrans.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tail
 
@@ -24,7 +25,8 @@ theorem sent_fin_kept {c c1 : conn.Conn B E} {built : output.Built} {now : U64}
     (noFin : TcpEffect.sentHasFin built.plan = 0#u64) :
     c1.incarnation.send.fin = c.incarnation.send.fin := by
   cases (TcpEffect.sent_effect iR iM eR eM c built now c1).mp run with
-  | mk _ resend idle ended karn _ ack retrans control tail =>
+  | mk _ resend idle ended karn _ skip ack retrans control tail =>
+    obtain ⟨_, rfl, -⟩ := sent_skip_next skip
     rw [sent_tail_frame tail, sent_control_frame control, sent_retrans_frame retrans]
     have resent : ∀ {a b : conn.Conn B E}, TcpEffect.SentResendRun iR iM eR eM a built.plan b →
         b.incarnation.send.fin = a.incarnation.send.fin := by
@@ -57,10 +59,10 @@ theorem sent_fin_kept {c c1 : conn.Conn B E} {built : output.Built} {now : U64}
       cases step with
       | skip _ => rfl
       | karn _ ran => rw [sent_karn_fields iR iM eR eM a b _ _ _ _ ran]
-    have acked : ∀ {a b : conn.Conn B E} {e m : U64} {f : flight.Flight E} {on changed : Bool},
-        TcpEffect.SentAckRun iR iM eR eM a built.plan built.window e m f on b changed →
+    have acked : ∀ {a b : conn.Conn B E} {m : U64} {on changed : Bool},
+        TcpEffect.SentAckRun iR iM eR eM a built.plan built.window m on b changed →
         b.incarnation.send.fin = a.incarnation.send.fin := by
-      intro a b e m f on changed step
+      intro a b m on changed step
       cases step with
       | no_ack _ => rfl
       | ack_syn _ _ ran => cases TcpEffect.offered_syn_to_run iR iM eR eM ran; rfl

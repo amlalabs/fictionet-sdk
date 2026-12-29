@@ -101,10 +101,12 @@ theorem ack_ackData_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have next2 := inRangeFacts.next_after
   have unadvanced : ¬ c.send.una.val < ack.val := by
     rw [owed.2.1]; exact Nat.not_lt.mpr range.2
-  simp only [unadvanced, ↓reduceIte] at una2 next2
+  simp only [unadvanced, ↓reduceIte] at una2
   obtain ⟨next, una, none, iss⟩ := owed
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [next2, max2]; exact next
+  · refine UScalar.eq_of_val_eq (Nat.le_antisymm (next2.within.trans ?_) ?_)
+    · rw [next, max2, Nat.max_self]
+    · rw [max2, ← next]; exact next2.from_
   · rw [una2, max2]; exact una
   · rw [resendAck]; exact none
   · rw [iss2, una2]; exact iss

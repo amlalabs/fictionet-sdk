@@ -14,7 +14,7 @@ private theorem lower_send_mss_kept {B E : Type}
     {eRef : core.convert.AsRef E (Slice assemble.Run)} {eMut : core.convert.AsMut E (Slice assemble.Run)}
     {before after : conn.Conn B E} {mss options : U64}
     (run : icmp.Conn.lower_send_mss bRef bMut eRef eMut before mss options = ok after) :
-    RowKept after before := by
+    RowKept eMut after before := by
   unfold icmp.Conn.lower_send_mss at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -41,7 +41,7 @@ theorem limit_segment_kept {B E : Type}
     {eRef : core.convert.AsRef E (Slice assemble.Run)} {eMut : core.convert.AsMut E (Slice assemble.Run)}
     {before after : conn.Conn B E} {limit : icmp.Limit} {total header : U16}
     (run : icmp.Conn.limit_segment bRef bMut eRef eMut before limit total header = ok after) :
-    RowKept after before := by
+    RowKept eMut after before := by
   unfold icmp.Conn.limit_segment at run
   cases limit with
   | PathMtu mtu => exact «fictionet_layer_tcp.icmp.Conn.path_mtu» run

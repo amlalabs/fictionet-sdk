@@ -86,5 +86,3 @@ theorem output.Conn.plan_new_initial.erase
   Erases.of (output.Conn.plan_new_initial.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent) (output.Conn.plan_new_initial.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.output.Conn.plan_new_initial

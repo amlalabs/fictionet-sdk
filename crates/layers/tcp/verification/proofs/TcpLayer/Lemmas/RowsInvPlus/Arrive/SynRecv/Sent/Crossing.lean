@@ -300,7 +300,7 @@ theorem pathSack_crossing
       obtain ⟨-, -, -, -, hsm, hcm⟩ := RF.ts_keep
       rw [hcm, hsm]
       exact path.cong_send four live) (csendTw := fun tw => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at tw; cases tw) (opening := fun syn => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at syn; cases syn) (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_ ?_, sack.of_same_hist id rfl ?_ rfl
-    (Nat.le_refl _) rfl
+    (Nat.le_refl _)
     (fun four hf hmax => (sack.first_owed four hf hmax).elim
       (fun fast => absurd fast.1 notFast) Or.inr)
     (fun four => by
@@ -329,13 +329,11 @@ theorem pathSack_crossing
     obtain ⟨hst, -, -, -, hsm, -⟩ := RF.ts_keep
     rw [hst, hsm]
     exact old
-  · intro _
+  · intro _ places
     have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
-    change sackedBlocksSinceRto a' (entries (crossingInc inc a' x m).log) = _
-    rw [crossingInc_entries, TcpLayerTopRowSack.sackedBlocks_append a' _ _
-      (fun e he t => by rw [List.mem_singleton] at he; subst he; exact nofun)
-      (fun e he x' m' hx => by
-        rw [List.mem_singleton] at he; subst he; cases hx; exact hne)]
-    exact (TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same (h := hS')).symm
+    change TcpLayerTopRowSack.sackReport places a' (entries (crossingInc inc a' x m).log) = _
+    rw [crossingInc_entries, TcpLayerTopRowSack.sackReport_dropped places a' _ hne]
+    exact Prod.ext (TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same (h := hS')).symm
+      (TcpLayerTopAgreedSameRttFns.sackedRuns_same (places := places) (h := hS')).symm
 
 end TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing

@@ -10,7 +10,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Output.DataMssCold
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Sack.Recovery.Helpers
-import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Segment.Out.NextMss
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Plan.PassedBy
 import TcpLayer.Lemmas.Timers.Plan.StampSpent
@@ -63,12 +63,19 @@ theorem data_mss_cold_bounds {mss : U64} (run : output.Conn.data_mss_cold iR iM 
     cases stamps : row.incarnation.agreed.stamps <;> simp only [stamps] at some_ extra <;>
       (repeat' split at some_) <;> simp_all <;> omega
 
+/-- A segment that ends where reported text begins still has an octet. -/
+theorem next_mss_bounds {mss : U64} (run : output.Conn.next_mss iR iM eR eM row = ok mss) :
+    mss.val ≤ row.incarnation.agreed.send_mss.val ∧ (0 < row.incarnation.agreed.send_mss.val → 0 < mss.val) := by
+  obtain ⟨_, cold, le, some_⟩ := TcpLayerSegmentOut.next_mss_cut run
+  exact ⟨le.trans (data_mss_cold_bounds cold).1, some_ ∘ (data_mss_cold_bounds cold).2⟩
+
 /-- The segment the slow path plans is no longer than the one `data_mss` answers. -/
-theorem data_mss_cold_le {mss : U64} (run : output.Conn.data_mss_cold iR iM eR eM row = ok mss) :
+theorem next_mss_le_data {mss : U64} (run : output.Conn.next_mss iR iM eR eM row = ok mss) :
     ∃ bound, output.Conn.data_mss iR iM eR eM row = ok bound ∧ mss.val ≤ bound.val := by
   by_cases hot : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · exact ⟨_, TcpEffect.data_mss_hot iR iM eR eM row hot, (data_mss_cold_bounds run).1⟩
-  · exact ⟨mss, (TcpEffect.data_mss_cold_eq iR iM eR eM row hot).trans run, Nat.le_refl _⟩
+  · exact ⟨_, TcpEffect.data_mss_hot iR iM eR eM row hot, (next_mss_bounds run).1⟩
+  · obtain ⟨whole, cold, le, -⟩ := TcpLayerSegmentOut.next_mss_cut run
+    exact ⟨whole, (TcpEffect.data_mss_cold_eq iR iM eR eM row hot).trans cold, le⟩
 
 /-- Text that goes in a segment goes in a shorter one. -/
 theorem sendable_shorter {unsent mss shorter text some_ : U64} (positive : 0 < shorter.val) (le : shorter.val ≤ mss.val)
@@ -189,8 +196,8 @@ theorem TextFits.new_tx (goes : TextFits iR iM eR eM row) {out : output.Planned}
       unfold TcpEffect.planNewTxHasRoom at hasRoom
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hasRoom
       have left_ : (0#u64 : U64).val < _ := hasRoom.2
-      have positive := (data_mss_cold_bounds mssRun).2 goes.mssPos
-      obtain ⟨bound, longest, atMost⟩ := data_mss_cold_le mssRun
+      have positive := (next_mss_bounds mssRun).2 goes.mssPos
+      obtain ⟨bound, longest, atMost⟩ := next_mss_le_data mssRun
       have raw := TcpEffect.min64_val raw
       have : 0 < chosen.val := by
         split at sendable
@@ -224,7 +231,11 @@ theorem TextFits.new_ (goes : TextFits iR iM eR eM row) {out : output.Planned} (
   | .cold (unsent_ok := read) (cold_ok := cold) .. =>
     obtain rfl := same read
     match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp cold, passed with
-    | .limited_transmit limited, passed => exact (passed.not_limited limited).elim
+    | .awaits_ack waits _, _ | .awaits waits _, _ =>
+      have := TcpEffect.awaitsResent_iff.mp waits
+      rw [goes.una] at this
+      omega
+    | .limited_transmit (lt_ok := limited) .., passed => exact (passed.not_limited limited).elim
     | .tx (tx_ok := tx) .., passed => exact goes.new_tx passed tx
     | .initial (initial_ok := initial) .., passed =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM row _ _).mp initial with

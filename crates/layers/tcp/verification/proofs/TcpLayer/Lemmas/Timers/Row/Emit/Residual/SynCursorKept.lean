@@ -12,7 +12,7 @@ With SND.NXT at ISS the planner plans the SYN (`plan_unsent_syn`). A prepared se
 SYN there is the bare ACK of TIME-WAIT (`PlanFlagFacts.tw_ack_only`) or the standalone ACK
 `prepare` selects when `retransmission_allowed` holds the SYN,ACK back
 (`PreparedRowReady.planner_source`). Either occupies no sequence space, so `Conn::sent`
-leaves SND.NXT where it was (`SentCursor.next_val`). -/
+leaves SND.NXT where it was (`SentCursor.next_sent`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,14 +88,8 @@ theorem syn_cursor_kept_of_no_syn {B E : Type}
     (iss : row'.send.iss = row.send.iss)
     (atIss : row.send.next = row.send.iss)
     (noSyn : built.plan.flags.val.testBit 1 = false) :
-    row'.send.next = row'.send.iss := by
-  have same := end_eq_seq_of_no_syn ready flags cursor atIss noSyn
-  have next := cursor.next_val
-  rw [ite_eq_left same] at next
-  apply UScalar.eq_of_val_eq
-  change row'.incarnation.send.next.val = row'.send.iss.val
-  rw [next, iss]
-  exact congrArg UScalar.val atIss
+    row'.send.next = row'.send.iss :=
+  (cursor.next_sent.stays (end_eq_seq_of_no_syn ready flags cursor atIss noSyn)).trans (atIss.trans iss.symm)
 
 #print axioms syn_cursor_kept_of_no_syn
 

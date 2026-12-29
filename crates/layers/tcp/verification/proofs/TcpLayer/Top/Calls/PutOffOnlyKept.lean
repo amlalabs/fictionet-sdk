@@ -95,7 +95,7 @@ theorem unsent {who network tos} (offers : Offers mem now who network tos s) {wh
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (kept : RowKept row' row) :
+    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) :
     PutOffOnly mem t Q { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } :=
   put.kept ((HostKept.refl s).of_frame (.some laws place kept))
 

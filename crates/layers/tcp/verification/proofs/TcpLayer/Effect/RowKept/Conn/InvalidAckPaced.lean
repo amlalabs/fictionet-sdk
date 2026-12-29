@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.conn.Conn.invalid_ack_paced»
     {x0 : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self length = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.invalid_ack_paced_eq
 
 end TcpRowKept

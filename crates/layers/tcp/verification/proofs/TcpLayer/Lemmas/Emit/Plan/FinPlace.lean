@@ -239,7 +239,8 @@ theorem placed_new {c : conn.Conn B E} {pl : output.Plan}
     exact placed_ack iR iM eR eM ack
   | .cold (unsent := u) (cold_ok := cold) .. =>
     match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp cold with
-    | .limited_transmit (lt_ok := limited) =>
+    | .awaits_ack (ack_ok := ack) .. => exact placed_ack iR iM eR eM ack
+    | .limited_transmit (lt_ok := limited) .. =>
       refine placed_of_bit0 ?_
       generalize same : some pl = out at limited
       cases (TcpEffect.plan_limited_transmit_effect iR iM eR eM c u out).mp limited <;> cases same

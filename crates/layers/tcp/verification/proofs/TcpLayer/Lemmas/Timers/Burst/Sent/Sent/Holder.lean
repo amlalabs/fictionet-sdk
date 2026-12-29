@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Effect.Conn.SendShut
@@ -47,7 +48,7 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     exact same
   match (sent_effect iR iM eR eM row built now next).mp run with
   | .mk (timerChanged2 := changed) (self1 := s1) (self2 := s2) (self3 := s3) (self4 := s4) (self5 := s5) (self6 := s6) (self7 := s7)
-      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (ack_run := ack)
+      (resend_run := resend) (idle_run := idle) (end_run := ends) (karn_run := karn) (skip_run := skip) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) .. =>
     have e1 : holderOf s1 = holderOf row := by
       cases resend with
@@ -77,6 +78,7 @@ theorem sent_keeps_holder {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
         have same := congrArg holderOf
           (TcpLayerTopTimersBurstSent.sent_karn_fields iR iM eR eM _ _ _ _ _ _ run)
         exact same
+    obtain ⟨_, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next skip
     have e5 : (holderOf s5).1 = (holderOf s4).1 ∧ s5.incarnation.state = s4.incarnation.state ∧
         received s4 ≤ received s5 := by
       cases ack with

@@ -15,10 +15,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The release theorem of TCP over `pawsForm`. -/
 theorem tcp_meets_paws_form :
-    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (pawsForm c)
+    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (pawsForm mem c)
       tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (GivesOf mem laws c)
       (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) := by
-  have base := tcp_meets_settle_form (mem := mem) (laws := laws) (config := c.config)
+  have base := tcp_meets_settle_form (mem := mem) (laws := laws) (config := c.host mem)
     (key := c.key) (cookieKey := c.cookieKey) (deviceMtu := c.deviceMtu.val)
   refine {
     kept := fun given => have kept := given.kept; ⟨kept.allowed, kept.below, kept.above, kept.up, kept.down⟩

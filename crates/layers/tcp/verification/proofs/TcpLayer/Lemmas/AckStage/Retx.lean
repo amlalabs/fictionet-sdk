@@ -342,10 +342,8 @@ theorem AckSackStage.retx {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have dupRun := facts.duplicate_run
   have rRes := facts.row_resend
   have rCold := facts.row_cold
-  have rNext := facts.row_next
   have rBit := facts.row_limited_bit
   have pRes := facts.prepared_resend
-  have pNext := facts.prepared_next
   have pCold := facts.prepared_cold
   have pSent := facts.prepared_count
   have pLim := facts.prepared_limited

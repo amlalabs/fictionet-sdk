@@ -56,7 +56,7 @@ theorem plan_work_of_inv {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     show (row.incarnation.send.next.val - row.incarnation.send.una.val + 1) *
       (13 + 15 * row.flight.len.val + 2 * row.sacked.len.val) ≤ _
     exact Nat.mul_le_mul (by omega) (by omega)
-  · show 140 + 10 * row.sacked.len.val + _ ≤ _
+  · show 165 + 12 * row.sacked.len.val + _ ≤ _
     unfold planBound
     omega
 

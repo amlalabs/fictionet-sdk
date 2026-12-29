@@ -1,3 +1,4 @@
+import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Top.Join.InPlace.Step
 import TcpLayer.Lemmas.Data.Recv.ReceiveInPlace
 import TcpLayer.Top.Join.ResolutionHost.Consumed
@@ -41,7 +42,12 @@ theorem receive_in_place_open
     cases ran with
     | given _ _ consumed => exact .of_write laws place rfl (HeldStill.of_consume consumed)
     | nothing | refused => exact (RowsKept.of_same_back laws place rfl).taken
-  refine related.of_in_place now kept fun lasting base names => ?_
+  have places : TcpLayerSackInv.tablePlaces mem (back (some row')) = TcpLayerSackInv.tablePlaces mem s.rows :=
+    TcpLayerSackInv.tablePlaces_some laws place (by
+      cases ran with
+      | given _ _ consumed => exact (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed).runs
+      | nothing | refused => rfl)
+  refine related.of_in_place now kept places fun lasting base names => ?_
   obtain ⟨_, _, rows, _⟩ := base.witness
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_read laws (rows.1.count_ok.imp fun _ is => is.1)

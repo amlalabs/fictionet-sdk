@@ -252,13 +252,13 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     split <;> simp
   have karnInc : karn.incarnation = { stateRow.incarnation with karn := karn.incarnation.karn } := by
     rcases karnShape with h | h <;> rw [h]
+  have karnNext : karn.incarnation.send.next = seqNo := by rw [karnInc]
   have karnMax : karn.incarnation.send.max = seqNo := by rw [karnInc]; exact drainedMax
   have karnFlight : karn.flight = flightOut := by rcases karnShape with h | h <;> rw [h]
-  let pre := sentPreOffered karn plan endSeq karn.flight
+  let pre := sentPreOffered (sentWithSend karn plan endSeq karn.flight)
   have preNext : pre.incarnation.send.next = endSeq := by
     change sentNextSeq karn plan endSeq = _
     unfold sentNextSeq
-    have karnNext : karn.incarnation.send.next = seqNo := by rw [karnInc]
     simp [show plan.seq = seqNo from rfl, karnNext, endGt, endNe]
   have preMax : pre.incarnation.send.max = endSeq := by
     change sentMaxSeq karn endSeq = _
@@ -273,8 +273,8 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       rw [karnInc]; exact receiveShift
     · change karn.incarnation.recv.edge.val = karn.incarnation.recv.next.val + window.val
       rw [karnInc]; exact recvEdge
-  have ackStage : SentAckRun bRef bMut eRef eMut karn plan window endSeq
-      row.incarnation.send.max karn.flight false pre (sentAckTimerChanged karn false) :=
+  have ackStage : SentAckRun bRef bMut eRef eMut (sentWithSend karn plan endSeq karn.flight) plan window
+      row.incarnation.send.max false pre (sentAckTimerChanged karn false) :=
     .ack hasAck noSynFlag offered
   let timer1 := sentAckTimerChanged karn false
   let rto := rtoMs pre
@@ -320,7 +320,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       (.skip (fun h => (by decide : ¬ ((0#u64 : U64) > 0#u64)) h.2))
       (.no_resend resend) (.off (by unfold alive.Conn.idle_on; rw [idle])) endStage
       (.karn endNe (sent_karn_eq bRef bMut eRef eMut stateRow plan.seq endSeq row.incarnation.send.max 0#u64))
-      .no_text ackStage retrans
+      .no_text (.of_newest _ _ _ _ (karnNext.trans karnMax.symm)) ackStage retrans
       (.skip (Or.inr (Or.inr warm6))) tailRun
   have preserve9 :
       sent9.incarnation.send = pre.incarnation.send ∧

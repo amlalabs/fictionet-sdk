@@ -777,7 +777,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     apply TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := listener) rfl
     · intro ready
       exact sound.1 (TcpLayerTopTimersTickCloseRow.coldTx_close_row
-        (row := listener) ready rfl rfl rfl rfl rfl rfl rfl (le_refl _) rfl)
+        (row := listener) ready rfl rfl rfl rfl rfl rfl rfl (le_refl _) rfl (le_refl _))
     · intro ready
       exact sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
         (row := listener) ready rfl rfl (le_refl _) notRestored rfl rfl rfl rfl rfl)

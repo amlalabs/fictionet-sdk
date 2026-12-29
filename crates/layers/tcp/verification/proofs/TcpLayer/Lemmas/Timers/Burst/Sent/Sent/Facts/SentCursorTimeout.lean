@@ -118,10 +118,10 @@ theorem sent_next_le_max {B E : Type}
     sent.send.next.val ≤ sent.send.max.val := by
   obtain ⟨_, cursor⟩ := sent_cursor iR iM eR eM now old sent built run
   change sent.incarnation.send.next.val ≤ sent.incarnation.send.max.val
-  rw [cursor.next_val, cursor.max_val]
-  split
-  · exact bound.trans (Nat.le_max_right _ _)
-  · exact Nat.max_le.mpr ⟨Nat.le_max_left _ _, bound.trans (Nat.le_max_right _ _)⟩
+  change old.incarnation.send.next.val ≤ old.incarnation.send.max.val at bound
+  have within := cursor.next_sent.within
+  rw [cursor.max_val]
+  omega
 
 /-- A successful send retains its retransmission timer, allocates the actual RTO
 at this clock, or stops the timer on the first probe of a closed window. A sequence-occupying send with a FAR timer allocates a deadline

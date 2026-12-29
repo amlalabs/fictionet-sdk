@@ -31,7 +31,7 @@ private theorem kept_settings {B E : Type} {iR : core.convert.AsRef B (Slice U8)
 private theorem prepared_kept {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)} {row : conn.Conn B E}
     {agreed send settings reset} (run : TcpEffect.abortPayload iR iM eR eM row = ok (agreed, send, settings, reset)) :
-    RowKept (TcpEffect.abortPrepared row agreed send settings reset) row := by
+    RowKept eM (TcpEffect.abortPrepared row agreed send settings reset) row := by
   unfold TcpEffect.abortPayload at run
   split at run
   · obtain ⟨_, queue, run⟩ := Library.bind_ok_inv run
@@ -40,7 +40,7 @@ private theorem prepared_kept {B E : Type} {iR : core.convert.AsRef B (Slice U8)
     have tos := kept_settings queue
     exact ⟨rfl, .same rfl rfl tos, fun plain =>
       have plain' := kept.plain plain
-      ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.reset⟩⟩
+      ⟨plain'.offers, plain.enabled, plain'.agreed, plain'.lives, plain'.reset⟩, rfl⟩
   · cases Library.ok_inj run; exact .same rfl rfl rfl
 
 theorem «fictionet_layer_tcp.user.Conn.abort»
@@ -54,7 +54,7 @@ theorem «fictionet_layer_tcp.user.Conn.abort»
     {x0 : core.result.Result Unit user.CallError}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.abort coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   cases (_root_.TcpEffect.abort_effect _ _ _ _ _ _).mp h with
   | refused _ => exact .same rfl rfl rfl
   | aborted _ payload _ _ _ _ => have := prepared_kept payload; kept_facts; kept_close

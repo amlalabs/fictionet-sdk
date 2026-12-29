@@ -206,7 +206,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     have aL : LimitedMask acked := cbA.limited pL
     have aNextMax : before.send.next = before.send.max → acked.send.next = before.send.max := by
       intro e
-      rw [aNext, pNext, e]
+      rw [aNext, pNext e]
       have : ¬ before.send.max < ack := fun lt => absurd ackMax (Nat.not_le.mpr lt)
       simp only [this, ↓reduceIte]
     have ackedUna : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using aUna
@@ -322,7 +322,6 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         exact ⟨rfl, pL, fun _ => DupFast.refl _,
           fun nf f => absurd f nf⟩
     obtain ⟨aNext, aL, aDup, aEnt⟩ := dupFacts
-    have aNext' : acked.send.next = before.send.next := aNext.trans pNext
     have selFacts : TcpLayerTopCloseArriveAckSyncSpec.SackStageKept acked selected ∨
         (acked.congestion.recovery = .None ∧ selected.send = acked.send ∧
           Entered selected ∧ LimitedMask selected) := by
@@ -337,10 +336,10 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         · rw [same, none] at fast; cases fast
         · obtain ⟨-, eL, eEnt⟩ := TcpLayerTopAckStageGate.enter_sack_gate iR iM eR eM _ _ _ _ ns erun
           exact Or.inr ⟨none, sendEq, eEnt (by rw [none]; intro e; cases e) fast aL, eL aL⟩
-    have selNext : selected.send.next = before.send.next := by
+    have selNext (atMax : before.send.next = before.send.max) : selected.send.next = before.send.max := by
       rcases selFacts with same | ⟨_, sendEq, _⟩
-      · rw [same.send, aNext']
-      · rw [sendEq, aNext']
+      · rw [same.send, aNext, pNext atMax]
+      · rw [sendEq, aNext, pNext atMax]
     have selL : LimitedMask selected := by
       rcases selFacts with same | ⟨_, _, _, l⟩
       · exact aL.of_eq (by rw [same.send_cold]) same.lim_bit
@@ -366,7 +365,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · rw [keep.1, rowMax]
         rcases nextOrRecover with e | r
         · exfalso; apply ne
-          rw [rNext, selNext, e, rowMax]
+          rw [rNext, selNext e, rowMax]
         · exact r
       · rw [rowMax]; exact bound
     · by_cases bFast : before.congestion.recovery = .Fast
@@ -391,7 +390,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         have budgetEq : acked.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget :=
           duplicate.budget.trans pBudget
         refine fast_of_selected rRes rCold rNext rowCong rowMax {
-          next_eq := by rw [same.send, aNext', beforeFast.next_eq], credit_zero := ?_, budget_positive := ?_,
+          next_eq := selNext beforeFast.next_eq, credit_zero := ?_, budget_positive := ?_,
           lost_budget := ?_, first_budget := ?_ }
         · rw [same.send_cold]
           rcases duplicate.credit with ⟨e, -⟩ | e
@@ -425,8 +424,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
               partial_unseen := by rw [same.send_cold]; exact aEnt'.partial_unseen
               credit_zero := by rw [same.send_cold]; exact aEnt'.credit_zero }
           · exact ent
-        refine fast_of_selected rRes rCold rNext rowCong rowMax (entered_fast ent ?_)
-        rw [selNext, bnext]
+        refine fast_of_selected rRes rCold rNext rowCong rowMax (entered_fast ent (selNext bnext))
     · by_cases bFast : before.congestion.recovery = .Fast
       · have pFast : prepared.congestion.recovery = .Fast := pRec.trans bFast
         have noEntry : ¬ TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared seg ack :=

@@ -431,6 +431,7 @@ theorem recordsInv_after_emit
       row'.congestion.mss = row.congestion.mss ∧
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
+    (cursor : TcpLayerSackInv.SendCursor (runsLaw laws) row → TcpLayerSackInv.SendCursor (runsLaw laws) row')
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]]))
     (live : HasFourTuple row.state)
@@ -443,7 +444,7 @@ theorem recordsInv_after_emit
   exact recordsInv_after H hold
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore hmax hfirst⟩
+      rowSackCong_after_emit hs0 hcore hmax hfirst cursor⟩
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq) hretry

@@ -23,15 +23,16 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {now : U64} {nm since : Nat}
 
 /-- The segment, which opens no CLOSED row. -/
-private def Taken (old row : conn.Conn Bf Rn) : Prop :=
-  (old.incarnation.state = .Closed → row.incarnation.state = .Closed) ∧ Received old row
+private def Taken (laws : TcpStorageLaws mem) (old row : conn.Conn Bf Rn) : Prop :=
+  (old.incarnation.state = .Closed → row.incarnation.state = .Closed) ∧ Received (runsLaw laws) old row
 
-private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem Readied Taken where
+private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) :
+    ArriveSteps mem (Readied (runsLaw laws)) (Taken laws) where
   refl := .refl
   trans := .trans
   weaken ready := ⟨ready.1, ready.toReceived⟩
   after ready taken := ⟨taken.1 ∘ ready.1, ready.received taken.1 taken.2⟩
-  clocked later := .of_same rfl rfl rfl fun _ => .of_clock later
+  clocked later := .of_same rfl rfl rfl rfl fun _ => .of_clock later
   ticked := .of_tick
   seated same listens _ := .of_not (fun stands => stands.not_opening.2.1 listens) same.closed
   ended _ closed := ⟨fun _ => closed, fun _ => .inl closed⟩
@@ -39,7 +40,7 @@ private theorem ArriveSteps.rests (laws : TcpStorageLaws mem) : ArriveSteps mem 
     refine ⟨same.closed, ?_⟩
     obtain rfl | opening := TcpEffect.settle_taken_syn_opening settle
     · exact .of_row run
-    · exact fun _ rests => (opening.elim rests.stands.not_opening.2.2.1 rests.stands.not_opening.2.2.2).elim
+    · exact fun _ rests => (opening.elim rests.not_opening.2.2.1 rests.not_opening.2.2.2).elim
   predicted kept run := (kept.mono fun _ _ _ same => same.closed).and ((predicted_rows laws run).mono fun _ _ _ => And.left)
   reported same run kept _ := ⟨same.closed, .of_reported run kept⟩
 

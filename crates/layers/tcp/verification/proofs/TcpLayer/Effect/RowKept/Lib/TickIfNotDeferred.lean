@@ -26,7 +26,7 @@ theorem «fictionet_layer_tcp.tick_if_not_deferred»
     {x0 : Bool × Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.tick_if_not_deferred coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok (x0, r)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.tick_if_not_deferred_eq
 
 end TcpRowKept

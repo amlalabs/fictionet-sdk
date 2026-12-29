@@ -20,11 +20,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem OpenResolutionRel.start {s : Tcp M Bf Rn Rw Ow}
     (initial : TcpTopInvPlus mem laws config key cookieKey deviceMtu s [] [])
-    (untagged : TcpLayerTop.RowsUntagged mem s.rows) :
+    (untagged : TcpLayerTop.RowsUntagged mem s.rows) (runs : rowRuns mem s.rows = config.rowRuns) :
     OpenResolutionRel mem laws config key cookieKey deviceMtu s [] [] :=
   ⟨initial, .start fun i row ⟨_, _, _, read⟩ => (untagged i row read).2,
     _, ResolutionTrace.empty, rfl, WaitersAccounted.empty fun i row ⟨_, _, _, read⟩ =>
-      (untagged i row read).1, .nil, List.forall_mem_nil _⟩
+      (untagged i row read).1, .nil, List.forall_mem_nil _, fun _ _ _ named => (nomatch named), runs⟩
 
 variable {settled : Nat → Nat → Prop}
 
@@ -33,9 +33,9 @@ theorem OpenResolutionRelOf.with_too_big {s : Tcp M Bf Rn Rw Ow}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (next : Option fictionet_interface_datagrams.TooBig) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled { s with too_big := next } log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
   exact ⟨base.with_too_big next, { named with }, waits, trace, agrees,
-    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl), lost⟩
+    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl), lost, skips⟩
 
 theorem tcp_resolution_failed {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (now : U64) (token : U128) (nonzero : token ≠ 0#u128)

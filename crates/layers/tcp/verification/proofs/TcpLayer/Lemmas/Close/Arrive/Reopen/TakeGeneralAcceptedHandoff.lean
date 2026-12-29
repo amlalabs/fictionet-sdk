@@ -634,7 +634,7 @@ theorem AcceptedHandoff.donor_slot_inv
     (fun flagged => before.cold_mask_sound.1
       (TcpLayerTopTimersTickCloseRow.coldTx_close_row flagged run.donor_closed
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])
-        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
+        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
     (fun flagged => before.cold_mask_sound.2
       (TcpLayerTopTimersTickCloseRow.coldRx_close_row flagged
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]; rfl)

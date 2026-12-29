@@ -38,11 +38,12 @@ theorem receivedStream_events {Message : Type} : ∀ (record : List (Tagged Mess
       | _ => exact ih
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-  {cookies : Option Cookie.Tag} {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm : Nat}
+  {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
+  {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm : Nat}
   {l es : List TcpSettleEv} {done xs : List LayerEvSettle} {k : Nat} {z : Inc Msg}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg cookies settled
+  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
 
 variable (reads : HostReads cfgOf secret tolPpm cfg (before ++ toHostLog (project es) ++ after) cs cookies)
   (named : nm ∈ names (before ++ toHostLog (project es) ++ after)) (at_ : (cs nm)[k]? = some z)

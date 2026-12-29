@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.offered»
     {field : Std.U16}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.offered coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self field = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.offered_effect
 
 end TcpRowKept

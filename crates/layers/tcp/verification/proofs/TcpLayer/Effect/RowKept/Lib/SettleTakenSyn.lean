@@ -19,9 +19,9 @@ theorem «fictionet_layer_tcp.settle_taken_syn» {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {self r : conn.Conn B E} {before : conn.State} {floor : Option U64} {key : Array U8 32#usize} {micros now : U64}
     (h : _root_.fictionet_layer_tcp.settle_taken_syn iR iM eR eM self before floor key micros now = ok r) :
-    RowKept r self := by
+    RowKept eM r self := by
   obtain ⟨kept, handed, seated⟩ := TcpEffect.settle_taken_syn_run h
-  have first : RowKept kept self := by
+  have first : RowKept eM kept self := by
     unfold TcpEffect.handedOver at handed
     split at handed
     · exact Library.ok_inj handed ▸ .same rfl rfl rfl

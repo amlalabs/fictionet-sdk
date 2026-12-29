@@ -23,7 +23,7 @@ def LessonRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c
   SizedRel mem laws c s l h ∧ LessonKept c s l h
 
 theorem lesson_meets (laws : TcpStorageLaws mem) (c : TcpInit M Bf Rn Rw Ow) :
-    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf c) tcpReadingWithSettle
+    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf mem c) tcpReadingWithSettle
       TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (LessonRel mem laws c)
       (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) :=
   (sized_meets laws c).restrict_log (lesson_keeps fun rel _ run => error_keeps_lesson rel.1.1 run)
@@ -46,7 +46,7 @@ theorem LessonRel.taken (given : LessonRel mem laws c s l h) :
     LessonRel mem laws c { s with too_big := none } l h :=
   let ⟨⟨⟨rel, gives⟩, start, made, same⟩, _⟩ := given
   ⟨⟨⟨rel.with_too_big none, gives.unheld, gives.gone, gives.seated, gives.listens⟩, start, made,
-      same.rows, same.owed, same.ticks⟩,
+      same.of_frame (.refl _) rfl⟩,
     lessonKept_none rfl⟩
 
 /-- What `BelowOk` says of `learned`: it keeps the relation and leaves no lesson, a lesson told was taught by

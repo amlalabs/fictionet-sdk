@@ -240,6 +240,14 @@ theorem runsInv_mono {E : Type}
     let hb := h.within x hx
     ⟨by omega, by omega⟩⟩
 
+/-- With nothing in flight the scoreboard is empty. -/
+theorem sacked_len_zero_of_una_eq_max {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
+    (runs : RunsInv lw row.sacked (row.send.una.val + 1) row.send.max.val) (idle : row.send.una = row.send.max) :
+    row.sacked.len.val = 0 :=
+  runs_len_zero_of_eq (runsInv_mono runs (by rw [idle]; exact Nat.le_succ _) (Nat.le_refl row.send.max.val))
+
 /-! ## `assemble.Runs.clear` preserves `RunsInv` -/
 
 theorem runs_clear_inv {E : Type}

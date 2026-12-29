@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Sack.SegmentBlocks
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
@@ -654,17 +655,7 @@ theorem ack_spec_round {ds : fictionet_proto_tcp.segment.Summary}
     rcases sackArg with ⟨_, rfl⟩ | ⟨rfl, _⟩
     · exact repX.len
     · decide
-  have blocks (on : c.agreed.sack = .On) :
-      (sack.val.take sack_len.val).map TcpSegmentRfc.blk = x.seg.sackValues.flatten := by
-    have values : x.seg.sackValues = x.seg.options.filterMap TcpSegmentRfc.sackOf := by
-      unfold TcpProtoSpec.Segment.sackValues
-      refine congrArg (List.filterMap · x.seg.options) (funext fun o => ?_)
-      cases o <;> rfl
-    rw [values, ← repX.sack]
-    rcases sackArg with ⟨rfl, rfl⟩ | ⟨zero, off | zeroDecoded⟩
-    · rfl
-    · rw [off] at on; cases on
-    · rw [zero, zeroDecoded]; rfl
+  have blocks := TcpLayerSackInv.sack_read repX sackArg
   have ackLe : le32 x.seg.header.ack (UInt32.ofNat c.send.max.val) = true := by
     have cycle : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have lower : 4294967296 ≤ c.send.una.val := by

@@ -30,14 +30,14 @@ theorem LessonRel.step (given : LessonRel mem laws c s l h) {es : List TcpSettle
 
 /-- A step that keeps `GivesRel` and the arenas keeps `SizedRel`. -/
 theorem SizedRel.of_gives (given : SizedRel mem laws c s l h) {es : List TcpSettleEv} {xs : List LayerEvSettle}
-    (gives : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s' (l ++ es) (h ++ xs))
+    (gives : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s' (l ++ es) (h ++ xs))
     (arenas : ∀ start, Fixed mem start s → Fixed mem start s') :
     SizedRel mem laws c s' (l ++ es) (h ++ xs) :=
   let ⟨_, start, made, kept⟩ := given
   ⟨gives, start, made, arenas start kept⟩
 
 theorem below_ok (given : LessonRel mem laws c s l h) :
-    BelowOk (stackFns mem) (tcpTakes mem) c (LessonRel mem laws c) s l h := by
+    BelowOk mem (stackFns mem) (tcpTakes mem) c (LessonRel mem laws c) s l h := by
   refine ⟨fun who => ?_, ?_, learned_answers given, fun now => ?_, fun now token hd s₁ nonzero prepared => ?_,
     fun now token nonzero => ?_⟩
   · obtain ⟨o, back, run, left⟩ := given.1.roomOk who

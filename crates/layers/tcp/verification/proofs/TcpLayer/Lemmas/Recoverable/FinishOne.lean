@@ -5,6 +5,7 @@ import TcpProtoSpec.ResetProgress
 import TcpProtoSpec.WireRoundTrip
 import TcpProtoSpec.Progress
 import RfcFormTcpReading
+import RfcFormTcpCalls.SackedSkip
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -50,16 +51,19 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 
 variable {settled : Nat → Nat → Prop}
 
-/-- `c'` is the connection log `c` once it is finished: it goes on from `c` and has ended, and an end it adds opens no
-LISTEN. -/
+/-- `c'` is the connection log `c` once it is finished: it goes on from `c` with no text sent and has ended, and an end
+it adds opens no LISTEN. -/
 def Finishes (c c' : Inc Msg) : Prop :=
-  ended c'.proto = true ∧ (∃ more, c' = { c with own := c.own ++ more }) ∧ (c' = c ∨ nextStart c'.toConn ≠ .listen)
+  ended c'.proto = true ∧
+    (∃ more, c' = { c with own := c.own ++ more } ∧ (entries more).any Entry.sendsText = false) ∧
+    (c' = c ∨ nextStart c'.toConn ≠ .listen)
 
 theorem Finishes.of_closed {c c' : Inc Msg} {p : List Event} {t : Nat} {cause : CloseCause}
     (proto : c'.proto = p ++ [.closed t cause])
     (own : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .abort) (more : List (Ev Msg))
-    (goes_on : c' = { c with own := c.own ++ more }) : Finishes c c' := by
-  refine ⟨by rw [proto]; exact ended_snoc_closed _ _ _, ⟨more, goes_on⟩, .inr ?_⟩
+    (goes_on : c' = { c with own := c.own ++ more })
+    (quiet : (entries more).any Entry.sendsText = false := by rfl) : Finishes c c' := by
+  refine ⟨by rw [proto]; exact ended_snoc_closed _ _ _, ⟨more, goes_on, quiet⟩, .inr ?_⟩
   have last : c'.toConn.proto.getLast? = some (.closed t cause) := by
     show c'.proto.getLast? = _
     rw [proto]

@@ -68,8 +68,8 @@ theorem held_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Laye
     | still =>
       exact persist_moved H.toRel reads rows notBefore due slot (update _) le_rfl (.inl rfl) (fun _ => id) old
     | waits owes =>
-      have went := TcpLayerNothingLeft.fin_sent_lt_max reads rows.1 slot
-      have kept := TcpLayerTopTimersOfferRow.slotInv_waited clocked owes went
+      have kept := TcpLayerTopTimersOfferRow.slotInv_waited clocked owes
+        (TcpLayerNothingLeft.fin_sent_lt_max (row := row) reads rows.1 slot)
       have past := fun at_ (past : ProbePast at_ row) => probePast_waited (clock := s.clock) past
         fun four => ((rows.1.slot_wf i row slot).connected four).una_since
       obtain ⟨_, _, shape, synced⟩ := TcpEffect.waitedRow_shape (TcpEffect.clockedRow s.clock row)

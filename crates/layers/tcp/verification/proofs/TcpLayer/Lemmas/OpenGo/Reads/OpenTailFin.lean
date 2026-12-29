@@ -434,15 +434,15 @@ theorem reads_finAckOwed_open {c' : conn.Conn B E} {st : conn.State}
 
 /-- **An ACK stage that leaves SND.UNA keeps the send buffer**
 (`arrive_ack_with_sync_total_detail_spec`: `advance_una_inner` runs only on an
-ACK of new data). -/
+ACK of new data), and SND.NXT at SND.MAX stays there. -/
 theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     c2.send_buffer.len.val ≤ c.send_buffer.len.val ∧
-      (c2.send.una = c.send.una →
-        c2.send_buffer = c.send_buffer ∧ c2.send.next = c.send.next) := by
+      (c2.send.una = c.send.una → c2.send_buffer = c.send_buffer) ∧
+      (c.send.next = c.send.max → c2.send.next = c.send.max) := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -460,16 +460,15 @@ theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have a_una := (hin2 hrangeInside).una_after
-  have a_next := (hin2 hrangeInside).next_after
+  have at_max := (hin2 hrangeInside).next_after.at_max (hin2 hrangeInside).max_kept
   obtain ⟨_, _, drop, keep⟩ := hwin hrangeInside
   by_cases advances : c.send.una.val < ack.val
-  · refine ⟨by rw [(drop advances).1]; exact Nat.sub_le _ _, fun una => ?_⟩
+  · refine ⟨by rw [(drop advances).1]; exact Nat.sub_le _ _, fun una => ?_, at_max⟩
     rw [a_una, ite_eq_left advances] at una
     rw [una] at advances
     omega
   · have same := keep advances
-    rw [ite_eq_right advances] at a_next
-    exact ⟨by rw [same], fun _ => ⟨same, a_next⟩⟩
+    exact ⟨by rw [same], fun _ => same, at_max⟩
 
 theorem ack_buffer_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
@@ -477,7 +476,7 @@ theorem ack_buffer_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hu : c2.send.una = c.send.una) : c2.send_buffer = c.send_buffer :=
-  ((ack_buffer_frame lwB lwE env hgo).2 hu).1
+  (ack_buffer_frame lwB lwE env hgo).2.1 hu
 
 #print axioms ack_buffer_kept
 

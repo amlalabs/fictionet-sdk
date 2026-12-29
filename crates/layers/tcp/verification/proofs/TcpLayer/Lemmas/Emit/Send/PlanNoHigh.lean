@@ -292,6 +292,10 @@ theorem nh_new_cold {B E : Type}
       out = .Segment pl → NoHigh pl := by
     intro out run heq
     match run with
+    | .awaits_ack (ack_ok := ack) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact planAck_nh bR bM eR eM c _ ack
+    | .awaits .. => cases heq
     | .limited_transmit (lt_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; subst e
       exact nh_limited_transmit bR bM eR eM c u _ ho

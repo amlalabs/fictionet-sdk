@@ -25,7 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.crossing_syn_ack»
     {seg : arrive.Seg}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.crossing_syn_ack_effect
 
 end TcpRowKept

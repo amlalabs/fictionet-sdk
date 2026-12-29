@@ -2,12 +2,12 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_tx
 import all FictionetLayerTcp.Groups.output_Conn_plan_new_tx
-public import FictionetLayerTcpCounted.output_Conn_data_mss_cold
 public import FictionetLayerTcpCounted.output_Conn_ep_holds_new
 public import FictionetLayerTcpCounted.output_Conn_ep_repairing
 public import FictionetLayerTcpCounted.output_Conn_fin_goes
 public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.output_Conn_fits
+public import FictionetLayerTcpCounted.output_Conn_next_mss
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
 public import FictionetLayerTcpCounted.output_Conn_plan_ask
 public import FictionetLayerTcpCounted.output_Conn_sendable_counted
@@ -45,7 +45,7 @@ def output.Conn.plan_new_tx
       coreconvertAsMutESliceRunInst self unsent
   else
     let mss ←
-      output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
+      output.Conn.next_mss coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let ts_room ←
@@ -522,7 +522,7 @@ theorem output.Conn.plan_new_tx.up
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (counted : Bool)  :
     Up (fictionet_layer_tcp.output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted) (output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ecn_hold.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.next_mss.up
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.up
   have := @fictionet_layer_tcp.Counted.output.Conn.ep_holds_new.up
   have := @fictionet_layer_tcp.Counted.output.Conn.ep_repairing.up
@@ -547,7 +547,7 @@ theorem output.Conn.plan_new_tx.down
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (counted : Bool)  :
     Down (fictionet_layer_tcp.output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted) (output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ecn_hold.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.data_mss_cold.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.next_mss.down
   have := @fictionet_layer_tcp.Counted.output.Conn.ts_byte_room.down
   have := @fictionet_layer_tcp.Counted.output.Conn.ep_holds_new.down
   have := @fictionet_layer_tcp.Counted.output.Conn.ep_repairing.down
@@ -574,5 +574,3 @@ theorem output.Conn.plan_new_tx.erase
   Erases.of (output.Conn.plan_new_tx.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted) (output.Conn.plan_new_tx.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self unsent counted)
 
 end fictionet_layer_tcp.Counted
-
-counted_cost fictionet_layer_tcp.Counted.output.Conn.plan_new_tx

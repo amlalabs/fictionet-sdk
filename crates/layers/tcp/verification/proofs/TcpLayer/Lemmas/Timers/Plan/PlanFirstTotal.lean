@@ -27,6 +27,7 @@ import TcpLayer.Effect.Assemble.RunsLostEdge
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.NextMss
 import TcpLayer.Effect.Output.InitialSegmentsSent
 import TcpLayer.Effect.Congestion.InitialWindowSegments
 import TcpLayer.Effect.Output.DataMss
@@ -72,6 +73,18 @@ theorem data_mss_cold_total (row : conn.Conn B E) :
         | .Off => 4 + 8 * k := UScalar.ofNatCore_val_eq _
     obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss extra
     exact ⟨m, TcpEffect.data_mss_cold_of_run iR iM eR eM (.with_blocks hz hex hm), by omega⟩
+
+/-- `Conn::next_mss` answers for a board whose rows are counted right. -/
+theorem next_mss_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (counted : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length) :
+    ∃ mss, output.Conn.next_mss iR iM eR eM row = ok mss := by
+  obtain ⟨mss, cold, -⟩ := data_mss_cold_total iR iM eR eM row
+  obtain ⟨start, holeEnd, hole, -⟩ := first_hole_total eR eM lwE row.sacked row.incarnation.send.next
+    row.incarnation.send.max counted
+  by_cases ahead : holeEnd < row.incarnation.send.max
+  · obtain ⟨room, left, -⟩ := sub0_exists holeEnd row.incarnation.send.next
+    exact ⟨_, (TcpEffect.next_mss_effect iR iM eR eM row _).mpr (.cut cold hole ahead left)⟩
+  · exact ⟨_, (TcpEffect.next_mss_effect iR iM eR eM row _).mpr (.whole cold hole ahead)⟩
 
 theorem data_mss_total (row : conn.Conn B E) :
     ∃ m, output.Conn.data_mss iR iM eR eM row = ok m ∧ m.val ≤ row.incarnation.agreed.send_mss.val := by

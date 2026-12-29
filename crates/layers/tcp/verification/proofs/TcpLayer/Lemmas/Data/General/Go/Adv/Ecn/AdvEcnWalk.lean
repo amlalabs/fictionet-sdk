@@ -223,7 +223,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       subst hr0e
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
-      obtain ⟨learned', sk, segments, mask, hrun, hinv, -, -, hsound⟩ :=
+      obtain ⟨learned', sk, segments, mask, _, hrun, hinv, -, -, hsound, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },

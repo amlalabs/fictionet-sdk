@@ -3,12 +3,16 @@ import TcpWork.Loops.ArriveConnIngestSackBlocksLoop
 import TcpWork.Keeps.ArriveConnIngestSackBlocksLoop
 import TcpWork.Keeps.ArriveConnEpRoundCheck
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import TcpWork.Calls.AssembleRunsPruneBelow
+import TcpWork.Keeps.AssembleRunsPruneBelow
+import TcpWork.Calls.OutputConnSkipSacked
+import TcpWork.Keeps.OutputConnSkipSacked
 
 /-! # Work of `arrive.Conn.ingest_sack_blocks`
 
-The segment's at most four SACK blocks, each looked for and recorded on the
+The runs below the acknowledgment dropped, the segment's at most four SACK blocks, each looked for and recorded on the
 scoreboard (`ingest_sack_blocks_loop`, each round walking the board's runs,
-which grow by at most one a round). -/
+which grow by at most one a round), then a walk for the first hole at SND.NXT. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -21,15 +25,14 @@ most `NS` runs throughout. -/
 theorem arrive.Conn.ingest_sack_blocks_loop.work {E : Type _}
     (i1 : core.convert.AsRef E (Slice assemble.Run)) (i2 : core.convert.AsMut E (Slice
         assemble.Run))
-    (s : conn.Sending) (r : assemble.Runs E)
+    (base mx : Std.U64) (r : assemble.Runs E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (inspect_new : Bool)
-    (new_una : Std.U64)
-    (limit : Std.Usize) (last : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool)
+    (limit : Std.Usize) (last una : Std.U64) (covered : Bool) (i : Std.Usize) (learned : Bool)
     (_NE NS _NF _L : Nat) (hlimit : limit.val - i.val ≤ 4) (hruns : r.len.val + 4 ≤ NS) :
-    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 s r sack inspect_new new_una limit last covered i
+    Bounded (arrive.Conn.ingest_sack_blocks_loop i1 i2 base mx r sack inspect_new limit last una covered i
         learned)
-      (4 * (11 + 2 * seq.lift_seq.cost + 3 * seq.max64.cost + 6 * NS)) :=
-  (arrive.Conn.ingest_sack_blocks_loop_rounds_le_of i1 i2 s r sack inspect_new new_una limit last covered
+      (4 * (11 + 2 * seq.lift_seq.cost + seq.max64.cost + 6 * NS)) :=
+  (arrive.Conn.ingest_sack_blocks_loop_rounds_le_of i1 i2 base mx r sack inspect_new limit last una covered
     i learned NS (by omega)).mono (Nat.mul_le_mul_right _ hlimit)
 
 explore_def arrive.Conn.ingest_sack_blocks

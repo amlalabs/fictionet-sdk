@@ -67,19 +67,6 @@ open TcpLayerArrive (ok_inj)
 
 /-! # TcpLayerTopDataGeneralGoHost: the slot's sequence bounds, owed replies and slot_wf on the slice -/
 
-private theorem ack_slot_sequence_bounds {iss una next maximum ack : Nat}
-    (issUna : iss ≤ una) (unaNext : una ≤ next) (nextMax : next ≤ maximum)
-    (ackMax : ack ≤ maximum) (flightLimit : maximum - una ≤ 1073741826) :
-    let newUna := if una < ack then ack else una
-    let newNext := if una < ack then (if next < ack then ack else next) else next
-    iss ≤ newUna ∧ newUna ≤ newNext ∧ newNext ≤ maximum ∧ maximum - newUna ≤ 1073741826 := by
-  dsimp only
-  by_cases advances : una < ack
-  · simp only [advances, ↓reduceIte]
-    split <;> omega
-  · simp only [advances, ↓reduceIte]
-    exact ⟨issUna, unaNext, nextMax, flightLimit⟩
-
 open TcpLayerTopDataGeneralGo in
 /-- The send-side clauses of `RowsInv.slot_wf` for the processed row of the
 established receive: the `Go` tail after the ACK check leaves the SACK table, the
@@ -194,7 +181,6 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have iss := inRangeFacts.iss_kept
   have una := inRangeFacts.una_after
   have maxSeq := inRangeFacts.max_kept
-  have nextSeq := inRangeFacts.next_after
   have mw2 := inRangeFacts.max_window_after
   have f_ends := inRangeFacts.ends_kept
   have f_tbs := inRangeFacts.tx_base_sum_kept
@@ -262,10 +248,11 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have r_cg : CongestionWf c'.congestion c'.cc.cubic := by rw [e_cg, e_cc]; exact cg2
   have coordinates : c2.send.iss.val ≤ c2.send.una.val ∧ c2.send.una.val ≤ c2.send.next.val ∧
       c2.send.next.val ≤ c2.send.max.val ∧ c2.send.max.val - c2.send.una.val ≤ 1073741826 := by
-    rw [iss, una, nextSeq, maxSeq]
-    have compare : c.send.next < ack ↔ c.send.next.val < ack.val := Iff.rfl
-    simpa only [apply_ite, compare] using
-      ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 (span_of_room flightLimit)
+    obtain ⟨low, high⟩ := inRangeFacts.cursor unaNext nextMax
+    have span := span_of_room flightLimit
+    refine ⟨?_, low, high, ?_⟩
+    · rw [iss, una]; split <;> omega
+    · rw [una, maxSeq]; split <;> omega
   -- SND.UNA only rises and the FIN is kept: the octet kept for an unsent FIN stays.
   have roomSpan : c2.send.max.val - c2.send.una.val + finRoom c2.send.fin ≤ 1073741826 := by
     have before : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 := flightLimit.1

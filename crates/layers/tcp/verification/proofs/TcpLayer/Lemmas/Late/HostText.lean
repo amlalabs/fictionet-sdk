@@ -177,6 +177,7 @@ theorem SameSend.of_setting (kept : TcpLayerTopHandshakeRowSpecs.SettingPreserve
   state := kept.state
   send := kept.send
   buffer := kept.send_buffer
+  sacked := kept.sacked
   kept _ waits := waits.of_frame kept.still_due (congrArg UScalar.val kept.now).ge
     kept.ecn_hold (congrArg UScalar.val kept.timer_retx).ge (congrArg UScalar.val kept.timer_persist).le
     kept.retrans_first kept.retrans_retry kept.retrans_una

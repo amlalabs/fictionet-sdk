@@ -80,6 +80,8 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
   iss_lo : seq.CYCLE.val ≤ c.send.iss.val
   iss_le_una : c.send.iss.val ≤ c.send.una.val
   una_le_max : c.send.una.val ≤ c.send.max.val
+  una_le_next : c.send.una.val ≤ c.send.next.val
+  next_le_max : c.send.next.val ≤ c.send.max.val
   max_lim : c.send.max.val < seq.LIMIT.val
   flight_le : c.send.max.val - c.send.una.val ≤ 1073741826
   max_window_le : c.send.max_window.val ≤ 1073725440

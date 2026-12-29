@@ -24,7 +24,7 @@ theorem «fictionet_layer_tcp.output.Conn.refused_after_sent»
     {plan : output.Plan}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.refused_after_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.refused_after_sent_effect
 
 end TcpRowKept

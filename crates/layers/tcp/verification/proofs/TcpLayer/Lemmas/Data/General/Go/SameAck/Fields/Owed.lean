@@ -154,7 +154,6 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have inRangeFacts := inside range
   have iss2 := inRangeFacts.iss_kept
   have next2 := inRangeFacts.next_after
-  simp only [Nat.not_lt.mpr unadvanced, ↓reduceIte] at next2
   dsimp only [Fld.holds]
   intro _ r hr
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
@@ -185,7 +184,12 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       TcpLayerTopDataGeneralGoAckDataKept.go_slice_ackData_kept lwB lwE env hm hwf hruns hroom hle
         hedge hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hsendA⟩)
   · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
-    rw [vsend, next2, iss2]; exact hn
+    have una2 := inRangeFacts.una_after
+    rw [ite_eq_right (Nat.not_lt.mpr unadvanced)] at una2
+    have low : c.send.next.val ≤ c.send.una.val := hn ▸ env.iss_le_una
+    rw [vsend, iss2, ← hn]
+    exact UScalar.eq_of_val_eq (Nat.le_antisymm
+      ((next2.quiet fun _ => low).resolve_right fun moved => Nat.lt_irrefl _ (una2 ▸ moved.1)) next2.from_)
 
 #print axioms same_ack_owed_sync_slice
 

@@ -297,8 +297,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
   case timer_resend_cursor =>
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)
     exact timeoutResendCursor_of_kept h (fun f => (hs .state (by decide)) ▸ f) (by rw [econg])
-      (hs .sendUna (by decide)) (hs .sendNext (by decide)) (hs .sendMax (by decide)) (hs .sendIss (by decide))
-      (hx .resend (by decide)) (hx .timerResent (by decide)).1 (hx .timerResent (by decide)).2
+      (hs .sendUna (by decide)) (hs .sendNext (by decide)) (hs .sendIss (by decide))
+      (hx .resend (by decide)) (hx .timerResent (by decide)).1
   case cwnd_floor =>
     exact cwndFloor_of_same h (hs .state (by decide)) (hs .congestion (by decide))
   case first_syn_ack =>

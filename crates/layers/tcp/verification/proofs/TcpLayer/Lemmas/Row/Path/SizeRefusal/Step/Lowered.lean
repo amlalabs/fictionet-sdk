@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Sack.SkipsReported
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsHost
@@ -81,7 +82,8 @@ theorem size_refusal_send_lowered_step
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       (∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6) ∧
-      TcpLayerTopTimersRowUnsentCond.LossesDue es' := by
+      TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
+      TcpLayerTopRowsInvPlus.SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
   intro m r
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
@@ -533,6 +535,7 @@ theorem size_refusal_send_lowered_step
     ⟨w, hslot'', by rw [rowShape]⟩, fun e here => by
       obtain rfl | here := List.mem_cons.mp here
       · trivial
-      · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here; trivial⟩
+      · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here; trivial,
+    fun skips => skips.append H' (sizeCalls_sendsNoText nm inc.pair t limit.val tx more current)⟩
 
 end TcpLayerSizeRefusal

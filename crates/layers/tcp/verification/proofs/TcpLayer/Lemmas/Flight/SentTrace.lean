@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleSent
 import TcpLayer.Effect.Output.Probing
@@ -107,7 +108,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
       (self4 := self4) (self5 := self5) (self6 := self6) (self7 := self7)
       (dataEnd := dataEnd) (endSeq := endSeq) (idle := idle) (timerChanged2 := changed)
       (repair_run := repair) (resend_run := resend) (idle_run := idleRun) (end_run := ends)
-      (karn_run := karn) (flight_record_run := record) (ack_run := ack)
+      (karn_run := karn) (flight_record_run := record) (skip_run := skip) (ack_run := ack)
       (retrans_run := retrans) (syn_fin_cold_run := cold) (tail_run := tail) =>
     have k1 : Kept { before with flight := f0, incarnation.wait_v6 := 0#u128 } self1 := by
       cases resend with
@@ -179,6 +180,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
         exact Kept.of_eq
           (TcpLayerTopTimersBurstSent.sent_karn_fields iR iM eR eM _ _ _ _ _ _ applied)
           ⟨rfl, rfl, rfl⟩
+    obtain ⟨_, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next skip
     have stage5 : self5.flight = f1 ∧
         self5.incarnation.send.una = self4.incarnation.send.una ∧
         self5.incarnation.send.iss = self4.incarnation.send.iss ∧

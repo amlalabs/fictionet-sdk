@@ -5,7 +5,7 @@ import TcpLayer.Effect.Output.FinUnsent
 /-! # `Conn::plan_ecn_hold`, the one place proofs read it
 
 `plan_ecn_hold` plans what to emit while ECN timer hold restricts new
-transmissions: it computes `data_mss_cold`, `ts_byte_room`, and
+transmissions: it computes `next_mss`, `ts_byte_room`, and
 `retransmit_room = seq.sub0 send.max send.next`. When all of `retransmit_room`,
 `unsent`, `mss`, and `ts_room` are positive and the clamped `sendable_unsent`
 `text` is positive, it emits a data segment (carrying FIN when `fin_sent ∧
@@ -66,7 +66,7 @@ inductive PlanEcnHoldTail (self : conn.Conn B E) (unsent : U64) : output.Planned
 /-- What a run of `plan_ecn_hold` answers. -/
 inductive PlanEcnHoldRun (self : conn.Conn B E) (unsent : U64) : output.Planned → Prop
   | data {mss tsRoom retransmitRoom avail smin text : U64} {fg : Bool}
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (room_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.next = ok retransmitRoom)
       (can_send : ecnHoldCanSend retransmitRoom unsent mss tsRoom = true)
@@ -81,7 +81,7 @@ inductive PlanEcnHoldRun (self : conn.Conn B E) (unsent : U64) : output.Planned 
               (arrive.ACK ||| arrive.PSH) ||| arrive.FIN
             else arrive.ACK ||| arrive.PSH })
   | zero_text {mss tsRoom retransmitRoom avail smin text : U64} {out : output.Planned}
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (room_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.next = ok retransmitRoom)
       (can_send : ecnHoldCanSend retransmitRoom unsent mss tsRoom = true)
@@ -92,7 +92,7 @@ inductive PlanEcnHoldRun (self : conn.Conn B E) (unsent : U64) : output.Planned 
       (tail_run : PlanEcnHoldTail iR iM eR eM self unsent out) :
       PlanEcnHoldRun self unsent out
   | no_room {mss tsRoom retransmitRoom : U64} {out : output.Planned}
-      (mss_ok : output.Conn.data_mss_cold iR iM eR eM self = ok mss)
+      (mss_ok : output.Conn.next_mss iR iM eR eM self = ok mss)
       (ts_ok : output.Conn.ts_byte_room iR iM eR eM self = ok tsRoom)
       (room_ok : seq.sub0 self.incarnation.send.max self.incarnation.send.next = ok retransmitRoom)
       (cannot_send : ecnHoldCanSend retransmitRoom unsent mss tsRoom = false)
@@ -336,7 +336,7 @@ theorem plan_ecn_hold_of_run {self : conn.Conn B E} {unsent : U64} {out : output
 /-- Equation of `plan_ecn_hold` with its `Fin` match folded into `finAlreadySent`. -/
 theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
     output.Conn.plan_ecn_hold iR iM eR eM self unsent = (do
-      let mss ← output.Conn.data_mss_cold iR iM eR eM self
+      let mss ← output.Conn.next_mss iR iM eR eM self
       let ts_room ← output.Conn.ts_byte_room iR iM eR eM self
       let retransmit_room ← seq.sub0 self.incarnation.send.max self.incarnation.send.next
       if (((retransmit_room > 0#u64) && (unsent > 0#u64)) && (mss > 0#u64)) &&

@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace TcpProtoSpec.HostCalls
 
 variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-  {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
+  {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
 
 @[simp] theorem resolutions_append (l extra : List (CallsEv Message)) :
     resolutions (l ++ extra) = resolutions l ++ resolutions extra :=
@@ -65,22 +65,30 @@ theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : Res
       obtain rfl := List.mem_singleton.mp member
       rfl)
 
+/-- A resolution callback sends nothing. -/
+theorem HostSackedSkipOk.resolution {log : List (CallsEv Message)} {e : ResolutionEvent}
+    (skips : HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns log cookies) :
+    HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns (log ++ [.resolution e]) cookies := by
+  unfold HostSackedSkipOk
+  rwa [toHostLog_append, show toHostLog [CallsEv.resolution (Message := Message) e] = [] from rfl, List.append_nil]
+
 /-- The joined RFC licenses a failure's reports using the earlier live wait
 of each named TCP record. -/
 theorem allowed_resolution_failed {log : List (CallsEv Message)} {waits : Nat → Option Nat}
     {token : Nat} {names : List Nat}
     (base : (form Message cfgOf secret tolPpm cfg cookies settled).Allowed log)
     (trace : ResolutionTrace (resolutions log) waits)
+    (skips : HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns log cookies)
     (valid : (ResolutionEvent.failed token names).valid waits) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).Allowed
+    (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).Allowed
       (log ++ [.resolution (.failed token names)]) := by
   refine ⟨allowed_resolution_snoc (.failed token names) base,
-    resolutionWaitStep waits (.failed token names), ?_⟩
+    ⟨resolutionWaitStep waits (.failed token names), ?_⟩, skips.resolution⟩
   rw [resolutions_append]
   exact trace.snoc valid
 
 theorem resolution_latest (log : List (CallsEv Message)) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).latest log =
+    (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).latest log =
       (form Message cfgOf secret tolPpm cfg cookies settled).latest log := by
   induction log with
   | nil => rfl
@@ -89,7 +97,7 @@ theorem resolution_latest (log : List (CallsEv Message)) :
     rfl
 
 theorem resolution_clock (log : List (CallsEv Message)) (now : Aeneas.Std.U64) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).clock log now =
+    (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).clock log now =
       (form Message cfgOf secret tolPpm cfg cookies settled).clock log now := by
   rw [Rfc.clock, Rfc.clock, resolution_latest]
 
@@ -110,12 +118,17 @@ theorem resolutionTrace_own_suffix {log suffix : List (CallsEv Message)} {waits 
     | _ => exact ⟨prior, by simpa only [resolutions, List.filterMap_cons, List.filterMap_nil,
              List.append_nil] using before⟩
 
-theorem recoverable_with_resolution {log : List (CallsEv Message)} {t : Nat}
-    {waits : Nat → Option Nat} (trace : ResolutionTrace (resolutions log) waits)
-    (before : (form Message cfgOf secret tolPpm cfg cookies settled).Recoverable log t) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).Recoverable log t := by
-  obtain ⟨suffix, own, time, finished⟩ := before
-  exact ⟨suffix, own, time, finished, resolutionTrace_own_suffix trace own⟩
+/-- Own events that finish the log in the form with every name settled finish it in this one. -/
+theorem finished_with_resolution {log suffix : List (CallsEv Message)}
+    (allowed : (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).Allowed log)
+    (own : ∀ e ∈ suffix, (form Message cfgOf secret tolPpm cfg cookies settled).Own e)
+    (finished : (form Message cfgOf secret tolPpm cfg cookies fun _ _ => True).Finished (log ++ suffix))
+    (skips : HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns (log ++ suffix) cookies) :
+    (formWithResolution Message cfgOf secret tolPpm cfg sackRuns cookies settled).Finished (log ++ suffix) := by
+  obtain ⟨⟨_, _, _, _, _, _, _, strict⟩, ⟨_, trace⟩, _⟩ := allowed
+  obtain ⟨host, owed, reports, ordered, icmp, throttle, path, _⟩ := finished
+  exact ⟨⟨host, owed, reports, ordered, icmp, throttle, path, hostReceiveRefusedOk_append strict fun e member =>
+    CallsEv.receiveQuiet_of_above_nil (own e member).2⟩, resolutionTrace_own_suffix trace own, skips⟩
 
 #print axioms allowed_resolution_failed
 

@@ -306,7 +306,7 @@ theorem tick_row_r2_rel_with_timing_cs
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]; simp [cleared])
-      (by rw [hrowF]))
+      (by rw [hrowF]) (by rw [hrowF]; simp [cleared]))
     (fun ha hc => coldRx_close_row (row := cleared) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF])
       (by rw [hrowF]; simp [cleared])

@@ -70,19 +70,29 @@ inductive SentKarnRun (self3 : conn.Conn B E) (plan : output.Plan) (endSeq prevM
       (karn_ok : output.Conn.sent_karn iR iM eR eM self3 plan.seq endSeq prevMax now = ok self4) :
       SentKarnRun self3 plan endSeq prevMax now self4
   | skip (skip : endSeq = plan.seq) : SentKarnRun self3 plan endSeq prevMax now self3
-/-- Stage 6 of `Conn::sent`: advancing `send.next`/`send.max`/`flight` and calling `offered_syn` or `offered` on `ACK`. -/
-inductive SentAckRun (self4 : conn.Conn B E) (plan : output.Plan) (window : U16) (endSeq prevMax : U64)
-    (f1 : flight.Flight E) (idle : Bool) : conn.Conn B E → Bool → Prop
-  | no_ack (no_ack : (plan.flags &&& arrive.ACK) = 0#u8) :
-      SentAckRun self4 plan window endSeq prevMax f1 idle (sentWithSend self4 plan endSeq f1) idle
+/-- Stage 6 of `Conn::sent`: SND.NXT moves past the text the peer reported since the timeout. -/
+inductive SentSkipRun (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : conn.Conn B E → Prop
+  | skips {moved : conn.Conn B E} (skips : sentSkips self4 plan endSeq = true)
+      (skip_ok : output.Conn.skip_sacked iR iM eR eM self4 = ok moved) : SentSkipRun self4 plan endSeq moved
+  | stays (stays : sentSkips self4 plan endSeq = false) : SentSkipRun self4 plan endSeq self4
+/-- A row at SND.MAX has no reported text ahead of the segment it sends. -/
+theorem SentSkipRun.of_newest {self4 : conn.Conn B E} {plan : output.Plan} {endSeq : U64} {f1 : flight.Flight E}
+    (newest : self4.incarnation.send.next = self4.incarnation.send.max) :
+    SentSkipRun iR iM eR eM (sentWithSend self4 plan endSeq f1) plan endSeq (sentWithSend self4 plan endSeq f1) := by
+  refine .stays ?_
+  by_cases empty : endSeq = plan.seq <;> simp [sentSkips, sentNextSeq, sentMaxSeq, empty, newest]
+/-- Stage 6 of `Conn::sent`: calling `offered_syn` or `offered` on `ACK`. -/
+inductive SentAckRun (moved : conn.Conn B E) (plan : output.Plan) (window : U16) (prevMax : U64)
+    (idle : Bool) : conn.Conn B E → Bool → Prop
+  | no_ack (no_ack : (plan.flags &&& arrive.ACK) = 0#u8) : SentAckRun moved plan window prevMax idle moved idle
   | ack_syn {self5 : conn.Conn B E} (has_ack : (plan.flags &&& arrive.ACK) ≠ 0#u8)
       (has_syn : (sentSynFin plan &&& arrive.SYN) ≠ 0#u8)
-      (offered_ok : arrive.Conn.offered_syn iR iM eR eM (sentPreOfferedSyn self4 plan endSeq prevMax f1) window = ok self5) :
-      SentAckRun self4 plan window endSeq prevMax f1 idle self5 (sentAckTimerChanged self4 idle)
+      (offered_ok : arrive.Conn.offered_syn iR iM eR eM (sentPreOfferedSyn moved plan prevMax) window = ok self5) :
+      SentAckRun moved plan window prevMax idle self5 (sentAckTimerChanged moved idle)
   | ack {self5 : conn.Conn B E} (has_ack : (plan.flags &&& arrive.ACK) ≠ 0#u8)
       (no_syn : (sentSynFin plan &&& arrive.SYN) = 0#u8)
-      (offered_ok : arrive.Conn.offered iR iM eR eM (sentPreOffered self4 plan endSeq f1) window = ok self5) :
-      SentAckRun self4 plan window endSeq prevMax f1 idle self5 (sentAckTimerChanged self4 idle)
+      (offered_ok : arrive.Conn.offered iR iM eR eM (sentPreOffered moved) window = ok self5) :
+      SentAckRun moved plan window prevMax idle self5 (sentAckTimerChanged moved idle)
 /-- Stage 6 of `Conn::sent`: updating cold-flight tracking, `last_send`, and the retransmission timer and limits. -/
 inductive SentRetransRun (self self5 : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) (timerChanged : Bool) :
     conn.Conn B E → Bool → Prop
@@ -132,7 +142,7 @@ inductive SentTailRun (self7 : conn.Conn B E) (plan : output.Plan) (now : U64) (
       SentTailRun self7 plan now idle timerChanged2 (sentFinalRow self9 moreText)
 /-- What a run of `Conn::sent` on `self` after transmitting `built` at `now` answers. -/
 inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : conn.Conn B E → Prop
-  | mk {f0 f1 : flight.Flight E} {self1 self2 self3 self4 self5 self6 self7 out : conn.Conn B E}
+  | mk {f0 f1 : flight.Flight E} {self1 self2 self3 self4 moved self5 self6 self7 out : conn.Conn B E}
       {dataEnd endSeq : U64} {idle timerChanged1 timerChanged2 : Bool}
       (repair_run : SentRepairRun eR eM self built.plan f0)
       (resend_run : SentResendRun iR iM eR eM { self with flight := f0, incarnation.wait_v6 := 0#u128 } built.plan self1)
@@ -141,7 +151,8 @@ inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : co
         (sentRepairsFin self built.plan) (decide (built.plan.seq < self.incarnation.send.max)) self3 dataEnd endSeq)
       (karn_run : SentKarnRun iR iM eR eM self3 built.plan endSeq self.incarnation.send.max now self4)
       (flight_record_run : SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq now f1)
-      (ack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max f1 idle self5 timerChanged1)
+      (skip_run : SentSkipRun iR iM eR eM (sentWithSend self4 built.plan endSeq f1) built.plan endSeq moved)
+      (ack_run : SentAckRun iR iM eR eM moved built.plan built.window self.incarnation.send.max idle self5 timerChanged1)
       (retrans_run : SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1 self6 timerChanged2)
       (syn_fin_cold_run : SentSynFinColdRun iR iM eR eM self6 built.plan self.incarnation.send.max endSeq now self7)
       (tail_run : SentTailRun iR iM eR eM self7 built.plan now idle timerChanged2 out) :
@@ -263,7 +274,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
          .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
          by simp [sentRepairsFin, sentRepairReady, *]⟩)
   subst hr0; subst ha0; subst hcg0; subst hfin0
-  simp only [uncurry_apply_pair] at h
+  rw [uncurry_apply_pair] at h
   obtain ⟨b1, hb1_eq, h⟩ := Library.bind_ok_inv h
   have hb1 : b1 = isNoResend self.incarnation.resend := by
     cases hres : self.incarnation.resend <;> (rw [hres, Result.ok.injEq] at hb1_eq; exact hb1_eq.symm)
@@ -282,8 +293,12 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         cases b2 with
         | false => simp only [Bool.false_eq_true, ↓reduceIte] at hc1; exact .resent_empty hno htxt hb2 hc1
         | true => simp only [↓reduceIte, Result.ok.injEq] at hc1; subst hc1; exact .waits hno htxt hb2
-  simp only [lift, bind_ok] at h
+  obtain ⟨_, bits, h⟩ := Library.bind_ok_inv h
+  obtain ⟨_, masked, h⟩ := Library.bind_ok_inv h
+  obtain rfl := Library.ok_inj bits
+  obtain rfl := Library.ok_inj masked
   obtain ⟨idle, hidle, h⟩ := Library.bind_ok_inv h
+  simp only [lift, bind_ok] at h
   obtain ⟨self2, hidle_sent, h⟩ := Library.bind_ok_inv h
   have hidle_run : SentIdleRun iR iM eR eM self1 built.plan now idle self2 := by
     cases idle with
@@ -337,21 +352,27 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       obtain ⟨rfl, rfl⟩ := hfrec
       exact ⟨rfl, .kept fun both => hgt both.1⟩
   simp only [uncurry_apply_pair] at h
+  obtain ⟨moved, hskip, h⟩ := Library.bind_ok_inv h
+  have hskip_run : SentSkipRun iR iM eR eM (sentWithSend self4 built.plan endSeq f1) built.plan endSeq moved := by
+    split at hskip
+    · exact .skips ‹_› hskip
+    · cases Library.ok_inj hskip
+      exact .stays (Bool.eq_false_iff.mpr ‹_›)
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have hack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max f1 idle self5 timerChanged1 := by
+  have hack_run : SentAckRun iR iM eR eM moved built.plan built.window self.incarnation.send.max idle self5 timerChanged1 := by
     by_cases haf : (built.plan.flags &&& arrive.ACK) = 0#u8
     · simp only [bne_eq_false_iff_eq.mpr haf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hack
       obtain ⟨rfl, rfl⟩ := hack; exact .no_ack haf
     · simp only [bne_iff_ne.mpr haf, ↓reduceIte] at hack
-      rw [ack_timer_step_eq self4 idle, bind_ok] at hack; simp only [uncurry_apply_pair] at hack
+      rw [ack_timer_step_eq moved idle, bind_ok] at hack; simp only [uncurry_apply_pair] at hack
       obtain ⟨c, hc, hok⟩ := Library.bind_ok_inv hack; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
       by_cases hsf : (sentSynFin built.plan &&& arrive.SYN) = 0#u8
       · have hne := bne_eq_false_iff_eq.mpr hsf; simp only [sentSynFin] at hne
         simp only [hne, Bool.false_eq_true, ↓reduceIte] at hc; exact .ack haf hsf hc
       · have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
         simp only [hne, ↓reduceIte] at hc
-        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq f1)
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered moved)
           built.plan.seq self.incarnation.send.max, bind_ok] at hc
         exact .ack_syn haf hsf hc
   obtain ⟨tuple, hretrans, h⟩ := Library.bind_ok_inv h
@@ -483,7 +504,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       rw [← Library.ok_inj h]
       simp [sentFinalRow, sentClearsOwes]
     subst hout
-    exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
+    exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hskip_run hack_run hretrans_run hsf_cold_run
       (.mk hunsent harm_run hsettle_run hmore_run)
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -503,7 +524,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   simp only [uncurry_apply_pair] at h
   rw [hr9, hka1, hr10, sent_final_owes_after_matches iR iM eR eM self9 _ b9 b10 b11 rfl hb9 hb10 hb11] at h
   have hout := Library.ok_inj h; subst hout
-  exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
+  exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hskip_run hack_run hretrans_run hsf_cold_run
     (.mk hunsent harm_run hsettle_run hmore_run)
 
 /-- The row `mid` before the retransmission timer is armed: `self5`, or `self5` with the text recorded. -/
@@ -552,9 +573,9 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   unfold output.Conn.sent
   match run with
   | .mk (f0 := f0) (f1 := f1) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4)
-      (self5 := self5) (self6 := self6) (self7 := self7) (dataEnd := dataEnd) (endSeq := endSeq)
+      (moved := moved) (self5 := self5) (self6 := self6) (self7 := self7) (dataEnd := dataEnd) (endSeq := endSeq)
       (idle := idle) (timerChanged1 := timerChanged1) (timerChanged2 := timerChanged2)
-      hrep hres hidle hend hkarn hfrec hack hretrans hsf_cold
+      hrep hres hidle hend hkarn hfrec hskip hack hretrans hsf_cold
       (.mk (unsent := unsent) (moreText := moreText) (self8 := self8) (self9 := self9)
         hunsent harm hsettle hmore) =>
     have hde : built.plan.seq + built.plan.text = ok dataEnd := by
@@ -567,7 +588,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
           (recovery : self.incarnation.congestion.recovery = mode) :
           { self.incarnation.congestion with recovery := mode } = self.incarnation.congestion := by
         rw [← recovery]
-      clear hres hidle hend hkarn hfrec hack hretrans hsf_cold hunsent harm hsettle hmore
+      clear hres hidle hend hkarn hfrec hskip hack hretrans hsf_cold hunsent harm hsettle hmore
       by_cases before : built.plan.seq < self.incarnation.send.max
       · by_cases text : built.plan.text > 0#u64
         case' neg =>
@@ -734,13 +755,18 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       | recorded hgt fresh hf2 =>
         simp only [hgt, ↓reduceIte, max64_eq, bind_ok, fresh, once_step_eq, hf2, sentMaxSeq]
     rw [bind_ok]; simp only [uncurry_apply_pair]
+    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok moved)).trans ?_
+    · match hskip with
+      | .skips skips moves => exact (ite_eq_left skips).trans moves
+      | .stays stays => exact ite_eq_right (Bool.eq_false_iff.mp stays)
+    rw [bind_ok]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self5, timerChanged1))).trans ?_
     · match hack with
       | .no_ack haf => simp only [bne_eq_false_iff_eq.mpr haf, Bool.false_eq_true, ↓reduceIte]
       | .ack_syn haf hsf hof =>
         have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
         simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok, uncurry_apply_pair, hne]
-        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq f1)
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered moved)
           built.plan.seq self.incarnation.send.max, bind_ok]
         simp only [uncurry_apply_pair, hof, bind_ok]
       | .ack haf hsf hof =>

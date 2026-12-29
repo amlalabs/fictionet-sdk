@@ -167,7 +167,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             (hent2.trans (congrArg (· ++ [.negativeAdvice t]) hent) |>.trans (List.append_assoc _ _ _))))
           (fun hold =>
           rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff
-            (rowRecords_heard hold hsr kept.limited kept.iw) hsr hle rfl hnc (unrefused_of_on refusal)
+            (rowRecords_heard hold hsr kept.limited kept.iw) (hRowsPlus.1.slot_wf at_ row hslot).sack_board hsr hle rfl
+            hnc (unrefused_of_on refusal)
             rfl hent rfl hent2 hnest
             env.una_iss hsent sendMax prior owed noFin)
           (OrphanDeadlineStep.of_state notWait)
@@ -219,7 +220,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         exact old.of_snoc (row' := row') (inc' := inc')
           (expiry := fun _ => .of_not_silent (TcpLayerSynExpiry.not_silent_of_appended_receive hent))
           (fun hold =>
-          rowRecords_synRecv_retry eff (rowRecords_heard hold hsr kept.limited kept.iw) hsr hle rfl hnc
+          rowRecords_synRecv_retry eff (rowRecords_heard hold hsr kept.limited kept.iw)
+            (hRowsPlus.1.slot_wf at_ row hslot).sack_board hsr hle rfl hnc
             (unrefused_of_on refusal) rfl hent hnest env.una_iss hsent
             sendMax prior owed noFin
             (r1Row_synRecv_retry eff (rowRecords_heard hold hsr kept.limited kept.iw).1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))

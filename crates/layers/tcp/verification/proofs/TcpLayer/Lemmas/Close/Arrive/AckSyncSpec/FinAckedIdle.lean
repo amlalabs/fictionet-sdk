@@ -69,7 +69,7 @@ theorem fin_acked_idle (wf : RowSlotWfWith laws config matched c) (cold : ColdMa
     · rename_i still
       rw [same still]
       exact fin.2 acked
-  · have next := (facts.cursor low high inside.2).1
+  · have next := (facts.cursor low high).1
     have transition := facts.fin_transition.2 (by simp only [sent]; exact decide_eq_true (una ▸ acked))
     rcases state with closing | last
     · have fin : c2.incarnation.send.fin = .Sent at_ := (transition.2.1 closing).2.2.2.2.2.1.trans sent

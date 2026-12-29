@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.NextSent
 import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
@@ -473,7 +474,7 @@ theorem sent_halfOpen_retrans {B E : Type}
     (c1.incarnation.retrans.retransmissions = 0#u8 ∨
       TcpEffect.resendLimits c1.incarnation.retrans = TcpEffect.resendLimits c.incarnation.retrans) := by
   cases (TcpEffect.sent_effect iR iM eR eM c built now c1).mp h with
-  | mk repair_run resend_run idle_run end_run karn_run _ ack_run retrans_run cold_run tail_run =>
+  | mk repair_run resend_run idle_run end_run karn_run _ skip_run ack_run retrans_run cold_run tail_run =>
     have h1 : ∀ {a b : conn.Conn B E}, TcpEffect.SentResendRun iR iM eR eM a built.plan b →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
@@ -538,19 +539,21 @@ theorem sent_halfOpen_retrans {B E : Type}
       | skip _ => exact ⟨rfl, rfl, rfl, rfl⟩
       | karn _ hk => rw [sent_karn_fields iR iM eR eM a b _ _ _ _ hk]; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨s4_st, s4_op, s4_fin, s4_rt⟩ := h4 karn_run
-    have h5 : ∀ {a b : conn.Conn B E} {es pm : U64} {f1 : flight.Flight E} {id tc : Bool},
-        TcpEffect.SentAckRun iR iM eR eM a built.plan built.window es pm f1 id b tc →
+    have h5 : ∀ {a moved b : conn.Conn B E} {es pm : U64} {f1 : flight.Flight E} {id tc : Bool},
+        TcpEffect.SentSkipRun iR iM eR eM (TcpEffect.sentWithSend a built.plan es f1) built.plan es moved →
+        TcpEffect.SentAckRun iR iM eR eM moved built.plan built.window pm id b tc →
         b.incarnation.state = a.incarnation.state ∧ b.incarnation.opened = a.incarnation.opened ∧
         b.incarnation.send.fin = a.incarnation.send.fin ∧
         TcpEffect.resendLimits b.incarnation.retrans = TcpEffect.resendLimits a.incarnation.retrans := by
-      intro a b es pm f1 id tc hr
+      intro a moved b es pm f1 id tc skip hr
+      obtain ⟨_, rfl, -⟩ := sent_skip_next skip
       cases hr with
       | no_ack _ => exact ⟨rfl, rfl, rfl, rfl⟩
       | ack_syn _ _ hoff =>
         cases TcpEffect.offered_syn_to_run iR iM eR eM hoff; exact ⟨rfl, rfl, rfl, rfl⟩
       | ack _ _ hoff =>
         cases TcpEffect.offered_to_run iR iM eR eM hoff; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨s5_st, s5_op, s5_fin, s5_rt⟩ := h5 ack_run
+    obtain ⟨s5_st, s5_op, s5_fin, s5_rt⟩ := h5 skip_run ack_run
     have harm_fields : ∀ (x y z : conn.Conn B E) (es rto : U64) (tm : Bool),
         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.state = z.incarnation.state ∧
         (TcpEffect.sentArmRow x y z built.plan es now rto tm).incarnation.opened = z.incarnation.opened ∧

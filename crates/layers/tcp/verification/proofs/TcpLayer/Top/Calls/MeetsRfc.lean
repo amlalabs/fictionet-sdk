@@ -45,10 +45,10 @@ theorem tcp_meets_rfc_named {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn 
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
       ∀ c, MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val)
-        (tcpForm c.config c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
+        (tcpForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
         TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
         (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) :=
-  ⟨fun c => TcpRel mem laws c.config c.key c.cookieKey c.deviceMtu.val, tcp_starts mem laws counts,
+  ⟨fun c => TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val, tcp_starts mem laws counts,
     fun _ => tcp_meets_open_resolution_with_settle⟩
 
 /-- **What TCP does in its two traits, in the host calls of RFC 9293 3.9.1 and in its reports is

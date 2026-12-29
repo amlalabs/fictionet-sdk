@@ -32,7 +32,7 @@ theorem «fictionet_layer_tcp.plan_row»
     {r : conn.Conn B E}
     {x2 : output.Built}
     (h : _root_.fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key micros built now = ok (x0, r, x2)) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.plan_row_eq
 
 end TcpRowKept

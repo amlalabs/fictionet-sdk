@@ -28,6 +28,7 @@ import TcpLayer.Effect.Arrive.AdvanceUnaInner
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Lemmas.Congestion.HyStartOnly
 import TcpLayer.Effect.Arrive.HoldEnd
+import TcpLayer.Effect.Arrive.IngestSackBlocks
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -515,41 +516,13 @@ theorem handle_ece_gate (x d : conn.Conn B E)
 theorem ingest_gate (x d : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (insp : Bool) (newUna : U64) (l : Bool)
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len insp newUna = ok (l, d)) :
-    d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
+    d.incarnation.resend = x.incarnation.resend ∧
       d.send_cold = { x.send_cold with ep_seg_sent := d.send_cold.ep_seg_sent } ∧
       (d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ d.send_cold.ep_seg_sent = 0#u64) ∧
       limBit d = limBit x ∧ d.congestion = x.congestion ∧ iwBit d = iwBit x := by
-  unfold arrive.Conn.ingest_sack_blocks at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨limit, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, r, cov, lr⟩, hloop, h⟩ := bind_ok_inv h
-  have hs : s = x.incarnation.send :=
-    ingest_loop_send eR eM x.incarnation.send sack insp newUna limit _ _ 0#usize x.sacked false false _
-      rfl hloop
-  subst hs
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨r1, b⟩, hrb, h⟩ := bind_ok_inv h
-  have hr : r1 = x.incarnation.congestion.recovery := by
-    cases hx : x.incarnation.congestion.recovery <;> rw [hx] at hrb <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb) <;> rfl
-  subst hr
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
-  obtain rfl := (Prod.mk.inj (ok_inj h)).2
-  have k := SideKeep.of_refresh iR iM eR eM hy2
-  have gy : y.send.next = x.send.next ∧ y.incarnation.resend = x.incarnation.resend ∧
-      y.send_cold = { x.send_cold with ep_seg_sent := y.send_cold.ep_seg_sent } ∧
-      (y.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨ y.send_cold.ep_seg_sent = 0#u64) ∧
-      limBit y = limBit x ∧ y.congestion = x.congestion ∧ iwBit y = iwBit x := by
-    split at hy
-    · obtain ⟨cnt, rfl, hc⟩ := ep_round_check_gate iR iM eR eM _ y _ hy
-      exact ⟨rfl, rfl, rfl, hc, rfl, rfl, rfl⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
-  obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := gy
-  refine ⟨k.send_next.trans g1, k.resend.trans g2, ?_, by rw [k.send_cold]; exact g4, k.limited_bit.trans g5,
-    k.congestion.trans g6, k.initial_window_bit.trans g7⟩
-  rw [k.send_cold]; exact g3
+  obtain ⟨_, _, _, count, refresh⟩ := TcpEffect.ingest_sack_blocks_shape h
+  have k := SideKeep.of_refresh iR iM eR eM refresh
+  exact ⟨k.resend, by rw [k.send_cold], by rw [k.send_cold]; exact count, k.limited_bit, k.congestion, k.initial_window_bit⟩
 
 /-- A `Go` outcome of `after_ack` changes only the state (FIN-WAIT-2, TIME-WAIT), the timers and
 the flags around them. -/

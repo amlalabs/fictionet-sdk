@@ -106,27 +106,30 @@ theorem emit_go_back
   have hseq_le : s'.built.plan.seq.val ≤ row.send.max.val := C.ready.plan_facts.seq_le_max
   have hend := emit_end_val C
   have hseglen := emit_segLen C
-  have hnext := C.hcur.next_val
   have hmax := C.hcur.max_val
   refine h.go_back.of_sent (fun _ => C.hfour) (Nat.le_of_eq (congrArg UScalar.val hu.symm)) ?_
     (appendOwn_agreed _ _) hent ?_
   · intro hlt
     show row.incarnation.send.next.val < row.incarnation.send.max.val
     change row'.incarnation.send.next.val < row'.incarnation.send.max.val at hlt
-    rw [hnext, hmax] at hlt
-    split_ifs at hlt with hocc
+    rw [hmax] at hlt
+    have hnext := C.hcur.next_sent.from_
+    by_cases hocc : end1 = s'.built.plan.seq
     · have : end1.val = s'.built.plan.seq.val := congrArg UScalar.val hocc
       dsimp only [conn.Conn.send] at *
       omega
-    · dsimp only [conn.Conn.send] at *
+    · have past := C.hcur.next_sent.past hocc
+      dsimp only [conn.Conn.send] at *
       omega
   · intro nosack z hz1 hz2
     change row.incarnation.send.next.val ≤ z at hz1
     change z < row'.incarnation.send.next.val at hz2
-    rw [hnext] at hz2
-    split_ifs at hz2 with hocc
-    · omega
-    · have hle := emit_seq_le_next C nosack hocc
+    by_cases hocc : end1 = s'.built.plan.seq
+    · rw [C.hcur.next_sent.stays hocc] at hz2
+      omega
+    · rw [C.hcur.next_sent.unreported (row_board_empty C.hRowsP.1 C.hslot C.hfour
+        (C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp)) nosack) hocc] at hz2
+      have hle := emit_seq_le_next C nosack hocc
       refine ⟨emit_stream C hocc, ?_⟩
       apply occupies_lift (σ := s'.built.plan.seq.val) (by rw [htxseg]; exact C.hseq)
       · dsimp only [conn.Conn.send] at *; omega
@@ -146,19 +149,17 @@ theorem emit_go_back_pending
   have hseq_le : s'.built.plan.seq.val ≤ row.send.max.val := C.ready.plan_facts.seq_le_max
   have hend := emit_end_val C
   have hseglen := emit_segLen C
-  have hnext := C.hcur.next_val
   have hmax := C.hcur.max_val
   refine h.go_back_pending.of_sent (fun hf z hz1 hzu hz2 => ?_) (appendOwn_agreed _ _) hent
     C.hcore.send_iss_eq (emit_retry_owed_kept C)
   change row'.incarnation.send.next.val ≤ z at hz1
   change row'.incarnation.send.una.val ≤ z at hzu
   change z < row'.incarnation.send.max.val at hz2
-  rw [hnext] at hz1
   rw [hmax] at hz2
   have hu' : row'.incarnation.send.una.val = row.incarnation.send.una.val := congrArg UScalar.val hu
   rw [hu'] at hzu
   by_cases hocc : end1 = s'.built.plan.seq
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hocc)] at hz1
+  · rw [C.hcur.next_sent.stays hocc] at hz1
     have hev : end1.val = s'.built.plan.seq.val := congrArg UScalar.val hocc
     refine ⟨C.hfour, hz1, hzu, by dsimp only [conn.Conn.send] at *; omega, Or.inl ?_,
       fun hz hs => ⟨by rw [hiss]; exact hz, ?_⟩⟩
@@ -179,7 +180,8 @@ theorem emit_go_back_pending
       rw [hent, TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
         TcpLayerTopInv.ourSyns_snoc_sent_keep _ _ hsyn0]
       exact hs
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hocc)] at hz1
+  · have past := C.hcur.next_sent.past hocc
+    have from_ := C.hcur.next_sent.from_
     have occ' : 0 < s'.built.plan.text.val ∨
         (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp hocc
     have una_next := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).una_le_next

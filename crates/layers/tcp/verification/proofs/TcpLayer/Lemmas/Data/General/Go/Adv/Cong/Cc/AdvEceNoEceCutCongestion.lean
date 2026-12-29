@@ -353,7 +353,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
       subst hr0e
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
-      obtain ⟨learned', sk, segments, mask, hrun, _, _, _, sound⟩ :=
+      obtain ⟨learned', sk, segments, mask, _, hrun, -, -, -, sound, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
@@ -604,7 +604,7 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
       subst hr0e
       simp only [uncurry_apply_pair] at h1
       obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
-      obtain ⟨_, _, _, _, hrun, _, _, _, _⟩ :=
+      obtain ⟨_, _, _, _, _, hrun, _, _, _, _⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },

@@ -204,7 +204,6 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have iss2 := inRangeFacts.iss_kept
   have una2 := inRangeFacts.una_after
   have max2 := inRangeFacts.max_kept
-  have next2 := inRangeFacts.next_after
   have mw2 := inRangeFacts.max_window_after
   have now2 := inRangeFacts.clock_kept
   have ends2 := inRangeFacts.ends_kept
@@ -317,18 +316,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have hprod : TcpEffect.offeredWindow c.agreed.send_shift sg ≤ 1073725440 :=
     (TcpEffect.offeredWindow_le sg shift).trans (by decide)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, mwA, winA, -⟩ := synRecv_go_ack_send state wf hgo
-  have hnext2 : c2.send.una.val ≤ c2.send.next.val ∧ c2.send.next.val ≤ c2.send.max.val := by
-    rw [una2, next2, max2]
-    change c.send.una.val < ack0.val at advancing
-    simp only [show opened.send.una.val < ack0.val from advancing, ↓reduceIte]
-    change c.send.next.val ≤ c.send.max.val at nxtMax
-    change ack0.val ≤ c.send.max.val at hin2
-    by_cases h2 : opened.send.next < ack0
-    · simp only [h2, ↓reduceIte]; exact ⟨le_refl _, hin2⟩
-    · simp only [h2, ↓reduceIte]
-      have h3 : ¬ c.send.next.val < ack0.val := h2
-      change ack0.val ≤ c.send.next.val ∧ c.send.next.val ≤ c.send.max.val
-      exact ⟨by omega, nxtMax⟩
+  have hnext2 : c2.send.una.val ≤ c2.send.next.val ∧ c2.send.next.val ≤ c2.send.max.val :=
+    inRangeFacts.cursor unaNxt nxtMax
   -- The keep-alive bookkeeping the steps after `heard` keep.
   have k34 : c4.probes_unanswered = c3.probes_unanswered ∧ c4.last_heard = c3.last_heard ∧
       c4.keep_alive_from = c3.keep_alive_from := by

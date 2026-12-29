@@ -614,10 +614,11 @@ theorem ack_round_stage (sackBound : sack_len.val ≤ 4) :
       have next := ack_next henv hack
       have max : c2.send.max = c.send.max := (TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws)
         henv hack).2.2.2.2.2.2.2.1
-      have := henv.una_le_max
-      simp only [una2, notAdvancing, ↓reduceIte] at next
+      have from_ := next.from_
+      have within := next.within
       rw [← go.send]
-      exact UScalar.eq_of_val_eq (by rw [max]; omega)
+      rw [max] at within ⊢
+      exact UScalar.eq_of_val_eq (by omega)
     obtain ⟨budget, timing, count, phase⟩ := TcpLayerTopRoundArrive.same_ack_round_reason stage oldFast
       notAdvancing atMax henv.cong.1 sackBound lower upper henv.una_le_max span noSack
     refine ⟨by rw [go.send_cold]; exact budget, fun _ => ⟨by rw [go.send_cold]; exact timing.until_,
@@ -660,7 +661,7 @@ theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
           (c.agreed.sack = .Off ∨ TcpLayerTopCloseArriveAckSyncSpec.SackLearned
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            c sack sack_len))) := by
+            c ack sack sack_len))) := by
   obtain ⟨ack, lifted, _, r, stage, after, una⟩ := ack_stage_after henv hack
   have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have step : ¬ c.send.una.val < ack.val := by

@@ -29,10 +29,8 @@ theorem ChosenRow.ordered (chosen : ChosenRow mem s at_ hd row)
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s.clock row after s.built sent
   refine ⟨?_, TcpLayerTopTimersBurstSent.sent_next_le_max _ _ _ _ s.clock row after s.built wf.next_le_max sent⟩
   simp only [conn.Conn.send]
-  rw [cursor.una, cursor.next_val]
-  split
-  · exact wf.una_le_next
-  · exact wf.una_le_next.trans (Nat.le_max_right _ _)
+  rw [cursor.una]
+  exact wf.una_le_next.trans cursor.next_sent.from_
 
 /-- Text that rests after the segment went rested before it. -/
 private theorem ChosenRow.rested (chosen : ChosenRow mem s at_ hd row)

@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.alive.Conn.set_user_timeout»
     {timeout_ms : Std.U64}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.set_user_timeout coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self timeout_ms = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.set_user_timeout_effect
 
 end TcpRowKept

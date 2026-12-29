@@ -26,7 +26,7 @@ namespace TcpLayerAcceptance
 private theorem of_new_host {fns : Fns} (claim : StackCalls tcpTakes Tcp.settle inPlaceCall fns) :
     ∃ Rel, ReadsOk topMem (fns topMem) (tcpTakes topMem) topInit topHost [] ∧
       PlaceCallsOk topMem (fns topMem) (tcpTakes topMem) topInit Rel topHost [] [] ∧
-      BelowOk (fns topMem) (tcpTakes topMem) topInit Rel topHost [] [] := by
+      BelowOk topMem (fns topMem) (tcpTakes topMem) topInit Rel topHost [] [] := by
   obtain ⟨Rel, starts, meets⟩ := claim topMem top_laws top_counts
   obtain ⟨o, given, start⟩ := starts topInit
   have start := start topHost (Library.ok_inj (given.symm.trans top_starts))

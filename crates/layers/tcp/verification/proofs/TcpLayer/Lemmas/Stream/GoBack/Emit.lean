@@ -86,7 +86,7 @@ theorem sackedBlocks_nil_of_timer (a : Agreed) :
       rw [hacc]
       cases e with
       | received r m =>
-        unfold sackHistStep
+        unfold sackHistStep validSackBlocks
         dsimp only
         split
         · rename_i hc

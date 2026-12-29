@@ -74,7 +74,7 @@ theorem OverrideDue.new_tx (text : OverrideDue row) {counted : Bool}
     have := text.notFast
     unfold TcpEffect.planNewTxInFast
     split <;> simp_all
-  have tail {mss room : U64} {holds : Bool} (mssRun : output.Conn.data_mss_cold iR iM eR eM row = ok mss)
+  have tail {mss room : U64} {holds : Bool} (mssRun : output.Conn.next_mss iR iM eR eM row = ok mss)
       (left_ : output.Conn.ts_byte_room iR iM eR eM row = ok room) :
       ∀ out, TcpEffect.PlanNewTxTail iR iM eR eM row (TcpEffect.unsentOf row) mss room holds out → out = .Held →
         StampSpent row := by
@@ -86,7 +86,7 @@ theorem OverrideDue.new_tx (text : OverrideDue row) {counted : Bool}
       cases stopped with
       | not_due idle => simp [TcpEffect.planNewTxPersistGuard, slow, text.una] at idle
       | nothing_fits _ fits least =>
-        have := text.fits ((data_mss_cold_bounds mssRun).2 text.mssPos) fits
+        have := text.fits ((next_mss_bounds mssRun).2 text.mssPos) fits
         have least : (0#u64 : U64).val = _ := TcpEffect.min64_val least
         have zero : (0#u64 : U64).val = 0 := rfl
         obtain rfl : room = 0#u64 := UScalar.eq_of_val_eq (by omega)
@@ -112,6 +112,10 @@ theorem OverrideDue.new_ (text : OverrideDue row)
   | .cold (unsent_ok := read) (cold_ok := cold) .. =>
     obtain rfl := same read
     match (TcpEffect.plan_new_cold_effect iR iM eR eM row _ _).mp cold with
+    | .awaits (awaits := waits) .. =>
+      have := TcpEffect.awaitsResent_iff.mp waits
+      rw [text.next, text.una] at this
+      omega
     | .tx (tx_ok := tx) .. => exact text.new_tx tx
     | .initial (initial_ok := initial) .. =>
       match (TcpEffect.plan_new_initial_effect iR iM eR eM row _ _).mp initial with

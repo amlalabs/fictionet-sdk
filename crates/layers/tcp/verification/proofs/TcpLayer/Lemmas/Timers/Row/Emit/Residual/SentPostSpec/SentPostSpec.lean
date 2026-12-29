@@ -66,7 +66,7 @@ theorem sent_post_spec {B E : Type}
       (timerChanged1 := tc0) (timerChanged2 := tc_in) (f0 := f0) (f1 := f1) (dataEnd := i3)
       (repair_run := _hrepair_run) (flight_record_run := _hrecord_run)
       (resend_run := hresend_run) (idle_run := hidle_run) (end_run := hend_run)
-      (karn_run := hkarn_run) (ack_run := hack_run) (retrans_run := hretrans_run)
+      (karn_run := hkarn_run) (skip_run := hskip_run) (ack_run := hack_run) (retrans_run := hretrans_run)
       (syn_fin_cold_run := hsyn_fin_run) (tail_run := htail_run) =>
     -- Step 1: resent / resend_waits
     have hres_f : ∀ c0, output.Conn.resent bR bM eR eM { c with flight := f0, incarnation.wait_v6 := 0#u128 } b.plan.seq b.plan.text c.incarnation.send.max = ok c0 →
@@ -417,9 +417,8 @@ theorem sent_post_spec {B E : Type}
       hs4_tm, hs4_ret, hs4_idl, hs4_ao, hs4_las, hs4_pa, hs4_kao, hs4_pu, hs4_kaf,
       hs4_kaa, hs4_uta, hs4_sc, hs4_set, hs4_ow, hs4_rst, hs4_sb, hs4_rb⟩ := hs4_f
     -- Step 5: next1, max1, ACK/offered/offer_window
-    let next1 : U64 := TcpEffect.sentNextSeq self4 b.plan end1
-    let max1 : U64 := TcpEffect.sentMaxSeq self4 end1
-    have hs5_f := sent_ack_step lwB c self4 self5 b end1 f1 idle tc0 ready.built_ok hcms4
+    obtain ⟨next1, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next hskip_run
+    have hs5_f := sent_ack_step lwB c self4 self5 b end1 next1 f1 idle tc0 ready.built_ok hcms4
       (hs4_rcv.trans hs3_rcv) (hs4_ag.trans hs3_ag) (hs4_ao.trans hs3_ao) (hs4_las.trans hs3_las)
       (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hack_run
     obtain ⟨hcms5, hs5_st, hs5_reop, hs5_fin, hs5_iss, hs5_una, hs5_nxt, hs5_max, hs5_win,

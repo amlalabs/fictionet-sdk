@@ -41,7 +41,8 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timers.at)
   refine ⟨made, ?_, ?_, fun e member => ?_, timers.no_deferral⟩
-  · have ready := step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows)
+  · have ready := step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows
+      ((TcpLayerNoHangs.keeps_fixed s).prepare ⟨_, _, base.1⟩ (.refl _) prepared).runs)
     rw [List.map_nil, List.append_nil] at ready
     exact ready
   · have sameClock : (openResolutionForm config deviceMtu key cookieKey (SettledBefore log)).clock (project log) now =

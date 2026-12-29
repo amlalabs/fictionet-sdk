@@ -42,11 +42,12 @@ theorem resetAfterPrepare_plus
       ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
         Rel s'' (after ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
         r.At (r.clock after now) es' ∧
-        OnTime r after es' (r.clock after now) (r.clock after now)) ∧
+        OnTime r after es' (r.clock after now) (r.clock after now) ∧ SendsNoText es') ∧
     (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
       Rel s'' (after ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock after now) es' ∧
-      OnTime r after es' (r.clock after now) (r.clock after now) ∧ LossesDue es') ∧
+      OnTime r after es' (r.clock after now) (r.clock after now) ∧ LossesDue es' ∧
+      SendsNoText es') ∧
     (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧
       Rel s'' (after ++ deferredSteps mem s' now) h ∧
       r.At (r.clock after now) (deferredSteps mem s' now) ∧

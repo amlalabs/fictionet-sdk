@@ -685,7 +685,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
     rw [serverState]; exact hCgAgreeRec
   have hColdZero : (refrFinal.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
-    refine loopback_refresh_cold_mask_cold_tx_zero preSynRcvd refrFinal hRefrFinal hRecovery ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    refine loopback_refresh_cold_mask_cold_tx_zero preSynRcvd refrFinal hRefrFinal hRecovery ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · change started.settings.tos = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
     · change started.settings.hop_limit = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
     · change started.settings.algorithm = _; rw [hStSettings]; unfold conn.Settings.DEFAULT; rfl
@@ -696,6 +696,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       rw [hSynAgreedEq]; change TcpEffect.agreeStamps false seg.stamps = .Off
       unfold TcpEffect.agreeStamps; rfl
     · exact Or.inr ⟨rfl, by change core.convert.num.FromU64U16.from seg.window ≠ 0#u64; rw [hWin8192]; decide⟩
+    · rfl
     · rfl
     · rfl
   have startedLimited : started.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
@@ -752,11 +753,12 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
     have current : preSynRcvd.incarnation.state = .SynReceived := rfl
     have sendCold : preSynRcvd.incarnation.send_cold = conn.SendCold.EMPTY := rfl
     have earlyEmpty : preSynRcvd.early.len = 0#usize := rfl
+    have sackedEmpty : preSynRcvd.sacked.len = 0#usize := rfl
     have nativeEcnState : preSynRcvd.incarnation.ecn = conn.EcnState.OFF := hStEcn
     have recovered : preSynRcvd.incarnation.congestion.recovery = .None := hRecovery
     unfold TcpLayerTopInv.coldTx
     simp [conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn, conn.Conn.congestion, actualSettings,
-      actualWindow, actualStamps, nativeEcn, nativeEcnState, current, sendCold, earlyEmpty,
+      actualWindow, actualStamps, nativeEcn, nativeEcnState, current, sendCold, earlyEmpty, sackedEmpty,
       recovered, conn.Settings.DEFAULT, conn.SendCold.EMPTY, conn.EcnState.OFF]
   have nativeHot (closed : closedRow.incarnation.cold_mask = 0#u8) :
       taken.incarnation.cold_mask.val &&& 19 = 0 := by

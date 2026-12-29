@@ -568,7 +568,6 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
   have a_klen := inRangeFacts.sack_storage_length
   have a_una := inRangeFacts.una_after
   have a_max := inRangeFacts.max_kept
-  have a_next := inRangeFacts.next_after
   have a_mw := inRangeFacts.max_window_after
   have a_ends := inRangeFacts.ends_kept
   have a_sum := inRangeFacts.tx_base_sum_kept
@@ -600,22 +599,8 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
     by rw [e_cong, e_cc]; exact a_cong,
     by show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
        rw [e_sk, e_send]; exact a_sack⟩
-  · rw [e_send, a_una, a_next]
-    by_cases h1 : c.send.una.val < ack.val
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : c.send.next < ack
-      · simp only [h2, ↓reduceIte]; exact le_refl _
-      · simp only [h2, ↓reduceIte]
-        have h3 : ¬ c.send.next.val < ack.val := h2
-        omega
-    · simp only [h1, ↓reduceIte]; exact o_un
-  · rw [e_send, a_next, a_max]
-    by_cases h1 : c.send.una.val < ack.val
-    · simp only [h1, ↓reduceIte]
-      by_cases h2 : c.send.next < ack
-      · simp only [h2, ↓reduceIte]; exact hrange.2
-      · simp only [h2, ↓reduceIte]; exact o_nm
-    · simp only [h1, ↓reduceIte]; exact o_nm
+  · rw [e_send]; exact (inRangeFacts.cursor o_un o_nm).1
+  · rw [e_send]; exact (inRangeFacts.cursor o_un o_nm).2
 
 #print axioms close_go_slot_rows
 

@@ -27,7 +27,7 @@ theorem «fictionet_layer_tcp.output.Conn.backoff_waiting_first»
     {syn : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.backoff_waiting_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now syn = ok r) :
-    RowKept r self := by
+    RowKept coreconvertAsMutESliceRunInst r self := by
   kept_read _root_.TcpEffect.backoff_waiting_first_effect
 
 end TcpRowKept

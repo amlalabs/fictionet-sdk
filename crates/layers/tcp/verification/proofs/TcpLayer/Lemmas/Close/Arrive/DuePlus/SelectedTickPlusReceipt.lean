@@ -217,33 +217,6 @@ theorem lastTextSendAt_of_txs_eq {tr1 tr2 : List (Entry Msg)}
   unfold TcpLayerTopRowRecovery.lastTextSendAt
   rw [h]
 
-private theorem sacked_len_zero_of_una_eq_max {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row : conn.Conn Bf Rn}
-    (hruns : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
-    (huna : row.send.una = row.send.max) :
-    row.sacked.len.val = 0 := by
-  by_contra hne
-  have hpos : 0 < row.sacked.len.val := Nat.pos_of_ne_zero hne
-  have hlen : (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len).length =
-      row.sacked.len.val := by
-    simp only [TcpLayerSackInv.boardOf, List.length_map, List.length_take]
-    exact Nat.min_eq_left hruns.len_le
-  cases hbd : TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len with
-  | nil => rw [hbd] at hlen; simp at hlen; omega
-  | cons hd tl =>
-    have hw := hruns.within hd (by rw [hbd]; exact List.mem_cons_self)
-    have hap := hruns.apart
-    rw [hbd] at hap
-    have hlt : hd.1 < hd.2 := by
-      cases tl with
-      | nil => exact hap
-      | cons _ _ => exact hap.1
-    have heq : row.send.una.val = row.send.max.val := congrArg UScalar.val huna
-    omega
-
 /-- **`RowRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -640,14 +613,16 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       (congrArg (·.stamps) hag) (fun _ => by rw [hproto]) (sm := congrArg (·.send_mss) hag)
       (ss := fun h => by rwa [hstate] at h)
   have hSack1 : RowSackCong lwE row1 afterInc :=
-    RowSackCong.of_empty (by rw [hsacked]; exact sacked_len_zero_of_una_eq_max hsackInv huna)
+    RowSackCong.of_empty (by rw [hsacked]; exact TcpLayerSackInv.sacked_len_zero_of_una_eq_max hsackInv huna)
       (fun _ => by
         rw [hagreed, hentries]
-        exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
+        exact TcpLayerTopRowSack.sackReport_timeout _ _ _ _)
       (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend]; have := congrArg UScalar.val huna; omega))
       (fun h4 => by
         rw [hsc]
         exact old.2.2.2.sack_dups_idle (by rwa [← hstate]) (by have := congrArg UScalar.val huna; omega))
+      (fun four => ((old.2.2.2.cursor (hstate ▸ four)).of_same (.of_state hstate) hsend (congrArg (·.rxt) hsc)
+        hsacked).toSendMark)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across a legacy ECN timer-hold release on any `IsCloseOrOpenState` row.** -/

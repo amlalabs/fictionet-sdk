@@ -522,7 +522,7 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
       not_closed := (state.takesText hest).ne_closed
       not_listen := (state.takesText hest).ne_listen
       now_eq := by rw [clk]; exact hnow
-      timer := (TcpEffect.arrive_open_general_with_timer hrun env.syn_una).at_now
+      timer := (TcpEffect.arrive_open_general_with_timer hrun env.syn_una (hRows.slot_wf at_ c hslot).sack_board).at_now
       deferred := defbit
       reports_none := fun hn => (hnone hn).2
       reports_some := hsome

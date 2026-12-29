@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Sack.SendCursorEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.RtoFields
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -187,6 +188,8 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   pathMss : row'.send_cold.path_mss = row.send_cold.path_mss
   congMss : row'.congestion.mss = row.congestion.mss
   plain : TcpLayerTopTimersRowUnsentCond.PlainTx tx
+  skips : SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc.agreed (entries inc.log) →
+    SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc2.agreed (entries inc2.log)
 
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
@@ -356,8 +359,7 @@ theorem plain_unsent_core
       · exact Or.inr (bne_iff_ne.mp flags)
     have ends := cur.end_ne.mpr occupied
     have endVal := cur.end_val
-    have nextVal := cur.next_val
-    rw [ite_eq_right ends] at nextVal
+    have nextVal := cur.next_sent.past ends
     have una : after.incarnation.send.una.val = row.incarnation.send.una.val := congrArg UScalar.val cur.una
     have first := starts occupied
     have differs : end1.val ≠ s'.built.plan.seq.val := fun same => ends (UScalar.eq_of_val_eq same)
@@ -769,6 +771,9 @@ theorem plain_unsent_core
         exact Nat.le_max_right _ _)
       (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row after s'.built seg
         inc.agreed _ hsent ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
+      (fun old => old.after_emit (hRows.slot_wf at_ row hslot).sack_board C.plan.flags hcore_after
+        (have bounds := (hRows.slot_wf at_ row hslot).connected ready0.live;
+          bounds.iss_le_una.trans (bounds.una_le_next.trans bounds.next_le_max)) hsent)
       (fun hocc _ hf => by
         obtain ⟨_, _, hflags, htext⟩ := TcpLayerTopTimersBurstSent.sent_first_kept _ _ _ _
           s'.clock row after s'.built hsent hf
@@ -908,6 +913,7 @@ theorem plain_unsent_core
       pathMss := hpm_eq, congMss := hcm_eq
       plain := ⟨fun syn => by
         have := chosen_syn_short C (hsyn.symm.trans syn)
-        simpa [tx, tcpOcts] using hout'_len.trans_le this, rfl⟩ }⟩
+        simpa [tx, tcpOcts] using hout'_len.trans_le this, rfl⟩
+      skips := fun old => TcpLayerTopRowsInvPlus.sackedSkipOk_sent old (hstepP.skips tx rfl) }⟩
 
 end TcpLayerTopAssemblyDischarges

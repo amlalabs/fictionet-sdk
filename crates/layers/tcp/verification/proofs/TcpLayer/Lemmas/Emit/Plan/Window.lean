@@ -274,7 +274,8 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
     intro c' u hceq hs
     rcases hceq with rfl
     match (TcpEffect.plan_new_cold_effect iR iM eR eM c' u (.Segment pl)).mp hs with
-    | .limited_transmit (lt_ok := hlimited) =>
+    | .awaits_ack (ack_ok := ack) .. => exact plan_ack_text iR iM eR eM c' pl ack
+    | .limited_transmit (lt_ok := hlimited) .. =>
       obtain ⟨lb, hseqn, -⟩ := TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c' u pl hlimited
       obtain ⟨_, _, _, _, _, _, win, _, _⟩ := lb
       have := TcpEffect.window_le_openWindow c'.incarnation.send

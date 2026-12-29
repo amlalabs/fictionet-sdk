@@ -104,7 +104,7 @@ theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
   | quiet slot _ => exact hq.of_frame (.some laws slot (.same rfl rfl rfl))
   | owed slot owedReset owe =>
     exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset, PlainReset] using ((hq.plain was).slot laws slot).reset)
-      (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }⟩))
+      (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }, rfl⟩))
 
 theorem flush_resets_first_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
     (h : Tcp.flush_resets_first mem s at_ ends = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' :=

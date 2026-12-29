@@ -14,7 +14,10 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Row.Sack.Merge.SackIsLostOfHistory
 import TcpLayer.Lemmas.Row.Sack.DupAcks
+import TcpLayer.Lemmas.Row.Sack.Report
+import TcpLayer.Lemmas.Row.Sack.SackedRuns
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Sack.SendCursor
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # The SACK scoreboard against the SACK history (`RowSackCong`)
@@ -23,8 +26,8 @@ A row invariant carried next to `RowMatchesInc` (in `TcpLayerTopRowsInvPlus`):
 every octet the native scoreboard holds as SACKed lies in a SACK block the
 log received since the last retransmission timeout (`sackedBlocksSinceRto`,
 RFC 2018 section 5.1, RFC 6675 section 4). The board is bounded, so it can hold
-less than the history; this is the byte coverage only (board within history),
-not equality of the runs.
+less than the history. Its runs are the runs the text counts for a sender with
+the board's places (`sack_runs`).
 
 The SACK history clause (`sack_right`, `sack_above`, `sack_hist`) reads the
 history against SND.UNA, SND.MAX and the dropped marker, in sequence offsets
@@ -38,10 +41,9 @@ whole block or moves `dropped` to its end). These are what
 `TcpLayerTopRowSackMerge.sack_lost_of_edge` reads `IsLost (SND.UNA)` from.
 
 The producers here are the log and board facts every step needs: an empty
-board with an empty history, a board whose octets are among the old board's,
-and log entries with no timeout and no processed arrival keep the coverage
-(they leave the history as it is), with SND.UNA and the dropped marker kept and
-SND.MAX not lowered.
+board for which nothing reported counts, and a kept board with log entries that
+hold no timeout and no processed arrival (they leave what the peer reported as
+it is), with SND.UNA kept and SND.MAX not lowered.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -156,6 +158,10 @@ structure RowSackCong {Bf Rn : Type}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   sack_board : HasFourTuple row.state →
     BoardCovered (boardOf (lwE.view row.sacked.rows) row.sacked.len) inc.agreed (entries inc.log)
+  /-- The runs of the board are the runs the text counts for a sender with the board's places. -/
+  sack_runs : HasFourTuple row.state →
+    RunsAre (sackedRuns (lwE.view row.sacked.rows).length inc.agreed (entries inc.log))
+      (boardOf (lwE.view row.sacked.rows) row.sacked.len)
   /-- Every block of the history ends in `(SND.UNA, SND.MAX]`. -/
   sack_right : HasFourTuple row.state →
     ∀ blk ∈ sackedBlocksSinceRto inc.agreed (entries inc.log),
@@ -185,6 +191,8 @@ structure RowSackCong {Bf Rn : Type}
       (sackedBlocksSinceRto inc.agreed (entries inc.log))
   /-- The pending-First rule (`FirstOwed`). -/
   first_owed : FirstOwed lwE row inc
+  /-- The next segment starts at or past HighRxt, on an octet that the peer did not report. -/
+  cursor : HasFourTuple row.state → TcpLayerSackInv.SendCursor lwE row
   /-- Native SACK duplicate-ACK counter is at most the specification's `sackDupAcks`
   (RFC 6675 sections 2, 5). -/
   sack_dups_le : HasFourTuple row.state →
@@ -192,27 +200,6 @@ structure RowSackCong {Bf Rn : Type}
   /-- When nothing is outstanding, the native SACK duplicate-ACK counter is zero. -/
   sack_dups_idle : HasFourTuple row.state →
     row.send.max.val ≤ row.send.una.val → row.send_cold.sack_dups = 0#u8
-
-/-- Entries with no retransmission timeout and no processed arrival leave the
-history as it is (`sackHistStep` changes it only on those). -/
-theorem sackedBlocks_append {Message : Type} (a : Agreed) (tr es : List (Entry Message))
-    (h : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
-    (hr : ∀ e ∈ es, ∀ x m, e = .received x m → x.d.action ≠ .process) :
-    sackedBlocksSinceRto a (tr ++ es) = sackedBlocksSinceRto a tr := by
-  induction es using List.reverseRecOn with
-  | nil => simp
-  | append_singleton es e ih =>
-    rw [← List.append_assoc, sackedBlocksSinceRto_snoc,
-      ih (fun e' he' => h e' (List.mem_append_left _ he'))
-        (fun e' he' => hr e' (List.mem_append_left _ he'))]
-    have he := h e (List.mem_append_right _ (List.mem_singleton_self _))
-    have hre := hr e (List.mem_append_right _ (List.mem_singleton_self _))
-    cases e with
-    | timerExpired t => exact absurd rfl (he t)
-    | received x m =>
-      have hx : (x.d.action == .process) = false := beq_false_of_ne (hre x m rfl)
-      simp [sackHistStep, hx]
-    | _ => rfl
 
 /-- Coverage survives a history that keeps the covering blocks. -/
 theorem BoardCovered.mono {board : List (Nat × Nat)} {a a' : Agreed} {tr tr' : List (Entry Msg)}
@@ -258,32 +245,25 @@ theorem RowSackCong.hist_nil_of_una_eq_max {Bf Rn : Type}
     have hb := h.sack_right four blk (by rw [hH]; exact List.mem_cons_self)
     omega
 
-/-- A retransmission timeout empties the history. -/
-theorem sackedBlocks_timeout {Message : Type} (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
-    sackedBlocksSinceRto a (tr ++ [.timerExpired t]) = [] := by
-  rw [sackedBlocksSinceRto_snoc]
-  rfl
-
-/-- A step that keeps the history (as a list), the board, SND.UNA and the
-dropped marker, and does not lower SND.MAX. -/
+/-- A step that keeps what the peer reported, the scoreboard and SND.UNA, and does not lower SND.MAX. -/
 theorem RowSackCong.of_same_hist {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : RowSackCong lwE row inc)
     (st : HasFourTuple row'.state → HasFourTuple row.state)
-    (board : boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
-      boardOf (lwE.view row.sacked.rows) row.sacked.len)
-    (hhist : HasFourTuple row'.state →
-      sackedBlocksSinceRto inc'.agreed (entries inc'.log) =
-        sackedBlocksSinceRto inc.agreed (entries inc.log))
+    (sacked : row'.sacked = row.sacked)
+    (report : HasFourTuple row'.state → ∀ places,
+      sackReport places inc'.agreed (entries inc'.log) = sackReport places inc.agreed (entries inc.log))
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
-    (hD : row'.sacked.dropped = row.sacked.dropped)
     (first : FirstOwed lwE row' inc')
     (dups : HasFourTuple row'.state →
       row'.send_cold.sack_dups.val ≤ sackDupAcks inc'.agreed (entries inc'.log))
-    (dups_le : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
+    (dups_le : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val)
+    (cursor : TcpLayerSackInv.SendCursor lwE row → TcpLayerSackInv.SendCursor lwE row' := by
+      exact fun old => old.of_same id rfl rfl rfl) :
     RowSackCong lwE row' inc' where
   first_owed := first
+  cursor := fun four => cursor (h.cursor (st four))
   sack_dups_le := dups
   sack_dups_idle := fun four hidle => UScalar.eq_of_val_eq (by
     have h0 := congrArg UScalar.val (h.sack_dups_idle (st four) (by rw [← hU]; exact Nat.le_trans hM hidle))
@@ -291,131 +271,127 @@ theorem RowSackCong.of_same_hist {Bf Rn : Type}
     have h0' : row.send_cold.sack_dups.val = 0 := h0
     omega)
   sack_board := fun four => by
-    rw [board]
+    rw [sacked]
     intro r hr p lo hi
     obtain ⟨b, hb, h1, h2⟩ := h.sack_board (st four) r hr p lo hi
-    exact ⟨b, by rw [hhist four]; exact hb, h1, h2⟩
+    exact ⟨b, by rw [(Prod.mk.inj (report four 0)).1]; exact hb, h1, h2⟩
+  sack_runs := fun four => by
+    rw [sacked, (Prod.mk.inj (report four _)).2]
+    exact h.sack_runs (st four)
   sack_right := fun four blk hb => by
-    rw [hhist four] at hb
+    rw [(Prod.mk.inj (report four 0)).1] at hb
     have := h.sack_right (st four) blk hb
     rw [hU]
     omega
   sack_above := fun four q hq hlt p lo hi => by
-    rw [board] at hq
+    rw [sacked] at hq
     rw [hU] at hlt ⊢
     obtain ⟨blk, hb, h1⟩ := h.sack_above (st four) q hq hlt p lo hi
-    exact ⟨blk, by rw [hhist four]; exact hb, h1⟩
+    exact ⟨blk, by rw [(Prod.mk.inj (report four 0)).1]; exact hb, h1⟩
   sack_hist := fun four blk hb h0 h1 => by
-    rw [hhist four] at hb
+    rw [(Prod.mk.inj (report four 0)).1] at hb
     rw [hU] at h0 h1 ⊢
-    rw [board, hD]
+    rw [sacked]
     exact h.sack_hist (st four) blk hb h0 h1
   sack_crossed := fun four => by
-    rw [hU, hD, hhist four]
+    rw [hU, sacked, (Prod.mk.inj (report four 0)).1]
     exact h.sack_crossed (st four)
 
-/-- A step from a row whose history is empty to a row whose history is empty,
-with the same board: the old board holds no octet (each would lie in a block
-of the empty history), so neither does the new one. SND.UNA, SND.MAX and the
-dropped marker may change. -/
-theorem RowSackCong.of_hist_nil {Bf Rn : Type}
+/-- With SND.UNA at SND.MAX and an empty scoreboard, nothing the peer reported counts. -/
+theorem RowSackCong.report_nil {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowSackCong lwE row inc)
-    (st : HasFourTuple row'.state → HasFourTuple row.state)
-    (board : boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
-      boardOf (lwE.view row.sacked.rows) row.sacked.len)
-    (hnil : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
-    (hnil' : HasFourTuple row'.state →
-      sackedBlocksSinceRto inc'.agreed (entries inc'.log) = [])
-    (first : FirstOwed lwE row' inc')
-    (dups0 : HasFourTuple row'.state → row'.send_cold.sack_dups = 0#u8) :
-    RowSackCong lwE row' inc' where
-  first_owed := first
-  sack_dups_le := fun four => by rw [dups0 four]; exact Nat.zero_le _
-  sack_dups_idle := fun four _ => dups0 four
-  sack_board := fun four => by
-    rw [board]
-    intro r hr p lo hi
-    obtain ⟨b, hb, -⟩ := h.sack_board (st four) r hr p lo hi
-    rw [hnil (st four)] at hb
-    cases hb
-  sack_right := fun four blk hb => by
-    rw [hnil' four] at hb
-    cases hb
-  sack_above := fun four q hq _ p lo hi => by
-    rw [board] at hq
-    obtain ⟨b, hb, -⟩ := h.sack_board (st four) q hq p lo hi
-    rw [hnil (st four)] at hb
-    cases hb
-  sack_hist := fun four blk hb => by
-    rw [hnil' four] at hb
-    cases hb
-  sack_crossed := fun four blk hb => by
-    rw [hnil' four] at hb
-    cases hb
+    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowSackCong lwE row inc) (four : HasFourTuple row.state)
+    (heq : row.send.una.val = row.send.max.val) (empty : row.sacked.len.val = 0) :
+    sackReport (lwE.view row.sacked.rows).length inc.agreed (entries inc.log) = ([], []) := by
+  obtain ⟨order, perm, runs⟩ := h.sack_runs four
+  rw [show boardOf (lwE.view row.sacked.rows) row.sacked.len = [] by simp [boardOf, empty], List.perm_nil] at perm
+  exact Prod.ext (h.hist_nil_of_una_eq_max four heq) (by rw [show (sackReport _ _ _).2 = _ from runs, perm]; rfl)
 
-/-- A step that keeps the board and appends entries with no timeout and no
-arrival, with SND.UNA and the dropped marker kept and SND.MAX not lowered. -/
+/-- A step that keeps the scoreboard and SND.UNA, appends entries with no timeout and no arrival, and does not lower
+SND.MAX. -/
 theorem RowSackCong.of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {es : List (Entry Msg)} (h : RowSackCong lwE row inc)
     (st : HasFourTuple row'.state → HasFourTuple row.state)
-    (board : boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
-      boardOf (lwE.view row.sacked.rows) row.sacked.len)
+    (sacked : row'.sacked = row.sacked)
     (hag : inc'.agreed = inc.agreed)
     (hent : entries inc'.log = entries inc.log ++ es)
     (hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
     (hr : ∀ e ∈ es, ∀ x m, e ≠ .received x m)
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
-    (hD : row'.sacked.dropped = row.sacked.dropped)
     (first : FirstOwed lwE row' inc')
-    (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val) :
+    (hdups : row'.send_cold.sack_dups.val ≤ row.send_cold.sack_dups.val)
+    (cursor : TcpLayerSackInv.SendCursor lwE row → TcpLayerSackInv.SendCursor lwE row' := by
+      exact fun old => old.of_same id rfl rfl rfl) :
     RowSackCong lwE row' inc' :=
-  h.of_same_hist st board
-    (fun _ => by
+  h.of_same_hist st sacked
+    (fun _ places => by
       rw [hent, hag]
-      exact sackedBlocks_append inc.agreed (entries inc.log) es hq
+      exact sackReport_append places inc.agreed (entries inc.log) es hq
         (fun e he x m heq => absurd heq (hr e he x m)))
-    hU hM hD first
+    hU hM first
     (fun four => hdups.trans (by
       rw [hent, hag, TcpLayerTopRowSackDup.sackDupAcks_append_neutral inc.agreed (entries inc.log) es
         (fun e he => ⟨hr e he, hq e he⟩)]
-      exact h.sack_dups_le (st four))) hdups
+      exact h.sack_dups_le (st four))) hdups cursor
 
-/-- A row whose board is empty and whose history is empty (a new connection,
-a retransmission timeout) holds the clause. -/
+/-- A row whose scoreboard holds no run, for which nothing the peer reported counts, holds the clause. -/
+private theorem RowSackCong.of_board_nil {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (empty : boardOf (lwE.view row.sacked.rows) row.sacked.len = [])
+    (report : HasFourTuple row.state →
+      sackReport (lwE.view row.sacked.rows).length inc.agreed (entries inc.log) = ([], []))
+    (first : FirstOwed lwE row inc)
+    (dups0 : HasFourTuple row.state → row.send_cold.sack_dups = 0#u8)
+    (cursor : HasFourTuple row.state → TcpLayerSackInv.SendCursor lwE row) :
+    RowSackCong lwE row inc := by
+  have none four : ∀ blk ∈ sackedBlocksSinceRto inc.agreed (entries inc.log), False := fun blk member => by
+    rw [(Prod.mk.inj (report four)).1] at member
+    cases member
+  exact {
+    first_owed := first
+    cursor := cursor
+    sack_dups_le := fun four => by rw [dups0 four]; exact Nat.zero_le _
+    sack_dups_idle := fun four _ => dups0 four
+    sack_board := fun _ => by rw [empty]; exact BoardCovered.nil _ _
+    sack_runs := fun four => by rw [empty, (Prod.mk.inj (report four)).2]; exact ⟨[], .refl _, rfl⟩
+    sack_right := fun four blk member => (none four blk member).elim
+    sack_above := fun _ q member => by rw [empty] at member; cases member
+    sack_hist := fun four blk member => (none four blk member).elim
+    sack_crossed := fun four blk member => (none four blk member).elim }
+
+/-- A row with an empty scoreboard, for which nothing the peer reported counts (a new connection, a retransmission
+timeout), holds the clause. -/
 theorem RowSackCong.of_empty {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (empty : row.sacked.len.val = 0)
-    (hist : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
+    (report : HasFourTuple row.state →
+      sackReport (lwE.view row.sacked.rows).length inc.agreed (entries inc.log) = ([], []))
     (first : FirstOwed lwE row inc)
-    (dups0 : HasFourTuple row.state → row.send_cold.sack_dups = 0#u8) :
-    RowSackCong lwE row inc where
-  first_owed := first
-  sack_dups_le := fun four => by rw [dups0 four]; exact Nat.zero_le _
-  sack_dups_idle := fun four _ => dups0 four
-  sack_board := fun _ => by
-    have : boardOf (lwE.view row.sacked.rows) row.sacked.len = [] := by
-      simp [boardOf, empty]
-    rw [this]
-    exact BoardCovered.nil _ _
-  sack_right := fun four blk hb => by
-    rw [hist four] at hb
-    cases hb
-  sack_above := fun _ q hq => by
-    have : boardOf (lwE.view row.sacked.rows) row.sacked.len = [] := by
-      simp [boardOf, empty]
-    rw [this] at hq
-    cases hq
-  sack_hist := fun four blk hb => by
-    rw [hist four] at hb
-    cases hb
-  sack_crossed := fun four blk hb => by
-    rw [hist four] at hb
-    cases hb
+    (dups0 : HasFourTuple row.state → row.send_cold.sack_dups = 0#u8)
+    (mark : HasFourTuple row.state → TcpLayerSackInv.SendMark row) :
+    RowSackCong lwE row inc :=
+  .of_board_nil (by simp [boardOf, empty]) report first dups0 fun four => .of_empty empty (mark four)
+
+/-- A step that keeps the scoreboard, with nothing reported before it nor after it. -/
+theorem RowSackCong.of_unreported {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowSackCong lwE row inc) (four : HasFourTuple row.state) (sacked : row'.sacked = row.sacked)
+    (before : ∀ places, sackReport places inc.agreed (entries inc.log) = ([], []))
+    (after : ∀ places, sackReport places inc'.agreed (entries inc'.log) = ([], []))
+    (first : FirstOwed lwE row' inc') (dups0 : HasFourTuple row'.state → row'.send_cold.sack_dups = 0#u8)
+    (cursor : TcpLayerSackInv.SendCursor lwE row → TcpLayerSackInv.SendCursor lwE row' := by
+      exact fun old => old.of_same id rfl rfl rfl) :
+    RowSackCong lwE row' inc' := by
+  refine .of_board_nil ?_ (fun _ => after _) first dups0 fun _ => cursor (h.cursor four)
+  obtain ⟨order, perm, runs⟩ := h.sack_runs four
+  rw [show sackedRuns _ _ _ = [] from (Prod.mk.inj (before _)).2, eq_comm, List.map_eq_nil_iff] at runs
+  rwa [runs, List.nil_perm, ← sacked] at perm
 
 /-! ## The clause across the two board changes of an arrival
 
@@ -635,7 +611,7 @@ theorem sackedBlocksSinceRto_narrow (a : Agreed) (tr : List (Entry Msg)) :
   | nil => intro _ member; cases member
   | append_singleton tr entry ih =>
     rw [sackedBlocksSinceRto_snoc]
-    cases entry <;> simp only [sackHistStep] <;> try exact ih
+    cases entry <;> simp only [sackHistStep, validSackBlocks] <;> try exact ih
     case timerExpired => simp
     case received =>
       split
@@ -656,18 +632,18 @@ theorem RowSackCong.of_idle {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : RowSackCong lwE row inc where
   sack_board := fun four => (h four).elim
+  sack_runs := fun four => (h four).elim
   sack_right := fun four => (h four).elim
   sack_above := fun four => (h four).elim
   sack_hist := fun four => (h four).elim
   sack_crossed := fun four => (h four).elim
   first_owed := fun four => (h four).elim
+  cursor := fun four => (h four).elim
   sack_dups_le := fun four => (h four).elim
   sack_dups_idle := fun four => (h four).elim
 
-#print axioms sackedBlocks_append
 #print axioms RowSackCong.of_append
 #print axioms RowSackCong.of_same_hist
-#print axioms RowSackCong.of_hist_nil
 #print axioms RowSackCong.hist_nil_of_una_eq_max
 #print axioms RowSackCong.of_empty
 #print axioms RowSackCong.of_idle

@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Scoreboard.FirstHoleTotal
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
@@ -205,54 +206,6 @@ theorem assemble_pipe_spec {E : Type}
   exact ⟨p, (TcpEffect.runs_pipe_effect eR eM r una max_ edge rxt p).mpr (.mk (lw.as_ref r.rows) hpipe),
     by omega⟩
 
-theorem assemble_first_hole_spec {E : Type}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (from_ max_ : U64)
-    (hlen : r.len.val ≤ (lw.view r.rows).length) :
-    ∃ a b : U64, assemble.Runs.first_hole eR eM r from_ max_ = ok (a, b) := by
-  set rows := lw.view r.rows
-  have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
-  by_cases hge : from_ ≥ max_
-  · have hf := (TcpEffect.first_hole_effect rows r.len from_ max_ (from_, from_)).mpr (.empty hge)
-    exact ⟨from_, from_, (TcpEffect.runs_first_hole_effect eR eM r from_ max_ (from_, from_)).mpr
-      (.mk (lw.as_ref r.rows) hf)⟩
-  · have h1s : (1#usize).val = 1 := rfl
-    have h0s : (0#usize).val = 0 := rfl
-    have hloop : ∀ (fuel : Nat) (i : Usize) (cur : U64),
-        i.val ≤ r.len.val → r.len.val - i.val ≤ fuel →
-        ∃ a b : U64, TcpEffect.FirstHoleLoopRun rows r.len max_ (cur, i) (a, b) := by
-      intro fuel
-      induction fuel with
-      | zero =>
-        intro i cur hi_le hfuel
-        have hge' : ¬ (i < r.len) := fun hlt => by have : i.val < r.len.val := hlt; omega
-        exact ⟨cur, max_, .done (.past hge')⟩
-      | succ fuel ih =>
-        intro i cur hi_le hfuel
-        by_cases hlt : i < r.len
-        · have hltv : i.val < r.len.val := hlt
-          obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec rows i (by omega))
-          by_cases h1 : run.«end» ≤ cur
-          · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-              (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
-            obtain ⟨a, b, hrest⟩ := ih i1 cur (by omega) (by omega)
-            exact ⟨a, b, .step (.skip hlt hrun h1 hi1) hrest⟩
-          · by_cases h2 : run.start > cur
-            · obtain ⟨m, hm, -⟩ := TcpEffect.min64_exists run.start max_
-              exact ⟨cur, m, .done (.gap hlt hrun h1 h2 hm)⟩
-            · by_cases h3 : run.«end» ≥ max_
-              · exact ⟨max_, max_, .done (.covered hlt hrun h1 h2 h3)⟩
-              · obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-                  (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
-                obtain ⟨a, b, hrest⟩ := ih i1 run.«end» (by omega) (by omega)
-                exact ⟨a, b, .step (.advance hlt hrun h1 h2 h3 hi1) hrest⟩
-        · exact ⟨cur, max_, .done (.past hlt)⟩
-    obtain ⟨a, b, hrun⟩ := hloop r.len.val 0#usize from_ (by omega) (by omega)
-    have hf := (TcpEffect.first_hole_effect rows r.len from_ max_ (a, b)).mpr (.scan hge hrun)
-    exact ⟨a, b, (TcpEffect.runs_first_hole_effect eR eM r from_ max_ (a, b)).mpr
-      (.mk (lw.as_ref r.rows) hf)⟩
-
 theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U64) :
     ∃ c', congestion.sack_window c flight pipe = ok c' ∧
       c' = { c with cwnd := c'.cwnd } ∧
@@ -306,7 +259,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
           (.window_full hedge hpipe hfl hcg hnf hunder hpm hlt), rfl, hcgeq, hcg_pos⟩
       · have hwithin : pm ≤ c.incarnation.congestion.ssthresh := Nat.le_of_not_lt hlt
         obtain ⟨m1, hm1, -⟩ := TcpEffect.max64_exists c.incarnation.send.una c.incarnation.send_cold.rxt
-        obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le
+        obtain ⟨h0, h1, hfh, -⟩ := TcpLayerScoreboard.runs_first_hole_total lwE c.sacked hinv.len_le m1 edge
         by_cases hge : h1 ≤ h0
         · exact ⟨_, (TcpEffect.sack_recovery_effect bR bM eR eM c _).mpr
             (.no_hole hedge hpipe hfl hcg hnf hunder hpm hwithin hm1 hfh hge), rfl, hcgeq, hcg_pos⟩
@@ -322,7 +275,6 @@ theorem arrive_sack_recovery_spec {B E : Type}
 #print axioms assemble_lost_edge_spec
 #print axioms assemble_hole_pipe_spec
 #print axioms assemble_pipe_spec
-#print axioms assemble_first_hole_spec
 #print axioms congestion_sack_window_spec
 #print axioms arrive_sack_recovery_spec
 

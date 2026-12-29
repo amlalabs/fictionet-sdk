@@ -644,10 +644,9 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       -- the SYN just sent puts SND.NXT at ISS + 1
       intro _ _ hnext
       exfalso
-      have hn := hcur.next_val
       have hne : ¬ (end1 = s'.built.plan.seq) := by
         intro q; have := congrArg UScalar.val q; omega
-      simp only [hne, ↓reduceIte] at hn
+      have hn := hcur.next_sent.past hne
       have hnv := congrArg UScalar.val hnext
       change row'.incarnation.send.next.val = row'.incarnation.send.iss.val at hnv
       omega

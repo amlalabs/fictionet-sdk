@@ -192,6 +192,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
     (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
     (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl)
+    (resets : OwedResets es := by exact .of_none rfl)
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
@@ -293,8 +294,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       case count => exact hup.count
       case deferredMask => exact hup.deferred_mask
       case deferredAt => exact hup.deferred_at
-      case resets => exact fun before => before.append (way (p := []) |>.owedResets htime (hhost ▸
-        List.forall_mem_map.mpr fun tag found _ time => Option.some.inj (time.symm.trans (hxtime tag found))))
+      case resets => exact (·.append resets)
     · clock_rest
       case clock_lt_far => rw [hup.clock]; exact hci.clock_lt_far
       case non_decreasing => exact hnd'

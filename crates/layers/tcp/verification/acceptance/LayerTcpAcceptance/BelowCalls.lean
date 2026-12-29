@@ -82,7 +82,7 @@ theorem Waiting.last {token : Nat} (waits : Waiting cs l nm token) :
   exact open_ after [] (List.append_nil _).symm
 
 theorem row_of_waiting
-    (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
+    (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
     (waits : Waiting cs l nm token.val) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
       row.incarnation.wait_v6 = token := by
@@ -92,7 +92,7 @@ theorem row_of_waiting
 
 /-- An open connection whose last segment did not go for want of `token` is told that the lookup failed, if its
 reports are on. Its settings are the same in every reading. -/
-theorem told_of_lastWait (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h)
+theorem told_of_lastWait (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (reads : Reads c l cs) {told : List Nat} (from_ : ToldFrom mem s token told) {last : Inc Msg}
     (wait : LastWait (project l) nm token.val) (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ [])
     (is : lastLog (cs nm) = some last) (on : reportsOn tcpEndpointConfig (entries last.log) = true) :
@@ -111,7 +111,7 @@ theorem told_of_lastWait (given : GivesRel mem laws c.config c.key c.cookieKey c
   rw [settings]
   exact on
 
-theorem toldOk (given : GivesRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
+theorem toldOk (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
     {told : List Nat} (from_ : ToldFrom mem s token told) : ToldOk cs l token.val told := fun _ _ waits is on =>
   told_of_lastWait given reads from_ waits.last.1 waits.last.2 is on
 
