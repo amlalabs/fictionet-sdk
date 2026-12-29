@@ -1,3 +1,4 @@
+mod builder;
 mod difftest;
 mod query;
 mod rate;

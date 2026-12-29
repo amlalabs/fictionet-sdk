@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(fictionet_model, feature(allocator_api))]
 //! The DNS endpoint engine (RFC 1034, RFC 1035, RFC 2181, RFC 6891,
 //! RFC 7766), written from `crates/engines/dns/verification/DnsEngineSpec.lean`.
 //! No I/O: one call takes one input and returns at most one output, as the

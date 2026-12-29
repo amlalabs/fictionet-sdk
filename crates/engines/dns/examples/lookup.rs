@@ -11,21 +11,17 @@
 
 use std::error::Error;
 
-use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::parse::{Fed, Parse};
+use fictionet_codec::parse::{Bytewise, Fed, Parse};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dns::query::query_wire;
-use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, Config as ServerConfig, Data, Limits, Memory, Outcome, RecordRow,
-    Server, Transport, ZoneRow, layout,
-};
+use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
 use fictionet_engine_dns::{Name, Question};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
-use fictionet_proto_dns::dns_message::{self, Event, Message, Record, Scratch, Section};
+use fictionet_proto_dns::dns_message::{Event, Message, Scratch, Section};
 
 /// Names as they are on the wire: each label after its length, then 0.
 const ORIGIN: &[u8] = b"\x07example\0";
@@ -37,44 +33,16 @@ const TYPE_NS: u16 = 2;
 /// The Internet class.
 const IN: u16 = 1;
 
-/// What the server's memory is made of.
-struct Heap;
-
-impl Memory for Heap {
-    type Zones = Vec<ZoneRow>;
-    type Records = Vec<RecordRow>;
-    type Blocked = Vec<BlockedRow>;
-    type Octets = Vec<u8>;
-    type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
-}
-
 /// A server holding `example.` with one address record.
-fn server() -> Result<Server<Heap>, Box<dyn Error>> {
-    let size = layout(&Limits {
+fn server() -> Result<Server<Owned>, Box<dyn Error>> {
+    let limits = Limits {
         zones: 1,
         records: 8,
         blocked: 0,
         octets: 512,
         reply_records: 8,
-    });
-    let empty = Record {
-        name: dns_message::Name { wire: Span::EMPTY },
-        kind: 0,
-        class: 0,
-        ttl: 0,
-        data: Span::EMPTY,
     };
-    let arenas = Arenas::<Heap> {
-        zones: vec![ZoneRow::EMPTY; size.zones],
-        records: vec![RecordRow::EMPTY; size.records],
-        blocked: vec![BlockedRow::EMPTY; size.blocked],
-        octets: vec![0; size.octets],
-        stage: vec![0; size.stage],
-        sections: vec![empty; size.sections],
-    };
-    let mut server =
-        Server::new(ServerConfig::new(1232), arenas).ok_or("bad server configuration")?;
+    let mut server = Server::builder(limits).build()?;
 
     // Every zone starts with its SOA and NS records. The SOA data is the
     // primary server's name, a mailbox name and five numbers: serial,
@@ -89,18 +57,14 @@ fn server() -> Result<Server<Heap>, Box<dyn Error>> {
         ttl: 3600,
         data: NS,
     };
-    let zone = server
-        .add_zone(ORIGIN, IN, 3600, &soa, ns)
-        .map_err(|e| format!("zone refused: {e:?}"))?;
+    let zone = server.add_zone(ORIGIN, IN, 3600, &soa, ns)?;
     let address = Data {
         owner: WWW,
         kind: TYPE_A,
         ttl: 300,
         data: &[192, 0, 2, 42],
     };
-    server
-        .add_record(zone, address)
-        .map_err(|e| format!("record refused: {e:?}"))?;
+    server.add_record(zone, address)?;
     Ok(server)
 }
 

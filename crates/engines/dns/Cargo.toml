@@ -21,12 +21,18 @@ all-features = true
 dead_code = "deny"
 unused = "deny"
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
 
 [features]
+default = ["alloc"]
+# `Builder::build` takes a server's tables from the global allocator when you give
+# no other.
+alloc = ["fictionet-block/alloc"]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-proto-dns/small", "fictionet-proto-domain-names/small"]
 
 [dependencies]
+fictionet-block = { version = "0.1.0", path = "../../base/block", default-features = false }
 fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
 fictionet-core = { version = "0.1.0", path = "../../base/core" }
 fictionet-proto-dns = { version = "0.1.0", path = "../../protocols/dns" }
@@ -38,6 +44,10 @@ fictionet-bench-support = { path = "../../../tools/bench/support" }
 fictionet-net = { path = "../../net" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 rand = "0.10"
+
+[[example]]
+name = "lookup"
+required-features = ["alloc"]
 
 [[bench]]
 name = "engine"

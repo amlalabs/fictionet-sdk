@@ -3,7 +3,7 @@
 use core::alloc::Allocator;
 use core::mem::MaybeUninit;
 
-use fictionet_block::{Borrowed, Region};
+use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, Region};
 use fictionet_core::{
     CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
@@ -20,8 +20,8 @@ use crate::{
         check_device, owned_on, set_of,
     },
     memory::{
-        DEFAULT_ALLOCATOR, DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp,
-        STANDARD_MESSAGES, STANDARD_REASSEMBLY,
+        DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
+        STANDARD_REASSEMBLY,
     },
 };
 

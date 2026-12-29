@@ -24,6 +24,7 @@ mod built_sockets;
 mod clone;
 mod configure;
 mod default_gateways;
+mod dns_server_allocator;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;

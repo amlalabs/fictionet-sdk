@@ -5,25 +5,9 @@
 
 use std::net::Ipv4Addr;
 
-use fictionet_codec::parse::Span;
-use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Server, Transport,
-    ZoneRow, layout,
-};
-use fictionet_proto_dns::dns_message::{Name, Record};
+use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
 use hickory_proto::op::{Message, ResponseCode};
 use hickory_proto::rr::{RData, RecordType};
-
-struct Vectors;
-
-impl Memory for Vectors {
-    type Zones = Vec<ZoneRow>;
-    type Records = Vec<RecordRow>;
-    type Blocked = Vec<BlockedRow>;
-    type Octets = Vec<u8>;
-    type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
-}
 
 const ORIGIN: &[u8] = b"\x07example\x03com\0";
 const NS: &[u8] = b"\x02ns\x07example\x03com\0";
@@ -31,30 +15,15 @@ const SOA: &[u8] = b"\x02ns\x07example\x03com\0\x0ahostmaster\x07example\x03com\
     \x00\x00\x00\x01\x00\x00\x0e\x10\x00\x00\x02\x58\x00\x01\x51\x80\x00\x00\x01\x2c";
 
 /// A server of `example.com` with the addresses of `ns`, `www` and `mail`.
-fn server() -> Server<Vectors> {
-    let l = layout(&Limits {
+fn server() -> Server<Owned> {
+    let limits = Limits {
         zones: 1,
         records: 8,
         blocked: 0,
         octets: 1024,
         reply_records: 8,
-    });
-    let empty = Record {
-        name: Name { wire: Span::EMPTY },
-        kind: 0,
-        class: 0,
-        ttl: 0,
-        data: Span::EMPTY,
     };
-    let arenas = Arenas {
-        zones: vec![ZoneRow::EMPTY; l.zones],
-        records: vec![RecordRow::EMPTY; l.records],
-        blocked: vec![BlockedRow::EMPTY; l.blocked],
-        octets: vec![0; l.octets],
-        stage: vec![0; l.stage],
-        sections: vec![empty; l.sections],
-    };
-    let mut server = Server::new(Config::new(1232), arenas).unwrap();
+    let mut server = Server::builder(limits).build().unwrap();
     let ns = Data {
         owner: ORIGIN,
         kind: 2,

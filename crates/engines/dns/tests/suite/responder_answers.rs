@@ -5,54 +5,22 @@
 #![allow(missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 
 use fictionet_engine_dns::responder::stream::serve;
-use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Server, Transport,
-    ZoneRow, layout,
-};
-use fictionet_proto_dns::dns_message::Record;
+use fictionet_engine_dns::responder::{Ask, Data, Limits, Outcome, Owned, Server, Transport};
 
-struct Heap;
-
-impl Memory for Heap {
-    type Zones = Vec<ZoneRow>;
-    type Records = Vec<RecordRow>;
-    type Blocked = Vec<BlockedRow>;
-    type Octets = Vec<u8>;
-    type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
-}
-
-const EMPTY_RECORD: Record = Record {
-    name: fictionet_proto_dns::dns_message::Name {
-        wire: fictionet_codec::parse::Span::EMPTY,
-    },
-    kind: 0,
-    class: 0,
-    ttl: 0,
-    data: fictionet_codec::parse::Span::EMPTY,
-};
-
-fn server_with(reply_records: usize, payload: u16) -> Server<Heap> {
-    let limits = Limits {
+fn server_with(reply_records: usize, payload: u16) -> Server<Owned> {
+    Server::builder(Limits {
         zones: 8,
         records: 512,
         blocked: 8,
         octets: 65536,
         reply_records,
-    };
-    let l = layout(&limits);
-    let arenas = Arenas::<Heap> {
-        zones: vec![ZoneRow::EMPTY; l.zones],
-        records: vec![RecordRow::EMPTY; l.records],
-        blocked: vec![BlockedRow::EMPTY; l.blocked],
-        octets: vec![0; l.octets],
-        stage: vec![0; l.stage],
-        sections: vec![EMPTY_RECORD; l.sections],
-    };
-    Server::new(Config::new(payload), arenas).expect("arenas fit")
+    })
+    .udp_payload_bytes(payload)
+    .build()
+    .unwrap()
 }
 
-fn server() -> Server<Heap> {
+fn server() -> Server<Owned> {
     server_with(64, 1232)
 }
 
@@ -99,7 +67,7 @@ const DS: u16 = 43;
 const OPT: u16 = 41;
 
 /// example. with a cut at sub.example. (glue ns.sub.example.).
-fn example(s: &mut Server<Heap>) -> usize {
+fn example(s: &mut Server<Owned>) -> usize {
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
@@ -111,7 +79,7 @@ fn example(s: &mut Server<Heap>) -> usize {
             rec(&origin, NS, 3600, &ns1),
         )
         .expect("zone");
-    let add = |s: &mut Server<Heap>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
+    let add = |s: &mut Server<Owned>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
         let o = name(owner);
         s.add_record(z, rec(&o, kind, ttl, data)).expect(owner);
     };
@@ -308,7 +276,7 @@ impl Q {
     }
 }
 
-fn run(s: &mut Server<Heap>, on: Transport, q: &[u8]) -> Option<Msg> {
+fn run(s: &mut Server<Owned>, on: Transport, q: &[u8]) -> Option<Msg> {
     let mut out = vec![0; 70000];
     match s.answer(on, q, &mut out, Ask::Never) {
         Outcome::Reply { length } => Some(parse(&out[..length]).expect("reply parses")),
@@ -723,7 +691,7 @@ fn beside_data(kind: u16) -> Vec<u8> {
 /// (`*.r<T>`, `*.n<T>`) and a name (`r<T>`, `n<T>`) that each own a CNAME
 /// and an RR of that TYPE, the CNAME to a cut (`r`) or to a name with no
 /// data of that TYPE (`n`).
-fn csig(s: &mut Server<Heap>) {
+fn csig(s: &mut Server<Owned>) {
     let origin = name("csig.");
     let z = s
         .add_zone(
@@ -734,7 +702,7 @@ fn csig(s: &mut Server<Heap>) {
             rec(&origin, NS, 600, &name("ns2.other.")),
         )
         .expect("zone");
-    let add = |s: &mut Server<Heap>, owner: &str, kind: u16, data: &[u8]| {
+    let add = |s: &mut Server<Owned>, owner: &str, kind: u16, data: &[u8]| {
         let o = name(owner);
         s.add_record(z, rec(&o, kind, 600, data)).expect(owner);
     };
@@ -861,7 +829,7 @@ fn rand_case(r: &mut Rng, wire: &[u8]) -> Vec<u8> {
 
 /// A random zone set; returns the zone names and every record added, as
 /// (owner wire lowercased, kind, class, ttl, data).
-fn rand_zones(r: &mut Rng, s: &mut Server<Heap>) -> Vec<(Vec<u8>, u16, u16, u32, Vec<u8>)> {
+fn rand_zones(r: &mut Rng, s: &mut Server<Owned>) -> Vec<(Vec<u8>, u16, u16, u32, Vec<u8>)> {
     let mut added = Vec::new();
     let origins = ["example.", "sub.example.", "test.", "deep.a.test."];
     let nz = 1 + r.below(origins.len() as u64) as usize;

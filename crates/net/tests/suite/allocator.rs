@@ -13,14 +13,14 @@ use fictionet_net::{Builder, Limits, Net, Secrets};
 
 /// Grants `room` requests, then refuses, and holds every block to the
 /// layout it was made with.
-struct Ledger {
+pub struct Ledger {
     room: Cell<usize>,
-    granted: Cell<usize>,
+    pub granted: Cell<usize>,
     live: RefCell<Vec<(NonNull<u8>, Layout)>>,
 }
 
 impl Ledger {
-    const fn new(room: usize) -> Self {
+    pub const fn new(room: usize) -> Self {
         Self {
             room: Cell::new(room),
             granted: Cell::new(0),
@@ -28,7 +28,7 @@ impl Ledger {
         }
     }
 
-    fn live(&self) -> usize {
+    pub fn live(&self) -> usize {
         self.live.borrow().len()
     }
 }

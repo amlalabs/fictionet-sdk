@@ -4,11 +4,13 @@
 //! section 4.2, RFC 7766), with EDNS (RFC 6891) and the Blocked extended
 //! error for names it refuses to resolve (RFC 8914).
 //!
-//! No I/O and no allocation. The zones, their records, the blocked names
-//! and every octet they hold live in arenas the caller hands over once
-//! ([`Arenas`]), sized by [`layout`] from the [`Limits`] it wants. A query
-//! is read in place by the codec's reader (`ReadMessage`), answered from
-//! the zones, and the reply is written by the codec's encoder
+//! [`Server::builder`] makes a server. The zones, their records, the blocked
+//! names and every octet they hold live in tables sized once from the
+//! [`Limits`]: on the heap ([`Builder::build`]) or in memory the program
+//! declares ([`Builder::build_in`]). No table grows later.
+//!
+//! No I/O. A query is read in place by the codec's reader (`ReadMessage`),
+//! answered from the zones, and the reply is written by the codec's encoder
 //! (`Message::emitter`) into the caller's buffer.
 //!
 //! The zone data is kept valid as it is added: every zone has its SOA and
@@ -18,7 +20,11 @@
 //! the TTLs of an RRSet are equal (RFC 2181 section 5.2), and a name's data
 //! is in one zone only (RFC 2181 section 6).
 
-pub mod names;
+mod builder;
+pub use builder::{BuildError, Builder, Table};
+mod names;
+mod owned;
+pub use owned::Owned;
 pub mod rate;
 mod read;
 mod resolve;
@@ -27,6 +33,9 @@ pub use store::Data;
 pub mod stream;
 pub mod udp;
 mod write;
+
+use core::error::Error;
+use core::fmt;
 
 use fictionet_proto_dns::dns_message::{Record, Scratch};
 
@@ -134,22 +143,79 @@ pub struct Layout {
     pub sections: usize,
 }
 
-/// What `limits` need. A reply's records are copies of zone records, each
-/// at most once, and of records it makes: a CNAME from a DNAME (RFC 6672
-/// section 3.2, two names) or a record whose owner a wildcard gives (RFC
-/// 4592 section 2.1, one name). Each of those takes at most two names of
-/// [`names::NAME_MAX`] octets beside its zone record's octets; the
-/// question's name, the OPT record and its option take the rest.
-#[must_use]
-pub const fn layout(limits: &Limits) -> Layout {
-    Layout {
+/// Why a server can't have these [`Limits`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayoutError {
+    /// [`Limits::reply_records`] is out of its range.
+    ReplyRecords {
+        records: usize,
+        least: usize,
+        most: usize,
+    },
+    /// [`Limits::octets`] is more than the machine can address.
+    Octets { octets: usize, most: usize },
+}
+
+impl fmt::Display for LayoutError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ReplyRecords {
+                records,
+                least,
+                most,
+            } => write!(
+                f,
+                "{records} records in a reply, where {least} to {most} are possible"
+            ),
+            Self::Octets { octets, most } => {
+                write!(f, "{octets} octets of zone data, where {most} is the most")
+            }
+        }
+    }
+}
+
+impl Error for LayoutError {}
+
+/// The most records a section of a reply counts (RFC 1035 section 4.1.1).
+const REPLY_RECORDS_MOST: usize = 65_535;
+
+/// With this many octets of zone data the stage of any reply still ends
+/// [`STAGE_HEADROOM`] octets before the largest `usize`.
+const OCTETS_MOST: usize =
+    usize::MAX - STAGE_HEADROOM - STAGE_FIXED - REPLY_RECORDS_MOST * 2 * names::NAME_MAX;
+
+/// What `limits` need.
+///
+/// # Errors
+///
+/// The [`LayoutError`] of a limit out of its range.
+pub const fn layout(limits: &Limits) -> Result<Layout, LayoutError> {
+    if (limits.reply_records < 1) | (limits.reply_records > REPLY_RECORDS_MOST) {
+        return Err(LayoutError::ReplyRecords {
+            records: limits.reply_records,
+            least: 1,
+            most: REPLY_RECORDS_MOST,
+        });
+    }
+    if limits.octets > OCTETS_MOST {
+        return Err(LayoutError::Octets {
+            octets: limits.octets,
+            most: OCTETS_MOST,
+        });
+    }
+    // A reply's records are copies of zone records, each at most once, and of
+    // records it makes: a CNAME from a DNAME (RFC 6672 section 3.2, two names)
+    // or a record whose owner a wildcard gives (RFC 4592 section 2.1, one
+    // name). Each of those takes at most two names of `NAME_MAX` octets beside
+    // its zone record's octets.
+    Ok(Layout {
         zones: limits.zones,
         records: limits.records,
         blocked: limits.blocked,
         octets: limits.octets,
         stage: limits.octets + limits.reply_records * 2 * names::NAME_MAX + STAGE_FIXED,
         sections: limits.reply_records + 1,
-    }
+    })
 }
 
 /// Octets of a staged reply beside its records: the question's name and
@@ -160,12 +226,6 @@ const STAGE_FIXED: usize = names::NAME_MAX + 16;
 /// arithmetic over the staged octets reaches (`Message::emitter`): a name
 /// or RDATA read there ends at most this far beyond the stage's length.
 const STAGE_HEADROOM: usize = 65_600;
-
-/// Whether a stage of `len` octets ends at least [`STAGE_HEADROOM`] octets
-/// before the largest `usize`, so that arithmetic cannot overflow.
-pub(crate) const fn stage_fits(len: usize) -> bool {
-    len <= usize::MAX - STAGE_HEADROOM
-}
 
 /// One value of each arena of `M`, handed to the server once.
 pub struct Arenas<M: Memory> {
@@ -198,35 +258,14 @@ where
     }
 }
 
-/// The server's settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Config {
-    /// The UDP payload size the server offers in its OPT record (RFC 6891
-    /// section 6.2.3): at least 512.
-    pub udp_payload: u16,
-    /// The largest UDP reply to a client without a valid DNS cookie (RFC
-    /// 7873), in octets: at least 512. The server keeps no cookies, so this
-    /// caps every UDP reply. A reply that would be longer is truncated
-    /// (RFC 1035 section 4.1.1), so a small spoofed query draws at most
-    /// this much. [`NOCOOKIE_UDP_BYTES_MAX_DEFAULT`] by default.
-    pub nocookie_udp_bytes_max: u16,
-}
-
-/// The default [`Config::nocookie_udp_bytes_max`]: 1,232 octets, the DNS
-/// Flag Day 2020 value, which is BIND's and Unbound's `max-udp-size`
-/// default (BIND's `nocookie-udp-size` is further limited by it).
-pub const NOCOOKIE_UDP_BYTES_MAX_DEFAULT: u16 = 1232;
-
-impl Config {
-    /// The settings offering `udp_payload` octets, with the default cap on
-    /// replies to clients without a cookie.
-    #[must_use]
-    pub const fn new(udp_payload: u16) -> Self {
-        Self {
-            udp_payload,
-            nocookie_udp_bytes_max: NOCOOKIE_UDP_BYTES_MAX_DEFAULT,
-        }
-    }
+/// The settings, as [`Builder`] checked them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Config {
+    /// [`Builder::udp_payload_bytes`].
+    pub(crate) udp_payload: u16,
+    /// [`Builder::udp_reply_bytes`]. BIND's `nocookie-udp-size`, for every
+    /// client: the server keeps no cookies (RFC 7873).
+    pub(crate) udp_reply_bytes: u16,
 }
 
 /// The transport a query came on (RFC 7766 section 5: the reply goes back
@@ -292,6 +331,23 @@ pub enum Refusal {
     Blocked,
 }
 
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoRoom => "a table of the server is full",
+            Self::Name => "not one valid uncompressed name",
+            Self::Data => "record data, type, class or TTL that a zone does not hold",
+            Self::Zone => "no such zone",
+            Self::Outside => "the owner is not in this zone, or not where its type belongs",
+            Self::Conflict => "a record that the zone's other records rule out",
+            Self::Ttl => "a TTL other than that of the records of the same name and type",
+            Self::Blocked => "a blocked name, or a name to block that has data",
+        })
+    }
+}
+
+impl Error for Refusal {}
+
 /// Whether a reply is truncated only when it is longer than its channel
 /// takes, or always.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,43 +388,6 @@ where
 }
 
 impl<M: Memory> Server<M> {
-    /// A server holding no zones. `None` when the offered UDP payload size
-    /// or the cap on replies without a cookie is below 512 (RFC 6891
-    /// section 6.2.3), the sections arena has room
-    /// for no record or for more than a header counts (65,535, RFC 1035
-    /// section 4.1.1), or the stage arena is smaller than [`layout`] asks
-    /// for the octets and sections arenas given, or ends less than
-    /// 65,600 octets before the largest `usize`.
-    pub fn new(config: Config, arenas: Arenas<M>) -> Option<Self> {
-        if config.udp_payload < 512 {
-            return None;
-        }
-        if config.nocookie_udp_bytes_max < 512 {
-            return None;
-        }
-        let octets = arenas.octets.as_ref().len();
-        let sections = arenas.sections.as_ref().len();
-        if (sections < 2) | (sections > 65536) {
-            return None;
-        }
-        let reply_records = sections - 1;
-        let stage = octets + reply_records * 2 * names::NAME_MAX + STAGE_FIXED;
-        let stage_len = arenas.stage.as_ref().len();
-        if (stage_len < stage) | !stage_fits(stage_len) {
-            return None;
-        }
-        Some(Self {
-            zones_len: 0,
-            records_len: 0,
-            blocked_len: 0,
-            octets_len: 0,
-            config,
-            truncate: Truncate::AsNeeded,
-            arenas,
-            scratch: Scratch::new(),
-        })
-    }
-
     /// The zones held.
     pub fn zones(&self) -> usize {
         self.zones_len

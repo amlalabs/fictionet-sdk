@@ -1026,6 +1026,7 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-block",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-net",

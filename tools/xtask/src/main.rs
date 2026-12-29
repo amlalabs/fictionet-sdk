@@ -731,8 +731,10 @@ fn deliver(
     for used in &translation.uses {
         let used_module = crate::module(used);
         let used_module = used_module.trim_end_matches(".lean");
-        let files = used_files(run, used, used_module)?;
-        imports.insert(used_module.to_owned(), split::exports(&files)?);
+        imports.insert(
+            used_module.to_owned(),
+            used_exports(run, used, used_module)?,
+        );
     }
     let files = split::split(source, module, &imports, &models(&translation.name))?;
     for (relative, contents) in &files {
@@ -790,6 +792,20 @@ fn deliver(
         .collect();
     written.extend(layouts);
     Ok(written)
+}
+
+/// Which module declares each item of a crate this one uses: a translated one,
+/// or a model written by hand.
+fn used_exports(
+    run: &Run<'_>,
+    used: &str,
+    used_module: &str,
+) -> io::Result<BTreeMap<String, String>> {
+    let mut exports = split::exports(&used_files(run, used, used_module)?)?;
+    for (item, model) in models(used) {
+        exports.insert(format!("{}.{item}", identifier(used)), model.to_owned());
+    }
+    Ok(exports)
 }
 
 /// The Lean files of a crate this one uses, by path under its verification
@@ -858,6 +874,10 @@ fn used_files(
 /// Aeneas has no form for it. It also leaves out
 /// `rules::function`, a function as a rule, which gives back what it was given
 /// to change.
+///
+/// `engine-dns` leaves out the server's `Builder::build`, which asks an
+/// allocator for tables and hands them to `build_in`. That one is translated and
+/// checks their lengths.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -882,6 +902,10 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::block::_::cut"));
         items.push(format!("{krate}::block::_::repeat"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
+    }
+    if name == "engine-dns" {
+        items.push(format!("{krate}::responder::builder::_::build"));
+        items.push(format!("{krate}::responder::owned::tables"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
@@ -1002,9 +1026,7 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
     // These have models written by hand (`MODELED`).
     if name == "block" || uses.iter().any(|used| used == "block") {
         extract.args(["--opaque", "fictionet_block::room"]);
-    }
-    if name == "net" {
-        extract.args(["--opaque", "fictionet_net::memory::DEFAULT_ALLOCATOR"]);
+        extract.args(["--opaque", "fictionet_block::allocator::DEFAULT_ALLOCATOR"]);
     }
     for item in left_out(name) {
         extract.args(["--exclude", &item]);
@@ -1073,9 +1095,9 @@ const MODELED: [(&str, &str, &str); 10] = [
         "BlockModels.OctetsFor",
     ),
     (
-        "net",
-        "memory.DEFAULT_ALLOCATOR",
-        "NetModels.DefaultAllocator",
+        "block",
+        "allocator.DEFAULT_ALLOCATOR",
+        "BlockModels.DefaultAllocator",
     ),
 ];
 

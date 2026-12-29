@@ -13,8 +13,9 @@
 //! lack of memory is `clone`, as with a `Vec`.
 //!
 //! This crate needs `core` and an allocator only. The feature `alloc` adds
-//! `clone`, whose way to end the program is in the `alloc` crate. All unsafe
-//! code is in the module `room`.
+//! the global allocator ([`DefaultAllocator`]) and `clone`, whose way to end
+//! the program is in the `alloc` crate. All unsafe code is in the module
+//! `room`.
 //!
 //! ```
 //! use std::alloc::Global;
@@ -40,9 +41,11 @@ extern crate alloc;
 #[cfg(kani)]
 extern crate std;
 
+mod allocator;
 mod block;
 mod region;
 mod room;
 
+pub use allocator::{DEFAULT_ALLOCATOR, DefaultAllocator};
 pub use block::{Block, Filling};
 pub use region::{Borrowed, Region};

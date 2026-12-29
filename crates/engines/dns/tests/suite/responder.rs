@@ -7,51 +7,19 @@
 use fictionet_core::{Address, Endpoint};
 use fictionet_engine_dns::responder::stream::{Served, Stop, serve};
 use fictionet_engine_dns::responder::{
-    Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Refusal, Server,
-    Transport, ZoneRow, layout,
+    Ask, Data, Limits, Outcome, Owned, Refusal, Server, Transport,
 };
 
-use fictionet_proto_dns::dns_message::Record;
-
-struct Heap;
-
-impl Memory for Heap {
-    type Zones = Vec<ZoneRow>;
-    type Records = Vec<RecordRow>;
-    type Blocked = Vec<BlockedRow>;
-    type Octets = Vec<u8>;
-    type Stage = Vec<u8>;
-    type Sections = Vec<Record>;
-}
-
-const EMPTY_RECORD: Record = Record {
-    name: fictionet_proto_dns::dns_message::Name {
-        wire: fictionet_codec::parse::Span::EMPTY,
-    },
-    kind: 0,
-    class: 0,
-    ttl: 0,
-    data: fictionet_codec::parse::Span::EMPTY,
+const LIMITS: Limits = Limits {
+    zones: 8,
+    records: 256,
+    blocked: 8,
+    octets: 16384,
+    reply_records: 64,
 };
 
-fn server() -> Server<Heap> {
-    let limits = Limits {
-        zones: 8,
-        records: 256,
-        blocked: 8,
-        octets: 16384,
-        reply_records: 64,
-    };
-    let l = layout(&limits);
-    let arenas = Arenas::<Heap> {
-        zones: vec![ZoneRow::EMPTY; l.zones],
-        records: vec![RecordRow::EMPTY; l.records],
-        blocked: vec![BlockedRow::EMPTY; l.blocked],
-        octets: vec![0; l.octets],
-        stage: vec![0; l.stage],
-        sections: vec![EMPTY_RECORD; l.sections],
-    };
-    Server::new(Config::new(1232), arenas).expect("arenas fit the layout")
+fn server() -> Server<Owned> {
+    Server::builder(LIMITS).build().unwrap()
 }
 
 /// The wire form of a dotted name ("www.example." or "." for the root).
@@ -110,7 +78,7 @@ const DS_DATA: [u8; 36] = [
 /// example.: SOA, NS ns1.example. (with its A), www A, alias CNAME www,
 /// mail MX, *.wild A, a.b.ent A (b.ent an empty non-terminal), d DNAME
 /// target.example., and a cut sub.example. with in-domain glue.
-fn example(s: &mut Server<Heap>) -> usize {
+fn example(s: &mut Server<Owned>) -> usize {
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
@@ -122,7 +90,7 @@ fn example(s: &mut Server<Heap>) -> usize {
             rec(&origin, NS, 3600, &ns1),
         )
         .expect("zone");
-    let add = |s: &mut Server<Heap>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
+    let add = |s: &mut Server<Owned>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
         let o = name(owner);
         s.add_record(z, rec(&o, kind, ttl, data)).expect(owner);
     };
@@ -263,7 +231,7 @@ fn decode(m: &[u8]) -> Reply {
     }
 }
 
-fn ask(s: &mut Server<Heap>, on: Transport, q: &[u8]) -> Reply {
+fn ask(s: &mut Server<Owned>, on: Transport, q: &[u8]) -> Reply {
     let mut out = vec![0; 65535];
     match s.answer(on, q, &mut out, Ask::Never) {
         Outcome::Reply { length } => decode(&out[..length]),
@@ -271,7 +239,7 @@ fn ask(s: &mut Server<Heap>, on: Transport, q: &[u8]) -> Reply {
     }
 }
 
-fn udp(s: &mut Server<Heap>, qname: &str, qtype: u16) -> Reply {
+fn udp(s: &mut Server<Owned>, qname: &str, qtype: u16) -> Reply {
     ask(s, Transport::Udp, &query(7, qname, qtype, Some(1232)))
 }
 
@@ -435,7 +403,7 @@ fn dname_synthesizes_a_cname() {
 
 /// e.example. DNAME f.example., and f.example. DNAME a 254-octet name, so
 /// x.f.example.'s substitution is 256 octets.
-fn two_dnames(s: &mut Server<Heap>) {
+fn two_dnames(s: &mut Server<Owned>) {
     let z = example(s);
     let long = name(&format!(
         "{}.{}.{}.{}.example.",
@@ -817,19 +785,6 @@ fn a_small_buffer_is_told_the_length_it_needs() {
     );
 }
 
-/// Limits past the address space are an answer, not a panic.
-#[test]
-fn limits_past_the_address_space_are_refused() {
-    let limits = Limits {
-        zones: 1,
-        records: 2,
-        blocked: 0,
-        octets: usize::MAX,
-        reply_records: 1,
-    };
-    let _ = layout(&limits);
-}
-
 #[test]
 fn zone_rules_are_kept() {
     let mut s = server();
@@ -1105,7 +1060,7 @@ fn a_zone_takes_the_cuts_below_it_from_its_parent() {
     let ns = [name("a.ns."), name("b.ns.")];
     for held in [false, true] {
         let mut s = server();
-        let zone = |s: &mut Server<Heap>, origin: &[u8], ttl| {
+        let zone = |s: &mut Server<Owned>, origin: &[u8], ttl| {
             s.add_zone(
                 origin,
                 1,
@@ -1149,7 +1104,7 @@ fn a_zone_takes_the_cuts_below_it_from_its_parent() {
 /// a zone further down. Without room for those NS records it is refused.
 #[test]
 fn a_parent_delegates_the_zones_directly_inside() {
-    let zone = |s: &mut Server<Heap>, origin: &str| {
+    let zone = |s: &mut Server<Owned>, origin: &str| {
         let ns = name("ns.elsewhere.");
         let at = name(origin);
         let soa = soa("ns.elsewhere.", 300);
@@ -1324,17 +1279,11 @@ fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
         octets: 4096,
         reply_records: 4,
     };
-    let l = layout(&limits);
     for sig in 3000..3300 {
-        let arenas = Arenas::<Heap> {
-            zones: vec![ZoneRow::EMPTY; l.zones],
-            records: vec![RecordRow::EMPTY; l.records],
-            blocked: vec![BlockedRow::EMPTY; l.blocked],
-            octets: vec![0; l.octets],
-            stage: vec![0; l.stage],
-            sections: vec![EMPTY_RECORD; l.sections],
-        };
-        let mut s = Server::new(Config::new(65000), arenas).expect("arenas fit the layout");
+        let mut s = Server::builder(limits)
+            .udp_payload_bytes(65000)
+            .build()
+            .unwrap();
         let origin = name("example.");
         let z = s
             .add_zone(
@@ -1369,27 +1318,6 @@ fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
     }
 }
 
-/// A server like `server()` whose own largest UDP payload is `payload`.
-fn server_offering(payload: u16) -> Server<Heap> {
-    let limits = Limits {
-        zones: 8,
-        records: 256,
-        blocked: 8,
-        octets: 16384,
-        reply_records: 64,
-    };
-    let l = layout(&limits);
-    let arenas = Arenas::<Heap> {
-        zones: vec![ZoneRow::EMPTY; l.zones],
-        records: vec![RecordRow::EMPTY; l.records],
-        blocked: vec![BlockedRow::EMPTY; l.blocked],
-        octets: vec![0; l.octets],
-        stage: vec![0; l.stage],
-        sections: vec![EMPTY_RECORD; l.sections],
-    };
-    Server::new(Config::new(payload), arenas).expect("arenas fit the layout")
-}
-
 /// The server keeps no DNS cookies (RFC 7873), so every UDP query comes
 /// from a client without a valid one, and its reply is at most 1,232
 /// octets (BIND's and Unbound's `max-udp-size`, the DNS Flag Day 2020
@@ -1398,7 +1326,10 @@ fn server_offering(payload: u16) -> Server<Heap> {
 /// whole.
 #[test]
 fn udp_replies_without_a_cookie_are_at_most_1232_octets() {
-    let mut s = server_offering(4096);
+    let mut s = Server::builder(LIMITS)
+        .udp_payload_bytes(4096)
+        .build()
+        .unwrap();
     let z = example(&mut s);
     let big = name("big.example.");
     // 24 TXT records of 61 octets of RDATA: about 2,000 octets in all.

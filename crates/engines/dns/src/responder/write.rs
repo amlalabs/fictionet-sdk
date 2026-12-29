@@ -255,7 +255,11 @@ impl<M: Memory> Server<M> {
     /// Row `n` of the sections arena.
     pub(crate) fn row(&self, n: usize) -> Record {
         let rows = self.arenas.sections.as_ref();
-        if n < rows.len() { rows[n] } else { EMPTY }
+        if n < rows.len() {
+            rows[n]
+        } else {
+            Record::EMPTY
+        }
     }
 
     /// The header flags of the reply (RFC 1035 section 4.1.1): QR, the
@@ -337,7 +341,7 @@ impl<M: Memory> Server<M> {
                 on,
                 query,
                 self.config.udp_payload,
-                self.config.nocookie_udp_bytes_max,
+                self.config.udp_reply_bytes,
             ),
             Truncate::Always => 0,
         };
@@ -453,15 +457,6 @@ impl<M: Memory> Server<M> {
         }
     }
 }
-
-/// A row not yet written.
-pub(crate) const EMPTY: Record = Record {
-    name: ProtoName { wire: Span::EMPTY },
-    kind: 0,
-    class: 0,
-    ttl: 0,
-    data: Span::EMPTY,
-};
 
 #[cfg(test)]
 mod size_tests {

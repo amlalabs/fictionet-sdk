@@ -184,32 +184,6 @@ pub mod dhcp_fixture {
 }
 
 pub mod dns_fixture {
-    use fictionet_engine_dns::responder::{
-        Arenas, BlockedRow, Config, Limits, Memory, RecordRow, Server, ZoneRow, layout,
-    };
-    use fictionet_proto_dns::dns_message::{Name, Record};
-
-    pub struct DnsHeap;
-
-    impl Memory for DnsHeap {
-        type Zones = Vec<ZoneRow>;
-        type Records = Vec<RecordRow>;
-        type Blocked = Vec<BlockedRow>;
-        type Octets = Vec<u8>;
-        type Stage = Vec<u8>;
-        type Sections = Vec<Record>;
-    }
-
-    const EMPTY_RECORD: Record = Record {
-        name: Name {
-            wire: fictionet_codec::parse::Span::EMPTY,
-        },
-        kind: 0,
-        class: 0,
-        ttl: 0,
-        data: fictionet_codec::parse::Span::EMPTY,
-    };
-
     pub fn wire_name(dotted: &str) -> Vec<u8> {
         let mut out = Vec::new();
         for label in dotted.split('.').filter(|l| !l.is_empty()) {
@@ -227,18 +201,5 @@ pub mod dns_fixture {
             data.extend_from_slice(&v.to_be_bytes());
         }
         data
-    }
-
-    pub fn server(limits: &Limits, udp_payload: u16) -> Server<DnsHeap> {
-        let l = layout(limits);
-        let arenas = Arenas::<DnsHeap> {
-            zones: vec![ZoneRow::EMPTY; l.zones],
-            records: vec![RecordRow::EMPTY; l.records],
-            blocked: vec![BlockedRow::EMPTY; l.blocked],
-            octets: vec![0u8; l.octets],
-            stage: vec![0u8; l.stage],
-            sections: vec![EMPTY_RECORD; l.sections],
-        };
-        Server::new(Config::new(udp_payload), arenas).expect("DNS server config is sound")
     }
 }

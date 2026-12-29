@@ -946,6 +946,17 @@ pub struct Record {
     pub data: Span,
 }
 
+impl Record {
+    /// The value of a row not yet written.
+    pub const EMPTY: Self = Self {
+        name: Name { wire: Span::EMPTY },
+        kind: 0,
+        class: 0,
+        ttl: 0,
+        data: Span::EMPTY,
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Resource record section of a DNS message.
 pub enum Section {

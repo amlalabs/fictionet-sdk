@@ -20,6 +20,7 @@ std = ["alloc", "fictionet-net/std"]
 alloc = [
     "fictionet-net/alloc",
     "fictionet-router/alloc",
+    "fictionet-engine-dns/alloc",
     "dep:fictionet-crypto",
     "dep:fictionet-proto-hpack",
     "dep:fictionet-proto-http1",
@@ -89,7 +90,7 @@ fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-interface-sockets = { path = "../interfaces/sockets" }
 fictionet-interface-streams = { path = "../interfaces/streams" }
 fictionet-engine-dhcp = { path = "../engines/dhcp" }
-fictionet-engine-dns = { path = "../engines/dns" }
+fictionet-engine-dns = { path = "../engines/dns", default-features = false }
 fictionet-engine-http1 = { path = "../engines/http1", optional = true }
 fictionet-engine-http2 = { path = "../engines/http2", optional = true }
 fictionet-engine-http3 = { path = "../engines/http3", optional = true }

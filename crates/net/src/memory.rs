@@ -15,19 +15,10 @@ pub use fictionet_block::Borrowed;
 pub type OwnedLink<A = DefaultAllocator> = fictionet_layer_link::OwnedLink<A>;
 /// The allocator of a network that was given none
 /// ([`Builder::allocator`](crate::Builder::allocator)): the global one.
-#[cfg(feature = "alloc")]
-pub type DefaultAllocator = alloc::alloc::Global;
-#[cfg(feature = "alloc")]
-pub(crate) const DEFAULT_ALLOCATOR: DefaultAllocator = alloc::alloc::Global;
-/// The allocator of a network that was given none: without the feature
-/// `alloc` there is no global one, so
+/// Without the feature `alloc` there is none, and
 /// [`Builder::build`](crate::Builder::build) needs
 /// [`Builder::allocator`](crate::Builder::allocator) first.
-#[cfg(not(feature = "alloc"))]
-#[derive(Clone, Copy, Debug)]
-pub struct DefaultAllocator(());
-#[cfg(not(feature = "alloc"))]
-pub(crate) const DEFAULT_ALLOCATOR: DefaultAllocator = DefaultAllocator(());
+pub use fictionet_block::DefaultAllocator;
 pub use fictionet_layer_link::Memory as LinkMemory;
 pub use fictionet_stack::sockets::{LayoutError, TcpMemory, UdpMemory};
 pub use fictionet_stack::{

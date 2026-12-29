@@ -216,7 +216,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
 
 #[test]
 fn dns_engines_query_an_authoritative_server_over_udp() {
-    use dns::responder::{Ask, Data, Limits, Outcome, Transport};
+    use dns::responder::{Ask, Data, Limits, Outcome, Server, Transport};
     use hickory_proto::op::{Message, MessageType};
 
     let (mut client_device, mut server_device) = FixedPipe::pair();
@@ -234,7 +234,7 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
         octets: 1024,
         reply_records: 16,
     };
-    let mut server = dns_fixture::server(&limits, 1232);
+    let mut server = Server::builder(limits).build().unwrap();
     let origin = dns_fixture::wire_name("example.");
     let primary = dns_fixture::wire_name("ns.example.");
     let name = dns_fixture::wire_name("www.example.");

@@ -9,9 +9,9 @@ it. The generated files read this definition in its place (`MODELED` in `tools/x
 public section
 open Aeneas.Std Result
 
-namespace fictionet_net
+namespace fictionet_block
 
-/-- `memory::DEFAULT_ALLOCATOR`. -/
-def memory.DEFAULT_ALLOCATOR : Result alloc.alloc.Global := ok .mk
+/-- `allocator::DEFAULT_ALLOCATOR`. -/
+def allocator.DEFAULT_ALLOCATOR : Result alloc.alloc.Global := ok .mk
 
-end fictionet_net
+end fictionet_block
