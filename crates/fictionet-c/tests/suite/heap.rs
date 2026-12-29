@@ -124,3 +124,27 @@ fn null_pointers_and_missing_functions_are_refused() {
     }
     assert!(net.is_null());
 }
+
+#[test]
+fn a_wrong_device_is_told_before_wrong_limits() {
+    let ledger = Ledger::new(0);
+    let (wire, _q) = loopback();
+    let mut device = wire.device();
+    device.mtu = 20;
+    let limits = Limits {
+        tcp_sockets: usize::MAX,
+        ..limits()
+    };
+    let mut net = ptr::null_mut();
+    let made = unsafe {
+        fnet_create(
+            &ledger.functions(),
+            &config(1),
+            &raw const limits,
+            &raw const device,
+            0,
+            &raw mut net,
+        )
+    };
+    assert_eq!(made, c(Code::Device));
+}

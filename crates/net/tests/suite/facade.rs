@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
@@ -14,7 +15,6 @@ use fictionet_net::error::{
     ConnectError, InvalidHandle, ListenError, OptionsError, RecvError, SendError, UdpOptionsError,
     UdpRecvError,
 };
-use fictionet_net::memory::Arena;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
@@ -23,7 +23,7 @@ use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
-    UdpSocket, net_storage,
+    UdpSocket,
 };
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
@@ -191,19 +191,6 @@ fn limits_hold_their_defaults_until_set() {
         .tcp_receive_bytes(65_536)
         .tcp_sockets(1);
     assert_eq!(one, named);
-    let none = Limits::new().layout().unwrap();
-    assert_eq!((none.tcp_rows, none.tcp_bytes, none.tcp_runs), (0, 0, 0));
-    assert_eq!((none.udp_rows, none.udp_bytes, none.udp_meta), (0, 0, 0));
-    // The record of what is on its way is as long as the send buffer asks.
-    let runs = Limits::new()
-        .tcp_sockets(1)
-        .tcp_send_bytes(3000)
-        .layout()
-        .unwrap()
-        .tcp_runs;
-    let send = fictionet_layer_tcp::runs_for(3000) + fictionet_layer_tcp::flight_runs_for(3000);
-    assert_eq!(runs, 256 + send);
-    assert!(Limits::new().udp_datagrams(0).layout().is_err());
 }
 
 #[test]
@@ -982,15 +969,12 @@ fn refusals_are_errors_that_print() {
 }
 
 const MAX: Limits = LIMITS;
-net_storage!(ram, MAX);
 
 #[test]
-fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
-    assert_eq!(ram::LAYOUT, LIMITS.layout().unwrap());
-    let mut buffers = ram::Buffers::new();
+fn networks_on_declared_memory_use_it_again() {
+    let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
     let (mut d, _) = pipes();
     for run in 0..3 {
-        let mut rows = ram::Rows::new();
         let limits = Limits::new()
             .tcp_sockets(1 + run)
             .tcp_receive_bytes(4096)
@@ -999,26 +983,24 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
             .udp_datagrams(4)
             .udp_queue_bytes(2048);
         let mut n = Net::builder(HardwareAddress::Ip, secrets(1), limits)
-            .build_in(rows.storage(&mut buffers), &mut d, Instant::ZERO)
+            .build_in(&mut memory, &mut d, Instant::ZERO)
             .unwrap();
         let l = n.listen(80).unwrap();
         assert!(n.listener(&l).is_listening().unwrap());
         n.close(l).unwrap();
     }
-    let mut rows = ram::Rows::new();
     let more = Limits::new()
         .tcp_sockets(4)
         .tcp_receive_bytes(4096)
         .tcp_send_bytes(4096);
     match Net::builder(HardwareAddress::Ip, secrets(1), more).build_in(
-        rows.storage(&mut buffers),
+        &mut memory,
         &mut d,
         Instant::ZERO,
     ) {
-        Err(BuildError::TooSmall(Arena::TcpRows)) => {}
+        Err(BuildError::TooSmall { needed }) => assert_eq!(needed, more.memory_bytes()),
         other => panic!("{:?}", other.err()),
     }
-    let mut rows = ram::Rows::new();
     let mut n = Net::builder(
         HardwareAddress::Ip,
         secrets(2),
@@ -1028,7 +1010,7 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
             .udp_queue_bytes(2048),
     )
     .acquiring()
-    .build_in(rows.storage(&mut buffers), &mut d, Instant::ZERO)
+    .build_in(&mut memory, &mut d, Instant::ZERO)
     .unwrap();
     let u = n.bind_udp(68).unwrap();
     let boot = n.start_bootstrap(u).unwrap();

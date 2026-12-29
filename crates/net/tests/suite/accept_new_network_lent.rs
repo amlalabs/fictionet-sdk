@@ -1,15 +1,15 @@
 //! The rest of the native run beside `NetAccept.NewNetworkIsAsAsked`, through public
-//! calls alone: `build_in` on arenas of every length and full of old octets, `acquiring`, each
+//! calls alone: `build_in` on memory that begins anywhere and is full of old octets, `acquiring`, each
 //! secret in its own use, the receive limit, and a device that must not be touched.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, BuildError, ListenError, UdpRecvError,
 };
-use fictionet_net::memory::{
-    Arena, SocketArenas, TcpEntry, TcpRun, UdpEntry, UdpMeta, tcp_row, udp_row,
-};
+use fictionet_net::memory::LayoutError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
@@ -87,74 +87,21 @@ const fn secrets(isn: u8, ports: u8, udp: u8) -> Secrets {
     }
 }
 
-const ARENAS: [Arena; 9] = [
-    Arena::TcpRows,
-    Arena::TcpEntries,
-    Arena::TcpBytes,
-    Arena::TcpRuns,
-    Arena::TcpOwed,
-    Arena::UdpRows,
-    Arena::UdpEntries,
-    Arena::UdpMeta,
-    Arena::UdpBytes,
-];
-
-/// `build_in` with every arena as long as it must be, but for `off` more or fewer places in one.
-fn lent(
-    t: &TcpLimits,
-    u: &UdpLimits,
-    mtu: usize,
-    arena: Option<(usize, isize)>,
-) -> Option<BuildError> {
-    // The lengths by the documentation of `Limits::layout`, not by calling it.
-    let runs = t.early_runs + t.runs + 2 * (t.send_bytes / 17 + 2);
-    let mut lens = [
-        t.connections,
-        t.connections,
-        t.connections * (t.receive_bytes + t.send_bytes),
-        t.connections * runs,
-        t.resets,
-        u.sockets,
-        u.sockets,
-        2 * u.sockets * u.entries,
-        2 * u.sockets * u.payload_bytes,
-    ];
-    if let Some((which, off)) = arena {
-        lens[which] = lens[which].checked_add_signed(off).unwrap();
-    }
-    let mut tcp_bytes = vec![0xa5; lens[2]];
-    let mut udp_bytes = vec![0x5a; lens[8]];
+/// `build_in` with `off` more or fewer octets than `memory_bytes` says, which begin at octet `at` of
+/// a block and hold old octets.
+fn lent(t: &TcpLimits, u: &UdpLimits, mtu: usize, at: usize, off: isize) -> Result<(), BuildError> {
+    let limits = limits_of(t, u);
+    let len = limits.try_memory_bytes().unwrap_or(0);
+    let len = len.checked_add_signed(off).unwrap();
+    let mut memory = vec![MaybeUninit::new(0xa5); at + len];
     let mut device = Wire::new(mtu);
-    let answer =
-        {
-            let mut tcp_rows: Vec<_> = (0..lens[0]).map(|_| tcp_row()).collect();
-            let mut udp_rows: Vec<_> = (0..lens[5]).map(|_| udp_row()).collect();
-            let arenas = SocketArenas {
-                tcp_rows: &mut tcp_rows,
-                tcp_entries: &mut vec![TcpEntry::EMPTY; lens[1]],
-                tcp_bytes: &mut tcp_bytes,
-                tcp_runs: &mut vec![TcpRun::EMPTY; lens[3]],
-                tcp_owed: &mut vec![fictionet_net::memory::NO_RESET; lens[4]],
-                udp_rows: &mut udp_rows,
-                udp_entries: &mut vec![UdpEntry::EMPTY; lens[6]],
-                udp_meta: &mut vec![UdpMeta::EMPTY; lens[7]],
-                udp_bytes: &mut udp_bytes,
-            };
-            let made = Net::builder(HardwareAddress::Ip, secrets(1, 2, 5), limits_of(t, u))
-                .build_in(arenas, &mut device, Instant::ZERO);
-            match made {
-                Err(e) => Some(e),
-                Ok(mut net) => {
-                    fill(&mut net, t, u);
-                    None
-                }
-            }
-        };
+    let made = Net::builder(HardwareAddress::Ip, secrets(1, 2, 5), limits).build_in(
+        &mut memory[at..],
+        &mut device,
+        Instant::ZERO,
+    );
+    let answer = made.map(|mut net| fill(&mut net, t, u));
     assert_eq!(device.calls, 0, "the device was touched");
-    if answer.is_some() {
-        assert!(tcp_bytes.iter().all(|&b| b == 0xa5));
-        assert!(udp_bytes.iter().all(|&b| b == 0x5a));
-    }
     answer
 }
 
@@ -190,7 +137,7 @@ where
 }
 
 #[test]
-fn accept_new_network_on_lent_arenas() {
+fn accept_new_network_on_lent_memory() {
     for (connections, sockets) in [(0, 0), (1, 0), (0, 1), (3, 2)] {
         let t = TcpLimits {
             connections,
@@ -205,28 +152,45 @@ fn accept_new_network_on_lent_arenas() {
             entries: 5,
             payload_bytes: 1536,
         };
-        assert_eq!(lent(&t, &u, 1500, None), None);
-        for (which, arena) in ARENAS.into_iter().enumerate() {
-            assert_eq!(lent(&t, &u, 1500, Some((which, 3))), None);
-            let empty = match which {
-                0..=3 => connections == 0,
-                4 => false,
-                _ => sockets == 0,
-            };
-            if !empty {
-                let short = Some((which, -1));
-                assert_eq!(lent(&t, &u, 1500, short), Some(BuildError::TooSmall(arena)));
-                // The device is looked at before the arenas.
-                assert_eq!(lent(&t, &u, 67, short), Some(BuildError::Device));
-            }
+        let needed = limits_of(&t, &u).memory_bytes();
+        for at in 0..=16 {
+            assert_eq!(lent(&t, &u, 1500, at, 0), Ok(()));
+            assert_eq!(lent(&t, &u, 1500, at, 100), Ok(()));
+            let short = Err(BuildError::TooSmall { needed });
+            assert_eq!(lent(&t, &u, 1500, at, -1), short);
         }
+        // As in `build`, the device is looked at first, then the limits, then the memory.
+        assert_eq!(lent(&t, &u, 67, 0, -1), Err(BuildError::Device));
         let refused = UdpLimits { entries: 0, ..u };
-        assert!(matches!(
-            lent(&t, &refused, 1500, None),
-            Some(BuildError::Layout(_))
-        ));
-        assert_eq!(lent(&t, &refused, 67, None), Some(BuildError::Device));
+        assert_eq!(lent(&t, &refused, 67, 0, 0), Err(BuildError::Device));
+        assert_eq!(
+            lent(&t, &refused, 1500, 0, 0),
+            Err(BuildError::Layout(LayoutError::InvalidConfig))
+        );
     }
+}
+
+#[test]
+fn accept_the_memory_a_network_needs() {
+    let limits = Limits::new().tcp_sockets(3).tcp_receive_bytes(1000);
+    let octets = |send| limits.tcp_send_bytes(send).memory_bytes();
+    // A send buffer brings the records of what is on its way.
+    let runs =
+        |send| fictionet_layer_tcp::runs_for(send) + fictionet_layer_tcp::flight_runs_for(send);
+    let records = (runs(3000) - runs(0)) * size_of::<fictionet_layer_tcp::Run>();
+    assert_eq!(octets(3000) - octets(0), 3 * (3000 + records));
+    let more = limits.tcp_receive_bytes(1001);
+    assert_eq!(more.memory_bytes() - limits.memory_bytes(), 3);
+
+    let bad = limits.tcp_resets(0);
+    assert_eq!(bad.try_memory_bytes(), Err(LayoutError::InvalidConfig));
+    // The rows alone are more than any memory; the sums of their parts are not.
+    let many = Limits::new()
+        .tcp_sockets(usize::MAX / 8)
+        .tcp_receive_bytes(0)
+        .tcp_send_bytes(0)
+        .tcp_early_runs(0);
+    assert_eq!(many.try_memory_bytes(), Err(LayoutError::Overflow));
 }
 
 /// A network with room for two connections and two UDP sockets, and its device.

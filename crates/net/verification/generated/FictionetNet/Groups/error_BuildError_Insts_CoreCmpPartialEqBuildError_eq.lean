@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError_Insts_CoreCmpPartialEqLayoutError_eq
-public import FictionetNet.Groups.iface_arenas_Arena
-public import FictionetNet.Groups.iface_arenas_Arena_Insts_CoreCmpPartialEqArena_eq
+public import FictionetNet.Groups.error_BuildError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,7 +43,7 @@ def error.BuildError.Insts.CoreCmpPartialEqBuildError.eq
       match other with
       | error.BuildError.Layout _ => ok true
       | error.BuildError.TooSmall __arg1_0 =>
-        iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq __self_0 __arg1_0
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | error.BuildError.Allocation => ok true
       | error.BuildError.ArenasRefused => ok true
       | error.BuildError.Device => ok true

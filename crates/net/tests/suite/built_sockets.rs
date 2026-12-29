@@ -1,7 +1,5 @@
 //! What a new network holds, on memory it owns and on memory it is lent: as
-//! many free sockets as its limits say. The layers refuse an arena shorter
-//! than the layout, so a network that is made has none; one that is longer
-//! cannot be seen through a public call.
+//! many free sockets as its limits say.
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::error::{BindError, ListenError};
@@ -9,7 +7,7 @@ use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Limits, Net, net_storage};
+use fictionet_net::{Limits, Net};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 /// Every number differs, so no two lengths can be swapped unseen.
@@ -20,7 +18,6 @@ const LIMITS: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(5)
     .udp_queue_bytes(1536);
-net_storage!(ram, LIMITS);
 
 type Device = FixedLoopback<8, 1500>;
 
@@ -64,10 +61,9 @@ fn a_built_network_has_every_socket_of_its_limits_free() {
         .unwrap();
     every_socket_is_free(&mut owned);
 
-    let mut buffers = ram::Buffers::new();
-    let mut rows = ram::Rows::new();
+    let mut memory = super::memory::octets_for(&LIMITS);
     let mut lent = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
-        .build_in(rows.storage(&mut buffers), &mut device, Instant::ZERO)
+        .build_in(&mut memory, &mut device, Instant::ZERO)
         .unwrap();
     every_socket_is_free(&mut lent);
 }

@@ -2,12 +2,14 @@
 //! packets, two rules, and a server on the router. The two devices have
 //! different types, so the ports hold an enum of them.
 
+use core::mem::MaybeUninit;
+
 use fictionet_core::{Address, Cidr, PrefixTooLong};
 use fictionet_net::Route;
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
-use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener, net_storage};
+use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const TAP: usize = 0;
@@ -15,9 +17,9 @@ const TUNNEL: usize = 1;
 
 const SOCKETS: Limits = Limits::new()
     .tcp_sockets(2)
-    .tcp_receive_bytes(2048)
-    .tcp_send_bytes(2048);
-net_storage!(ram, SOCKETS);
+    .tcp_receive_bytes(1024)
+    .tcp_send_bytes(1024)
+    .tcp_early_runs(8);
 
 enum Side<T, U> {
     Tap(T),
@@ -123,9 +125,9 @@ where
         slots,
     )?;
 
-    let (mut rows, mut buffers) = (ram::Rows::new(), ram::Buffers::new());
+    let mut memory = [MaybeUninit::uninit(); SOCKETS.memory_bytes()];
     let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS)
-        .build_in(rows.storage(&mut buffers), &mut router, now)
+        .build_in(&mut memory, &mut router, now)
         .map_err(fictionet_net::Error::from)?;
     router.attach(&mut net)?;
     let mut listener = net.listen(80).map_err(fictionet_net::Error::from)?;

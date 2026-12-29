@@ -12,16 +12,25 @@ pub use fictionet_stack::sockets::{
 
 pub use crate::iface::{AddressRefused, HardwareAddrRefused, RouteTableFull};
 
-use crate::{Error, iface::InitError, memory::Arena};
+impl From<LayoutError> for BuildError {
+    fn from(e: LayoutError) -> Self {
+        Self::Layout(e)
+    }
+}
+
+use crate::{Error, iface::InitError};
 
 /// Why no network was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
     /// One of the [`Limits`](crate::Limits) is too small or too large.
     Layout(LayoutError),
-    /// The declared memory is too small for the [`Limits`](crate::Limits): this part of it is
-    /// shorter than [`Limits::layout`](crate::Limits::layout) says.
-    TooSmall(Arena),
+    /// The memory given to [`Builder::build_in`](crate::Builder::build_in) is too small for the
+    /// [`Limits`](crate::Limits).
+    TooSmall {
+        /// What [`Limits::memory_bytes`](crate::Limits::memory_bytes) says.
+        needed: usize,
+    },
     /// There is not enough memory: the allocator refused. What it had granted for this
     /// network has gone back to it.
     Allocation,
@@ -44,7 +53,6 @@ impl From<InitError> for BuildError {
     fn from(e: InitError) -> Self {
         match e {
             InitError::Layout(e) => Self::Layout(e),
-            InitError::TooSmall { arena, .. } => Self::TooSmall(arena),
             InitError::Allocation => Self::Allocation,
             InitError::Refused => Self::ArenasRefused,
         }

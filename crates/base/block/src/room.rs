@@ -4,14 +4,17 @@
 //! What every function here keeps:
 //!
 //! - `first` is aligned for `T`. When the places take any octets at all, it
-//!   is the start of a block that `allocator` gave for [`Room::layout`], and
-//!   that block has not been given back.
+//!   is the start of a block for their layout, which nothing else uses:
+//!   `allocator` gave it and has not got it back, or it was cut from octets
+//!   that are lent, and `allocator` is `Borrowed`.
 //! - `len <= places`, and the first `len` places hold a value each, which the
 //!   room owns.
 
 use core::alloc::{AllocError, Allocator, Layout};
 use core::ptr::{NonNull, drop_in_place, slice_from_raw_parts_mut};
 use core::slice;
+
+mod borrowed;
 
 /// Room for `places` values, the first `len` of them written.
 pub struct Room<T, A: Allocator> {
@@ -103,12 +106,13 @@ impl<T, A: Allocator> Drop for Room<T, A> {
         struct GiveBack<'a, T, A: Allocator>(&'a Room<T, A>);
         impl<T, A: Allocator> Drop for GiveBack<'_, T, A> {
             fn drop(&mut self) {
-                // `new` found the same layout, so there is one.
+                // The room was made with the same layout, so there is one.
                 if let Ok(layout) = Layout::array::<T>(self.0.places)
                     && layout.size() != 0
                 {
                     // SAFETY: `allocator` gave the block for this layout, and
-                    // it goes back here only.
+                    // it goes back here only; or it is `Borrowed`, which does
+                    // nothing with a block.
                     unsafe { self.0.allocator.deallocate(self.0.first.cast(), layout) };
                 }
             }

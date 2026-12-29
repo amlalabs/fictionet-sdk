@@ -10,16 +10,19 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::memory::{Borrowed, OwnedTcp, OwnedUdp};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Limits, Net, OwnedNet, Secrets, net_storage};
-use fictionet_net::{Route, memory::SocketArenas};
+use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+use super::memory::octets_for;
 
 mod arp;
 mod closed;
@@ -112,16 +115,14 @@ const LIMITS: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(16)
     .udp_queue_bytes(8192);
-net_storage!(ram, LIMITS);
 
 /// Runs `$test(host, ...)` on a host that owns its memory and on one that
 /// borrows it.
 macro_rules! both {
     ($test:ident($($arg:expr),*)) => {{
         $test(super::Host::owned(), $($arg),*);
-        let mut buffers = super::ram::Buffers::new();
-        let mut rows = super::ram::Rows::new();
-        $test(super::Host::borrowed(rows.storage(&mut buffers)), $($arg),*);
+        let mut memory = super::octets_for(&super::LIMITS);
+        $test(super::Host::borrowed(&mut memory), $($arg),*);
     }};
 }
 use both;
@@ -131,10 +132,8 @@ macro_rules! both_on_each_link {
     ($test:ident($($arg:expr),*)) => {{
         for bare in [false, true] {
             $test(super::Host::owned_on(bare), $($arg),*);
-            let mut buffers = super::ram::Buffers::new();
-            let mut rows = super::ram::Rows::new();
-            let arenas = rows.storage(&mut buffers);
-            $test(super::Host::borrowed_on(arenas, bare), $($arg),*);
+            let mut memory = super::octets_for(&super::LIMITS);
+            $test(super::Host::borrowed_on(&mut memory, bare), $($arg),*);
         }
     }};
 }
@@ -376,7 +375,7 @@ const fn secrets(last: u8) -> Secrets {
     }
 }
 
-impl Host<fictionet_net::memory::OwnedTcp, fictionet_net::memory::OwnedUdp<false>> {
+impl Host<OwnedTcp, OwnedUdp<false>> {
     fn owned() -> Self {
         Self::owned_on(false)
     }
@@ -390,15 +389,15 @@ impl Host<fictionet_net::memory::OwnedTcp, fictionet_net::memory::OwnedUdp<false
     }
 }
 
-impl<'a> Host<fictionet_net::memory::BorrowTcp<'a>, fictionet_net::memory::BorrowUdp<'a, false>> {
-    fn borrowed(arenas: SocketArenas<'a>) -> Self {
-        Self::borrowed_on(arenas, false)
+impl<'a> Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>> {
+    fn borrowed(memory: &'a mut [MaybeUninit<u8>]) -> Self {
+        Self::borrowed_on(memory, false)
     }
 
-    fn borrowed_on(arenas: SocketArenas<'a>, bare: bool) -> Self {
+    fn borrowed_on(memory: &'a mut [MaybeUninit<u8>], bare: bool) -> Self {
         let mut wire = Wire::on(bare);
         let net = Net::builder(wire.hardware(), secrets(OWN), LIMITS)
-            .build_in(arenas, &mut wire, Instant::ZERO)
+            .build_in(memory, &mut wire, Instant::ZERO)
             .unwrap();
         Self::on(net, wire)
     }

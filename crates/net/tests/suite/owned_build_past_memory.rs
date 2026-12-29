@@ -21,11 +21,6 @@ const PAST_MEMORY: Limits = Limits::new()
 #[test]
 fn an_owned_build_past_memory_answers_an_error() {
     let limits = PAST_MEMORY;
-    assert!(
-        limits.layout().is_ok(),
-        "the limits have a layout: {:?}",
-        limits.layout()
-    );
     let mut device = Loopback::new(Medium::Ip);
     let built = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
         .build(&mut device, Instant::ZERO);

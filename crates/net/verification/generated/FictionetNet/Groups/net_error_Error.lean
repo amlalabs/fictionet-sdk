@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError
-public import FictionetNet.Groups.iface_arenas_Arena
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +44,7 @@ inductive net.error.Error where
 | NotAnyIpv4 : net.error.Error
 | NotAcquiring : net.error.Error
 | Layout : fictionet_stack.sockets.layout.LayoutError → net.error.Error
-| TooSmall : iface.arenas.Arena → net.error.Error
+| TooSmall : Std.Usize → net.error.Error
 | Allocation : net.error.Error
 | ArenasRefused : net.error.Error
 | Device : net.error.Error

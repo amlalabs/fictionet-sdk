@@ -80,7 +80,7 @@ it is stated, and not yet proved as a whole. Nor is it proved what a refused
 taken and waits, where its documentation says it is refused. `phy::Loopback` and the
 calls that take a closure to write (`send_with`) are not translated, so nothing is
 proved of them. For the calls that make a network, see
-[heap or declared memory](#heap-or-declared-memory).
+[heap or memory of your own](#heap-or-memory-of-your-own).
 
 **What the statement leaves open.**
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)
@@ -89,19 +89,21 @@ refuses one TCP segment and sends another, a stack that mixed up the two would n
 be caught. Nothing is said of how much work a poll takes. And an attacker can fill
 the places for new connections and for fragments, though never use more memory.
 
-## Heap or declared memory
+## Heap or memory of your own
 
 The final theorem holds for any memory that reads back what was written to it.
-Arrays, slices and `Vec` are proved to be such memory. The two ways to make a
-network differ in what is proved of the making:
+Arrays, slices and `Vec` are proved to be such memory. There are two ways to
+make a network, and one setup inside:
 
 - **`Builder::build`** allocates the memory, on any allocator. Whatever the
   allocator refuses, it is proved to make the network you asked for, or to answer
-  `Allocation` with every block given back. [The memory of the
-  heap](#the-memory-of-the-heap) says what stays trusted.
-- **`Builder::build_in`** takes memory you declare. How it cuts that memory into
-  buffers is tested, not proved. That the pieces it borrows are memory of the kind
-  above is by reading, not by proof.
+  `Allocation` with every block given back.
+- **`Builder::build_in`** makes its blocks in an array of octets that you lend.
+  `Limits::memory_bytes` is proved to be what those blocks need together. With as
+  many octets, `build_in` is proved to make the network you asked for, and never to
+  lack memory. With fewer it answers `TooSmall`.
+
+[The memory of a network](#the-memory-of-a-network) says what stays trusted.
 
 ## What it rests on
 
@@ -113,13 +115,14 @@ network differ in what is proved of the making:
   the theorem uses none of them.
 - Aeneas's model of the Rust standard library is right about arrays, slices and
   `Vec`.
-- The memory of the heap does what the proofs assume of it, on an allocator that
-  keeps its contract. The [next section](#the-memory-of-the-heap) says what is
+- The memory of a network does what the proofs assume of it, on an allocator that
+  keeps its contract or in octets you lend. The [next
+  section](#the-memory-of-a-network) says what is
   assumed, and what checks it.
 - The rules in Lean say what the RFCs say. People have to judge that, and
   [the RFC rules](#the-rfc-rules-and-where-we-depart) is for them.
 
-## The memory of the heap
+## The memory of a network
 
 `Builder::build` takes its memory from any allocator, in Rust or, through
 `fnet_create`, in C. It is proved for a heap that may refuse any request,
@@ -128,16 +131,26 @@ whatever it answered before
 When everything is granted, the network owns every block. When a request is
 refused, the answer is `BuildError::Allocation`, and every block has gone back.
 
-Between that heap and your allocator there is code that Aeneas does not take. It
-is trusted: the proofs rest on it, and other checks look at it.
+`Builder::build_in`, and `fnet_new` in C, take their memory from octets you lend.
+It is proved for a heap that grants every request while it has octets enough
+([LentMemory.lean](../crates/net/verification/proofs/NetProofs/Acceptance/LentMemory.lean)).
+Lean does not know the size of a Rust type, so the proof holds whatever the sizes
+are.
+
+Between those heaps and your allocator or octets there is code that Aeneas does not
+take. It is trusted: the proofs rest on it, and other checks look at it.
 
 | Trusted | Where | What checks it |
 |---|---|---|
 | A room keeps the values put in it, in order, and `push` refuses past its places | `crates/base/block/src/room.rs`, assumed as in [Room.lean](../crates/base/block/verification/proofs/BlockModels/Room.lean) | Kani: `octets_stay_in_order`; Miri |
 | A room's block has the size and alignment asked for, and goes back once, with both; nothing is left after a refusal | `room.rs` | Kani: `one_octet_in_any_length`, `one_wide_value_in_any_length`, `one_empty_value_in_any_length`, `too_large_a_layout_is_refused`; Miri |
 | Each value is dropped once | `room.rs` | Kani: `each_value_is_dropped_once`; Miri, also when a `drop` or a `clone` panics |
-| `Filling::new`, `Block::repeat` and `clone` | `crates/base/block/src/block.rs`, safe code | tests, under Miri |
+| A room cut from lent octets lies inside them, aligned, and shares no octet with another; what is left stays whole when there is too little | `crates/base/block/src/room/borrowed.rs` | Kani: `octets_then_wide_values_cut_anywhere`, `wide_values_then_words_cut_anywhere`, `empty_values_then_octets_cut_anywhere`; Miri |
+| As many octets as `octets_for` says are always enough, wherever they begin, and no more are used | `room/borrowed.rs`, a number Lean knows nothing of: [OctetsFor.lean](../crates/base/block/verification/proofs/BlockModels/OctetsFor.lean) | the same Kani proofs; a test at every offset from 0 to 16 |
+| `Filling::new`, `Filling::cut`, `Block::repeat` and `clone` | `crates/base/block/src/block.rs`, safe code | tests, under Miri |
 | `HeapOf` answers as the heap of the proof does, `build` hands its allocator to it, and `DEFAULT_ALLOCATOR` is the global one | `crates/net/src/iface/heap.rs`, `net/builder.rs`, `memory.rs`, safe code | tests with an allocator that refuses its n-th request, for every n |
+| A `Region` answers as the heap of the proof for lent octets does, and `build_in` hands it all of them, and their number | `crates/net/src/iface/borrowed.rs`, `net/builder.rs`, safe code | tests, one with an octet too few |
+| `fnet_new` hands the network all the octets after its own | `crates/fictionet-c/src/memory.rs` | tests; Miri |
 | Three C functions are one Rust allocator | `crates/fictionet-c/src/allocator.rs` | Kani: `a_block_goes_back_as_it_came`, `a_changed_block_keeps_its_octets`; Miri; tests |
 
 When the stack refuses the memory it was given (`BuildError::ArenasRefused`,
@@ -149,7 +162,8 @@ give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
 `a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order` and
 `each_value_is_dropped_once` go up to 3 values, and
 `a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
-ones. Kani stops at a panic, so what happens after one is checked by Miri only.
+ones. Those named `cut_anywhere` hold for up to 2^40 octets that begin at any of 128
+offsets. Kani stops at a panic, so what happens after one is checked by Miri only.
 To run both:
 
 ```sh

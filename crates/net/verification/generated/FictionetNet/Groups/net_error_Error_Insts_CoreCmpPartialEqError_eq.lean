@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError_Insts_CoreCmpPartialEqLayoutError_eq
-public import FictionetNet.Groups.iface_arenas_Arena_Insts_CoreCmpPartialEqArena_eq
 public import FictionetNet.Groups.net_error_Error
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -106,7 +105,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.NotAcquiring => ok true
       | net.error.Error.Layout _ => ok true
       | net.error.Error.TooSmall __arg1_0 =>
-        iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq __self_0 __arg1_0
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | net.error.Error.Allocation => ok true
       | net.error.Error.ArenasRefused => ok true
       | net.error.Error.Device => ok true

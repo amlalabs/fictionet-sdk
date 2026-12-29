@@ -841,9 +841,9 @@ fn used_files(
 /// an item it does not have.
 ///
 /// In net, no theorem covers what is left out here, for four reasons:
-/// - `iface::fixed`, and `Builder::build_in`, which calls it, cut a caller's
-///   arenas into rows of borrowed buffers inside a borrow, which Aeneas does
-///   not support;
+/// - `Builder::build` and `Builder::build_in`, one line each over `build_on`, with
+///   the heaps they hand it, which ask an allocator or cut the octets of a
+///   program: no translation has either;
 /// - the calls that hand a caller's closure a `&mut` (`send_with` and the
 ///   others below): Aeneas's `FnOnce` gives back the closure's answer and
 ///   loses what it wrote;
@@ -858,9 +858,6 @@ fn used_files(
 /// Aeneas has no form for it. It also leaves out
 /// `rules::function`, a function as a rule, which gives back what it was given
 /// to change.
-///
-/// The bodies of the exported macro `net_storage!` expand in a caller's
-/// crate, so no translation of net has them.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -877,9 +874,12 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::rules::function"));
     }
     if name == "block" {
-        // They ask an allocator, whose answers no translation has.
+        // They ask an allocator or cut lent octets: no translation has either.
         items.push(format!("{krate}::room::_::new"));
         items.push(format!("{krate}::block::_::new"));
+        items.push(format!("{krate}::region::Region"));
+        items.push(format!("{krate}::region::_::_"));
+        items.push(format!("{krate}::block::_::cut"));
         items.push(format!("{krate}::block::_::repeat"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
     }
@@ -893,10 +893,12 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{{impl core::{of} for {compared}}}"));
     }
     if name == "net" {
-        items.push(format!("{krate}::iface::fixed"));
         items.push(format!("{krate}::net::builder::_::build_in"));
         items.push(format!("{krate}::net::builder::_::build"));
         items.push(format!("{krate}::iface::heap::HeapOf"));
+        items.push(format!(
+            "{{impl {krate}::iface::heap::Heap<_> for fictionet_block::region::Region}}"
+        ));
         items.push(format!(
             "{{impl {krate}::iface::heap::Heap<_> for {krate}::iface::heap::HeapOf<_>}}"
         ));
@@ -1057,7 +1059,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 9] = [
+const MODELED: [(&str, &str, &str); 10] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
     ("block", "room.Room.len", "BlockModels.Room"),
@@ -1066,6 +1068,11 @@ const MODELED: [(&str, &str, &str); 9] = [
     ("block", "room.Values", "BlockModels.Room"),
     ("block", "room.Values.get", "BlockModels.Room"),
     ("block", "room.Values.get_mut", "BlockModels.Room"),
+    (
+        "block",
+        "room.borrowed.Room.octets_for",
+        "BlockModels.OctetsFor",
+    ),
     (
         "net",
         "memory.DEFAULT_ALLOCATOR",

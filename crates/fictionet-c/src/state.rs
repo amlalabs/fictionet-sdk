@@ -12,10 +12,10 @@
 //! socket in it gets a new serial, so an old copy of a handle is refused
 //! and never reaches the new socket.
 
-use core::alloc::Layout;
+use core::alloc::{Allocator, Layout};
 use core::ops::{Deref, DerefMut};
 
-use fictionet_block::{Block, Filling};
+use fictionet_block::{Block, Borrowed, Filling, Region};
 use fictionet_net::{BootstrapSocket, TcpListener, TcpStream, UdpSocket};
 
 use crate::allocator::CAllocator;
@@ -60,7 +60,7 @@ impl<S: Slot> Record<S> {
 /// A table of records.
 pub enum Records<S: 'static> {
     /// On the caller's memory.
-    Lent(&'static mut [Record<S>]),
+    Lent(Block<Record<S>, Borrowed<'static>>),
     /// On memory from the caller's allocator.
     Heap(Block<Record<S>, CAllocator>),
 }
@@ -68,11 +68,24 @@ pub enum Records<S: 'static> {
 impl<S: Slot> Records<S> {
     /// `count` free records on memory from `allocator`.
     pub(crate) fn from_allocator(count: usize, allocator: CAllocator) -> Result<Self, Code> {
-        let mut records = Filling::new(count, allocator).map_err(|_| Code::Allocation)?;
-        while records.push(Record::FREE).is_ok() {}
-        // Every place has its record now.
-        records.full().map(Self::Heap).map_err(|_| Code::Full)
+        let records = Filling::new(count, allocator).map_err(|_| Code::Allocation)?;
+        free_records(records).map(Self::Heap)
     }
+
+    /// `count` free records on memory from `region`.
+    pub(crate) fn cut(count: usize, region: &mut Region<'static>) -> Result<Self, Code> {
+        let records = Filling::cut(count, region).ok_or(Code::Memory)?;
+        free_records(records).map(Self::Lent)
+    }
+}
+
+/// A free record in every place of `records`.
+fn free_records<S: Slot, A: Allocator>(
+    mut records: Filling<Record<S>, A>,
+) -> Result<Block<Record<S>, A>, Code> {
+    while records.push(Record::FREE).is_ok() {}
+    // Every place has its record now.
+    records.full().map_err(|_| Code::Full)
 }
 
 impl<S> Deref for Records<S> {

@@ -1,0 +1,65 @@
+//! The heap of a network on memory the program lends: blocks cut from it, one
+//! after the other.
+
+use core::alloc::Allocator;
+
+use fictionet_block::{Block, Borrowed, Filling, Region};
+use fictionet_layer_tcp::{Owed, Run, flight_runs_for};
+use fictionet_layer_udp::Meta;
+use fictionet_stack::sockets::{LayoutError, SocketConfig, TcpEntry, UdpEntry, socket_layout};
+
+use super::heap::Heap;
+use super::owned::{OwnedTcpRow, OwnedUdpRow};
+
+impl<'a> Heap<Borrowed<'a>> for Region<'a> {
+    fn places<T: Clone>(&mut self, n: usize, value: T) -> Option<Block<T, Borrowed<'a>>> {
+        Some(Filling::cut(n, self)?.repeat(value))
+    }
+
+    fn room<T>(&mut self, n: usize) -> Option<Filling<T, Borrowed<'a>>> {
+        Filling::cut(n, self)
+    }
+
+    /// The octets stay cut off. A network that is refused leaves nothing in
+    /// use, and the program can lend all of them again.
+    fn give_back<T>(&mut self, held: T) {
+        drop(held);
+    }
+}
+
+/// `sum`, and the octets of `times` blocks of `places` values each.
+const fn and<T, A: Allocator>(sum: Option<usize>, times: usize, places: usize) -> Option<usize> {
+    match (sum, Filling::<T, A>::octets_for(places)) {
+        (Some(sum), Some(one)) => match one.checked_mul(times) {
+            Some(all) => sum.checked_add(all),
+            None => None,
+        },
+        _ => None,
+    }
+}
+
+/// How many octets are enough for the blocks [`owned_on`](super::owned_on)
+/// asks a [`Heap<A>`](Heap) for with `cfg`, wherever they lie.
+pub const fn octets<A: Allocator>(cfg: &SocketConfig) -> Result<usize, LayoutError> {
+    if let Err(e) = socket_layout(cfg) {
+        return Err(e);
+    }
+    let (t, u) = (&cfg.tcp, &cfg.udp);
+    let sum = and::<OwnedTcpRow<A>, A>(Some(0), 1, t.connections);
+    let sum = and::<u8, A>(sum, t.connections, t.receive_bytes);
+    let sum = and::<u8, A>(sum, t.connections, t.send_bytes);
+    let sum = and::<Run, A>(sum, t.connections, t.early_runs);
+    let sum = and::<Run, A>(sum, t.connections, t.runs);
+    let sum = and::<Run, A>(sum, t.connections, flight_runs_for(t.send_bytes));
+    let sum = and::<Owed, A>(sum, 1, t.resets);
+    let sum = and::<TcpEntry, A>(sum, 1, t.connections);
+    let sum = and::<OwnedUdpRow<A>, A>(sum, 1, u.sockets);
+    let sum = and::<Meta, A>(sum, u.sockets, u.entries);
+    let sum = and::<Meta, A>(sum, u.sockets, u.entries);
+    let sum = and::<u8, A>(sum, u.sockets, u.payload_bytes);
+    let sum = and::<u8, A>(sum, u.sockets, u.payload_bytes);
+    match and::<UdpEntry, A>(sum, 1, u.sockets) {
+        Some(octets) => Ok(octets),
+        None => Err(LayoutError::Overflow),
+    }
+}

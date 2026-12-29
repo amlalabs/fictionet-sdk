@@ -29,10 +29,10 @@ explain the main loop, TCP servers, UDP, devices and copies of a network.
   buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
   once, from the global allocator or from the one you give to `.allocator(..)`.
   A refused request is an error, and what was granted goes back.
-  `.build_in(..)` takes memory you declare with `net_storage!`. Nothing is
-  allocated after that, and no table grows. That `build` makes the network you
-  asked for is proved; for `build_in` it is tested
-  ([heap or declared memory](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md#heap-or-declared-memory)).
+  `.build_in(..)` takes them from an array of `limits.memory_bytes()` octets, in a
+  `static` or on the stack, and allocates nothing. No table grows after that.
+  That both make the network you asked for is proved
+  ([heap or memory of your own](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md#heap-or-memory-of-your-own)).
 
 ## What you get
 

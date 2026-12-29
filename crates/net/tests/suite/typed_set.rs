@@ -1,10 +1,11 @@
 //! The typed socket set behind a `Net`: handles, removal, the in-place
-//! calls and their counts, the UDP place, the layout, and a device that
+//! calls and their counts, the UDP place, and a device that
 //! lends too little.
 
+use std::mem::MaybeUninit;
+
 use fictionet_core::{Address, Cidr};
-use fictionet_net::error::{BuildError, RecvError, SendError, UdpRecvError, UdpSendError};
-use fictionet_net::memory::{Arena, LayoutError};
+use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::{Endpoint, LocalPort};
@@ -12,12 +13,12 @@ use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{BorrowedNet, Limits, Net, TcpListener, TcpStream};
 
-use super::memory::{Link, Memory, links, net_limits};
+use super::memory::{Link, links, net_limits, octets_for};
 
 /// A network at 10.0.0.`host` on `device` holding `limits`, on `memory`,
 /// its UDP ports drawn from `[host; 32]`.
 fn net_in<'a>(
-    memory: &'a mut Memory<'a>,
+    memory: &'a mut [MaybeUninit<u8>],
     device: &mut Link,
     host: u8,
     limits: Limits,
@@ -27,16 +28,11 @@ fn net_in<'a>(
         super::secrets_of(u64::from(host), host),
         limits,
     )
-    .build_in(memory.arenas(), device, Instant::from_millis(0))
+    .build_in(memory, device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
     net
-}
-
-/// Memory of exactly the layout of `limits`.
-fn memory<'a>(limits: &Limits) -> Memory<'a> {
-    Memory::new(&limits.layout().expect("a layout"))
 }
 
 /// Polls both ends from `from` ms until `done` or 2000 ms; the time reached.
@@ -79,7 +75,7 @@ fn accepted(
 fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let (mut a, mut b) = links();
     let (la, lb) = (net_limits(1, 0), net_limits(1, 0));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
+    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let mut listener = nb.listen(80).unwrap();
@@ -129,7 +125,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
 fn a_placed_datagram_goes_only_once_written() {
     let (mut a, mut b) = links();
     let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
+    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
@@ -170,7 +166,7 @@ fn a_placed_datagram_goes_only_once_written() {
 fn a_refused_place_keeps_the_one_before() {
     let (mut a, mut b) = links();
     let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
+    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
@@ -199,7 +195,7 @@ fn a_refused_place_keeps_the_one_before() {
 fn a_device_that_lends_too_little_sends_nothing() {
     let (mut a, mut b) = links();
     let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
+    let (mut ma, mut mb) = (octets_for(&la), octets_for(&lb));
     let mut na = net_in(&mut ma, &mut a, 1, la);
     let mut nb = net_in(&mut mb, &mut b, 2, lb);
     let ua = na.bind_udp(1000).unwrap();
@@ -219,44 +215,13 @@ fn a_device_that_lends_too_little_sends_nothing() {
 }
 
 #[test]
-fn the_layout_counts_every_run_table_and_refuses_bad_limits() {
-    let limits = net_limits(3, 2);
-    let need = limits.layout().unwrap();
-    let per_row =
-        8 + fictionet_layer_tcp::runs_for(4096) + fictionet_layer_tcp::flight_runs_for(4096);
-    assert_eq!(need.tcp_runs, 3 * per_row);
-    assert_eq!(need.tcp_bytes, 3 * (4096 + 4096));
-    assert_eq!(need.udp_meta, 2 * 2 * 8);
-    assert_eq!(need.udp_bytes, 2 * 2 * 4096);
-    let bad = limits.tcp_resets(0);
-    assert_eq!(bad.layout(), Err(LayoutError::InvalidConfig));
-    let big = limits.tcp_sockets(usize::MAX);
-    assert_eq!(big.layout(), Err(LayoutError::Overflow));
-}
-
-#[test]
-fn a_short_arena_is_refused_before_anything_is_written() {
-    let (mut a, _) = links();
-    let limits = net_limits(2, 0);
-    let mut short = limits.layout().unwrap();
-    short.tcp_bytes -= 1;
-    let mut m = Memory::new(&short);
-    let got = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits).build_in(
-        m.arenas(),
-        &mut a,
-        Instant::from_millis(0),
-    );
-    assert_eq!(got.err(), Some(BuildError::TooSmall(Arena::TcpBytes)));
-}
-
-#[test]
 fn a_warm_poll_allocates_nothing() {
     use fictionet_net::phy::{FixedLoopback, Medium};
     let mut dev = FixedLoopback::<8, 1500>::new(Medium::Ip);
     let limits = net_limits(2, 0);
-    let mut m = memory(&limits);
+    let mut m = octets_for(&limits);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
-        .build_in(m.arenas(), &mut dev, Instant::from_millis(0))
+        .build_in(&mut m, &mut dev, Instant::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();

@@ -16,7 +16,7 @@ use crate::allocator::CAllocator;
 use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;
 use crate::error::{Code, code};
-use crate::memory::{Plan, cut};
+use crate::memory::{self, Own, split};
 use crate::network::Network;
 use crate::state::{Net, Placed, Records, State, enter, run};
 use crate::types::{
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn fnet_layout(limits: *const Limits, size: *mut usize) ->
     let (limits, size) = unsafe { (value(limits), Put::new(size)) };
     code((|| {
         let size = size?;
-        size.put(Plan::new(&limits?)?.size()?);
+        size.put(memory::size(&limits?)?);
         Ok(())
     })())
 }
@@ -95,18 +95,17 @@ pub unsafe extern "C" fn fnet_new(
         }
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
-        let plan = Plan::new(&limits)?;
         // SAFETY: the caller's contract for `memory`.
-        let parts = unsafe { cut(memory, size, &plan) }?;
-        let rust = builder(&config, plan.limits, &device).build_in(
-            parts.arenas,
+        let (own, sockets) = unsafe { split(memory, size, &limits) };
+        let rust = builder(&config, limits.rust(), &device).build_in(
+            sockets,
             &mut device,
             Instant::from_micros(now_us),
         )?;
-        let (tcp, udp) = (Records::Lent(parts.tcp), Records::Lent(parts.udp));
-        // SAFETY: `parts.net` is the plan's first part: aligned, inside the
-        // caller's memory, and holding nothing yet.
-        out.put(unsafe { Placed::put(parts.net, rust, tcp, udp, None) });
+        let Own { place, tcp, udp } = Own::cut(own, &limits)?;
+        // SAFETY: `place` is aligned, inside the caller's memory, and nothing
+        // else is cut from its octets.
+        out.put(unsafe { Placed::put(place, rust, tcp, udp, None) });
         Ok(())
     })())
 }
@@ -150,11 +149,10 @@ pub unsafe extern "C" fn fnet_create(
         let allocator = unsafe { CAllocator::new(&functions) }?;
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
-        let tcp_records = limits.tcp_records()?;
         let rust = builder(&config, limits.rust(), &device)
             .allocator(allocator)
             .build(&mut device, Instant::from_micros(now_us))?;
-        let tcp = Records::from_allocator(tcp_records, allocator)?;
+        let tcp = Records::from_allocator(limits.tcp_records()?, allocator)?;
         let udp = Records::from_allocator(limits.udp_sockets, allocator)?;
         let place = allocator
             .allocate(Layout::new::<Placed<AcquiringOwnedNet<CAllocator>>>())

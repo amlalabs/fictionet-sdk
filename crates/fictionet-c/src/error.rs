@@ -194,7 +194,7 @@ where
             Error::NotAnyIpv4 => Self::NotAnyIpv4,
             Error::NotAcquiring => Self::NotAcquiring,
             Error::Layout(_) => Self::Layout,
-            Error::TooSmall(_) | Error::ArenasRefused => Self::Memory,
+            Error::TooSmall { .. } | Error::ArenasRefused => Self::Memory,
             Error::Allocation => Self::Allocation,
             Error::Device => Self::Device,
             Error::HardwareAddress => Self::HardwareAddress,

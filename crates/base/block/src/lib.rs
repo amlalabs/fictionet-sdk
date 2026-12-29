@@ -4,6 +4,9 @@
 //! any [`Allocator`](core::alloc::Allocator). It never grows. A [`Filling`] is a block on its way:
 //! room for the values, which are put in one by one.
 //!
+//! Without an allocator, [`Filling::cut`] takes the memory from octets the
+//! program lends, a [`Region`].
+//!
 //! When the allocator refuses, the call says so and nothing is left behind.
 //! A block goes back to its allocator when it is dropped, with the size and
 //! the alignment it was asked for. The one call that can end the program for
@@ -38,6 +41,8 @@ extern crate alloc;
 extern crate std;
 
 mod block;
+mod region;
 mod room;
 
 pub use block::{Block, Filling};
+pub use region::{Borrowed, Region};

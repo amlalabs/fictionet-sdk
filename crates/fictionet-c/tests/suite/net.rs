@@ -124,6 +124,24 @@ fn new_refuses_what_it_cannot_take() {
         make(&mut memory, &config(1), &l, &tiny_mtu).0,
         c(Code::Device)
     );
+    // With more than one of them wrong, the device is told first, then the
+    // limits, then the memory.
+    let bad = Limits {
+        udp_queue_bytes: 10,
+        ..l
+    };
+    let huge = Limits {
+        tcp_sockets: usize::MAX,
+        ..l
+    };
+    for limits in [l, bad, huge] {
+        let r = make(&mut memory[..1], &config(1), &limits, &tiny_mtu).0;
+        assert_eq!(r, c(Code::Device));
+    }
+    for limits in [bad, huge] {
+        let r = make(&mut memory[..1], &config(1), &limits, &dev).0;
+        assert_eq!(r, c(Code::Layout));
+    }
 }
 
 #[test]

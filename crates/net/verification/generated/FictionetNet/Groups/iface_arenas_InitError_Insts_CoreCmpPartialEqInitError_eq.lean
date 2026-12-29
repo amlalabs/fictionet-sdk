@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError_Insts_CoreCmpPartialEqLayoutError_eq
-public import FictionetNet.Groups.iface_arenas_Arena_Insts_CoreCmpPartialEqArena_eq
 public import FictionetNet.Groups.iface_arenas_InitError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,22 +37,6 @@ def iface.arenas.InitError.Insts.CoreCmpPartialEqInitError.eq
       | iface.arenas.InitError.Layout __arg1_0 =>
         fictionet_stack.sockets.layout.LayoutError.Insts.CoreCmpPartialEqLayoutError.eq
           __self_0 __arg1_0
-      | iface.arenas.InitError.TooSmall _ _ _ => ok true
-      | iface.arenas.InitError.Allocation => ok true
-      | iface.arenas.InitError.Refused => ok true
-    | iface.arenas.InitError.TooSmall __self_0 __self_1 __self_2 =>
-      match other with
-      | iface.arenas.InitError.Layout _ => ok true
-      | iface.arenas.InitError.TooSmall __arg1_0 __arg1_1 __arg1_2 =>
-        let b ←
-          iface.arenas.Arena.Insts.CoreCmpPartialEqArena.eq __self_0 __arg1_0
-        if b
-        then
-          let b1 ← lift (core.cmp.impls.PartialEqUsize.eq __self_1 __arg1_1)
-          if b1
-          then lift (core.cmp.impls.PartialEqUsize.eq __self_2 __arg1_2)
-          else ok false
-        else ok false
       | iface.arenas.InitError.Allocation => ok true
       | iface.arenas.InitError.Refused => ok true
     | iface.arenas.InitError.Allocation => ok true

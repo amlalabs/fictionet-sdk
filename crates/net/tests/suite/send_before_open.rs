@@ -12,7 +12,7 @@ use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, ram, secrets};
+use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, secrets};
 
 /// Writes `data` at the start of the send room and commits it.
 fn queue<TM: TcpMemory, UM: UdpMemory>(
@@ -56,9 +56,8 @@ macro_rules! on_each_memory {
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
-            let mut buffers = ram::Buffers::new();
-            let mut rows = ram::Rows::new();
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO).unwrap();
+            let mut memory = super::memory::octets_for(&LIMITS);
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO).unwrap();
             rules::$rule(World::new(net, port));
         }
     )*};

@@ -17,9 +17,9 @@ mod error;
 mod handles;
 mod limits;
 mod secrets;
-mod storage;
 mod view;
 
+use fictionet_block::Borrowed;
 use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
     self, Endpoint, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets,
@@ -49,10 +49,7 @@ use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
-    memory::{
-        BorrowTcp, BorrowUdp, DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
-        STANDARD_REASSEMBLY,
-    },
+    memory::{DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY},
 };
 
 /// A network of your own: its addresses, its routes and all its sockets.
@@ -99,13 +96,13 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::D
 /// A network on memory it owns, from the allocator `A`: [`Builder::build`].
 pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>>;
 /// A network on memory borrowed for `'a`: [`Builder::build_in`].
-pub type BorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, false>>;
+pub type BorrowedNet<'a> = OwnedNet<Borrowed<'a>>;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].
 pub type AcquiringOwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<true, A>>;
 /// A [`BorrowedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build_in`].
-pub type AcquiringBorrowedNet<'a> = Net<BorrowTcp<'a>, BorrowUdp<'a, true>>;
+pub type AcquiringBorrowedNet<'a> = AcquiringOwnedNet<Borrowed<'a>>;
 
 impl BorrowedNet<'_> {
     /// Starts to make a network. [`Builder::build`] finishes it.

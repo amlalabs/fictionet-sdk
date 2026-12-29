@@ -13,7 +13,7 @@ use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream, net_storage};
+use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 pub(super) const BUFFER: usize = 4096;
@@ -21,7 +21,6 @@ pub(super) const LIMITS: Limits = Limits::new()
     .tcp_sockets(2)
     .tcp_receive_bytes(BUFFER)
     .tcp_send_bytes(BUFFER);
-net_storage!(pub(super) ram, LIMITS);
 
 /// One end of the link.
 #[derive(Default)]
@@ -234,9 +233,8 @@ macro_rules! on_each_memory {
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
-            let mut buffers = ram::Buffers::new();
-            let mut rows = ram::Rows::new();
-            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
+            let mut memory = super::memory::octets_for(&LIMITS);
+            let net = Net::builder(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO)
             .unwrap();
             rules::$rule(World::new(net, port));
         }

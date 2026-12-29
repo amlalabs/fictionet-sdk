@@ -1,6 +1,5 @@
-//! A network on memory declared at compile time: the network and its device
-//! use no heap. The device is a fixed ring of frames, and the sockets'
-//! buffers are sized by a constant.
+//! A network without a heap: its sockets live in an array of the program,
+//! as large as a constant says. The device is a fixed ring of frames.
 //!
 //! The second command builds `fictionet-net` without its `alloc` feature.
 //!
@@ -9,12 +8,14 @@
 //! cargo run -p fictionet-net --example declared_memory --no-default-features
 //! ```
 
+use core::mem::MaybeUninit;
+
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
-use fictionet_net::{Error, Limits, Net, Secrets, net_storage};
+use fictionet_net::{Error, Limits, Net, Secrets};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
 /// datagrams in 1500 bytes. A queue holds at least 1452 bytes.
@@ -22,8 +23,6 @@ const MAX: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(2)
     .udp_queue_bytes(1500);
-// Declares `ram::Buffers` and `ram::Rows`, sized for `MAX`.
-net_storage!(ram, MAX);
 
 fn main() -> Result<(), Error> {
     // 4 frames of 1500 bytes.
@@ -39,12 +38,13 @@ fn main() -> Result<(), Error> {
         duplicate_address_nonces: [4; 32],
     };
 
-    // All on the stack here. `Buffers` borrows nothing, so it can also be
-    // placed wherever the program keeps its memory.
-    let mut buffers = ram::Buffers::new();
-    let mut rows = ram::Rows::new();
+    // On the stack here. It is an ordinary array of bytes, so it can be in a
+    // `static` as well.
+    let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
+    // These could be other limits, chosen while the program runs, as long as
+    // they need no more memory than there is.
     let mut net = Net::builder(HardwareAddress::Ip, secrets, MAX).build_in(
-        rows.storage(&mut buffers),
+        &mut memory,
         &mut device,
         Instant::ZERO,
     )?;
@@ -66,6 +66,6 @@ fn main() -> Result<(), Error> {
         println!("got {:?} from {from}", core::str::from_utf8(data));
         assert_eq!(data, message);
     })?;
-    println!("arenas: {:?}", ram::LAYOUT);
+    println!("the sockets take {} bytes", MAX.memory_bytes());
     Ok(())
 }

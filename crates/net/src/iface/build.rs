@@ -7,8 +7,7 @@ use fictionet_stack::sockets::{Capacities, SocketConfig, SocketSet, TcpMemory, U
 
 use fictionet_core::{CookieKey, IsnKey, UdpPortSource};
 
-/// What a socket set stands on, each arena of the length
-/// [`socket_layout`](fictionet_stack::sockets::socket_layout) gives.
+/// What a socket set stands on, each part of the length the set's sizes ask.
 pub struct SetMemory<TM: TcpMemory, UM: UdpMemory> {
     /// TCP rows, each on its buffers and run tables.
     pub tcp_rows: TM::Rows,

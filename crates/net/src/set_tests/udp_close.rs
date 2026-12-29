@@ -13,7 +13,7 @@ use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::Endpoint;
 use crate::time::Instant;
 use crate::wire::{EthernetAddress, HardwareAddress};
-use crate::{Limits, Net, OwnedNet, Secrets, UdpSocket, net_storage};
+use crate::{Limits, Net, OwnedNet, Secrets, UdpSocket};
 use fictionet_core::{Address, Cidr};
 use fictionet_stack::sockets::{
     self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
@@ -29,7 +29,6 @@ pub(super) const ONE: Limits = Limits::new()
     .udp_sockets(1)
     .udp_datagrams(4)
     .udp_queue_bytes(2048);
-net_storage!(ram, TWO);
 
 /// The port the closed sockets were bound to, and the peer's.
 pub(super) const PORT: u16 = 5000;
@@ -225,8 +224,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     }
 }
 
-/// Runs `$rule` on a network of `$limits` in every memory and family; the
-/// borrowed one is the caller's `ram`.
+/// Runs `$rule` on a network of `$limits` in every memory and family.
 macro_rules! on_each {
     ($limits:expr, $rule:ident) => {
         for family in [
@@ -243,16 +241,14 @@ macro_rules! on_each {
             .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
 
-            let mut buffers = ram::Buffers::new();
-            let mut rows = ram::Rows::new();
+            let mut memory = [const { core::mem::MaybeUninit::uninit() }; $limits.memory_bytes()];
             let mut port = crate::set_tests::udp_close::Port::default();
-            let arenas = rows.storage(&mut buffers);
             let net = crate::Net::builder(
                 crate::set_tests::udp_close::station(1),
                 crate::set_tests::udp_close::secrets(1),
                 $limits,
             )
-            .build_in(arenas, &mut port, crate::time::Instant::ZERO)
+            .build_in(&mut memory, &mut port, crate::time::Instant::ZERO)
             .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
         }

@@ -19,7 +19,7 @@ use fictionet_net::{PollIngressSingleResult, PollResult};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-use super::memory::{Memory, net_sized};
+use super::memory::{net_sized, octets_for};
 
 /// The least octets a UDP queue may hold.
 const MIN: usize = fictionet_layer_udp::MIN_RECEIVE_BUFFER;
@@ -128,21 +128,21 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
     // Networks on fixed arenas of two UDP sockets, each of queues of 4
     // datagrams and the least octets a UDP queue may hold.
     let (la, lb) = (net_sized(0, 128, 2, 4, MIN), net_sized(0, 128, 2, 4, MIN));
-    let mut ma = Memory::new(&la.layout().unwrap());
-    let mut mb = Memory::new(&lb.layout().unwrap());
+    let mut ma = octets_for(&la);
+    let mut mb = octets_for(&lb);
     let mut a = Net::builder(
         HardwareAddress::Ethernet(mac_a),
         super::secrets_of(1, 1),
         la,
     )
-    .build_in(ma.arenas(), &mut da, Instant::ZERO)
+    .build_in(&mut ma, &mut da, Instant::ZERO)
     .unwrap();
     let mut b = Net::builder(
         HardwareAddress::Ethernet(mac_b),
         super::secrets_of(2, 2),
         lb,
     )
-    .build_in(mb.arenas(), &mut db, Instant::ZERO)
+    .build_in(&mut mb, &mut db, Instant::ZERO)
     .unwrap();
     address(&mut a, 1);
     address(&mut b, 2);

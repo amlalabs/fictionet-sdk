@@ -62,7 +62,7 @@ on every public item, and no unsafe code. Two crates allow it, and each unsafe
 block there says why it is sound: `fictionet-c`, the C API, for the pointers C
 passes, and `fictionet-block`, in the one module that owns an allocator's memory.
 If you change the memory code of either, run its
-[Kani proofs](../docs/proofs.md#the-memory-of-the-heap). `.clippy.toml` limits a function to
+[Kani proofs](../docs/proofs.md#the-memory-of-a-network). `.clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 

@@ -41,7 +41,7 @@ unsafe impl Allocator for &Any {
 /// A value aligned to more than its size would ask.
 #[derive(Clone, Copy, PartialEq, kani::Arbitrary)]
 #[repr(align(64))]
-struct Wide(u8);
+pub struct Wide(u8);
 
 /// Any number of places, one value: no bound on the length.
 fn one_value_in_any_length<T: Copy + PartialEq + kani::Arbitrary>() {

@@ -1,6 +1,9 @@
 //! How many sockets a [`Net`](super::Net) has, and their buffers.
 
-use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
+use fictionet_block::Borrowed;
+use fictionet_stack::sockets::{LayoutError, SocketConfig};
+
+use crate::iface::borrowed::octets;
 
 /// How many sockets a network has, and how large their buffers are. It sets
 /// the memory the network takes.
@@ -23,7 +26,7 @@ use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_l
 ///     .udp_sockets(2)
 ///     .udp_datagrams(4)
 ///     .udp_queue_bytes(2048);
-/// assert!(MAX.layout().is_ok());
+/// assert!(MAX.try_memory_bytes().is_ok());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -138,16 +141,29 @@ impl Limits {
         self
     }
 
-    /// How much memory these limits need, part by part. Use it to check limits
-    /// before a network is made, also when you compile.
+    /// How many bytes of memory [`Builder::build_in`](crate::Builder::build_in) needs for
+    /// these limits, wherever they lie.
     ///
-    /// ```
-    /// use fictionet_net::Limits;
+    /// They are for the sockets. The tables of the link (its neighbors, and the
+    /// messages it owes) and the memory for IP packets are not counted: they are
+    /// part of the [`Net`](crate::Net) that `build_in` returns, and stand where you
+    /// keep it.
     ///
-    /// const LIMITS: Limits = Limits::new().tcp_sockets(4).tcp_receive_bytes(4096);
-    /// // Wrong limits are an error of the compiler here, not of the running program.
-    /// const _: () = assert!(LIMITS.layout().is_ok());
-    /// ```
+    /// # Panics
+    ///
+    /// When [`try_memory_bytes`](Self::try_memory_bytes) gives an error. In a constant that
+    /// is an error of the compiler.
+    #[must_use]
+    #[expect(clippy::panic, reason = "in a constant the compiler tells it")]
+    pub const fn memory_bytes(&self) -> usize {
+        match self.try_memory_bytes() {
+            Ok(bytes) => bytes,
+            Err(LayoutError::InvalidConfig) => panic!("a limit is too small or too large"),
+            Err(LayoutError::Overflow) => panic!("the limits need more memory than there can be"),
+        }
+    }
+
+    /// As [`memory_bytes`](Self::memory_bytes), for limits chosen while the program runs.
     ///
     /// # Errors
     ///
@@ -155,8 +171,8 @@ impl Limits {
     ///   method names, or a TCP buffer is above half of `usize::MAX`. The UDP
     ///   limits count even with no UDP socket.
     /// - [`LayoutError::Overflow`]: the size does not fit a `usize`.
-    pub const fn layout(&self) -> Result<SocketLayout, LayoutError> {
-        socket_layout(&self.config())
+    pub const fn try_memory_bytes(&self) -> Result<usize, LayoutError> {
+        octets::<Borrowed<'_>>(&self.config())
     }
 
     /// These limits as the socket set's. The stack still gives each set a

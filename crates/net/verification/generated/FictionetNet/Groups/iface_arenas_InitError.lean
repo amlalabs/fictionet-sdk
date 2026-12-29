@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError
-public import FictionetNet.Groups.iface_arenas_Arena
+public import FictionetNet.Groups.error_BuildError
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,11 +28,6 @@ inductive iface.arenas.InitError where
 | Layout :
   fictionet_stack.sockets.layout.LayoutError →
   iface.arenas.InitError
-| TooSmall :
-  iface.arenas.Arena →
-  Std.Usize →
-  Std.Usize →
-  iface.arenas.InitError
 | Allocation : iface.arenas.InitError
 | Refused : iface.arenas.InitError
 
@@ -43,8 +38,6 @@ def error.BuildError.Insts.CoreConvertFromInitError.from
   (e : iface.arenas.InitError) : Result error.BuildError := do
   match e with
   | iface.arenas.InitError.Layout e1 => ok (error.BuildError.Layout e1)
-  | iface.arenas.InitError.TooSmall arena _ _ =>
-    ok (error.BuildError.TooSmall arena)
   | iface.arenas.InitError.Allocation => ok error.BuildError.Allocation
   | iface.arenas.InitError.Refused => ok error.BuildError.ArenasRefused
 

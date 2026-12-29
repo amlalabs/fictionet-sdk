@@ -11,14 +11,13 @@ use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Limits, Net, Secrets, net_storage};
+use fictionet_net::{Limits, Net, Secrets};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
     .tcp_sockets(1)
     .tcp_receive_bytes(512)
     .tcp_send_bytes(512);
-net_storage!(ram, LIMITS);
 
 /// A link of IP MTU `mtu` that takes every frame and brings none.
 struct Port {
@@ -157,10 +156,9 @@ fn on_each_memory(medium: Medium, mtu: usize) {
         connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);
 
-        let mut buffers = ram::Buffers::new();
-        let mut rows = ram::Rows::new();
+        let mut memory = super::memory::octets_for(&LIMITS);
         let mut net = Net::builder(hardware, SECRETS, LIMITS)
-            .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
+            .build_in(&mut memory, &mut port, Instant::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);

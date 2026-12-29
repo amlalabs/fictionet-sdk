@@ -7,15 +7,13 @@
 use std::vec::Vec;
 
 use crate::socket::Endpoint;
-use crate::{UdpMetadata, UdpSocket, net_storage};
+use crate::{UdpMetadata, UdpSocket};
 use fictionet_core::Address;
 use fictionet_stack::sockets::{
     InvalidHandle, TcpMemory, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
 
 use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};
-
-net_storage!(ram, TWO);
 
 /// The socket on `PORT`, with the peer's `data` waiting to be read.
 fn with_waiting<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>, data: &[&[u8]]) -> UdpSocket {

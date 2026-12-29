@@ -11,8 +11,9 @@ public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.time_Instant
-public import FictionetNet.Groups.iface_arenas_Arena
+public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_arenas_InitError
+public import FictionetNet.Groups.iface_borrowed_octets
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
@@ -41,24 +42,24 @@ namespace fictionet_net
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::build_on]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.build_on
-  {A : Type _} {D : Type _} {H : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB :
-  Std.Usize} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device
-  D) (ifaceheapHeapInst : iface.heap.Heap H A)
-  (self : net.builder.Builder A ACQUIRE R MB) (heap : H) (device : D)
-  (now : fictionet_stack.time.Instant) :
-  Result ((core.result.Result (net.Net (iface.owned.OwnedTcp A)
-    (iface.owned.OwnedUdp A ACQUIRE) (fictionet_block.block.Block
-    fictionet_stack.sockets.TcpEntry A) (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
+  {A : Type _} {D : Type _} {B : Type _} {H : Type _} {ACQUIRE : Bool} {R :
+  Std.Usize} {MB : Std.Usize} (fictionet_stackdeviceDeviceInst :
+  fictionet_stack.device.Device D) (ifaceheapHeapInst : iface.heap.Heap H B)
+  (self : net.builder.Builder A ACQUIRE R MB) (octets : Option Std.Usize)
+  (heap : H) (device : D) (now : fictionet_stack.time.Instant) :
+  Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B)
+    (iface.owned.OwnedUdp B ACQUIRE) (fictionet_block.block.Block
+    fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8 B)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
     (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
-    (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run A)) A) (fictionet_block.block.Block
-    fictionet_layer_tcp.Owed A) (fictionet_block.block.Block
-    fictionet_stack.sockets.UdpEntry A) (fictionet_block.block.Block
-    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run B)) B) (fictionet_block.block.Block
+    fictionet_layer_tcp.Owed B) (fictionet_block.block.Block
+    fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
+    fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)
     (fictionet_block.block.Block (fictionet_layer_udp.Socket
-    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-    (fictionet_block.block.Block Std.U8 A)) A)
+    (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+    (fictionet_block.block.Block Std.U8 B)) B)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)) R MB) error.BuildError) × H × D)
   := do
@@ -70,47 +71,107 @@ def net.builder.Builder.build_on
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let (on, keys) := val
-    let (r1, heap1) ←
-      iface.owned.owned_on ACQUIRE ifaceheapHeapInst heap limits keys
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { iface := on, sockets := val1 }, heap1,
-        device1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (net.Net (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A ACQUIRE)
-          (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
-          (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-          fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
-          (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-          (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
-          (fictionet_block.block.Block fictionet_layer_tcp.Owed A)
-          (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry A)
-          (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-          (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-          (fictionet_layer_udp.Socket (fictionet_block.block.Block
-          fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A))
-          A) (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
-          (Array Std.U128 4#usize)) R MB)
-          error.BuildError.Insts.CoreConvertFromInitError residual
-      ok (r2, heap1, device1)
+    match octets with
+    | none =>
+      let (r1, heap1) ←
+        iface.owned.owned_on ACQUIRE ifaceheapHeapInst heap limits keys
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (core.result.Result.Ok { iface := on, sockets := val1 }, heap1,
+          device1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B ACQUIRE)
+            (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry B)
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+            fictionet_layer_tcp.assemble.Run B) (fictionet_block.block.Block
+            (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8
+            B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
+            B)) B) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+            (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry B)
+            (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+            (fictionet_layer_udp.Socket (fictionet_block.block.Block
+            fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B))
+            B) (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+            (Array Std.U128 4#usize)) R MB)
+            error.BuildError.Insts.CoreConvertFromInitError residual
+        ok (r2, heap1, device1)
+    | some octets1 =>
+      let r1 ← iface.borrowed.octets B limits
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        if octets1 < val1
+        then
+          ok (core.result.Result.Err (error.BuildError.TooSmall val1), heap,
+            device1)
+        else
+          let (r2, heap1) ←
+            iface.owned.owned_on ACQUIRE ifaceheapHeapInst heap limits keys
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            ok (core.result.Result.Ok { iface := on, sockets := val2 }, heap1,
+              device1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r3 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B
+                ACQUIRE) (fictionet_block.block.Block
+                fictionet_stack.sockets.TcpEntry B)
+                (fictionet_block.block.Block Std.U8 B)
+                (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
+                B) (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
+                (fictionet_block.block.Block Std.U8 B)
+                (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
+                B)) B) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+                (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry
+                B) (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+                (fictionet_block.block.Block Std.U8 B)
+                (fictionet_block.block.Block (fictionet_layer_udp.Socket
+                (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+                (fictionet_block.block.Block Std.U8 B)) B)
+                (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+                (Array Std.U128 4#usize)) R MB)
+                error.BuildError.Insts.CoreConvertFromInitError residual
+            ok (r3, heap1, device1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B ACQUIRE)
+            (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry B)
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+            fictionet_layer_tcp.assemble.Run B) (fictionet_block.block.Block
+            (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8
+            B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
+            B)) B) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+            (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry B)
+            (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+            (fictionet_layer_udp.Socket (fictionet_block.block.Block
+            fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B))
+            B) (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+            (Array Std.U128 4#usize)) R MB)
+            error.BuildError.Insts.CoreConvertFromLayoutError residual
+        ok (r2, heap, device1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (net.Net (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A ACQUIRE)
-        (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
-        (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-        fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
-        (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-        (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
-        (fictionet_block.block.Block fictionet_layer_tcp.Owed A)
-        (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry A)
-        (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-        (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+        (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B ACQUIRE)
+        (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry B)
+        (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+        fictionet_layer_tcp.assemble.Run B) (fictionet_block.block.Block
+        (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 B)
+        (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)) B)
+        (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+        (fictionet_block.block.Block fictionet_stack.sockets.UdpEntry B)
+        (fictionet_block.block.Block fictionet_layer_udp.Meta B)
+        (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
         (fictionet_layer_udp.Socket (fictionet_block.block.Block
-        fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A)
+        fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)) B)
         (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
         Std.U128 4#usize)) R MB) (core.convert.FromSame error.BuildError)
         residual

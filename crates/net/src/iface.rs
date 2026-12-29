@@ -22,8 +22,8 @@
 )]
 
 pub mod arenas;
+pub mod borrowed;
 mod build;
-pub mod fixed;
 pub mod heap;
 pub mod owned;
 pub mod types;
@@ -33,7 +33,6 @@ use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub use arenas::InitError;
 pub use build::SetKeys;
-pub use fixed::set_on;
 pub use heap::{Heap, HeapOf};
 pub use owned::owned_on;
 pub use types::{Config, RouteTableFull};

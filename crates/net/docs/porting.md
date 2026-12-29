@@ -49,8 +49,8 @@ ports one program from each.
   how many TCP and UDP rows a network has and their buffer sizes
   (`Limits`); every
   socket of a protocol has the same buffers. `.build(..)` allocates once;
-  `.build_in(..)` takes memory that `net_storage!`
-  declares. Nothing grows after.
+  `.build_in(..)` takes an array of `limits.memory_bytes()` octets. Nothing
+  grows after.
 - **Randomness is yours.** `Secrets` holds one secret for
   each use, such as TCP sequence numbers and UDP ports. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.

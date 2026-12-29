@@ -1,6 +1,8 @@
 //! Polling and frame handling make zero heap allocations after construction.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use std::mem::MaybeUninit;
+
 use fictionet_core::{Address, Cidr};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::socket::Endpoint;
@@ -8,7 +10,7 @@ use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
-use super::memory::{Memory, net_sized};
+use super::memory::{net_sized, octets_for};
 use super::support::fixed_pipe::FixedPipe;
 
 fn count_allocations<R>(f: impl FnOnce() -> R) -> (R, u64) {
@@ -24,7 +26,7 @@ fn make_net<'a>(
     mac: EthernetAddress,
     seed: u64,
     udp: u8,
-    memory: &'a mut Memory<'a>,
+    memory: &'a mut [MaybeUninit<u8>],
     limits: Limits,
     dev: &mut FixedPipe,
     addr: Option<Ipv4Address>,
@@ -35,7 +37,7 @@ fn make_net<'a>(
         limits,
     )
     .acquiring()
-    .build_in(memory.arenas(), dev, Instant::from_millis(0))
+    .build_in(memory, dev, Instant::from_millis(0))
     .unwrap();
     if let Some(ip) = addr {
         net.set_ip_addrs(&[Cidr::new(Address::from(ip), 24).unwrap()])
@@ -66,8 +68,8 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
     // least octets a UDP queue may hold.
     let server_limits = net_sized(1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
     let client_limits = net_sized(1, 2048, 1, 4, MIN_RECEIVE_BUFFER);
-    let mut server_memory = Memory::new(&server_limits.layout().unwrap());
-    let mut client_memory = Memory::new(&client_limits.layout().unwrap());
+    let mut server_memory = octets_for(&server_limits);
+    let mut client_memory = octets_for(&client_limits);
     let mut server = make_net(
         server_mac,
         101,
@@ -175,8 +177,8 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
     // Queues of one datagram and the least octets a UDP queue may hold.
     let client_limits = net_sized(0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
     let server_limits = net_sized(0, 2048, 1, 1, MIN_RECEIVE_BUFFER);
-    let mut client_memory = Memory::new(&client_limits.layout().unwrap());
-    let mut server_memory = Memory::new(&server_limits.layout().unwrap());
+    let mut client_memory = octets_for(&client_limits);
+    let mut server_memory = octets_for(&server_limits);
     let mut server_net = make_net(
         server_mac,
         101,

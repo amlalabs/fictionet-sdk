@@ -1,62 +1,20 @@
-//! Network memory for tests: one vector per arena, of the lengths the
-//! layout gives; the limits the tests use; and a pair of networks joined
-//! in memory.
+//! Memory to lend a network; the limits the tests use; and a pair of
+//! networks joined in memory.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
-use fictionet_net::memory::{
-    SocketArenas, SocketLayout, TcpEntry, TcpRow, UdpEntry, UdpRow, tcp_row, udp_row,
-};
+use fictionet_net::Limits;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::HardwareAddress;
 
-/// One vector per arena.
-pub struct Memory<'a> {
-    rows: Vec<TcpRow<'a>>,
-    entries: Vec<TcpEntry>,
-    bytes: Vec<u8>,
-    runs: Vec<fictionet_layer_tcp::Run>,
-    owed: Vec<fictionet_layer_tcp::Owed>,
-    udp_rows: Vec<UdpRow<'a>>,
-    udp_entries: Vec<UdpEntry>,
-    meta: Vec<fictionet_layer_udp::Meta>,
-    udp_bytes: Vec<u8>,
-}
-
-impl<'a> Memory<'a> {
-    /// Arenas of exactly the lengths `need` gives.
-    pub fn new(need: &SocketLayout) -> Self {
-        Self {
-            rows: (0..need.tcp_rows).map(|_| tcp_row()).collect(),
-            entries: vec![TcpEntry::EMPTY; need.tcp_entries],
-            bytes: vec![0; need.tcp_bytes],
-            runs: vec![fictionet_layer_tcp::Run::EMPTY; need.tcp_runs],
-            owed: vec![fictionet_layer_tcp::NO_RESET; need.tcp_owed],
-            udp_rows: (0..need.udp_rows).map(|_| udp_row()).collect(),
-            udp_entries: vec![UdpEntry::EMPTY; need.udp_entries],
-            meta: vec![fictionet_layer_udp::Meta::EMPTY; need.udp_meta],
-            udp_bytes: vec![0; need.udp_bytes],
-        }
-    }
-
-    /// The arenas, borrowed for the network's life.
-    pub fn arenas(&'a mut self) -> SocketArenas<'a> {
-        SocketArenas {
-            tcp_rows: &mut self.rows,
-            tcp_entries: &mut self.entries,
-            tcp_bytes: &mut self.bytes,
-            tcp_runs: &mut self.runs,
-            tcp_owed: &mut self.owed,
-            udp_rows: &mut self.udp_rows,
-            udp_entries: &mut self.udp_entries,
-            udp_meta: &mut self.meta,
-            udp_bytes: &mut self.udp_bytes,
-        }
-    }
+/// As many octets as a network with `limits` needs, with something in them.
+pub fn octets_for(limits: &Limits) -> Vec<MaybeUninit<u8>> {
+    vec![MaybeUninit::new(0xa5); limits.memory_bytes()]
 }
 
 type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
@@ -130,16 +88,13 @@ pub fn links() -> (Link, Link) {
 /// Limits of `connections` TCP connections of 4096-octet buffers and
 /// `sockets` UDP sockets of 8 datagrams and 4096 octets a queue, with the
 /// eight early runs and four resets.
-pub const fn net_limits(connections: usize, sockets: usize) -> fictionet_net::Limits {
+pub const fn net_limits(connections: usize, sockets: usize) -> Limits {
     net_sized(connections, 4096, sockets, 8, 4096)
 }
 
 /// The limits with the numbers of `t` and `u`.
-pub const fn limits_of(
-    t: &fictionet_layer_tcp::Config,
-    u: &fictionet_layer_udp::Config,
-) -> fictionet_net::Limits {
-    fictionet_net::Limits::new()
+pub const fn limits_of(t: &fictionet_layer_tcp::Config, u: &fictionet_layer_udp::Config) -> Limits {
+    Limits::new()
         .tcp_sockets(t.connections)
         .tcp_receive_bytes(t.receive_bytes)
         .tcp_send_bytes(t.send_bytes)
@@ -159,8 +114,8 @@ pub const fn net_sized(
     sockets: usize,
     entries: usize,
     payload: usize,
-) -> fictionet_net::Limits {
-    fictionet_net::Limits::new()
+) -> Limits {
+    Limits::new()
         .tcp_sockets(connections)
         .tcp_receive_bytes(buffer)
         .tcp_send_bytes(buffer)
@@ -172,7 +127,7 @@ pub const fn net_sized(
 
 /// Limits of `connections` TCP connections of `buffer`-octet buffers each
 /// way and no UDP socket.
-pub const fn net_tcp_only(connections: usize, buffer: usize) -> fictionet_net::Limits {
+pub const fn net_tcp_only(connections: usize, buffer: usize) -> Limits {
     net_sized(
         connections,
         buffer,
@@ -184,22 +139,13 @@ pub const fn net_tcp_only(connections: usize, buffer: usize) -> fictionet_net::L
 
 /// `limits` with TCP receive buffers of `receive` octets and send buffers
 /// of `send`.
-pub const fn net_tcp_buffers(
-    limits: fictionet_net::Limits,
-    receive: usize,
-    send: usize,
-) -> fictionet_net::Limits {
+pub const fn net_tcp_buffers(limits: Limits, receive: usize, send: usize) -> Limits {
     limits.tcp_receive_bytes(receive).tcp_send_bytes(send)
 }
 
 /// A network at 10.0.0.`host` on `device` holding `limits`, its UDP ports
 /// drawn from `[udp; 32]`.
-pub fn net_at(
-    device: &mut Link,
-    host: u8,
-    udp: u8,
-    limits: fictionet_net::Limits,
-) -> fictionet_net::OwnedNet {
+pub fn net_at(device: &mut Link, host: u8, udp: u8, limits: Limits) -> fictionet_net::OwnedNet {
     let mut net = fictionet_net::Net::builder(
         HardwareAddress::Ip,
         super::secrets_of(u64::from(host), udp),

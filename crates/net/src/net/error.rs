@@ -8,7 +8,6 @@ use crate::error::{
     ListenError, OptionsError, RecvError, RouteTableFull, SendError, UdpOptionsError, UdpRecvError,
     UdpSendError,
 };
-use crate::memory::Arena;
 
 /// Any refusal of a call, for a function that makes several kinds of call.
 ///
@@ -92,9 +91,12 @@ pub enum Error {
     NotAcquiring,
     /// One of the [`Limits`](crate::Limits) is too small or too large.
     Layout(LayoutError),
-    /// The declared memory is too small for the [`Limits`](crate::Limits): this part of it is
-    /// shorter than [`Limits::layout`](crate::Limits::layout) says.
-    TooSmall(Arena),
+    /// The memory given to [`Builder::build_in`](crate::Builder::build_in) is too small for the
+    /// [`Limits`](crate::Limits).
+    TooSmall {
+        /// What [`Limits::memory_bytes`](crate::Limits::memory_bytes) says.
+        needed: usize,
+    },
     /// There is not enough memory to make the network: the allocator refused. What it had
     /// granted for this network has gone back to it.
     Allocation,
@@ -149,7 +151,7 @@ impl core::fmt::Display for Error {
             Self::Full => "every socket the limits allow is in use (tcp_sockets, udp_sockets)",
             Self::InUse => "the port is in use",
             Self::NotLocal => "the interface does not hold the address",
-            Self::TooSmall(_) => "the memory given is smaller than the limits need",
+            Self::TooSmall { .. } => "the memory given is smaller than the limits need",
             Self::Allocation => "the allocator refused a request for memory",
             Self::ArenasRefused => "the stack refused the memory given",
             Self::Device => "the stack refused the device",
@@ -302,7 +304,7 @@ impl From<BuildError> for Error {
     fn from(e: BuildError) -> Self {
         match e {
             BuildError::Layout(e) => Self::Layout(e),
-            BuildError::TooSmall(arena) => Self::TooSmall(arena),
+            BuildError::TooSmall { needed } => Self::TooSmall { needed },
             BuildError::Allocation => Self::Allocation,
             BuildError::ArenasRefused => Self::ArenasRefused,
             BuildError::Device => Self::Device,

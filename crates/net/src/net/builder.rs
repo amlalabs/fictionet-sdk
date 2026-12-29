@@ -1,7 +1,9 @@
 //! How a [`Net`] is made: [`Builder`], from [`Net::builder`].
 
 use core::alloc::Allocator;
+use core::mem::MaybeUninit;
 
+use fictionet_block::{Borrowed, Region};
 use fictionet_core::{
     CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
@@ -13,10 +15,10 @@ use crate::phy::Device;
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
 use crate::{
-    iface::{Config, Heap, HeapOf, InterfaceOf, SetKeys, owned_on, set_on},
+    iface::{Config, Heap, HeapOf, InterfaceOf, SetKeys, borrowed, owned_on},
     memory::{
-        BorrowTcp, BorrowUdp, DEFAULT_ALLOCATOR, DefaultAllocator, OwnedTcp, OwnedUdp,
-        STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketArenas,
+        DEFAULT_ALLOCATOR, DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
+        STANDARD_REASSEMBLY,
     },
 };
 
@@ -259,41 +261,45 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         A: Allocator + Clone,
     {
         let mut heap = HeapOf(self.allocator.clone());
-        self.build_on(&mut heap, device, now)
+        self.build_on(None, &mut heap, device, now)
     }
 
-    /// [`Self::build`] with its memory from `heap`.
-    fn build_on<D: Device + ?Sized, H: Heap<A>>(
+    /// The network with its memory from `heap`, which has `octets` to give, or
+    /// tells at each request whether it has them.
+    fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>>(
         self,
+        octets: Option<usize>,
         heap: &mut H,
         device: &mut D,
         now: Instant,
-    ) -> Result<Owned<ACQUIRE, R, MB, A>, BuildError>
-    where
-        A: Allocator,
-    {
+    ) -> Result<Owned<ACQUIRE, R, MB, B>, BuildError> {
         let limits = self.limits.config();
         let (on, keys) = self.interface(device, now)?;
+        if let Some(octets) = octets {
+            let needed = borrowed::octets::<B>(&limits)?;
+            if octets < needed {
+                return Err(BuildError::TooSmall { needed });
+            }
+        }
         let sockets = owned_on(heap, &limits, keys)?;
         Ok(Net { iface: on, sockets })
     }
 
-    /// The network on `device`, at `now`, on `arenas`, each at least as
-    /// long as [`Limits::layout`] says. It allocates nothing.
+    /// Makes the network in `memory`, of which it uses
+    /// [`Limits::memory_bytes`] octets at most. It allocates nothing.
     ///
     /// # Errors
     ///
-    /// As [`Self::build`]; an arena too short is `TooSmall`, and nothing
-    /// is written then.
+    /// As [`build`](Self::build), but [`BuildError::TooSmall`] in place of
+    /// [`Allocation`](BuildError::Allocation), and [`BuildError::Layout`] also when no
+    /// memory is as large as the limits need.
     pub fn build_in<'a, D: Device + ?Sized>(
         self,
-        arenas: SocketArenas<'a>,
+        memory: &'a mut [MaybeUninit<u8>],
         device: &mut D,
         now: Instant,
-    ) -> Result<Net<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>, R, MB>, BuildError> {
-        let limits = self.limits.config();
-        let (on, keys) = self.interface(device, now)?;
-        let sockets = set_on(&limits, arenas, keys)?;
-        Ok(Net { iface: on, sockets })
+    ) -> Result<Owned<ACQUIRE, R, MB, Borrowed<'a>>, BuildError> {
+        let octets = Some(memory.len());
+        self.build_on(octets, &mut Region::new(memory), device, now)
     }
 }

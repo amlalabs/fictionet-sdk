@@ -10,7 +10,7 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::Endpoint;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
-use fictionet_net::{Limits, Net, net_storage};
+use fictionet_net::{Limits, Net};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
@@ -20,7 +20,6 @@ const LIMITS: Limits = Limits::new()
     .udp_sockets(1)
     .udp_datagrams(4)
     .udp_queue_bytes(2048);
-net_storage!(ram, LIMITS);
 
 /// A link of IP MTU `mtu` that keeps what it is given and brings nothing.
 struct Port {
@@ -104,10 +103,9 @@ fn on_each_memory(mtu: usize, len: usize, refusal: UdpSendError) {
     refused(&mut net, &mut p, len, refusal);
 
     let mut p = port();
-    let mut buffers = ram::Buffers::new();
-    let mut rows = ram::Rows::new();
+    let mut memory = super::memory::octets_for(&LIMITS);
     let mut net = Net::builder(HardwareAddress::Ip, secrets(), LIMITS)
-        .build_in(rows.storage(&mut buffers), &mut p, Instant::ZERO)
+        .build_in(&mut memory, &mut p, Instant::ZERO)
         .unwrap();
     refused(&mut net, &mut p, len, refusal);
 }

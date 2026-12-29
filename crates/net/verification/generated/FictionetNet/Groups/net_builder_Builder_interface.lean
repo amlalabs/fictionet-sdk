@@ -8,7 +8,7 @@ public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetStack.Groups.time_Instant
-public import FictionetNet.Groups.iface_arenas_Arena
+public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_build_SetKeys
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_InterfaceOf_new

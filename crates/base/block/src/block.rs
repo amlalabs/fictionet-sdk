@@ -4,6 +4,7 @@ use core::alloc::{AllocError, Allocator};
 use core::fmt;
 use core::ops::{Deref, DerefMut};
 
+use crate::region::{Borrowed, Region};
 use crate::room::{Room, Values};
 
 /// Room for a fixed number of values, which are put in one by one.
@@ -27,6 +28,14 @@ impl<T, A: Allocator> Filling<T, A> {
         }
     }
 
+    /// How many octets of a [`Region`] are always enough for `places` values,
+    /// wherever they lie: the values, and what aligning them can take. `None`
+    /// when no memory is that large.
+    #[must_use]
+    pub const fn octets_for(places: usize) -> Option<usize> {
+        Room::<T, A>::octets_for(places)
+    }
+
     /// How many values are in.
     #[must_use]
     pub const fn len(&self) -> usize {
@@ -48,6 +57,20 @@ impl<T, A: Allocator> Filling<T, A> {
         self.0.push(value)
     }
 
+    /// The block, with `value` in every place that has none yet.
+    #[must_use]
+    pub fn repeat(mut self, value: T) -> Block<T, A>
+    where
+        T: Clone,
+    {
+        for _ in self.len() + 1..self.0.places() {
+            _ = self.push(value.clone());
+        }
+        // The last place takes `value` itself. Without a place it is dropped.
+        _ = self.push(value);
+        Block(self.0.close())
+    }
+
     /// The block, once every place has a value.
     ///
     /// # Errors
@@ -59,6 +82,16 @@ impl<T, A: Allocator> Filling<T, A> {
         } else {
             Err(self)
         }
+    }
+}
+
+impl<'a, T> Filling<T, Borrowed<'a>> {
+    /// Room for `places` values from the front of `region`. `None`, and the
+    /// region as it was, when too few octets are left in it. That never happens
+    /// while [`octets_for`](Self::octets_for) of them are left.
+    #[must_use]
+    pub fn cut(places: usize, region: &mut Region<'a>) -> Option<Self> {
+        Room::cut(places, region).map(Self)
     }
 }
 
@@ -87,13 +120,7 @@ impl<T, A: Allocator> Block<T, A> {
     where
         T: Clone,
     {
-        let mut room = Room::new(places, allocator)?;
-        for _ in 1..places {
-            _ = room.push(value.clone());
-        }
-        // The last place takes `value` itself. Without a place it is dropped.
-        _ = room.push(value);
-        Ok(Self(room.close()))
+        Ok(Filling::new(places, allocator)?.repeat(value))
     }
 }
 

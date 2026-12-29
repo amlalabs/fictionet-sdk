@@ -120,8 +120,8 @@ fn heap_example() {
 #[test]
 fn a_program_links_the_network_it_makes() {
     for (name, own, other) in [
-        ("udp_client", "BorrowTcp", "OwnedTcp"),
-        ("heap", "OwnedTcp", "BorrowTcp"),
+        ("udp_client", "Borrowed", "CAllocator"),
+        ("heap", "CAllocator", "Borrowed"),
     ] {
         let exe = build(&format!("linked_{name}"), &[source(name)]);
         let exe = fs::read(exe).unwrap();
