@@ -6,6 +6,8 @@ import Http1Engine.Accept.RequestHead
 import Http1Engine.Accept.RequestFields
 import Http1Engine.Effect.Http1.New
 import Http1Engine.Effect.Http1.Emit
+import Http1Engine.Effect.Http1.Advance
+import Http1Engine.Effect.Http1.Receive
 import Http1Engine.Effect.Http1.RoomBelow
 import Http1Engine.Accept.HeadRun
 import Http1Engine.Accept.FirstExchange
@@ -22,6 +24,7 @@ import Http1BridgeEncoderState
 import Http1Engine.Top.OverPipe
 import Http1Engine.Top.Runs
 import Http1Reference.Config
+import StreamsProofs.Top.OverExample
 
 /-! # HTTP/1.1 engine: the RFC acceptance test
 
@@ -134,16 +137,16 @@ theorem usize_sub_eq (a b c : Usize) (h : b.val ≤ a.val) (hc : a.val - b.val =
 
 private theorem fits_with_buffers {B : Type}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
-    (clone : core.clone.Clone B) (isServer : Bool) :
+    (clone : core.clone.Clone B) (head : fields.Head Unit) (isServer : Bool) :
     Http1.fits (B := B) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
-      aR aM clone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true := by
+      aR aM clone head kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true := by
   cases isServer <;> simp [Http1.fits, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.ERROR_LINE, rules.ERROR_FIELDS,
     usize_add_eq 4#usize 2#usize 6#usize (by simp), usize_sub_eq 6#usize 5#usize 1#usize (by simp) (by simp)]
 
 theorem fits_ok (isServer : Bool) :
     Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
       aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg isServer = ok true :=
-  fits_with_buffers aRU aMU cBU isServer
+  fits_with_buffers aRU aMU cBU hHU isServer
 
 theorem server_ok :
     ∃ d, fictionet_proto_http1.http1.decoder.Decoder.impl.server 1024#usize 270#usize cfg.decoder
@@ -970,11 +973,11 @@ theorem strictClient_clientChoices : Http1Spec.Ref.StrictClient Http1Spec.Ref.cl
 
 private theorem server_new_with_buffers {B : Type}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
-    (clone : core.clone.Clone B) :
+    (clone : core.clone.Clone B) (head : fields.Head Unit) :
     ∃ s0 : Http1 B Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
-      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aR aM clone hHU kKU
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aR aM clone head kKU
         NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
-      rules.Http1.takes_command aR aM clone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
+      rules.Http1.takes_command aR aM clone head kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
       s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
@@ -998,7 +1001,7 @@ theorem server_new_cmd_ok :
         NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
       rules.Http1.takes_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s0 = ok true ∧
       s0.user.len.val = 0 :=
-  server_new_with_buffers aRU aMU cBU
+  server_new_with_buffers aRU aMU cBU hHU
 
 private def sliceRef : core.convert.AsRef (Slice U8) (Slice U8) := ⟨ok⟩
 
@@ -1039,7 +1042,7 @@ theorem intake_upper_room_witness :
         NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s) ∧
       Http1.take_above sliceRef sliceMut sliceClone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
         s 1#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) := by
-  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone
+  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone hHU
   refine ⟨s, newCall, ?_⟩
   have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone hHU kKU
     NoClock.Insts.Fictionet_engine_http1Clock cfg true () () (some s)).1 newCall
@@ -1085,17 +1088,23 @@ theorem intake_room_retry_callbacks :
       fun _ _ => ⟨_, rfl⟩, fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩,
       fun _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
 
-/-- The replacement reaches the command handler and its application refusal. -/
-theorem intake_room_retry_run :
-    ∃ s after : Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
-      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
-        NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s) ∧
-      Http1.take_above sliceRef sliceMut sliceClone hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-        s 0#u64 (.FinishWith () trailerRetryBytes) = ok (.Ok (), after) ∧
-      after.user.len.val = 1 ∧ after.segment = none := by
-  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone
-  have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone hHU kKU
-    NoClock.Insts.Fictionet_engine_http1Clock cfg true () () (some s)).1 newCall
+private abbrev RetryEngine :=
+  Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
+
+private theorem fresh_finish_commands (head : fields.Head Unit) :
+    ∃ s after : RetryEngine,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone head kKU
+        fixtureClock cfg true () () = ok (some s) ∧
+      rules.Http1.room_above sliceRef sliceMut sliceClone head kKU fixtureClock s = ok true ∧
+      rules.Http1.time sliceRef sliceMut sliceClone head kKU fixtureClock s 0#u64 = ok s ∧
+      s.connection.live = true ∧ s.segment = none ∧
+      rules.Http1.command sliceRef sliceMut sliceClone head kKU fixtureClock s .Finish = ok after ∧
+      (∀ bytes, rules.Http1.command sliceRef sliceMut sliceClone head kKU fixtureClock s
+        (.FinishWith () bytes) = ok after) ∧
+      after = { s with user := after.user } ∧ after.user.len.val = 1 := by
+  obtain ⟨s, newCall, room, _⟩ := server_new_with_buffers sliceRef sliceMut sliceClone head
+  have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone head kKU
+    fixtureClock cfg true () () (some s)).1 newCall
   cases created with
   | unfit _ impossible | noDecoder _ _ impossible => cases impossible
   | created _ _ _ _ encoderCall _ _ _ _ _ _ _ userCall root same fields =>
@@ -1114,32 +1123,197 @@ theorem intake_room_retry_run :
     obtain ⟨result, user, pushed, taken | full⟩ := QueueProofs.push_spec s.user [] emptyUser ev
     · obtain ⟨_, rfl, userHeld⟩ := taken
       let after := { s with user := user }
-      have emitted : rules.Http1.emit sliceRef sliceMut sliceClone hHU kKU
-          NoClock.Insts.Fictionet_engine_http1Clock s ev = ok after := by
+      have emitted : rules.Http1.emit sliceRef sliceMut sliceClone head kKU fixtureClock s ev =
+          ok after := by
         have add : s.user_octets + 0#usize = ok s.user_octets :=
           usize_add_eq _ _ _ (by simp)
-        exact (Http1EngineRuns.emit_iff sliceRef sliceMut sliceClone hHU kKU
-          NoClock.Insts.Fictionet_engine_http1Clock s after ev).2
+        exact (Http1EngineRuns.emit_iff sliceRef sliceMut sliceClone head kKU
+          fixtureClock s after ev).2
           (.unparked 0#usize rfl user pushed s.user_octets add rfl rfl)
-      have cancelled : fictionet_proto_http1.http1.encoder.Encoder.cancel_pending kKU s.encoder = ok s.encoder := by
+      have cancelled : fictionet_proto_http1.http1.encoder.Encoder.cancel_pending kKU s.encoder =
+          ok s.encoder := by
         simp only [Http1Bridge.Encoder.cancel_pending_spec, encoderIdle]
-      have command : rules.Http1.command sliceRef sliceMut sliceClone hHU kKU
-          NoClock.Insts.Fictionet_engine_http1Clock s (.FinishWith () trailerRetryBytes) = ok after := by
+      have ready : { s with write := .Ready, encoder := s.encoder } = s := by
+        rw [← fields.write_eq]
+      refine ⟨s, after, newCall, room, ?_, fields.live_eq, fields.segment_eq, ?_, ?_, rfl,
+        userHeld.1⟩
+      · simp [rules.Http1.time, fields.now_eq]
+      · simp only [rules.Http1.command, fields.live_eq, ↓reduceIte, rules.Http1.send_end,
+          fields.write_eq, bind_ok, uncurry_apply_pair, Bool.false_eq_true, cancelled]
+        rw [ready]
+        exact emitted
+      · intro bytes
         simp only [rules.Http1.command, fields.live_eq, ↓reduceIte, rules.Http1.send_end,
           fields.write_eq, bind_ok, uncurry_apply_pair, Bool.false_eq_true, cancelled]
-        have same : { s with write := .Ready, encoder := s.encoder } = s := by
-          rw [← fields.write_eq]
-        change rules.Http1.emit sliceRef sliceMut sliceClone hHU kKU
-          NoClock.Insts.Fictionet_engine_http1Clock { s with write := .Ready, encoder := s.encoder }
-          ev = ok after
-        rw [same]
+        rw [ready]
         exact emitted
-      have enough : ¬ trailerRetryBytes.len < 5#usize := by decide
-      refine ⟨s, after, newCall, ?_, userHeld.1, fields.segment_eq⟩
-      simp only [Http1.take_above, rules.Http1.room_above, room, bind_ok, ↓reduceIte,
-        trailer_preflight fields.live_eq, enough, rules.Http1.time, fields.now_eq,
-        lt_irrefl, command]
     · exact (False.elim (by have := full.1; simp at this))
+
+/-- The replacement reaches the command handler and its application refusal. -/
+theorem intake_room_retry_run :
+    ∃ s after : RetryEngine,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
+        fixtureClock cfg true () () = ok (some s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s 0#u64 trailerCommand =
+        ok (.Err (.Room trailerCommand 5#usize), s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s 0#u64
+        (.FinishWith () trailerRetryBytes) = ok (.Ok (), after) ∧
+      after = { s with user := after.user } ∧ after.user.len.val = 1 ∧ after.segment = none := by
+  obtain ⟨s, after, newCall, room, time, live, slot, _, finish, same, held⟩ :=
+    fresh_finish_commands hHU
+  have enough : ¬ trailerRetryBytes.len < 5#usize := by decide
+  have tooShort : (Slice.new U8).len < 5#usize := by decide
+  refine ⟨s, after, newCall, ?_, ?_, same, held, ?_⟩
+  · simp only [Http1.take_above, room, bind_ok, ↓reduceIte, trailer_preflight live, tooShort]
+  · simp only [Http1.take_above, room, bind_ok, ↓reduceIte, trailer_preflight live, enough,
+      time, finish]
+  · rw [same, slot]
+
+/-- The queued application event blocks reading, leaving a new segment in the sole receive slot. -/
+private theorem paused_receiver_data (head : fields.Head Unit) {s primed : RetryEngine}
+    (newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone
+      hHU kKU fixtureClock cfg true () () = ok (some s))
+    (same : primed = { s with user := primed.user }) (heldEvent : primed.user.len.val = 1)
+    (data : fictionet_core.byte_stream.octets.Octets (Slice U8)) {len backing : Usize}
+    (dataLen : fictionet_core.byte_stream.octets.Octets.len sliceRef data = ok len)
+    (dataBacking : fictionet_core.byte_stream.octets.Octets.backing_len sliceRef data = ok backing)
+    (segmentFits : len ≤ cfg.stream_segment) (backingFits : backing ≤ cfg.stream_backing) :
+    ∃ blocked : RetryEngine,
+      Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock primed 0#u64 (.Data data) =
+        ok (.Ok (), blocked) ∧
+      ∀ event, Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock blocked 0#u64 event =
+        ok (.Err event, blocked) := by
+  have created := (Http1EngineRuns.http1_new_iff sliceRef sliceMut sliceClone head kKU fixtureClock
+    cfg true () () (some s)).1 newCall
+  cases created with
+  | unfit _ impossible | noDecoder _ _ impossible => cases impossible
+  | created _ _ _ _ _ _ rulesNew _ _ _ wireNew _ _ root sameNew fields =>
+    have chosen := Option.some.inj sameNew
+    subst root
+    let blocked := { primed with segment := some ⟨data, 0#usize⟩ }
+    have userLen : blocked.user.len = 1#usize := UScalar.eq_of_val_eq heldEvent
+    obtain ⟨_, wireMade, wireEmpty⟩ := QueueProofs.new_spec (Wire (Slice U8)) 6#usize
+    have wireLen : blocked.wire.len = 0#usize := by
+      change primed.wire.len = 0#usize
+      rw [same, fields.wire_eq, Library.ok_inj (wireNew.symm.trans wireMade)]
+      exact UScalar.eq_of_val_eq wireEmpty.1
+    have rulesSame : blocked.rules = s.rules := by
+      change primed.rules = s.rules
+      rw [same]
+    have rulesEmpty := Http1EngineRules.rules_new_post rulesNew
+    have pending : blocked.rules.pending = 0#usize := by
+      rw [rulesSame, fields.rules_eq]
+      exact rulesEmpty.pending
+    have owed : connection.Rules.owed blocked.rules = ok .Idle :=
+      (Http1EngineRules.owed_iff blocked.rules .Idle).2 (.idleEmpty pending rfl)
+    have parked : blocked.parked = 0#usize := by
+      change primed.parked = 0#usize
+      rw [same, fields.parked_eq]
+    have roomNo : rules.Http1.room sliceRef sliceMut sliceClone head kKU fixtureClock
+        blocked (Http1EngineRuns.readRoomEvents 2#usize) rules.READ_WRITES = ok false := by
+      apply (Http1EngineRuns.room_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+      refine .userShort (by rw [userLen]; decide) (by rw [wireLen]; decide) 5#usize
+        (by rw [userLen]; exact usize_sub_eq _ _ _ (by simp) (by simp)) ?_ rfl
+      rw [Http1EngineRuns.readRoomEvents, rules.HEAD_EVENTS]
+      decide
+    have readRoom : rules.Http1.read_room sliceRef sliceMut sliceClone head kKU fixtureClock blocked =
+        ok false :=
+      (Http1EngineRuns.read_room_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+        (.checked parked 2#usize (by rw [pending]; exact usize_add_eq _ _ _ (by simp)) roomNo)
+    have ownRoom : rules.Http1.room sliceRef sliceMut sliceClone head kKU fixtureClock
+        blocked rules.RULE_EVENTS rules.RULE_WRITES = ok true :=
+      (Http1EngineRuns.room_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+        (.checked (by rw [userLen]; decide) (by rw [wireLen]; decide) 5#usize
+          (by rw [userLen]; exact usize_sub_eq _ _ _ (by simp) (by simp))
+          (by rw [rules.RULE_EVENTS]; decide) 6#usize
+          (by rw [wireLen]; exact usize_sub_eq _ _ _ (by simp) (by simp))
+          (by rw [rules.RULE_WRITES]; decide))
+    have readHead : blocked.read = .Head := by
+      change primed.read = .Head
+      rw [same, fields.read_eq]
+    have ready : blocked.write = .Ready := by
+      change primed.write = .Ready
+      rw [same, fields.write_eq]
+    have peer : blocked.connection.peer_ended = false := by
+      change primed.connection.peer_ended = false
+      rw [same, fields.peer_ended_eq]
+    have noTimeout : rules.Http1.timed_out sliceRef sliceMut sliceClone head kKU fixtureClock
+        blocked = ok false := by
+      apply Http1EngineRuns.timed_out_none
+      change primed.config.idle_timeout = none
+      rw [same, fields.config_eq]
+      rfl
+    have noOwn : rules.Http1.own_work sliceRef sliceMut sliceClone head kKU fixtureClock blocked =
+        ok none := by
+      apply (Http1EngineRuns.own_work_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+      refine .timeoutChecked ownRoom ?_ (fun _ _ => Or.inr ⟨owed, ?_⟩) false noTimeout rfl
+      · simp [Http1EngineRuns.writeTickDue, ready]
+      · simp [peer, readHead, Http1EngineRuns.readIsDiscard]
+    have live : blocked.connection.live = true := by
+      change primed.connection.live = true
+      rw [same, fields.live_eq]
+    have below : blocked.below = .Open := by
+      change primed.below = .Open
+      rw [same, fields.below_eq]
+    have idle : rules.Http1.advance sliceRef sliceMut sliceClone head kKU fixtureClock blocked =
+        ok (false, blocked) := by
+      apply (Http1EngineRuns.advance_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+      refine .received live (by rw [below]; intro impossible; cases impossible) blocked ?_ ?_
+      · exact (Http1EngineRuns.drive_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+          (.none rfl rfl noOwn)
+      · apply (Http1EngineRuns.receive_iff sliceRef sliceMut sliceClone head kKU fixtureClock ..).2
+        exact .notReadable (by simp [rules.Http1.readable, readRoom]) rfl
+    have settle : Http1.settle sliceRef sliceMut sliceClone head kKU fixtureClock blocked =
+        ok (false, blocked) := by
+      rw [Http1EngineLengthBody.settle_eq, Http1.settle_loop.eq_1]
+      simp [idle]
+    have clocked : rules.Http1.time sliceRef sliceMut sliceClone head kKU fixtureClock primed 0#u64 =
+        ok primed := by
+      have atZero : primed.now = 0#u64 := by rw [same, fields.now_eq]
+      simp [rules.Http1.time, atZero]
+    have primedSlot : primed.segment = none := by rw [same, fields.segment_eq]
+    have notHanded : primed.handed = false := by rw [same, fields.handed_eq]
+    have configRead : primed.config = cfg := by rw [same, fields.config_eq]
+    have received : rules.Http1.receive_stream sliceRef sliceMut sliceClone head kKU fixtureClock primed
+        (.Data data) = ok blocked := by
+      simpa [rules.Http1.receive_stream, primedSlot, configRead, dataLen, dataBacking, blocked]
+        using And.intro segmentFits backingFits
+    refine ⟨blocked, ?_, ?_⟩
+    · simp [Http1.take_below, Http1EngineRuns.room_below_eq, primedSlot, notHanded,
+        clocked, received, settle]
+    · intro event
+      simp [Http1.take_below, Http1EngineRuns.room_below_eq, blocked]
+
+open fictionet_interface_streams
+
+/-- After a public application command fills the event budget, the first pipe fragment is held. -/
+theorem pipe_data_intake (head : fields.Head Unit) :
+    ∃ s primed blocked : RetryEngine,
+      Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone head kKU
+        fixtureClock cfg true () () = ok (some s) ∧
+      Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock s 0#u64 .Finish =
+        ok (.Ok (), primed) ∧
+      Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock primed 0#u64
+        (.Data Streams.Over.Example.o₁) = ok (.Ok (), blocked) ∧
+      Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock blocked 0#u64
+        (.Data Streams.Over.Example.o₁) = ok (.Err (.Data Streams.Over.Example.o₁), blocked) := by
+  obtain ⟨s, primed, created, room, time, live, _, finish, _, same, held⟩ :=
+    fresh_finish_commands head
+  have priming : Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock s 0#u64
+      .Finish = ok (.Ok (), primed) := by
+    simp only [Http1.take_above, room, bind_ok, ↓reduceIte, rules.Http1.short_room, live, time, finish]
+  have length : fictionet_core.byte_stream.octets.Octets.len sliceRef Streams.Over.Example.o₁ =
+      ok 1#usize := by
+    simp only [fictionet_core.byte_stream.octets.Octets.len, Streams.Over.Example.o₁,
+      fictionet_core.piece.Piece.len, Result.ok.injEq]
+    exact UScalar.eq_of_val_eq (by simp [Streams.Over.sat_sub_val])
+  have backing : fictionet_core.byte_stream.octets.Octets.backing_len sliceRef
+      Streams.Over.Example.o₁ = ok 1#usize := by
+    simp [fictionet_core.byte_stream.octets.Octets.backing_len, Streams.Over.Example.o₁,
+      fictionet_core.piece.Piece.buffer, sliceRef, Streams.Over.Example.len_sG]
+  obtain ⟨blocked, first, refused⟩ := paused_receiver_data head created same held
+    Streams.Over.Example.o₁ length backing (by simp [cfg]) (by simp [cfg])
+  exact ⟨s, primed, blocked, created, priming, first, refused _⟩
 
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
