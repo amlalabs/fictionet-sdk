@@ -80,8 +80,11 @@ theorem http1_over_pipe
                 call_mut := fun s _ => Http1.give_below aR aM cB hH kK cC s } (ov i e) (pp i) (now i) before =
                 ok (ov (i + 1) e, pp (i + 1), after) ∧ mw (i + 1) = mw i ∧
                 pending (i + 1) e = pending i e
-        | 2 => UpperIntake before after (command i)
-              (Http1.take_above aR aM cB hH kK cC before (now i) (command i)) ∧
+        | 2 =>
+            let read := Http1.take_above aR aM cB hH kK cC before (now i) (command i)
+            (read = ok (.Ok (), after) ∨
+              after = before ∧ (read = ok (.Err (.Busy (command i)), before) ∨
+                ∃ needed, read = ok (.Err (.Room (command i) needed), before))) ∧
             ov (i + 1) e = ov i e ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i ∧
             pending (i + 1) e = pending i e
         | 3 => Http1.step aR aM cB hH kK cC before (now i) = ok (did i, after) ∧
