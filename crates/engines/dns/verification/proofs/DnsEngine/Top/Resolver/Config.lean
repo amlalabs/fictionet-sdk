@@ -13,6 +13,8 @@ import DnsEngine.Record.Notation
 
 * `udp_delay_rfc`: `Config::udp_delay` meets `Dns.Resolver.TimeoutOk`
   (RFC 1035 4.2.1, 7.2).
+* `tables_valid_rfc`: `Config::tables_valid` asks a valid source endpoint on one
+  of the host's unicast addresses (RFC 791 3.1, RFC 8200 3, RFC 1122 3.2.1.3).
 * `new_config_rfc`: `Dns::new` returns `some` only when `MinIntervalOk`,
   `NoHistoryRttOk`, a UDP receive payload of at least 512, positive work and
   retry limits, and `Dns.Endpoint.Valid` for every configured source hold
@@ -51,6 +53,20 @@ theorem udp_delay_rfc (cfg : Config P X) (predicted : Std.U64)
   rw [hv]
   unfold DnsEffect.Lib.udpDelay
   omega
+
+/-- RFC 791 3.1, RFC 8200 3, RFC 1122 3.2.1.3: `Config::tables_valid` holds iff every configured
+source meets `Dns.Endpoint.Valid` and has one of the host's unicast addresses, whatever its port. -/
+theorem tables_valid_rfc (cfg : Config P X) :
+    ∃ r, Config.tables_valid cfg = ok r ∧
+      (r = true ↔ ∀ e ∈ cfg.sources.val.take cfg.source_count.val,
+        Dns.Endpoint.Valid epOf(e) ∧
+          epOf(e).addr ∈ (cfg.unicast.val.take cfg.unicast_count.val).map (fun a => addrOf(a))) := by
+  refine ⟨_, DnsEffect.Config.tables_valid_eq cfg, decide_eq_true_iff.trans
+    (forall₂_congr fun e _ => and_congr ?_ ?_)⟩
+  · obtain ⟨valid, call, iff⟩ := endpoint_valid_rfc e
+    rw [← iff, ← DnsEffect.Lib.ok_inj ((DnsEffect.Lookup.server_valid_eq e).symm.trans call), decide_eq_true_iff]
+  · simp only [List.mem_map, address_inj, exists_eq_right]
+    rfl
 
 /-- RFC 1035 4.2.1, 7.1, 7.2, RFC 6891 6.2.3, RFC 791 3.1, RFC 8200 3:
 whenever `Dns::new` accepts a configuration, its retransmission minimum meets

@@ -4,6 +4,8 @@ import DnsEngine.Lemmas.Responder.Names.Limit
 import DnsEngine.Lemmas.Responder.Names.Selects
 import DnsEngine.Lemmas.Responder.Names.StrictlyBelow
 import DnsEngine.Lemmas.Responder.Udp
+import DnsEngine.Top.Resolver.Fits
+import DnsEngine.Top.Resolver.RttFor
 import DnsEngine.Top.Responder.Overflow
 
 /-! # DNS engine: the RFC acceptance test
@@ -48,6 +50,18 @@ set_option linter.unusedTactic false
     exact absurd heq (by decide))
   (pin := 2791445955568488149)
 
+-- The mutant looks at the source's port alone, not at its address.
+#rfc_acceptance DnsEngineConfig.tables_valid_rfc
+  (witness := ⟨1#usize, 1#usize, sampleCfg, trivial⟩)
+  (mutant Config.tables_valid := fun cfg =>
+    ok (decide (∀ e ∈ cfg.sources.val.take cfg.source_count.val, 0 < e.port.val)))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hiff⟩ := h { sampleCfg with unicast_count := 0#usize }
+    rw [ok.injEq] at hr; subst hr
+    exact absurd (hiff.mp (by decide) ep53 (by decide)).2 (by decide))
+  (pin := 0)
+
 #rfc_acceptance DnsEngineConfig.usable_port_rfc
   (witness := ⟨1#usize, 1#usize, sampleCfg, 53#u16, by decide, trivial⟩)
   (mutant Config.usable_port := fun _ port => ok ((port == 53#u16) || (port >= 1024#u16)))
@@ -90,6 +104,28 @@ set_option linter.unusedTactic false
       (C := 1#usize) (Q := 1#usize) badCfg _ rfl
     exact absurd hudp (by decide))
   (pin := 8429896642544927356)
+
+-- The mutant ignores the source address the caller asked for.
+#rfc_acceptance DnsEngineRetry.fits_rfc
+  (witness := ⟨ep53, epSrv, addr192, trivial⟩)
+  (mutant tick.fits := fun _ _ _ => ok true)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hiff⟩ := h ep53 epSrv epSrv.address
+    rw [ok.injEq] at hr; subst hr
+    exact absurd (hiff.mp rfl).2 (by decide))
+  (pin := 0)
+
+-- The mutant compares the source's port too.
+#rfc_acceptance DnsEngineRetry.rtt_is_for_rfc
+  (witness := ⟨{ Rtt.ZERO with «local» := ep53, remote := epSrv }, ep1, epSrv, trivial⟩)
+  (mutant Rtt.is_for := fun row loc rem => ok (decide (row.local = loc ∧ row.remote = rem)))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hiff⟩ := h { Rtt.ZERO with «local» := ep53, remote := epSrv } ep1 epSrv
+    rw [ok.injEq] at hr; subst hr
+    exact absurd (hiff.mpr ⟨rfl, rfl⟩) (by decide))
+  (pin := 0)
 
 /-! ## Section 2: Domain names and zone hierarchy (`DnsEngineNames`) -/
 
