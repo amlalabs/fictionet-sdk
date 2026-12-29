@@ -1,50 +1,22 @@
-//! Fictionet's crates behind one name.
+#![doc = include_str!("../README.md")]
 //!
-//! Core's names are at the top level (`fictionet::Address`). The rest
-//! follows the repository's layout:
+//! # Where to find what
 //!
-//! - [`protocols`]: reading and writing packets, one module per protocol.
-//! - [`interfaces`]: the records two neighboring layers or engines exchange.
-//! - [`engines`]: the protocol engines that run over the sockets.
-//! - [`net`]: a host of link, IP, UDP and TCP and its sockets, as one
-//!   network.
-//! - [`router`]: a router between ports, with rules a program writes.
-//! - [`wire`]: the wire between hosts.
-//! - [`codec`] (the codec building blocks and the byte parsers),
-//!   `crypto`, [`kdf`], [`pz`] and
-//!   [`simd`]: the parts the crates above are made of.
+//! | To | see |
+//! |---|---|
+//! | open TCP and UDP sockets | [`net`], which starts with a first program and has guides |
+//! | join networks and decide what passes between them | [`router`] |
+//! | simulate delays and full cables between hosts, packet by packet | [`wire`] |
+//! | speak DHCP, DNS, HTTP, SSH and others | [`engines`] |
+//! | read or write single packets | [`protocols`] |
+//! | write an IP address or a network | [`Address`], [`Cidr`] |
 //!
-//! ```
-//! use fictionet::engines::{dhcp, dns, http1, http2, http3, modbus, mptcp, ssh};
-//! use fictionet::interfaces::{
-//!     byte_stream, datagrams, datagrams_with_ports, frames, packets, sockets, streams,
-//! };
-//! use fictionet::protocols::{charsets, domain_names, httpsig, jose, json};
-//! use fictionet::{net, router, wire};
-//! ```
-//!
-//! # Features
-//!
-//! | Feature | Default | What it does |
-//! |---|---|---|
-//! | `std` | yes | Uses the standard library. Turns on `alloc`. |
-//! | `alloc` | yes | Adds what needs a heap: [`net::Builder::build`], [`router::OwnedRouter`], `crypto`, the HTTP and SSH engines, and the modules for HTTP/1, HPACK, QPACK and JOSE messages. |
-//! | `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. |
-//! | `rustls` | no | Adds `tls_rustls`. |
-//!
-//! With `default-features = false` the crate needs no standard library and no
-//! heap.
-//!
-//! The stack and its layers are under [`net`], and not re-exported:
-//!
-//! ```compile_fail,E0432
-//! use fictionet::stack;
-//! ```
-//!
-//! ```compile_fail,E0432
-//! use fictionet::layers;
-//! ```
+//! [`codec`], `crypto`, [`kdf`], [`pz`], [`simd`] and [`interfaces`] are the
+//! parts that these are made of. Most programs don't need them.
 #![no_std]
+
+#[cfg(doctest)]
+mod refused;
 
 pub use fictionet_codec as codec;
 pub use fictionet_core::*;

@@ -1,5 +1,9 @@
 #![no_std]
-//! A simulated network between hosts.
+//! A simulated network between hosts, with delays and full links.
+//!
+//! It is not a device for a network of `fictionet-net`: your program carries the
+//! packets between the two. To try sockets in one program, that crate's
+//! `phy::Loopback` is enough.
 //!
 //! Each host is attached at a port, on a link with its own delay and room.
 //! The network takes whole IP packets from a port and reads only their
