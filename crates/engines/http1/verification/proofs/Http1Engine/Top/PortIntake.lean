@@ -30,8 +30,8 @@ theorem intake_refusal
     obtain ⟨rfl, answer⟩ := take_above_refused aR aM cB hH kK cC read
     exact ⟨rfl, rfl, answer⟩
 
-/-- The needed capacity is the encoded length. A replacement buffer of that
-capacity clears the byte-room refusal for the same command. -/
+/-- The needed capacity is the encoded length. A retry of the same command
+with a replacement buffer of at least that capacity cannot return `Room`. -/
 theorem intake_room {cmd returned : Command B H} {needed : Usize}
     (refused : Http1.take_above aR aM cB hH kK cC s now cmd =
       ok (.Err (.Room returned needed), next)) :
@@ -39,13 +39,66 @@ theorem intake_room {cmd returned : Command B H} {needed : Usize}
       CommandRoomBytes hH s cmd needed.val ∧
       ∃ old replace octets, commandBuffer cmd = some (old, replace) ∧
         aR.as_ref old = ok octets ∧ octets.length < needed.val ∧
-        ∀ buffer bytes, aR.as_ref buffer = ok bytes → bytes.length = needed.val →
+        ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
           ∀ rejected again after, Http1.take_above aR aM cB hH kK cC s now (replace buffer) ≠
             ok (.Err (.Room rejected again), after) := by
   obtain ⟨count, item, state, retry⟩ := intake_room_effect aR aM cB hH kK cC refused
   refine ⟨item, state, count.counted, ?_⟩
   refine ⟨count.old, count.replace, count.octets, ?_⟩
   exact ⟨count.buffer, count.readable, count.short, retry⟩
+
+/-- A retry with enough room from an engine reached through public calls
+returns an answer other than `Room` when the caller operations return.
+Refusals occupy a turn. A call without a returned state ends the run. -/
+def IntakeRoomRetryReturns : Prop :=
+  ∀ (s next : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
+    (cmd returned : Command B H) (needed : Usize),
+    (∃ (states : Nat → Option (Http1 B H K C HEAD LINES PENDING USER WIRE))
+        (turns : Nat) (config : Config) (server : Bool) (knowledge : K) (clock : C)
+        (initial : Http1 B H K C HEAD LINES PENDING USER WIRE),
+      Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+        ok (some initial) ∧ states 0 = some initial ∧
+      (∀ i, i < turns →
+        match states i with
+        | none => states (i + 1) = none
+        | some before =>
+          let stateOf := fun {A : Type}
+              (call : Result (A × Http1 B H K C HEAD LINES PENDING USER WIRE)) => do
+            let (_, after) ← call
+            ok after
+          ∃ read,
+            ((∃ time event, read = stateOf (Http1.take_below aR aM cB hH kK cC before time event)) ∨
+              (∃ time command, read = stateOf (Http1.take_above aR aM cB hH kK cC before time command)) ∨
+              (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
+              read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
+              read = stateOf (Http1.give_below aR aM cB hH kK cC before)) ∧
+            states (i + 1) = match read.match with
+              | .ok after => some after
+              | _ => none) ∧
+      states turns = some s) →
+    Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err (.Room returned needed), next) →
+    ∃ old replace, commandBuffer cmd = some (old, replace) ∧
+      let returns := fun {A : Type} (call : Result A) => ∃ value, call = ok value
+      ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
+        (∀ b, returns (aR.as_ref b)) →
+        returns (aM.as_mut buffer) →
+        (∀ b, returns (cB.clone b)) →
+        (∀ head, returns (hH.octets head) ∧ returns (hH.fields head) ∧
+          ∀ i, returns (hH.field head i)) →
+        (∀ clock time, returns (cC.date clock time)) →
+        (∀ knowledge,
+          (∀ fieldName, returns (kK.list_based knowledge fieldName) ∧
+            returns (kK.connection_specific knowledge fieldName) ∧
+            returns (kK.end_to_end knowledge fieldName) ∧
+            returns (kK.trailer_allowed knowledge fieldName)) ∧
+          (∀ fieldName value, returns (kK.sensitive_field knowledge fieldName value)) ∧
+          (∀ proto, returns (kK.other_default_port knowledge proto) ∧
+            returns (kK.honors_request knowledge proto)) ∧
+          (∀ below above, returns (kK.layer_below knowledge below above)) ∧
+          (∀ actual offered, returns (kK.prefers knowledge actual offered))) →
+        ∃ answer after,
+          Http1.take_above aR aM cB hH kK cC s now (replace buffer) = ok (answer, after) ∧
+          ∀ rejected again, answer ≠ .Err (.Room rejected again)
 
 end
 
