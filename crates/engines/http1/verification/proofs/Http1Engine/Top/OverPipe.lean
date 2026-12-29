@@ -259,8 +259,8 @@ theorem http1_over_pipe
               | _ => []
             | _ => []
           else []) := by
-  refine ⟨fun e => length_body_rfc aR aM cB hH kK cC (config e) (server e) (knowledge e) (clock e)
-    (eng 0 e) (hnew e), ?_⟩
+  refine ⟨fun e => length_body_rfc aR aM cB hH kK cC (opened e) (config e) (server e)
+    (knowledge e) (clock e) (eng 0 e) (hnew e), ?_⟩
   have ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none := fun e =>
     over_new_post aR cB e (segment e) (ov 0 e) (hover e)
   have steps : ∀ i < T,

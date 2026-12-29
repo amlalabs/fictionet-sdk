@@ -51,7 +51,7 @@ structure FreshClient (s : E) : Prop where
 
 theorem client_fresh :
     ∃ s : E, Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-      sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () () = ok (some s) ∧ FreshClient s := by
+      sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () () = ok (some s) ∧ FreshClient s := by
   obtain ⟨d, hd⟩ := client_ok
   obtain ⟨e, he, facts⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize

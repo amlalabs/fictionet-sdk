@@ -20,10 +20,10 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 namespace WriterSafe
 
-theorem initial {config server knowledge clock}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+theorem initial {opened config server knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock =
       ok (some s)) : WriterSafe s := by
-  cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _).mp made with
+  cases (http1_new_iff aR aM cB hH kK cC opened _ _ _ _ _).mp made with
   | unfit _ none | noDecoder _ _ none => cases none
   | created fits _ decoder _ enc _ rules _ table _ _ _ _ start eq fields =>
     have same := Option.some.inj eq

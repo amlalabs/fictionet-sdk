@@ -40,7 +40,7 @@ private theorem fresh_records_request {r : connection.Rules 1#usize}
 theorem client_command_after_encode {client : E} {piece : fictionet_core.piece.Piece (Slice U8)}
     {encoded : http1.encoder.Encoder Unit 270#usize}
     (new : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-      sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () () = ok (some client))
+      sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () () = ok (some client))
     (encode : rules.Http1.encode_request sliceRef sliceMut sliceClone headApi kKU fixtureClock
       client () requestLine room .None false requestContext =
       ok (some (piece, .Other, requestTraits), { client with encoder := encoded })) :
@@ -51,7 +51,7 @@ theorem client_command_after_encode {client : E} {piece : fictionet_core.piece.P
         ok sending ∧
       sending.front = some (.Octets (.Range piece) false) ∧
       sending.wire.len = 0#usize ∧ sending.server = false ∧ sending.config = cfg := by
-  have fresh := (http1_new_iff sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () ()
+  have fresh := (http1_new_iff sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () ()
     (some client)).mp new
   cases fresh with
   | unfit _ impossible | noDecoder _ _ impossible => cases impossible
@@ -209,7 +209,7 @@ private theorem request_has_room {client : E} (live : client.connection.live = t
 theorem client_request_ports_after_encode {client : E} {piece : fictionet_core.piece.Piece (Slice U8)}
     {encoded : http1.encoder.Encoder Unit 270#usize} {length : Usize}
     (new : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-      sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () () = ok (some client))
+      sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () () = ok (some client))
     (encode : rules.Http1.encode_request sliceRef sliceMut sliceClone headApi kKU fixtureClock
       client () requestLine room .None false requestContext =
       ok (some (piece, .Other, requestTraits), { client with encoder := encoded }))
@@ -334,7 +334,7 @@ theorem fixture_client_write
         (.Request clientSendContext) .None = ok (.Ok 26#usize, encoded, wireBuffer)) :
     ∃ (client sending sent : E) (out : Octets (Slice U8)) (bytes : Slice U8),
       Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-        sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () () = ok (some client) ∧
+        sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () () = ok (some client) ∧
       take client 0#u64 request = ok (.Ok (), sending) ∧
       give sending = ok (some (.Write out), sent) ∧
       Octets.bytes sliceRef out = ok bytes ∧ 3 ≤ bytes.length ∧
@@ -355,7 +355,7 @@ theorem fixture_client_write
 theorem actual_client_write :
     ∃ (client sending sent : E) (out : Octets (Slice U8)) (bytes : Slice U8),
       Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-        sliceRef sliceMut sliceClone headApi kKU fixtureClock cfg false () () = ok (some client) ∧
+        sliceRef sliceMut sliceClone headApi kKU fixtureClock 0#u64 cfg false () () = ok (some client) ∧
       take client 0#u64 request = ok (.Ok (), sending) ∧
       give sending = ok (some (.Write out), sent) ∧
       Octets.bytes sliceRef out = ok bytes ∧ 3 ≤ bytes.length ∧

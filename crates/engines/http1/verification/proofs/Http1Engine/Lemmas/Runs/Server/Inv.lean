@@ -514,12 +514,12 @@ theorem noReqHead_of_benign {e : Event B} (h : Benign e) : NoReqHead e := by
 
 /-! ## Initial state -/
 
-theorem server_new_inv (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+theorem server_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
     (hka : ch.honorKeepAlive = true) (hmc : config.decoder.max_content.val = ch.maxContent)
     (hHu : HEAD.val < Usize.max) (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config true knowledge clock =
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config true knowledge clock =
       ok (some s0)) :
     ∃ ctx : ServerCtx ch config HEAD LINES, ServerInv ctx s0 [] := by
   obtain ⟨d0, r, t, hn⟩ := http1_new_effect aR aM cB hH kK cC config true knowledge clock s0 hnew

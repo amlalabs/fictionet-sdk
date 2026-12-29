@@ -19,7 +19,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
 /-- Field-wise specification of the initial `Http1` created by `Http1.new`. -/
-structure Http1NewFields (config : Config) (isServer : Bool) (clock : C)
+structure Http1NewFields (opened : fictionet_core.Time) (config : Config) (isServer : Bool) (clock : C)
     (d0 : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
     (e : fictionet_proto_http1.http1.encoder.Encoder K LINES)
     (r : connection.Rules PENDING)
@@ -39,8 +39,8 @@ structure Http1NewFields (config : Config) (isServer : Bool) (clock : C)
   oldest_eq : s0.oldest = 0#usize
   handed_eq : s0.handed = false
   pending_handoff_eq : s0.pending_handoff = none
-  now_eq : s0.now = 0#u64
-  last_activity_eq : s0.last_activity = 0#u64
+  now_eq : s0.now = opened
+  last_activity_eq : s0.last_activity = opened
   wire_eq : s0.wire = q
   front_eq : s0.front = none
   wire_octets_eq : s0.wire_octets = 0#usize
@@ -65,7 +65,7 @@ structure Http1NewFields (config : Config) (isServer : Bool) (clock : C)
   pipelined_eq : s0.history.pipelined = false
 
 /-- Exact run relation of `Http1.new`. -/
-inductive Http1NewRun (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
+inductive Http1NewRun (opened : fictionet_core.Time) (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
     (out : Option (Http1 B H K C HEAD LINES PENDING USER WIRE)) : Prop where
   | unfit (hfit : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer = ok false)
       (ho : out = none)
@@ -89,13 +89,13 @@ inductive Http1NewRun (config : Config) (isServer : Bool) (knowledge : K) (clock
       (hq1 : fictionet_core.queue.Queue.new (Event B) USER = ok q1)
       (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (ho : out = some s0)
-      (hfields : Http1NewFields config isServer clock d0 e r t q q1 s0)
+      (hfields : Http1NewFields opened config isServer clock d0 e r t q q1 s0)
 
 /-- Two-way effect lemma for `Http1.new`. -/
-theorem http1_new_iff (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
+theorem http1_new_iff (opened : fictionet_core.Time) (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
     (out : Option (Http1 B H K C HEAD LINES PENDING USER WIRE)) :
-    Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer knowledge clock = ok out ↔
-      Http1NewRun aR aM cB hH kK cC config isServer knowledge clock out := by
+    Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config isServer knowledge clock = ok out ↔
+      Http1NewRun aR aM cB hH kK cC opened config isServer knowledge clock out := by
   unfold Http1.new
   constructor
   · intro h
@@ -163,12 +163,12 @@ structure Http1NewPost (config : Config) (isServer : Bool)
   started_eq : s0.reading.started = false
   again_eq : s0.reading.again = false
 
-theorem http1_new_effect (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
+theorem http1_new_effect {opened : fictionet_core.Time} (config : Config) (isServer : Bool) (knowledge : K) (clock : C)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer knowledge clock =
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config isServer knowledge clock =
       ok (some s0)) :
     ∃ d0 r t, Http1NewPost config isServer s0 d0 r t := by
-  cases (http1_new_iff aR aM cB hH kK cC config isServer knowledge clock (some s0)).mp hnew with
+  cases (http1_new_iff aR aM cB hH kK cC opened config isServer knowledge clock (some s0)).mp hnew with
   | unfit _ ho | noDecoder _ _ ho => cases ho
   | created hfit d0 hdec _ _ r hr t ht _ _ _ _ s0' ho hf =>
     have hs0 := Option.some.inj ho; subst hs0

@@ -528,12 +528,12 @@ theorem ClientInvFull.stop_ok {ch : Choices} {config : Config}
 
 /-! ## Initial client state -/
 
-theorem client_new_inv (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
     (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)
     (hHU : HEAD.val + 2 ≤ Usize.max) (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config false knowledge clock =
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config false knowledge clock =
       ok (some s0)) :
     ∃ ctx : ClientCtx ch config HEAD LINES, ClientInvFull ctx s0 [] := by
   obtain ⟨d0, r, t, hn⟩ := http1_new_effect aR aM cB hH kK cC config false knowledge clock s0 hnew

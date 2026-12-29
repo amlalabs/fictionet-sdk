@@ -14,12 +14,12 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   {s : Http1 B Field K C HEAD LINES PENDING USER WIRE}
 
 /-- No earlier turn is needed to reach the field scan on a client. -/
-theorem request_ne {config knowledge clock}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC config false knowledge clock =
+theorem request_ne {opened config knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC opened config false knowledge clock =
       ok (some s)) (f line room wait ctx result) :
     rules.Http1.client_request aR aM cB head kK cC s f line room .None wait ctx ≠ ok result := by
   intro run
-  cases (http1_new_iff aR aM cB head kK cC _ _ _ _ _).mp made with
+  cases (http1_new_iff aR aM cB head kK cC opened _ _ _ _ _).mp made with
   | unfit _ eq | noDecoder _ _ eq => cases eq
   | created fits _ _ _ _ _ created _ _ _ _ _ _ initial eq fields =>
     have same := Option.some.inj eq
@@ -103,15 +103,15 @@ theorem request_room_ne {now f ctx method target version room kind wait returned
 
 /-- With an available command slot, even the public request fails to
 return. The count cannot fit and dispatch reaches the field scan. -/
-theorem take_request_ne {config knowledge clock}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC config false knowledge clock =
+theorem take_request_ne {opened config knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC opened config false knowledge clock =
       ok (some s))
     (available : rules.Http1.takes_command aR aM cB head kK cC s = ok true)
     (f ctx method target version room wait result) :
     Http1.take_above aR aM cB head kK cC s s.now
       (.Request f ctx method target version room .None wait) ≠ ok result := by
   have live : s.connection.live = true := by
-    cases (http1_new_iff aR aM cB head kK cC _ _ _ _ _).mp made with
+    cases (http1_new_iff aR aM cB head kK cC opened _ _ _ _ _).mp made with
     | unfit _ eq | noDecoder _ _ eq => cases eq
     | created _ _ _ _ _ _ _ _ _ _ _ _ _ _ eq fields =>
       cases Option.some.inj eq

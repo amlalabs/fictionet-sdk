@@ -170,12 +170,13 @@ theorem respond_ne {info} (server : s.server = true) (ready : s.write = .Ready)
   | noOldest _ _ no _ => rw [oldest] at no; cases Result.ok_injective no
   | _ => exact facts_ne f _ (by assumption)
 
-theorem reached_new {config server knowledge clock}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC config server knowledge clock =
+theorem reached_new {opened config server knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC opened config server knowledge clock =
       ok (some s)) : RetryReached aR aM cB head kK cC s := by
   unfold RetryReached
   apply Exists.intro (fun _ => some s)
   apply Exists.intro 0
+  apply Exists.intro opened
   apply Exists.intro config
   apply Exists.intro server
   apply Exists.intro knowledge
@@ -185,15 +186,15 @@ theorem reached_new {config server knowledge clock}
 
 /-- Even with no pending request, the public call reads these same facts
 while checking the required room, before dispatch. -/
-theorem response_preflight_ne {config knowledge clock}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC config true knowledge clock =
+theorem response_preflight_ne {opened config knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB head kK cC opened config true knowledge clock =
       ok (some s))
     (available : rules.Http1.takes_command aR aM cB head kK cC s = ok true)
     (now f ctx version status reason room kind drain result) :
     Http1.take_above aR aM cB head kK cC s now
       (.Response f ctx version status reason room kind drain) ≠ ok result := by
   have live : s.connection.live = true := by
-    cases (http1_new_iff aR aM cB head kK cC _ _ _ _ _).mp made with
+    cases (http1_new_iff aR aM cB head kK cC opened _ _ _ _ _).mp made with
     | unfit _ eq | noDecoder _ _ eq => cases eq
     | created _ _ _ _ _ _ _ _ _ _ _ _ _ _ eq fields =>
       cases Option.some.inj eq

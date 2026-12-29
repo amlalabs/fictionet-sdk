@@ -589,9 +589,9 @@ theorem foldStep_open_eq (m : U64) :
       | _ => true) = notHead m := by
   funext e; cases e <;> rfl
 
-theorem run_trace_ok (config : Config) (server : Bool) (knowledge : K) (clock : C)
+theorem run_trace_ok {opened : fictionet_core.Time} (config : Config) (server : Bool) (knowledge : K) (clock : C)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock
       = ok (some s0))
     (N : Nat) (h0 : st 0 = s0)
     (hrun : ∀ i < N, RunStep aR aM cB hH kK cC st kind now ev cmd did up down i)

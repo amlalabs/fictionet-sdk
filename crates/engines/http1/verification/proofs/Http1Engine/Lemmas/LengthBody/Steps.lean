@@ -24,9 +24,9 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-theorem good_new (config : Config) (server : Bool) (knowledge : K) (clock : C)
+theorem good_new {opened : fictionet_core.Time} (config : Config) (server : Bool) (knowledge : K) (clock : C)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (h : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock
+    (h : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock
       = ok (some s0)) : Good s0 := by
   obtain ⟨_, _, _, hn⟩ := http1_new_effect aR aM cB hH kK cC config server knowledge clock s0 h
   exact ⟨fun hc => absurd hn.carry_eq hc, fun _ => hn.carry_eq⟩

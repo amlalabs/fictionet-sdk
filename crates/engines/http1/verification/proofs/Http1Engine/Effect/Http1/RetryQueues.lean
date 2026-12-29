@@ -28,10 +28,10 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
   {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-theorem new_retryQueues {config : Config} {server : Bool} {knowledge : K} {clock : C}
-    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+theorem new_retryQueues {opened : fictionet_core.Time} {config : Config} {server : Bool} {knowledge : K} {clock : C}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock =
       ok (some s)) : RetryQueues s := by
-  cases (Http1EngineRuns.http1_new_iff aR aM cB hH kK cC config server knowledge clock _).mp made with
+  cases (Http1EngineRuns.http1_new_iff aR aM cB hH kK cC opened config server knowledge clock _).mp made with
   | unfit _ none | noDecoder _ _ none => cases none
   | created _ _ _ _ _ _ _ _ _ _ wire _ user initial same fields =>
     have eq := Option.some.inj same

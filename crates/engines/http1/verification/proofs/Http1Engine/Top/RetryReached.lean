@@ -79,7 +79,7 @@ theorem retry_safe_of_reached {s : Engine} (reached : RetryReached aR aM cB hH k
   unfold RetryReached RetryReachedWith at reached
   revert reached
   simp only [forall_exists_index, and_imp]
-  intro states turns config server knowledge clock initial made first calls last
+  intro states turns opened config server knowledge clock initial made first calls last
   have valid : ∀ i, i ≤ turns → ∀ after, states i = some after →
       RetryQueues after ∧ WriterSafe after := by
     intro i
