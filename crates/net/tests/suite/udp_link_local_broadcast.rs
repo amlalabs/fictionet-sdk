@@ -4,8 +4,8 @@
 //! for it, and no pair for it in the ARP table changes where it goes.
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -60,7 +60,7 @@ fn the_link_local_broadcast_is_not_asked_for() {
 #[test]
 fn a_taught_pair_does_not_take_the_link_local_broadcast() {
     let (mut net, mut port, mut wire) = host();
-    net.learn_neighbour4(Ipv4Address::from(TO_ALL), EthernetAddress(PEER));
+    net.learn_neighbor(Ipv4Address::from(TO_ALL), EthernetAddress(PEER));
     goes_to_all(&sent(&mut net, &mut port, &mut wire));
 }
 

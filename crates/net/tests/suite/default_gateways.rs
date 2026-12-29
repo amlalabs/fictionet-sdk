@@ -4,8 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, Route, UdpSocket};
 
 use super::neighbour_given_up::{self, ROUTERS, answer as answer6, behind, silent};
@@ -65,7 +65,7 @@ impl Host {
             hardware,
             super::secrets_of(1, 1),
             Limits::new()
-                .neighbours(8)
+                .neighbors(8)
                 .udp_sockets(2)
                 .udp_datagrams(64)
                 .udp_queue_bytes(2048),

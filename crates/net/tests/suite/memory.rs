@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Limits;
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 
 /// As many octets as a network with `limits` needs, with something in them.
 pub fn octets_for(limits: &Limits) -> Vec<MaybeUninit<u8>> {

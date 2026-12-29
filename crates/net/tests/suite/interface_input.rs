@@ -2,9 +2,9 @@
 //! with nothing changed, never a panic.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RouteTableFull};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
 use fictionet_net::{Limits, Net};
 

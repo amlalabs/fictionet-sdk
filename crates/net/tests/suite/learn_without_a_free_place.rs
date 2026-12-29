@@ -1,14 +1,14 @@
-//! `Net::learn_neighbour4` while lookups hold all eight places of the ARP
+//! `Net::learn_neighbor` while lookups hold all eight places of the ARP
 //! table: a lookup has its place once its request is written, not before. And
 //! what becomes of a lookup that waits for the device.
 
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -88,7 +88,7 @@ fn carries(frame: &[u8], payload: &[u8], mac: [u8; 6]) -> bool {
 
 /// `lookups` sockets each send to an on-link host of its own that has not
 /// answered, in one poll at 10 ms on a device that takes `room` frames; then
-/// `learn_neighbour4` names a ninth host, a datagram for it is queued, and the
+/// `learn_neighbor` names a ninth host, a datagram for it is queued, and the
 /// device has room again. Answers the hosts asked for. The ninth host's
 /// socket has the turn after the first lookup's, so no later lookup takes
 /// the learned place first.
@@ -98,7 +98,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .udp_sockets(10)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
@@ -125,7 +125,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
     net.poll(t(10), port);
     let asked: Vec<u8> = port.sent.iter().filter_map(|f| asked_for(f)).collect();
     assert_eq!(asked.len(), port.sent.len(), "only ARP requests left");
-    net.learn_neighbour4([10, 0, 0, NINTH].into(), EthernetAddress(NINTH_MAC));
+    net.learn_neighbor([10, 0, 0, NINTH].into(), EthernetAddress(NINTH_MAC));
     port.sent.clear();
     port.room = ALL;
     net.udp_mut(&ninth.unwrap())
@@ -220,7 +220,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .udp_sockets(12)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
@@ -281,7 +281,7 @@ fn every_lookup_goes_after_the_device_was_full_for_a_while() {
 fn a_host_named_while_its_request_waits_is_not_asked_for() {
     let mut port = port();
     let mut net = waiting(&mut port, 1);
-    net.learn_neighbour4([10, 0, 0, FIRST].into(), EthernetAddress(NINTH_MAC));
+    net.learn_neighbor([10, 0, 0, FIRST].into(), EthernetAddress(NINTH_MAC));
     port.room = ALL;
     net.poll(t(10), &mut port);
     let sent = &port.sent;
@@ -334,7 +334,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .udp_sockets(1)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
@@ -363,7 +363,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
     }
     assert!(net.udp_mut(&socket).take_error().unwrap().is_some());
 
-    net.learn_neighbour4(x.into(), EthernetAddress(NINTH_MAC));
+    net.learn_neighbor(x.into(), EthernetAddress(NINTH_MAC));
     port.sent.clear();
     net.udp_mut(&socket)
         .send_to(b"first-teaching", destination)
@@ -394,7 +394,7 @@ fn a_teaching_after_displacement_reuses_its_failed_arp_slot() {
         net.poll(t(at), &mut port);
         assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));
         port.sent.clear();
-        net.learn_neighbour4([10, 0, 0, host].into(), EthernetAddress(link));
+        net.learn_neighbor([10, 0, 0, host].into(), EthernetAddress(link));
         net.poll(t(at + 1), &mut port);
         assert!(
             port.sent
@@ -405,7 +405,7 @@ fn a_teaching_after_displacement_reuses_its_failed_arp_slot() {
 
     net.poll(t(4100), &mut port);
     let new_link = [2, 0, 0, 0, 2, NINTH];
-    net.learn_neighbour4(x.into(), EthernetAddress(new_link));
+    net.learn_neighbor(x.into(), EthernetAddress(new_link));
     port.sent.clear();
     net.udp_mut(&socket)
         .send_to(b"after-teaching", destination)
@@ -442,7 +442,7 @@ fn a_new_request_can_follow_a_learned_pair_that_left_during_its_old_hold() {
         assert!(port.sent.iter().any(|frame| asked_for(frame) == Some(host)));
         println!("{at} ms: own request for host {host}");
         port.sent.clear();
-        net.learn_neighbour4([10, 0, 0, host].into(), EthernetAddress(link));
+        net.learn_neighbor([10, 0, 0, host].into(), EthernetAddress(link));
         net.poll(t(at + 1), &mut port);
         assert!(
             port.sent

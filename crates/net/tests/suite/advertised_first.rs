@@ -4,9 +4,9 @@
 //! advertisement that comes after a solicitation went ends them.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net};
 
 /// Long enough for `MAX_RTR_SOLICITATIONS`, one each `RTR_SOLICITATION_INTERVAL`.

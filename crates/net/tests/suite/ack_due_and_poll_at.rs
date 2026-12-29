@@ -5,10 +5,10 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 #[derive(Clone, Default)]
@@ -159,11 +159,11 @@ impl Run {
     }
 
     fn learn(&mut self) {
-        self.a.learn_neighbour4(
+        self.a.learn_neighbor(
             Ipv4Address::new(10, 0, 0, 2),
             EthernetAddress([2, 0, 0, 0, 0, 2]),
         );
-        self.note("learn_neighbour4");
+        self.note("learn_neighbor");
     }
 
     /// B's answers to the lookups are put before A.

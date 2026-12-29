@@ -2540,7 +2540,7 @@ fn a_memory_without_the_permission_never_gives_it() {
         }),
         BindOutcome::Bound(_)
     ));
-    assert_eq!(u.permit_bootstrap(0), Err(BootstrapRefusal::NotHere));
+    assert_eq!(u.permit_bootstrap(0), Err(BootstrapRefusal::NotAcquiring));
     u.rows[0].bootstrap = Bootstrap::Acquiring;
     let unspec = Address::V4([0; 4]);
     let bcast = Address::V4([255; 4]);

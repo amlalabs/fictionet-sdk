@@ -7,12 +7,12 @@
 use std::collections::VecDeque;
 use std::{iter, mem};
 
+use fictionet::net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::error::{RecvError, SendError, UdpSendError};
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{State, TcpOptions};
 use fictionet::net::time::{Duration, Instant};
-use fictionet::net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::{
     Error, Limits, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };

@@ -5,12 +5,12 @@
 use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{BorrowedNet, Limits, Net, TcpListener, TcpStream};
 
 use super::memory::{Link, links, net_limits, octets_for};

@@ -237,7 +237,7 @@ fn layouts(c: &mut String) {
             udp_sockets,
             udp_datagrams,
             udp_queue_bytes,
-            neighbours
+            neighbors
         }
     );
     layout!(

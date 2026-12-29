@@ -3,6 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, CloseError, InvalidHandle, ListenError,
     OptionsError, RecvError, UdpOptionsError,
@@ -11,7 +12,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 /// A device of bare IP packets, with what waits to be read and what was sent.
@@ -482,7 +482,7 @@ fn accept_socket_calls_bootstrap() {
     let refused = plain.start_bootstrap(socket).unwrap_err();
     assert_eq!(
         refused.error(),
-        BootstrapError::Refused(BootstrapRefusal::NotHere)
+        BootstrapError::Refused(BootstrapRefusal::NotAcquiring)
     );
     let socket = refused.into_socket();
     assert_eq!(plain.udp(&socket).status().unwrap().endpoint.port, 68);

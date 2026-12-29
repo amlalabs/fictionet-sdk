@@ -4,10 +4,10 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, on_link, put};
@@ -151,7 +151,7 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
         );
         net.poll(now, port);
     } else {
-        net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 2), EthernetAddress(GATEWAY));
+        net.learn_neighbor(Ipv4Address::new(10, 0, 0, 2), EthernetAddress(GATEWAY));
     }
     frames(wire);
     (net, socket)

@@ -14,10 +14,10 @@ use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::memory::{Borrowed, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};

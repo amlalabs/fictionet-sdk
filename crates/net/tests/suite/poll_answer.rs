@@ -6,12 +6,12 @@
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -117,7 +117,7 @@ fn at_the_give_up(
             .tcp_receive_bytes(2048)
             .tcp_send_bytes(2048),
     );
-    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
     let c = net
         .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
         .unwrap();
@@ -137,7 +137,7 @@ fn at_the_give_up(
 
 /// The answers of the polls from the one in which a connection to a
 /// silent peer is given up, and the answer of a poll after an unrelated
-/// `learn_neighbour4` once the stack is quiet.
+/// `learn_neighbor` once the stack is quiet.
 fn given_up(rows: usize) -> (Vec<PollResult>, PollResult, PollResult) {
     let (mut net, mut port, c, now, answer) = at_the_give_up(rows);
     let mut answers = vec![answer];
@@ -145,12 +145,12 @@ fn given_up(rows: usize) -> (Vec<PollResult>, PollResult, PollResult) {
         answers.push(net.poll(now, &mut port));
     }
     assert_eq!(net.tcp_mut(&c).take_error().unwrap(), None);
-    net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 77), EthernetAddress(PEER_MAC));
+    net.learn_neighbor(Ipv4Address::new(10, 0, 0, 77), EthernetAddress(PEER_MAC));
     let after_learn = net.poll(now, &mut port);
-    net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 78), EthernetAddress(PEER_MAC));
+    net.learn_neighbor(Ipv4Address::new(10, 0, 0, 78), EthernetAddress(PEER_MAC));
     let after_another = net.poll(now, &mut port);
     println!(
-        "rows={rows}: polls from the one that gave up: {answers:?}; after a learn_neighbour4: {after_learn:?}; after another: {after_another:?}"
+        "rows={rows}: polls from the one that gave up: {answers:?}; after a learn_neighbor: {after_learn:?}; after another: {after_another:?}"
     );
     (answers, after_learn, after_another)
 }
@@ -158,7 +158,7 @@ fn given_up(rows: usize) -> (Vec<PollResult>, PollResult, PollResult) {
 /// TCP gives a connection up at its timeout (no segment arrives). The poll
 /// in which it does hands the report up and does not answer `None`, with one
 /// TCP row as with two; the polls after it do, and so does a later poll
-/// after an unrelated `learn_neighbour4`: the end is told once.
+/// after an unrelated `learn_neighbor`: the end is told once.
 #[test]
 fn the_poll_that_gives_a_connection_up_says_a_socket_changed_and_no_later_poll_does() {
     const TOLD_ONCE: [PollResult; 4] = [
@@ -172,17 +172,17 @@ fn the_poll_that_gives_a_connection_up_says_a_socket_changed_and_no_later_poll_d
     assert_eq!(
         after_learn,
         PollResult::None,
-        "control: a learn_neighbour4 alone changes no socket"
+        "control: a learn_neighbor alone changes no socket"
     );
     let (one, after_learn, after_another) = given_up(1);
     assert_eq!(
         after_another,
         PollResult::None,
-        "control: a learn_neighbour4 alone changes no socket"
+        "control: a learn_neighbor alone changes no socket"
     );
     assert_eq!(
         one, TOLD_ONCE,
-        "one row; a poll after an unrelated learn_neighbour4 answered {after_learn:?}"
+        "one row; a poll after an unrelated learn_neighbor answered {after_learn:?}"
     );
 }
 
@@ -198,7 +198,7 @@ fn connected() -> (OwnedNet, Port, fictionet_net::TcpStream) {
     };
     let mut net = host(&mut ours, MAC, limits());
     let mut peer = host(&mut theirs, PEER_MAC, limits());
-    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
     let _listener = peer.listen(80).unwrap();
     let first = net
         .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
@@ -316,7 +316,7 @@ fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
             .udp_datagrams(ENTRIES)
             .udp_queue_bytes(4096),
     );
-    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
     let queue = |net: &mut OwnedNet, id: u8, to: u8| {
         let to = Endpoint::new(Address::V4([10, 0, 0, to]), 9);
@@ -463,7 +463,7 @@ fn a_poll_after_set_ip_addrs_refused_a_queued_datagram_says_a_socket_changed() {
             .udp_datagrams(ENTRIES)
             .udp_queue_bytes(4096),
     );
-    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
     let socket = net.bind_udp(1000).unwrap();
     let from_one = UdpMetadata::new(
         Endpoint::new(PEER.into(), 9),
@@ -518,7 +518,7 @@ fn times_until_given_up(rows: usize) -> Vec<Instant> {
             .tcp_receive_bytes(2048)
             .tcp_send_bytes(2048),
     );
-    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
     let c = net
         .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
         .unwrap();
@@ -553,7 +553,7 @@ fn a_poll_ingress_single_does_not_take_tcps_report_and_say_packet_processed() {
                 .tcp_receive_bytes(2048)
                 .tcp_send_bytes(2048),
         );
-        net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+        net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
         let c = net
             .connect(Endpoint::new(PEER.into(), 80), LocalPort::Any)
             .unwrap();
@@ -631,7 +631,7 @@ fn a_segment_tcp_answers_with_a_reset_is_not_read_as_no_change() {
                 .tcp_receive_bytes(2048)
                 .tcp_send_bytes(2048),
         );
-        net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+        net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
         let _listener = net.listen(80).unwrap();
         net.poll(t(10), &mut port);
         port.sent.clear();
@@ -726,7 +726,7 @@ fn a_change_in_polls_of_one_frame_that_find_none_is_told_by_the_next_poll_that_c
                 .udp_datagrams(ENTRIES)
                 .udp_queue_bytes(4096),
         );
-        net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+        net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
         let socket = net.bind_udp(1000).unwrap();
         net.poll(t(9), &mut port);
         let from_one = UdpMetadata::new(

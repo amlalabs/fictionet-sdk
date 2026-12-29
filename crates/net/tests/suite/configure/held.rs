@@ -4,9 +4,9 @@
 //! is withdrawn.
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

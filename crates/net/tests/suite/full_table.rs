@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 
 use super::accept_wire::Wire;
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -73,7 +73,7 @@ impl Host {
             hardware,
             super::secrets_of(7, 1),
             Limits::new()
-                .neighbours(8)
+                .neighbors(8)
                 .tcp_sockets(1)
                 .tcp_receive_bytes(4096)
                 .tcp_send_bytes(4096)
@@ -145,7 +145,7 @@ impl Host {
             }
             Did::Named(h) => {
                 self.net
-                    .learn_neighbour4([10, 0, 0, h].into(), EthernetAddress(mac(h)));
+                    .learn_neighbor([10, 0, 0, h].into(), EthernetAddress(mac(h)));
                 self.mapped(h);
             }
             Did::Broadcast => {

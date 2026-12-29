@@ -3,9 +3,9 @@
 
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -16,7 +16,7 @@ use super::support::fixed_pipe::FixedPipe;
 fn host(last: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let limits = Limits::new()
-        .neighbours(fictionet_layer_link::NEIGHBOURS)
+        .neighbors(fictionet_layer_link::NEIGHBOURS)
         .tcp_sockets(3)
         .tcp_receive_bytes(4096)
         .tcp_send_bytes(4096)

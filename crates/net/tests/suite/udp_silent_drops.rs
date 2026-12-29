@@ -8,11 +8,11 @@
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::phy::{Device, Medium};
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 use super::memory::{Link, links};
@@ -300,7 +300,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     let (mut wire, _peer) = links();
     wire.medium = Medium::Ethernet;
     let mut net = Net::builder(
-        HardwareAddress::Ethernet(fictionet_net::wire::EthernetAddress([2, 0, 0, 0, 0, 1])),
+        HardwareAddress::Ethernet(fictionet_net::address::EthernetAddress([2, 0, 0, 0, 0, 1])),
         super::secrets_of(1, 1),
         LIMITS,
     )
@@ -629,7 +629,7 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
         (Medium::Ip, HardwareAddress::Ip),
         (
             Medium::Ethernet,
-            HardwareAddress::Ethernet(fictionet_net::wire::EthernetAddress([2, 0, 0, 0, 0, 1])),
+            HardwareAddress::Ethernet(fictionet_net::address::EthernetAddress([2, 0, 0, 0, 0, 1])),
         ),
     ] {
         let (mut link, mut peer) = links();

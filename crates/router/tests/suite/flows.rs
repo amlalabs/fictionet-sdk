@@ -1,7 +1,7 @@
 //! What a rule reads of a packet's conversation, and what it writes.
 
 use fictionet_core::Endpoint;
-use fictionet_net::wire::IpProtocol;
+use fictionet_net::address::IpProtocol;
 use fictionet_router::{Flow, Hop, Packet, Refusal};
 
 use super::*;

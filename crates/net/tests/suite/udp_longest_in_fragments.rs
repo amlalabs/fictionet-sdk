@@ -4,10 +4,10 @@
 //! section 3, Payload Length).
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net};
 
 /// Gives the one packet it holds to the network; what the network sends is

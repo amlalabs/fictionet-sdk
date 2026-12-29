@@ -9,11 +9,11 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{PollResult, Route};
 
 use fictionet_net::{Net, OwnedNet};
@@ -23,7 +23,7 @@ use super::memory::net_sized;
 /// One TCP connection of 128-octet buffers and one UDP socket of queues of
 /// 4 datagrams and the least octets a UDP queue may hold.
 const LIMITS: fictionet_net::Limits =
-    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER).neighbours(8);
+    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER).neighbors(8);
 
 /// A network at 10.0.0.`last` with hardware address `mac` on `device`, its
 /// sources seeded from `seed` and its UDP ports from `[udp; 32]`.
@@ -749,7 +749,7 @@ fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
     let router = [2, 0, 0, 0, 0, 2];
     let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
     let by = Ipv4Address::new(10, 0, 0, 2);
-    net.learn_neighbour4(by, EthernetAddress(router));
+    net.learn_neighbor(by, EthernetAddress(router));
     net.set_routes(&[Route::new_ipv4_gateway(by)]).unwrap();
     let far = Address::V4([172, 16, 0, 1]);
     let udp = net.bind_udp(700).unwrap();
@@ -881,7 +881,7 @@ fn goes_after(routes: &[Route], remote: Address, change: impl FnOnce(&mut OwnedN
     let mac = EthernetAddress([2, 0, 0, 0, 0, 1]);
     let mut net = host(&mut device, mac, 9, 1, 1);
     let known = Ipv4Address::new(10, 0, 0, 3);
-    net.learn_neighbour4(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
+    net.learn_neighbor(known, EthernetAddress([2, 0, 0, 0, 0, 3]));
     net.set_routes(routes).unwrap();
     let _stream = net.connect(Endpoint::new(remote, 80), 49152).unwrap();
     let socket = net.bind_udp(700).unwrap();

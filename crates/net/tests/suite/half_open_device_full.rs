@@ -6,10 +6,10 @@
 
 use super::accept_wire::{ISS, SYN, Wire, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net};
 
 const OWN: [u8; 4] = [10, 0, 0, 1];

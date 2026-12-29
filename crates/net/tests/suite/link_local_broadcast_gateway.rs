@@ -10,10 +10,10 @@
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const HOST_STATION: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -88,7 +88,7 @@ impl Host {
         .unwrap();
         net.set_ip_addrs(&[cidr(HOST, 8)]).unwrap();
         net.set_routes(routes).unwrap();
-        net.learn_neighbour4(Ipv4Address::from(ROUTER), EthernetAddress(ROUTER_STATION));
+        net.learn_neighbor(Ipv4Address::from(ROUTER), EthernetAddress(ROUTER_STATION));
         let socket = net.bind_udp(1000).unwrap();
         Self {
             net,
@@ -184,7 +184,7 @@ fn a_redirect_to_a_broadcast_address_is_dropped() {
 fn a_redirect_to_a_router_is_followed() {
     let other = [169, 1, 0, 3];
     let mut host = Host::new(&[route([0; 4], 0, ROUTER)]);
-    host.net.learn_neighbour4(
+    host.net.learn_neighbor(
         Ipv4Address::from(other),
         EthernetAddress([2, 0, 0, 0, 0, 3]),
     );

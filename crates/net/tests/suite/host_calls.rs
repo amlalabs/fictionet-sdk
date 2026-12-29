@@ -9,12 +9,12 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::ConnectError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
 
 use super::memory::net_tcp_only;

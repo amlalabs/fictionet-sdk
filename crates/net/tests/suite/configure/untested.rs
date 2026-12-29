@@ -5,9 +5,9 @@
 //! answered for (RFC 4862 sections 5.4 and 5.4.5).
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::BindError;
 use fictionet_net::memory::LinkMemory;
-use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{

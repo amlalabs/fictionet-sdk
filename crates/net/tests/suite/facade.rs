@@ -10,6 +10,7 @@ use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
     ConnectError, InvalidHandle, ListenError, OptionsError, RecvError, SendError, UdpOptionsError,
@@ -20,7 +21,6 @@ use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket,
@@ -907,7 +907,7 @@ fn ipv4_bootstrap_round_trip() {
     };
     assert_eq!(
         refused.error(),
-        BootstrapError::Refused(BootstrapRefusal::NotHere)
+        BootstrapError::Refused(BootstrapRefusal::NotAcquiring)
     );
     let u = refused.into_socket();
     plain.close(u).unwrap();
@@ -1211,7 +1211,7 @@ fn the_builder_makes_each_kind_of_network() {
     let refused = plain.start_bootstrap(u).unwrap_err();
     assert_eq!(
         refused.error(),
-        BootstrapError::Refused(BootstrapRefusal::NotHere)
+        BootstrapError::Refused(BootstrapRefusal::NotAcquiring)
     );
     // Acquiring: it may.
     let mut acquiring = Net::builder(

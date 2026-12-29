@@ -4,9 +4,9 @@
 //! 6.3.7). A host that is polled late solicits at that poll.
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 /// `MAX_RTR_SOLICITATION_DELAY`, in milliseconds.

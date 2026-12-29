@@ -4,11 +4,11 @@
 //! (2.1)).
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{
     Limits, Net,
     phy::{Device, DeviceCapabilities, Medium},

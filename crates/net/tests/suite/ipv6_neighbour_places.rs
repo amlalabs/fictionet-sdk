@@ -2,8 +2,8 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_link::nd::ROUTERS6;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -75,7 +75,7 @@ impl Link {
             hardware,
             super::secrets_of(1, 1),
             Limits::new()
-                .neighbours(places)
+                .neighbors(places)
                 .udp_sockets(16)
                 .udp_datagrams(4)
                 .udp_queue_bytes(2048),

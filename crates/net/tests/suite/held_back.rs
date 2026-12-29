@@ -13,9 +13,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Net, OwnedNet};
 
 use super::memory::net_sized;

@@ -9,11 +9,11 @@ use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
 
+use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::error::{BindError, ConnectError};
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
 use crate::time::Instant;
-use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{Limits, Net, OwnedNet, Route, Secrets, UdpSocket};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{

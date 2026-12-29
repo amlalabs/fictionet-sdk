@@ -3,10 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Cidr;
+use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpRecvError;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::accept_wire::{Wire, sum};

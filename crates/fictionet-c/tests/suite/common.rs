@@ -193,7 +193,7 @@ pub const fn limits() -> Limits {
         udp_sockets: 2,
         udp_datagrams: 4,
         udp_queue_bytes: 2048,
-        neighbours: 0,
+        neighbors: 0,
     }
 }
 

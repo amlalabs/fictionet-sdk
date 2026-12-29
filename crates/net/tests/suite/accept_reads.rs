@@ -5,11 +5,11 @@
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, TcpListener, TcpStream};
 
 const BUFFER: usize = 4096;

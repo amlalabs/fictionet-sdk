@@ -5,11 +5,11 @@
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata};
 
 const OWN_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -130,7 +130,7 @@ impl Host {
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
         if matches!(medium, Medium::Ethernet) {
-            net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
+            net.learn_neighbor(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
         }
         Self { net, wire }
     }
@@ -525,7 +525,7 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
-    net.learn_neighbour4(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
+    net.learn_neighbor(Ipv4Address::new(10, 0, 0, 9), EthernetAddress(PEER_MAC));
     let mut host = Host { net, wire };
     let (stream, next) = host.open(40_000);
     host.net.tcp_mut(&stream).shutdown().unwrap();

@@ -455,7 +455,7 @@ fn accept_data_calls_to_every_host() {
         .udp_datagrams(1)
         .udp_queue_bytes(1500);
     let mut net = Net::builder(
-        fictionet_net::wire::HardwareAddress::Ip,
+        fictionet_net::address::HardwareAddress::Ip,
         super::secrets_of(1, 1),
         limits,
     )

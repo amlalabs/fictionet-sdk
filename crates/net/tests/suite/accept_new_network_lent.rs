@@ -6,6 +6,7 @@
 use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, BuildError, ListenError, UdpRecvError,
 };
@@ -13,7 +14,6 @@ use fictionet_net::memory::LayoutError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Builder, Limits, Net, OwnedNet, Secrets};
 
 use fictionet_layer_tcp::Config as TcpLimits;
@@ -369,7 +369,7 @@ fn accept_new_network_acquires_only_when_asked() {
     let refused = net.start_bootstrap(socket).err().unwrap();
     assert_eq!(
         refused.error(),
-        BootstrapError::Refused(BootstrapRefusal::NotHere)
+        BootstrapError::Refused(BootstrapRefusal::NotAcquiring)
     );
 
     // `acquiring` keeps the limits set before it.

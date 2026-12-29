@@ -4,9 +4,9 @@
 
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OURS: [[u8; 4]; 2] = [[10, 0, 0, 1], [172, 16, 5, 9]];

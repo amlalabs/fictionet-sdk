@@ -4,9 +4,9 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Net;
+use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 
 use super::memory::net_sized;
 

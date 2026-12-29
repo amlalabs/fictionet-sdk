@@ -5,9 +5,9 @@
 //! neighbour still go. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -34,7 +34,7 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(u64::from(host), host),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .udp_sockets(1 + usize::from(PLACES))
             .udp_datagrams(4)
             .udp_queue_bytes(2048),

@@ -4,9 +4,9 @@
 use core::net::Ipv4Addr;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{AcquiringOwnedNet, Limits, Net};
 
 use super::no_neighbour_place_free::frames;

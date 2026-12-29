@@ -4,9 +4,9 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::{Address, Cidr};
 use fictionet_net::OwnedNet;
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::Ipv6Address;
 
 use super::memory::{Link, links, net_at, net_limits};
 

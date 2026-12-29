@@ -17,11 +17,11 @@ use fictionet_engine_http1::{
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream, TcpSocketFacade};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::memory::net_tcp_only;

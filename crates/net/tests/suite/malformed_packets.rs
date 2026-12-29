@@ -7,10 +7,10 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 
 use fictionet_net::Net;
 
@@ -366,7 +366,7 @@ fn malformed_corpus(medium: Medium) -> Vec<Vec<u8>> {
 /// UDP and its pre-address receive path.
 #[test]
 fn malformed_frames_never_panic_on_ip_or_ethernet() {
-    use fictionet_net::wire::EthernetAddress;
+    use fictionet_net::address::EthernetAddress;
 
     for medium in [Medium::Ip, Medium::Ethernet] {
         let rx: Shared = Rc::default();

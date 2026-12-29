@@ -4,9 +4,9 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
 use super::memory::net_sized;
@@ -182,7 +182,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             }
         );
         assert_eq!(dest.destination, OFFERED_IP.to_bits());
-        server_net.learn_neighbour4(OFFERED_IP, CLIENT_MAC);
+        server_net.learn_neighbor(OFFERED_IP, CLIENT_MAC);
         server_net
             .udp_mut(&server_handle)
             .send_to(&reply[..length], endpoint(OFFERED_IP, dest.port))
@@ -224,8 +224,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
     let client_handle = client_net.bind_udp(49152).unwrap();
     let server_handle = server_net.bind_udp(53).unwrap();
-    client_net.learn_neighbour4(SERVER_IP, SERVER_MAC);
-    server_net.learn_neighbour4(CLIENT_IP, CLIENT_MAC);
+    client_net.learn_neighbor(SERVER_IP, SERVER_MAC);
+    server_net.learn_neighbor(CLIENT_IP, CLIENT_MAC);
 
     let limits = Limits {
         zones: 1,

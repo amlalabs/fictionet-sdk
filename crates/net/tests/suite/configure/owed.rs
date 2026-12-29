@@ -5,9 +5,9 @@
 //! own IP addresses"), and the others go by the new routes.
 
 use fictionet_core::Address;
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{

@@ -4,11 +4,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
@@ -715,8 +715,8 @@ fn accept_wire_short_datagram_has_the_least_frame() {
         .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
-        let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
-        net.learn_neighbour4(there, EthernetAddress([2, 0, 0, 0, 0, 9]));
+        let there = fictionet_net::address::Ipv4Address::new(10, 0, 0, 9);
+        net.learn_neighbor(there, EthernetAddress([2, 0, 0, 0, 0, 9]));
         let udp = net.bind_udp(53).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
         wire.refuses = refuses;
@@ -828,8 +828,8 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
             .unwrap();
             net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
-            let there = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 9);
-            net.learn_neighbour4(there, EthernetAddress(PEER_STATION));
+            let there = fictionet_net::address::Ipv4Address::new(10, 0, 0, 9);
+            net.learn_neighbor(there, EthernetAddress(PEER_STATION));
             let stream = net
                 .connect(
                     Endpoint::new(Address::V4([10, 0, 0, 9]), 80),

@@ -5,8 +5,8 @@ use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
 use super::memory::{net_sized, octets_for};
@@ -213,7 +213,7 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
             metadata.endpoint().address,
             Address::from(Ipv4Address::UNSPECIFIED)
         );
-        server_net.learn_neighbour4(offered_ip, client_mac);
+        server_net.learn_neighbor(offered_ip, client_mac);
         server_net
             .udp_mut(&server)
             .send_to(b"offer", (Address::from(offered_ip), 68))

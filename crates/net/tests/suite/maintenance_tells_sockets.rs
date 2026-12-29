@@ -5,11 +5,11 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -38,7 +38,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(1, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .tcp_sockets(12)
             .tcp_receive_bytes(2048)
             .tcp_send_bytes(2048)

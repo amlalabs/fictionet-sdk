@@ -5,10 +5,10 @@ use std::alloc::{AllocError, Allocator, Global, Layout};
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Builder, Limits, Net, Secrets};
 
 /// Grants `room` requests, then refuses, and holds every block to the

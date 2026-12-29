@@ -172,7 +172,7 @@ fn the_message_about_a_rejected_packet_causes_no_other() {
 #[test]
 fn the_sender_of_a_rejected_packet_is_told() {
     let reject = |packet: &mut Packet<'_>, _: &mut Hop| match packet.origin() {
-        Origin::Port(LAN) if packet.protocol()? == fictionet_net::wire::IpProtocol::Udp => {
+        Origin::Port(LAN) if packet.protocol()? == fictionet_net::address::IpProtocol::Udp => {
             Err(Refusal::Reject)
         }
         _ => Ok(()),

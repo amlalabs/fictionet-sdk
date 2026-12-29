@@ -4,10 +4,10 @@
 //! make is a refusal the caller can see, as Linux answers `ENOMEM` for a
 //! socket or buffer it cannot allocate.
 
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net};
 
 /// TCP rows of no octets, which have a layout and which no allocator has

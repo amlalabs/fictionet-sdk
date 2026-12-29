@@ -12,10 +12,10 @@
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -29,7 +29,7 @@ fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(u64::from(last), last),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .tcp_sockets(rows)
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096)

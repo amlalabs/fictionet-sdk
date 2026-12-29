@@ -6,8 +6,8 @@ use fictionet_core::{Address, Cidr};
 
 use super::rows::{Port, net};
 use crate::Route;
+use crate::address::Ipv4Address;
 use crate::time::Instant;
-use crate::wire::Ipv4Address;
 
 #[test]
 fn the_stack_keeps_the_addresses_net_was_given() {

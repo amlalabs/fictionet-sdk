@@ -12,9 +12,9 @@ use fictionet_net::{Net, UdpSocket};
 use fictionet_core::{Address, Cidr, Endpoint};
 type JumboNet =
     Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(MTU) }, { message_arena(MTU) }>;
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 
 use super::memory::net_sized;
 

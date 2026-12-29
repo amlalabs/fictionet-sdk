@@ -7,9 +7,9 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, UdpSocket};
 
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -172,7 +172,7 @@ fn world(n: u8) -> World {
         hardware,
         super::secrets_of(1351, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .tcp_sockets(1)
             .tcp_receive_bytes(1024)
             .tcp_send_bytes(1024)

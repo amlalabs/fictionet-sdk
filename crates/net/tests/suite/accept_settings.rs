@@ -4,13 +4,13 @@
 
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
     BindError, ConnectError, RecvError, SendError, UdpRecvError, UdpSendError,
 };
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
 
@@ -39,7 +39,7 @@ fn host(medium: Medium, own: &[(Address, u8)]) -> (OwnedNet, Wire) {
         hardware,
         super::secrets_of(1, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .tcp_sockets(4)
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096)
@@ -155,7 +155,7 @@ fn accept_settings_groups() {
 #[test]
 fn accept_settings_named_neighbours() {
     let learn = |net: &mut OwnedNet, last: u8, mac: [u8; 6]| {
-        net.learn_neighbour4(Ipv4Address::new(10, 0, 0, last), EthernetAddress(mac));
+        net.learn_neighbor(Ipv4Address::new(10, 0, 0, last), EthernetAddress(mac));
     };
     for (what, mac) in [
         ("one station", PEER_MAC),
@@ -383,7 +383,7 @@ fn accept_settings_permission_ends() {
             hardware,
             super::secrets_of(1, 1),
             Limits::new()
-                .neighbours(8)
+                .neighbors(8)
                 .tcp_sockets(1)
                 .tcp_receive_bytes(4096)
                 .tcp_send_bytes(4096)

@@ -5,11 +5,11 @@
 //! send. The change is made with and without a poll before the commit.
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
 
 /// A bare IP link that keeps the packets sent.

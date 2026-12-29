@@ -17,9 +17,9 @@ use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Rule, Slot};
 
 /// A device that keeps what is sent, and takes no more than `room` frames.

@@ -4,12 +4,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
     AddressRefused, BindError, HardwareAddrRefused, RouteTableFull, UdpSendError,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
@@ -323,7 +323,7 @@ fn accept_network_calls_hardware() {
     }
     // A learned neighbour is asked nothing: the datagram goes to it at once, from the new address.
     sets(&mut net, &[], |net| {
-        net.learn_neighbour4(
+        net.learn_neighbor(
             Ipv4Address::new(10, 0, 0, 9),
             EthernetAddress([2, 0, 0, 0, 0, 9]),
         );
@@ -491,7 +491,7 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
             net.poll_at(ms(5)).is_none_or(|at| at > ms(5)),
             "it waits for an answer"
         );
-        net.learn_neighbour4(
+        net.learn_neighbor(
             Ipv4Address::new(10, 0, 0, 9),
             EthernetAddress([2, 0, 0, 0, 0, 9]),
         );
@@ -517,7 +517,7 @@ fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
         "it asks, and the SYN waits"
     );
     assert!(net.poll_at(ms(5)).is_none_or(|at| at > ms(5)));
-    net.learn_neighbour4(
+    net.learn_neighbor(
         Ipv4Address::new(10, 0, 0, 9),
         EthernetAddress([2, 0, 0, 0, 0, 9]),
     );

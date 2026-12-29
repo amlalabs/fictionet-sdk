@@ -7,11 +7,11 @@ use std::vec::Vec;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
+use crate::address::HardwareAddress;
 use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
 use crate::socket::tcp::State;
 use crate::time::Instant;
-use crate::wire::HardwareAddress;
 use crate::{Limits, Net, OwnedNet, Secrets};
 
 /// One end of a bare-IP link: the frames it received and the frames it

@@ -3,9 +3,9 @@
 //! neighbour to give up its place.
 
 use fictionet_core::{Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::accept_wire::Wire;

@@ -4,12 +4,12 @@
 //! on owned and on borrowed memory.
 
 use fictionet_core::{Address, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

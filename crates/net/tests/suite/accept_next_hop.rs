@@ -5,9 +5,9 @@
 use super::accept_wire::{Wire, sum};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -122,7 +122,7 @@ fn network(wire: &mut Wire) -> OwnedNet {
         address,
         super::secrets_of(1, 1),
         Limits::new()
-            .neighbours(8)
+            .neighbors(8)
             .tcp_sockets(4)
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096)
@@ -150,7 +150,7 @@ fn accept_next_hop_of_one_datagram() {
     .unwrap();
     for last in [7, 8] {
         let station = [2, 0, 0, 0, 0, last];
-        net.learn_neighbour4(Ipv4Address::new(192, 0, 2, last), EthernetAddress(station));
+        net.learn_neighbor(Ipv4Address::new(192, 0, 2, last), EthernetAddress(station));
     }
     let socket = net.bind_udp(1024).unwrap();
     net.udp_mut(&socket)
@@ -251,7 +251,7 @@ fn accept_next_hop_of_every_frame() {
             }
             2 => {
                 let who = places(draw(3), 5 + draw(4) as u8);
-                net.learn_neighbour4(
+                net.learn_neighbor(
                     Ipv4Address::new(who[0], who[1], who[2], who[3]),
                     EthernetAddress(mac(who)),
                 );
@@ -384,7 +384,7 @@ fn beside_a_peer() -> (Wire, OwnedNet) {
 
 fn learn_the_peer(net: &mut OwnedNet) {
     let peer = [10, 0, 1, 9];
-    net.learn_neighbour4(Ipv4Address::from(peer), EthernetAddress(mac(peer)));
+    net.learn_neighbor(Ipv4Address::from(peer), EthernetAddress(mac(peer)));
 }
 
 /// Every answer goes to the peer about the packet that caused it: a whole one, or of a datagram in fragments the one

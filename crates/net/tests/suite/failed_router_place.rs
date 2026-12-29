@@ -5,8 +5,8 @@
 
 use fictionet_core::Address;
 use fictionet_net::OwnedNet;
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::Ipv6Address;
 
 use super::neighbour_given_up::{ROUTERS, behind, host, send, silent};
 use super::no_neighbour_place_free::frames;

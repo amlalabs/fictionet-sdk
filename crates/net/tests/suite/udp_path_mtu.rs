@@ -11,13 +11,13 @@ use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpError};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::memory::net_sized;

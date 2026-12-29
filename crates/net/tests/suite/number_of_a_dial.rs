@@ -7,9 +7,9 @@
 
 use super::accept_wire::{ACK, Host, SYN, Wire, read};
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, TcpStream};
 
 const OWN: Address = Address::V4([10, 0, 0, 1]);

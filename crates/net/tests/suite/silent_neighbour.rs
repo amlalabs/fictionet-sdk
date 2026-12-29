@@ -3,10 +3,10 @@
 //! number of TCP rows the host has.
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Device as _;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net};
 
 use super::support::fixed_pipe::FixedPipe;

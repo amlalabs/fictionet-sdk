@@ -4,10 +4,10 @@
 
 use super::accept_wire::{ACK, Host, ISS, RST, Wire, peer, sum};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::CloseError;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Limits, Net};
 
 const HOST: [u8; 4] = [10, 0, 0, 1];

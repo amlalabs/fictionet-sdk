@@ -5,11 +5,11 @@
 //! port's next socket is told nothing.
 
 use fictionet_core::{Address, Endpoint};
+use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
-use fictionet_net::wire::Ipv6Address;
 use fictionet_net::{UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 

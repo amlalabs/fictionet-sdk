@@ -8,9 +8,9 @@ use std::ops::RangeInclusive;
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Net;
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 
 use super::memory::net_sized;
 use super::udp_path_mtu::{
