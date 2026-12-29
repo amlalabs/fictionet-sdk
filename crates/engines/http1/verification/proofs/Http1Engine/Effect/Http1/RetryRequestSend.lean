@@ -21,7 +21,7 @@ variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 /-- Insertion indexes one slot past all pending requests. Reading an
 existing request only needs the smaller bound in `PendingFits`. -/
-private theorem send_request_iff_fits {r : connection.Rules PENDING}
+theorem send_request_iff_fits {r : connection.Rules PENDING}
     (allowed : connection.Rules.request_allowed r = ok true)
     (info : connection.Info) (clean : info.error = none) :
     (∃ number next, connection.Rules.send_request r info = ok (number, next)) ↔

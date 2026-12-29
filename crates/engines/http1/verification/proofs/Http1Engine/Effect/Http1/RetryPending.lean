@@ -35,6 +35,7 @@ private theorem insert {info number} (fit : PendingFits r)
     | inRange x add _ _ | wrap x add _ _ =>
       have sum := uadd_ok add
       simp only [PendingFits, step]
+      refine ⟨fit.1, ?_⟩
       scalar_tac
 
 theorem remove (fit : PendingFits r)
@@ -43,6 +44,7 @@ theorem remove (fit : PendingFits r)
   · exact fit
   unfold PendingFits at *
   rw [removed.start, removed.pending]
+  refine ⟨Nat.mod_lt _ (by omega), ?_⟩
   have := removed.pend
   have := Nat.mod_le (r.start.val + 1) P.val
   omega

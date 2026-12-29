@@ -187,9 +187,9 @@ theorem finish_closure_returns (held : RetryQueues s) :
     exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.close endNow.1 endNow.2 close)⟩
   · exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.keep endNow rfl)⟩
 
-/-- The last pending offset can be added before wrapping around the ring. -/
+/-- The cursor stays in the ring and the last occupied offset can be added before wrapping. -/
 def PendingFits (r : connection.Rules PENDING) : Prop :=
-  r.start.val + r.pending.val ≤ Usize.max + 1
+  r.start.val < PENDING.val ∧ r.start.val + r.pending.val ≤ Usize.max + 1
 
 private theorem request_sent_returns {r : connection.Rules PENDING} (fit : PendingFits r) (n : U64) :
     ∃ next, connection.Rules.request_sent r n = ok next := by

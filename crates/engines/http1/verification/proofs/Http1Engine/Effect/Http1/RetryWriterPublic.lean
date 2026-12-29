@@ -25,7 +25,7 @@ theorem initial {config server knowledge clock}
       ok (some s)) : WriterSafe s := by
   cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _).mp made with
   | unfit _ none | noDecoder _ _ none => cases none
-  | created _ _ _ _ enc _ rules _ _ _ _ _ _ start eq fields =>
+  | created fits _ _ _ enc _ rules _ _ _ _ _ _ start eq fields =>
     have same := Option.some.inj eq
     subst start
     rw [WriterSafe, fields.rules_eq, fields.encoder_eq]
@@ -35,7 +35,8 @@ theorem initial {config server knowledge clock}
     have newEnc := spec.1
     have idle := (And.right (And.right (And.right spec))).1
     rw [Result.ok_injective (enc.symm.trans newEnc)]
-    simp [PendingFits, empty.start, empty.pending, EncoderSafe, idle]
+    have capacity := http1_fits_pending_pos aR aM cB hH kK cC fits
+    simp [PendingFits, empty.start, empty.pending, capacity, EncoderSafe, idle]
 
 theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
     WriterSafe s → WriterSafe next := by
