@@ -10,11 +10,11 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
 /-! # The responder's store invariant
 
 `DnsResponderLift.AnswerContracts` asks for an invariant `Good` that
-`Server::new` establishes and `add_zone`, `add_record` and `block` keep.
+`build_in` establishes and `add_zone`, `add_record` and `block` keep.
 `StoreGood` is that invariant, read through `DnsResponderRun.dataOf`:
 
 * `Sizes`: the configuration the server was made with, the arena sizes
-  `Server::new` checked (sections, stage), and every count within its arena.
+  `build_in` checked (sections, stage), and every count within its arena.
 * `RowOk`: every record row in use reads, in the octets in use, as a valid
   owner name in line and an RDATA the spec decodes (`rrOf`), written as the
   encoder writes it (`Dns.flatRData`); its zone is a zone in use, its CLASS
@@ -41,8 +41,8 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   NS and DS RRs at it (`DnsResponderStoreShare.OwnedV`, the store's policy
   the two fields above are kept by).
 
-`new_good`, `add_zone_good`, `add_record_good` and `block_good` prove that
-`Server::new` establishes it and every store call keeps it (`store_good` is
+`built_good`, `add_zone_good`, `add_record_good` and `block_good` prove that
+`build_in` establishes it and every store call keeps it (`store_good` is
 `AnswerContracts.store`), with `encodableSound` for `Server::encodable`. `add_zone` runs `add_record`
 on a zone that has its SOA RR but not yet its apex NS RRs; `StoreGoodW` is the
 invariant short of that zone's apex NS RRs, and the proofs of the calls are
@@ -193,7 +193,7 @@ noncomputable def blockedRows (s : responder.Server M Z R B O S X) : List respon
   (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).take
     s.blocked_len.val
 
-/-- The configuration, the arena sizes `Server::new` checked, and every count
+/-- The configuration, the arena sizes `build_in` checked, and every count
 within its arena. -/
 structure ArenasReadyAt (s : responder.Server M Z R B O S X)
     (sec : Slice fictionet_proto_dns.dns_message.Record) (st : Slice U8) : Prop where

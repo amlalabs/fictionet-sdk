@@ -559,7 +559,7 @@ def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
     (lookup : DnsResponderAnswerAll.LookupServes MI (DnsResponderStore.StoreGood MI)) :
     AnswerContracts MI where
   Good := DnsResponderStore.StoreGood MI
-  new := fun _ => DnsResponderStore.new_good MI
+  built := DnsResponderStore.built_good MI
   store := DnsResponderStore.store_good
   answer := answer_of_lookup MI _ (store_ready MI) (by
     intro config s s' good frame

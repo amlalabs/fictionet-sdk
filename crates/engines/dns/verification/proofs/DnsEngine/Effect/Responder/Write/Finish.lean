@@ -29,7 +29,7 @@ inductive FinishRoom (s : responder.Server M Z R B O S X) (query : responder.rea
   | asNeeded {room : Std.Usize}
       (mode : s.truncate = .AsNeeded)
       (limit : responder.write.limit on query s.config.udp_payload
-        s.config.nocookie_udp_bytes_max = ok room) :
+        s.config.udp_reply_bytes = ok room) :
       FinishRoom s query on room
   /-- Forced truncation (`Server::answer_truncated`): room is `0`. -/
   | always (mode : s.truncate = .Always) :
@@ -112,7 +112,7 @@ private theorem room_match_to {s : responder.Server M Z R B O S X} {query : resp
     (h : (match s.truncate with
       | responder.Truncate.AsNeeded => do
           let room1 ←
-            responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
+            responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
           ok (s.config, responder.Truncate.AsNeeded, room1)
       | responder.Truncate.Always =>
           ok (s.config, responder.Truncate.Always, 0#usize)) = ok (c, t, room)) :
@@ -140,7 +140,7 @@ private theorem room_match_of {s : responder.Server M Z R B O S X} {query : resp
     (match s.truncate with
       | responder.Truncate.AsNeeded => do
           let room1 ←
-            responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
+            responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
           ok (s.config, responder.Truncate.AsNeeded, room1)
       | responder.Truncate.Always =>
           ok (s.config, responder.Truncate.Always, 0#usize)) = ok (s.config, s.truncate, room) := by
@@ -158,7 +158,7 @@ private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder
         match s.truncate with
         | responder.Truncate.AsNeeded => do
             let room1 ←
-              responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
+              responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
             ok (s.config, responder.Truncate.AsNeeded, room1)
         | responder.Truncate.Always =>
             ok (s.config, responder.Truncate.Always, 0#usize)
@@ -205,7 +205,7 @@ private theorem of_sized {s : responder.Server M Z R B O S X} {query : responder
         match s.truncate with
         | responder.Truncate.AsNeeded => do
             let room1 ←
-              responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
+              responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
             ok (s.config, responder.Truncate.AsNeeded, room1)
         | responder.Truncate.Always =>
             ok (s.config, responder.Truncate.Always, 0#usize)

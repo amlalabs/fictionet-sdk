@@ -325,7 +325,7 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
   obtain ⟨self'', out', hfin, _hr8⟩ := _hr7; obtain ⟨hfr, hol, hsent⟩ := _hr8
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ :=
-      DnsResponderError.limit_ge on Q s1.config.udp_payload s1.config.nocookie_udp_bytes_max
+      DnsResponderError.limit_ge on Q s1.config.udp_payload s1.config.udp_reply_bytes
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++

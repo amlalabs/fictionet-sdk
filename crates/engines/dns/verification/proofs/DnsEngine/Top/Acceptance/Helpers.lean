@@ -395,7 +395,7 @@ noncomputable def sliceServer : responder.Server Unit (Slice responder.ZoneRow) 
   DnsBuild.server
     (DnsBuild.arenas (sl []) (sl []) (sl []) (sl [])
       (sl (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac))
-      (sl [responder.write.EMPTY, responder.write.EMPTY] (by simp; scalar_tac)))
+      (sl [fictionet_proto_dns.dns_message.Record.EMPTY, fictionet_proto_dns.dns_message.Record.EMPTY] (by simp; scalar_tac)))
     emptyScratch
 
 theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
@@ -403,7 +403,7 @@ theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
   rw [sl_val, List.length_replicate]
 
 theorem sliceServer_sections_len : sliceServer.arenas.sections.val.length = 2 := by
-  show (sl [responder.write.EMPTY, responder.write.EMPTY] _).val.length = 2
+  show (sl [fictionet_proto_dns.dns_message.Record.EMPTY, fictionet_proto_dns.dns_message.Record.EMPTY] _).val.length = 2
   rw [sl_val]; simp
 
 theorem sliceServer_stage : ∃ s, DnsBuild.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧

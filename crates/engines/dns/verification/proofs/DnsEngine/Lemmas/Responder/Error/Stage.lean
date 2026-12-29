@@ -108,7 +108,7 @@ theorem ttl_spec (rcode : Std.U16) (hrc : rcode.val ≤ 16) :
 /-- The OPT record `stage_opt` makes when nothing was staged before: owner the
 root octet at stage offset 0, no option. -/
 def optRecord (payload : Std.U16) (ttl : Std.U32) : fictionet_proto_dns.dns_message.Record :=
-  { responder.write.EMPTY with
+  { fictionet_proto_dns.dns_message.Record.EMPTY with
     «name».wire.start := 0#usize, «name».wire.«end» := 1#usize, kind := 41#u16, «class» := payload,
     ttl := ttl, data.start := 1#usize, data.«end» := 1#usize }
 

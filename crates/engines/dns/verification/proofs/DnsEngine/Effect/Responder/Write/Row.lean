@@ -34,7 +34,7 @@ theorem row_effect (s : responder.Server M Z R B O S X) (n : Std.Usize)
     (r : fictionet_proto_dns.dns_message.Record) :
     responder.write.Server.row mem s n = ok r ↔
       ∃ rows, mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧
-        r = rows.val[n.val]?.getD responder.write.EMPTY := by
+        r = rows.val[n.val]?.getD fictionet_proto_dns.dns_message.Record.EMPTY := by
   unfold responder.write.Server.row
   constructor
   · intro h
@@ -67,7 +67,7 @@ theorem row_of_lt {s : responder.Server M Z R B O S X} {rows : Slice fictionet_p
 theorem row_of_ge {s : responder.Server M Z R B O S X} {rows : Slice fictionet_proto_dns.dns_message.Record}
     (hrows : mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows)
     {n : Std.Usize} (hn : rows.length ≤ n.val) :
-    responder.write.Server.row mem s n = ok responder.write.EMPTY := by
+    responder.write.Server.row mem s n = ok fictionet_proto_dns.dns_message.Record.EMPTY := by
   rw [row_effect]
   exact ⟨rows, hrows, by rw [List.getElem?_eq_none hn]; rfl⟩
 

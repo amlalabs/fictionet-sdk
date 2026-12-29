@@ -95,7 +95,7 @@ any `out` of at least 512 octets, and what it writes decodes to a response with
 that RCODE, the query's ID, OPCODE and RD, AA, TC and RA clear, no question,
 answer or authority record, OPT exactly when `b`, meeting `Dns.SenderRules`.
 The arenas are lawful, the stage holds at least the root octet and the
-sections arena at least the OPT record (as `Server::new` makes them). -/
+sections arena at least the OPT record (as `build_in` makes them). -/
 theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (b : Bool)
     (r0 : responder.write.Reply) (rcode : Std.U16) (on : responder.Transport) (out : Slice Std.U8)
@@ -124,7 +124,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   have hr0_blocked : r0.blocked = false := hE.blocked
   have hr0_staged : r0.staged = 0#usize := hE.staged
   obtain ⟨room, hroom, hroom512⟩ :=
-    limit_ge on Q self.config.udp_payload self.config.nocookie_udp_bytes_max
+    limit_ge on Q self.config.udp_payload self.config.udp_reply_bytes
   have hyx : Dns.Rcode.yxDomain = 6 := rfl
   have hbv : Dns.Rcode.badVers = 16 := rfl
   have hrc16 : rcode.val ≤ 16 := by omega

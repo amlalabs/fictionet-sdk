@@ -361,7 +361,7 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.nocookie_udp_bytes_max = ok room ∧
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
       ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
@@ -431,7 +431,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.nocookie_udp_bytes_max = ok room ∧
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
       ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
@@ -579,9 +579,9 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
       (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg]; exact hcont addresses
   obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
   have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload =
-      min self1.config.udp_payload.val self1.config.nocookie_udp_bytes_max.val := by
+      min self1.config.udp_payload.val self1.config.udp_reply_bytes.val := by
     rw [hcfg]; rfl
-  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_payload self1.config.nocookie_udp_bytes_max _ hp m conn
+  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_payload self1.config.udp_reply_bytes _ hp m conn
     (fun h => (hn h).2)
     (fun o h => by obtain ⟨_, op, hQo, _hr3⟩ := hs o h; obtain ⟨hpl, -⟩ := _hr3; exact ⟨op, hQo, hpl⟩)
   rw [hlim, ok.injEq] at hl; subst hl

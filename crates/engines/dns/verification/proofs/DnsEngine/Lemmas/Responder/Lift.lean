@@ -1,6 +1,5 @@
 import DnsEngine.Inv.Responder.Run
 import DnsEngine.Effect.Responder.Resolve.AnswerOrFail
-import DnsEngine.Effect.Responder.New
 import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
 import DnsEngine.Effect.Responder.Stream.Serve
@@ -69,9 +68,9 @@ def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
 structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
   /-- The invariant, for the configuration the server was made with. -/
   Good : responder.Config → responder.Server M Z R B O S X → Prop
-  /-- `Server::new` establishes it. -/
-  new : DnsResponderArena.MemoryLawful MI → ∀ config arenas s0,
-    responder.Server.new MI config arenas = ok (some s0) → Good config s0
+  /-- `build_in` establishes it. -/
+  built : ∀ {A : Type} (builder : responder.builder.Builder A) arenas s0,
+    responder.builder.Builder.build_in MI builder arenas = ok (.Ok s0) → Good builder.config s0
   /-- Adding data keeps it. -/
   store : DnsResponderArena.MemoryLawful MI → ∀ config s c a s', Good config s →
     (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
@@ -102,45 +101,6 @@ theorem AnswerContracts.answer_or_fail {MI : responder.Memory M Z R B O S X} (A 
   | failed answer _ _ =>
     exact ((A.answer hlaw config s .Tcp query out ask _ _ _ hg hout hout' hq answer).2.2.2
       (Slice.new _) 0).elim
-
-/-- A successfully constructed responder owns the supplied arenas, with
-zero live rows and no served data. It keeps the arena views checked by
-the constructor for subsequent writes. -/
-structure NewEmpty (MI : responder.Memory M Z R B O S X)
-    (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
-    (s : responder.Server M Z R B O S X) : Prop where
-  config_eq : s.config = config
-  arenas_eq : s.arenas = arenas
-  zones_len : s.zones_len = 0#usize
-  records_len : s.records_len = 0#usize
-  blocked_len : s.blocked_len = 0#usize
-  octets_len : s.octets_len = 0#usize
-  data_empty : dataOf MI s = ⟨[], []⟩
-  udp_payload_ge : 512 ≤ config.udp_payload.val
-  octets_ref : ∃ octets, MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets
-  sections_ref : ∃ sections, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections = ok sections ∧
-    2 ≤ sections.length ∧ sections.length ≤ 65536
-  stage_ref : ∃ stage, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage
-
-theorem new_empty (MI : responder.Memory M Z R B O S X)
-    (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
-    (s : responder.Server M Z R B O S X)
-    (run : responder.Server.new MI config arenas = ok (some s)) :
-    NewEmpty MI config arenas s := by
-  match (DnsEffect.Responder.new_effect MI config arenas _).mp run with
-  | .made (big := big) (sized := sized) (viewStage := viewStage) (fields := fields) .. =>
-    match sized with
-    | .sized (viewOctets := viewOctets) (viewSections := viewSections) (least := least) (most := most) .. =>
-      have hdata : dataOf MI s = ⟨[], []⟩ := by
-        simp [dataOf, zoneRows, recordRows, fields.zones_len, fields.records_len]
-      exact {
-        config_eq := fields.config, arenas_eq := fields.arenas, zones_len := fields.zones_len,
-        records_len := fields.records_len, blocked_len := fields.blocked_len,
-        octets_len := fields.octets_len, data_empty := hdata,
-        udp_payload_ge := by scalar_tac,
-        octets_ref := ⟨_, viewOctets⟩,
-        sections_ref := ⟨_, viewSections, least, most⟩,
-        stage_ref := ⟨_, viewStage⟩ }
 
 /-- A range copy preserves all octets strictly before its destination and
 leaves the arena length unchanged, including when it refuses the range. -/
@@ -725,7 +685,7 @@ theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
 def contracts_of {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) : Contracts MI where
   Good := A.Good
-  new := A.new
+  built := A.built
   store := A.store
   udp := fun hlaw config addresses s l r q out ask a s' conns hg hf hc =>
     udp_of_answer A hlaw config addresses s l r q out ask a s' conns hg hf hc

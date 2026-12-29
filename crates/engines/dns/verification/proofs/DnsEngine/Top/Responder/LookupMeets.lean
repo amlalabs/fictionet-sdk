@@ -3,6 +3,7 @@ import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Step.Responder.Lookup.AbsentDone
 import DnsEngine.Step.Responder.Lookup.AnswerNoDup
 import DnsEngine.Step.Responder.Lookup.AuthWalk
+import DnsEngine.Record.Responder.Owned
 
 /-! # The DNS responder meets the RFCs
 
@@ -14,7 +15,8 @@ it `MeetsRfc` for the responder.
 * `done_noDup`: `DoneGroups.noDup` (RFC 2181 5) from `done_noDup_of`, the
   within-section facts and `done_answerSep`.
 * `responder_meets_rfc`: `MeetsRfc` for the responder, with `DoneGroups.auth`
-  from `DnsResponderLookupAuthWalk.done_auth` and `glue` from it. -/
+  from `DnsResponderLookupAuthWalk.done_auth` and `glue` from it.
+* `owned_responder_meets_rfc`: the same for tables from an allocator. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
@@ -155,6 +157,13 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 /-- The DNS responder meets the RFCs (`MeetsRfc`). -/
 theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X) : MeetsRfc MI := fun hlaw =>
   responder_meets_rfc_of_groups MI (doneGroups MI hlaw) hlaw
+
+/-- So does the responder with tables from an allocator, as `build` makes it:
+these tables are lawful arenas. -/
+theorem owned_responder_meets_rfc (A : Type) :
+    let MI := responder.owned.Owned.Insts.Fictionet_engine_dnsResponderMemoryBlockZoneRowABlockRecordRowABlockBlockedRowABlockU8ABlockU8ABlockRecordA A
+    DnsResponderArena.MemoryLawful MI ∧ MeetsRfc MI :=
+  ⟨DnsResponderArena.owned_lawful A, responder_meets_rfc _⟩
 
 end DnsResponderLookupMeets
 

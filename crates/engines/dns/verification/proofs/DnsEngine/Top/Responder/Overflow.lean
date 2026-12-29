@@ -43,7 +43,7 @@ a standard query (QR clear) with more than one question, on either transport,
 `Dns.StandardQuestionError`: RCODE FORMERR. The reply is a response (QR set)
 with the query's ID and no question (RFC 9619 4 forbids copying the questions),
 and it meets the sender rules. The server's arenas are lawful, as arrays, `Vec`
-and slices are, hold what `Server::new` gives them (a stage of at least one
+and slices are, hold what `build_in` gives them (a stage of at least one
 octet, at least one section row), and the output buffer holds at least 512
 octets. -/
 theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)

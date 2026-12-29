@@ -89,11 +89,11 @@ given. -/
     message.Message B R :=
   { octets, question_at, question_end, records, answers, authorities, additionals }
 
-/-- A responder configuration offering `udp_payload` octets over UDP, capped at
-`nocookie_udp_bytes_max` for clients without a cookie. -/
+/-- A responder configuration offering `udp_payload` octets over UDP, with replies of
+at most `udp_reply_bytes`. -/
 @[simp] def responderConfig (udp_payload : U16 := 512#u16)
-    (nocookie_udp_bytes_max : U16 := 1232#u16) : responder.Config :=
-  { udp_payload, nocookie_udp_bytes_max }
+    (udp_reply_bytes : U16 := 1232#u16) : responder.Config :=
+  { udp_payload, udp_reply_bytes }
 
 /-- The responder's six arenas. -/
 @[simp] def arenas {M Z R B O S X : Type} (zones : Z) (records : R) (blocked : B) (octets : O)

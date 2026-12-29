@@ -410,7 +410,7 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       exact ⟨z, hz, by simpa using hzv⟩
     refine ⟨{
       stage := t1, st' := st1,
-      opt_record := { responder.write.EMPTY with
+      opt_record := { fictionet_proto_dns.dns_message.Record.EMPTY with
                       «name».wire.start := reply.staged, «name».wire.«end» := r1, kind := 41#u16,
                       «class» := self.config.udp_payload,
                       ttl := (if doOf Q then ut ||| 32768#u32 else ut), data.start := i1,
@@ -449,7 +449,7 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       exact ⟨z, hz, by simpa using hzv⟩
     refine ⟨{
       stage := t2, st' := st2,
-      opt_record := { responder.write.EMPTY with
+      opt_record := { fictionet_proto_dns.dns_message.Record.EMPTY with
                       «name».wire.start := reply.staged, «name».wire.«end» := r1, kind := 41#u16,
                       «class» := self.config.udp_payload,
                       ttl := (if doOf Q then ut ||| 32768#u32 else ut), data.start := i1,

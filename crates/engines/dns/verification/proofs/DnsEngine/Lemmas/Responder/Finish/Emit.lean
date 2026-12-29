@@ -369,7 +369,7 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
     by_cases hl : b.val < rows.length
     · refine ⟨_, row_spec MI s rows hrows b hl, fun _ => ⟨by simpa [hbv', Slice.length] using hl, ?_⟩⟩
       simp [hbv']
-    · refine ⟨responder.write.EMPTY, ?_, fun ho => ?_⟩
+    · refine ⟨fictionet_proto_dns.dns_message.Record.EMPTY, ?_, fun ho => ?_⟩
       · exact DnsEffect.Responder.Write.row_of_ge MI hrows (by omega)
       · exfalso; simp only [ho, ↓reduceIte, Slice.length] at hcnt
         simp [Slice.length] at hl; omega
@@ -455,7 +455,7 @@ structure FinishTailOut (MI : responder.Memory M Z R B O S X) (s : responder.Ser
   len : Std.Usize
   server : responder.Server M Z R B O S X
   out' : Slice Std.U8
-  limit : responder.write.limit on Q s.config.udp_payload s.config.nocookie_udp_bytes_max = ok room
+  limit : responder.write.limit on Q s.config.udp_payload s.config.udp_reply_bytes = ok room
   sized : DnsEffect.Responder.Write.Sized MI s Q rp on out (.Reply len) server out'
   frame : DnsResponderBare.Frame MI s server
   out_len : out'.length = out.length
@@ -501,10 +501,10 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     H { H with tc := true } qs an ns [] [] oo (glue ++ extra) [] rfl (List.nil_sublist _)
     (List.nil_sublist _) List.nil_prefix hfits hsend hrules
   obtain ⟨room, hroom, hroomv⟩ :=
-    DnsResponderError.limit_ge on Q s.config.udp_payload s.config.nocookie_udp_bytes_max
+    DnsResponderError.limit_ge on Q s.config.udp_payload s.config.udp_reply_bytes
   have hroomle : room.val ≤ 65535 := by
     obtain ⟨l, hl, hlv⟩ :=
-      DnsResponderNames.limit_rfc on Q s.config.udp_payload s.config.nocookie_udp_bytes_max
+      DnsResponderNames.limit_rfc on Q s.config.udp_payload s.config.udp_reply_bytes
     rw [hroom, ok.injEq] at hl
     subst hl
     rw [hlv]
@@ -713,7 +713,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns
       (optFor self.config.udp_payload Q rp) (glue ++ extra)))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.nocookie_udp_bytes_max = ok room ∧
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
       ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out'

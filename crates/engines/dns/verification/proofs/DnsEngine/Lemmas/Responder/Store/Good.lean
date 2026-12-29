@@ -1,10 +1,7 @@
 import DnsEngine.Lemmas.Responder.Store.Block
 import DnsEngine.Lemmas.Responder.Store.AddRecord2
 import DnsEngine.Lemmas.Responder.Store.AddZone3
-import DnsEngine.Effect.Responder.New
-import DnsEngine.Effect.Responder.StageFits
-import DnsEngine.Effect.Responder.StageFixed
-import DnsEngine.Effect.Responder.Names.NameMax
+import DnsEngine.Effect.Responder.BuildIn
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -43,42 +40,35 @@ theorem store_good {MI : responder.Memory M Z R B O S X} :
       Called MI s c a s' → StoreGood MI config s' :=
   fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hg c a hc hu ht
 
-/-! ## The constructor -/
+/-! ## The builder -/
 
-/-- `Server::new` establishes the invariant: it checks the sizes, and a new
+/-- `build_in` establishes the invariant: it compares the lengths, and a new
 server has no zone, record or blocked row. -/
-theorem new_good (MI : responder.Memory M Z R B O S X)
-    (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
+theorem built_good (MI : responder.Memory M Z R B O S X) {A : Type}
+    (builder : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
-    (h : responder.Server.new MI config arenas = ok (some s)) : StoreGood MI config s := by
-  match (DnsEffect.Responder.new_effect MI config arenas (some s)).mp h with
-  | .made (stage := stage) (big := big) (sized := sized) (viewStage := viewStage) (checked := checked)
-      (room := room) (fields := fields) .. =>
-  match sized with
-  | .sized (octets := octets) (sections := sections) (fixed := fixed) (viewOctets := viewOctets)
-      (viewSections := viewSections) (least := least) (most := most) (stageFixed := stageFixed) (sum := sum) =>
+    (run : responder.builder.Builder.build_in MI builder arenas = ok (.Ok s)) :
+    StoreGood MI builder.config s := by
+  obtain ⟨payload, laid, viewOctets, viewStage, viewSections, octetsLength, stageLength,
+    sectionsLength, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
   have hz0 := fields.zones_len; have hr0 := fields.records_len; have hb0 := fields.blocked_len
-  have ho := fields.octets_len; have hc := fields.config; have ha := fields.arenas
-  rw [DnsEffect.Responder.stage_fits_eq, ok.injEq] at checked
-  have hhead : stage.length + 65600 ≤ Usize.max := by
-    simpa [Slice.len_val] using of_decide_eq_true checked
-  have hfix := (DnsEffect.Responder.STAGE_FIXED_effect fixed).mp stageFixed
-  rw [DnsEffect.Responder.Names.NAME_MAX_val] at hfix sum
-  have hlen : (octetsOf MI s).length = octets.length := by
+  have ho := fields.octets_len; have ha := fields.arenas
+  have := laid.records_least; have := laid.records_most; have := laid.octets
+  have := laid.stage; have := laid.sections; have := laid.headroom
+  have hlen : (octetsOf MI s).length = builder.limits.octets.val := by
     simp only [octetsOf, wireOf, List.length_map, ha]
     rw [listOf_ok _ _ _ viewOctets]
+    grind
   refine {
     sizes := {
-      sameConfig := hc, truncate_as_needed := fields.truncate, payload := ?_,
+      sameConfig := fields.config, truncate_as_needed := fields.truncate, payload,
       zones := by rw [hz0]; simp, records := by rw [hr0]; simp, blocked := by rw [hb0]; simp,
       octets := by rw [ho]; simp,
-      arenas := ⟨sections, stage, {
+      arenas := ⟨_, _, {
         sections_ref := by rw [ha]; exact viewSections, stage_ref := by rw [ha]; exact viewStage,
-        sections_ge := least, sections_le := most, stage_room := ?_, stage_max := hhead }⟩ },
+        sections_ge := by omega, sections_le := by omega, stage_room := by omega, stage_max := by omega }⟩ },
     rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_,
     blocked := ?_, rrsets := ?_, nested := ?_, owned := ?_, nodup := ?_ }
-  · simp only [UScalar.lt_equiv, not_lt] at big; scalar_tac
-  · rw [hlen]; omega
   · intro r hr'; simp [recordRows, hr0] at hr'
   · intro z hz; simp [DnsResponderRun.zoneRows, hz0] at hz
   · intro zd hzd; simp [dataOf, DnsResponderRun.zoneRows, hz0] at hzd

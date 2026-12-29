@@ -7,7 +7,7 @@ import Dns.Facts.Liveness
 /-! # The responder's runs, as `rfc/dns` sees them
 
 A run of the responder (`crates/engines/dns/src/responder`) starts at
-`Server::new` and calls its entry points in any order: a UDP query answered
+a builder's `build_in` and calls its entry points in any order: a UDP query answered
 by `Server::answer` on `Transport::Udp` and sent back between the endpoints
 `udp::udp_reply` picks; the octets of a TCP connection served by
 `stream::serve`; and the zone data added by `Server::add_zone`,
@@ -24,7 +24,7 @@ by `Server::answer` on `Transport::Udp` and sent back between the endpoints
 * `CallServes`: the queries one call serves, as `Dns.Run.Served` records:
   a UDP query with the reply the server sent, or the whole frames a TCP
   call took, whose reply frames are the octets it wrote.
-* `MeetsRfc`: on every configuration `Server::new` accepts and every run,
+* `MeetsRfc`: for every server a builder makes and every run,
   the served queries make a `Dns.Run.ResponderRunOkOver` run, each query
   judged with the data held when it was served.
 * `meets_rfc_of`: `MeetsRfc` from four contracts: the constructor
@@ -145,7 +145,7 @@ def respOf (config : responder.Config) (addresses : Slice Address) : Dns.Run.Res
     authentic := fun _ => False
     permitted := fun a => a ∈ ownOf addresses
     addresses := ownOf addresses
-    udpPayload := min config.udp_payload.val config.nocookie_udp_bytes_max.val
+    udpPayload := min config.udp_payload.val config.udp_reply_bytes.val
     minimalAnyOnUdp := true }
 
 /-! ## Calls and runs -/
@@ -273,15 +273,15 @@ noncomputable def dataAt (d : Nat → Dns.Run.ServedData) (ss : Nat → List Dns
   | n + 1, j =>
       if j < ((List.range n).map ss).flatten.length then dataAt d ss n j else d n
 
-/-- The top statement: on every configuration `Server::new` accepts, with
-lawful arenas, every run of calls that fit (`CallFits`) serves queries that
+/-- The top statement: from every server a builder makes, with lawful arenas,
+every run of calls that fit (`CallFits`) serves queries that
 make a run `Dns.Run.ResponderRunOkOver` allows for `respOf`, each query
 judged with the data of the state it was served in. -/
 def MeetsRfc (MI : responder.Memory M Z R B O S X) : Prop :=
   DnsResponderArena.MemoryLawful MI →
-  ∀ (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
+  ∀ {A : Type} (builder : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X)
     (s0 : responder.Server M Z R B O S X),
-    responder.Server.new MI config arenas = ok (some s0) →
+    responder.builder.Builder.build_in MI builder arenas = ok (.Ok s0) →
   ∀ (addresses : Slice Address) (conns : Nat → Endpoint × Endpoint)
     (st : Nat → responder.Server M Z R B O S X) (call : Nat → Call) (ans : Nat → Returned)
     (n : Nat), st 0 = s0 →
@@ -289,20 +289,20 @@ def MeetsRfc (MI : responder.Memory M Z R B O S X) : Prop :=
     (∀ i < n, CallFits addresses (call i)) →
     ∃ ss : Nat → List Dns.Run.Served,
       (∀ i < n, CallServes conns (call i) (ans i) (ss i)) ∧
-      Dns.Run.ResponderRunOkOver (respOf config addresses)
+      Dns.Run.ResponderRunOkOver (respOf builder.config addresses)
         (dataAt (fun i => dataOf MI (st i)) ss n) (runOf call ans ss n)
 
 /-! ## The contracts -/
 
-/-- The run's invariant: what `Server::new` establishes and every call keeps.
+/-- The run's invariant: what `build_in` establishes and every call keeps.
 `Good` is the invariant the contracts are proved with; the composition below
 needs only that it holds at every state and the configuration stays. -/
 structure Contracts (MI : responder.Memory M Z R B O S X) where
   /-- The invariant, for the configuration the server was made with. -/
   Good : responder.Config → responder.Server M Z R B O S X → Prop
-  /-- `Server::new` establishes it. -/
-  new : DnsResponderArena.MemoryLawful MI → ∀ config arenas s0,
-    responder.Server.new MI config arenas = ok (some s0) → Good config s0
+  /-- `build_in` establishes it. -/
+  built : ∀ {A : Type} (builder : responder.builder.Builder A) arenas s0,
+    responder.builder.Builder.build_in MI builder arenas = ok (.Ok s0) → Good builder.config s0
   /-- Adding data keeps it. -/
   store : DnsResponderArena.MemoryLawful MI → ∀ config s c a s', Good config s →
     (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
@@ -486,10 +486,10 @@ theorem run_ok_of_facts (conns : Nat → Endpoint × Endpoint) (p : Dns.Run.Resp
 /-- The top theorem from the contracts. -/
 theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
     (C : Contracts MI) : MeetsRfc MI := by
-  intro hlaw config arenas s0 hnew addresses conns st call ans n hst hcalls hfits
-  have hgood := good_all C hlaw config addresses conns st call ans n (hst ▸ C.new hlaw config arenas s0 hnew)
+  intro hlaw _ builder arenas s0 hbuilt addresses conns st call ans n hst hcalls hfits
+  have hgood := good_all C hlaw builder.config addresses conns st call ans n (hst ▸ C.built builder arenas s0 hbuilt)
     hcalls hfits
-  have hex : ∀ i, ∃ l, i < n → CallFacts conns (respOf config addresses) (dataOf MI (st i))
+  have hex : ∀ i, ∃ l, i < n → CallFacts conns (respOf builder.config addresses) (dataOf MI (st i))
       (call i) (ans i) l := by
     intro i
     by_cases hi : i < n
@@ -501,12 +501,12 @@ theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
       | udp l r addrs q out ask =>
         obtain ⟨heq, hrest⟩ := hft
         subst heq
-        obtain ⟨_, _, l', _hr2⟩ := C.udp hlaw config addrs _ l r q out ask _ _ conns hg
+        obtain ⟨_, _, l', _hr2⟩ := C.udp hlaw builder.config addrs _ l r q out ask _ _ conns hg
           ⟨rfl, hrest⟩ hc
         obtain ⟨h1, h2⟩ := _hr2
         exact ⟨l', fun _ => ⟨h1, h2⟩⟩
       | tcp k stm out buf ask =>
-        obtain ⟨_, _, l', _hr1⟩ := C.tcp hlaw config addresses _ k stm out buf ask _ _ conns hg
+        obtain ⟨_, _, l', _hr1⟩ := C.tcp hlaw builder.config addresses _ k stm out buf ask _ _ conns hg
           hft hc
         obtain ⟨h1, h2⟩ := _hr1
         exact ⟨l', fun _ => ⟨h1, h2⟩⟩
@@ -528,7 +528,7 @@ theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
     · exact ⟨[], fun h => absurd h hi⟩
   choose ss hss using hex
   exact ⟨ss, fun i hi => (hss i hi).1,
-    run_ok_of_facts conns (respOf config addresses) (fun i => dataOf MI (st i)) call ans ss n
+    run_ok_of_facts conns (respOf builder.config addresses) (fun i => dataOf MI (st i)) call ans ss n
       (fun i hi => hss i hi)⟩
 
 end DnsResponderRun

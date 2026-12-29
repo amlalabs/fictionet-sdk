@@ -433,7 +433,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
   obtain ⟨self'', out', hfin, _hr16⟩ := _hr15; obtain ⟨hfr, hol, hsent⟩ := _hr16
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ :=
-      DnsResponderError.limit_ge on Q self.config.udp_payload self.config.nocookie_udp_bytes_max
+      DnsResponderError.limit_ge on Q self.config.udp_payload self.config.udp_reply_bytes
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
   refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
   have hlenE' := hlenE
