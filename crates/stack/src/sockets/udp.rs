@@ -130,8 +130,12 @@ pub enum BindError {
 pub enum UdpSendError {
     /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The port is 0, the address names no machine, or the network has no such address to
-    /// send from.
+    /// One of:
+    ///
+    /// - The port is 0.
+    /// - The address names no other machine: the unspecified address, or a loopback one.
+    /// - The network has no such address to send from.
+    /// - No route leads there.
     Unaddressable,
     /// Too many datagrams wait to be sent. Try again after a later poll.
     WouldBlock,
@@ -212,9 +216,9 @@ pub enum UdpError {
     /// A machine on the way, or the other side, sent it back. On IPv6 this also says that the
     /// machine did not answer on the cable (RFC 4861 section 7.2.2).
     Icmp(IcmpMessage),
-    /// The network itself did not send it, for example because no route leads there. For
-    /// [`SendRefusal::TooLarge`], the number counts the 8 bytes of the UDP header. (Linux:
-    /// `EMSGSIZE`.)
+    /// The network itself did not send it, for example because the route went away after the
+    /// send. For [`SendRefusal::TooLarge`], the number counts the 8 bytes of the UDP header.
+    /// (Linux: `EMSGSIZE`.)
     Refused(SendRefusal),
 }
 

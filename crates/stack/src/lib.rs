@@ -563,6 +563,20 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
         }
     }
 
+    /// Whether the last datagram went to `remote`, and its next hop still
+    /// stands. A datagram from a source that [`Self::holds_source`] takes then
+    /// has a next hop too, and [`Self::reaches`] need not look for it: a
+    /// program mostly sends where it sent before.
+    #[must_use]
+    #[inline]
+    pub const fn went(&self, remote: &fictionet_core::Address) -> bool {
+        use fictionet_core::Address;
+        match remote {
+            Address::V4(d) => self.ip.host.went4(u32::from_be_bytes(*d)),
+            Address::V6(d) => self.ip.host.went6(u128::from_be_bytes(*d), self.last_now),
+        }
+    }
+
     /// Whether IP has a next hop for a datagram from `source` to `remote`, by
     /// the routes it has at the stack's clock. None between two families.
     #[must_use]

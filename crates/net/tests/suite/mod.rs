@@ -84,6 +84,7 @@ mod udp_any_ip_source_duplicate;
 mod udp_any_ip_source_not_held;
 mod udp_link_local_broadcast;
 mod udp_longest_in_fragments;
+mod udp_no_route;
 mod udp_no_source_address;
 mod udp_path_mtu;
 mod udp_permission_broadcast;

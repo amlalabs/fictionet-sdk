@@ -181,8 +181,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// queued with now (`ends_of`, under the limits now in force). A
     /// source the host does not hold now, or one left to a host with no
     /// address of its family now, is refused (`unheld`), and so is 0.0.0.0
-    /// to any address but the limited broadcast one (`bootstrap_send`). A
-    /// send that leaves its source to the host goes from the one chosen here
+    /// to any address but the limited broadcast one (`bootstrap_send`), and a
+    /// remote IP has no next hop for ([`Stack::reaches`]; Linux: `ENETUNREACH`).
+    /// A send that leaves its source to the host goes from the one chosen here
     /// (`sourced`).
     #[allow(
         clippy::inline_always,
@@ -206,12 +207,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             local: sourced(stack, row.address, row.bootstrap, to),
         };
         let (local, source) = ends_of(row, &to, len, limits, (self.udp.source4, self.udp.source6))?;
-        let refused = if matches!(source, SourceCheck::Unspecified) {
-            !bootstrap_send(row.bootstrap, &local, &to.remote.address)
+        let goes = if matches!(source, SourceCheck::Unspecified) {
+            bootstrap_send(row.bootstrap, &local, &to.remote.address)
         } else {
-            unheld(stack, &local)
+            !unheld(stack, &local)
+                && (stack.went(&to.remote.address) || stack.reaches(local, to.remote.address))
         };
-        if refused {
+        if !goes {
             return Err(UdpSendError::Unaddressable);
         }
         Ok((local, source))
@@ -597,7 +599,9 @@ fn path_limits<LM: LinkMemory, const R: usize, const MB: usize>(
 
 /// The local address and the source check of a datagram of `size` octets to
 /// `to` from `row`, under the payload limits `limits` and
-/// the interface's sources `sources` (IPv4, IPv6).
+/// the interface's sources `sources` (IPv4, IPv6). The unspecified and the
+/// loopback addresses, and the rest of 0.0.0.0/8, are no remote (RFC 1122
+/// 3.2.1.3 (b) and (g), RFC 4291 2.5.2 and 2.5.3).
 #[allow(
     clippy::inline_always,
     reason = "keeps the send fused in the caller's loop"
@@ -616,7 +620,8 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
     // Each family on its own path, so a constant remote folds its checks.
     match to.remote.address {
         Address::V4(r) => {
-            if u32::from_be_bytes(r) == 0 {
+            let r = u32::from_be_bytes(r);
+            if (r < 0x0100_0000) | ((0x7f00_0000 <= r) & (r < 0x8000_0000)) {
                 return Err(UdpSendError::Unaddressable);
             }
             if size > limits.0 {
@@ -633,7 +638,7 @@ const fn ends_of<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>
             }
         }
         Address::V6(r) => {
-            if (u128::from_be_bytes(r) == 0) | (limits.1 == 0) {
+            if (u128::from_be_bytes(r) <= 1) | (limits.1 == 0) {
                 return Err(UdpSendError::Unaddressable);
             }
             if size > limits.1 {

@@ -1533,6 +1533,12 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     #[must_use]
     pub fn is_direct4(&self, source: u32, destination: u32) -> bool {
+        self.is_direct4_at(source, destination, self.now)
+    }
+
+    /// `is_direct4` by the routes unexpired at `now`, which say what the host
+    /// takes in under `any_ip`.
+    fn is_direct4_at(&self, source: u32, destination: u32, now: u64) -> bool {
         if ((source >> 16) == 0xa9fe)
             | ((destination >> 16) == 0xa9fe)
             | (destination == u32::MAX)
@@ -1555,7 +1561,7 @@ impl<M: Memory> Host<M> {
             at += 1;
         }
         direct
-            || (self.any_ip_ours4(source)
+            || (self.any_ip_ours4_at(source, now)
                 && !self.holds4(source)
                 && ((source == destination) || v4::on_arrival_net(self, destination)))
     }
@@ -1766,7 +1772,24 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub fn reaches4(&self, source: u32, destination: u32, now: u64) -> bool {
-        self.is_direct4(source, destination) || self.route4_at(destination, now).is_some()
+        self.is_direct4_at(source, destination, now) || self.route4_at(destination, now).is_some()
+    }
+
+    /// Whether the last IPv4 datagram went to `destination`, and its next hop
+    /// is kept. From every address the host has, `destination` then has one.
+    /// Under `any_ip` a datagram may name other sources, so the answer is no.
+    #[must_use]
+    #[inline]
+    pub const fn went4(&self, destination: u32) -> bool {
+        (self.last4.0 == destination) & self.last4.1.is_some() & !self.config.any_ip
+    }
+
+    /// Whether the last IPv6 datagram went to `destination`, and its next hop
+    /// is kept and stands at `now`.
+    #[must_use]
+    #[inline]
+    pub const fn went6(&self, destination: u128, now: u64) -> bool {
+        (self.last6.1 == destination) & self.last6.2.is_some() & (now < self.last6_until)
     }
 
     /// Whether `address` is one of the interface's IPv4 addresses.

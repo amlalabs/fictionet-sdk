@@ -333,7 +333,8 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
         list
     }
 
-    /// Replaces the routes with `routes`, from the next poll on.
+    /// Replaces the routes with `routes`, now, and tells the sockets: what
+    /// waited may go now.
     ///
     /// Of several default routes the first is used, and the next when its
     /// router does not answer.
@@ -347,7 +348,11 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
         clippy::arithmetic_side_effects,
         reason = "`at` is below both lengths; Aeneas translates no zip"
     )]
-    pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
+    pub fn set_routes<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        routes: &[Route],
+        socket_set: &mut SocketSet<TM, UM>,
+    ) -> Result<(), RouteTableFull> {
         // One more place than the stack holds, so a longer list reaches its check.
         let mut list = [fictionet_stack::NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT + 1];
         let count = routes.len().min(list.len());
@@ -357,6 +362,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
             at += 1;
         }
         if self.core.set_routes(list.get(..count).unwrap_or(&[])) {
+            self.core.apply_routes(socket_set);
             Ok(())
         } else {
             Err(RouteTableFull)

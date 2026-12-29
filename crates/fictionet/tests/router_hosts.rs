@@ -944,20 +944,17 @@ fn assert_host_without_routes_refuses_off_subnet(
     world.hosts[1].net.set_routes(&[]).unwrap();
     world.tick(1);
     let taken_before = world.wire.taken();
-    udp_send_in_place(
-        &mut world.hosts[1].net,
-        ub,
-        (blackhole_v4, 9999),
-        b"no-host-route-v4",
-    )
-    .unwrap();
-    udp_send_in_place(
-        &mut world.hosts[1].net,
-        ub,
-        (blackhole_v6, 9999),
-        b"no-host-route-v6",
-    )
-    .unwrap();
+    for remote in [blackhole_v4, blackhole_v6] {
+        assert_eq!(
+            udp_send_in_place(
+                &mut world.hosts[1].net,
+                ub,
+                (remote, 9999),
+                b"no-host-route"
+            ),
+            Err(UdpSendError::Unaddressable)
+        );
+    }
     for _ in 0..10 {
         world.tick(2);
     }
@@ -965,11 +962,6 @@ fn assert_host_without_routes_refuses_off_subnet(
         world.wire.taken(),
         taken_before,
         "host with no route must not emit packets onto the router"
-    );
-    let b_err = world.hosts[1].net.udp_mut(ub).take_error().unwrap();
-    assert!(
-        b_err.is_some(),
-        "host with no route must record UDP send refusal"
     );
 }
 

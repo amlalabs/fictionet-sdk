@@ -236,7 +236,7 @@ fn accept_settings_directed_broadcast() {
     let sent = poll(&mut net, &mut wire, 1);
     assert_eq!((arps(&sent), ipv4s(&sent)), (vec![], vec![([255; 6], 127)]));
     // It is on no network now, and there is no route.
-    to(&mut net, 255).unwrap();
+    assert_eq!(to(&mut net, 255), Err(UdpSendError::Unaddressable));
     let sent = poll(&mut net, &mut wire, 2);
     assert_eq!((arps(&sent), ipv4s(&sent)), (vec![], vec![]));
 }

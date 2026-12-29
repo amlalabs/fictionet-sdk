@@ -319,9 +319,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     /// Says which routers lead to addresses outside this network's own cable, in place of
     /// the routes it had.
     ///
-    /// [`Route`] has an example. The change counts from the next [`poll`](Self::poll)
-    /// or [`connect`](Self::connect). When there are several routes to everything, the first
-    /// is used, and the next one if its router does not answer.
+    /// [`Route`] has an example. The routes count at once, also for what already waits to
+    /// be sent: it stays, and goes by them at the next [`poll`](Self::poll). When there are
+    /// several routes to everything, the first is used, and the next one if its router does
+    /// not answer.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -347,7 +348,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a router's address is a
     /// loopback, multicast or IPv6 unspecified one.
     pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
-        self.iface.set_routes(routes)
+        self.iface.set_routes(routes, &mut self.sockets)
     }
 
     /// Which of its own addresses this network would send from to reach `destination`.
@@ -698,7 +699,6 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     ) -> Result<TcpStream, ConnectError> {
         let remote = remote.into();
         let local = local.into();
-        self.iface.core_mut().apply_routes(&mut self.sockets);
         let Ok(h) = self.sockets.add_tcp() else {
             return Err(ConnectError::Full);
         };

@@ -943,8 +943,9 @@ where
     /// Sends `data` as one datagram to `to`, at the next [`poll`](super::Net::poll).
     ///
     /// `to` is an address and a port, or the [`UdpMetadata`] of a datagram that you answer.
-    /// `Ok` means that the datagram waits to be sent, not that it arrives. If no route leads
-    /// there, the poll drops it, and [`take_error`](Self::take_error) tells.
+    /// `Ok` means that the datagram waits to be sent, not that it arrives. If the route there
+    /// goes away before the poll, the poll drops it, and [`take_error`](Self::take_error)
+    /// tells.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -963,9 +964,9 @@ where
     ///   later poll.
     /// - [`UdpSendError::TooLarge`]: the datagram is longer than can be sent whole. See
     ///   [the sizes](crate::guide::udp#sizes).
-    /// - [`UdpSendError::Unaddressable`]: the port is 0, the address names no machine, or this
-    ///   network can't send from the address: it has none of that kind, or not the one you
-    ///   named.
+    /// - [`UdpSendError::Unaddressable`]: the port is 0, the address names no other
+    ///   machine (`0.0.0.0`, `127.0.0.1`, `::1`), this network can't send from the address (it
+    ///   has none of that kind, or not the one you named), or no route leads there.
     /// - [`UdpSendError::InvalidHandle`]: the socket was closed.
     ///
     /// With [`DfMode::Do`](crate::socket::udp::DfMode::Do), `TooLarge` also counts what the

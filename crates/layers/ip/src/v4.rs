@@ -117,6 +117,11 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub(crate) fn any_ip_ours4(&self, destination: u32) -> bool {
+        self.any_ip_ours4_at(destination, self.now)
+    }
+
+    /// `any_ip_ours4` by the routes unexpired at `now`.
+    pub(crate) fn any_ip_ours4_at(&self, destination: u32, now: u64) -> bool {
         if !self.config.any_ip {
             return false;
         }
@@ -128,7 +133,7 @@ impl<M: Memory> Host<M> {
             self.routes4_len,
             self.default4,
             destination,
-            self.now,
+            now,
         ) else {
             return false;
         };

@@ -11,12 +11,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
-use fictionet_net::address::{HardwareAddress, Ipv6Address};
+use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
+use fictionet_net::{Limits, Net, OwnedNet, Route, UdpMetadata};
 
 /// A bare IP link that keeps the packets sent.
 #[derive(Default)]
@@ -132,6 +132,12 @@ fn two_sends(v6: bool) -> End {
     net.set_any_ip(true);
     let mut now = 0;
     hold(&mut net, v6, &[1]);
+    // The way to the peer from an address that is on no network of the host.
+    net.set_routes(&[
+        Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 3)),
+        Route::new_ipv6_gateway(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 3)),
+    ])
+    .unwrap();
     run(&mut net, &mut link, &mut now, 10);
     link.sent.clear();
     let s = net.bind_udp(1000).unwrap();

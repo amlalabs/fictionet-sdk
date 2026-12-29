@@ -257,6 +257,7 @@ fn main() -> Result<(), Error> {
 | `tcp_nagle_disable`, `SOF_KEEPALIVE` | `set_options(options.nagle(false))?` or `.keep_alive(..)`, `options` from `options()?` |
 | `udp_new` + `udp_bind` | `net.bind_udp(port)?` |
 | `udp_sendto` | `net.udp_mut(&socket).send_to(data, (address, port))?` |
+| `ERR_RTE` from `udp_sendto` | `Err(UdpSendError::Unaddressable)` from `send_to` |
 | `udp_recv` callback | after a poll, `net.udp_mut(&socket).recv_from(..)` or `recv_from_with(..)` |
 | `udp_remove` | `net.close(socket)?` |
 | `udp_connect`, `udp_disconnect` | none yet: pass the remote to each send, and check the sender of each datagram |
