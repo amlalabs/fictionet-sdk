@@ -56,138 +56,62 @@ def http1.encoder.Encoder.head
       ok (http1.encoder.Sending.UntilClose, false)
   if b
   then
-    let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
-    let («section», s2) ← http1.head.written_section s1 self.count
-    let s3 ← http1.class.part out 0#usize self.filled
-    let a := to_slice_mut_back s2
-    let s4 ← lift (Array.to_slice a)
-    let head ← http1.send.Headers.new s3 s4 self.count «section»
-    let n ← http1.send.Names.build self.head_names head
-    let facts ←
-      http1.encoder.Encoder.head_facts sendKnowledgeInst
-        { self with state := s, rows := a, head_names := n } head n context
-        kind
-    let b1 ←
-      match kind with
-      | http1.head.BodyKind.None => ok false
-      | http1.head.BodyKind.Tunnel => ok false
-      | http1.head.BodyKind.Switched => ok false
-      | http1.head.BodyKind.Chunked => ok true
-      | http1.head.BodyKind.UntilClose => ok false
-      | http1.head.BodyKind.Length _ => ok false
-    let k ←
-      if facts.valid && b1
-      then http1.send.Kept.keep self.accepted head
-      else ok self.accepted
-    let section1 ←
-      lift (core.num.Usize.wrapping_sub self.filled self.start_end)
-    if (¬ facts.valid) || (section1 > self.limits.max_header)
+    let i := Slice.len out
+    let i1 ← lift (core.num.Usize.saturating_sub i self.filled)
+    let s1 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
+    let i2 := Slice.len s1
+    if i1 < i2
     then
       let (r, self1) ←
-        http1.encoder.Encoder.refuse sendKnowledgeInst
-          { self with state := s, rows := a, accepted := k, head_names := n }
-          http1.encoder.Refused.Invalid
+        http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
+          http1.encoder.Refused.Room
       ok (core.result.Result.Err r, self1, out)
     else
-      let s5 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
-      let (o, out1) ← http1.encoder.write out self.filled s5
-      match o with
-      | none =>
+      let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let («section», s3) ← http1.head.written_section s2 self.count
+      let s4 ← http1.class.part out 0#usize self.filled
+      let a := to_slice_mut_back s3
+      let s5 ← lift (Array.to_slice a)
+      let head ← http1.send.Headers.new s4 s5 self.count «section»
+      let n ← http1.send.Names.build self.head_names head
+      let facts ←
+        http1.encoder.Encoder.head_facts sendKnowledgeInst
+          { self with state := s, rows := a, head_names := n } head n context
+          kind
+      let b1 ←
+        match kind with
+        | http1.head.BodyKind.None => ok false
+        | http1.head.BodyKind.Tunnel => ok false
+        | http1.head.BodyKind.Switched => ok false
+        | http1.head.BodyKind.Chunked => ok true
+        | http1.head.BodyKind.UntilClose => ok false
+        | http1.head.BodyKind.Length _ => ok false
+      let k ←
+        if facts.valid && b1
+        then http1.send.Kept.keep self.accepted head
+        else ok self.accepted
+      let section1 ←
+        lift (core.num.Usize.wrapping_sub self.filled self.start_end)
+      if (¬ facts.valid) || (section1 > self.limits.max_header)
+      then
         let (r, self1) ←
           http1.encoder.Encoder.refuse sendKnowledgeInst
             { self with state := s, rows := a, accepted := k, head_names := n }
-            http1.encoder.Refused.Room
-        ok (core.result.Result.Err r, self1, out1)
-      | some «end» =>
-        match kind with
-        | http1.head.BodyKind.None =>
-          ok (core.result.Result.Ok «end»,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Idle,
-                filled := 0#usize,
-                count := 0#usize,
-                rows := a,
-                accepted := k,
-                head_names := n,
-                allow_content := facts.allow_content,
-                need_content := facts.need_content,
-                saw_content := false,
-                trace := facts.trace,
-                has_clock := facts.has_clock
-            }, out1)
-        | http1.head.BodyKind.Tunnel =>
-          ok (core.result.Result.Ok «end»,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Idle,
-                filled := 0#usize,
-                count := 0#usize,
-                rows := a,
-                accepted := k,
-                head_names := n,
-                allow_content := facts.allow_content,
-                need_content := facts.need_content,
-                saw_content := false,
-                trace := facts.trace,
-                has_clock := facts.has_clock
-            }, out1)
-        | http1.head.BodyKind.Switched =>
-          ok (core.result.Result.Ok «end»,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Idle,
-                filled := 0#usize,
-                count := 0#usize,
-                rows := a,
-                accepted := k,
-                head_names := n,
-                allow_content := facts.allow_content,
-                need_content := facts.need_content,
-                saw_content := false,
-                trace := facts.trace,
-                has_clock := facts.has_clock
-            }, out1)
-        | http1.head.BodyKind.Chunked =>
-          ok (core.result.Result.Ok «end»,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Chunked,
-                filled := 0#usize,
-                count := 0#usize,
-                rows := a,
-                accepted := k,
-                head_names := n,
-                allow_content := facts.allow_content,
-                need_content := facts.need_content,
-                saw_content := false,
-                trace := facts.trace,
-                has_clock := facts.has_clock
-            }, out1)
-        | http1.head.BodyKind.UntilClose =>
-          ok (core.result.Result.Ok «end»,
-            {
-              self
-                with
-                state := http1.encoder.Sending.UntilClose,
-                filled := 0#usize,
-                count := 0#usize,
-                rows := a,
-                accepted := k,
-                head_names := n,
-                allow_content := facts.allow_content,
-                need_content := facts.need_content,
-                saw_content := false,
-                trace := facts.trace,
-                has_clock := facts.has_clock
-            }, out1)
-        | http1.head.BodyKind.Length length =>
-          match length with
-          | 0#uscalar =>
+            http1.encoder.Refused.Invalid
+        ok (core.result.Result.Err r, self1, out)
+      else
+        let s6 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
+        let (o, out1) ← http1.encoder.write out self.filled s6
+        match o with
+        | none =>
+          let (r, self1) ←
+            http1.encoder.Encoder.refuse sendKnowledgeInst
+              { self with state := s, rows := a, accepted := k, head_names := n
+              } http1.encoder.Refused.Room
+          ok (core.result.Result.Err r, self1, out1)
+        | some «end» =>
+          match kind with
+          | http1.head.BodyKind.None =>
             ok (core.result.Result.Ok «end»,
               {
                 self
@@ -204,12 +128,12 @@ def http1.encoder.Encoder.head
                   trace := facts.trace,
                   has_clock := facts.has_clock
               }, out1)
-          | _ =>
+          | http1.head.BodyKind.Tunnel =>
             ok (core.result.Result.Ok «end»,
               {
                 self
                   with
-                  state := (http1.encoder.Sending.Length length),
+                  state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
                   rows := a,
@@ -221,6 +145,93 @@ def http1.encoder.Encoder.head
                   trace := facts.trace,
                   has_clock := facts.has_clock
               }, out1)
+          | http1.head.BodyKind.Switched =>
+            ok (core.result.Result.Ok «end»,
+              {
+                self
+                  with
+                  state := http1.encoder.Sending.Idle,
+                  filled := 0#usize,
+                  count := 0#usize,
+                  rows := a,
+                  accepted := k,
+                  head_names := n,
+                  allow_content := facts.allow_content,
+                  need_content := facts.need_content,
+                  saw_content := false,
+                  trace := facts.trace,
+                  has_clock := facts.has_clock
+              }, out1)
+          | http1.head.BodyKind.Chunked =>
+            ok (core.result.Result.Ok «end»,
+              {
+                self
+                  with
+                  state := http1.encoder.Sending.Chunked,
+                  filled := 0#usize,
+                  count := 0#usize,
+                  rows := a,
+                  accepted := k,
+                  head_names := n,
+                  allow_content := facts.allow_content,
+                  need_content := facts.need_content,
+                  saw_content := false,
+                  trace := facts.trace,
+                  has_clock := facts.has_clock
+              }, out1)
+          | http1.head.BodyKind.UntilClose =>
+            ok (core.result.Result.Ok «end»,
+              {
+                self
+                  with
+                  state := http1.encoder.Sending.UntilClose,
+                  filled := 0#usize,
+                  count := 0#usize,
+                  rows := a,
+                  accepted := k,
+                  head_names := n,
+                  allow_content := facts.allow_content,
+                  need_content := facts.need_content,
+                  saw_content := false,
+                  trace := facts.trace,
+                  has_clock := facts.has_clock
+              }, out1)
+          | http1.head.BodyKind.Length length =>
+            match length with
+            | 0#uscalar =>
+              ok (core.result.Result.Ok «end»,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Idle,
+                    filled := 0#usize,
+                    count := 0#usize,
+                    rows := a,
+                    accepted := k,
+                    head_names := n,
+                    allow_content := facts.allow_content,
+                    need_content := facts.need_content,
+                    saw_content := false,
+                    trace := facts.trace,
+                    has_clock := facts.has_clock
+                }, out1)
+            | _ =>
+              ok (core.result.Result.Ok «end»,
+                {
+                  self
+                    with
+                    state := (http1.encoder.Sending.Length length),
+                    filled := 0#usize,
+                    count := 0#usize,
+                    rows := a,
+                    accepted := k,
+                    head_names := n,
+                    allow_content := facts.allow_content,
+                    need_content := facts.need_content,
+                    saw_content := false,
+                    trace := facts.trace,
+                    has_clock := facts.has_clock
+                }, out1)
   else
     let (r, self1) ←
       http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }

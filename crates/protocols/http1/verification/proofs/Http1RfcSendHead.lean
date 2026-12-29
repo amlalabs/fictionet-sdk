@@ -2,6 +2,7 @@ import Http1RfcContentLength
 import Http1RfcHeadFields
 import Http1RfcSendBody
 import Http1RfcSendHead.ResponseSpecs
+import OctetsProofs
 
 /-! # The head the encoder sends: its framing fields
 
@@ -420,6 +421,8 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
   case Head =>
     unfold http1.encoder.Encoder.head at h
     simp [hs, lift, Std.Array.to_slice_mut] at h
+    split at h
+    · simp [Http1Bridge.Encoder.refuse_eq] at h
     obtain ⟨⟨sec, s2⟩, hws, h⟩ := bind_ok_iff.mp h
     simp at h
     obtain ⟨s3, hpart, h⟩ := bind_ok_iff.mp h
@@ -479,6 +482,8 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
   case Head =>
     unfold http1.encoder.Encoder.head at h
     simp [hs, lift, Std.Array.to_slice_mut] at h
+    split at h
+    · simp [Http1Bridge.Encoder.refuse_eq] at h
     obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff.mp h
     try simp at h
     obtain ⟨s3, -, h⟩ := bind_ok_iff.mp h
@@ -568,11 +573,20 @@ theorem head_empty_ok (inst : http1.send.Knowledge K) {e : http1.encoder.Encoder
       eb.state = kindState kind := by
   have hsec' : ¬ e.limits.max_header < core.num.Usize.wrapping_sub e.filled e.start_end := by
     scalar_tac
+  have fits := (Http1Rfc.SendBody.write_some hw).2.2
+  have room : ¬ core.num.Usize.saturating_sub o.len e.filled <
+      (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])).len := by
+    simp only [UScalar.lt_equiv, OctetsProofs.usize_saturating_sub_val, Slice.len_val]
+    change ¬ o.val.length - e.filled.val <
+      (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])).val.length
+    simp only [Http1Bridge.Encoder.to_slice_val, Array.make_val, List.length_cons,
+      List.length_nil] at fits ⊢
+    omega
   rw [hc] at hfacts
   unfold http1.encoder.Encoder.head
   rcases hkind with rfl | rfl <;>
   · simp only [hst, lift, Std.Array.to_slice_mut, hc, written_section_zero, hp, headers_new_eq, hn,
-      head_facts_response_eq, hfacts, hv, hw, hsec', bind_ok, ↓reduceIte,
+      head_facts_response_eq, hfacts, hv, hw, hsec', room, bind_ok, ↓reduceIte,
       Aeneas.Std.uncurry_apply_pair]
     rw [show (true && false) = false from rfl,
       show (decide (¬ True) || decide False) = false from rfl]

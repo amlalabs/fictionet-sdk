@@ -55,42 +55,32 @@ def http1.encoder.Encoder.finish
         ok (http1.encoder.Sending.UntilClose, false)
     if b
     then
-      let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
-      let («section», s2) ← http1.head.written_section s1 self.count
-      let s3 ← http1.class.part out 0#usize self.filled
-      let a := to_slice_mut_back s2
-      let s4 ← lift (Array.to_slice a)
-      let trailers ← http1.send.Headers.new s3 s4 self.count «section»
-      let n ← http1.send.Names.build self.trailer_names trailers
-      let h ← http1.send.Kept.view self.accepted
-      let b1 ←
-        http1.send.trailers_ok sendKnowledgeInst self.knowledge h
-          self.head_names trailers n (self.request, self.trace, self.has_clock)
-      if b1
+      let i := Slice.len out
+      let i1 ← lift (core.num.Usize.saturating_sub i self.filled)
+      let s1 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
+      let i2 := Slice.len s1
+      if i1 < i2
       then
-        match s with
-        | http1.encoder.Sending.Idle =>
-          ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Idle,
-                rows := a,
-                trailer_names := n
-            }, out)
-        | http1.encoder.Sending.Head =>
-          ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Head,
-                rows := a,
-                trailer_names := n
-            }, out)
-        | http1.encoder.Sending.Length i =>
-          match i with
-          | 0#uscalar =>
-            ok (core.result.Result.Ok 0#usize,
+        ok (core.result.Result.Err http1.encoder.Refused.Room,
+          { self with state := s }, out)
+      else
+        let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+        let («section», s3) ← http1.head.written_section s2 self.count
+        let s4 ← http1.class.part out 0#usize self.filled
+        let a := to_slice_mut_back s3
+        let s5 ← lift (Array.to_slice a)
+        let trailers ← http1.send.Headers.new s4 s5 self.count «section»
+        let n ← http1.send.Names.build self.trailer_names trailers
+        let h ← http1.send.Kept.view self.accepted
+        let b1 ←
+          http1.send.trailers_ok sendKnowledgeInst self.knowledge h
+            self.head_names trailers n (self.request, self.trace,
+            self.has_clock)
+        if b1
+        then
+          match s with
+          | http1.encoder.Sending.Idle =>
+            ok (core.result.Result.Err http1.encoder.Refused.Invalid,
               {
                 self
                   with
@@ -98,79 +88,99 @@ def http1.encoder.Encoder.finish
                   rows := a,
                   trailer_names := n
               }, out)
-          | _ =>
+          | http1.encoder.Sending.Head =>
             ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-              { self with state := s, rows := a, trailer_names := n }, out)
-        | http1.encoder.Sending.Chunked =>
-          let s5 ←
-            lift (Array.to_slice
-              (Array.make 5#usize [ 48#u8, 13#u8, 10#u8, 13#u8, 10#u8 ]))
-          let (o, out1) ← http1.encoder.write out 0#usize s5
-          match o with
-          | none =>
-            ok (core.result.Result.Err http1.encoder.Refused.Room,
               {
                 self
                   with
-                  state := http1.encoder.Sending.Chunked,
+                  state := http1.encoder.Sending.Head,
                   rows := a,
                   trailer_names := n
-              }, out1)
-          | some «end» =>
-            ok (core.result.Result.Ok «end»,
+              }, out)
+          | http1.encoder.Sending.Length i3 =>
+            match i3 with
+            | 0#uscalar =>
+              ok (core.result.Result.Ok 0#usize,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Idle,
+                    rows := a,
+                    trailer_names := n
+                }, out)
+            | _ =>
+              ok (core.result.Result.Err http1.encoder.Refused.Invalid,
+                { self with state := s, rows := a, trailer_names := n }, out)
+          | http1.encoder.Sending.Chunked =>
+            let s6 ←
+              lift (Array.to_slice
+                (Array.make 5#usize [ 48#u8, 13#u8, 10#u8, 13#u8, 10#u8 ]))
+            let (o, out1) ← http1.encoder.write out 0#usize s6
+            match o with
+            | none =>
+              ok (core.result.Result.Err http1.encoder.Refused.Room,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Chunked,
+                    rows := a,
+                    trailer_names := n
+                }, out1)
+            | some «end» =>
+              ok (core.result.Result.Ok «end»,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Idle,
+                    rows := a,
+                    trailer_names := n
+                }, out1)
+          | http1.encoder.Sending.Chunk =>
+            ok (core.result.Result.Err http1.encoder.Refused.Invalid,
               {
                 self
                   with
-                  state := http1.encoder.Sending.Idle,
+                  state := http1.encoder.Sending.Chunk,
                   rows := a,
                   trailer_names := n
-              }, out1)
-        | http1.encoder.Sending.Chunk =>
+              }, out)
+          | http1.encoder.Sending.Trailers =>
+            let s6 ←
+              lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
+            let (o, out1) ← http1.encoder.write out self.filled s6
+            match o with
+            | none =>
+              ok (core.result.Result.Err http1.encoder.Refused.Room,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Trailers,
+                    rows := a,
+                    trailer_names := n
+                }, out1)
+            | some «end» =>
+              ok (core.result.Result.Ok «end»,
+                {
+                  self
+                    with
+                    state := http1.encoder.Sending.Idle,
+                    filled := 0#usize,
+                    count := 0#usize,
+                    rows := a,
+                    trailer_names := n
+                }, out1)
+          | http1.encoder.Sending.UntilClose =>
+            ok (core.result.Result.Err http1.encoder.Refused.Invalid,
+              {
+                self
+                  with
+                  state := http1.encoder.Sending.UntilClose,
+                  rows := a,
+                  trailer_names := n
+              }, out)
+        else
           ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            {
-              self
-                with
-                state := http1.encoder.Sending.Chunk,
-                rows := a,
-                trailer_names := n
-            }, out)
-        | http1.encoder.Sending.Trailers =>
-          let s5 ←
-            lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
-          let (o, out1) ← http1.encoder.write out self.filled s5
-          match o with
-          | none =>
-            ok (core.result.Result.Err http1.encoder.Refused.Room,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Trailers,
-                  rows := a,
-                  trailer_names := n
-              }, out1)
-          | some «end» =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Idle,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  trailer_names := n
-              }, out1)
-        | http1.encoder.Sending.UntilClose =>
-          ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            {
-              self
-                with
-                state := http1.encoder.Sending.UntilClose,
-                rows := a,
-                trailer_names := n
-            }, out)
-      else
-        ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-          { self with state := s, rows := a, trailer_names := n }, out)
+            { self with state := s, rows := a, trailer_names := n }, out)
     else
       match s with
       | http1.encoder.Sending.Idle =>
