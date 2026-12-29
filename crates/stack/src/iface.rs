@@ -417,7 +417,10 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     ) -> Instant {
         let eff = self.advance_time(timestamp);
         socket_set.tcp.now = self.stack.last_now();
-        socket_set.tcp.host.set_micros(eff.total_micros() as u64);
+        // Before zero the milliseconds stand at zero, and so do these.
+        let micros = eff.total_micros();
+        let micros = if micros < 0 { 0 } else { micros as u64 };
+        socket_set.tcp.host.set_micros(micros);
         eff
     }
 

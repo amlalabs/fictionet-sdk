@@ -22,9 +22,9 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {TM UM TE B G C O UE U P Rows Addr : Type}
 
-/-- The interface's clock as TCP is given it: in microseconds. -/
+/-- The interface's clock as TCP is given it: in microseconds, and zero before the time zero. -/
 abbrev _root_.fictionet_stack.iface.InterfaceOf.clockMicros (self : ifaceOn! lm R MB) : U64 :=
-  IScalar.hcast .U64 self.now.micros
+  if self.now.micros < 0#i64 then 0#u64 else IScalar.hcast .U64 self.now.micros
 
 /-- The socket set with its TCP table's clock at `now` and TCP's microseconds at `micros`, the rest as
 it was. -/
@@ -70,8 +70,8 @@ theorem advance_clocks_eq (tcp : sockets.TcpMemory TM TE B G C O)
       ok (eff, self1, clockedSockets ss self1.stack.last_now self1.clockMicros)) := by
   unfold iface.InterfaceOf.advance_clocks Stack.impl.last_now
   refine Library.bind_congr_of_ok fun ⟨eff, timed⟩ advanced => ?_
-  simp only [Std.bind_ok, Std.uncurry_apply_pair, StackTime.total_micros_eq, TcpTop.set_micros, lift,
-    iface.InterfaceOf.clockMicros, advance_time_gives_now advanced]
+  simp only [Std.bind_ok, Std.uncurry_apply_pair, StackTime.total_micros_eq, TcpTop.set_micros,
+    ← apply_ite (Result.ok (α := U64)), iface.InterfaceOf.clockMicros, advance_time_gives_now advanced]
 
 /-- What `advance_clocks` returns when `advance_time` returned `(eff, self1)`. -/
 theorem advance_clocks_ok {tcp : sockets.TcpMemory TM TE B G C O}

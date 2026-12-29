@@ -68,12 +68,15 @@ def iface.InterfaceOf.advance_clocks
       timestamp
   let i ←
     Stack.impl.last_now fictionet_layer_linkmemoryMemoryInst self1.stack
-  let i1 ← time.Instant.total_micros eff
-  let i2 ← lift (IScalar.hcast .U64 i1)
+  let micros ← time.Instant.total_micros eff
+  let micros1 ←
+    if micros < 0#i64
+    then ok 0#u64
+    else ok (IScalar.hcast .U64 micros)
   let t ←
     fictionet_layer_tcp.Tcp.set_micros
       socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
-      socket_set.tcp.host i2
+      socket_set.tcp.host micros1
   ok (eff, self1,
     { socket_set with tcp := { socket_set.tcp with host := t, now := i } })
 
