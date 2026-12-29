@@ -22,6 +22,7 @@ import IpLayer.Top.Runs.QuietEnd4
    preserving empty-route, no-tie, and IPv6 route-cache cleanliness projections. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerPmtu IpLayerBuild
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -34,7 +35,7 @@ namespace StackGlue.Poll
 
 section RoutedLiftBase
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-! ## Section 1: `RoutedPaths` static-view, eviction, and cache lemmas -/
 

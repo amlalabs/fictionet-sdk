@@ -26,6 +26,7 @@ were given.
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -35,7 +36,7 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-private theorem configure_keeps {R MB : Usize} (set) : ConfigureKeepsIp lm R MB (ProgramSetIs set) :=
+private theorem configure_keeps {im : IpMemory} (set) : ConfigureKeepsIp lm im (ProgramSetIs set) :=
   fun _ _ _ _ _ _ _ _ ran held => (stack_configure_keeps_program_set ran).trans held
 
 variable {p : PublicProfile}
@@ -49,9 +50,9 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
       | .anyIp on => programSet { before.ifaceState.stack.ip.host with
           config := { before.ifaceState.stack.ip.host.config with any_ip := on } }
       | _ => programSet before.ifaceState.stack.ip.host := by
-  have keep := programSetKeeper (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
-  have configure := configure_keeps (lm := p.link) (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)
-  have deferral {medium} : DeferralKeeps medium (ProgramSetIs (R := p.R) (MB := p.MB) (programSet before.ifaceState.stack.ip.host)) :=
+  have keep := programSetKeeper (im := p.ip) (programSet before.ifaceState.stack.ip.host)
+  have configure := configure_keeps (lm := p.link) (im := p.ip) (programSet before.ifaceState.stack.ip.host)
+  have deferral {medium} : DeferralKeeps medium (ProgramSetIs (im := p.ip) (programSet before.ifaceState.stack.ip.host)) :=
     fun _ _ _ _ _ told => ((SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws told)).settled).keeps_program_set
   cases call
   case poll ran => exact poll_keeps_ip_property keep deferral ran (configure.begun rfl)
@@ -72,7 +73,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
     · exact taken
     · exact tell_ip_addrs_keeps_ip_property keep.toIpPullKeeper tells taken
-  case setRoutes ran => exact congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
+  case setRoutes ran => exact congrArg (fun s : stackOn! p.link p.ip => programSet s.ip.host) (set_routes_frame ran).1
   case applyRoutes waits ran =>
     exact configure.interface (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1) rfl
   case setAnyIp ran => exact (stack_set_any_ip_six_fit (StackEffect.set_any_ip_ran ran).1).settled.programSet_eq
@@ -84,7 +85,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
-    exact (congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) same).symm
+    exact (congrArg (fun s : stackOn! p.link p.ip => programSet s.ip.host) same).symm
   case setReassemblyTimeout ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     change programSet _ = programSet _
@@ -100,7 +101,7 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
       exact kept
   case learnNeighbour4 ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
-    have kept := congrArg (fun s : stackOn! p.link p.R p.MB => programSet s.ip.host) (stack_learn_neighbour4_frame took)
+    have kept := congrArg (fun s : stackOn! p.link p.ip => programSet s.ip.host) (stack_learn_neighbour4_frame took)
     exact kept
   case connect ran =>
     have kept := congrArg (fun i : p.Iface => programSet i.stack.ip.host) (StackEffect.tcpSockets_connect_frame
@@ -121,13 +122,13 @@ theorem PublicCall.keeps_groups {before after : p.State} {m : PublicModel p} (ca
 
 /-- A group call leaves `any_ip`. -/
 private theorem group_keeps_any_ip {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {call : IpLayerTop.MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+    {call : IpLayerTop.MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
     (ran : call.run before.ifaceState.stack = ok (answer, next)) :
     next.ip.host.config.any_ip = before.ifaceState.stack.ip.host.config.any_ip := by
   have live := reached.lower.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) live ran
   unfold MulticastKept at kept
-  have same := congrArg (fun s : stackOn! p.link p.R p.MB => s.ip.host.config.any_ip) kept
+  have same := congrArg (fun s : stackOn! p.link p.ip => s.ip.host.config.any_ip) kept
   exact same
 
 /-- **`any_ip` after a public call.** -/

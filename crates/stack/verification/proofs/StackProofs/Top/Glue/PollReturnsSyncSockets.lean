@@ -14,6 +14,7 @@ The address list goes through the caller's memory, `UdpMemory::set_addresses`. `
 says that this returns. Both storage forms of the repository have it, on the heap and borrowed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerRfc
 
 set_option autoImplicit false
@@ -23,11 +24,11 @@ namespace StackGlue.Poll
 /-- The caller's memory takes a list of addresses. -/
 def AddressesSet (p : PublicProfile) : Prop := ∀ old new, ∃ kept, p.udp.set_addresses old new = ok kept
 
-theorem addressesSet_owned {D : Type} (R MB : Usize) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
-    AddressesSet (.owned R MB driver boot) := fun _ new => ⟨new, rfl⟩
+theorem addressesSet_owned {D : Type} (im : IpMemory) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
+    AddressesSet (.owned im driver boot) := fun _ new => ⟨new, rfl⟩
 
-theorem addressesSet_borrowed {D : Type} (R MB : Usize) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
-    AddressesSet (.borrowed R MB driver boot) := fun _ new => ⟨new, rfl⟩
+theorem addressesSet_borrowed {D : Type} (ip : _root_.Ip.Calls.IpMemory) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
+    AddressesSet (.borrowed ip driver boot) := fun _ new => ⟨new, rfl⟩
 
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {one : p.TcpTable}
 
@@ -131,7 +132,7 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
 
 /-- UDP takes the settings of an interface. -/
 theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads UdpMem m.udpRows us.udp) (set : AddressesSet p)
-    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.udp s us s.stack.sources s.stack.addresses = ok next ∧
+    (s : p.Iface) : ∃ next, iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp s us s.stack.sources s.stack.addresses = ok next ∧
       UdpLayerTop.TableReads UdpMem m.udpRows next.udp := by
   obtain ⟨kept, keeps⟩ := set us.udp.addresses s.stack.addresses
   obtain ⟨checked, checks, after⟩ := UdpLayerTop.udp_check_sources_reads p.storage.udpLayer.metas p.storage.udpLayer.rows
@@ -141,7 +142,7 @@ theorem copy_to_udp_returns {us : p.UdpTable} (table : UdpLayerTop.TableReads Ud
 
 /-- The sync of a changed interface. The poll that does it starts from the tables it leaves. -/
 theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
-    ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
+    ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
   obtain ⟨_, copy, table⟩ := copy_to_udp_returns tables.udp set s
   obtain ⟨kept, checked, keeps, checks, rfl⟩ := copy_to_udp_iff.1 copy
   obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
@@ -155,7 +156,7 @@ theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m s
       flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PollTables.sync_sockets {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
-    ∃ next, iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s ss = ok next := by
+    ∃ next, iface.InterfaceOf.sync_sockets p.link.mem p.ip.mem p.tcp p.udp s ss = ok next := by
   unfold iface.InterfaceOf.sync_sockets
   obtain ⟨needs, asks⟩ := needs_config_sync_returns ss.config_gen s.stack.config_gen
   simp only [StackEffect.config_gen_eq, asks, Std.bind_ok]

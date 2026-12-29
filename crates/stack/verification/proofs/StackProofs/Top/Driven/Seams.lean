@@ -10,6 +10,7 @@ UDP as the stack joins them, for the events of each layer's log (`LinkEv`,
 (`ipTakes`, `udpApi`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 open Machines Machines.Calls
 
@@ -59,9 +60,9 @@ abbrev UdpEv (Q X : Type) :=
     Unreachable Q X Refusal
 
 /-- IP as a layer of calls (the translated `Takes`). -/
-abbrev ipTakes (R MB : Usize) :=
+abbrev ipTakes (im : IpMemory) :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
-    (StackEffect.stackMem R MB)
+    (StackEffect.stackMem im)
 
 /-- UDP's own API: `Udp::call`, with the buffer it writes. -/
 def udpApi {UX UM UP UR UAD : Type} (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :

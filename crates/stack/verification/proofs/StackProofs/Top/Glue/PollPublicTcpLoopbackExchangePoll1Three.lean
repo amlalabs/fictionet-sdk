@@ -1,21 +1,20 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.ClockedSocketsSelf
-import StackProofs.Lemmas.StandardMessages
 
 /-! # First native bare-IP TCP poll with three allocated arena rows -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -46,18 +45,18 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
 structure BareIpLoopbackThreePoll1Outcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) where
   synTx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
     (some f.closedRow) serverPort clientPort
   clientReceiveReady : LoopbackClientSynAckRowReady synTx.rowAfter
-  iface1 : ifaceOn! lm R0 MB0
+  iface1 : ifaceOn! lm im
   synFrame : Slice U8
   ss1 : AppVecSockets
   ipDatagram : FictionetSpec.Ip.Ipv4Datagram
   poll1 :
-    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1)
   quiet1 : BareIpLoopbackStackQuiet iface1.stack
@@ -107,7 +106,7 @@ the reached native three-slot fixture with its original closed-slot timer. -/
 theorem bare_ip_loopback_three_tcp_poll1
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort)
     (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR) :
@@ -183,12 +182,12 @@ theorem bare_ip_loopback_three_tcp_poll1
     (by rw [synTx.hostAfterEq]; exact opened.hostReportsOwed) synTx.prepareQuiet finish
   obtain ⟨ip1, synFrame, d, hFin, hQuiet1, hFLen, hEnc, hIhl, hTot, hTos, hId, hDf, hMf, hOff,
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
-  let iface1 : ifaceOn! lm R0 MB0 :=
+  let iface1 : ifaceOn! lm im :=
     { f.iface1 with stack := { f.iface1.stack with ip := ip1, turn := .Second } }
-  have hPoll1 : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  have hPoll1 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1) := by
-    have hAdv : iface.InterfaceOf.advance_time lm.mem f.iface1 loopbackZeroInstant =
+    have hAdv : iface.InterfaceOf.advance_time lm.mem im.mem f.iface1 loopbackZeroInstant =
         ok (loopbackZeroInstant, f.iface1) := by
       unfold iface.InterfaceOf.advance_time
       rw [hNow0]
@@ -233,14 +232,15 @@ theorem bare_ip_loopback_three_tcp_poll1
 
 /-- Construct the native three-slot interface and socket set, open both
 endpoints, then execute the first public poll and return its exact output. -/
-theorem bare_ip_loopback_three_tcp_construct_poll1 (room : StackEffect.LinkRoom arenas)
+theorem bare_ip_loopback_three_tcp_construct_poll1 (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
+    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16) (clientNonzero : clientPort ≠ 0#u16) :
-    ∃ (f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey)
+    ∃ (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey)
       (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort),
       f.closedRow.incarnation.timers.wake = seq.FAR ∧ Nonempty (BareIpLoopbackThreePoll1Outcome opened) := by
-  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake room sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
+  obtain ⟨f, wake⟩ := bare_ip_loopback_tcp_three_fixture_with_wake room ipRoom waiting sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_three f serverPort clientPort serverNonzero clientNonzero
   exact ⟨f, opened, wake, bare_ip_loopback_three_tcp_poll1 opened wake⟩
 

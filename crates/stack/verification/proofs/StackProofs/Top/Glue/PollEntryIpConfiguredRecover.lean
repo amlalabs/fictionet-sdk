@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 `wake`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -17,14 +18,14 @@ namespace StackGlue.Poll
 
 section OrdinaryOperations
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 namespace IpConfiguredControlAt
 
 variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
+  {ip : StackDriven.IpState im} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
 
 /-- Effective IPv4 next-hop lookup on a recovered state, honoring current IPv4
 addresses, default router, and nonempty installed IPv4 static routes. -/
@@ -35,7 +36,7 @@ theorem next_hop4_lookup
       LongestPrefixRoute4
         (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
+      Host.next_hop4_for_at (StackEffect.Tx.ipMem im) ip.host src dst tos now =
         ok (hop4Routed c e4 ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup live.inv.bounds src dst tos now
     (.of_off _ (by rw [live.inv.cfgEq]; exact live.inv.anyIpOff) _)
@@ -57,7 +58,7 @@ theorem next_hop6_lookup
       LongestPrefixRoute6
         (r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop6_at (StackEffect.Tx.ipMem R MB) ip.host dst now =
+      Host.next_hop6_at (StackEffect.Tx.ipMem im) ip.host dst now =
         ok ((hop6Of (staticGateway.getD c.gateway6) e6 dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup live.inv.bounds dst now
@@ -74,22 +75,22 @@ theorem next_hop6_lookup
 /-- Native `ipTakes.pull` step on `IpConfiguredControlAt`. -/
 theorem pull_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) (now : U64) :
-    (StackDriven.Prepare.ipTakes R MB).pull ip now = ok (.Nothing, ip) ∧
+    (StackDriven.Prepare.ipTakes im).pull ip now = ok (.Nothing, ip) ∧
     IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q :=
-  ⟨IpLayerSend.pull_spec (StackEffect.Tx.ipMem R MB) ip now, live⟩
+  ⟨IpLayerSend.pull_spec (StackEffect.Tx.ipMem im) ip now, live⟩
 
 /-- Native `Ip.wake` step on `IpConfiguredControlAt`: returns exact `WakePost`
 unconditionally, honoring nonempty routes, live IPv4/IPv6 owed ICMP, and live
 IPv4/IPv6 reassemblies. -/
 theorem wake_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) :
-    ∃ w : U64, WakePost (StackEffect.Tx.ipMem R MB) ip q w := by
+    ∃ w : U64, WakePost (StackEffect.Tx.ipMem im) ip q w := by
   obtain ⟨rCfg, hReasm⟩ := live.inv.reasm
-  obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem R MB) rCfg ip.reasm q.reasm hReasm
+  obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem im) rCfg ip.reasm q.reasm hReasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem R MB) ip (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
-    (let ⟨o, read, _⟩ := front_spec (StackEffect.Tx.ipMem R MB) ip.host.icmp q.owed live.inv.owed; ⟨o, read⟩)
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem im) ip (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
+    (let ⟨o, read, _⟩ := front_spec (StackEffect.Tx.ipMem im) ip.host.icmp q.owed live.inv.owed; ⟨o, read⟩)
   have hnil_iff := live.inv.owed.nil_iff
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun

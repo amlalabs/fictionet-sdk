@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Queue.FramesOwed
 carries no ICMP message, and keeps its state but for that clock step. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerSend IpLayerQueue
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines (callTime)
@@ -20,14 +21,14 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im}
   {st : IpEvolvedState} {p : Slice U8}
 
 /-- `host`, at `q`, is the host of `s` after the clock step of a call at `now`: it owes the same messages and counted
 the same errors. -/
 structure Entered (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (st : IpEvolvedState) (s : StackDriven.IpState R MB) (now : U64) (host : StackDifftest.StackHost R MB)
+    (st : IpEvolvedState) (s : StackDriven.IpState im) (now : U64) (host : StackDifftest.StackHost im)
     (q : Whole.State) : Prop where
   ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } q
   icmp : host.icmp = s.host.icmp
@@ -38,7 +39,7 @@ structure Entered (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List ro
 
 theorem enter_plain (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (now : U64) :
-    ∃ host q, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now) else ok s.host) =
+    ∃ host q, (if s.host.routes4_len != 0#usize then Host.set_now (ipMem im) s.host (callNow now) else ok s.host) =
       ok host ∧ Entered c e4 e6 r4 r6 st s now host q := by
   obtain ⟨host, q, -, entered, ready1, -, -, -, clock, -, -⟩ := routed_v4_enter base ready now
   obtain ⟨icmp, limit4, later⟩ : host.icmp = s.host.icmp ∧ host.limit4 = s.host.limit4 ∧ s.host.now.val ≤ host.now.val := by
@@ -66,7 +67,7 @@ theorem taken_plain (accepted : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) .u
 theorem upper_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (plain : TakenPacket (netsOf e4) p.val)
     (other : octet p.val 9 ≠ 1) (now : U64) :
-    ∃ proto dg host q, (ipTakes R MB).arrive s now (.Packet (.Ipv4 p .Unicast)) =
+    ∃ proto dg host q, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) =
         ok (.Up (.Upward (.Transport proto dg)), { s with host := host }) ∧
       proto.val = octet p.val 9 ∧ HandsUp4 c e4 e6 st.groups4 st.groups6 p .Unicast dg ∧
       Entered c e4 e6 r4 r6 st s now host q := by

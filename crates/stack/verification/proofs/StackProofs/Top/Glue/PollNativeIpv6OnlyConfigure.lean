@@ -18,6 +18,7 @@ The addresses asked for stand in the IP layer's table, none of them reported
 unique yet, and the link is what its own withdraw and install loops return. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link (Link)
 open IpLayerQueue IpLayerSix IpLayerSend IpLayerReconfig
 open FictionetSpec.Ip.Host
@@ -80,10 +81,10 @@ private theorem native_validate_ipv6_loop (addrs : Slice Cidr6)
 
 /-- Native address validation accepts an IPv6-only configuration with valid
 configured entries, independent of the effective MTU. -/
-theorem native_addrs_valid_ipv6_only {R MB : Usize} (addrs : Slice Cidr6)
+theorem native_addrs_valid_ipv6_only {im : IpMemory} (addrs : Slice Cidr6)
     (valid : ∀ e ∈ addrs.val, e.«prefix».val ≤ 128 ∧
       e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1) :
-    Ip.addrs_valid (ipMem R MB) (initEmptySlice Cidr4) addrs = ok true := by
+    Ip.addrs_valid (ipMem im) (initEmptySlice Cidr4) addrs = ok true := by
   have noV4 : Ip.addrs_valid_loop0 (initEmptySlice Cidr4) true 0#usize = ok true := by
     rw [Ip.addrs_valid_loop0]
     simp [initEmptySlice, Slice.len]

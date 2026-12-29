@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Refused
 ring of owed messages has room, the error goes at its end, or it has no first hop and the ring is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open IpLayerQueue (Owes)
@@ -22,8 +23,8 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB} {q : Whole.State}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im} {q : Whole.State}
   {most : Nat}
 
 /-- No rule forbids an error about a plain packet that carries no ICMP message (RFC 1122 3.2.2). -/
@@ -68,11 +69,11 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (unicast : dg.link = .Unicast)
     (plain : PlainPacket (netsOf e4) most dg.packet.val) (other : octet dg.packet.val 9 ≠ 1) (now : U64)
     {which : Refused} {why : V4Why} (reads : refusal_of why = ok (some (dg, which))) :
-    ∃ host owed, (ipTakes R MB).refused s now why = ok { s with host := host } ∧ Owes (ipMem R MB) host.icmp owed ∧
+    ∃ host owed, (ipTakes im).refused s now why = ok { s with host := host } ∧ Owes (ipMem im) host.icmp owed ∧
       host.now.val = max (callTime now) s.host.now.val ∧
       Leaves host dg.packet.val
         (Unreachable4 (unreachableCode which) dg.packet.val) q.owed owed := by
-  obtain ⟨at_, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+  obtain ⟨at_, _, tick⟩ := host_tick_val (ipMem im) s.host now
   obtain rfl := tick.host_eq
   have atCall : at_.val = max (callTime now) s.host.now.val := by rw [tick.eff_val, callTime]; omega
   have later : s.host.now.val ≤ at_.val := by omega
@@ -124,7 +125,7 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
     · rw [ready.inv.ringFrozen, State.messages, ready.inv.owed.messages] at full
       omega
     · have found := ((firstHop_back refused.inv stale plain 0#u8).2 _).mpr ⟨hop, is, rfl⟩
-      rw [show ({ s with host := host' } : StackDriven.IpState R MB).host.now = at_ from clock, ← dest, ← src] at found
+      rw [show ({ s with host := host' } : StackDriven.IpState im).host.now = at_ from clock, ← dest, ← src] at found
       exact no ⟨_, found⟩
   · exact .inl ⟨f, rfl, by cases which <;> exact answers, hopBack_of_routed refused.inv stale plain answers
       (fun b is => ⟨is.1, by have := is.2.2.2.2.2.2.1; have := plain.2.2.2.1; omega⟩) hops⟩

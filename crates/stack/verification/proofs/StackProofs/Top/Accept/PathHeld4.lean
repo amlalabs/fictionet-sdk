@@ -22,7 +22,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.S
 
 /-- IP's next hop for a path from an address the host holds is where its record sends the path. -/
 theorem Stood.goes4 (stood : Stood o s n state m g r) {view : IpHostView}
-    (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view) (held : view.holds4 source = true)
+    (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view) (held : view.holds4 source = true)
     {hop : U32} (goes : view.nextHop4 t source destination tos = some hop) :
     GoesTo s r t.val ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ (bytes4 hop) :=
   four_octets hop ▸ goes4_of_records stood.with_.reached stood.with_.records stood.with_.holds reads held goes

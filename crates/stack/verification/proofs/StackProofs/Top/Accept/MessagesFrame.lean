@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
 behind the messages that IP owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
 open FictionetSpec.Ip.Host
 open IpLayerQueue (Owes)
@@ -23,13 +24,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {p : PublicProfile} {m : PublicModel p} {s s' : stackOn! p.link p.R p.MB} {set set' : p.Sockets} {frame : Slice U8}
+variable {p : PublicProfile} {m : PublicModel p} {s s' : stackOn! p.link p.ip} {set set' : p.Sockets} {frame : Slice U8}
   {told : List PublicUdpHistoryItem} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {most : Nat} {owed : List StackBoundary.Frame}
 
 /-- Link hands up the IPv4 packet that came in the frame. -/
-def LinkHands {R MB : Usize} (stack : stackOn! lm R MB) (frame packet : Slice U8) : Prop :=
+def LinkHands {im : IpMemory} (stack : stackOn! lm im) (frame packet : Slice U8) : Prop :=
   ∃ link, lm.takes.arrive stack.link stack.last_now { bytes := frame } =
     ok (.Up (.Packet (.Ipv4 packet .Unicast)), link)
 
@@ -64,12 +65,12 @@ private theorem forNone_told {next : p.Sockets} {held : List (Nat × Nat)} {b : 
 
 theorem frame_left (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st)
     (on : PublicUdpOn m set.udp.udp told) (bare : s.link.medium = .Ip)
-    (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.R p.MB) s.ip.host.icmp owed)
+    (fits : frame.length ≤ s.link.receive_limit.val) (owes : Owes (ipMem p.ip) s.ip.host.icmp owed)
     (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
     (is : PlainEcho (netsOf e4) most frame.val ∨
       ForNone p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows (netsOf e4) most frame.val ∧
         ErrorsWithin s.ip.host.limit4 9)
-    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
+    (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s set frame = ok (s', set')) :
     ∃ owed', Left s.ip s'.ip s.last_now frame.val owed owed' := by
   obtain ⟨calls, made, went⟩ := deliver_frame_calls ran
   obtain ⟨_, up⟩ := link_hands_plain bare fits (by rcases is with echo | none_ <;> [exact echo.1.1; exact none_.1.1.1])

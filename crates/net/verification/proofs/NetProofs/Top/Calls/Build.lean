@@ -12,9 +12,11 @@ octets that has. The heap here is any that keeps the promise of
 `NetProofs/Acceptance/Heap.lean`, and may refuse any request. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open NetAccept (Event Fits Grows HeapLink HeapMemory Keeps NetLimits NewLinkMemory Owns Taken heapOf sizesOf)
+open NetAccept (Event Fits Grows HeapIp HeapLink HeapMemory Keeps NetLimits NewIpMemory NewLinkMemory Owns Taken heapOf
+  sizesOf)
 open fictionet_block.region (Borrowed)
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 open StackGlue.Poll
 open SameVec (thenOk)
 open Library (result_branch_ok result_branch_err result_residual_same)
@@ -27,19 +29,19 @@ universe u
 
 variable {A B D G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H B} {log : H → List Event}
   {later : fictionet_net.iface.heap.Heap G B} {g : G}
-  {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
-  {b : fictionet_net.net.builder.Builder A acquire R MB} {now : time.Instant}
+  {acquire : Bool} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
+  {b : fictionet_net.net.builder.Builder A acquire} {now : time.Instant}
 
 /-- `Builder::layout` refuses the device first, then answers what the limits' layout does. -/
 private theorem layout_cases (capable : driver.capabilities dev = ok caps) :
-    (¬ DeviceSuits R MB caps (macOf b.hardware) ∧
+    (¬ DeviceSuits caps (macOf b.hardware) ∧
         fictionet_net.net.builder.Builder.layout driver b dev = ok (.Err .Device)) ∨
-      (DeviceSuits R MB caps (macOf b.hardware) ∧ ∃ answer, Laid b.limits answer ∧
+      (DeviceSuits caps (macOf b.hardware) ∧ ∃ answer, Laid b.limits answer ∧
         fictionet_net.net.limits.Limits.layout b.limits = ok answer ∧
         fictionet_net.net.builder.Builder.layout driver b dev = ok (match answer with
           | .Ok need => .Ok need
           | .Err why => .Err (.Layout why))) := by
-  obtain ⟨takes, run, suits⟩ := takes_device_answers R MB caps (macOf b.hardware)
+  obtain ⟨takes, run, suits⟩ := takes_device_answers caps (macOf b.hardware)
   have station : fictionet_net.iface.station b.hardware = ok (macOf b.hardware) := by
     unfold fictionet_net.iface.station
     cases b.hardware <;> rfl
@@ -54,36 +56,42 @@ private theorem layout_cases (capable : driver.capabilities dev = ok caps) :
 
 /-- `Builder::on` with new heap memory: a start of the stack's theorem on it, unless the rows cannot be numbered. -/
 private theorem on_cases (grows : Grows later) (capable : driver.capabilities dev = ok caps)
-    (suits : DeviceSuits R MB caps (macOf b.hardware)) (taken : Taken b.limits) (fits : Fits b.limits)
-    {link} {g : G} {memory : HeapMemory B G} (newLink : NewLinkMemory b.limits link)
+    (suits : DeviceSuits caps (macOf b.hardware)) (taken : Taken b.limits) (fits : Fits b.limits)
+    {link ip} {g : G} {memory : HeapMemory B G}
+    (newLink : NewLinkMemory b.limits link) (newIp : NewIpMemory b.limits ip)
     (fresh : FreshMemory (sizesOf b.limits) g memory) :
-    let run := fictionet_net.net.builder.Builder.on later driver b link memory dev now
+    let run := fictionet_net.net.builder.Builder.on later driver b link ip memory dev now
     (¬ Numbered (sizesOf b.limits) ∧ run = ok (.Err .ArenasRefused, dev)) ∨
-      (Numbered (sizesOf b.limits) ∧ ∃ n : NetOf (heapOf acquire R MB driver grows), run = ok (.Ok n, dev) ∧
-        ∃ start : PublicNetStart (heapOf acquire R MB driver grows) (stateOf n dev),
-          Asked (p := heapOf acquire R MB driver grows) b link (sizesOf b.limits) memory dev now start) := by
-  obtain ⟨valid, places⟩ := (taken_iff _).mp taken
-  rcases interface_cases (lm := .owned) (arenas := link) capable b now with ⟨refused, _⟩ | ⟨_, on, interfaced⟩
-  · exact absurd ⟨new_link_memory_room newLink places, suits⟩ refused
+      (Numbered (sizesOf b.limits) ∧ ∃ n : NetOf (heapOf acquire driver grows), run = ok (.Ok n, dev) ∧
+        ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf n dev),
+          Asked (p := heapOf acquire driver grows) b link ip (sizesOf b.limits) memory dev now start) := by
+  obtain ⟨valid, places, packets, messages⟩ := (taken_iff _).mp taken
+  have octets := ((fits_iff _).mp fits).2.2.2
+  rcases interface_cases (lm := .owned) (im := .owned) (arenas := link) (ipArenas := ip) capable b now with
+    ⟨refused, _⟩ | ⟨_, on, interfaced⟩
+  · refine absurd ⟨new_link_memory_room newLink places, suits, packets, ?_⟩ refused
+    exact newIp.suits (by omega) octets (by unfold usedMtu StackDifftest.heldMtu; omega)
+      (by unfold usedMtu StackDifftest.heldMtu; omega)
   obtain ⟨made, setRun, some_⟩ := set_of_answers acquire later fresh ((fits_iff _).mp fits).1 (keysOf b)
   unfold fictionet_net.net.builder.Builder.on
-  rw [← LinkMemory.owned_is_translated B]
+  rw [← LinkMemory.owned_is_translated B, ← IpMemory.owned_is_translated B]
   simp only [sizes_run, interfaced, result_branch_ok, bind_ok, uncurry_apply_pair]
   cases made with
   | none => exact .inl ⟨fun rows => by simpa using some_.mpr ⟨valid, rows⟩, thenOk setRun rfl⟩
   | some set =>
-    refine .inr ⟨(some_.mp rfl).2, _, thenOk setRun rfl, made_is_start (p := heapOf acquire R MB driver grows) interfaced ?_⟩
+    refine .inr ⟨(some_.mp rfl).2, _, thenOk setRun rfl, made_is_start (p := heapOf acquire driver grows) interfaced
+      (newIp.waiting ▸ messages) ?_⟩
     rwa [owned_tcp] at setRun
 
 /-- With a number of octets it leaves when they are fewer than the limits need, and then too asks the heap nothing.
 With enough it does as without a number. -/
 theorem build_sized {heap : fictionet_net.iface.heap.Heap H Borrowed} {later : fictionet_net.iface.heap.Heap G Borrowed}
     (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) (h : H) (has : Usize) {sized}
+    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) (h : H) (has : Usize) {sized}
     (size : fictionet_net.net.limits.Limits.try_memory_bytes b.limits = ok sized) :
     let run := fictionet_net.net.builder.Builder.build_on driver heap later b (some has) h g dev now
-    (¬ DeviceSuits R MB caps (macOf b.hardware) → run = ok (.Err .Device, h, dev)) ∧
-      (DeviceSuits R MB caps (macOf b.hardware) → run = match sized with
+    (¬ DeviceSuits caps (macOf b.hardware) → run = ok (.Err .Device, h, dev)) ∧
+      (DeviceSuits caps (macOf b.hardware) → run = match sized with
         | .Err why => ok (.Err (.Layout why), h, dev)
         | .Ok needed => if has < needed then ok (.Err (.TooSmall needed), h, dev)
           else fictionet_net.net.builder.Builder.build_on driver heap later b none h g dev now) := by
@@ -108,24 +116,25 @@ theorem build_sized {heap : fictionet_net.iface.heap.Heap H Borrowed} {later : f
 
 /-- **`Builder::build_on` always answers** when it is given no number of octets, and leaves the device as it was. It
 checks the device, the limits and their layout in this order, and then asks the heap. When the heap refuses, it had less
-than the memory takes, and all it gave goes back. The network stands on new memory, its link's and its sockets', which
+than the memory takes, and all it gave goes back. The network stands on new memory, its link's, its IP's and its sockets', which
 owns every block the heap gave, and is a start of the stack's theorem on the user's settings, at the user's time. -/
 theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G) (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) (h : H) :
+    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) (h : H) :
     let run := fictionet_net.net.builder.Builder.build_on driver heap later b none h g dev now
     let cfg := sizesOf b.limits
-    (¬ DeviceSuits R MB caps (macOf b.hardware) ∧ run = ok (.Err .Device, h, dev)) ∨
-      (DeviceSuits R MB caps (macOf b.hardware) ∧
+    (¬ DeviceSuits caps (macOf b.hardware) ∧ run = ok (.Err .Device, h, dev)) ∨
+      (DeviceSuits caps (macOf b.hardware) ∧
         ((¬ Taken b.limits ∧ run = ok (.Err (.Layout .InvalidConfig), h, dev)) ∨
           (Taken b.limits ∧ ¬ Fits b.limits ∧ run = ok (.Err (.Layout .Overflow), h, dev)) ∨
           (Taken b.limits ∧ Fits b.limits ∧ ∃ cost, NetworkCost B b.limits cost ∧ ∃ h',
             (GaveUp heap log h h' cost ∧ run = ok (.Err .Allocation, h', dev)) ∨
-            ∃ (link : HeapLink) (memory : HeapMemory B G), NewLinkMemory b.limits link ∧ FreshMemory cfg g memory ∧
-              Holding heap log h h' cost (link, memory) (Owns (link, memory)) ∧
+            ∃ (link : HeapLink) (ip : HeapIp) (memory : HeapMemory B G), NewLinkMemory b.limits link ∧
+              NewIpMemory b.limits ip ∧ FreshMemory cfg g memory ∧
+              Holding heap log h h' cost ((link, ip), memory) (Owns ((link, ip), memory)) ∧
               ((¬ Numbered cfg ∧ run = ok (.Err .ArenasRefused, h', dev)) ∨
-                (Numbered cfg ∧ ∃ n : NetOf (heapOf acquire R MB driver grows), run = ok (.Ok n, h', dev) ∧
-                  ∃ start : PublicNetStart (heapOf acquire R MB driver grows) (stateOf n dev),
-                    Asked (p := heapOf acquire R MB driver grows) b link cfg memory dev now start))))) := by
+                (Numbered cfg ∧ ∃ n : NetOf (heapOf acquire driver grows), run = ok (.Ok n, h', dev) ∧
+                  ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf n dev),
+                    Asked (p := heapOf acquire driver grows) b link ip cfg memory dev now start))))) := by
   intro run cfg
   unfold run fictionet_net.net.builder.Builder.build_on
   rcases layout_cases (b := b) capable with ⟨refused, laidRun⟩ | ⟨suits, answer, laid, -, laidRun⟩ <;> rw [laidRun, bind_ok]
@@ -140,12 +149,12 @@ theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G) (capa
   have ⟨taken, fits, _⟩ := laid
   obtain ⟨cost, is, gives⟩ := owned_on_gives keeps later g acquire laid h
   refine .inr (.inr ⟨taken, fits, cost, is, ?_⟩)
-  rcases gives with ⟨⟨link, memory⟩, h', owned, ⟨newLink, fresh⟩, held⟩ | ⟨h', owned, gaveUp⟩ <;>
+  rcases gives with ⟨⟨⟨link, ip⟩, memory⟩, h', owned, ⟨⟨newLink, newIp⟩, fresh⟩, held⟩ | ⟨h', owned, gaveUp⟩ <;>
     simp only [sizes_run, result_branch_ok, bind_ok, owned]
   swap
   · exact ⟨h', .inl ⟨gaveUp, rfl⟩⟩
-  refine ⟨h', .inr ⟨link, memory, newLink, fresh, held, ?_⟩⟩
-  rcases on_cases (now := now) grows capable suits taken fits newLink fresh with ⟨many, ran⟩ | ⟨rows, n, ran, start⟩
+  refine ⟨h', .inr ⟨link, ip, memory, newLink, newIp, fresh, held, ?_⟩⟩
+  rcases on_cases (now := now) grows capable suits taken fits newLink newIp fresh with ⟨many, ran⟩ | ⟨rows, n, ran, start⟩
   · exact .inl ⟨many, thenOk ran rfl⟩
   · exact .inr ⟨rows, n, thenOk ran rfl, start⟩
 

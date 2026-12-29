@@ -105,6 +105,7 @@ import IpWork.RefusalEntranceCapacity
 import IpWork.TickCapacityFrame
 import IpWork.ReleaseActualCapacity
 import IpWork.PrepareActual
+import IpWork.ReassemblyRoom
 import IpWork.ClockCapacityFrame
 import IpWork.QueueFrontSizeFrame
 import IpWork.SettlementCapacityFrame

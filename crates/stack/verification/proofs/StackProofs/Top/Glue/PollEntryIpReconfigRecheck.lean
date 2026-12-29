@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpReconfigView
 both check them against one reading of the host, with `any_ip` on or off. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerSix IpLayerHost
 open IpLayerTop
 
@@ -12,11 +13,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The reading of the returned host is the rule's, for the check of an IPv6 message. -/
 theorem Apply6StaticTruncPost.recheck_view
-    {s s' : StackDriven.IpState R MB} {six : Configured6} {now : U64} {r6 : List routes.Route6}
+    {s s' : StackDriven.IpState im} {six : Configured6} {now : U64} {r6 : List routes.Route6}
     {fs : List StackBoundary.Frame}
     (post : Apply6StaticTruncPost { s with host := { s.host with six := six } } now r6 fs s')
     {c₀ : Config} {st : IpEvolvedState} (any : s.host.config.any_ip = st.anyIp)

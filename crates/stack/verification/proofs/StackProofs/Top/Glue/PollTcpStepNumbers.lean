@@ -4,6 +4,7 @@ import TcpLayer.Top.Join.HoldersSteps
 /-! # One TCP step of egress numbers no row -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
 
@@ -13,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 theorem TcpEgressCalls.numbered {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem)
     {first last : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {before after : Bool} (calls : TcpEgressCalls mem now first before last after) :
@@ -28,9 +29,9 @@ theorem TcpEgressCalls.numbered {mem : fictionet_layer_tcp.memory.Memory TM B G 
 
 theorem tcp_step_numbered {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr} (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
-    {isIp : Bool} {s s' : ifaceOn! lm R MB} {now : time.Instant} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host :=
   (tcp_step_calls isIp driver tcp udp step).1.choose_spec.numbered laws
 

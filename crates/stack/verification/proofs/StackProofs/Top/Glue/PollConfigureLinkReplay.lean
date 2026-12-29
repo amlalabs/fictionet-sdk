@@ -17,6 +17,7 @@ the installs of a configuration, with one request event for each call made
 and none for an address the Link holds already. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkLayerState LinkLayerTop LinkLayerArp
 
@@ -137,7 +138,7 @@ theorem ConfigureInstalls.keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6
   | held _ _ _ _ _ _ ih => exact ih start
   | installed _ _ _ call _ _ ih => exact ih (one (by rintro _ _ _ _ ⟨⟩; rfl) start call)
 
-theorem stack_configure_keeps_link {R MB : Usize} {before out : stackOn! lm R MB}
+theorem stack_configure_keeps_link {im : IpMemory} {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (address4 : ∀ {link next} {request : fictionet_interface_packets.Address4Request}, P link →
       Link.address4 lm.mem link request = ok next → P next)
@@ -145,7 +146,7 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : stackOn! lm R MB
       Link.set_ipv4_broadcasts lm.mem link addresses = ok next → P next)
     (request : ∀ {link next now} {request : fictionet_interface_packets.AddressRequest}, Plain request → P link →
       discovery.Link.request lm.mem link now request = ok next → P next)
-    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (start : P before.link) : P out.link := by
+    (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, out)) (start : P before.link) : P out.link := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨_, _, calls⟩ := stages.linkCalls
   obtain ⟨_, clear, cleared⟩ := stages.withdraw4
@@ -156,13 +157,13 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : stackOn! lm R MB
 
 end Keeps
 
-theorem LinkKeepsAll.stack_configure {P : lm.State → Prop} (K : LinkKeepsAll P) {R MB : Usize} {before out : stackOn! lm R MB}
+theorem LinkKeepsAll.stack_configure {P : lm.State → Prop} (K : LinkKeepsAll P) {im : IpMemory} {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out)) (held : P before.link) : P out.link :=
+    (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, out)) (held : P before.link) : P out.link :=
   stack_configure_keeps_link K.address4 K.set_ipv4_broadcasts (fun _ => K.request) run held
 
 /-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
-theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : stackOn! lm R MB}
+theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {im : IpMemory} {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
     {Rel : lm.State → List LinkConfigEv → Prop} {time : Nat}

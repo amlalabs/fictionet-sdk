@@ -11,6 +11,7 @@ the two native rechecks, each on the host it ran on. Nothing here asks what the 
 before the call, whether messages were owed, or whether `any_ip` is on. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -25,7 +26,7 @@ namespace StackGlue.Poll
 
 section PostCommitFields
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem iface_max_addr_count_eq : fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT = ok 8#usize := by
   unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
@@ -61,14 +62,14 @@ private theorem array_take_slice_spec {α : Type} {arr : Array α 8#usize} {len 
 private theorem configure_loop1_native_aux_and_v4_ok
     {floor : Nat}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State}
+    {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
+    {ip : StackDriven.IpState im}
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host) (hb : IpLiveBounds ip floor)
     (hV4Ok : ∀ e ∈ liveAddrs4 ip, Addr4Ok (liveAddrs4 ip) e) :
-    let ip' : StackDriven.IpState R MB := { ip with host := host' }
+    let ip' : StackDriven.IpState im := { ip with host := host' }
     ∃ es₁ : List IpConfigEv,
       (∀ ev ∈ es₁, ∀ e, ev ≠ .normal e) ∧
       IpLiveBounds ip' floor ∧ IpConfigAuxPreserved ip ip' ∧
@@ -97,20 +98,20 @@ private theorem configure_loop1_native_aux_and_v4_ok
 /-- The messages owed after a native configuration, of those owed before: the IPv4 recheck
 on the host with the new addresses and routes and the Redirect put back or not, then the
 IPv6 recheck on the host with its IPv6 addresses installed. -/
-noncomputable def NativeStackConfigureStages.rechecked {before out : stackOn! lm R MB}
+noncomputable def NativeStackConfigureStages.rechecked {before out : stackOn! lm im}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     (frames : List StackBoundary.Frame) : List StackBoundary.Frame :=
   let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
-  IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
+  IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem im)
     { out.ip.host with icmp := stages.gatewaySet.host.icmp } .V6 clock
-    (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB) stages.gw.kept .V4 clock frames)
+    (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem im) stages.gw.kept .V4 clock frames)
 
 /-- The fields of `out.ip` after
 `Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)`. -/
 structure IpConfiguredPostCommit
-    (before : stackOn! lm R MB) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
-    (routing : fictionet_layer_ip.given.Routing) (out : stackOn! lm R MB) (floor : Nat := 576) : Prop where
+    (before : stackOn! lm im) (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize)
+    (routing : fictionet_layer_ip.given.Routing) (out : stackOn! lm im) (floor : Nat := 576) : Prop where
   aux : IpConfigAuxPreserved before.ip out.ip
   bounds : IpLiveBounds out.ip floor
   configEq : out.ip.host.config =
@@ -161,38 +162,38 @@ structure IpConfiguredPostCommit
   payloadMax6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 before.ip.host - 40) 65535
 
 /-- `Ip::configure6` counts one change of the IPv6 addresses. -/
-private theorem configure6_counts_change {ip after : StackDriven.IpState R MB} {floor : Nat}
+private theorem configure6_counts_change {ip after : StackDriven.IpState im} {floor : Nat}
     (bounds : IpLiveBounds ip floor) {frames : List StackBoundary.Frame}
-    (owed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp frames)
+    (owed : Owes (StackEffect.Tx.ipMem im) ip.host.icmp frames)
     {now : U64} {addrs6 : Slice Cidr6} {router6 : U128}
-    (run : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok after) :
+    (run : Ip.configure6 (StackEffect.Tx.ipMem im) ip now addrs6 router6 = ok after) :
     after.host.six.changes = core.num.U64.wrapping_add ip.host.six.changes 1#u64 ∧
     after.host.last6_until = core.num.U64.MAX := by
-  obtain ⟨other, post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) bounds.memLaws ip now addrs6 router6
+  obtain ⟨other, post⟩ := configure6_answers (StackEffect.Tx.ipMem im) bounds.memLaws ip now addrs6 router6
     bounds.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl frames owed bounds.icmpCountHalf
   obtain rfl : other = after := Result.ok_injective (post.run.symm.trans run)
-  exact ⟨post.changes, congrArg (fun state : StackDriven.IpState R MB => state.host.last6_until) post.frame⟩
+  exact ⟨post.changes, congrArg (fun state : StackDriven.IpState im => state.host.last6_until) post.frame⟩
 
 private theorem stack_configure_post_commit_native_with_events
-    {floor : Nat} {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (hb : IpLiveBounds before.ip floor)
-    (howed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp fs) :
+    (howed : Owes (StackEffect.Tx.ipMem im) before.ip.host.icmp fs) :
     ∃ es₂ : List IpConfigEv,
       (∀ ev ∈ es₂, ∀ e, ev ≠ .normal e) ∧
       IpConfiguredPostCommit before addrs6 addrs6_len routing out floor ∧
-      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked fs) := by
+      Owes (StackEffect.Tx.ipMem im) out.ip.host.icmp (stages.rechecked fs) := by
   have hLen6Val : stages.len6.val = min addrs6_len.val 8 := address_count_spec stages.length6
   obtain ⟨hS6Val, hS6Len⟩ := array_take_slice_spec stages.prefix6 (by omega)
   have hS6Valid : ∀ e ∈ stages.valid6.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
     obtain ⟨b, hbV, hSpec⟩ := Library.ok_of_spec
-      (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
+      (addrs_valid_spec (StackEffect.Tx.ipMem im) stages.valid4 stages.valid6)
     exact (hSpec.mp (Result.ok_injective (hbV.symm.trans stages.valid))).2
   -- the Redirect is taken out
-  let ipT : StackDriven.IpState R MB := { before.ip with host := stages.hostTaken }
+  let ipT : StackDriven.IpState im := { before.ip with host := stages.hostTaken }
   have took := native_configure_take_redirect4_readback
     (before := before) (after := { before with ip := ipT }) stages.takeRedirect
   have takenHost : stages.hostTaken = { before.ip.host with redirect4_set := false } := by
@@ -214,12 +215,12 @@ private theorem stack_configure_post_commit_native_with_events
     show stages.hostTaken.six = _; rw [takenHost]
   -- addresses, router and routes
   obtain ⟨_, hv0, -, -, -, -, -, hicmp0, -, hb0⟩ := apply_clearAddrs4_exact hbT
-  set ip0 : StackDriven.IpState R MB := { ipT with host := { ipT.host with v4_len := 0#usize } }
+  set ip0 : StackDriven.IpState im := { ipT with host := { ipT.host with v4_len := 0#usize } }
   have hAux0 : IpConfigAuxPreserved ipT ip0 :=
     applyIpRoutesCall_preserves_aux hbT (by rw [ringT]; exact howed) (ic := .clearAddrs4) rfl trivial
   obtain ⟨es1, hSil1, hb1, hAux1, hV4Ok1, hicmp1⟩ :=
     configure_loop1_native_aux_and_v4_ok stages.address4 rfl hb0 (by rw [hv0]; intro _ hm; cases hm)
-  set ipL1 : StackDriven.IpState R MB := { ip0 with host := stages.hostV4 }
+  set ipL1 : StackDriven.IpState im := { ip0 with host := stages.hostV4 }
   obtain ⟨ipR, hR, -, hbR, hr4lR, hr6lR, hr4R, hr6R, hicmpR, hcfgR, hv4R, hv4lR, -, -, -, -, -, -, -⟩ :=
     apply_installRoutes_exact hb1 before.last_now routing
   have reached : (callNow before.last_now).val ≤ ipL1.host.now.val := by
@@ -227,7 +228,7 @@ private theorem stack_configure_post_commit_native_with_events
   have hInstCall : applyIpRoutesCall ipL1 (.installRoutes before.last_now routing) =
       ok { before.ip with host := stages.routed } := by
     unfold applyIpRoutesCall
-    change Std.bind (install_routes _ before.last_now routing) (fun h' => ok { before.ip with host := h' }) = _
+    change Std.bind (install_routes im.mem _ before.last_now routing) (fun h' => ok { before.ip with host := h' }) = _
     rw [stages.routes, Std.bind_ok]
   have hipR : ipR = { before.ip with host := stages.routed } := Result.ok_injective (hR.symm.trans hInstCall)
   subst hipR
@@ -237,7 +238,7 @@ private theorem stack_configure_post_commit_native_with_events
     hv4C, hv4lC, -, -, hr4C, hr4lC, hr6C, hr6lC, hsixC⟩ := apply_configured_exact hbR
   have hipC : ipC = stages.configured := Result.ok_injective (hC.symm.trans stages.configureIp)
   subst ipC
-  have howC : Owes (StackEffect.Tx.ipMem R MB) stages.configured.host.icmp fs := by
+  have howC : Owes (StackEffect.Tx.ipMem im) stages.configured.host.icmp fs := by
     rw [hicmpC, hicmpR, hicmp1, hicmp0, ringT]; exact howed
   have hAuxC : IpConfigAuxPreserved { before.ip with host := stages.routed } stages.configured :=
     applyIpRoutesCall_preserves_aux hbR (by rw [hicmpR, hicmp1, hicmp0, ringT]; exact howed)
@@ -246,12 +247,12 @@ private theorem stack_configure_post_commit_native_with_events
     (((hAuxT.trans hAux0).trans hAux1).trans hAuxR).trans hAuxC
   -- the gateway is written
   obtain ⟨_, _, _, -, -, -, -, hicmpW, -, hbW⟩ := apply_setRouter4_exact hbC routing.gateway4
-  set ipW : StackDriven.IpState R MB := { stages.configured with host := stages.configuredWritten }
+  set ipW : StackDriven.IpState im := { stages.configured with host := stages.configuredWritten }
   have hAuxW : IpConfigAuxPreserved stages.configured ipW :=
     applyIpRoutesCall_preserves_aux hbC howC (ic := .setRouter4 routing.gateway4) rfl trivial
-  have howW : Owes (StackEffect.Tx.ipMem R MB) ipW.host.icmp fs := howC
+  have howW : Owes (StackEffect.Tx.ipMem im) ipW.host.icmp fs := howC
   -- the Redirect is put back or not
-  let ipK : StackDriven.IpState R MB := { stages.configured with host := stages.gw.kept }
+  let ipK : StackDriven.IpState im := { stages.configured with host := stages.gw.kept }
   have hCallK : applyIpRoutesCall ipW (.keepRedirect4 before.last_now stages.redirect) = ok ipK := by
     unfold applyIpRoutesCall
     change Std.bind (Host.keep_redirect4 _ stages.configuredWritten before.last_now stages.redirect)
@@ -281,7 +282,7 @@ private theorem stack_configure_post_commit_native_with_events
         simp [redirOf, on]
   obtain ⟨s, d, tos, on, gw, router, keptEq⟩ := keptSame
   have ringK : stages.gw.kept.icmp = before.ip.host.icmp := (stages.keeps_owed_before_recheck stages.gw)
-  have howK : Owes (StackEffect.Tx.ipMem R MB) ipK.host.icmp fs := by
+  have howK : Owes (StackEffect.Tx.ipMem im) ipK.host.icmp fs := by
     show Owes _ stages.gw.kept.icmp fs; rw [ringK]; exact howed
   have hbK : IpLiveBounds ipK floor := by
     show IpLiveBounds { stages.configured with host := stages.gw.kept } floor
@@ -290,8 +291,8 @@ private theorem stack_configure_post_commit_native_with_events
       hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le, hbC.icmpCountHalf⟩
   -- the IPv4 recheck
   obtain ⟨_, recheckFrame, recheckCount, _, _, howV4⟩ := IpLayerDropTo.native_revalidate_owed_of_run
-    (StackEffect.Tx.ipMem R MB) hb.memLaws before.last_now .V4 fs howK hbK.icmpCountHalf stages.recheckKept
-  let ipV : StackDriven.IpState R MB := stages.gatewaySet
+    (StackEffect.Tx.ipMem im) hb.memLaws before.last_now .V4 fs howK hbK.icmpCountHalf stages.recheckKept
+  let ipV : StackDriven.IpState im := stages.gatewaySet
   have hCallV : applyIpRoutesCall ipK (.recheckOwedV4 before.last_now) = ok ipV := by
     simp only [applyIpRoutesCall, ipK, stages.recheckKept, bind_ok]
     exact congrArg ok stages.gatewaySetEq.symm
@@ -318,12 +319,12 @@ private theorem stack_configure_post_commit_native_with_events
   have hOut : ip6 = out.ip := by
     rw [stages.returned_layers.2.1]; exact Result.ok_injective (h6.symm.trans stages.configure6)
   subst ip6
-  have hConfigure6 : Ip.configure6 (StackEffect.Tx.ipMem R MB) ipV before.last_now stages.valid6
+  have hConfigure6 : Ip.configure6 (StackEffect.Tx.ipMem im) ipV before.last_now stages.valid6
       routing.gateway6 = ok out.ip := h6
   obtain ⟨hAux6, hRedSet6, -, hLast4_6, hHasP4_6, hPmtu4_6, hPay6⟩ :=
     configure6_preserves_aux_and_caches hbV howV4 hConfigure6
   obtain ⟨hChanges6, hLast6U6⟩ := configure6_counts_change hbV howV4 hConfigure6
-  have sixFrame := IpLayerDropTo.native_configure6_field_frame (StackEffect.Tx.ipMem R MB) before.last_now
+  have sixFrame := IpLayerDropTo.native_configure6_field_frame (StackEffect.Tx.ipMem im) before.last_now
     stages.valid6 routing.gateway6 hConfigure6
   have hAuxAll : IpConfigAuxPreserved before.ip out.ip := hAuxToV.trans hAux6
   have nowK : stages.gw.kept.now = before.ip.host.now := ((hAuxToC.trans hAuxW).trans hAuxK).stable.now
@@ -354,7 +355,7 @@ private theorem stack_configure_post_commit_native_with_events
         (addrs6.val.take (min addrs6_len.val 8)) ∧
       liveGateway6 out.ip =
         if routing.gateway6.val = 0 then before.ip.host.six.router else routing.gateway6 := by
-    obtain ⟨other, answers⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ipV before.last_now
+    obtain ⟨other, answers⟩ := configure6_answers (StackEffect.Tx.ipMem im) hb.memLaws ipV before.last_now
       stages.valid6 routing.gateway6 hbV.sixLen (places := ipV.host.v6.to_slice)
       (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
     obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
@@ -411,7 +412,7 @@ private theorem stack_configure_post_commit_native_with_events
     show redirOf stages.gatewaySet.host = _
     rw [frame, keptEq]; rfl
   have hDefaults : out.ip.host.default4 = 0#usize ∧ out.ip.host.default6 = 0#usize := by
-    obtain ⟨_, ran⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) _ _ stages.configureIp
+    obtain ⟨_, ran⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem im) _ _ stages.configureIp
     rw [sixFrame]
     show stages.gatewaySet.host.default4 = _ ∧ stages.gatewaySet.host.default6 = _
     rw [frame]
@@ -465,7 +466,7 @@ private theorem stack_configure_post_commit_native_with_events
       exact congrArg (fun mtu => min (mtu - 40) 65535)
         (((hAuxT.trans hAux0).trans hAux1).trans hAuxR).hostMtu6Eq }, ?_⟩
   rw [nowV] at how6
-  have clock : ({ before with ip := ipK } : stackOn! lm R MB).ip.host.now = before.ip.host.now := nowK
+  have clock : ({ before with ip := ipK } : stackOn! lm im).ip.host.now = before.ip.host.now := nowK
   simp only [NativeStackConfigureStages.rechecked]
   rw [← nowK] at how6 ⊢
   exact how6
@@ -474,14 +475,14 @@ private theorem stack_configure_post_commit_native_with_events
 `IpConfiguredPostCommit`, and of the messages owed before those the two native rechecks of
 this same run keep. -/
 theorem stack_configure_post_commit_native
-    {floor : Nat} {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {floor : Nat} {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {fs : List StackBoundary.Frame}
     (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (hb : IpLiveBounds before.ip floor)
-    (howed : Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp fs) :
+    (howed : Owes (StackEffect.Tx.ipMem im) before.ip.host.icmp fs) :
     IpConfiguredPostCommit before addrs6 addrs6_len routing out floor ∧
-    Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked fs) := by
+    Owes (StackEffect.Tx.ipMem im) out.ip.host.icmp (stages.rechecked fs) := by
   obtain ⟨_, _, post, owes⟩ := stack_configure_post_commit_native_with_events stages hb howed
   exact ⟨post, owes⟩
 

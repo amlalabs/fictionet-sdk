@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 /-! # The next hop of an IPv4 message at the host's time -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -18,12 +19,12 @@ namespace StackGlue.Poll
 
 section NativePrepareV4Send
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `Host.next_hop4_for` gives the address of the router `Host.next_hop4_for_at` finds at the host's time. -/
-theorem next_hop4_for_of_at {s : StackDriven.IpState R MB} {from_ to_ : U32} {tos : U8} {hop : Option U32}
-    (run : Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ tos s.host.now = ok hop) :
-    Host.next_hop4_for (ipMem R MB) s.host from_ to_ tos =
+theorem next_hop4_for_of_at {s : StackDriven.IpState im} {from_ to_ : U32} {tos : U8} {hop : Option U32}
+    (run : Host.next_hop4_for_at (ipMem im) s.host from_ to_ tos s.host.now = ok hop) :
+    Host.next_hop4_for (ipMem im) s.host from_ to_ tos =
       ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
   unfold Host.next_hop4_for; rw [run, bind_ok]
   cases hop with

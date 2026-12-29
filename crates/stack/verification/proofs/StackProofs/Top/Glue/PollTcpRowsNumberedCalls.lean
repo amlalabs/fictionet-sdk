@@ -27,8 +27,6 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
-
 section
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {ts : sockets.tcp.TcpSockets TM TE B G C O}
@@ -160,8 +158,8 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
 
 theorem TcpTableLive.numbered_connect (live : TcpTableLive p m one) (counted : TcpEntriesCounted p.tcp one)
     (numbered : TcpRowsNumbered p.tcp one) {handle : sockets.TcpHandle} (tag : handle.tag ≠ 0#u64)
-    {i i' : ifaceOn! p.link R MB} {remote endpoint answer} (device : i.cx.device_ip_mtu = m.base.mtu)
-    (run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem one handle i remote endpoint = ok (answer, two, i')) :
+    {i i' : ifaceOn! p.link p.ip} {remote endpoint answer} (device : i.cx.device_ip_mtu = m.base.mtu)
+    (run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem one handle i remote endpoint = ok (answer, two, i')) :
     TcpRowsNumbered p.tcp two := by
   have entries := p.storage.tcpEntries
   obtain ⟨calls, named, ran⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) p.storage.tcpLayer.rows device

@@ -23,6 +23,7 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : _root_.Ip.Calls.IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -144,7 +145,7 @@ theorem loopback_listen_row_quiet_fields_from_open
 theorem loopback_listen_row_quiet_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     opened.listenRow.incarnation.timers.wake = seq.FAR ∧
@@ -551,7 +552,7 @@ theorem loopback_syn_sent_row_ready_fields_from_open
 theorem loopback_syn_sent_row_ready_fields_with_receive
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     LoopbackSynSentReadyFields opened.synSentRow serverPort clientPort ∧
@@ -564,7 +565,7 @@ theorem loopback_syn_sent_row_ready_fields_with_receive
 theorem loopback_syn_sent_row_ready_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     LoopbackSynSentReadyFields opened.synSentRow serverPort clientPort :=

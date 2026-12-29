@@ -33,7 +33,7 @@ the two calls. `sharedRef` stands for the `&TcpSockets` that `Net::tcp` puts in
 `crates/net/src/net/view.rs`). -/
 def tcpPeek {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (max : Usize) :
     Result (core.result.Result (Slice U8) sockets.tcp.RecvError) := do
-  let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
+  let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem p.ip.mem n stream
   fictionet_net.net.view.Tcp.peek p.tcp (sharedRef _) view max
 
 /-- It runs the stack's `peek` on the stream's row and nothing else. -/
@@ -54,7 +54,7 @@ theorem tcp_peek {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fiction
 `net.tcp(stream).peek(max)` gives, and, given back, leaves the network as it was.
 `mutRef` stands for the `&mut TcpSockets` that `Net::tcp_mut` puts in `Tcp::table`. -/
 theorem tcp_mut_peek {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (max : Usize) :
-    ∃ view back, fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream = ok (view, back) ∧ back view = n ∧
+    ∃ view back, fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem p.ip.mem n stream = ok (view, back) ∧ back view = n ∧
       fictionet_net.net.view.Tcp.peek p.tcp (mutRef _).derefInst view max = tcpPeek n stream max := by
   refine ⟨_, _, net_tcp_mut_eq n stream, rfl, ?_⟩
   simp only [tcpPeek, net_tcp_eq, mutRef, Std.bind_ok]
@@ -67,7 +67,7 @@ as the user's line composes the two calls. `mutRef` stands for the
 `Tcp::consume` (`self.table.consume(..)`, `crates/net/src/net/view.rs`). -/
 def tcpConsume {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (count : Usize) :
     Result (core.result.Result Unit sockets.tcp.RecvError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem p.ip.mem n stream
   let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.consume p.tcp (mutRef _) view count
   ok (answer, back view)
 
@@ -111,7 +111,7 @@ written through in `Tcp::recv_with`. -/
 def tcpRecvWith {p : PublicProfile} {F R : Type} (call : core.ops.function.FnOnce F (Slice U8) (Usize × R))
     (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (read : F) :
     Result (core.result.Result R sockets.tcp.RecvError × NetOf p) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem p.ip.mem n stream
   let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.recv_with p.tcp (mutRef _) call view read
   ok (answer, back view)
 
@@ -208,7 +208,7 @@ reference, written through in `Tcp::peek_slice` (`self.table.peek_slice(..)`,
 `crates/net/src/net/view.rs`). -/
 def tcpPeekSlice {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize sockets.tcp.RecvError × NetOf p × Slice U8) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem p.ip.mem n stream
   let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.peek_slice p.tcp (mutRef _) view out
   ok (answer, back view, filled)
 
@@ -243,7 +243,7 @@ returned, composed as `tcpConsume` is; `mutRef` stands for the same reference,
 written through in `Tcp::recv` (`self.table.recv_slice(..)`, `crates/net/src/net/view.rs`). -/
 def tcpRecv {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
     Result (core.result.Result Usize sockets.tcp.RecvError × NetOf p × Slice U8) := do
-  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem p.ip.mem n stream
   let (answer, view, filled) ← fictionet_net.net.view.TcpTcpCalls.recv p.tcp (mutRef _) view out
   ok (answer, back view, filled)
 

@@ -8,6 +8,7 @@ no transport. It has one case for each native path to `.Retry`, the stack each
 one wrote back, and what crossed IP and Link in order. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
 open Machines Machines.Calls IpLayerTop
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The answer a transport got for the SEND it offered, when nothing was sent. -/
 inductive TransportRetryAnswer where
@@ -36,23 +37,23 @@ def TransportRetryAnswer.owes : TransportRetryAnswer → Option SendRefusal
 
 /-- The native answer to the SEND `rq` from the stack `s`, the stack `s'` it left,
 and what crossed Link and IP, in order. Only the fields named in `stack` differ. -/
-inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm R MB) (rq : IpSend U32 Unit) :
+inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm im) (rq : IpSend U32 Unit) :
     TransportRetryAnswer → List PollLinkEv → List IpEv → Prop
   /-- IP has to wait. It recorded its wake. -/
   | ipWait
-      (header : (ipLayer R MB).header s.ip rq = ok (.Later, s.ip))
-      (want : (ipLayer R MB).want s.ip s.last_now rq = ok s'.ip)
+      (header : (ipLayer im).header s.ip rq = ok (.Later, s.ip))
+      (want : (ipLayer im).want s.ip s.last_now rq = ok s'.ip)
       (stack : s' = { s with ip := s'.ip, turn := s'.turn }) :
       TransportRetryCrossed isIp s s' rq (.later none) [] []
   /-- IP refused the SEND. -/
   | ipRefused {why : SendRefusal}
-      (header : (ipLayer R MB).header s.ip rq = ok (.Never why, s.ip))
+      (header : (ipLayer im).header s.ip rq = ok (.Never why, s.ip))
       (stack : s' = { s with turn := s'.turn }) :
       TransportRetryCrossed isIp s s' rq (.never why) [] [.above (.request rq), .up (.never why)]
   /-- On bare IP, IP has a next hop but the interface does not carry IPv6. Link
   is asked only about the family, so its history stays. -/
   | bareDisabled {hd : layer.Header (Frame U32)} (bare : isIp = true)
-      (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
+      (header : (ipLayer im).header s.ip rq = ok (.Now hd, s.ip))
       (family : fictionet_layer_link.Link.supports_family lm.mem s.link rq.destination = ok false)
       (stack : s' = { s with turn := s'.turn }) :
       TransportRetryCrossed isIp s s' rq (.never .LocalNetwork) []
@@ -61,7 +62,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm R MB) (rq : Ip
   /-- Link has no address for the next hop IP chose. It recorded that it wants
   one, and named the IPv6 lookup if there is one. -/
   | linkWait {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
-      (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
+      (header : (ipLayer im).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
       (want : lm.takes.LayerInst.want s.link s.last_now hd.requested = ok s'.link)
       (resolving : lm.takes.LayerInst.resolving_v6 s'.link hd.requested = ok (token, s'.link))
@@ -73,18 +74,18 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm R MB) (rq : Ip
   lookup off so other output goes first. Link and IP stayed in place; `token`
   names an already-running IPv6 lookup if there is one. -/
   | linkPutOff {hd : layer.Header (Frame U32)} {token : Option U128} (ethernet : isIp = false)
-      (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
+      (header : (ipLayer im).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Later, s.link))
       (resolving : lm.takes.LayerInst.resolving_v6 s.link hd.requested = ok (token, s.link))
       (stack : s' = { s with
         turn := s'.turn, lookups := .PutOff,
         link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due })
-      (nextPass : tx.Stack.lookups_next lm.mem s' = ok (true, { s' with lookups := .Now })) :
+      (nextPass : tx.Stack.lookups_next lm.mem im.mem s' = ok (true, { s' with lookups := .Now })) :
       TransportRetryCrossed isIp s s' rq (.later token) (token.toList.map fun t => .resolving t.val) []
   /-- Link refused the frame to the next hop IP chose. `why` is Link's reason and
   `told` is what the transport hears. -/
   | linkRefused {hd : layer.Header (Frame U32)} {why told : SendRefusal} (ethernet : isIp = false)
-      (header : (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip))
+      (header : (ipLayer im).header s.ip rq = ok (.Now hd, s.ip))
       (linkHeader : lm.takes.LayerInst.header s.link hd.requested = ok (.Never why, s.link))
       (translated : tx.transport_refusal why hd.len = ok told)
       (stack : s' = { s with turn := s'.turn }) :
@@ -93,7 +94,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm R MB) (rq : Ip
         [.above (.request rq), .down (.request hd.requested), .unsent why, .up (.never told)]
 
 /-- No Link history item of a step that sent nothing is a device frame. -/
-theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm R MB} {rq : IpSend U32 Unit}
+theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm im} {rq : IpSend U32 Unit}
     {answer : TransportRetryAnswer} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed) :
     linkDeviceFrames linkCrossed = [] := by
@@ -103,13 +104,13 @@ theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm
 
 /-- The lookup the transport waits for is the one in Link's IPv6 neighbour table
 for the next hop IP chose for this SEND. -/
-theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn! lm R MB} {rq : IpSend U32 Unit}
+theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn! lm im} {rq : IpSend U32 Unit}
     {hop : U128} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq (.later (some hop)) linkCrossed ipCrossed) :
     isIp = false ∧ linkCrossed = [.resolving hop.val] ∧ ipCrossed = [] ∧
     ∃ (hd : layer.Header (Frame U32)) (address : Std.Array U8 16#usize) (index : Usize)
       (row : fictionet_layer_link.nd.Neighbour6),
-      (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
+      (ipLayer im).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
       index.val < s'.link.nd.cache.val.length ∧ s'.link.nd.cache.val[index.val]? = some row ∧
       row.address = core.num.U128.from_be_bytes address ∧ row.failed = false ∧
       row.entry.reach = .Incomplete ∧ core.num.U128.from_be_bytes address = hop ∧ hop ≠ 0#u128 := by

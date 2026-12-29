@@ -13,43 +13,27 @@ namespace NetAccept
 theorem etherOf_eq (hardware : fictionet_net.address.HardwareAddress) : NetCalls.macOf hardware = etherOf hardware := by
   cases hardware <;> rfl
 
-/-- The IP MTU of the statement is the one the interface uses. -/
-theorem uses_mtu_iff (R MB : Usize) (caps : device.DeviceCapabilities) (mtu : Nat) :
-    UsesMtu R MB caps mtu ↔ mtu = StackGlue.Poll.usedMtu R MB caps := by
-  obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
-  rw [StackGlue.Poll.usedMtu, ← val, Nat.min_comm]
-  exact ⟨fun ⟨_, other, is⟩ => Library.ok_inj (other.symm.trans run) ▸ is, fun is => ⟨most, run, is⟩⟩
-
 theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
     (∃ first, a.val[0]? = some first ∧ first.val % 2 = 0) ∧ ∃ octet ∈ a.val, octet ≠ 0#u8 := by
   unfold LinkEffect.StationAddress
   simp
 
-theorem serves_iff (R MB : Usize) (caps : device.DeviceCapabilities) (hardware : fictionet_net.address.HardwareAddress) :
-    StackGlue.Poll.DeviceSuits R MB caps (NetCalls.macOf hardware) ↔ Serves R MB caps hardware := by
-  obtain ⟨most, run, val⟩ := StackDifftest.arena_mtu_val R MB
-  unfold StackDifftest.arenaMtu at val
+theorem serves_iff (caps : device.DeviceCapabilities) (hardware : fictionet_net.address.HardwareAddress) :
+    StackGlue.Poll.DeviceSuits caps (NetCalls.macOf hardware) ↔ Serves caps hardware := by
   constructor
-  · rintro ⟨addressed, mtu, station, longest, whole, whole6⟩
-    refine ⟨_, most, (uses_mtu_iff R MB caps _).mpr rfl, run, mtu, by omega, fun six => ?_, ?_, fun ether => ?_⟩
-    · have := whole6 six
-      omega
+  · rintro ⟨addressed, mtu, station⟩
+    refine ⟨mtu, ?_, fun ether => ?_⟩
     · rintro a ether rfl
       exact (station_iff a).mp (station ether a rfl)
     · cases hardware
       · cases addressed ether
       · exact ⟨_, rfl⟩
-  · rintro ⟨mtu, other, uses, otherRun, least, whole, whole6, station, addressed⟩
-    obtain rfl := Library.ok_inj (otherRun.symm.trans run)
-    obtain rfl := (uses_mtu_iff R MB caps mtu).mp uses
-    refine ⟨fun ether => ?_, least, fun ether a is => (station_iff a).mpr (station a ether ?_), by omega, by omega,
-      fun six => ?_⟩
+  · rintro ⟨mtu, station, addressed⟩
+    refine ⟨fun ether => ?_, mtu, fun ether a is => (station_iff a).mpr (station a ether ?_)⟩
     · obtain ⟨_, rfl⟩ := addressed ether
       rfl
     · cases hardware <;> cases is
       rfl
-    · have := whole6 six
-      omega
 
 theorem numbered_iff (cfg : sockets.layout.SocketConfig) : NetCalls.Numbered cfg ↔ RowsNumbered cfg :=
   ⟨fun ⟨resets, connections, sockets⟩ => ⟨connections, sockets, resets⟩,

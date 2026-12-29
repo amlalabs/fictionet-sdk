@@ -14,6 +14,7 @@ import IpLayer.Top.LaterClock
 /-! A step of the end of a call that shows nothing keeps the log one that can end in time. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4 IpLayerV6 IpLayerFrontFitting
@@ -29,7 +30,7 @@ namespace StackGlue.Poll
 
 section NativeArrivalLowMtuV6Top
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem latest_le_of_at {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {t : Nat} :

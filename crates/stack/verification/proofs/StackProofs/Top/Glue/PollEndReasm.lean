@@ -15,6 +15,7 @@ transports send after that opens none (`reasmKeeper`). Every state the rules rea
 is due (`ipNativeUnifiedRel_none_due`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open StackEffect.Tx (ipMem)
 
@@ -25,7 +26,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- What IP is asked for to send opens no reassembly. -/
-theorem reasmKeeper {R MB : Usize} (clock : Nat) : IpSendKeeper (R := R) (MB := MB) (ReasmLater (ipMem R MB) · clock) where
+theorem reasmKeeper {im : IpMemory} (clock : Nat) : IpSendKeeper (im := im) (ReasmLater (ipMem im) · clock) where
   lower_progress ran later := later.lower_progress ran
   emit ran later := later.same (emit_reasm ran)
   unsent {_ _ now why} ran later := later.same (unsent_reasm (now := now) (why := why) ran)
@@ -37,7 +38,7 @@ theorem reasmKeeper {R MB : Usize} (clock : Nat) : IpSendKeeper (R := R) (MB := 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- `ReasmLater` at the clock of the stack. -/
-def ReasmSettled {R MB : Usize} (s : stackOn! lm R MB) : Prop := ReasmLater (ipMem R MB) s.ip s.last_now.val
+def ReasmSettled {im : IpMemory} (s : stackOn! lm im) : Prop := ReasmLater (ipMem im) s.ip s.last_now.val
 
 theorem reasm_steps_keep :
     EgressLoopKeep (fun (s : p.Iface) (_ : p.D) => ReasmSettled s.stack) isIp p.driver now p.tcp p.udp where
@@ -60,8 +61,8 @@ theorem reasm_steps_keep :
   expire ran later := later.expire StackDriven.ipMem_laws ran
 
 /-- After the end of the reassemblies past their deadline. -/
-theorem PublicLoopState.expired {s : p.State} {ip : StackEffect.StackIp p.R p.MB} (here : PublicLoopState p isIp s)
-    (ran : fictionet_layer_ip.Ip.expire (ipMem p.R p.MB) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip) :
+theorem PublicLoopState.expired {s : p.State} {ip : StackEffect.StackIp p.ip} (here : PublicLoopState p isIp s)
+    (ran : fictionet_layer_ip.Ip.expire (ipMem p.ip) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip) :
     ReasmSettled { s.ifaceState.stack with ip } := by
   obtain ⟨_, at_, _⟩ := here
   obtain ⟨_, _, _, _, _, _, live⟩ := at_.ipRel.1
@@ -74,7 +75,7 @@ theorem PublicLoopState.expired {s : p.State} {ip : StackEffect.StackIp p.R p.MB
   rwa [now_] at later
 
 /-- After a drain that goes on. -/
-theorem PublicLoopState.drained_reasm (laws : PublicPollStepLaws p) {s : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D}
+theorem PublicLoopState.drained_reasm (laws : PublicPollStepLaws p) {s : p.State} {stack : stackOn! p.link p.ip} {dev : p.D}
     {marked changed : Bool} (here : PublicLoopState p isIp s)
     (run : LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed) : ReasmSettled stack := by
   obtain ⟨_, waits⟩ := drained_rests ip_rest_kept laws (s := s.ifaceState) run rfl here
@@ -107,10 +108,10 @@ theorem egress_loop_reasm_later (laws : PublicPollStepLaws p) {start out : p.Sta
       runTimers := fun _ later => later }
     (fun here => here.expired) (fun here => here.drained_reasm laws)).2
 
-theorem ipNativeUnifiedRel_none_due {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
+theorem ipNativeUnifiedRel_none_due {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) {clock : Nat} (later : ReasmLater (ipMem R MB) s clock)
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) {clock : Nat} (later : ReasmLater (ipMem im) s clock)
     {st : IpEvolvedState} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) : ∀ e ∈ st.q.reasm, clock < e.2.deadline := by
   obtain ⟨_, _, _, _, _, _, live⟩ := rel
   rw [(ipNativeRoutedRuns_det runs live.runsInit).2.2.2.2.1]

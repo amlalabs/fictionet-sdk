@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.InRange
 import TcpLayer.Lemmas.Data.General.Predicted.LiftAt
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The actual first close ACK and the native sent-FIN ACK step -/
 
@@ -12,12 +11,10 @@ open StackEffect.StorageSliceVec TcpEffect TcpLayerTopInv TcpLayerTopCloseArrive
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
@@ -26,7 +23,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- The raw native data used to take the exact ACK emitted by the second
 close poll, with the window it advertised. -/
 theorem LoopbackTcpSecondClosePoll.wireFields
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
     (poll : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (network : receiver.incarnation.ends.network = loopbackFinalAckNet)

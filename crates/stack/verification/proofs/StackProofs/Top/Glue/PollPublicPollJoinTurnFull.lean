@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollUdpTransportChoice
 /-! # A transport turn the device had no room for, from the native state itself -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend)
 open fictionet_layer_link (MIN_FRAME)
 open StackDriven.Prepare (ipLayer networkTakes transportsTakes)
@@ -21,11 +22,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -36,16 +37,16 @@ theorem native_transport_full_exact
     (related : Related point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
     (bareFits : isIp = true → ∀ {request} {header : layer.Header (fictionet_interface_packets.Frame U32)},
-      (ipLayer R MB).header point.concrete.ifaceState.stack.ip request =
+      (ipLayer im).header point.concrete.ifaceState.stack.ip request =
         ok (.Now header, point.concrete.ifaceState.stack.ip) →
       ¬ header.requested.bytes > LinkEffect.sendMtu point.concrete.ifaceState.stack.link
         header.requested.next_hop)
     (full : (match turn with
-      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets
-      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets) =
+      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets
+      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets) =
         ok (.Full, after.toTuple)) :
     ∃ offset request total joined room,
-      scheduledUpperReserve (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      scheduledUpperReserve (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
         (point.chooseTransport turn).joined point.concrete.ifaceState.stack.last_now =
         ok (some (joined, room)) ∧
       Related after.ifaceState after.sockets
@@ -65,7 +66,7 @@ theorem native_transport_full_exact
         selected.concrete.ifaceState.stack.last_now =
         ok (some unit, (joinedView after.ifaceState after.sockets
           { selected.control with transportPending := .Upper outerH.len unit.requested total }).upper) →
-      (networkTakes lm R MB).LayerInst.header
+      (networkTakes lm im).LayerInst.header
         (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
         ok (.Now outerH, (joinedView after.ifaceState after.sockets
           { selected.control with transportPending := .Upper outerH.len unit.requested total }).lower) →
@@ -76,7 +77,7 @@ theorem native_transport_full_exact
       after.dev = back raw →
       offset = outerH.len → request = unit.requested →
       ∃ joined room,
-        scheduledUpperReserve (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+        scheduledUpperReserve (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
         (point.chooseTransport turn).joined point.concrete.ifaceState.stack.last_now =
         ok (some (joined, room)) ∧
       Related after.ifaceState after.sockets
@@ -106,7 +107,7 @@ theorem native_transport_full_exact
       let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
       have net := tcp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
         (bareFits rfl ipHeader)
-      have headerRun : (networkTakes lm R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
+      have headerRun : (networkTakes lm im).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
           ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
         simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
       have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
@@ -130,7 +131,7 @@ theorem native_transport_full_exact
       let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
       obtain ⟨_, _, net⟩ := tcp_eth_step_full_network_header selected.control.networkPending
         medium ipHeader least linkHeader offsetSize
-      have headerRun : (networkTakes lm R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
+      have headerRun : (networkTakes lm im).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
           ok (.Now ⟨offset, (), MIN_FRAME⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
         simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
       have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
@@ -161,7 +162,7 @@ theorem native_transport_full_exact
       let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
       have net := udp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
         (bareFits rfl ipHeader)
-      have headerRun : (networkTakes lm R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
+      have headerRun : (networkTakes lm im).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
           ok (.Now ⟨header.len, (), 0#usize⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
         simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
       have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare
@@ -185,7 +186,7 @@ theorem native_transport_full_exact
       let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
       obtain ⟨_, _, net⟩ := udp_eth_step_full_network_header selected.control.networkPending
         medium ipHeader least linkHeader offsetSize
-      have headerRun : (networkTakes lm R MB).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
+      have headerRun : (networkTakes lm im).LayerInst.header (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).lower unit.requested =
           ok (.Now ⟨offset, (), MIN_FRAME⟩, (joinedView after.ifaceState after.sockets ctrl).lower) := by
         simpa only [joinedView, selected, EgressPoint.chooseTransport, EgressState.chooseTransport, ctrl, state] using net
       have prepRun : (transportsTakes Tcp Udp).LayerInst.prepare

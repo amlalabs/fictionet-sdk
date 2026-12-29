@@ -6,6 +6,7 @@ import LinkLayer.Top.WantRetry
 /-! # Link's retry for an IP offer that cannot be sent now -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,11 +15,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackDriven.Prepare
 
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The generated Link operation supplies a retry time or waits for lower
 output whenever a retry request succeeds. -/
-theorem link_retry_some (s : stackOn! lm R MB) (request : fictionet_interface_packets.Frame U32)
+theorem link_retry_some (s : stackOn! lm im) (request : fictionet_interface_packets.Frame U32)
     {retry : Option layer.Retry} {link : _}
     (run : lm.takes.LayerInst.want_retry s.link s.last_now request = ok (retry, link)) :
     ∃ r, retry = some r := by

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpConfigReplay
 an expired one gives way to the next, and the message keeps its octets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop LinkLayerNdCore LinkLayerNdBridge LinkDriven
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -17,7 +18,7 @@ namespace StackGlue.Poll
 
 section ConcreteWitnesses
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Concrete IPv4 owed frame (`nextHop.length = 4`), preserved verbatim by the IPv6 recheck. -/
 def v4OwedFrame : StackBoundary.Frame :=
@@ -47,14 +48,14 @@ bytes preserved, (2) expiration fallback to `v6StaticRouteB.gateway` at `effecti
 divergence from `IpLayerDropTo.revalidate_frame6` (which ignores static routes and drops the
 unicast frame). -/
 theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
-    {host : StackHost R MB} (hLaws : MemLaws (StackEffect.Tx.ipMem R MB))
+    {host : StackHost im} (hLaws : MemLaws (StackEffect.Tx.ipMem im))
     (hGw0 : host.config.gateway6 = 0#u128)
     (hNow : host.now.val ≤ 50)
     (hV6 : host.v6.val.take host.v6_len.val = [⟨v6UnicastSrc, 64#u8⟩])
     (hV6Len : host.v6_len.val ≤ 4)
     (hSix : configuredCidrs host.six = [⟨v6UnicastSrc, 64#u8⟩])
     (hR6 : host.routes6.val.take host.routes6_len.val = [v6StaticRouteA, v6StaticRouteB])
-    (howed : Owes (StackEffect.Tx.ipMem R MB) host.icmp [v4OwedFrame, v6UnicastFrame])
+    (howed : Owes (StackEffect.Tx.ipMem im) host.icmp [v4OwedFrame, v6UnicastFrame])
     (anyOff : host.config.any_ip = false)
     (hHalf : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     let addrs : Addresses6 := ⟨[⟨v6UnicastSrc, 64#u8⟩], [⟨v6UnicastSrc, 64#u8⟩]⟩
@@ -67,9 +68,9 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
     IpLayerDropTo.revalidate_frame6 0#u128 addrs v6UnicastFrame = none ∧
     rewrittenA.bytes = v6UnicastFrame.bytes ∧
     ∃ updated,
-      Host.revalidate_owed (StackEffect.Tx.ipMem R MB) host 50#u64 .V6 = ok updated ∧
+      Host.revalidate_owed (StackEffect.Tx.ipMem im) host 50#u64 .V6 = ok updated ∧
       updated = { host with icmp := updated.icmp } ∧
-      Owes (StackEffect.Tx.ipMem R MB) updated.icmp [v4OwedFrame, rewrittenA] := by
+      Owes (StackEffect.Tx.ipMem im) updated.icmp [v4OwedFrame, rewrittenA] := by
   intro addrs rs rewrittenA rewrittenB
   have hlen4 : v6UnicastFrame.nextHop.length ≠ 4 := by decide
   have hv6 : 40 ≤ v6UnicastFrame.bytes.length ∧ v6Version v6UnicastFrame.bytes = 6 := by decide
@@ -104,7 +105,7 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
   have hOld : IpLayerDropTo.revalidate_frame6 0#u128 addrs v6UnicastFrame = none := by
     unfold IpLayerDropTo.revalidate_frame6
     simp only [hlen4, ↓reduceIte, hv6, hsrc, hdst, hheld, or_true, hhop0, Option.map_none, and_self]
-  obtain ⟨updated, hRev⟩ := revalidate_owed6_static_spec (StackEffect.Tx.ipMem R MB) hLaws
+  obtain ⟨updated, hRev⟩ := revalidate_owed6_static_spec (StackEffect.Tx.ipMem im) hLaws
     host 50#u64 host.v6.to_slice host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hV6Len)
     rfl anyOff [v4OwedFrame, v6UnicastFrame] howed hHalf
   have hMax50 : core.cmp.impls.OrdU64.max 50#u64 host.now = 50#u64 := by
@@ -115,7 +116,7 @@ theorem revalidate_owed6_assigned_v6_static_route_divergence_witness
       have : ¬ (host.now.val < (50#u64).val) := h; omega
   have order : triedOrder (·.prefix_len) host.default6 [v6StaticRouteA, v6StaticRouteB] = [v6StaticRouteA, v6StaticRouteB] :=
     triedOrder_no_default (by decide)
-  have hOw' : Owes (StackEffect.Tx.ipMem R MB) updated.icmp
+  have hOw' : Owes (StackEffect.Tx.ipMem im) updated.icmp
       ([v4OwedFrame, v6UnicastFrame].filterMap (revalidate_frame6_static 0#u128 addrs rs 50#u64)) := by
     simpa only [hGw0, Array.val_to_slice, hV6, hSix, hR6, order, hMax50] using hRev.owes
   have hv4Eq : revalidate_frame6_static 0#u128 addrs rs 50#u64 v4OwedFrame = some v4OwedFrame :=

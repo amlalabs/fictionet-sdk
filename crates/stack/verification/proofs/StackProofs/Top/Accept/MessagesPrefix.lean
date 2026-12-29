@@ -19,7 +19,7 @@ variable {p : PublicProfile} {g : Program} {most : Nat} {start : p.State} {m : P
 local notation "held" => heldBy start.ifaceState.cx.addressing false
 local notation "past" => g.got.map (·.2)
 
-theorem poll_answers {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+theorem poll_answers {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) (rest : Rested g most start m)
     {frames : List (Slice U8)} (trace : RxDeviceTrace p.driver input.now start.dev frames input.state.dev)
     (plain : ∀ f ∈ frames, AsksAnswer g held most f.val)
@@ -31,7 +31,7 @@ theorem poll_answers {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE
   obtain ⟨eff, timed, cfg, synced, advance, routes, sync, last⟩ := pollBeforeEgress_first_socket_phase p.driver p.tcp p.udp run
   obtain ⟨_, at0⟩ := rest.begun advance routes sync
   have received {isIp acquiring received s s' dev' set set' m'}
-      (rx : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.driver p.tcp p.udp s eff start.dev set = ok (received, s', dev', set'))
+      (rx : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s eff start.dev set = ok (received, s', dev', set'))
       (medium : acquiring = false → isIp = true) (at_ : AnsweringAt g eff.micros.val held most past [] ⟨s, start.dev, set⟩ m')
       (trace : RxDeviceTrace p.driver eff start.dev frames dev') :
       ∃ asked owed next, AnswersTo g held eff.micros.val (frames.map (·.val)) asked owed ∧

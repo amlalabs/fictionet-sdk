@@ -56,7 +56,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, gives, sources, sizes, ip, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room keys ports ipv4Ids ⟨0#i64⟩
+  obtain ⟨fresh, next, make, gives, sources, sizes, ip, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
@@ -69,7 +69,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next (by rw [ready.one]; decide)
+  obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ next (by rw [ready.one]; decide)
     (bare_ip_loopback_picks_own ready.one ready.head _)
     (bare_ip_loopback_reaches_own ready.one ready.head (by rw [ip.config]; rfl)) (loopback_send_fits sizes (by decide)))
   exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
@@ -87,9 +87,9 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)),
       BareIpLoopbackLowerIdle n.iface.core.stack ∧ n.iface.core.stack.link.owed_up_len = 0#usize ∧
       OwnedTcpIdle n.sockets.tcp.host ∧ n.sockets.udp.count = 0#usize ∧
-      Stack.sync_link_due Lo.link.mem n.iface.core.stack = ok n.iface.core.stack := by
+      Stack.sync_link_due Lo.link.mem Lo.ip.mem n.iface.core.stack = ok n.iface.core.stack := by
   obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, sizes, _, _, generation, up, later, six, _, _, lower, _, sync⟩ :=
-    bare_ip_loopback_interface_configure StackEffect.sampleOwned_room keys ports ipv4Ids ⟨0#i64⟩
+    bare_ip_loopback_interface_configure StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨told, _, ran, _, idle⟩ := set.set_ip_addrs configured source sizes generation up later six
@@ -180,7 +180,7 @@ theorem always_refuted : ¬ WakesMeet always := by
     decide
   -- Nor do Link and IP now.
   have below : lowerWake.val ≠ 0 := by
-    change Stack.lower_wake Lo.link.mem n.iface.core.stack = ok lowerWake at lowerRun
+    change Stack.lower_wake Lo.link.mem Lo.ip.mem n.iface.core.stack = ok lowerWake at lowerRun
     have cached : n.iface.core.stack.link_due.val =
         min n.iface.core.stack.link.due.val n.iface.core.stack.link.arp_due.val := by
       rw [StackEffect.sync_link_due_eq] at sync
@@ -202,7 +202,7 @@ theorem always_refuted : ¬ WakesMeet always := by
       (by omega) (by omega) (.inl (by omega))
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
-    obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _ _)
+    obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _)
       (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) lower.icmpEmpty (by omega) (by omega)
     rw [StackEffect.lower_wake_eq, linkRun, Std.bind_ok, ipRun, Std.bind_ok] at lowerRun
     split at lowerRun <;> (obtain rfl := Library.ok_inj lowerRun; omega)

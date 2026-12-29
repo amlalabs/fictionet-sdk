@@ -27,8 +27,8 @@ theorem interface_polled (reached : PublicReached p before m) (held : SettingsHe
     let g' := told.after o s step (r.and more) more tcpNow
     g'.limit = after.ifaceState.stack.link.receive_limit ∧
       g'.anyIp = after.ifaceState.stack.ip.host.config.any_ip ∧
-      (∃ now, iface.InterfaceOf.impl.now p.link.mem after.ifaceState = ok now ∧ g'.now = now.micros.val) ∧
-      (∃ addressing, iface.InterfaceOf.addressing p.link.mem after.ifaceState = ok addressing ∧ g'.addrs = heldBy addressing) ∧
+      (∃ now, iface.InterfaceOf.impl.now p.link.mem p.ip.mem after.ifaceState = ok now ∧ g'.now = now.micros.val) ∧
+      (∃ addressing, iface.InterfaceOf.addressing p.link.mem p.ip.mem after.ifaceState = ok addressing ∧ g'.addrs = heldBy addressing) ∧
       GivenOf after.ifaceState g' ∧ g'.tcpNow = after.sockets.tcp.now.val := by
   have held : SettingsHeld after (told.after o s step (r.and more) more tcpNow) := .step reached held shown tells
   obtain ⟨now, ran, at_, _⟩ := shown.device

@@ -10,22 +10,23 @@ import IpLayer.Step.Send
 /-! # Link notice delivery readback -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-private def afterLowerProgress (ip : StackIp R MB) : StackIp R MB :=
+private def afterLowerProgress (ip : StackIp im) : StackIp im :=
   match ip.retry with
   | some (_, .OnLowerProgress) => { ip with deferred_at := core.num.U64.MAX, retry := none }
   | _ => ip
 
-private theorem lower_progress_eq (ip : StackIp R MB) :
+private theorem lower_progress_eq (ip : StackIp im) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      (StackEffect.stackMem R MB) ip = ok (afterLowerProgress ip) := by
+      (StackEffect.stackMem im) ip = ok (afterLowerProgress ip) := by
   rcases ip with ⟨host, reasm, deferred, retry⟩
   rcases retry with _ | ⟨hop, kind⟩
   · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
@@ -37,9 +38,9 @@ private theorem lower_progress_eq (ip : StackIp R MB) :
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked, afterLowerProgress]
 
 theorem deliver_link_up_notice_address
-    (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
-    deliver_link_up_notice ip now (.Address r) = (do
-      let next ← fictionet_layer_ip.Ip.address6 (StackEffect.stackMem R MB) ip
+    (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport) :
+    deliver_link_up_notice im.mem ip now (.Address r) = (do
+      let next ← fictionet_layer_ip.Ip.address6 (StackEffect.stackMem im) ip
         (Machines.callNow now) r
       ok (true, afterLowerProgress next)) := by
   simp [deliver_link_up_notice,
@@ -49,10 +50,10 @@ theorem deliver_link_up_notice_address
 /-- The parameter notice updates both the link MTU and the selected IPv6
 router before releasing retry work waiting on the lower layer. -/
 theorem deliver_link_up_notice_parameters_eq
-    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
-    deliver_link_up_notice ip now (.Parameters p) = (do
-      let host ← fictionet_layer_ip.Host.link_parameters (StackEffect.stackMem R MB) ip.host p
-      let next ← fictionet_layer_ip.Ip.router6 (StackEffect.stackMem R MB)
+    (ip : StackIp im) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
+    deliver_link_up_notice im.mem ip now (.Parameters p) = (do
+      let host ← fictionet_layer_ip.Host.link_parameters (StackEffect.stackMem im) ip.host p
+      let next ← fictionet_layer_ip.Ip.router6 (StackEffect.stackMem im)
         { ip with host } (Machines.callNow now) p.router
       ok (true, afterLowerProgress next)) := by
   simp [deliver_link_up_notice,
@@ -84,12 +85,12 @@ private theorem payload_limits_exists (mtu : Usize) :
   exact ⟨(four, six), rfl⟩
 
 theorem deliver_link_up_notice_parameters
-    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters)
+    (ip : StackIp im) (now : U64) (p : fictionet_interface_packets.LinkParameters)
     (sameRouter : p.router = ip.host.six.router) :
-    ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
+    ∃ ip', deliver_link_up_notice im.mem ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
       ip'.host.want_wake = ip.host.want_wake := by
-  let mem := (StackEffect.stackMem R MB)
+  let mem := (StackEffect.stackMem im)
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
       host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake ∧
       host.six = ip.host.six := by

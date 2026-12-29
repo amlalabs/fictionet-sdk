@@ -11,6 +11,7 @@ collected in `IngressLowerReturn`, whose fields are again the premises the next
 frame needs. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets fictionet_interface_frames
 open Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
@@ -34,30 +35,30 @@ def ipLessonCrossed : Option TooBig → List IpEv
 
 section Crossed
 
-variable {R MB : Usize} {S : Type} (upper : Upper S)
+variable {im : IpMemory} {S : Type} (upper : Upper S)
 
 /-- The native branch `deliver_ip_packet` took, the refusal it answered to
 Link, and what crossed IP's boundaries in it, in order. IP hears a held
 record's refusal and release before the path report: that is the order the RFC
 log has, and telling IP commutes with its release. -/
-inductive IpPacketCrossed (ip : StackDriven.IpState R MB) (before : S) (now : U64)
+inductive IpPacketCrossed (ip : StackDriven.IpState im) (before : S) (now : U64)
     (packet : ToIp (Slice U8)) : Option Taken → List IpEv → Prop where
-  | taken {reached} (arrived : (ipTakes R MB).arrive ip now packet = ok (.Done, reached)) :
+  | taken {reached} (arrived : (ipTakes im).arrive ip now packet = ok (.Done, reached)) :
       IpPacketCrossed ip before now packet none [.below packet]
-  | untaken {reached} (arrived : (ipTakes R MB).arrive ip now packet = ok (.Done, reached)) :
+  | untaken {reached} (arrived : (ipTakes im).arrive ip now packet = ok (.Done, reached)) :
       IpPacketCrossed ip before now packet none [.offered packet]
-  | refused {reached why} (arrived : (ipTakes R MB).arrive ip now packet = ok (.Refused why, reached)) :
+  | refused {reached why} (arrived : (ipTakes im).arrive ip now packet = ok (.Refused why, reached)) :
       IpPacketCrossed ip before now packet (some why) [.below packet, .down (.refusal why)]
   | up {told reached record refusal handed}
       (told_first : StackEffect.RouteTold upper ip now before told)
-      (arrived : (ipTakes R MB).arrive ip now packet = ok (.Up record, reached))
+      (arrived : (ipTakes im).arrive ip now packet = ok (.Up record, reached))
       (kind : is_error record = ok false)
       (delivered : upper.arrive told now record = ok (refusal, handed)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .up (.record record) :: ipRefusalCrossed refusal)
   | upError {told reached record refusal handed lesson after}
       (told_first : StackEffect.RouteTold upper ip now before told)
-      (arrived : (ipTakes R MB).arrive ip now packet = ok (.Up record, reached))
+      (arrived : (ipTakes im).arrive ip now packet = ok (.Up record, reached))
       (kind : is_error record = ok true)
       (delivered : upper.arrive told now record = ok (refusal, handed))
       (learned : upper.too_big_taken handed = ok (lesson, after)) :
@@ -65,15 +66,15 @@ inductive IpPacketCrossed (ip : StackDriven.IpState R MB) (before : S) (now : U6
         (.below packet :: .up (.record record) :: (ipRefusalCrossed refusal ++ ipLessonCrossed lesson))
   | heldEmpty {told reached lesson after}
       (told_first : StackEffect.RouteTold upper ip now before told)
-      (arrived : (ipTakes R MB).arrive ip now packet = ok (.Held, reached))
-      (read : (ipTakes R MB).held reached = ok none)
+      (arrived : (ipTakes im).arrive ip now packet = ok (.Held, reached))
+      (read : (ipTakes im).held reached = ok none)
       (learned : upper.too_big_taken told = ok (lesson, after)) :
       IpPacketCrossed ip before now packet none
         (.below packet :: .released :: ipLessonCrossed lesson)
   | held {told reached record refusal handed lesson after}
       (told_first : StackEffect.RouteTold upper ip now before told)
-      (arrived : (ipTakes R MB).arrive ip now packet = ok (.Held, reached))
-      (read : (ipTakes R MB).held reached = ok (some record))
+      (arrived : (ipTakes im).arrive ip now packet = ok (.Held, reached))
+      (read : (ipTakes im).held reached = ok (some record))
       (delivered : upper.arrive told now record = ok (refusal, handed))
       (learned : upper.too_big_taken handed = ok (lesson, after)) :
       IpPacketCrossed ip before now packet none
@@ -81,7 +82,7 @@ inductive IpPacketCrossed (ip : StackDriven.IpState R MB) (before : S) (now : U6
 
 /-- The native branch `Stack.deliver_frame` took at Link, with what crossed
 Link's boundaries and IP's. Link never answers `Held`. -/
-inductive LinkFrameCrossed (start : stackOn! lm R MB) (before : S) (frame : Slice U8) :
+inductive LinkFrameCrossed (start : stackOn! lm im) (before : S) (frame : Slice U8) :
     List PollLinkEv → List IpEv → Prop where
   | taken {link} (arrived : lm.takes.arrive start.link start.last_now { bytes := frame } = ok (.Done, link)) :
       LinkFrameCrossed start before frame [.below { bytes := frame }] []
@@ -104,7 +105,7 @@ structure IngressLowerReturn {E : Type} {linkBase : lm.State} {mtu : U32}
     (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
-    (start final : stackOn! lm R MB) (before : S) (frame : Slice U8)
+    (start final : stackOn! lm im) (before : S) (frame : Slice U8)
     (linkLog : List E) (linkHistory : List PollLinkEv)
     (ipLog : List IpNativeRoutedEv) (ipHistory : List IpEv)
     (linkEvents : List E) (linkCrossed : List PollLinkEv)
@@ -120,7 +121,7 @@ structure IngressLowerReturn {E : Type} {linkBase : lm.State} {mtu : U32}
     (callTime start.last_now) (callTime start.last_now)
   lastNow : final.last_now = start.last_now
   clock : final.ip.host.now.val ≤ callTime final.last_now
-  settled : Stack.sync_link_due lm.mem { start with link := final.link, ip := final.ip } = ok final
+  settled : Stack.sync_link_due lm.mem im.mem { start with link := final.link, ip := final.ip } = ok final
 
 end Crossed
 

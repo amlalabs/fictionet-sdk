@@ -9,6 +9,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 /-! # A step of TCP or UDP that returned made the calls listed for it -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -16,14 +17,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D}
+variable {im : IpMemory} {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
 
 /-- **A step of TCP that returned made exactly the calls listed for it**, each the literal
 call it names, from the IP before the step to the IP after it. -/
-theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm R MB} {dev dev' : D}
+theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
+    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
     ∃ calls, tcpStepCalls driver tcp isIp now s.stack dev set.tcp.host = ok calls ∧
       IpCallsRan calls s.stack.ip after.stack.ip := by
   unfold iface.egress.InterfaceOf.tcp_step at run
@@ -94,9 +95,9 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
         exact ⟨ask ++ more, rfl, ran.trans wraps⟩
 
 /-- **The same for a step of UDP.** -/
-theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm R MB} {dev dev' : D}
+theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
+    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
     ∃ calls, udpStepCalls driver udp isIp now s.stack dev set.udp.udp = ok calls ∧
       IpCallsRan calls s.stack.ip after.stack.ip := by
   unfold iface.egress.InterfaceOf.udp_step at run

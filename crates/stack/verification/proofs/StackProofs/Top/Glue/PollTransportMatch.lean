@@ -7,6 +7,7 @@ import StackProofs.Effect.Tx.PrepareTcpEth
 /-! Match a prepared transport offer's native device call and its joined emit. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core
 open fictionet_interface_datagrams (IpSend)
 open fictionet_layer_link (HEADER MIN_FRAME)
@@ -18,13 +19,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "SocketState" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
@@ -33,8 +34,8 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 The emitter's host writeback changes only the selected socket. -/
 def transportSend {Host : Type} (driver : device.Device D) (now : time.Instant)
     (staged : State) (len : Usize)
-    (emit : Slice U8 → Result (stackOn! lm R MB × Host × Slice U8))
-    (write : Host → SocketState) : Result (Bool × stackOn! lm R MB × SocketState × D) := do
+    (emit : Slice U8 → Result (stackOn! lm im × Host × Slice U8))
+    (write : Host → SocketState) : Result (Bool × stackOn! lm im × SocketState × D) := do
   let (loan, back) ← iface.egress.lent driver staged.dev now len
   match loan with
   | none => ok (false, staged.ifaceState.stack, staged.sockets, back none)
@@ -45,8 +46,8 @@ def transportSend {Host : Type} (driver : device.Device D) (now : time.Instant)
 
 /-- A successful device call exposes its grant, emitted bytes and socket write. -/
 theorem transport_send_sent_inv {Host : Type}
-    {staged : State} {len : Usize} {stack : stackOn! lm R MB} {sockets : SocketState} {done : D}
-    {emit : Slice U8 → Result (stackOn! lm R MB × Host × Slice U8)} {write : Host → SocketState}
+    {staged : State} {len : Usize} {stack : stackOn! lm im} {sockets : SocketState} {done : D}
+    {emit : Slice U8 → Result (stackOn! lm im × Host × Slice U8)} {write : Host → SocketState}
     (sent : transportSend driver now staged len emit write = ok (true, stack, sockets, done)) :
     ∃ grant bytes back host, iface.egress.lent driver staged.dev now len = ok (some grant, back) ∧
       emit grant = ok (stack, host, bytes) ∧ driver.send (back (some bytes)) = ok done ∧
@@ -66,9 +67,9 @@ theorem transport_send_sent_inv {Host : Type}
 grant, emitted frame, and device writeback. -/
 theorem tcp_ip_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
@@ -79,10 +80,10 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
       (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
       header.len + unit.len = ok total ∧
       iface.egress.lent driver dev ts total = ok (some grant, back) ∧
-      tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
+      tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
         ok (s'.stack, set'.tcp.host, frame) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
@@ -108,7 +109,7 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
         let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
         obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
           transport_send_sent_inv (staged := staged) (len := total)
-            (emit := tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst
+            (emit := tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst
               staged.ifaceState.stack prepared plan)
             (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
         exact ⟨unit, header, total, prepared, grant, frame, back, tcpOffer, fastHeader,
@@ -118,9 +119,9 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
 including the padding minimum, exact device grant and emitted frame. -/
 theorem tcp_eth_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step false lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
@@ -133,11 +134,11 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
       (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem { s.stack with turn := .First } unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := .First } unit.requested = ok (.Now header) ∧
       fictionet_layer_link.Link.send_to lm.mem s.stack.link header.requested = ok (.Now mac, link) ∧
       HEADER + header.len = ok offset ∧ offset + unit.len = ok total ∧
       iface.egress.lent driver dev ts plan.frame_len = ok (some grant, back) ∧
-      tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
+      tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst staged prepared plan grant =
         ok (s'.stack, set'.tcp.host, frame) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
@@ -164,7 +165,7 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
           mac, unit.requested, header.requested⟩
         obtain ⟨grant, frame, back, host, lent, emitted, wire, written⟩ :=
           transport_send_sent_inv (staged := staged) (len := plan.frame_len)
-            (emit := tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst
+            (emit := tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst
               staged.ifaceState.stack prepared plan)
             (write := fun host => { set with tcp := { set.tcp with host } }) sentRun
         exact ⟨unit, header, link, mac, offset, total, prepared, grant, frame, back, tcpOffer, ipHeader,
@@ -177,23 +178,23 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
 header and wrap read from its live layer relation. -/
 theorem tcp_bare_emit_to_joined
     {staged : Point} {plan : tx.IpPlan} {input bytes : Slice U8}
-    {stack : stackOn! lm R MB} {host : fictionet_layer_tcp.Tcp TM B G C O}
+    {stack : stackOn! lm im} {host : fictionet_layer_tcp.Tcp TM B G C O}
     {header : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (related : staged.related)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.request plan.total)
     (selected : staged.concrete.ifaceState.stack.turn = .First)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ip)
-    (ipHeader : (ipLayer R MB).header staged.concrete.ifaceState.stack.ip plan.request =
+    (ipHeader : (ipLayer im).header staged.concrete.ifaceState.stack.ip plan.request =
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
-      (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
+      (ipLayer im).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total) (exactLen : input.len = plan.total)
-    (returned : tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst
+    (returned : tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst
       staged.concrete.ifaceState.stack staged.concrete.sockets.tcp.host plan input = ok (stack, host, bytes)) :
-    ∃ joined, ifaceEmit Tcp Udp lm R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
+    ∃ joined, ifaceEmit Tcp Udp lm im staged.joined staged.concrete.ifaceState.stack.last_now input =
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }
@@ -237,23 +238,23 @@ theorem tcp_bare_emit_to_joined
 header and wrap read from its live layer relation. -/
 theorem udp_bare_emit_to_joined
     {staged : Point} {plan : tx.IpPlan} {input bytes : Slice U8}
-    {stack : stackOn! lm R MB} {host : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {stack : stackOn! lm im} {host : fictionet_layer_udp.Udp UM U P Rows Addr}
     {header : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (related : staged.related)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.request plan.total)
     (selected : staged.concrete.ifaceState.stack.turn = .Second)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ip)
-    (ipHeader : (ipLayer R MB).header staged.concrete.ifaceState.stack.ip plan.request =
+    (ipHeader : (ipLayer im).header staged.concrete.ifaceState.stack.ip plan.request =
       ok (.Now header, staged.concrete.ifaceState.stack.ip))
     (enabled : ¬ LinkEffect.v6DisabledHop staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu staged.concrete.ifaceState.stack.link header.requested.next_hop)
     (wrapLen : ∀ {packet wire ip}, packet.length = plan.total.val →
-      (ipLayer R MB).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
+      (ipLayer im).wrap staged.concrete.ifaceState.stack.ip staged.concrete.ifaceState.stack.last_now
         plan.request packet = ok (ip, wire) → wire.length = packet.length)
     (head : plan.hdr_len ≤ plan.total) (exactLen : input.len = plan.total)
-    (returned : tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst
+    (returned : tx.Stack.emit_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst
       staged.concrete.ifaceState.stack staged.concrete.sockets.udp.udp plan input = ok (stack, host, bytes)) :
-    ∃ joined, ifaceEmit Tcp Udp lm R MB staged.joined staged.concrete.ifaceState.stack.last_now input =
+    ∃ joined, ifaceEmit Tcp Udp lm im staged.joined staged.concrete.ifaceState.stack.last_now input =
       ok (joined, bytes) ∧
       Related { staged.concrete.ifaceState with stack }
         { staged.concrete.sockets with udp := { staged.concrete.sockets.udp with udp := host } }

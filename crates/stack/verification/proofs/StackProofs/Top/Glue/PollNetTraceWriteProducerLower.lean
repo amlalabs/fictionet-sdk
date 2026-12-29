@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollRankLowerIp
 /-! # The producer of a lower step's write -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipTakes)
 
 set_option autoImplicit false
@@ -18,13 +19,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
 
 open private lent_recorded send_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
 
 /-! ## The preparation writes nothing -/
 
-private theorem ip_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerIpCalls s = ok calls) :
+private theorem ip_calls_quiet {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
     ipCallsWriting calls = [] := by
   unfold lowerIpCalls at made
   obtain ⟨⟨found, prepared⟩, _, made⟩ := Library.bind_ok_inv made
@@ -52,7 +53,7 @@ private theorem ip_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCallAt R 
         obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
         cases Library.ok_inj made; rfl
 
-private theorem rest_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerRestCalls s = ok calls) :
+private theorem rest_calls_quiet {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerRestCalls s = ok calls) :
     ipCallsWriting calls = [] := by
   unfold lowerRestCalls at made
   obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -63,7 +64,7 @@ private theorem rest_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCallAt 
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     cases Library.ok_inj made; rfl
 
-private theorem prepare_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)}
+private theorem prepare_calls_quiet {s : stackOn! lm im} {calls : List (IpCallAt im)}
     (made : lowerPrepareCalls s = ok calls) : ipCallsWriting calls = [] := by
   unfold lowerPrepareCalls at made
   obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -82,8 +83,8 @@ private theorem prepare_calls_quiet {s : stackOn! lm R MB} {calls : List (IpCall
 
 /-! ## The plan of a frame of Link -/
 
-private theorem prepare_link_plan {s mid : stackOn! lm R MB} {plan : tx.LinkPlan}
-    (run : tx.Stack.prepare_link lm.mem s = ok (some plan, mid)) : plan.frame_len = plan.len := by
+private theorem prepare_link_plan {s mid : stackOn! lm im} {plan : tx.LinkPlan}
+    (run : tx.Stack.prepare_link lm.mem im.mem s = ok (some plan, mid)) : plan.frame_len = plan.len := by
   unfold tx.Stack.prepare_link at run
   obtain ⟨⟨next, _⟩, prepared, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -96,8 +97,8 @@ private theorem prepare_link_plan {s mid : stackOn! lm R MB} {plan : tx.LinkPlan
     simp only [long, ↓reduceIte] at run
     cases (Library.ok_pair_inj run).1; rfl
 
-private theorem prepare_lower_ip_link_plan {s mid : stackOn! lm R MB} {plan : tx.LinkPlan}
-    (run : tx.Stack.prepare_lower_ip lm.mem s = ok (some (.Link plan), mid)) : plan.frame_len = plan.len := by
+private theorem prepare_lower_ip_link_plan {s mid : stackOn! lm im} {plan : tx.LinkPlan}
+    (run : tx.Stack.prepare_lower_ip lm.mem im.mem s = ok (some (.Link plan), mid)) : plan.frame_len = plan.len := by
   unfold tx.Stack.prepare_lower_ip at run
   obtain ⟨⟨step, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -111,13 +112,13 @@ private theorem prepare_lower_ip_link_plan {s mid : stackOn! lm R MB} {plan : tx
     | none => cases (Library.ok_pair_inj run).1
     | some _ => cases (Library.ok_pair_inj run).1; exact prepare_link_plan prepared
 
-private theorem prepare_lower_link_plan {s mid : stackOn! lm R MB} {plan : tx.LinkPlan}
-    (run : tx.Stack.prepare_lower lm.mem s = ok (some (.Link plan), mid)) : plan.frame_len = plan.len := by
+private theorem prepare_lower_link_plan {s mid : stackOn! lm im} {plan : tx.LinkPlan}
+    (run : tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Link plan), mid)) : plan.frame_len = plan.len := by
   unfold tx.Stack.prepare_lower at run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
-  have rest {s : stackOn! lm R MB} {host : Result (StackDifftest.StackHost R MB)}
-      {after : StackDifftest.StackHost R MB → stackOn! lm R MB} {due : Bool}
-      (run : (if due then tx.Stack.prepare_lower_ip lm.mem s else do
+  have rest {s : stackOn! lm im} {host : Result (StackDifftest.StackHost im)}
+      {after : StackDifftest.StackHost im → stackOn! lm im} {due : Bool}
+      (run : (if due then tx.Stack.prepare_lower_ip lm.mem im.mem s else do
         let h ← host
         ok (none, after h)) = ok (some (.Link plan), mid)) : plan.frame_len = plan.len := by
     cases due with
@@ -143,20 +144,20 @@ private theorem prepare_lower_link_plan {s mid : stackOn! lm R MB} {plan : tx.Li
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact rest run
 
-private theorem lower_step_again {s ready : stackOn! lm R MB} {dev : D} {plan : Option tx.LowerStep}
-    (prepared : tx.Stack.prepare_lower lm.mem s = ok (plan, ready)) (l : List (PublicDeviceEntry D)) :
-    iface.egress.InterfaceOf.lower_step lm.mem (recordingDevice driver) s now (dev, l) = (match plan with
+private theorem lower_step_again {s ready : stackOn! lm im} {dev : D} {plan : Option tx.LowerStep}
+    (prepared : tx.Stack.prepare_lower lm.mem im.mem s = ok (plan, ready)) (l : List (PublicDeviceEntry D)) :
+    iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, l) = (match plan with
       | none => ok (.Nothing, ready, (dev, l))
-      | some step => iface.egress.InterfaceOf.lower_send lm.mem (recordingDevice driver) ready now (dev, l) step) := by
+      | some step => iface.egress.InterfaceOf.lower_send lm.mem im.mem (recordingDevice driver) ready now (dev, l) step) := by
   unfold iface.egress.InterfaceOf.lower_step
   simp only [prepared, Std.bind_ok, uncurry_apply_pair]
   cases plan <;> rfl
 
-theorem lower_step_produced {s s' : stackOn! lm R MB} {dev dev' : D} {went : iface.Went} {calls : List (IpCallAt R MB)}
-    (ran : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, s', dev'))
+theorem lower_step_produced {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went} {calls : List (IpCallAt im)}
+    (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev'))
     (made : lowerStepCalls driver now s dev = ok calls) :
     ∃ entries device, PublicStepOrder driver now false dev went entries device dev' ∧
-      (∀ l, iface.egress.InterfaceOf.lower_step lm.mem (recordingDevice driver) s now (dev, l) =
+      (∀ l, iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, l) =
         ok (went, s', dev', l ++ entries)) ∧ LowerProduced s s' now calls went device := by
   unfold iface.egress.InterfaceOf.lower_step at ran
   obtain ⟨⟨plan, ready⟩, prepared, ran⟩ := Library.bind_ok_inv ran

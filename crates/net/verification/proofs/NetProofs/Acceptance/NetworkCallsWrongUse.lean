@@ -14,7 +14,6 @@ import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 import TcpLayer.Top.CallForm.PrepareClosed
 import TcpLayer.Top.Limits
 import UdpLayer.Top.HoldsNone
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Wrong calls that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -24,6 +23,7 @@ import StackProofs.Lemmas.StandardMessages
 * `deafTcp`: `learn_neighbor` tells the link and UDP, and not TCP. `waits` refuses it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackGlue.Poll NetCalls
 
 set_option autoImplicit false
@@ -50,7 +50,7 @@ def squats : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok 
 def deafTcp : NetworkCalls :=
   { nativeNetwork with
     learnNeighbor := fun p n address link => do
-      let (core, told) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
+      let (core, told) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
       ok { withInterface n core with sockets := { n.sockets with udp := told.udp } } }
 
 abbrev Lo := OwnedLoopbackNet
@@ -66,7 +66,7 @@ theorem some_start : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets),
 /-- 1.1.1.1 is held exactly when it stands in a place that counts. -/
 private theorem holding_ones {p : PublicProfile} (n : NetOf p) (v4 : Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (count : Usize) (fits : count.val ≤ 4) :
-    Stack.holds_source p.link.mem (holding n v4 count).iface.core.stack (.V4 (Array.repeat 4#usize 1#u8)) =
+    Stack.holds_source p.link.mem p.ip.mem (holding n v4 count).iface.core.stack (.V4 (Array.repeat 4#usize 1#u8)) =
       ok ((v4.val.take count.val).any fun cidr => decide (cidr.address = 16843009#u32)) := by
   have view := ipAdmissionView_reads (holding n v4 count).iface.core.stack.ip.host fits (Nat.zero_le _)
   have number : core.num.U32.from_be_bytes (Array.repeat 4#usize 1#u8) = 16843009#u32 := by decide
@@ -85,7 +85,7 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
   let nothing : Slice Cidr := Slice.from [] (by scalar_tac)
   have may : HostMayHold nothing := by
     intro config groups4 groups6
-    have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem 7172#usize standardMessages)
+    have none_ := (IpLayerHost.addrs_valid_taken (mem := StackEffect.Tx.ipMem IpMemory.owned)
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
       (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config [] groups4 groups6).mp rfl
     simp only [nothing, Slice.from_val, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
@@ -109,10 +109,10 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   -- `any_ip` is off, by a call.
-  obtain ⟨core, sockets, ran⟩ := first.setAnyIp_returns (addressesSet_owned _ _ _ _) false
+  obtain ⟨core, sockets, ran⟩ := first.setAnyIp_returns (addressesSet_owned _ _ _) false
   let n : NetOf Lo := { iface := { core }, sockets }
   have off : nativeNetwork.anyIp Lo n = ok false := by
-    change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp Lo.link.mem n = ok false
+    change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp Lo.link.mem Lo.ip.mem n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
       iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
     rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip (StackEffect.set_any_ip_ran ran).1).2.ip]

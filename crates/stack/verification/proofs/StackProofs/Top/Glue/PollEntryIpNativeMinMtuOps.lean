@@ -13,6 +13,7 @@ reassembly capacity (`EMTU_R ≥ 576`) and RFC 8200 section 5 IPv6 MTU (`1280`)
 for configured IPv6 addresses. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6
 open IpLayerReassemble IpLayerPathReport
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -26,7 +27,7 @@ namespace StackGlue.Poll
 
 section NativePathAndMaxSizes
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native `Ip.max_sizes4` specification over the entire native link MTU range
 `68 ≤ mtu ≤ 65535` (the receive ceiling is capped at 65,515 octets and does not
@@ -133,11 +134,11 @@ on `IpNativeEvolvedInv` over the entire native `68..65535` link MTU range. -/
 theorem ipNativeEvolvedInv_max_sizes4
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ ans : U32 × U32,
-      Ip.max_sizes4 (ipMem R MB) s now query = ok ans ∧
+      Ip.max_sizes4 (ipMem im) s now query = ok ans ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩
           ans.1.val ans.2.val) q := by
@@ -161,7 +162,7 @@ theorem ipNativeEvolvedInv_max_sizes4
           s.host.config.mtu.val := by rw [sendLimit_hostOf, hcfg]; rfl
     exact h0
   obtain ⟨entries, view, cache, floor, -⟩ := hinv.pmtu4
-  obtain ⟨ans, hans, hspec⟩ := max_sizes4_observed_ge_68 (ipMem R MB) s now query
+  obtain ⟨ans, hans, hspec⟩ := max_sizes4_observed_ge_68 (ipMem im) s now query
     { hostOf c e4 e6 g4 g6 with emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend

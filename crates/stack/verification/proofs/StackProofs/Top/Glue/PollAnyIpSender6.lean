@@ -9,6 +9,7 @@ header, what the host answers for them, and that the packet it writes is one it 
 only taken in counts as its own for that send. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datagrams
 open IpLayerWire IpLayerHost IpLayerV4 IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -19,9 +20,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
-  {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
 
 /-- The sources `header_for` sends an IPv6 packet from at the clock `clock`: none, in address
 initialization; an address the host holds; one it only takes in. -/
@@ -42,8 +43,8 @@ theorem SendSource6.held_of_nil {src : U128} (may : SendSource6 c e6 [] clock rq
 
 /-- What the host only takes in and sends from, read off its own answers. -/
 theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U128) :
-    ∃ takes holds, v6.Host.any_ip_ours6 (ipMem R MB) s.host src = ok takes ∧
-      Host.holds6 (ipMem R MB) s.host src = ok holds ∧
+    ∃ takes holds, v6.Host.any_ip_ours6 (ipMem im) s.host src = ok takes ∧
+      Host.holds6 (ipMem im) s.host src = ok holds ∧
       holds = e6.held.any (fun cidr => cidr.address == src) ∧
       takenSender6 c e6 r6 s.host.now src = (takes && !holds) := by
   obtain ⟨addrs, read, fits, _⟩ := inv.addr4
@@ -68,7 +69,7 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
 theorem IpNativeEvolvedInv.sendSource6_of_pick (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {src : U128}
     {hop : Option addresses.Address}
-    (pick : IpEffect.Pick6 (ipMem R MB) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop)) :
+    (pick : IpEffect.Pick6 (ipMem im) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop)) :
     SendSource6 c e6 r6 s.host.now rq src := by
   have nonzero (set : src ≠ 0#u128) : src.val ≠ 0 := fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl))
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
@@ -101,10 +102,10 @@ theorem IpNativeEvolvedInv.sendSource6_of_pick (inv : IpNativeEvolvedInv c e4 e6
 theorem IpNativeEvolvedInv.pick6_of_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {src : U128}
     (may : SendSource6 c e6 r6 s.host.now rq src) {hop : Option addresses.Address}
-    (route : Host.next_hop6 (ipMem R MB) s.host (core.num.U128.from_be_bytes da) = ok hop)
+    (route : Host.next_hop6 (ipMem im) s.host (core.num.U128.from_be_bytes da) = ok hop)
     (noCache : src ≠ 0#u128 →
       IpEffect.cachedHop6 s.host src (core.num.U128.from_be_bytes da) = none) :
-    IpEffect.Pick6 (ipMem R MB) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop) := by
+    IpEffect.Pick6 (ipMem im) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
   rcases may with ⟨zero, initialization⟩ | ⟨set, from_⟩
   · exact .unspecified (UScalar.eq_of_val_eq zero)
@@ -124,7 +125,7 @@ theorem IpNativeEvolvedInv.pick6_of_sendSource (inv : IpNativeEvolvedInv c e4 e6
 refused when it does not. -/
 theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {src dst : U128} (set : src ≠ 0#u128) (not : ¬ SendSource6 c e6 r6 s.host.now rq src) :
-    IpEffect.Pick6 (ipMem R MB) s.host rq src dst (.Err (notOwnAnswer6 s.host.six src)) := by
+    IpEffect.Pick6 (ipMem im) s.host rq src dst (.Err (notOwnAnswer6 s.host.six src)) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
   have nonzero : src.val ≠ 0 := fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl))
   have notHeld : e6.held.any (fun e => e.address == src) = false :=

@@ -42,7 +42,7 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 that is no less than every IPv6 link must take (RFC 8200 5), if the interface takes as much. -/
 theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (to_ : addresses.Address) :
     ∃ st mtu, Machines.Rfc.Runs (ipStart s) (IpLayerTop.IpNativeRoutedStep s.ip) m.ipLog st ∧
-      Stack.path_mtu p.link.mem state.ifaceState.stack to_ = ok mtu ∧ (∀ from_, mtu.val = min 65575 (pathTakes s.ip st from_ to_)) ∧
+      Stack.path_mtu p.link.mem p.ip.mem state.ifaceState.stack to_ = ok mtu ∧ (∀ from_, mtu.val = min 65575 (pathTakes s.ip st from_ to_)) ∧
       (isV6 to_ = true → min state.ifaceState.stack.ip.host.config.mtu.val 1280 ≤ mtu.val) := by
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached_ip reached
   have run_ : ControlRun s.ip (ipStart s) m.ipLog st := by

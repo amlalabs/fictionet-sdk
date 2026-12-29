@@ -4,6 +4,7 @@ import IpLayer.Lemmas.V4.Arrive.V4Fragment
 /-! The reassembly table after one gathering slot changed (`reasm_inv_update_at`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4
@@ -16,36 +17,36 @@ namespace StackGlue.Poll
 
 section V4FragHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-abbrev IpReasmF4 (R MB : Usize) :=
-  reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+abbrev IpReasmF4 (im : IpMemory) :=
+  reasm.Reassembly im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- Build `ReasmInv mem cfg` when only slot `atIdx` changed (same phase/deadline/key/turn)
 and memory outside slot `atIdx` is unchanged. -/
 theorem reasm_inv_update_at
-    (cfg : HostConfig) (atIdx : Usize) (r0 r_cur : IpReasmF4 R MB)
+    (cfg : HostConfig) (atIdx : Usize) (r0 r_cur : IpReasmF4 im)
     (qr0 : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (k : FictionetSpec.Ip.Host.Key) (q_base r_new : FictionetSpec.Ip.Host.Reassembly)
     (ss0 ssc : Slice reasm.Slot) (bs0 bsc : Slice U8)
     (hat_lt0 : atIdx.val < r0.count.val)
-    (hrinv0 : ReasmInv (StackEffect.Tx.ipMem R MB) cfg r0 qr0)
-    (hss0 : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
-    (hbs0 : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
+    (hrinv0 : ReasmInv (StackEffect.Tx.ipMem im) cfg r0 qr0)
+    (hss0 : (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
+    (hbs0 : (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
     (hkey_eq : keyOf key = k)
     (hmem0' : (k, q_base) ∈ qr0)
     (hpw1 : (qr0.map fun e => if e.1 = k then (k, r_new) else e).Pairwise (fun a b => a.1 ≠ b.1))
-    (hwf_c : ReasmWf (StackEffect.Tx.ipMem R MB) r_cur)
+    (hwf_c : ReasmWf (StackEffect.Tx.ipMem im) r_cur)
     (hcnt_c : r_cur.count = r0.count) (hdm_c : r_cur.data_max = r0.data_max)
     (hearl_c : r_cur.earliest = r0.earliest)
-    (hssc : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc)
-    (hbsc : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc)
+    (hssc : (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc)
+    (hbsc : (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc)
     (hsscl : ssc.length = ss0.length) (hbscl : bsc.length = bs0.length)
     (hother_s : ∀ i (hi : i < ssc.val.length), i ≠ atIdx.val →
       ssc.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hsscl; omega))
@@ -57,8 +58,8 @@ theorem reasm_inv_update_at
       SlotMatches cfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h) k r_new)
     (hother_b : ∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
       pos < slotBase r0.data_max.val (j + 1) → bsc.val[pos]? = bs0.val[pos]?) :
-    ReasmInv (StackEffect.Tx.ipMem R MB) cfg r_cur (qr0.map fun e => if e.1 = k then (k, r_new) else e) := by
-  let mem := StackEffect.Tx.ipMem R MB
+    ReasmInv (StackEffect.Tx.ipMem im) cfg r_cur (qr0.map fun e => if e.1 = k then (k, r_new) else e) := by
+  let mem := StackEffect.Tx.ipMem im
   obtain ⟨ss0', bs0', hsl0⟩ := hrinv0.wf.memSlices
   have hs0' := hsl0.slots_ref; rw [hss0, Result.ok.injEq] at hs0'; subst ss0'
   have hb0' := hsl0.memory_ref; rw [hbs0, Result.ok.injEq] at hb0'; subst bs0'

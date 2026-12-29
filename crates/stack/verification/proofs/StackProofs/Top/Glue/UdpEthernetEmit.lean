@@ -7,6 +7,7 @@ import CoreProofs.Lemmas.CountedLength
 /-! # Emitting a prepared UDP packet on Ethernet -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_layer_link fictionet_stack
 
 set_option autoImplicit false
@@ -18,14 +19,14 @@ namespace StackGlue
 open StackDriven.Prepare (ifaceEmit ipLayer ipTakes ipLearns linkTold networkTakes)
 open StackEffect.Tx (ipMem)
 
-variable {R MB : Usize} {T B G C O X U P D A : Type}
+variable {im : IpMemory} {T B G C O X U P D A : Type}
 
 /-- The two emitters write the same Ethernet frame, including padding, and
 advance the turn to TCP. The IPv6 path also reads back the Link deadline. -/
 theorem emit_udp_eth_eq
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A)
-    (s : stackOn! lm R MB) (t : fictionet_layer_tcp.Tcp T B G C O)
+    (s : stackOn! lm im) (t : fictionet_layer_tcp.Tcp T B G C O)
     (u next : fictionet_layer_udp.Udp X U P D A) (holder : layer.Turn)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.EthPlan) (headerLen least : Usize)
@@ -43,12 +44,12 @@ theorem emit_udp_eth_eq
     (ipPart : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice U8) (putUdp udpBytes)
       { start := HEADER, «end» := plan.total } = ok (ipPacket, putIp))
-    (ipHeader : (ipLayer R MB).header s.ip plan.ip_request =
+    (ipHeader : (ipLayer im).header s.ip plan.ip_request =
       ok (.Now ⟨headerLen, plan.link_request, least⟩, s.ip))
     (linkHeader : lm.takes.LayerInst.header s.link plan.link_request =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, s.link))
     (chosen : Link.destination_for_send lm.mem s.link plan.link_request.next_hop = ok (some plan.mac, s.link))
-    (ipWrap : (ipLayer R MB).wrap s.ip s.last_now plan.ip_request ipPacket = ok (ip, ipWire))
+    (ipWrap : (ipLayer im).wrap s.ip s.last_now plan.ip_request ipPacket = ok (ip, ipWire))
     (ipWireLen : ipWire.length = ipPacket.length)
     (packetPrefix : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
       (putIp ipWire) { «end» := plan.total } = ok (packet, putFrame))
@@ -64,9 +65,9 @@ theorem emit_udp_eth_eq
       match plan.link_request.next_hop with
       | .V4 _ => s.link_due
       | .V6 _ => if link.due < link.arp_due then link.due else link.arp_due
-    tx.Stack.emit_udp_eth lm.mem udp s u plan input =
+    tx.Stack.emit_udp_eth lm.mem im.mem udp s u plan input =
       ok ({ s with link, ip, link_due := linkDue, turn := .First }, next, output) ∧
-    ifaceEmit tcp udp lm R MB
+    ifaceEmit tcp udp lm im
       ⟨⟨s.link, s.ip, pending⟩,
         ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩,
         .Upper plan.hdr_len plan.ip_request plan.total⟩ s.last_now input =
@@ -115,7 +116,7 @@ theorem emit_udp_eth_eq
       rw [pad]
   constructor
   · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      (ipMem R MB) s.ip s.last_now plan.ip_request ipPacket = _ at ipWrap
+      (ipMem im) s.ip s.last_now plan.ip_request ipPacket = _ at ipWrap
     unfold ipMem at ipWrap
     unfold tx.Stack.emit_udp_eth
     cases plan.link_request.next_hop <;>
@@ -128,8 +129,8 @@ theorem emit_udp_eth_eq
         exact padWith (fun bytes => ({ s with link, ip, link_due := link.due, turn := .First }, next, bytes))
       · simp only [due, ↓reduceIte, bind_ok]
         exact padWith (fun bytes => ({ s with link, ip, link_due := link.arp_due, turn := .First }, next, bytes))
-  · change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes R MB) (ipLayer R MB)
-      lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ s.last_now plan.ip_request
+  · change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes im) (ipLayer im)
+      lm.takes linkTold (ipLearns im) ⟨s.link, s.ip, pending⟩ s.last_now plan.ip_request
         prefixPacket = _ at networkWrap
     unfold ifaceEmit layer.Chain.Insts.Fictionet_coreLayerLayer.emit layer.emit_through
     dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,

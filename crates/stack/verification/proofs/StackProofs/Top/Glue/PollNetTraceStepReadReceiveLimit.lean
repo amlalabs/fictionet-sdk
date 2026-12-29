@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 theorem PublicCall.readReceiveLimit_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {answer : Usize}
-      (ran : iface.settings.InterfaceOf.receive_limit p.link.mem before.ifaceState = ok answer) :
+      (ran : iface.settings.InterfaceOf.receive_limit p.link.mem p.ip.mem before.ifaceState = ok answer) :
     (PublicCall.readReceiveLimit (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model
       := .quiet rfl reached
 

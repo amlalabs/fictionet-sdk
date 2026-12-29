@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 /-! Native IP resolution callbacks preserve the admitted-clock IP relation. -/
 
 open Aeneas Aeneas.Std fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip.Host
 open Machines Machines.Calls StackHeadlineJoin
 
@@ -13,9 +14,9 @@ namespace StackGlue.Poll
 
 /-- The native IP boundary witness is available across the full supported MTU range. -/
 theorem ipNativeEvolvedBoundaryWitness
-    {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {im : IpMemory} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : IpLayerTop.StartSix} {ctor : Whole.State → Prop} :
-    IpBoundaryWitness R MB (IpNativeEvolvedRel c e4 g4 g6 six ctor) := by
+    IpBoundaryWitness im (IpNativeEvolvedRel c e4 g4 g6 six ctor) := by
   apply IpBoundaryWitness.of_owes_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩
     exact ⟨_, atIp.inv.owed⟩

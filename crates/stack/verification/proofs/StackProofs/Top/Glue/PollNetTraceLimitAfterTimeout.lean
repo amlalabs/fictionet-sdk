@@ -16,9 +16,9 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State}
 
 /-- `setReassemblyTimeout` keeps the receive limit Link holds. -/
-theorem PublicCall.setReassemblyTimeout_limit {timeout : time.Duration} {answer : Bool} {next : stackOn! p.link p.R p.MB}
-    (ran : Stack.set_reassembly_timeout p.link.mem before.ifaceState.stack timeout = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack := by
+theorem PublicCall.setReassemblyTimeout_limit {timeout : time.Duration} {answer : Bool} {next : stackOn! p.link p.ip}
+    (ran : Stack.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState.stack timeout = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack := by
   rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, same⟩ | ⟨-, -, same⟩
   · rw [same]; rfl
   · rw [same]

@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicRun
 its clock. The pulls, the frames that come, each step of a transport and the egress loop keep it. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,21 +15,21 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The interface beside its stack. -/
-def apart {R MB : Usize} (s : ifaceOn! lm R MB) : iface.context.Context × Bool × time.Instant :=
+def apart {im : IpMemory} (s : ifaceOn! lm im) : iface.context.Context × Bool × time.Instant :=
   (s.cx, s.changed, s.now)
 
 /-- A pull changes only the stack. -/
-theorem pull_phase_keeps_apart {before after : ifaceOn! lm R MB}
+theorem pull_phase_keeps_apart {before after : ifaceOn! lm im}
     {sockets written : Sockets} {empty : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp before sockets = ok (empty, after, written)) :
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp before sockets = ok (empty, after, written)) :
     apart after = apart before := by
   unfold iface.InterfaceOf.pull_phase at run
   obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -46,8 +47,8 @@ theorem pull_phase_keeps_apart {before after : ifaceOn! lm R MB}
     rfl
 
 private theorem ReceiveLoopRun.keeps_apart
-    {before : ifaceOn! lm R MB} {dev : D} {sockets : Sockets}
-    {isIp acquiring received : Bool} {out : Bool × ifaceOn! lm R MB × D × Sockets}
+    {before : ifaceOn! lm im} {dev : D} {sockets : Sockets}
+    {isIp acquiring received : Bool} {out : Bool × ifaceOn! lm im × D × Sockets}
     (run : ReceiveLoopRun isIp acquiring driver tcp udp now before dev sockets received out) :
     apart out.2.1 = apart before := by
   induction run with
@@ -55,16 +56,16 @@ private theorem ReceiveLoopRun.keeps_apart
   | step _ _ _ _ ih => exact ih
 
 theorem receive_frames_keeps_apart
-    {before after : ifaceOn! lm R MB} {dev dev' : D} {sockets written : Sockets}
+    {before after : ifaceOn! lm im} {dev dev' : D} {sockets written : Sockets}
     {isIp acquiring received : Bool}
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp before now dev sockets =
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp before now dev sockets =
       ok (received, after, dev', written)) :
     apart after = apart before :=
   ((receive_frames_loop_iff isIp acquiring driver tcp udp now before dev sockets false _).mp run).keeps_apart
 
-theorem tcp_step_keeps_apart {before after : ifaceOn! lm R MB}
+theorem tcp_step_keeps_apart {before after : ifaceOn! lm im}
     {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp before now dev sockets =
+    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp before now dev sockets =
       ok (went, after, dev', written)) : apart after = apart before := by
   unfold iface.egress.InterfaceOf.tcp_step at run
   cases isIp <;>
@@ -78,9 +79,9 @@ theorem tcp_step_keeps_apart {before after : ifaceOn! lm R MB}
       cases sent <;> simp only [Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at run <;>
         cases (Prod.mk.inj (Library.ok_pair_inj run).2).1 <;> rfl
 
-theorem udp_step_keeps_apart {before after : ifaceOn! lm R MB}
+theorem udp_step_keeps_apart {before after : ifaceOn! lm im}
     {sockets written : Sockets} {dev dev' : D} {isIp : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp before now dev sockets =
+    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp before now dev sockets =
       ok (went, after, dev', written)) : apart after = apart before := by
   unfold iface.egress.InterfaceOf.udp_step at run
   cases isIp <;>
@@ -96,7 +97,7 @@ theorem udp_step_keeps_apart {before after : ifaceOn! lm R MB}
 
 /-- Each step of egress keeps it. -/
 theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × time.Instant) (isIp : Bool) :
-    EgressPhaseKeep (fun (s : ifaceOn! lm R MB) (_ : D) => apart s = kept) isIp driver now tcp udp :=
+    EgressPhaseKeep (fun (s : ifaceOn! lm im) (_ : D) => apart s = kept) isIp driver now tcp udp :=
   ⟨⟨⟨fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩, fun _ => id⟩,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 

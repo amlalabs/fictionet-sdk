@@ -41,7 +41,7 @@ private theorem live_after {s next : p.State} {m : PublicModel p} {d} {e : Publi
   exact ⟨after, follows.base.trans base, there, synced⟩
 
 theorem PollEntered.slow_sync {s : p.State} (entered : PollEntered b s) (premises : PollPremises p) :
-    ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok next ∧
+    ∃ next, iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok next ∧
       PollLive b (s.withSockets next) := by
   obtain ⟨m, base, reached⟩ := entered
   obtain ⟨next, run, _⟩ := reached.pollTables.sync_sockets_slow premises.addresses s.ifaceState
@@ -53,7 +53,7 @@ theorem PollEntered.matched {s : p.State} (entered : PollEntered b s)
   exact ⟨m, base, reached, PublicPollAt.synced_of_settled reached (.inr same)⟩
 
 theorem PollLive.pull_phase {s : p.State} (live : PollLive b s) (premises : PollPremises p) :
-    ∃ quiet next set, iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set) ∧
+    ∃ quiet next set, iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set) ∧
       PollLive b ⟨next, s.dev, set⟩ := by
   obtain ⟨m, base, reached, synced⟩ := live
   obtain ⟨quiet, next, set, run⟩ := reached.pull_phase_returns (failed_lookup_returns p) (reports_pull_returns p)
@@ -68,10 +68,10 @@ theorem PollLive.bootstrap_read {s : p.State} (live : PollLive b s) :
   exact ⟨active, next, run, live_after base (public_poll_step_laws p |>.bootstrapRead run m reached synced)⟩
 
 theorem PollEntered.prepare {s : p.State} (entered : PollEntered b s) (premises : PollPremises p) :
-    ∃ active next, iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (active, next) ∧
+    ∃ active next, iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (active, next) ∧
       PollLive b (s.withSockets next) := by
   obtain ⟨needs, asks⟩ := needs_config_sync_returns s.sockets.config_gen s.ifaceState.stack.config_gen
-  obtain ⟨mid, sync, live⟩ : ∃ mid, (if needs then iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s.ifaceState s.sockets
+  obtain ⟨mid, sync, live⟩ : ∃ mid, (if needs then iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets
       else ok s.sockets) = ok mid ∧ PollLive b (s.withSockets mid) := by
     cases needs with
     | true => exact entered.slow_sync premises
@@ -89,16 +89,16 @@ theorem PollLive.entered {s : p.State} (live : PollLive b s) : PollEntered b s :
   let ⟨m, base, reached, _⟩ := live; ⟨m, base, reached⟩
 
 theorem PollLive.acquiring {s : p.State} (live : PollLive b s) (active : Bool) :
-    ∃ next, Stack.set_acquiring4 p.link.mem s.ifaceState.stack active = ok next ∧ PollLive b (s.withStack next) := by
+    ∃ next, Stack.set_acquiring4 p.link.mem p.ip.mem s.ifaceState.stack active = ok next ∧ PollLive b (s.withStack next) := by
   obtain ⟨m, base, reached, synced⟩ := live
-  obtain ⟨next, run⟩ : ∃ next, Stack.set_acquiring4 p.link.mem s.ifaceState.stack active = ok next := by
+  obtain ⟨next, run⟩ : ∃ next, Stack.set_acquiring4 p.link.mem p.ip.mem s.ifaceState.stack active = ok next := by
     obtain ⟨_, _, ip⟩ : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         s.ifaceState.stack.ip l h := by
       rcases reached.lower.lower with staged | aligned
       · exact ⟨_, _, staged.ip⟩
       · exact ⟨_, _, aligned.ip⟩
     have returns : ∀ on, ∃ ip', fictionet_layer_ip.Ip.set_acquiring4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
+        p.ip.mem
         s.ifaceState.stack.ip on = ok ip' := fun on => let ⟨ip', run, _⟩ := ip.set_acquiring4_step on; ⟨ip', run⟩
     unfold Stack.set_acquiring4
     split
@@ -112,7 +112,7 @@ theorem PollLive.acquiring {s : p.State} (live : PollLive b s) (active : Bool) :
 theorem PollLive.frame {s : p.State} (live : PollLive b s) (premises : PollPremises p) {now : time.Instant}
     {frame : Slice U8} {lent released : p.D} (receive : p.driver.receive s.dev now = ok (some frame, lent))
     (release : p.driver.release lent = ok released) : ∃ stack set,
-      Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set) ∧
+      Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set) ∧
       PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
   obtain ⟨m, base, reached, synced⟩ := live
   obtain ⟨stack, set, run⟩ := reached.deliver_frame_returns synced premises.fitting frame
@@ -178,8 +178,8 @@ theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :
 /-- The start of every poll. -/
 theorem PublicReached.enters {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (premises : PollPremises p) (timestamp : time.Instant) : ∃ eff timed ready,
-      iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok ready ∧
+      iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok ready ∧
       PollEntered m.base ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) := by
   obtain ⟨eff, timed, ready, next, clock, configured, there, base⟩ :=
     reached.poll_enters premises.routes timestamp

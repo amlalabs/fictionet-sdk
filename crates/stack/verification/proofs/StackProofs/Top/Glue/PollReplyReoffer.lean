@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.TcpPrepare
 /-! # A reply that still waits when TCP offers it again -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipTakes)
 open fictionet_layer_link (Link)
 
@@ -16,14 +17,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- Either IP waits on the reply or IP's frame waits for its next hop. -/
-def ReplyWaitsBelow {R MB : Usize} (s : stackOn! lm R MB) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
-  (ipTakes R MB).LayerInst.header s.ip rq = ok (.Later, s.ip) ∨
-    ∃ hd link, (ipTakes R MB).LayerInst.header s.ip rq = ok (.Now hd, s.ip) ∧
+def ReplyWaitsBelow {im : IpMemory} (s : stackOn! lm im) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+  (ipTakes im).LayerInst.header s.ip rq = ok (.Later, s.ip) ∨
+    ∃ hd link, (ipTakes im).LayerInst.header s.ip rq = ok (.Now hd, s.ip) ∧
       Link.supports_family lm.mem s.link rq.destination = ok true ∧
       lm.takes.LayerInst.header s.link hd.requested = ok (.Later, link)
 
 /-- The same reply waits when it is offered at a state with the same routing and link answers. -/
-theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.R p.MB}
+theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.ip}
     (before : LowerAt m (unlimitedStack a)) (after : LowerAt n (unlimitedStack b)) (oldTime : IpRoutesNow a) (newTime : IpRoutesNow b)
     (clock : b.last_now = a.last_now) (hops : HopsKept a.ip b.ip) (tests : b.ip.host.six = a.ip.host.six)
     (family : ∀ address, Link.supports_family p.link.mem b.link address = Link.supports_family p.link.mem a.link address)
@@ -35,7 +36,7 @@ theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} 
       | .V4 _ => ∃ s, rq.source = .V4 s ∧ core.num.U32.from_be_bytes s ≠ 0#u32
       | .V6 _ => ∃ s, rq.source = .V6 s ∧ core.num.U128.from_be_bytes s ≠ 0#u128)
     (waits : ReplyWaitsBelow a rq) : ReplyWaitsBelow b rq := by
-  have reoffer {answer} (first : (ipTakes p.R p.MB).LayerInst.header a.ip rq = ok (answer, a.ip))
+  have reoffer {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
       (usable : ∀ why, answer ≠ .Never why) :=
     before.reoffer_short_reply after oldTime newTime clock hops tests short source first usable
   rcases waits with wait | ⟨hd, link, ready, supported, wait⟩
@@ -44,10 +45,10 @@ theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} 
     exact .inr ⟨hd, next, reoffer ready nofun, (family _).trans supported, stays⟩
 
 /-- In the native fast path, a waiting reply either waits in IP or has a frame that waits in Link. -/
-theorem ReplyWaitsBelow.fast_header {R MB : Usize} {s : stackOn! lm R MB}
+theorem ReplyWaitsBelow.fast_header {im : IpMemory} {s : stackOn! lm im}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} (waits : ReplyWaitsBelow s rq) :
-    tx.Stack.tx_ip_header lm.mem s rq = ok .Later ∨
-      ∃ hd link, tx.Stack.tx_ip_header lm.mem s rq = ok (.Now hd) ∧
+    tx.Stack.tx_ip_header lm.mem im.mem s rq = ok .Later ∨
+      ∃ hd link, tx.Stack.tx_ip_header lm.mem im.mem s rq = ok (.Now hd) ∧
         lm.takes.LayerInst.header s.link hd.requested = ok (.Later, link) := by
   rcases waits with wait | ⟨hd, link, now_, supported, wait⟩
   · exact .inl ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans
@@ -56,8 +57,8 @@ theorem ReplyWaitsBelow.fast_header {R MB : Usize} {s : stackOn! lm R MB}
       (StackGlue.tx_ip_header_now _ _ _ supported now_), wait⟩
 
 /-- The native Ethernet preparation of this reply puts it off in IP or at Link. -/
-theorem ReplyWaitsBelow.prepare_eth {M B C G O : Type} {r mb : Usize}
-    {mem : fictionet_layer_tcp.memory.Memory M B C G O} {s out : stackOn! lm r mb}
+theorem ReplyWaitsBelow.prepare_eth {im : IpMemory} {M B C G O : Type}
+    {mem : fictionet_layer_tcp.memory.Memory M B C G O} {s out : stackOn! lm im}
     {host prepared after : fictionet_layer_tcp.Tcp M B C G O}
     {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {step : tx.TcpEthStep}
     (waits : ReplyWaitsBelow s unit.requested)

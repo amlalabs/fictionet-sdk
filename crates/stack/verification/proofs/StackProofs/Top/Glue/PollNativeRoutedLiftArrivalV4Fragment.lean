@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollAnyIpV4HeldAge
 every native MTU and over arbitrary reassemblies, static routes and Redirects. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -18,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem fragmentBind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (run : x = ok a) (rest : f a = r) : (do let value ← x; f value) = r := by
@@ -30,14 +31,14 @@ at the clock the host has stored. What the fragment completes is judged again at
 theorem routed_v4_fragment_arrival
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
     (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link)) :
-    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem im) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   let t := max (callTime now) s.host.now.val
   have inv := ready.inv
@@ -66,7 +67,7 @@ theorem routed_v4_fragment_arrival
     inv ready.v6_entries unfinished ready.noStale ready.clean6 base.idKey (callNow now) t atCall bounded
     link p parsed taken wf clean addressedM (by cases judged <;> rfl) notWhole
     head total tos ident offset more protocol src dst
-  have arrived : v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') := by
+  have arrived : v4.arrive (ipMem im) s (callNow now) link p = ok (a, s') := by
     obtain ⟨cast, classRun, _, accepts, _⟩ := class4_words inv wf.1 src dst link
     have accepted : cast ≠ .Not := accepts.mpr addressed
     unfold v4.arrive

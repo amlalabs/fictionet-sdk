@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeConfigureGateway
 /-! The effective redirect returned by the actual native configuration. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
@@ -14,9 +15,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-private def redirectKey (host : StackDifftest.StackHost R MB) :
+private def redirectKey (host : StackDifftest.StackHost im) :
     Option (U32 × U32 × U8 × U32) :=
   if host.redirect4_set then
     some (host.redirect4_src, host.redirect4_dst, host.redirect4_tos, host.redirect4_gw)
@@ -25,18 +26,18 @@ private def redirectKey (host : StackDifftest.StackHost R MB) :
 /-- The native keep step installs the Redirect key exactly when every check of
 `Host.keep_redirect4` passes on the host it runs on, read from the generated
 body. -/
-private theorem keep_redirect4_key_iff {host after : StackDifftest.StackHost R MB}
+private theorem keep_redirect4_key_iff {host after : StackDifftest.StackHost im}
     {now : U64} {learned : Option Redirect4}
-    (run : Host.keep_redirect4 (ipMem R MB) host now learned = ok after)
+    (run : Host.keep_redirect4 (ipMem im) host now learned = ok after)
     (off : host.redirect4_set = false) (src dst : U32) (tos : U8) (gateway : U32) :
     redirectKey after = some (src, dst, tos, gateway) ↔
     ∃ router, learned = some ⟨src, dst, tos, gateway, router⟩ ∧
-      Host.sends_from4 (ipMem R MB) host src = ok true ∧
-      fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) host gateway = ok true ∧
-      fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) host gateway = ok false ∧
-      Host.sends_from4 (ipMem R MB) host gateway = ok false ∧
-      Host.routes4_by (ipMem R MB) host router dst now = ok true ∧
-      Host.is_direct4 (ipMem R MB) host src dst = ok false := by
+      Host.sends_from4 (ipMem im) host src = ok true ∧
+      fictionet_layer_ip.v4.on_arrival_net (ipMem im) host gateway = ok true ∧
+      fictionet_layer_ip.v4.broadcast_hop4 (ipMem im) host gateway = ok false ∧
+      Host.sends_from4 (ipMem im) host gateway = ok false ∧
+      Host.routes4_by (ipMem im) host router dst now = ok true ∧
+      Host.is_direct4 (ipMem im) host src dst = ok false := by
   have unchanged : redirectKey host = none := by simp [redirectKey, off]
   constructor
   · intro key
@@ -55,7 +56,7 @@ private theorem keep_redirect4_key_iff {host after : StackDifftest.StackHost R M
 
 /-- The actual returned Stack reinstalls the saved redirect iff all the checks
 of `Host.keep_redirect4` succeed on the host `Ip.set_gateway4` runs it on. -/
-theorem NativeStackConfigureStages.returned_redirect_iff {before out : stackOn! lm R MB}
+theorem NativeStackConfigureStages.returned_redirect_iff {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (src dst : U32) (tos : U8) (gateway : U32) :
@@ -63,30 +64,30 @@ theorem NativeStackConfigureStages.returned_redirect_iff {before out : stackOn! 
       out.ip.host.redirect4_dst = dst ∧ out.ip.host.redirect4_tos = tos ∧
       out.ip.host.redirect4_gw = gateway) ↔
     ∃ router, stages.redirect = some ⟨src, dst, tos, gateway, router⟩ ∧
-      Host.sends_from4 (ipMem R MB) stages.written src = ok true ∧
-      fictionet_layer_ip.v4.on_arrival_net (ipMem R MB) stages.written gateway = ok true ∧
-      fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.written gateway = ok false ∧
-      Host.sends_from4 (ipMem R MB) stages.written gateway = ok false ∧
-      Host.routes4_by (ipMem R MB) stages.written router dst before.last_now = ok true ∧
-      Host.is_direct4 (ipMem R MB) stages.written src dst = ok false := by
+      Host.sends_from4 (ipMem im) stages.written src = ok true ∧
+      fictionet_layer_ip.v4.on_arrival_net (ipMem im) stages.written gateway = ok true ∧
+      fictionet_layer_ip.v4.broadcast_hop4 (ipMem im) stages.written gateway = ok false ∧
+      Host.sends_from4 (ipMem im) stages.written gateway = ok false ∧
+      Host.routes4_by (ipMem im) stages.written router dst before.last_now = ok true ∧
+      Host.is_direct4 (ipMem im) stages.written src dst = ok false := by
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have disabled : stages.configured.host.redirect4_set = false := by
-    have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
+    have field := congrArg (fun ip : StackEffect.StackIp im => ip.host.redirect4_set) configured
     exact field
   have off : stages.written.redirect4_set = false := by
     rw [stages.written_eq]; exact disabled
   have rechecked := revalidate_owed_host_frame stages.recheckKept
   have k4 : redirectKey stages.gatewaySet.host = redirectKey stages.gw.kept := by
     rw [rechecked]; rfl
-  have configuredV6 := native_configure6_field_frame (ipMem R MB) before.last_now
+  have configuredV6 := native_configure6_field_frame (ipMem im) before.last_now
     stages.valid6 routing.gateway6 stages.configure6
   have k6 : redirectKey stages.configuredV6.host = redirectKey stages.gatewaySet.host := by
-    have e := congrArg (fun ip : StackEffect.StackIp R MB => redirectKey ip.host) configuredV6
+    have e := congrArg (fun ip : StackEffect.StackIp im => redirectKey ip.host) configuredV6
     exact e
   have keyReturned : redirectKey out.ip.host = redirectKey stages.gw.kept := by
     rw [stages.returned_layers.2.1, k6]
     exact k4
-  have isKey {host : StackDifftest.StackHost R MB} :
+  have isKey {host : StackDifftest.StackHost im} :
       redirectKey host = some (src, dst, tos, gateway) ↔
       host.redirect4_set = true ∧ host.redirect4_src = src ∧ host.redirect4_dst = dst ∧
         host.redirect4_tos = tos ∧ host.redirect4_gw = gateway := by

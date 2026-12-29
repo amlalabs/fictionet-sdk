@@ -55,7 +55,7 @@ def PublicCall.DeviceCalls {p : PublicProfile} {before after : p.State} (call : 
       TxGrantTrace p.driver input.now input.state.dev (writes.map DeviceTransmitFrame.operation) next.dev ∧
       events = frames.map .received ++ writes.map .transmitted
   | .pollEgress timestamp _ next _ => ∃ eff timed, ∃ writes : List (DeviceTransmitFrame p.D),
-      iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) ∧
+      iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) ∧
       TxGrantTrace p.driver eff before.dev (writes.map DeviceTransmitFrame.operation) next.dev ∧
       events = writes.map .transmitted
   | .pollIngressSingle timestamp answer next _ => ∃ eff timed cfg acquiring active ready frame,
@@ -67,7 +67,7 @@ open PublicObservation in
 /-- What a native run from `before` showed: the model moved by exactly that, the device events are those
 `onDevice` names, Link counts the same frames, and the receive limit chose between the frames. -/
 structure PublicStepValid (p : PublicProfile) (before : p.State) (onDevice : List (PublicDeviceEvent p.D) → Prop)
-    (onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop) (start next : PublicModel p)
+    (onIp : List (IpStepMade p.ip p.TransportTurn) → Prop) (start next : PublicModel p)
     (seen : List (PublicObservation p)) : Prop where
   follows : start.Follows seen next
   device : onDevice (device seen)
@@ -87,7 +87,7 @@ abbrev PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : Pub
 
 /-- A run that took nothing from the device, and then one that did not either. -/
 theorem PublicStepValid.then_still {p : PublicProfile} {before mid : p.State}
-    {onIp onIp₁ onIp₂ : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} {start middle next : PublicModel p}
+    {onIp onIp₁ onIp₂ : List (IpStepMade p.ip p.TransportTurn) → Prop} {start middle next : PublicModel p}
     {first later : List (PublicObservation p)} (one : PublicStepValid p before (· = []) onIp₁ start middle first)
     (two : PublicStepValid p mid (· = []) onIp₂ middle next later) (steps : ∀ a b, onIp₁ a → onIp₂ b → onIp (a ++ b)) :
     PublicStepValid p before (· = []) onIp start next (first ++ later) := by
@@ -118,7 +118,7 @@ theorem PublicStepValid.then_still {p : PublicProfile} {before mid : p.State}
 open PublicObservation in
 /-- A run without a step that can call IP: it gives IP no unit and ends no datagram. -/
 theorem PublicStepValid.stepless {p : PublicProfile} {before : p.State} {onDevice : List (PublicDeviceEvent p.D) → Prop}
-    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop}
+    {onIp : List (IpStepMade p.ip p.TransportTurn) → Prop}
     {start next : PublicModel p} {seen : List (PublicObservation p)} (follows : start.Follows seen next)
     (device_ : onDevice (PublicObservation.device seen)) (ip : onIp []) (linkLog : next.linkLog = start.linkLog)
     (owed : next.owed = start.owed)
@@ -163,13 +163,13 @@ theorem PublicReplay.frames {p : PublicProfile} {before after : p.State} {calls 
 
 /-- The steps of a whole trace that can call IP: those of its first call, then those of the rest. -/
 def PublicTrace.IpSteps {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
-    List (IpStepMade p.R p.MB p.TransportTurn) → Prop
+    List (IpStepMade p.ip p.TransportTurn) → Prop
   | _, _, .nil _, steps => steps = []
   | _, _, .cons call rest, steps => ∃ first later, call.IpSteps first ∧ rest.IpSteps later ∧ steps = first ++ later
 
 /-- A trace has one list of them. -/
 theorem PublicTrace.IpSteps.one {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
-    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
+    {a b : List (IpStepMade p.ip p.TransportTurn)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
   induction calls generalizing a b with
   | nil => exact Eq.trans x (Eq.symm y)
   | cons call rest ih =>

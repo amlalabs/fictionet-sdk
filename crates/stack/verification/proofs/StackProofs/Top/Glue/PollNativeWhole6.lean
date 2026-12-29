@@ -11,6 +11,7 @@ IP has a theorem on each kind of packet. Here is what the stack reads of them al
 (`Took6`), or leaves it unanswered since the ring of owed messages is full (`Unanswered6`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4 IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -21,7 +22,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {hosted : Hosted} {s s' : StackDriven.IpState R MB} {st st0 st' : IpEvolvedState}
+variable {im : IpMemory} {c₀ : Config} {hosted : Hosted} {s s' : StackDriven.IpState im} {st st0 st' : IpEvolvedState}
   {now : U64} {p : Slice U8} {group : Bool} {ev : Whole.Ev}
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
 
@@ -55,16 +56,16 @@ theorem Asks6.control {host : HostConfig} {p : List UInt8} (asks : Asks6 host p)
 /-- The call takes the packet `p` in by the steps `es`, after the calls `h`, and answers `a`: it is done, or hands up
 what the steps show. The clock is that of the call; on a host with no IPv6 route it may stay, and then nothing
 changes. -/
-structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
+structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.IpState im) (st : IpEvolvedState)
     (h : List IpEv) (p : Slice U8) (group : Bool)
     (a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
+    (s' : StackDriven.IpState im) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
   run : ReasonedRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   events : ∀ e ∈ es, Arrived6 now e
   tells : Tells c₀ h (.below (.Packet (.Ipv6 p group)) :: answer a) es
   untold : ∀ e ∈ es, ipNativeRoutedAbove c₀ e = []
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some now.val
-  left : RoutedAt (ipMem R MB) c₀ hosted s' st'
+  left : RoutedAt (ipMem im) c₀ hosted s' st'
   same : st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six
   redirect : redirOf s'.host = redirOf s.host
   gives : a = .Done ∨ ∃ above, a = .Up above ∧
@@ -74,7 +75,7 @@ structure Took6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.I
 
 /-- One event of the rules takes the packet in, and shows what goes up. -/
 theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAddress}
-    (answered : Answered6 (ipMem R MB) c₀ hosted now s st ev taken router st0 s' st') (h : List IpEv)
+    (answered : Answered6 (ipMem im) c₀ hosted now s st ev taken router st0 s' st') (h : List IpEv)
     (takes : (∃ out, ev = .recv6 (wire p.val) group out) ∨
       (∃ out act owe, ev = .icmp6 now.val (wire p.val) group out act owe) ∨
       ∃ e owe, ev = .reject6 now.val (wire p.val) group e owe)
@@ -123,14 +124,14 @@ theorem _root_.IpLayerTop.Answered6.took {router : Option U128} {taken : TakenAd
     rcases told with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> exact .nil
 
 /-- **Any IPv6 packet that is not a fragment arrives**, after any calls `h`. -/
-theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem R MB) c₀ hosted s st)
+theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem im) c₀ hosted s st)
     (forward : s.host.now.val ≤ callTime now) (p : Slice U8) (group : Bool) (h : List IpEv)
     {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok decoded) (whole : ∀ header offset, decoded = .Ok header → header.tail ≠ .Fragment offset) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s') ∧
+    ∃ a s', (ipTakes im).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s') ∧
       ((∃ es st', Took6 c₀ hosted (callNow now) s st h p group a s' es st') ∨
-        a = .Done ∧ ∃ st', Unanswered6 (ipMem R MB) c₀ hosted (callNow now) s st s' st'
+        a = .Done ∧ ∃ st', Unanswered6 (ipMem im) c₀ hosted (callNow now) s st s' st'
           (Asks6 (hostConfigTaking hosted.host (st.takenFor6 c₀ (callNow now) (wire p.val))) (wire p.val))) := by
   replace forward : s.host.now.val ≤ (callNow now).val := (callNow_val now).symm ▸ forward
   by_cases ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_

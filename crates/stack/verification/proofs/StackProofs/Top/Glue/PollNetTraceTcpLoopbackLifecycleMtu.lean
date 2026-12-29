@@ -26,6 +26,7 @@ it finds. So the calls whose runs are known on sockets that had the MTU from the
 connect returns the very same table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -33,7 +34,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -340,10 +341,10 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
 
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a
 connection returns the same table. -/
-theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
+theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm im}
     {remote : addresses.Endpoint} {local_ : sockets.ListenEndpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts handle i remote local_ = ok (.Ok (), next, i')) (mtu : U32) :
-    sockets.tcp_calls.TcpSockets.connect tcp lm.mem (tableAtMtu ts mtu) handle i remote local_ = ok (.Ok (), next, i') := by
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts handle i remote local_ = ok (.Ok (), next, i')) (mtu : U32) :
+    sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem (tableAtMtu ts mtu) handle i remote local_ = ok (.Ok (), next, i') := by
   unfold sockets.tcp_calls.TcpSockets.connect at run ⊢
   obtain ⟨found, lookup, run⟩ := Library.bind_ok_inv run
   have same_ : sockets.tcp.TcpSockets.row_of tcp (tableAtMtu ts mtu) handle = ok found := lookup

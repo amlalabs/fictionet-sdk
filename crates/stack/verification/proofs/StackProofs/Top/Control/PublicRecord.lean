@@ -34,7 +34,7 @@ theorem PublicReached.controlled {p : PublicProfile} {state : p.State} {m : Publ
     (reached : PublicReached p state m) :
     ∃ st, AccountedLog m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
       ∀ f more t wake, st.q.owed = f :: more →
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem p.R p.MB)
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem p.ip)
           state.ifaceState.stack.ip = ok wake →
         t < wake → PutOff state.ifaceState.stack.ip t f.nextHop ∨ PutOffUnnamed state.ifaceState.stack.ip :=
   have ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1

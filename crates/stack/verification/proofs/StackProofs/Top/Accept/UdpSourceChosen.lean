@@ -9,6 +9,7 @@ where it has none of the destination's family
 (`noSource_of_none`): the interface shows no IPv4 address, or the IPv6 ones it shows are all under test. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackAcceptJoin IpLayerWire
 open StackEffect.Tx (ipMem)
 
@@ -25,7 +26,7 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p} {s : Settings
 
 /-- IP's choice of an IPv6 source: one of the addresses it has, and none only where each is `::` or a group. -/
 private theorem source_six (reached : PublicReached p state m) (dst : U128) :
-    ∃ answer, fictionet_layer_ip.Host.source_for6 (ipMem _ _) state.ifaceState.stack.ip.host dst = ok answer ∧
+    ∃ answer, fictionet_layer_ip.Host.source_for6 (ipMem _) state.ifaceState.stack.ip.host dst = ok answer ∧
       (∀ a, answer = some a → IpHas state.ifaceState.stack.ip (.V6 (core.num.U128.to_be_bytes a))) ∧
       (answer = none → ∀ a, IpHas state.ifaceState.stack.ip (.V6 a) → (core.num.U128.from_be_bytes a).val ≠ 0 →
         FictionetSpec.Ip.v6IsMulticast (core.num.U128.from_be_bytes a).val = true) := by
@@ -33,7 +34,7 @@ private theorem source_six (reached : PublicReached p state m) (dst : U128) :
   obtain ⟨table, read, fits, -⟩ := at_.inv.addr6
   obtain ⟨answer, run, own, none_⟩ := IpLayerRoutes.source_for6_held (host := state.ifaceState.stack.ip.host) (e6 := ⟨_, []⟩)
     ⟨table, read, fits, rfl⟩ at_.inv.sixLen dst
-  have has (a : U128) := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
+  have has (a : U128) := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits a)
   refine ⟨answer, run, fun a is_ => ?_, fun is_ a held => ?_⟩
   · obtain ⟨e, among, rfl⟩ := own a is_
@@ -46,7 +47,7 @@ private theorem source_six (reached : PublicReached p state m) (dst : U128) :
     exact none_ is_ e among
 
 /-- It is of the destination's family. -/
-theorem family_of_picked {R MB : Usize} {st : stackOn! lm R MB} (picked : UdpSourceFor st remote (some source)) :
+theorem family_of_picked {im : IpMemory} {st : stackOn! lm im} (picked : UdpSourceFor st remote (some source)) :
     isV6 source = isV6 remote := by
   cases remote <;>
   · obtain ⟨_, -, is_⟩ := picked

@@ -8,6 +8,7 @@ are tied to the operation, to the two ends of the call and to the one host that 
 before them compute. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_stack
 open StackEffect.Tx (ipMem)
 
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What the link reported of the IPv6 addresses or the router, written down by the literal
 loops, and whether that changed anything. A report that changes nothing checks nothing. -/
@@ -56,7 +57,7 @@ inductive IpOwedCheck where
 
 /-- The checks and Redirects of a call, all of them and in the order the native code makes them.
 None can be left out, also where it leaves every message and the host as they were. -/
-def IpCallAt.Checks (call : IpCallAt R MB) (checks : List IpOwedCheck) : Prop :=
+def IpCallAt.Checks (call : IpCallAt im) (checks : List IpOwedCheck) : Prop :=
   match call.op with
   | .setAnyIp _ | .configure _ _ _ _ _ true => checks = [.family .V4, .family .V6]
   | .arrive (.Address _) _ | .arrive (.Parameters _) _ =>

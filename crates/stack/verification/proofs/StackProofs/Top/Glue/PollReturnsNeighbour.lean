@@ -140,7 +140,7 @@ theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicR
   obtain ⟨_, _, learned, _⟩ := called.learned before.ifaceState.stack.last_now address link
   exact ⟨_, told, StackEffect.interface_learn_neighbour4_iff.mpr ⟨_, StackEffect.learn_neighbour4_of (above := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
     (s := before.ifaceState.stack) learned
-    (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard, rfl⟩⟩
+    (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.ip) before.ifaceState.stack.ip) heard, rfl⟩⟩
 
 #print axioms PublicCall.keeps_link
 #print axioms PublicCall.keeps_linkCalled

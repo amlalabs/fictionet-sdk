@@ -1,14 +1,15 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSecondPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveSeqBounds
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -63,7 +64,7 @@ theorem loopback_echo_server_receive_fields
 /-- Decode the exact emitted public IPv4 frame, then execute the native
 server's six-byte receive and ready path on that payload. -/
 theorem loopback_echo_server_take_first
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq)
@@ -117,7 +118,7 @@ theorem loopback_echo_server_take_first
 
 /-- Native reception of the payload emitted by the first public echo poll. -/
 structure LoopbackTcpEchoServerReceive
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq) where
@@ -147,7 +148,7 @@ structure LoopbackTcpEchoServerReceive
       (loopbackEchoReceivedRow server rx next line) = ok (loopbackEchoPayload, empty)
 
 theorem LoopbackTcpEchoServerReceive.of_first
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {clientHandle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra clientPort serverPort clientSeq serverSeq)
@@ -167,7 +168,7 @@ the same named pair after the real options and data calls. -/
 theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}

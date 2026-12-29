@@ -1,4 +1,5 @@
 import FictionetLayerIp.Groups.Ip_route_ends
+import FictionetStack.Groups.Upper
 import StackProofs.Lemmas.StackMemory
 import Library
 
@@ -8,17 +9,18 @@ Before IP reads a packet, `deliver_ip_packet` tells the transports that they may
 static route ends by the packet's time: what waited for its gateway can go another way. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
 
 namespace StackEffect
 
-variable {R MB : Usize} {U A : Type} {above : Upper U} {ip : StackIp R MB} {now : U64} {u told : U}
+variable {im : IpMemory} {U A : Type} {above : Upper U} {ip : StackIp im} {now : U64} {u told : U}
 
 /-- `told` is `u`, told that it may try again if a static route ends by `now`. -/
-def RouteTold (above : Upper U) (ip : StackIp R MB) (now : U64) (u told : U) : Prop :=
-  ∃ ends, fictionet_layer_ip.Ip.route_ends (stackMem R MB) ip now = ok ends ∧
+def RouteTold (above : Upper U) (ip : StackIp im) (now : U64) (u told : U) : Prop :=
+  ∃ ends, fictionet_layer_ip.Ip.route_ends (stackMem im) ip now = ok ends ∧
     (if ends then above.unblocked u else ok u) = ok told
 
 namespace RouteTold
@@ -43,7 +45,7 @@ theorem read {V : Type} {hosts : Upper V} {f : U → V} (first : RouteTold above
 /-- A call that tells the transports first goes on with what they are then. -/
 theorem goes_on (first : RouteTold above ip now u told) (rest : U → Result A) :
     (do
-      let ends ← fictionet_layer_ip.Ip.route_ends (stackMem R MB) ip now
+      let ends ← fictionet_layer_ip.Ip.route_ends (stackMem im) ip now
       let next ← if ends then above.unblocked u else ok u
       rest next) = rest told := by
   obtain ⟨_, ends, ran⟩ := first
@@ -52,7 +54,7 @@ theorem goes_on (first : RouteTold above ip now u told) (rest : U → Result A) 
 /-- The same, read from a run of the call. -/
 theorem of_run {rest : U → Result A} {out : A}
     (ran : (do
-      let ends ← fictionet_layer_ip.Ip.route_ends (stackMem R MB) ip now
+      let ends ← fictionet_layer_ip.Ip.route_ends (stackMem im) ip now
       let next ← if ends then above.unblocked u else ok u
       rest next) = ok out) : ∃ told, RouteTold above ip now u told ∧ rest told = ok out := by
   obtain ⟨ends, read, ran⟩ := Library.bind_ok_inv ran

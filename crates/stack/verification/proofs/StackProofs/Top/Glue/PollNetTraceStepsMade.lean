@@ -44,7 +44,7 @@ end PublicObservation
 
 /-- One step of the list, with the model before it and the model after it. -/
 structure PublicStepRow (p : PublicProfile) where
-  step : IpStepMade p.R p.MB p.TransportTurn
+  step : IpStepMade p.ip p.TransportTurn
   before : PublicModel p
   after : PublicModel p
 
@@ -85,7 +85,7 @@ request, with the accepted destination, source and ports, and these octets. It i
 history that finished as the `k`-th, and the next unit in IP's. If the datagram was accepted with the
 permission to send from 0.0.0.0, it could go from the table the step started with. -/
 def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wire : List U8) : Prop :=
-  ∃ (turn : p.TransportTurn) (calls : List (IpCallAt p.R p.MB)) (send : PublicUdpSend)
+  ∃ (turn : p.TransportTurn) (calls : List (IpCallAt p.ip)) (send : PublicUdpSend)
     (request : fictionet_interface_datagrams.IpSend U32 Unit),
     row.step = ⟨.udp turn, calls⟩ ∧ k = row.before.ended.length ∧ row.after.ended = row.before.ended ++ [(id, .sent wire)] ∧
       ipCallsUnits calls = [(request, wire)] ∧
@@ -152,7 +152,7 @@ theorem PublicStepRows.trans (first : PublicStepRows p a m seen mid) (then_ : Pu
     exact .step follows made stands unread placed (ih then_)
 
 /-- The row of one step. -/
-theorem PublicStepRows.one {step : IpStepMade p.R p.MB p.TransportTurn} (follows : m.Follows seen next)
+theorem PublicStepRows.one {step : IpStepMade p.ip p.TransportTurn} (follows : m.Follows seen next)
     (stands : PublicStepRow.Stands ⟨step, m, next⟩) (unread : PublicObservation.Unread seen) :
     PublicStepRows p [⟨step, m, next⟩] m seen next := by
   simpa only [List.nil_append, List.append_nil] using
@@ -160,7 +160,7 @@ theorem PublicStepRows.one {step : IpStepMade p.R p.MB p.TransportTurn} (follows
       (.done (.refl next) .nil (.same rfl))
 
 /-- Steps with no native states of their own, with no model between them. Link read no frame in them, or the first took one. -/
-theorem PublicStepRows.plain {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (follows : m.Follows seen next)
+theorem PublicStepRows.plain {steps : List (IpStepMade p.ip p.TransportTurn)} (follows : m.Follows seen next)
     (others : ∀ step ∈ steps, step.kind.states = Option.none)
     (unread : (∃ step ∈ steps.head?, ∃ frame, step.kind = .frame frame) ∨ PublicObservation.Unread seen)
     (placed : LinkPlaced m next.linkLog) : PublicStepRows p (steps.map fun step => ⟨step, next, next⟩) m seen next := by
@@ -252,19 +252,19 @@ theorem PublicStepsMade.none (follows : m.Follows seen next) (placed : LinkPlace
   ⟨by rw [owed]; exact .none _, .done follows (.of_links unlinked) placed, .none (by rw [units]; exact (List.append_nil _).symm)
     (ended ▸ List.prefix_rfl) accepted (not_sent_of_ended ended) (by simp)⟩
 
-private theorem own_row {call : IpCallAt p.R p.MB} (follows : m.Follows seen next) (unread : PublicObservation.Unread seen)
+private theorem own_row {call : IpCallAt p.ip} (follows : m.Follows seen next) (unread : PublicObservation.Unread seen)
     (placed : LinkPlaced m next.linkLog) : PublicStepRows p [⟨⟨.own, [call]⟩, m, m⟩] m seen next := by
   have row := PublicStepRows.plain (steps := [⟨.own, [call]⟩]) (.refl m) (by simp) (.inr .nil) (.same rfl)
   exact row.trans (.done follows unread placed)
 
 /-- A public call that is one call of IP, which gives it no unit. -/
-theorem PublicStepsMade.own {call : IpCallAt p.R p.MB} (follows : m.Follows seen next) (placed : LinkPlaced m next.linkLog)
+theorem PublicStepsMade.own {call : IpCallAt p.ip} (follows : m.Follows seen next) (placed : LinkPlaced m next.linkLog)
     (calls : IpCallsRan [call] m.owed.ip next.owed.ip) (given : ipCallUnit call = Option.none)
     (units : next.transportUnits = m.transportUnits) (ended : next.ended = m.ended)
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
     (unlinked : PublicObservation.links seen = []) : PublicStepsMade p [⟨⟨.own, [call]⟩, m, m⟩] m seen next :=
   ⟨.own calls, own_row follows (.of_links unlinked) placed, .none (by
-    have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.R p.MB p.TransportTurn)]) = [] := by
+    have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.ip p.TransportTurn)]) = [] := by
       rw [ipCallsOf_one]
       exact ipCallsUnits_none fun one here => by rw [List.mem_singleton.mp here]; exact given
     change _ = _ ++ ipCallsUnits (ipCallsOf [_])

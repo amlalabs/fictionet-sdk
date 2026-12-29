@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 /-! IP at its history keeps in each slot the first fragment of the slot's own key. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerTop
 
@@ -11,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {ip : StackEffect.StackIp R MB}
+variable {im : IpMemory} {ip : StackEffect.StackIp im}
 
 /-- IP at its history has such slots. -/
 theorem IpNativeUnifiedRel.reasmNamed6 {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

@@ -31,13 +31,13 @@ def itself (G : Type) : core.clone.Clone G := { clone := ok }
 theorem itself_copies (G : Type) : Copies (itself G) := fun _ => rfl
 
 /-- A clone of a network on the heap that counts is that network, with as many requests left. -/
-theorem counted_net_copies (R MB : Usize) (acquire : Bool) :
-    Copies (ownedNetClone R MB acquire counted (itself (Nat × Nat))) :=
-  owned_net_copies R MB acquire counted (itself_copies _)
+theorem counted_net_copies (acquire : Bool) :
+    Copies (ownedNetClone acquire counted (itself (Nat × Nat))) :=
+  owned_net_copies acquire counted (itself_copies _)
 
 /-- And so is one on the global allocator. -/
-theorem global_net_copies (R MB : Usize) (acquire : Bool) : Copies (ownedNetClone R MB acquire global (itself Unit)) :=
-  owned_net_copies R MB acquire global (itself_copies _)
+theorem global_net_copies (acquire : Bool) : Copies (ownedNetClone acquire global (itself Unit)) :=
+  owned_net_copies acquire global (itself_copies _)
 
 /-- The clone of the heap that counts, which begins to count anew. -/
 def anew : core.clone.Clone (Nat × Nat) := { clone := fun g => ok (g.1, 0) }

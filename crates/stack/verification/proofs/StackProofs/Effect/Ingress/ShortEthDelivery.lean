@@ -16,19 +16,20 @@ pads only a complete one (ruling S5). -/
 open Aeneas Aeneas.Std Result
 open fictionet_stack
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link (complete_short)
 
 set_option autoImplicit false
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A frame shorter than the least Ethernet frame takes the general path:
 the Ethernet entrance answers as `deliver_frame` on the same frame. -/
-theorem deliver_frame_eth_short {m : LinkMemory} {U : Type} (UpperInst : Upper U) (s : stackOn! m R MB) (u : U)
+theorem deliver_frame_eth_short {m : LinkMemory} {U : Type} (UpperInst : Upper U) (s : stackOn! m im) (u : U)
     (frame : Slice U8) (short : frame.val.length < Link.Eth.minFrameNoFcs) :
-    Stack.deliver_frame_eth m.mem UpperInst s u frame = Stack.deliver_frame m.mem UpperInst s u frame := by
+    Stack.deliver_frame_eth m.mem im.mem UpperInst s u frame = Stack.deliver_frame m.mem im.mem UpperInst s u frame := by
   have least : fictionet_layer_link.MIN_FRAME = 60#usize := by
     unfold fictionet_layer_link.MIN_FRAME; rfl
   have below : ¬ (Slice.len frame ≥ fictionet_layer_link.MIN_FRAME) := by
@@ -43,12 +44,12 @@ theorem deliver_frame_eth_short {m : LinkMemory} {U : Type} (UpperInst : Upper U
 untagged ARP frame (`0x0806`) in `[14, Link.Eth.minFrameNoFcs)` reaches the
 link unchanged through `deliver_frame`, and the link takes it as complete
 iff `Link.Arp.decode` succeeds with positive `ar$hln` and `ar$pln`. -/
-theorem short_eth_accepts_complete_arp_rfc {m : LinkMemory} {U : Type} (UpperInst : Upper U) (s : stackOn! m R MB)
+theorem short_eth_accepts_complete_arp_rfc {m : LinkMemory} {U : Type} (UpperInst : Upper U) (s : stackOn! m im)
     (u : U) (frame : Slice U8)
     (hge : 14 ≤ frame.val.length)
     (hlt : frame.val.length < Link.Eth.minFrameNoFcs)
     (harp : Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeArp) :
-    Stack.deliver_frame_eth m.mem UpperInst s u frame = Stack.deliver_frame m.mem UpperInst s u frame ∧
+    Stack.deliver_frame_eth m.mem im.mem UpperInst s u frame = Stack.deliver_frame m.mem im.mem UpperInst s u frame ∧
     (complete_short frame = ok true ↔
       ∃ pkt, Link.Arp.decode ((frame.val.drop 14).map Link.ofWire) = .ok pkt ∧
         0 < pkt.sha.length ∧ 0 < pkt.spa.length) :=
@@ -63,9 +64,9 @@ than the least Ethernet frame reaches the link unchanged through
 `ar$pln`; for IPv6 (`0x86DD`) of Payload Length 0, iff the Next Header is
 not Hop-by-Hop Options, 0 (a jumbogram's, RFC 2675 section 3). -/
 theorem short_eth_pad_sound_and_runt_rejected_rfc {m : LinkMemory} {U : Type} (UpperInst : Upper U)
-    (s : stackOn! m R MB) (u : U) (frame : Slice U8) :
+    (s : stackOn! m im) (u : U) (frame : Slice U8) :
     (frame.val.length < Link.Eth.minFrameNoFcs →
-      Stack.deliver_frame_eth m.mem UpperInst s u frame = Stack.deliver_frame m.mem UpperInst s u frame) ∧
+      Stack.deliver_frame_eth m.mem im.mem UpperInst s u frame = Stack.deliver_frame m.mem im.mem UpperInst s u frame) ∧
     (complete_short frame = ok true →
       14 ≤ frame.val.length ∧ frame.val.length < Link.Eth.minFrameNoFcs) ∧
     (14 ≤ frame.val.length →

@@ -20,6 +20,7 @@ import IpLayer.Top.LaterClock
   reassembly and a moved clock. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4 IpLayerV6 IpLayerFrontFitting
@@ -33,21 +34,21 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-abbrev IpHostLowV6 (R MB : Usize) :=
-  Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+abbrev IpHostLowV6 (im : IpMemory) :=
+  Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
-abbrev IpReasmLowV6 (R MB : Usize) :=
-  reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+abbrev IpReasmLowV6 (im : IpMemory) :=
+  reasm.Reassembly im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 section NativeArrivalLowMtuV6Core
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem v6_low_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
@@ -149,11 +150,11 @@ and `v4Live`. -/
 theorem IpNativeEvolvedInv.with_reasm_eq
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {rCfg : HostConfig}
-    (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly))
-    (hrinv : ReasmInv (ipMem R MB) rCfg r1 qr1)
+    (r1 : IpReasmLowV6 im) (qr1 : List (Key × Reassembly))
+    (hrinv : ReasmInv (ipMem im) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
@@ -168,11 +169,11 @@ theorem IpNativeEvolvedInv.with_reasm_eq
 
 /-- Preserve `LeftOwed` backward across a monotone `Host.set_now`. -/
 theorem native_leftOwed_of_set_now
-    {h0 h1 : IpHostLowV6 R MB} {now1 : U64}
-    (hset : Host.set_now (ipMem R MB) h0 now1 = ok h1)
+    {h0 h1 : IpHostLowV6 im} {now1 : U64}
+    (hset : Host.set_now (ipMem im) h0 now1 = ok h1)
     (hlt : now1.val < U64.max)
-    (hlo : LeftOwed (ipMem R MB) h1 now1) :
-    LeftOwed (ipMem R MB) h0 now1 := by
+    (hlo : LeftOwed (ipMem im) h1 now1) :
+    LeftOwed (ipMem im) h0 now1 := by
   have hct : callNow now1 = now1 := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
   unfold Host.set_now at hset
   rw [call_time_eq, bind_ok, hct] at hset

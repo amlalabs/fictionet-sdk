@@ -20,6 +20,7 @@ of `a`. An
 accepted configuration makes it so (`gives`). It sets the broadcasts only where Link holds others (`broadcasts_new`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkLayerForm LinkLayerTop
 
@@ -45,7 +46,7 @@ theorem LinkGiven.distinct {link : lm.State} {a : iface.Addressing} (given : Lin
 
 /-- What a configuration finds in a stack that calls lead to: four places for each kind of address, and the messages
 IP owes. -/
-structure TablesReady {R MB : Usize} (s : stackOn! lm R MB) : Prop where
+structure TablesReady {im : IpMemory} (s : stackOn! lm im) : Prop where
   called : LinkCalled .DEFAULT False s.link
   rows : s.link.addresses_len.val ≤ 4
   distinct : (LinkAddress4.held4 s.link).Nodup
@@ -53,9 +54,9 @@ structure TablesReady {R MB : Usize} (s : stackOn! lm R MB) : Prop where
   places : 4 ≤ s.link.broadcasts_capacity.val
   bounds : IpLiveBounds s.ip 68
   four : room4 s.ip = 4
-  owed : ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem R MB) s.ip.host.icmp frames
+  owed : ∃ frames, IpLayerQueue.Owes (StackEffect.Tx.ipMem im) s.ip.host.icmp frames
 
-theorem TablesReady.clocked {R MB : Usize} {s : stackOn! lm R MB} (ready : TablesReady s) : TablesReady (clocked s) :=
+theorem TablesReady.clocked {im : IpMemory} {s : stackOn! lm im} (ready : TablesReady s) : TablesReady (clocked s) :=
   { ready with bounds := ready.bounds.clocked }
 
 /-- The tables have a place for each address of `a`, and Link carries IPv6 when it has one. -/
@@ -129,7 +130,7 @@ private theorem ConfigureInstalls.holds {addrs6 : Array Cidr6 8#usize} {now : U6
 
 end Installs
 
-variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
+variable {im : IpMemory} {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
   {n6 : Usize} {routing : given.Routing}
 
 theorem NativeStackConfigureStages.asked6_eq
@@ -141,7 +142,7 @@ private theorem NativeStackConfigureStages.good6 (stages : NativeStackConfigureS
     ∀ x ∈ asked6 v6 stages.len6, 1 < x.val ∧ x.val / 2 ^ 120 ≠ 0xff := by
   intro x asked
   obtain ⟨c, mem, rfl⟩ := List.mem_map.mp asked
-  obtain ⟨_, asks, means⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6
+  obtain ⟨_, asks, means⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem im) stages.valid4 stages.valid6
   obtain rfl := Library.ok_inj (stages.valid.symm.trans asks)
   have good := means.not.mp (by decide)
   rw [StackEffect.prefix_val stages.prefix6] at good
@@ -281,7 +282,7 @@ theorem NativeStackConfigureStages.broadcasts_new (stages : NativeStackConfigure
   exact ⟨ready.held, injective.list_map ((stages.broadcasts_asked ready fits).trans same.symm)⟩
 
 /-- A configuration leaves Link's MTU alone. -/
-theorem stack_configure_device_mtu (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out))
+theorem stack_configure_device_mtu (ran : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, out))
     (called : LinkCalled .DEFAULT False before.link) : out.link.device_mtu = before.link.device_mtu :=
   (stack_configure_keeps_link (P := fun link => LinkCalled .DEFAULT False link ∧ link.device_mtu = before.link.device_mtu)
     (fun left ran => ⟨left.1.address4 ran, by rw [LinkAddress4.address4_frame _ ran]; exact left.2⟩)

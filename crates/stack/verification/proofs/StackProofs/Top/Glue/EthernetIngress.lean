@@ -12,6 +12,7 @@ advance Link's clock before delivering the payload after the Ethernet
 header. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_link
 
 set_option autoImplicit false
@@ -20,13 +21,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The Ethernet entrance returns exactly the same stack and upper state as
 the general arrival on an Ethernet medium. -/
-theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm R MB) (u : U)
+theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm im) (u : U)
     (frame : Slice U8) (medium : s.link.medium = .Ethernet) :
-    Stack.deliver_frame_eth lm.mem upper s u frame = Stack.deliver_frame lm.mem upper s u frame := by
+    Stack.deliver_frame_eth lm.mem im.mem upper s u frame = Stack.deliver_frame lm.mem im.mem upper s u frame := by
   unfold Stack.deliver_frame_eth
   by_cases minimum : MIN_FRAME ≤ frame.len
   swap

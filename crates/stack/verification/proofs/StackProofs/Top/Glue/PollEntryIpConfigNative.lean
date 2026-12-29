@@ -22,6 +22,7 @@ in-flight reassemblies live in `ip.reasm`. All three are explicitly preserved
 (or rechecked by `configure6`), never discarded. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -35,38 +36,38 @@ namespace StackGlue.Poll
 
 section LiveAccessors
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-def liveAddrs4 (ip : StackDriven.IpState R MB) : List Cidr4 := ip.host.v4.val.take ip.host.v4_len.val
-def liveGateway4 (ip : StackDriven.IpState R MB) : U32 := ip.host.config.gateway4
-def liveRoutes4 (ip : StackDriven.IpState R MB) : List routes.Route4 := ip.host.routes4.val.take ip.host.routes4_len.val
-def liveRoutes6 (ip : StackDriven.IpState R MB) : List routes.Route6 := ip.host.routes6.val.take ip.host.routes6_len.val
+def liveAddrs4 (ip : StackDriven.IpState im) : List Cidr4 := ip.host.v4.val.take ip.host.v4_len.val
+def liveGateway4 (ip : StackDriven.IpState im) : U32 := ip.host.config.gateway4
+def liveRoutes4 (ip : StackDriven.IpState im) : List routes.Route4 := ip.host.routes4.val.take ip.host.routes4_len.val
+def liveRoutes6 (ip : StackDriven.IpState im) : List routes.Route6 := ip.host.routes6.val.take ip.host.routes6_len.val
 /-- The routes of both families as they were set. -/
-def liveTables (ip : StackDriven.IpState R MB) := (liveRoutes4 ip, liveRoutes6 ip)
+def liveTables (ip : StackDriven.IpState im) := (liveRoutes4 ip, liveRoutes6 ip)
 /-- The routes in the order IP tries them. -/
-def triedRoutes4 (ip : StackDriven.IpState R MB) : List routes.Route4 :=
+def triedRoutes4 (ip : StackDriven.IpState im) : List routes.Route4 :=
   triedOrder (·.prefix_len) ip.host.default4.val (liveRoutes4 ip)
-def triedRoutes6 (ip : StackDriven.IpState R MB) : List routes.Route6 :=
+def triedRoutes6 (ip : StackDriven.IpState im) : List routes.Route6 :=
   triedOrder (·.prefix_len) ip.host.default6.val (liveRoutes6 ip)
-theorem triedRoutes4_eq_nil {ip : StackDriven.IpState R MB} : triedRoutes4 ip = [] ↔ liveRoutes4 ip = [] := triedOrder_eq_nil
-theorem triedRoutes6_eq_nil {ip : StackDriven.IpState R MB} : triedRoutes6 ip = [] ↔ liveRoutes6 ip = [] := triedOrder_eq_nil
-theorem triedRoutes4_empty {ip : StackDriven.IpState R MB} : ip.host.routes4_len = 0#usize ↔ triedRoutes4 ip = [] := by
+theorem triedRoutes4_eq_nil {ip : StackDriven.IpState im} : triedRoutes4 ip = [] ↔ liveRoutes4 ip = [] := triedOrder_eq_nil
+theorem triedRoutes6_eq_nil {ip : StackDriven.IpState im} : triedRoutes6 ip = [] ↔ liveRoutes6 ip = [] := triedOrder_eq_nil
+theorem triedRoutes4_empty {ip : StackDriven.IpState im} : ip.host.routes4_len = 0#usize ↔ triedRoutes4 ip = [] := by
   rw [triedRoutes4_eq_nil, liveRoutes4, List.take_eq_nil_iff, UScalar.eq_equiv]
   have full : ip.host.routes4.val ≠ [] := List.ne_nil_of_length_pos (by rw [ip.host.routes4.property]; decide)
   exact (or_iff_left full).symm
-theorem triedRoutes6_empty {ip : StackDriven.IpState R MB} : ip.host.routes6_len = 0#usize ↔ triedRoutes6 ip = [] := by
+theorem triedRoutes6_empty {ip : StackDriven.IpState im} : ip.host.routes6_len = 0#usize ↔ triedRoutes6 ip = [] := by
   rw [triedRoutes6_eq_nil, liveRoutes6, List.take_eq_nil_iff, UScalar.eq_equiv]
   have full : ip.host.routes6.val ≠ [] := List.ne_nil_of_length_pos (by rw [ip.host.routes6.property]; decide)
   exact (or_iff_left full).symm
-def liveAddrs6 (ip : StackDriven.IpState R MB) : List Cidr6 := ip.host.v6.val.take ip.host.v6_len.val
+def liveAddrs6 (ip : StackDriven.IpState im) : List Cidr6 := ip.host.v6.val.take ip.host.v6_len.val
 /-- The IPv6 addresses held, and those configured. -/
-def liveAddresses6 (ip : StackDriven.IpState R MB) : Addresses6 := ⟨liveAddrs6 ip, configuredCidrs ip.host.six⟩
-def liveGateway6 (ip : StackDriven.IpState R MB) : U128 := ip.host.config.gateway6
+def liveAddresses6 (ip : StackDriven.IpState im) : Addresses6 := ⟨liveAddrs6 ip, configuredCidrs ip.host.six⟩
+def liveGateway6 (ip : StackDriven.IpState im) : U128 := ip.host.config.gateway6
 
 /-- Structural bounds needed for all native IP configuration calls and lookup
 readbacks (carried across both settled and staged states). -/
-structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Prop where
-  memLaws : MemLaws (StackEffect.Tx.ipMem R MB)
+structure IpLiveBounds (ip : StackDriven.IpState im) (floor : Nat := 576) : Prop where
+  memLaws : MemLaws (StackEffect.Tx.ipMem im)
   v4Len : ip.host.v4_len.val ≤ 4
   v6Len : ip.host.v6_len.val ≤ 4
   routes4Len : ip.host.routes4_len.val ≤ 8
@@ -79,13 +80,13 @@ structure IpLiveBounds (ip : StackDriven.IpState R MB) (floor : Nat := 576) : Pr
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
 /-- IP's clock is in none of the bounds. -/
-theorem IpLiveBounds.clocked {before : stackOn! lm R MB} {floor : Nat} (bounds : IpLiveBounds before.ip floor) :
+theorem IpLiveBounds.clocked {before : stackOn! lm im} {floor : Nat} (bounds : IpLiveBounds before.ip floor) :
     IpLiveBounds (clocked before).ip floor :=
   { bounds with }
 
 theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q) : IpLiveBounds ip := by
+    {g4 : List U32} {g6 : List U128} {ip : StackDriven.IpState im} {q : Whole.State}
+    (hinv : IpInv (StackEffect.Tx.ipMem im) c e4 e6 g4 g6 ip q) : IpLiveBounds ip := by
   have hv4 : ip.host.v4_len.val ≤ 4 := by
     obtain ⟨s4, hs4, hle, _⟩ := hinv.addr4
     have hEq : s4 = ip.host.v4.to_slice := Result.ok_injective hs4.symm
@@ -102,36 +103,36 @@ theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     hinv.sixLen, hMtuLo, hMtuHi, hMtu6Lo, hMtu6Hi, hinv.icmpCountHalf⟩
 
 /-- The longest live routes of the tables are those of the tables in the order tried. -/
-theorem longest4_tried {ip : StackDriven.IpState R MB} {to_ : BitVec 32} {now : Nat} {gateway : Option (BitVec 32)}
+theorem longest4_tried {ip : StackDriven.IpState im} {to_ : BitVec 32} {now : Nat} {gateway : Option (BitVec 32)}
     (best : LongestPrefixRoute4 ((liveRoutes4 ip).map toSpecRoute4) to_ now gateway) :
     LongestPrefixRoute4 ((triedRoutes4 ip).map toSpecRoute4) to_ now gateway :=
   longest4_same_rows (fun _ => mem_triedOrder.symm) best
-theorem longest6_tried {ip : StackDriven.IpState R MB} {to_ : BitVec 128} {now : Nat} {gateway : Option (BitVec 128)}
+theorem longest6_tried {ip : StackDriven.IpState im} {to_ : BitVec 128} {now : Nat} {gateway : Option (BitVec 128)}
     (best : LongestPrefixRoute6 ((liveRoutes6 ip).map toSpecRoute6) to_ now gateway) :
     LongestPrefixRoute6 ((triedRoutes6 ip).map toSpecRoute6) to_ now gateway :=
   longest6_same_rows (fun _ => mem_triedOrder.symm) best
 
-theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64)
-    (own : OwnSource4 (StackEffect.Tx.ipMem R MB) ip.host src) :
+theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState im} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64)
+    (own : OwnSource4 (StackEffect.Tx.ipMem im) ip.host src) :
     ∃ staticGateway : Option U32,
       LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
+      Host.next_hop4_for_at (StackEffect.Tx.ipMem im) ip.host src dst tos now =
         ok (hop4Routed ip.host.config (liveAddrs4 ip) ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
-  obtain ⟨sg, hlpm, hspec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host
+  obtain ⟨sg, hlpm, hspec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem im) ip.host
     ip.host.v4.to_slice ip.host.routes4.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl src dst tos now own
   obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
   refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
   rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
 
-theorem ip_next_hop6_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (dst : U128) (now : U64) :
+theorem ip_next_hop6_live_lookup {ip : StackDriven.IpState im} (hb : IpLiveBounds ip) (dst : U128) (now : U64) :
     ∃ staticGateway : Option U128,
       LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop6_at (StackEffect.Tx.ipMem R MB) ip.host dst now =
+      Host.next_hop6_at (StackEffect.Tx.ipMem im) ip.host dst now =
         ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddresses6 ip) dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
-  obtain ⟨sg, hlpm, hspec⟩ := next_hop6_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host
+  obtain ⟨sg, hlpm, hspec⟩ := next_hop6_at_static_spec (StackEffect.Tx.ipMem im) ip.host
     ip.host.v6.to_slice ip.host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v6Len) rfl dst now
   obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
   refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes6] using hlpm, ?_⟩
@@ -143,11 +144,11 @@ end LiveAccessors
 
 section NativeFrames
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- 1. `.clearAddrs4` zeroes `v4_len` (`liveAddrs4 = []`) and frames every other field. -/
-theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) :
-    let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with v4_len := 0#usize } }
+theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor) :
+    let ip' : StackDriven.IpState im := { ip with host := { ip.host with v4_len := 0#usize } }
     applyIpRoutesCall ip .clearAddrs4 = ok ip' ∧
     liveAddrs4 ip' = [] ∧ liveGateway4 ip' = liveGateway4 ip ∧
     liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
@@ -160,9 +161,9 @@ theorem apply_clearAddrs4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (h
 /-- 2. `.add4 cidr` validates and appends `cidr` to `liveAddrs4` when room and
 `Ip.addrs_valid` permit; otherwise leaves `liveAddrs4` unchanged; always frames
 `IpConfigStable`, `host.icmp`, routes, gateways, IPv6, redirects, and PMTU. -/
-theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) (cidr : Cidr4) :
+theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor) (cidr : Cidr4) :
     ∃ added ip',
-      Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr = ok (added, ip'.host) ∧
+      Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr = ok (added, ip'.host) ∧
       applyIpRoutesCall ip (.add4 cidr) = ok ip' ∧
       IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.icmp = ip.host.icmp ∧ ip'.host.config = ip.host.config ∧
@@ -178,16 +179,16 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
       (added = false → liveAddrs4 ip' = liveAddrs4 ip) ∧
       (ip.host.v4_len.val < 4 → ip.host.v4_len.val < ip.host.address_limits.1.val →
         (∀ sl : Slice Cidr4, sl.val = liveAddrs4 ip ++ [cidr] →
-          Ip.addrs_valid (StackEffect.Tx.ipMem R MB) sl (Array.to_slice (Std.Array.empty Cidr6)) = ok true) →
+          Ip.addrs_valid (StackEffect.Tx.ipMem im) sl (Array.to_slice (Std.Array.empty Cidr6)) = ok true) →
         added = true) := by
-  have hs4 : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 =
+  have hs4 : (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 =
       ok ip.host.v4.to_slice := rfl
   obtain ⟨back, hmut, hback⟩ := hb.memLaws.mut4 ip.host.v4 ip.host.v4.to_slice hs4
   have hlen4 : ip.host.v4.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
   by_cases full : (decide (ip.host.v4_len >= Slice.len ip.host.v4.to_slice) ||
       decide (ip.host.v4_len >= ip.host.address_limits.fst)) = true
-  · let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with v4 := back ip.host.v4.to_slice } }
-    have hrun : Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr = ok (false, ip'.host) := by
+  · let ip' : StackDriven.IpState im := { ip with host := { ip.host with v4 := back ip.host.v4.to_slice } }
+    have hrun : Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr = ok (false, ip'.host) := by
       rw [IpEffect.add4_eq, hmut, bind_ok]
       simp only [Std.uncurry_apply_pair]
       change (if (decide (ip.host.v4_len >= Slice.len ip.host.v4.to_slice) ||
@@ -223,9 +224,9 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
     have hheldVal : held.val = liveAddrs4 ip ++ [cidr] := by
       rw [show held.val = s4'.val.take i1.val by simpa [List.slice] using hheldv, hval', hi1v']
       exact IpLayerSix.take_set_succ ip.host.v4.val ip.host.v4_len.val cidr (by simpa [Slice.length] using hlt)
-    obtain ⟨valid, hvalid, hvalidSpec⟩ := Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) held (Array.to_slice (Std.Array.empty Cidr6)))
+    obtain ⟨valid, hvalid, hvalidSpec⟩ := Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem im) held (Array.to_slice (Std.Array.empty Cidr6)))
     obtain ⟨s4'', hupd', hs4''_eq⟩ := Library.ok_of_spec (Slice.update_spec s4' ip.host.v4_len kept (by omega))
-    have hrun : Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr =
+    have hrun : Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr =
         (if valid then ok (true, { ip.host with
           v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX })
          else ok (false, { ip.host with v4 := back s4'' })) := by
@@ -235,7 +236,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
       simp only [full, Bool.false_eq_true, ↓reduceIte, hkept, hupd, hi1, hheld', hvalid, hupd', bind_ok]
     cases valid with
     | false =>
-      let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with v4 := back s4'' } }
+      let ip' : StackDriven.IpState im := { ip with host := { ip.host with v4 := back s4'' } }
       have hlen'' : s4''.length = ip.host.v4.to_slice.length := by rw [hs4''_eq]; simp [Slice.set, Slice.length, hlen']
       have htake : (back s4'').val.take ip.host.v4_len.val = ip.host.v4.val.take ip.host.v4_len.val := by
         have href : (back s4'').to_slice = s4'' := Result.ok_injective (hback s4'' hlen'')
@@ -253,7 +254,7 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
         fun hc => Bool.noConfusion hc, fun _ => htake,
         fun _ _ hV => by have hT := hV held hheldVal; rw [hvalid, ok.injEq] at hT; exact hT⟩
     | true =>
-      let ip' : StackDriven.IpState R MB := { ip with host := { ip.host with
+      let ip' : StackDriven.IpState im := { ip with host := { ip.host with
         v4 := back s4', v4_len := i1, last4 := (0#u32, none), last4_until := core.num.U64.MAX } }
       have href : (back s4').to_slice = s4' := Result.ok_injective (hback s4' hlen')
       have hv : (back s4').val = s4'.val := by simpa only [Array.val_to_slice] using congrArg Slice.val href
@@ -268,8 +269,8 @@ theorem apply_add4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpL
         fun hc => Bool.noConfusion hc, fun _ _ _ => rfl⟩
 
 /-- 3. `.setRouter4 gw4` updates only `config.gateway4` and frames every other field. -/
-theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) (gw4 : U32) :
-    let ip' : StackDriven.IpState R MB :=
+theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor) (gw4 : U32) :
+    let ip' : StackDriven.IpState im :=
       { ip with host := { ip.host with config := { ip.host.config with gateway4 := gw4 } } }
     applyIpRoutesCall ip (.setRouter4 gw4) = ok ip' ∧
     liveGateway4 ip' = gw4 ∧ liveAddrs4 ip' = liveAddrs4 ip ∧
@@ -282,7 +283,7 @@ theorem apply_setRouter4_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
 
 /-- 4. `.installRoutes now routing` installs the ordered clipped prefixes of `routes4`
 and `routes6`, framing `IpConfigStable`, `host.icmp`, addresses, gateways, and `six`. -/
-theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
+theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor)
     (now : U64) (routing : fictionet_layer_ip.given.Routing) :
     ∃ ip',
       applyIpRoutesCall ip (.installRoutes now routing) = ok ip' ∧
@@ -299,7 +300,7 @@ theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} 
       ip'.host.pmtu4 = ip.host.pmtu4 := by
   obtain ⟨clock, t4, c4, t6, c6, hinst, -, hc4, hc6, hp4, hp6⟩ :=
     StackEffect.install_routes_readback ip.host now routing
-  let ip' : StackDriven.IpState R MB :=
+  let ip' : StackDriven.IpState im :=
     { ip with host := StackEffect.withRoutes6 (StackEffect.withRoutes4 { ip.host with now := clock } t4 c4) t6 c6 }
   refine ⟨ip', by simp [applyIpRoutesCall, ip', hinst], fun reached => ⟨rfl, rfl, (install_routes_keeps hinst).1 reached, rfl⟩,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, by show c4.val ≤ 8; omega, by show c6.val ≤ 8; omega,
@@ -310,7 +311,7 @@ theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} 
 
 /-- 5. `.configured` clears `last4`, `last6`, `redirect4_set` and `redirect4_gw`, and
 recomputes `payload_max`, while preserving the learned path MTUs, `IpConfigStable`, `host.icmp`, addresses, gateways, routes, and `six`. -/
-theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) :
+theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor) :
     ∃ ip',
       applyIpRoutesCall ip .configured = ok ip' ∧
       IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
@@ -327,17 +328,17 @@ theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
       ip'.host.routes6 = ip.host.routes6 ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
       ip'.host.six = ip.host.six := by
   obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 ip.host.config.mtu hb.mtuLe)
-  obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem R MB)
+  obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem im)
     (IpEffect.clearedHost ip.host)
   have hm6Hi : m6.val ≤ 65535 := by rw [hm6Val]; exact hb.mtu6Le
   obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 m6 hm6Hi)
-  let ip' : StackDriven.IpState R MB :=
+  let ip' : StackDriven.IpState im :=
     { ip with
       host := { IpEffect.clearedHost ip.host with payload_max := (p4.1, p6.2) }
       deferred_at := core.num.U64.MAX
       retry := none }
-  have hrun : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip' :=
-    IpEffect.configured_of_run (StackEffect.Tx.ipMem R MB) ip ip'
+  have hrun : Ip.configured (StackEffect.Tx.ipMem im) ip = ok ip' :=
+    IpEffect.configured_of_run (StackEffect.Tx.ipMem im) ip ip'
       (w := ⟨p4.1, p4.2, m6, p6.1, p6.2⟩) ⟨hp4, hm6Call, hp6, rfl⟩
   have hMtu6Same : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host) = IpLayerPmtu.hostMtu6 ip.host := rfl
   refine ⟨ip', hrun, ⟨rfl, rfl, rfl, rfl⟩,
@@ -351,8 +352,8 @@ theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
 as not yet unique. IP then holds the addresses `installedSix` names, its router is
 `gatewayOf`, `last6` is cleared, and of the owed messages those stay that the IPv6 recheck
 keeps on the host as it is after, with static routes installed and `any_ip` on or off. -/
-theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
-    {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
+theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState im} (hb : IpLiveBounds ip floor)
+    {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem im) ip.host.icmp fs)
     (now : U64) (addrs6 : Slice Cidr6) (router6 : U128) :
     ∃ ip',
       applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' ∧
@@ -369,10 +370,10 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
       ip'.host.last6 = (0#u128, 0#u128, none) ∧
       liveAddrs4 ip' = liveAddrs4 ip ∧ liveGateway4 ip' = liveGateway4 ip ∧
       liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
-      Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp
-        (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
+      Owes (StackEffect.Tx.ipMem im) ip'.host.icmp
+        (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem im)
           { ip'.host with icmp := ip.host.icmp } .V6 (core.cmp.impls.OrdU64.max now ip.host.now) fs) := by
-  obtain ⟨ip', post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ip now addrs6 router6
+  obtain ⟨ip', post⟩ := configure6_answers (StackEffect.Tx.ipMem im) hb.memLaws ip now addrs6 router6
     hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
   have four : ip.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
   rw [four] at post

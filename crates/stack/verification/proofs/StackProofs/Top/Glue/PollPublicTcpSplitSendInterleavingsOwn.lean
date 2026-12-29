@@ -9,6 +9,7 @@ refused before anything is written to the row. A second `send_room` is never ref
 gives the same run again. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -82,9 +83,9 @@ theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpR
     exact ⟨⟨_, rfl⟩, kept⟩
 
 theorem TcpRoomStands.connect_refused {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan}
-    {table after : TcpSocks} {i i' : ifaceOn! lm R MB} {remote} {endpoint} {answer}
+    {table after : TcpSocks} {i i' : ifaceOn! lm im} {remote} {endpoint} {answer}
     (stands : TcpRoomStands tcp laws loan table)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem table loan.handle i remote endpoint =
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem table loan.handle i remote endpoint =
       ok (answer, after, i')) : answer = .Err .InvalidState ∧ after = table := by
   obtain ⟨conn, read, _, _, sending, _⟩ := stands.row
   unfold sockets.tcp_calls.TcpSockets.connect sockets.tcp.TcpSockets.state_at at ran

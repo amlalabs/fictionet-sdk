@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 configuration of the host changes to the new value. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -15,18 +16,18 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The native invariant after `any_ip` is set and the owed messages are checked again: no
 other clause reads the setting. -/
 theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
+    {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
-    (owes : Owes (ipMem R MB) out.host.icmp owed)
+    (owes : Owes (ipMem im) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
@@ -54,9 +55,9 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
 
 /-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
 theorem IpNativeUnifiedAt.any_ip_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB} {on : Bool}
-    (run : Stack.set_any_ip lm.mem before on = ok out)
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm im} {on : Bool}
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let reading := anyIpReadingOf before
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip
       (l ++ [.evolved (.setting (.anyIp on reading))]) h (reading.state c₀ st on) := by

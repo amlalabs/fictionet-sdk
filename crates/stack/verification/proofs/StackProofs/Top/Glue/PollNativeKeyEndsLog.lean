@@ -5,6 +5,7 @@ import IpLayer.Top.Rfc.RunsLatestKept
 one time. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_layer_ip
 open IpLayerTop
 open FictionetSpec.Ip.Host
@@ -14,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The event shows nothing at the layer boundaries and happens at `t`. -/
 def _root_.IpLayerTop.IpEvolvedEv.SilentAt (c₀ : Config) (t : Nat) (ev : IpEvolvedEv) : Prop :=
@@ -31,7 +32,7 @@ private theorem latest_of_all {E B U W D : Type} {r : Machines.Rfc E B U W D} {t
 
 /-- The ends leave what the log keeps as it was, and bring its clock to their time. -/
 theorem SilentRun.log {step : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop} {c₀ : Config}
-    {t : Nat} {s s1 : StackDriven.IpState R MB} {st : IpEvolvedState} {q0 : Whole.State} {pre : List IpEvolvedEv}
+    {t : Nat} {s s1 : StackDriven.IpState im} {st : IpEvolvedState} {q0 : Whole.State} {pre : List IpEvolvedEv}
     (ends : SilentRun step (·.SilentAt c₀ t) t s st s1 q0 pre)
     {r : Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down}
     (below : r.below = ipEvolvedBelow c₀) (above : r.above = ipEvolvedAbove c₀)

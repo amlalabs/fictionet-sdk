@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 /-! Public trace profiles for the concrete owned and borrowed storage of the sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 open alloc.vec (Vec)
 
@@ -19,10 +20,9 @@ theorem address_list_reads (addresses : UdpAddresses) :
 
 /-- The link's and the sockets' tables backed by owned vectors. The boot dictionary is the
 one used by the constructor for this profile. -/
-def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
+def PublicProfile.owned {D : Type} (im : IpMemory) (driver : device.Device D)
     (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
-  R := R
-  MB := MB
+  ip := im
   link := .owned
   D := D
   TM := Unit
@@ -55,10 +55,9 @@ def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
   }
 
 /-- The sockets' tables backed by caller-owned mutable slices, the link's by owned vectors. -/
-def PublicProfile.borrowed {D : Type} (R MB : Usize) (driver : device.Device D)
+def PublicProfile.borrowed {D : Type} (im : IpMemory) (driver : device.Device D)
     (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
-  R := R
-  MB := MB
+  ip := im
   link := .owned
   D := D
   TM := Unit

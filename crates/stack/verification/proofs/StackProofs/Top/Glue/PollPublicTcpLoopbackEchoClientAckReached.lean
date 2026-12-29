@@ -2,17 +2,18 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Three
-import StackProofs.Lemmas.StandardMessages
 
 /-! The native handshake and first public data send supply the row used by
 the client's advancing ACK. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -20,7 +21,7 @@ namespace StackGlue.Poll
 native sequence, storage, timer and congestion state read by the incoming
 advancing ACK. The prior pure ACK's field record comes from the handshake. -/
 theorem loopback_echo_first_sent_client_ack_fields
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server quiet : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge : U64}
     (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort
@@ -145,7 +146,7 @@ whose ACK delay is set to zero before the first public data poll. -/
 theorem bare_ip_loopback_first_echo_client_ack_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -168,7 +169,7 @@ theorem bare_ip_loopback_first_echo_client_ack_fields
 /-- The first data send's actual retransmit deadline is finite. The other
 reply prerequisites come from the same native handshake row and sent frame. -/
 theorem loopback_echo_first_sent_client_reply_before_ack
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server quiet : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge sentSeq : U64}
     (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort

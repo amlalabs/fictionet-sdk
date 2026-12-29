@@ -12,6 +12,7 @@ committed on IP's log configures the unspecified IPv6 address `::` (`CommitsNonZ
 start and are kept by every public call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
@@ -21,7 +22,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {R MB : Usize} {stack : stackOn! lm R MB}
+variable {im : IpMemory} {stack : stackOn! lm im}
 
 open StackGlue.Poll
 
@@ -55,7 +56,7 @@ theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : Address
 /-- When `active_ends` accepts a named local address, that address passed `unspecified = false`. -/
 private theorem active_ends_named_not_unspecified {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool} {a : addresses.Address}
-    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote from_ = ok (.Ok (source, drawn)))
+    (run : sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote from_ = ok (.Ok (source, drawn)))
     (asked : from_.address = some a) : sockets.udp_calls.unspecified a = ok false := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok, asked] at run
   repeat' first
@@ -213,7 +214,7 @@ theorem OpensLocal.step {step : Step} (local_ : OpensLocal r) (reached : PublicR
     rw [shown.said] at connect
     cases call <;> cases connect
     rename_i ran
-    obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends p.link.mem before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
+    obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends p.link.mem p.ip.mem before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
       cases StackEffect.tcpSockets_connect_ran (StackEffect.tcp_view_connect _ ▸ ran) with
       | asked _ _ _ chosen => exact ⟨_, chosen⟩
     exact not_unspecified_of_run (active_ends_named_not_unspecified chosen asked)

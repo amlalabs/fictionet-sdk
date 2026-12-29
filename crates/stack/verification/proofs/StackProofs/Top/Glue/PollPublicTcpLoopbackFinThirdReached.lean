@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuiet
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native scheduling of the reverse FIN after the first ACK's writeback -/
 

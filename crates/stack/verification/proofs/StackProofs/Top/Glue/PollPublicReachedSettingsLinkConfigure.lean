@@ -11,6 +11,7 @@ import StackProofs.Effect.Stack.New
 /-! # A new interface, a configuration and the clock are sequences of link calls -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop
 
 set_option autoImplicit false
@@ -22,18 +23,18 @@ namespace StackGlue.Poll
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {R MB : Usize} {P : lm.State → Prop}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {P : lm.State → Prop}
 
 /-- `Stack.configure`, accepted or refused. -/
-private theorem stack_configure_keeps (K : LinkKeepsAll P) {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after))
+private theorem stack_configure_keeps (K : LinkKeepsAll P) {before after : stackOn! lm im} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after))
     (ready : P before.link) : P after.link := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact ready
   | true => exact K.stack_configure ran ready
 
-theorem iface_configure_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB} {addressing applied}
-    (ran : iface.InterfaceOf.configure lm.mem before addressing = ok (applied, after))
+theorem iface_configure_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm im} {addressing applied}
+    (ran : iface.InterfaceOf.configure lm.mem im.mem before addressing = ok (applied, after))
     (ready : P before.stack.link) : P after.stack.link := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨done, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
@@ -41,8 +42,8 @@ theorem iface_configure_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn!
   cases done <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
 /-- The route changes a poll applies first. -/
-theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB}
-    (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem before else ok before) = ok after)
+theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm im}
+    (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem im.mem before else ok before) = ok after)
     (ready : P before.stack.link) : P after.stack.link := by
   split at ran
   · unfold iface.InterfaceOf.routes_due at ran
@@ -52,8 +53,8 @@ theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R
   · cases Library.ok_inj ran; exact ready
 
 /-- The stack's clock moves and nothing of the link does. -/
-theorem advance_time_link {before after : ifaceOn! lm R MB} {timestamp now}
-    (ran : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (now, after)) :
+theorem advance_time_link {before after : ifaceOn! lm im} {timestamp now}
+    (ran : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (now, after)) :
     after.stack.link = before.stack.link := by
   unfold iface.InterfaceOf.advance_time at ran
   pop ran; pop ran
@@ -76,10 +77,10 @@ theorem advance_time_link {before after : ifaceOn! lm R MB} {timestamp now}
 theorem iface_new_keeps_link (K : LinkKeepsAll P)
     (new : ∀ {neighbours neighbours6 medium address sources deviceMtu s}, Link.new lm.mem { memory.Config.DEFAULT with neighbours, neighbours6 }
       arenas medium address sources deviceMtu = ok (some s) → P s) {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm R MB}
-    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some made, dev')) :
+    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm im}
+    (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some made, dev')) :
     P made.stack.link := by
-  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp ran
   rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
   subst loopback

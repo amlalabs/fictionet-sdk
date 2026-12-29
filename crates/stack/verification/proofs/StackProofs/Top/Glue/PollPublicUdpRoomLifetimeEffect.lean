@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 /-! # Every public call, as one of four effects on the UDP table -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 open UdpLayerTop
 
@@ -16,8 +17,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
@@ -140,7 +141,7 @@ theorem UdpSplitRowWritten.aged {before after : Rows} {slot : Usize} {row next :
 
 theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {octets : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (seen : UdpSendRoomCall udp before st handle len to_ octets answer last) (set : last.set = before.set)
+    {st : stackOn! lm im} (seen : UdpSendRoomCall udp before st handle len to_ octets answer last) (set : last.set = before.set)
     (count : last.count = before.count) (sizes : UdpSizesKept before last) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
     UdpCallEffect udp before last capacity False (fun _ => False)
@@ -156,7 +157,7 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
 
 theorem udpSendWritten_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS}
+    {st : stackOn! lm im}
     (seen : UdpSendWrittenCall udp before st handle answer last) (set : last.set = before.set)
     (count : last.count = before.count) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
     (minted : handle.tag ≠ 0#u64) :
@@ -197,7 +198,7 @@ theorem udpSplitSend_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
 
 theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     (grows : UdpGrowLawful udp)
-    {before after : UdpSocks} (call : NativeUdpRoomTableCall (lm := lm) udp before after) {capacity : Usize}
+    {before after : UdpSocks} (call : NativeUdpRoomTableCall (lm := lm) (im := im) udp before after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : ∀ h, call.handle = some h → h.tag ≠ 0#u64) :
     UdpCallEffect udp before after capacity call.Adds (fun handle => call.Ends handle) (fun _ => False) := by
   cases call with

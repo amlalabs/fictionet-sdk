@@ -34,7 +34,7 @@ theorem LoopAfter.tcp_polled (run : LoopAfter p isIp now mid out) :
       (resume_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries rest.ran)
 
 private theorem tcp_turn_calls {before after : p.State} {udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets
       udpMay changed = ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     ∃ ready, TcpEgressCalls p.tcp.fictionet_layer_tcpmemoryMemoryInst before.ifaceState.stack.last_now
       before.sockets.tcp.host false after.sockets.tcp.host ready := by
@@ -56,7 +56,7 @@ private theorem tcp_turn_calls {before after : p.State} {udpMay changed marked :
 
 /-- A turn of the transports changes TCP's host only through its egress calls. -/
 theorem turn_tcp_egress_calls {before after : p.State} {due waits changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets
       (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
     ∃ ready, TcpEgressCalls p.tcp.fictionet_layer_tcpmemoryMemoryInst before.ifaceState.stack.last_now
       before.sockets.tcp.host false after.sockets.tcp.host ready := by
@@ -104,11 +104,11 @@ theorem turn_tcp_egress_calls {before after : p.State} {due waits changed marked
 theorem LoopCarries.of_tcp_host {tick : U64} {Q : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → Prop}
     (egress : ∀ {s out : p.State} {due waits before marked : Bool} {went : iface.Went},
       PublicTurnState p isIp s → s.ifaceState.stack.last_now = tick → Q s.sockets.tcp.host →
-      iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, waits) before =
+      iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, waits) before =
         ok (went, out.ifaceState, out.dev, out.sockets, marked) → Q out.sockets.tcp.host)
     (pulled : ∀ {s : p.State} {quiet : Bool} {face : p.Iface} {set : p.Sockets},
       PublicLoopState p isIp s → s.ifaceState.stack.last_now = tick → Q s.sockets.tcp.host →
-      iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) → Q set.tcp.host)
+      iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) → Q set.tcp.host)
     (unblocked : ∀ {before after : p.Sockets}, Q before.tcp.host →
       (socketUpper p.tcp p.udp).unblocked before = ok after → Q after.tcp.host)
     (held : ∀ {a b}, Q a →

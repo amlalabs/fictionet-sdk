@@ -28,7 +28,7 @@ structure RoutesApplied (before after : p.State) : Prop where
   entries : TcpEntriesMetaEq p.tcp before.sockets.tcp after.sockets.tcp
 
 theorem routes_applied
-    (ran : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
     RoutesApplied before ((before.withIface next).withSockets told) := by
   by_cases waits : before.ifaceState.changed = true
   · obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran

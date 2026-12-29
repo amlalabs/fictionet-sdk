@@ -22,6 +22,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : _root_.Ip.Calls.IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -52,7 +53,7 @@ and post-SYN-ACK quiet check at `now = 0`. -/
 structure BareIpLoopbackSynAckTxOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)
@@ -857,7 +858,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
 theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened)

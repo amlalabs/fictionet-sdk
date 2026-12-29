@@ -11,6 +11,7 @@ alone, and only while a change of them waits for a poll. The calls that set addr
 (`set_routes`) keep it, and so does the configuration of a poll (`routes_due`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerHost
 
 set_option autoImplicit false
@@ -19,14 +20,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The ordered IPv6 CIDRs configured in IP, with assignment and deprecation read separately. -/
-def ipConfiguredCidrs6 (ip : StackDriven.IpState R MB) : List (List UInt8 × Nat) :=
+def ipConfiguredCidrs6 (ip : StackDriven.IpState im) : List (List UInt8 × Nat) :=
   (ip.host.six.addresses.val.take ip.host.six.len.val).map IpLayerSend.cidr6Of
 
 /-- The stack and the interface hold the addressing `a` last applied. -/
-structure AppliedHeld (s : ifaceOn! lm R MB) (a : iface.Addressing) : Prop where
+structure AppliedHeld (s : ifaceOn! lm im) (a : iface.Addressing) : Prop where
   link : LinkGiven s.stack.link a
   addrs4 : liveAddrs4 s.stack.ip = requested4 a
   configured6 : ipConfiguredCidrs6 s.stack.ip = (requested6 a).map IpLayerSend.cidr6Of
@@ -36,15 +37,15 @@ structure AppliedHeld (s : ifaceOn! lm R MB) (a : iface.Addressing) : Prop where
   addresses : s.cx.addressing = { a with routing := s.cx.addressing.routing }
   routing : s.changed = false → s.cx.addressing.routing = a.routing
   /-- No stack refuses the addresses. -/
-  taken : ∀ {before out : stackOn! lm R MB} {routing accepted},
-    Stack.configure lm.mem before a.v4 a.n4 a.v6 a.n6 routing = ok (accepted, out) → accepted = true
+  taken : ∀ {before out : stackOn! lm im} {routing accepted},
+    Stack.configure lm.mem im.mem before a.v4 a.n4 a.v6 a.n6 routing = ok (accepted, out) → accepted = true
   fits : FitsTables s.stack.link a
 
 /-- Whether a stack takes a configuration is a matter of its addresses. -/
-private theorem taken_again {before out before' out' : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+private theorem taken_again {before out before' out' : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing routing' : given.Routing} {accepted : Bool}
-    (ran : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (true, out))
-    (again : Stack.configure lm.mem before' v4 n4 v6 n6 routing' = ok (accepted, out')) : accepted = true := by
+    (ran : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, out))
+    (again : Stack.configure lm.mem im.mem before' v4 n4 v6 n6 routing' = ok (accepted, out')) : accepted = true := by
   cases accepted with
   | true => rfl
   | false =>
@@ -56,7 +57,7 @@ private theorem taken_again {before out before' out' : stackOn! lm R MB} {v4 : A
     obtain rfl := Library.ok_inj (stages.prefix6.symm.trans front6)
     exact absurd (Library.ok_inj (stages.valid.symm.trans refused)) (by decide)
 
-variable {before after : ifaceOn! lm R MB} {a requested : iface.Addressing}
+variable {before after : ifaceOn! lm im} {a requested : iface.Addressing}
 
 /-- Frame lemma: a step that leaves what Link and IP were given, and of the context moves the ports at most, keeps
 it. -/
@@ -92,7 +93,7 @@ theorem AppliedHeld.same_link (held : AppliedHeld before a) (link : after.stack.
   held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateway4 context changed configured6
 
 /-- The layers hold what an accepted configuration asked for, once the interface shows it. -/
-private theorem of_accepted (ran : Stack.configure lm.mem before.stack requested.v4 requested.n4 requested.v6 requested.n6
+private theorem of_accepted (ran : Stack.configure lm.mem im.mem before.stack requested.v4 requested.n4 requested.v6 requested.n6
       requested.routing = ok (true, after.stack)) (ready : TablesReady before.stack)
     (fits : FitsTables before.stack.link requested) (shown : after.cx.addressing = requested)
     (context : AddressesHeld after.cx) : AppliedHeld after requested := by
@@ -142,7 +143,7 @@ theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesRead
 /-- **`set_ip_addrs`**: accepted, the layers hold the addresses given. Refused, nothing changed. -/
 theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesReady before.stack)
     {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
-    (ran : iface.InterfaceOf.give_ip_addrs lm.mem before cidrs = ok (answer, after)) :
+    (ran : iface.InterfaceOf.give_ip_addrs lm.mem im.mem before cidrs = ok (answer, after)) :
     AppliedHeld after (if answer then after.cx.addressing else a) := by
   have context := held.context.set_ip_addrs ran
   rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, v4, n4, v6, n6, routing, mid, -, -, fits, -, taken, same⟩
@@ -163,7 +164,7 @@ theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesRe
 
 /-- **`set_routes`** changes the routes shown, for the next poll to apply. -/
 theorem AppliedHeld.set_routes (held : AppliedHeld before a) {routes : Slice given.GivenRoute} {answer : Bool}
-    (ran : iface.InterfaceOf.set_routes lm.mem before routes = ok (answer, after)) : AppliedHeld after a := by
+    (ran : iface.InterfaceOf.set_routes lm.mem im.mem before routes = ok (answer, after)) : AppliedHeld after a := by
   have context := held.context.set_routes ran
   rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, -, marks, rfl⟩
   · exact held

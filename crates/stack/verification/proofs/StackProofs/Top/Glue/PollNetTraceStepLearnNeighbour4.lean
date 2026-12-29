@@ -38,7 +38,7 @@ private theorem only_steps {β : Type} (f : PublicObservation p → Option β) (
 
 /-- Link events alone: the model with them added, at the IP layer the call left. -/
 private theorem follows_link (model : PublicModel p) (target : U64) (events : List LinkConfigEv)
-    (owed : IpOwedPoint p.R p.MB) :
+    (owed : IpOwedPoint p.ip) :
     model.Follows (events.map .linkStep)
       { model with linkTarget := target, linkLog := model.linkLog ++ events, owed } := by
   have all : PublicObservation.linkSteps (events.map (PublicObservation.linkStep (p := p))) = events := by
@@ -57,7 +57,7 @@ sockets are told that they may send, as after an ARP packet Link took. -/
 theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
-      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp
+      (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.ip.mem p.tcp p.udp
         before.ifaceState before.sockets address link = ok (next, told)) :
     let call : PublicCall p before ((before.withIface next).withSockets told) :=
       .learnNeighbour4 address link next told ran
@@ -193,7 +193,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
 theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : p.Iface} {told : p.Sockets}
-    (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp
+    (ran : iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.ip.mem p.tcp p.udp
       before.ifaceState before.sockets address link = ok (next, told)) :
     (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by

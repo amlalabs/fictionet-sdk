@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
 /-! IPv4 acquisition, and egress MTUs for evolved IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -12,14 +13,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The evolved relation's configuration invariant imposes the IPv4
 minimum on the stored native MTU. -/
 theorem IpEvolvedRel.device_mtu_floor
     {config : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {log : List IpEvolvedEv} {history : List IpEv}
+    {ip : StackDriven.IpState im} {log : List IpEvolvedEv} {history : List IpEv}
     (related : IpEvolvedRel config v4 g4 g6 six ctor ip log history) :
     576 ≤ ip.host.config.mtu.val := by
   obtain ⟨c, _, e6, _, _, _, atIp⟩ := related
@@ -32,7 +33,7 @@ while retaining the base device MTU. -/
 theorem IpEvolvedRel.egressMtu
     {config : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {log : List IpEvolvedEv} {history : List IpEv}
+    {ip : StackDriven.IpState im} {log : List IpEvolvedEv} {history : List IpEv}
     (related : IpEvolvedRel config v4 g4 g6 six ctor ip log history) :
     IpEgressMtu config.mtu ip := by
   have floor := related.device_mtu_floor

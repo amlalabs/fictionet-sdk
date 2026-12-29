@@ -87,7 +87,7 @@ theorem hold (related : LinkRelated b link) (medium : b.medium = .Ethernet) : li
 end LinkRelated
 
 /-- The first `prepare` of a step answers as it would for a link that stands at its log. -/
-theorem ColdWildcardStagedLower.prepared {stack : stackOn! p.link p.R p.MB} {cfg e4 g4 g6 six ctor target ll lh il ih}
+theorem ColdWildcardStagedLower.prepared {stack : stackOn! p.link p.ip} {cfg e4 g4 g6 six ctor target ll lh il ih}
     (staged : ColdWildcardStagedLower b.link b.linkClock cfg e4 g4 g6 six ctor stack target ll lh il ih) :
     ∃ there, LinkRelated b there ∧
       p.link.takes.LayerInst.prepare stack.link stack.last_now = p.link.takes.LayerInst.prepare there stack.last_now :=

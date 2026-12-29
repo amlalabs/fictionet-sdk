@@ -66,7 +66,7 @@ private theorem listen_fresh_frame {sockets_ next : p.Sockets} {endpoint options
 
 /-- `sync_sockets` leaves what the room's socket holds. -/
 private theorem sync_sockets_frame (slot : Usize) {s : p.Iface} {set synced : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s set = ok synced) : TcpSlotFrame p.tcp slot set.tcp synced.tcp := by
+    (ran : iface.InterfaceOf.sync_sockets p.link.mem p.ip.mem p.tcp p.udp s set = ok synced) : TcpSlotFrame p.tcp slot set.tcp synced.tcp := by
   obtain ⟨needs, _, synced⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false => cases Library.ok_inj synced; exact .refl _ _

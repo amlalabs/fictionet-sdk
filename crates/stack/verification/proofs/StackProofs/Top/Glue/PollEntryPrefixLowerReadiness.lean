@@ -25,6 +25,7 @@ Note that `Stack.configure` preserves native `LowerStackReady` unconditionally
 `link_due`), independent of Link RFC history replay across configuration. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 
 set_option autoImplicit false
@@ -33,7 +34,7 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-! ## Section 1: Constructor readiness (`Stack.new` and `InterfaceOf.new`) -/
@@ -44,8 +45,8 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 theorem stack_new_lowerStackReady
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64)
-    {st : stackOn! lm R MB}
-    (hNew : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
+    {st : stackOn! lm im}
+    (hNew : Stack.new lm.mem im.mem arenas ipArenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
     LowerStackReady st := by
   obtain ⟨⟨link0, hLinkNew, hLinkEq⟩, hLastNow, _, hDue, hLDue, hArp,
       _, _, _, _, _, _, _, _, _, _, _, _, _, hIpNow⟩ :=
@@ -66,8 +67,8 @@ unconditionally on `s.stack`. -/
 theorem iface_new_lowerStackReady
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     LowerStackReady s.stack := by
   have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨_, medium, linkAddr, _, link0, _, _, _, _, _, hLinkNew, hLinkEq,
@@ -88,8 +89,8 @@ theorem iface_new_lowerStackReady
 /-- `InterfaceOf.advance_time` monotonically advances `last_now` while leaving
 Link, IP, and `link_due` untouched, preserving `LowerStackReady`. -/
 theorem advance_time_keeps_ready
-    {self self' : ifaceOn! lm R MB} {timestamp eff : time.Instant}
-    (hAdv : iface.InterfaceOf.advance_time lm.mem self timestamp = ok (eff, self'))
+    {self self' : ifaceOn! lm im} {timestamp eff : time.Instant}
+    (hAdv : iface.InterfaceOf.advance_time lm.mem im.mem self timestamp = ok (eff, self'))
     (hReady : LowerStackReady self.stack) :
     LowerStackReady self'.stack ∧
     self.stack.last_now.val ≤ self'.stack.last_now.val ∧
@@ -131,8 +132,8 @@ theorem advance_time_keeps_ready
 
 /-- `InterfaceOf.routes_due` preserves `LowerStackReady`, `last_now`, and `now`. -/
 theorem routes_due_keeps_ready
-    {self self' : ifaceOn! lm R MB}
-    (hRoutes : iface.InterfaceOf.routes_due lm.mem self = ok self')
+    {self self' : ifaceOn! lm im}
+    (hRoutes : iface.InterfaceOf.routes_due lm.mem im.mem self = ok self')
     (hReady : LowerStackReady self.stack) :
     LowerStackReady self'.stack ∧
     self'.stack.last_now = self.stack.last_now ∧
@@ -145,8 +146,8 @@ theorem routes_due_keeps_ready
 
 /-- `Stack.set_acquiring4` preserves `LowerStackReady` and `last_now`. -/
 theorem set_acquiring4_keeps_ready
-    {st st' : stackOn! lm R MB} {acquiring : Bool}
-    (hSet : Stack.set_acquiring4 lm.mem st acquiring = ok st')
+    {st st' : stackOn! lm im} {acquiring : Bool}
+    (hSet : Stack.set_acquiring4 lm.mem im.mem st acquiring = ok st')
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold Stack.set_acquiring4 fictionet_layer_ip.Ip.set_acquiring4 at hSet
@@ -159,14 +160,14 @@ theorem set_acquiring4_keeps_ready
 /-! ## Section 3: Frame delivery and receive loop -/
 
 theorem deliver_ip_packet_clock_le {U : Type} (upperInst : Upper U)
-    {ip ip' : StackDriven.IpState R MB} {u u' : U} {now bound : U64}
+    {ip ip' : StackDriven.IpState im} {u u' : U} {now bound : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)}
     {ref : Option fictionet_interface_packets.Taken}
-    (hDel : deliver_ip_packet upperInst ip u now packet = ok (ref, ip', u'))
+    (hDel : deliver_ip_packet upperInst im.mem ip u now packet = ok (ref, ip', u'))
     (hcur : ip.host.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) :
     ip'.host.now.val ≤ bound.val := by
-  have hErrorTaken : ∀ {ip0 ip1 : StackDriven.IpState R MB} {u0 u1 : U},
-      error_taken upperInst ip0 u0 now = ok (ip1, u1) →
+  have hErrorTaken : ∀ {ip0 ip1 : StackDriven.IpState im} {u0 u1 : U},
+      error_taken upperInst im.mem ip0 u0 now = ok (ip1, u1) →
       ip0.host.now.val ≤ bound.val → ip1.host.now.val ≤ bound.val := by
     intro ip0 ip1 u0 u1 het h0
     unfold error_taken at het
@@ -219,8 +220,8 @@ theorem deliver_ip_packet_clock_le {U : Type} (upperInst : Upper U)
     obtain ⟨_, hrel, het⟩ := Library.bind_ok_inv hheld
     exact hErrorTaken het (ip_release_clock_le hrel h1le hnow)
 
-private theorem sync_link_due_ready {st st' : stackOn! lm R MB}
-    (hsync : Stack.sync_link_due lm.mem st = ok st')
+private theorem sync_link_due_ready {st st' : stackOn! lm im}
+    (hsync : Stack.sync_link_due lm.mem im.mem st = ok st')
     (hl : st.link.now.val ≤ st.last_now.val) (hi : st.ip.host.now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   obtain ⟨hnow, hdue⟩ := sync_link_due_preserves hsync
@@ -231,13 +232,13 @@ private theorem sync_link_due_ready {st st' : stackOn! lm R MB}
   exact ⟨⟨hdue, by rw [hL, hnow]; exact hl, by rw [hI, hnow]; exact hi⟩, hnow⟩
 
 private theorem finish_ip_packet_ready {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {l : lm.State} {i : StackDriven.IpState R MB} {u u' : U}
+    {st st' : stackOn! lm im} {l : lm.State} {i : StackDriven.IpState im} {u u' : U}
     {ref : Option fictionet_interface_packets.Taken}
     (hFin : (do
         let (st1, u1) ← match ref with
           | none => ok ({ st with link := l, ip := i }, u)
-          | some why => Stack.ip_refused lm.mem upperInst { st with link := l, ip := i } u st.last_now why
-        let st2 ← Stack.sync_link_due lm.mem st1
+          | some why => Stack.ip_refused lm.mem im.mem upperInst { st with link := l, ip := i } u st.last_now why
+        let st2 ← Stack.sync_link_due lm.mem im.mem st1
         ok (st2, u1)) = ok (st', u'))
     (hl : l.now.val ≤ st.last_now.val) (hi : i.host.now.val ≤ st.last_now.val) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
@@ -263,8 +264,8 @@ private theorem finish_ip_packet_ready {U : Type} (upperInst : Upper U)
 
 /-- Every succeeding `Stack.deliver_frame` preserves `LowerStackReady` and `last_now`. -/
 theorem deliver_frame_keeps_ready {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame lm.mem upperInst st u frame = ok (st', u'))
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame lm.mem im.mem upperInst st u frame = ok (st', u'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold Stack.deliver_frame at hDel
@@ -317,8 +318,8 @@ theorem deliver_frame_keeps_ready {U : Type} (upperInst : Upper U)
 /-- Every succeeding `Stack.deliver_frame_eth` preserves `LowerStackReady` and
 `last_now` unconditionally (without requiring `st.link.medium = .Ethernet`). -/
 theorem deliver_frame_eth_keeps_ready {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_eth lm.mem upperInst st u frame = ok (st', u'))
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame_eth lm.mem im.mem upperInst st u frame = ok (st', u'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold Stack.deliver_frame_eth at hDel
@@ -344,8 +345,8 @@ theorem deliver_frame_eth_keeps_ready {U : Type} (upperInst : Upper U)
 /-- Every succeeding `Stack.deliver_frame_ip` preserves `LowerStackReady` and
 `last_now` unconditionally (without requiring `st.link.medium = .Ip`). -/
 theorem deliver_frame_ip_keeps_ready {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_ip lm.mem upperInst st u frame = ok (st', u'))
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame_ip lm.mem im.mem upperInst st u frame = ok (st', u'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold Stack.deliver_frame_ip at hDel
@@ -366,7 +367,7 @@ theorem deliver_frame_ip_keeps_ready {U : Type} (upperInst : Upper U)
 
 private theorem deliverForBranch_keeps_ready (IS_IP ACQUIRING : Bool)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {frame : Slice U8}
     (hDel : deliverForBranch IS_IP ACQUIRING tcp udp st ss frame = ok (st', ss'))
     (hReady : LowerStackReady st) :
@@ -384,15 +385,15 @@ private theorem deliverForBranch_keeps_ready (IS_IP ACQUIRING : Bool)
 theorem receive_frames_keeps_ready (IS_IP ACQUIRING : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {received : Bool}
-    (hRx : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING lm.mem driver tcp udp s ts dev ss =
+    (hRx : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING lm.mem im.mem driver tcp udp s ts dev ss =
       ok (received, s', dev', ss'))
     (hReady : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.stack.last_now = s.stack.last_now ∧ s'.now = s.now := by
   have hRun := (receive_frames_loop_iff IS_IP ACQUIRING driver tcp udp ts s dev ss false
     (received, s', dev', ss')).mp hRx
-  have hAux : ∀ {s0 : ifaceOn! lm R MB} {d0 ss0 rec0 res},
+  have hAux : ∀ {s0 : ifaceOn! lm im} {d0 ss0 rec0 res},
       ReceiveLoopRun IS_IP ACQUIRING driver tcp udp ts s0 d0 ss0 rec0 res →
       LowerStackReady s0.stack →
       LowerStackReady res.2.1.stack ∧ res.2.1.stack.last_now = s0.stack.last_now ∧
@@ -411,8 +412,8 @@ theorem receive_frames_keeps_ready (IS_IP ACQUIRING : Bool)
 
 /-- Every succeeding `Stack.drain_link_up` preserves `LowerStackReady` and `last_now`. -/
 theorem drain_link_up_keeps_ready {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U}
-    (hDrain : Stack.drain_link_up lm.mem upperInst st u = ok (st', u'))
+    {st st' : stackOn! lm im} {u u' : U}
+    (hDrain : Stack.drain_link_up lm.mem im.mem upperInst st u = ok (st', u'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold Stack.drain_link_up at hDrain
@@ -421,8 +422,8 @@ theorem drain_link_up_keeps_ready {U : Type} (upperInst : Upper U)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hDrain
   have hRun := (StackEffect.drain_link_up_loop_iff upperInst st.link st.ip u st.last_now
     (lFin, iFin, uFin)).mp hloop
-  have hLoop : ∀ {l0 : lm.State} {i0 : StackDriven.IpState R MB} {u0 : U}
-      {res : lm.State × StackDriven.IpState R MB × U},
+  have hLoop : ∀ {l0 : lm.State} {i0 : StackDriven.IpState im} {u0 : U}
+      {res : lm.State × StackDriven.IpState im × U},
       StackEffect.DrainRun upperInst st.last_now l0 i0 u0 res →
       l0.now.val ≤ st.last_now.val → i0.host.now.val ≤ st.last_now.val →
       res.1.now.val ≤ st.last_now.val ∧ res.2.1.host.now.val ≤ st.last_now.val := by
@@ -445,9 +446,9 @@ theorem drain_link_up_keeps_ready {U : Type} (upperInst : Upper U)
 /-- Every succeeding `Stack.poll_maintenance_now` preserves `LowerStackReady` and `last_now`. -/
 theorem poll_maintenance_now_keeps_ready
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool}
-    (hMaint : Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) st ss = ok (changed, st', ss'))
+    (hMaint : Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) st ss = ok (changed, st', ss'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   rw [poll_maintenance_now_eq] at hMaint
@@ -475,9 +476,9 @@ theorem poll_maintenance_now_keeps_ready
 `last_now`, and `now`. -/
 theorem pull_phase_keeps_ready
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB}
+    {s s' : ifaceOn! lm im}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {udpEmpty : Bool}
-    (hPull : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', ss'))
+    (hPull : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (udpEmpty, s', ss'))
     (hReady : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.stack.last_now = s.stack.last_now ∧ s'.now = s.now := by
   unfold iface.InterfaceOf.pull_phase at hPull

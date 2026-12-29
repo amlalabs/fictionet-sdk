@@ -7,6 +7,7 @@ The table may have rows still leaving. The call is the step of the model, also f
 datagram from 0.0.0.0 under the address acquisition permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -20,15 +21,15 @@ variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- The entries still stand for the rows after `send_slice`, whatever it answers. -/
-theorem udpSockets_send_slice_occupied {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_slice_occupied {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     UdpSocketOccupiedTable udp after capacity := by
   obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
@@ -41,7 +42,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
-    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem before.sockets.udp before.ifaceState handle data to_ = ok
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle data to_ = ok
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
       before (before.withUdp next)).StepsSaw model := by

@@ -17,13 +17,13 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- No timer of Link is due at the clock of the stack, or a frame Link offered at that clock was not taken. -/
-def LinkRestsOrOffered (stack : stackOn! p.link p.R p.MB) : Prop :=
+def LinkRestsOrOffered (stack : stackOn! p.link p.ip) : Prop :=
   TimersRest stack.link stack.last_now ∨ FrameOffered stack.link ∧ stack.link.now = stack.last_now
 
 /-- A step below the transports whose frame the device did not take. -/
 private theorem lower_full_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
-    {stack : stackOn! p.link p.R p.MB} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (.Full, stack, dev')) :
+    {stack : stackOn! p.link p.ip} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Full, stack, dev')) :
     LinkRestsOrOffered stack := by
   obtain ⟨⟨answer, after, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
   obtain ⟨rfl, idle⟩ | ⟨⟨rfl, _⟩, _, _, header⟩ := left

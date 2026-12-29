@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 theorem PublicCall.leaveGroup6_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {group : U128} {answer : Bool} {next : p.Iface}
-      (ran : iface.settings.InterfaceOf.leave_group6 p.link.mem before.ifaceState group = ok (answer, next)) :
+      (ran : iface.settings.InterfaceOf.leave_group6 p.link.mem p.ip.mem before.ifaceState group = ok (answer, next)) :
     (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran : PublicCall p before
         (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran

@@ -3,13 +3,14 @@ import StackProofs.Top.Glue.PollNativeRouteCacheCleanRel
 import StackProofs.Top.Glue.PollUdpColdWildcardManyIngressLower
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop FictionetSpec.Ip.Host Machines Machines.Calls
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {cfg : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
 variable {six : StartSix} {ctor : Whole.State → Prop}
 
@@ -51,7 +52,7 @@ theorem IpNativeOwedOutputsValid.append_without_output
 /-- A native extension with no lower packet units cannot extend the native
 IP log with an owed output. Both kept projections identify the same suffix. -/
 theorem IpNativeOwedOutputsValid.append_of_no_unit
-    {before after : StackDriven.IpState R MB} {log extra : List IpNativeRoutedEv} {h delta : List IpEv}
+    {before after : StackDriven.IpState im} {log extra : List IpNativeRoutedEv} {h delta : List IpEv}
     (prior : IpNativeOwedOutputsValid cfg e4 g4 g6 six log)
     (early : IpNativeUnifiedRel cfg e4 g4 g6 six ctor before log h)
     (late : IpNativeUnifiedRel cfg e4 g4 g6 six ctor after (log ++ extra) (h ++ delta))

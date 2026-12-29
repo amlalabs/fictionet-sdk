@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollNativeWhole6
 By IP's own theorem on a datagram handed back (`refused_datagram6`). An ICMP error handed back changes nothing. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerId4 IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -22,32 +23,32 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {hosted : Hosted} {s : StackDriven.IpState R MB} {st : IpEvolvedState} {now : U64}
+variable {im : IpMemory} {c₀ : Config} {hosted : Hosted} {s : StackDriven.IpState im} {st : IpEvolvedState} {now : U64}
   {above : RfcFormIpReading.IpLayerUp}
 
 /-- IP takes `why` back by the steps `es`, after the calls `h`. Of the host only the clock, the messages owed and the
 limit on ICMPv6 errors change; the clock is that of the call, or nothing changes. -/
-structure TookBack6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
+structure TookBack6 (c₀ : Config) (hosted : Hosted) (now : U64) (s : StackDriven.IpState im) (st : IpEvolvedState)
     (h : List IpEv) (why : fictionet_core.layer.PairRefusal RfcFormIpReading.IpLayerUp
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
+    (s' : StackDriven.IpState im) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop where
   run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es st'
   ids : RoutedIdsRun c₀ st (hostIds s.host) es st' (hostIds s'.host)
   events : ∀ e ∈ es, Arrived6 now e
   tells : Tells c₀ h [.above (.refusal why)] es
   quiet4 : errorTimes4 es = []
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some now.val
-  left : RoutedAt (ipMem R MB) c₀ hosted s' st'
+  left : RoutedAt (ipMem im) c₀ hosted s' st'
   same : st' = { st with q := st'.q } ∧ st'.q.paths.routes = st.q.paths.routes ∧ st'.q.six = st.q.six
   host : tableLimits s'.host = tableLimits s.host ∧ s'.host.limit4 = s.host.limit4 ∧
     redirOf s'.host = redirOf s.host
   clock : (s'.host.now = s.host.now ∧ st' = st ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨ s'.host.now = now
 
 /-- **The layer above refuses what IP handed up**, after any calls `h`. -/
-theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ hosted s st)
+theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ hosted s st)
     (admitted : s.host.now.val ≤ callTime now) (h : List IpEv) (handed : Handed6 c₀ hosted.host st (callNow now) above)
     {why} (back : RfcFormIpReading.ipBackUp why above) :
-    ∃ s' es st', (ipTakes R MB).refused s now why = ok s' ∧ TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
+    ∃ s' es st', (ipTakes im).refused s now why = ok s' ∧ TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
   obtain ⟨⟨record, rfl⟩, datagram⟩ := handed
   have handBack {protocol : U8} {d : fictionet_interface_datagrams.Datagram (Slice U8)} (which : Refused)
       (is_ : (.Upward record : RfcFormIpReading.IpLayerUp) = .Upward (.Transport protocol d))
@@ -55,7 +56,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem R MB) c₀ ho
       (tells : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
         [.handBack (wire d.packet.val) (castOf d.link)
           (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort)]) :
-      ∃ s' es st', (ipTakes R MB).refused s now why = ok s' ∧
+      ∃ s' es st', (ipTakes im).refused s now why = ok s' ∧
         TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
     have accepted := datagram protocol d is_
     obtain ⟨s', owe, st', q, drops, run, prefix_, step, left, same, quiet, host, limit4, ident4, shape, _⟩ :=

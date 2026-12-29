@@ -15,6 +15,7 @@ relations below list the calls made, in order, on the values the native
 loops pass on. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
@@ -90,7 +91,7 @@ theorem LinkAddress4Run.neighbours {link out : lm.State} (calls : LinkAddress4Ru
   | done _ => rfl
   | call run _ ih => rw [ih, LinkAddress4.address4_frame lm.mem run]
 
-variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {im : IpMemory} {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The withdrawals and installs of one accepted configuration, between its
@@ -104,9 +105,9 @@ structure NativeStackConfigureStages.LinkCalls
 
 theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t → LinkAddress4Run link (unpackLoop0 t))
     (Loop.answers_admissible2 fun (link : lm.State) _ t => LinkAddress4Run link (unpackLoop0 t))
     ?_ link at_ t
@@ -128,9 +129,9 @@ theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     exact .done link
 
 theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State}
+    {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
     LinkAddress4Run link link' := by
   replace run := StackEffect.configure_loop1_rounds.mp run
   induction run with

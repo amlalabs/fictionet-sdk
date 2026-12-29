@@ -7,6 +7,7 @@ Round by round, over the literal `EgressLoopRun`: a run that returned on `driver
 on `answering driver`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,17 +15,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-private theorem lower_drain_call_answering {state : ifaceOn! lm R MB} {dev : D} {before : Bool} {r}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem driver state now dev before = ok r) :
-    iface.egress.InterfaceOf.lower_drain lm.mem (answering driver) state now dev before = ok r := by
+private theorem lower_drain_call_answering {state : ifaceOn! lm im} {dev : D} {before : Bool} {r}
+    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver state now dev before = ok r) :
+    iface.egress.InterfaceOf.lower_drain lm.mem im.mem (answering driver) state now dev before = ok r := by
   obtain ⟨_, _, _, _⟩ := r
   have run := lower_drain_to_run returned
   rw [lower_drain_of_run (lower_drain_answering run), ← lower_drain_of_run run]

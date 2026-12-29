@@ -11,6 +11,7 @@ proves empty-queue `WouldBlock` and `UdpQueue.View`-backed receive observation
 and post-drain `WouldBlock` readbacks. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -43,11 +44,11 @@ def borrowedUdpBind (ss : AppBorrowSockets) (h : sockets.UdpHandle) (port : U16)
   ok (answer, put next)
 
 /-- Enqueue a UDP datagram through the borrowed socket set's public mutable UDP accessor. -/
-def borrowedUdpSend (ss : AppBorrowSockets) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS) (h : sockets.UdpHandle) (data : Slice U8)
+def borrowedUdpSend {im : IpMemory} (ss : AppBorrowSockets) (i : ifaceOn! lm im) (h : sockets.UdpHandle) (data : Slice U8)
     (dest : sockets.udp.UdpTo) :
     Result (core.result.Result Unit sockets.udp.UdpSendError × AppBorrowSockets) := do
   let (udp, put) ← sockets.SocketSet.udp_mut borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) ss
-  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) lm.mem udp i h data dest
+  let (answer, next) ← sockets.udp_calls.UdpSockets.send_slice (borrowUdpSocketsMemory .Off) lm.mem im.mem udp i h data dest
   ok (answer, put next)
 
 /-- Read a UDP datagram through the borrowed socket set's public mutable UDP accessor. -/

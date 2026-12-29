@@ -23,7 +23,7 @@ def reachesOf (state : p.State) : addresses.Address → addresses.Address → Bo
   | _, _ => false
 
 theorem PublicReached.reaches_eq (reached : PublicReached p state m) (source remote : addresses.Address) :
-    Stack.reaches p.link.mem state.ifaceState.stack source remote = ok (reachesOf state source remote) := by
+    Stack.reaches p.link.mem p.ip.mem state.ifaceState.stack source remote = ok (reachesOf state source remote) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.ipRel.1
   have admission := at_.inv.routed.admission_reads (ip_reads state.ifaceState.stack.ip)
   unfold Stack.reaches

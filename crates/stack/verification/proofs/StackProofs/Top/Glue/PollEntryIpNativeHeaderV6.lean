@@ -17,6 +17,7 @@ import IpLayer.Top.Routed.PathsHop
    or `aged` precondition). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -30,7 +31,7 @@ namespace StackGlue.Poll
 
 section NativeHeaderV6
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Combined native `68..65535` IPv6 `header` specification on `IpNativeEvolvedInv`:
 produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`,
@@ -39,7 +40,7 @@ plus `IpNativeHeaderRfcPost` (`Whole.Step` events) whenever
 theorem ipNativeEvolvedInv_header_v6_both
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
@@ -57,11 +58,11 @@ theorem ipNativeEvolvedInv_header_v6_both
     fun r a b c => initialization6_eq rq r da [] hdst_eq a b c
   let most6 : U32 := s.host.payload_max.2
   have hmost6_val : most6.val = min ((q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535 := hinv.pmax.payload6
-  have refusedBy : ∀ e, Host.route6_for (ipMem R MB) s.host rq dst128 = ok (.Err e) →
-      Host.header_for (ipMem R MB) s.host rq = ok e := fun e route =>
-    (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr
-      (.v6Refused hdst_eq ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.refused route)))
-  have mkArg6 : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
+  have refusedBy : ∀ e, Host.route6_for (ipMem im) s.host rq dst128 = ok (.Err e) →
+      Host.header_for (ipMem im) s.host rq = ok e := fun e route =>
+    (IpEffect.header_for_effect (ipMem im) _ _ _).mpr
+      (.v6Refused hdst_eq ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.refused route)))
+  have mkArg6 : ∀ (hhf : Host.header_for (ipMem im) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr),
       ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
@@ -83,7 +84,7 @@ theorem ipNativeEvolvedInv_header_v6_both
             by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
   cases hsrc_eq : rq.source with
   | V4 sa =>
-    exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr (.v4Source hsrc_eq)))
+    exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr (.v4Source hsrc_eq)))
       (fun _ _ ⟨_, hb⟩ => by
         have hlen : (addrOf rq.source).length = 16 := hb.2.1
         rw [hsrc_eq] at hlen; change (wire sa.val).length = 16 at hlen
@@ -94,7 +95,7 @@ theorem ipNativeEvolvedInv_header_v6_both
     by_cases hbadp : rq.protocol.val = 0 ∨ rq.protocol.val = 43 ∨ rq.protocol.val = 44 ∨
         rq.protocol.val = 46 ∨ rq.protocol.val = 50 ∨ rq.protocol.val = 51 ∨
         rq.protocol.val = 59 ∨ rq.protocol.val = 60
-    · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr (.extension hsrc_eq hbadp)))
+    · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr (.extension hsrc_eq hbadp)))
         (fun _ _ ⟨fr, hb⟩ => by
           obtain ⟨pk, off, hbf6⟩ := hb.fields
           have henc := hbf6.encodes; have htail := hbf6.tail_upper; have hexts := hbf6.no_options
@@ -135,7 +136,7 @@ theorem ipNativeEvolvedInv_header_v6_both
       by_cases hdbad : dst128.val = 0 ∨ dst128.val = 1 ∨
           (dst128.val / 2 ^ 120 = 255 ∧
             ((dst128.val / 2 ^ 112) % 16 = 0 ∨ ((dst128.val / 2 ^ 112) % 16 = 1 ∧ c.loopback = false)))
-      · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+      · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
             (.badDestination hsrc_eq plain hd112 hd120 (by rw [hinv.cfgEq]; exact hd_bad_iff.mpr hdbad))))
           (fun _ _ ⟨_, hb⟩ => by
             obtain ⟨pk, _, hbf6⟩ := hb.fields
@@ -167,7 +168,7 @@ theorem ipNativeEvolvedInv_header_v6_both
             · exact Or.inl (UScalar.eq_of_val_eq h)
             · exact Or.inr (UScalar.eq_of_val_eq (by rw [hs120v, h]; rfl))
         by_cases hsbad : src128.val = 1 ∨ src128.val / 2 ^ 120 = 255
-        · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+        · exact mkArg6 (refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
               (.badSource hsrc_eq plain hd112 hd120 hd_ok hs120 (hs_bad_iff.mpr hsbad))))
             (fun _ _ ⟨_, hb⟩ => by
               obtain ⟨pk, _, hbf6⟩ := hb.fields
@@ -179,9 +180,9 @@ theorem ipNativeEvolvedInv_header_v6_both
               · exact (hbf6.may_send.fields.loopback_off_network rfl).1 (by rw [hs_nat, e]; rfl)
               · have hnm := hbf6.may_send.2.1; unfold v6IsMulticast at hnm; rw [hs_nat, e] at hnm; cases hnm)
         · have hs_fine : ¬ IpEffect.sourceRefused6 src128 s120 := fun h => hsbad (hs_bad_iff.mp h)
-          have checked : ∀ r, IpEffect.Pick6 (ipMem R MB) s.host rq src128 dst128 r →
-              Host.route6_for (ipMem R MB) s.host rq dst128 = ok r := fun r pick =>
-            (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+          have checked : ∀ r, IpEffect.Pick6 (ipMem im) s.host rq src128 dst128 r →
+              Host.route6_for (ipMem im) s.host rq dst128 = ok r := fun r pick =>
+            (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
               (.checked hsrc_eq plain hd112 hd120 hd_ok hs120 hs_fine pick)
           push Not at hsbad; obtain ⟨hs1, hsmc⟩ := hsbad
           by_cases hs0_noinit : src128 = 0#u128 ∧ boot6 = false
@@ -219,11 +220,11 @@ theorem ipNativeEvolvedInv_header_v6_both
                   (src128.val ≠ 0 ∧ e6.held.any (fun e => e.address == src128) = true) := by
                 rw [nil] at hs_ok; exact hs_ok.held_of_nil
               obtain ⟨hopOpt, hConfHop, hnh6_at⟩ := hinv.next_hop6_lookup dst128 s.host.now
-              have hnh6 : Host.next_hop6 (ipMem R MB) s.host dst128 =
+              have hnh6 : Host.next_hop6 (ipMem im) s.host dst128 =
                   ok (hopOpt.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := hnh6_at
               have hroute6 : ∃ hopRes : Option U128,
                   ConfiguredHop6 c e6 r6 s.host.now dst128 hopRes ∧
-                  Host.route6_for (ipMem R MB) s.host rq dst128 =
+                  Host.route6_for (ipMem im) s.host rq dst128 =
                     ok (.Ok (hopRes.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
                 by_cases hz : src128 = 0#u128
                 · exact ⟨hopOpt, hConfHop, checked _ (hinv.pick6_of_sendSource hdst_eq hs_ok hnh6 (absurd hz))⟩
@@ -250,9 +251,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                   RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
               cases hopRes with
               | none =>
-                have hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute) :=
-                  (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6 hdst_eq
-                    ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.noHop hhop6_ok hr6cap))
+                have hhf : Host.header_for (ipMem im) s.host rq = ok (.Never .NoRoute) :=
+                  (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6 hdst_eq
+                    ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.noHop hhop6_ok hr6cap))
                     ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute))
                 refine ⟨.Never .NoRoute,
                   { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
@@ -284,9 +285,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                 have hr6_le : r6cap.val ≤ most6.val := payloadWithinLinkCap hmost6_val hr6capv
                 by_cases hbig : rq.payload > r6cap
                 · have hgt : r6cap.val < rq.payload.val := hbig
-                  have hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge r6cap)) :=
-                    (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6Refused hdst_eq
-                      ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.tooLarge hhop6_ok hr6cap hbig)))
+                  have hhf : Host.header_for (ipMem im) s.host rq = ok (.Never (.TooLarge r6cap)) :=
+                    (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6Refused hdst_eq
+                      ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.tooLarge hhop6_ok hr6cap hbig)))
                   refine ⟨.Never (.TooLarge r6cap),
                     { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
                       now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -348,9 +349,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                               (fun _ _ _ hf => by cases hf)⟩, rfl⟩,
                           by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
                 · have hbig' : ¬ rq.payload > most6 := fun h => hbig (Nat.lt_of_le_of_lt hr6_le h)
-                  have found : Host.hop6_for (ipMem R MB) s.host rq dst128 =
+                  have found : Host.hop6_for (ipMem im) s.host rq dst128 =
                       ok (.Ok (some (.V6 (core.num.U128.to_be_bytes nh)))) :=
-                    (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.fits hhop6_ok hr6cap hbig)
+                    (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.fits hhop6_ok hr6cap hbig)
                   have hle_pay : rq.payload.val ≤ 65535 :=
                     (Nat.le_of_not_lt (show ¬ most6.val < rq.payload.val from hbig')).trans
                       (by rw [hmost6_val]; exact Nat.min_le_right _ _)
@@ -364,8 +365,8 @@ theorem ipNativeEvolvedInv_header_v6_both
                   have hheader : header_to rq v6.HEADER s.host.payload_max.2
                       (some (.V6 (core.num.U128.to_be_bytes nh))) = ok (.Now hd) := by
                     rw [hhdr6]; exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hbig' hlu hadd)
-                  have hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd) :=
-                    (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6 hdst_eq found hheader)
+                  have hhf : Host.header_for (ipMem im) s.host rq = ok (.Now hd) :=
+                    (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6 hdst_eq found hheader)
                   have hfit : rq.payload.val + 40 ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
                       (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
                         ⟨true, wire sa.val, natBytes 16 dst128.val, rq.tos.val⟩) := by
@@ -459,7 +460,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                               host_new.redirect4_router = s.host.redirect4_router := by
                             have hr6z : s.host.routes6_len = 0#usize := hinv.routes6_empty_iff.mpr hr6nil
                             change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-                              (ipMem R MB) s now rq out = _ at hwrap
+                              (ipMem im) s now rq out = _ at hwrap
                             unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at hwrap
                             rw [call_time_eq, bind_ok] at hwrap
                             obtain ⟨eff', _, hwrap⟩ := Library.bind_ok_inv hwrap
@@ -514,7 +515,7 @@ theorem ipNativeEvolvedInv_header_v6_both
 theorem ipNativeEvolvedInv_header_v6
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
@@ -526,53 +527,53 @@ theorem ipNativeEvolvedInv_header_v6
 private theorem header_v6_total_native
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
+    ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
   set dst128 := core.num.U128.from_be_bytes da
-  have refusedBy : ∀ e, Host.route6_for (ipMem R MB) s.host rq dst128 = ok (.Err e) →
-      ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := fun e route =>
-    ⟨e, (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr
-      (.v6Refused hdst_eq ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.refused route)))⟩
+  have refusedBy : ∀ e, Host.route6_for (ipMem im) s.host rq dst128 = ok (.Err e) →
+      ∃ o, Host.header_for (ipMem im) s.host rq = ok o := fun e route =>
+    ⟨e, (IpEffect.header_for_effect (ipMem im) _ _ _).mpr
+      (.v6Refused hdst_eq ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.refused route)))⟩
   cases hsrc_eq : rq.source with
-  | V4 _ => exact refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr (.v4Source hsrc_eq))
+  | V4 _ => exact refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr (.v4Source hsrc_eq))
   | V6 sa =>
     set src128 := core.num.U128.from_be_bytes sa
     by_cases hbadp : IpEffect.extensionProtocol6 rq.protocol
-    · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr (.extension hsrc_eq hbadp))
+    · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr (.extension hsrc_eq hbadp))
     · obtain ⟨d112, hd112, _⟩ := ok_of_spec (show dst128 >>> 112#i32 ⦃ r => r.val = dst128.val / 2 ^ 112 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       obtain ⟨d120, hd120, _⟩ := ok_of_spec (show dst128 >>> 120#i32 ⦃ r => r.val = dst128.val / 2 ^ 120 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       by_cases hdbad : IpEffect.destinationRefused6 s.host.config.loopback dst128 d112 d120
-      · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+      · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
           (.badDestination hsrc_eq hbadp hd112 hd120 hdbad))
       · obtain ⟨s120, hs120, _⟩ := ok_of_spec (show src128 >>> 120#i32 ⦃ r => r.val = src128.val / 2 ^ 120 ⦄ by
           step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
         by_cases hsbad : IpEffect.sourceRefused6 src128 s120
-        · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+        · exact refusedBy _ ((IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
             (.badSource hsrc_eq hbadp hd112 hd120 hdbad hs120 hsbad))
-        · have checked : ∀ r, IpEffect.Pick6 (ipMem R MB) s.host rq src128 dst128 r →
-              Host.route6_for (ipMem R MB) s.host rq dst128 = ok r := fun r pick =>
-            (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mpr
+        · have checked : ∀ r, IpEffect.Pick6 (ipMem im) s.host rq src128 dst128 r →
+              Host.route6_for (ipMem im) s.host rq dst128 = ok r := fun r pick =>
+            (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mpr
               (.checked hsrc_eq hbadp hd112 hd120 hdbad hs120 hsbad pick)
           have hfinish : ∀ hopRes : Option addresses.Address,
-              Host.route6_for (ipMem R MB) s.host rq dst128 = ok (.Ok hopRes) →
-              ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
+              Host.route6_for (ipMem im) s.host rq dst128 = ok (.Ok hopRes) →
+              ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
             intro hopRes hroute
             obtain ⟨r6cap, hr6cap, hr6capv⟩ :=
               hinv.payload_max6_at s.host.now (fun _ => aged) dst128 (wire sa.val) rq.tos.val
             cases hopRes with
             | none =>
-              exact ⟨.Never .NoRoute, (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6 hdst_eq
-                ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.noHop hroute hr6cap))
+              exact ⟨.Never .NoRoute, (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6 hdst_eq
+                ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.noHop hroute hr6cap))
                 ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute))⟩
             | some hop =>
               by_cases hbig : rq.payload > r6cap
-              · exact ⟨.Never (.TooLarge r6cap), (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6Refused hdst_eq
-                  ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.tooLarge hroute hr6cap hbig)))⟩
+              · exact ⟨.Never (.TooLarge r6cap), (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6Refused hdst_eq
+                  ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.tooLarge hroute hr6cap hbig)))⟩
               · have hr6_le : r6cap.val ≤ s.host.payload_max.2.val :=
                   payloadWithinLinkCap hinv.pmax.payload6 hr6capv
                 have hbig' : ¬ rq.payload > s.host.payload_max.2 := fun h => by
@@ -587,8 +588,8 @@ private theorem header_v6_total_native
                 obtain ⟨bytes6, hadd, _⟩ := ok_of_spec
                   (show (UScalar.cast .U32 40#usize : U32) + rq.payload ⦃ x => x.val = 40 + rq.payload.val ⦄ by
                     step as ⟨x, hx⟩; rw [hx, hluv]; rfl)
-                exact ⟨_, (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.v6 hdst_eq
-                  ((IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mpr (.fits hroute hr6cap hbig))
+                exact ⟨_, (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6 hdst_eq
+                  ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.fits hroute hr6cap hbig))
                   (by rw [hhdr6]; exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hbig' hlu hadd)))⟩
           obtain ⟨hopOpt, _, hnh6⟩ := hinv.next_hop6_lookup dst128 s.host.now
           by_cases hz : src128 = 0#u128
@@ -608,9 +609,9 @@ the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`
 theorem ipNativeEvolvedInv_header_totality
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
-    ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
+    ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
   obtain ⟨_, _, qa, _, hinvA, hqaEq⟩ :=
     hinv.age_step s.host.now.val hinv.agedLe le_rfl
   have hqa : qa.aged = s.host.now.val := by rw [hqaEq]

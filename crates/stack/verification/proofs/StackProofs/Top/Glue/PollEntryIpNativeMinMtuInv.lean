@@ -11,6 +11,7 @@ reassembly capacity (`EMTU_R = max 576 mtu ≤ data_max + 20`, RFC 1122 section
 and `IpEgressMtu` bounds with no `576` premise. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open StackEffect.Tx (ipMem)
@@ -59,8 +60,8 @@ theorem nativeConfigOk_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : Address
 
 /-- Native live IP bounds matching `IpLiveBounds` down to the native 68-byte
 link MTU floor. -/
-structure IpNativeLiveBounds {R MB : Usize} (ip : StackDriven.IpState R MB) : Prop where
-  memLaws : MemLaws (ipMem R MB)
+structure IpNativeLiveBounds {im : IpMemory} (ip : StackDriven.IpState im) : Prop where
+  memLaws : MemLaws (ipMem im)
   v4Len : ip.host.v4_len.val ≤ 4
   v6Len : ip.host.v6_len.val ≤ 4
   routes4Len : ip.host.routes4_len.val ≤ 8
@@ -72,7 +73,7 @@ structure IpNativeLiveBounds {R MB : Usize} (ip : StackDriven.IpState R MB) : Pr
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
-theorem IpLiveBounds.toNativeOfFloor {R MB : Usize} {floor : Nat} {ip : StackDriven.IpState R MB}
+theorem IpLiveBounds.toNativeOfFloor {im : IpMemory} {floor : Nat} {ip : StackDriven.IpState im}
     (h : IpLiveBounds ip floor) (floorBound : 68 ≤ floor) : IpNativeLiveBounds ip where
   memLaws := h.memLaws; v4Len := h.v4Len; v6Len := h.v6Len
   routes4Len := h.routes4Len; routes6Len := h.routes6Len; sixLen := h.sixLen
@@ -82,20 +83,20 @@ theorem IpLiveBounds.toNativeOfFloor {R MB : Usize} {floor : Nat} {ip : StackDri
   mtu6Le := h.mtu6Le
   icmpCountHalf := h.icmpCountHalf
 
-theorem IpLiveBounds.toNative {R MB : Usize} {ip : StackDriven.IpState R MB}
+theorem IpLiveBounds.toNative {im : IpMemory} {ip : StackDriven.IpState im}
     (h : IpLiveBounds ip) : IpNativeLiveBounds ip :=
   h.toNativeOfFloor (by decide)
 
 /-- The configuration-specific fields are identical at the native floor. -/
-theorem IpNativeLiveBounds.toLiveBounds {R MB : Usize} {ip : StackDriven.IpState R MB}
+theorem IpNativeLiveBounds.toLiveBounds {im : IpMemory} {ip : StackDriven.IpState im}
     (bound : IpNativeLiveBounds ip) : IpLiveBounds ip 68 :=
   ⟨bound.memLaws, bound.v4Len, bound.v6Len, bound.routes4Len, bound.routes6Len,
     bound.sixLen, bound.mtuGe, bound.mtuLe, bound.mtu6Ge, bound.mtu6Le, bound.icmpCountHalf⟩
 
 /-- `IpPayloadFitsMtu` holds from `PayloadMax` down to the native 68-byte IPv4
 link MTU floor (only `40 ≤ cfg.mtu.val` is needed for both headers). -/
-theorem IpPayloadFitsMtu.of_ge_68 {R MB : Usize}
-    {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
+theorem IpPayloadFitsMtu.of_ge_68 {im : IpMemory}
+    {ip : StackDriven.IpState im} {cfg e4 e6 g4 g6 q}
     (cfgEq : ip.host.config.mtu = cfg.mtu) (floor : 68 ≤ cfg.mtu.val)
     (pmax : PayloadMax cfg e4 e6 g4 g6 ip q) :
     IpPayloadFitsMtu ip := by
@@ -175,7 +176,7 @@ end NativeConfig
 
 section NativeEvolvedInv
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Revised evolved IP state invariant matching `IpEvolvedInv` field-for-field
 while replacing `ConfigOk` with `RoutedConfigOk` (`68 ≤ c.mtu.val ≤ 65535`
@@ -186,8 +187,8 @@ structure IpNativeEvolvedInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  memLaws : MemLaws (ipMem R MB)
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop where
+  memLaws : MemLaws (ipMem im)
   /-- `c` is the configuration after the setter calls: the timeout stored is `c`'s. -/
   cfgEq : s.host.config = c
   /-- The RFC state's loopback setting is the configuration's. -/
@@ -201,9 +202,9 @@ structure IpNativeEvolvedInv
   timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : RoutedConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
+  addr4 : ∃ s4, (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
+  addr6 : ∃ s6, (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
     s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
@@ -218,8 +219,8 @@ structure IpNativeEvolvedInv
     RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   routeCache : IpConfiguredRouteCache c e6 r4 r6 s
   /-- The native slots are the open reassemblies, each with its own deadline and timeout. -/
-  reasm : ∃ cfg : HostConfig, ReasmInv (ipMem R MB) cfg s.reasm q.reasm
-  owed : Owes (ipMem R MB) s.host.icmp q.owed
+  reasm : ∃ cfg : HostConfig, ReasmInv (ipMem im) cfg s.reasm q.reasm
+  owed : Owes (ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
@@ -245,8 +246,8 @@ structure IpNativeEvolvedInv
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
-  pmtu : Pmtu6Related (ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
-  pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4
+  pmtu : Pmtu6Related (ipMem im) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
+  pmtu4 : Pmtu4Related (ipMem im) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
   six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
@@ -255,37 +256,37 @@ structure IpNativeEvolvedInv
   holdNone : s.reasm.holding = s.reasm.count
 
 theorem IpNativeEvolvedInv.mtuEq {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.mtu = c.mtu := by rw [h.cfgEq]
 
 /-- A ring slot holds a frame of the link MTU. -/
 theorem IpNativeEvolvedInv.icmpSizeMtu {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
   IpLayerSend.mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
 
 /-- The owed messages fit the MTU, and ask no type of service. -/
 theorem IpNativeEvolvedInv.owedFits {c c₀ : Config} {e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
     ∀ f ∈ q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
   fun f member => mtu ▸ ⟨(h.owedWire f member).1, (h.owedWire f member).2.1⟩
 
 theorem IpNativeEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.cfgEq]
 
 theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
   { h with cfgOk := h.cfgOk.routed }
 
 theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (h576 : 576 ≤ c.mtu.val ∨ e6.held ≠ []) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
   { h with cfgOk := h.cfgOk.toConfigOk h576 }
 
 theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeLiveBounds s := by
   have hv4 : s.host.v4_len.val ≤ 4 := by
     obtain ⟨s4, hs4, hle, _⟩ := h.addr4
@@ -307,7 +308,7 @@ theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
 /-- Unconditional RFC 1122 section 3.3.2 reassembly capacity readback from
 `IpNativeEvolvedInv`: `data_max + 20 ≥ max 576 c.mtu.val`. -/
 theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     max 576 c.mtu.val ≤ s.reasm.data_max.val + 20 := by
   have hr := h.dataRoom.1
   have hle := h.cfgOk.mtu_le
@@ -317,7 +318,7 @@ theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
 
 /-- Unconditional native egress MTU & payload bounds from `IpNativeEvolvedInv`
 (no `576 ≤ mtu` premise). -/
-theorem IpEgressMtu.of_nativeInv {mtu : Usize} {ip : StackDriven.IpState R MB}
+theorem IpEgressMtu.of_nativeInv {mtu : Usize} {ip : StackDriven.IpState im}
     {c e4 e6 r4 r6 g4 g6 q}
     (live : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 ip q)
     (fixed : ip.host.config.mtu = mtu) :

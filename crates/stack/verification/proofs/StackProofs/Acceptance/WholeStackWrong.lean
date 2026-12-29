@@ -248,7 +248,7 @@ private theorem took_all {h : sockets.TcpHandle} {answer} : ∃ n,
 theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering tookEverything)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨sent, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.tcpSendSlice h minted hello) trivial
@@ -285,7 +285,7 @@ theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports :
 theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering closesEvery)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨closed_, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.closeTcp h minted) trivial
@@ -344,7 +344,7 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
     (obliges : Obliges (answering say)) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering say)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨due, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#i64⟩) trivial

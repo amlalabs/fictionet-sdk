@@ -7,6 +7,7 @@ import StackProofs.Effect.Tx.Lookups
 /-! # `InterfaceOf::full`, the one place proofs read it -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- The device took no frame. When TCP has a segment for this poll, the text it holds back waits from `now`,
 its due timers run, and the table is marked touched so the end of the poll settles any closed row. -/
@@ -31,12 +32,12 @@ def heldTextWaits (tcp : sockets.TcpMemory TM TE B G C O) (now : U64)
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- End the lookup turn and notify the layers if any lookup was put off, then run any due TCP work. -/
-theorem full_eq (s : ifaceOn! lm R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
+theorem full_eq (s : ifaceOn! lm im) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (changed : Bool) :
-    iface.egress.InterfaceOf.full lm.mem tcp udp s set changed = (do
+    iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s set changed = (do
       let stopped := { s.stack with lookups := .Last }
       let (stack, set) ← if s.stack.lookups = .PutOff then
-        Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stopped set
+        Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stopped set
         else ok (stopped, set)
       let set ← heldTextWaits tcp stack.last_now set
       ok ((changed, false), { s with stack }, set)) := by

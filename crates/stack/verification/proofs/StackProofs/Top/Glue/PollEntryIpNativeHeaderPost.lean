@@ -5,6 +5,7 @@ device MTU from 68, with any static routes and with `any_ip` on or off. A source
 takes in counts as its own for the send (`sendHost`, `SenderHop4`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Exact refusal cause for `Host.header_for = ok (.Never f)` against live
 addresses, PMTU caches, and nonempty static routes `r4`/`r6`. -/
@@ -24,7 +25,7 @@ def NativeHeaderRefusal
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (s : StackDriven.IpState im) (q : Whole.State)
     (rq : IpSend U32 Unit) (f : fictionet_interface_datagrams.SendRefusal) : Prop :=
   match rq.destination with
   | .V4 da =>
@@ -57,11 +58,11 @@ structure IpNativeHeaderPost
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (s : StackDriven.IpState im) (q : Whole.State)
     (rq : IpSend U32 Unit)
     (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
-  header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
-  layer_header_eq : (ipLayer R MB).header s rq = ok (o, s)
+  header_eq : Host.header_for (ipMem im) s.host rq = ok o
+  layer_header_eq : (ipLayer im).header s rq = ok (o, s)
   now : ∀ hd, o = .Now hd →
     hd.len.val ≤ c.mtu.val ∧ hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧
     hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
@@ -82,7 +83,7 @@ structure IpNativeHeaderPost
        | .V6 _ => r6 ≠ [] → s.host.now.val ≤ Machines.callTime now) →
       out.length = hd.len.val + rq.payload.val →
       ∃ s' out' q',
-        (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+        (ipLayer im).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧
         out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
         s'.host.now.val = max (Machines.callTime now) s.host.now.val ∧
@@ -106,10 +107,10 @@ structure IpNativeHeaderPost
              q'.sent6 = q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))]) ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool),
-      ∃ g, Machines.Calls.headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
+      ∃ g, Machines.Calls.headerRefusal (ipLayer im) s hd.len selected f = ok g ∧
         sendRefusalOf g = sendRefusalOf f)
   later : o = .Later →
-    let m := ipTakes R MB
+    let m := ipTakes im
     ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
       ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
         ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
@@ -124,17 +125,17 @@ structure IpNativeHeaderRfcPost
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (s : StackDriven.IpState im) (q : Whole.State)
     (rq : IpSend U32 Unit)
     (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
-  header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
+  header_eq : Host.header_for (ipMem im) s.host rq = ok o
   now : ∀ hd, o = .Now hd →
     hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
     (∀ (now : U64) (t : Nat) (out : Slice U8),
       t = max (Machines.callTime now) s.host.now.val →
       out.length = hd.requested.bytes.val →
       ∃ s' out' e q',
-        (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+        (ipLayer im).wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧
         out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
         Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧ ¬ e.Reconfig ∧
@@ -158,7 +159,7 @@ structure IpNativeHeaderRfcPost
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
   later : o = .Later →
-    let m := ipTakes R MB
+    let m := ipTakes im
     ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
       ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
         ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →

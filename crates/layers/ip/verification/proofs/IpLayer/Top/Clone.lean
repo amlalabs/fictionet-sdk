@@ -112,32 +112,6 @@ theorem ip_copies {m : core.clone.Clone M} {a4 : core.clone.Clone A4} {a6 : core
 
 end
 
-/-- The same on arrays of any sizes, with no hypothesis. -/
-theorem arrays_copies {M : Type} {m : core.clone.Clone M}
-    {nA4 nA6 nR4 nR6 nSlots nOctets nMessages nBytes nP4 nP6 : Usize}
-    (memory : memory.Memory M (Array Cidr4 nA4) (Array Cidr6 nA6) (Array routes.Route4 nR4)
-      (Array routes.Route6 nR6) (Array reasm.Slot nSlots) (Array U8 nOctets)
-      (Array icmp.Message nMessages) (Array U8 nBytes) (Array PathMtu4 nP4) (Array Pmtu6 nP6)) :
-    Copies (Ip.Insts.CoreCloneClone memory
-      (Host.Insts.CoreCloneClone memory
-        (icmp.Icmp.Insts.CoreCloneClone m memory
-          (core.clone.CloneArray nMessages icmp.Message.Insts.CoreCloneClone)
-          (core.clone.CloneArray nBytes core.clone.CloneU8))
-        (core.clone.CloneArray nA4 Cidr4.Insts.CoreCloneClone)
-        (core.clone.CloneArray nA6 Cidr6.Insts.CoreCloneClone)
-        (core.clone.CloneArray nR4 routes.Route4.Insts.CoreCloneClone)
-        (core.clone.CloneArray nR6 routes.Route6.Insts.CoreCloneClone)
-        (core.clone.CloneArray nP4 PathMtu4.Insts.CoreCloneClone)
-        (core.clone.CloneArray nP6 Pmtu6.Insts.CoreCloneClone))
-      (reasm.Reassembly.Insts.CoreCloneClone m memory
-        (core.clone.CloneArray nOctets core.clone.CloneU8)
-        (core.clone.CloneArray nSlots reasm.Slot.Insts.CoreCloneClone))) :=
-  ip_copies memory (copies_array (fun _ => rfl) _) (copies_array (fun _ => rfl) _)
-    (copies_array (fun _ => rfl) _) (copies_array (fun _ => rfl) _)
-    (copies_array (fun _ => rfl) _) (copies_array (fun _ => rfl) _)
-    (copies_array (fun _ => rfl) _) (copies_array (fun _ => rfl) _)
-    (copies_array (fun _ => rfl) _) (copies_array (fun _ => rfl) _)
-
 theorem given_addrs_copies : Copies given.GivenAddrs.Insts.CoreCloneClone := fun _ => rfl
 
 theorem given_routes_copies : Copies given.GivenRoutes.Insts.CoreCloneClone := fun _ => rfl

@@ -6,6 +6,7 @@ import StackProofs.Lemmas.IpLessons
 /-! Which owed messages the events of one call of IP send, read from its log. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls IpLayerTop
@@ -16,32 +17,32 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-variable {now : U64} {ip after : StackDriven.IpState R MB} {l es : List IpNativeRoutedEv}
+variable {now : U64} {ip after : StackDriven.IpState im} {l es : List IpNativeRoutedEv}
 
 section Rel
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
   {ctor : Whole.State → Prop}
 
-local notation "Base" => IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
+local notation "Base" => IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor
 local notation "Rfc" => ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
 
 variable {h more : List IpEv}
 
 /-- Events between two points of IP's history that hand no unit down send no owed message. -/
-theorem ipOwed_quiet {first last : StackDriven.IpState R MB} (here : Base first l h)
+theorem ipOwed_quiet {first last : StackDriven.IpState im} (here : Base first l h)
     (there : Base last (l ++ es) (h ++ more)) (quiet : (downs more).filterMap ipUnitFrame = []) :
     ipOwedOutputs es = [] :=
   (IpLogShows.of_kept here.kept there.kept).no_unit quiet
 
 /-- The clock of the events of `emit` is the one the host has after its tick. -/
 theorem ip_emit_clock (here : Base ip l h) {out written : Slice U8}
-    (run : (ipTakes R MB).LayerInst.emit ip now out = ok (after, written)) : after.host.now.val = (Rfc).clock l now := by
+    (run : (ipTakes im).LayerInst.emit ip now out = ok (after, written)) : after.host.now.val = (Rfc).clock l now := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := here
   have same := atSt.now_eq
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem R MB) ip now out = _ at run
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem im) ip now out = _ at run
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
   obtain ⟨⟨_, moved⟩, ticked, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run

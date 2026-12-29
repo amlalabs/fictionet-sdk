@@ -27,13 +27,13 @@ def PublicCall.DeviceOrder {p : PublicProfile} {before after : p.State} (call : 
     (entries : List (PublicDeviceEntry p.D)) : Prop :=
   match call with
   | .poll timestamp answer next _ =>
-      iface.InterfaceOf.poll p.link.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp (before.dev, [])
+      iface.InterfaceOf.poll p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp (before.dev, [])
         before.sockets = ok (answer, (PublicProfile.withEntries next entries).toTuple)
   | .pollEgress timestamp answer next _ =>
-      iface.egress.InterfaceOf.poll_egress p.link.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp
+      iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp
         (before.dev, []) before.sockets = ok (answer, (PublicProfile.withEntries next entries).toTuple)
   | .pollIngressSingle timestamp answer next _ =>
-      iface.ingress.InterfaceOf.poll_ingress_single p.link.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp
+      iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp before.ifaceState timestamp
         (before.dev, []) before.sockets = ok (answer, (PublicProfile.withEntries next entries).toTuple)
   | _ => entries = []
 

@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollCachedGuardsCore
 /-! What a poll reads of the interface as it starts (`PollIfaceInvariants`), and that a TCP deadline of 0 is a true one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls StackHeadlineJoin StackIpTold StackIpLessons
 
 set_option autoImplicit false
@@ -14,13 +15,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM TE B G C O : Type}
+variable {im : IpMemory} {TM TE B G C O : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-local notation "ipMem" => StackEffect.Tx.ipMem R MB
+local notation "ipMem" => StackEffect.Tx.ipMem im
 
 /-- Interface/network concrete invariants required at poll entry of the headline. -/
-structure PollIfaceInvariants (s : ifaceOn! lm R MB) : Prop where
+structure PollIfaceInvariants (s : ifaceOn! lm im) : Prop where
   lastNowLeMax : s.stack.last_now ≤ facade.MAX_INSTANT_MS
   clockMicros : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
   linkDue : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val

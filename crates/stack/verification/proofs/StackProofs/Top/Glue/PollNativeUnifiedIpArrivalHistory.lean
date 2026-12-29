@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 /-! Local packet histories on the capacity-bearing native IP relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire (wire)
 open IpLayerHost IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -20,16 +21,16 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Parameterized native arrival over any state relation `Rel` at all accepted,
 held, refused, and offered-only continuation boundaries. -/
 def IpNativeUnifiedArrivesOn
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
-    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
-  let m := ipTakes R MB
+  let m := ipTakes im
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
     ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
@@ -50,24 +51,24 @@ accepted, held, refused, and offered-only continuation boundaries. -/
 abbrev IpNativeUnifiedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀
-    (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) s l h now b
+    (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) s l h now b
 
 /-- Quiet-tail native arrival with `IpQuietFrom (IpNativeUnifiedRel ...) l₀`. -/
 abbrev IpNativeUnifiedArrivesQuiet
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (l₀ : List IpNativeRoutedEv)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀
-    (IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now b
+    (IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now b
 
 theorem IpNativeUnifiedArrivesOn.imp
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {Rel₁ Rel₂ : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {Rel₁ Rel₂ : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
     (ha : IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀ Rel₁ s l h now b)
     (himp : ∀ {s' l' h'}, Rel₁ s' l' h' → Rel₂ s' l' h') :
@@ -81,8 +82,8 @@ theorem IpNativeUnifiedArrivesOn.imp
 
 /-- Append a local routed run to the unified history. The post-step route readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
@@ -128,8 +129,8 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
 
 /-- Append a local routed run to the unified history. The route and Redirect readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_suffix
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st q' es xs} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ids : RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host) es { st with q := q' } (IpLayerId4.hostIds s'.host))
     (hops : (∀ ev ∈ l ++ es, TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
@@ -161,7 +162,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
 /-- IP leaves an IPv6 packet alone while its ring of owed messages is full: the packet is an Echo Request, or has an
 error that ends its processing. -/
 theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {p : Slice U8} {mc : Bool}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (control : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly l (.input (.ipv6 (wire p.val) mc)))
     (full : s.host.icmp.count ≤ s.host.icmp.len)
     (asks : EchoRequest6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) ∨

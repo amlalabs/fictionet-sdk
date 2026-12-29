@@ -18,6 +18,7 @@ Kept from call to call beside `GroupsHeld` (`GroupsSound.start`, `GroupsSound.st
 groups a host reports (`GroupsSound`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 
 set_option autoImplicit false
@@ -61,13 +62,13 @@ theorem mld_joins (group : U128) :
     exact ⟨multicast, fun same => other ((congrArg BitVec.toNat same).trans all), scope⟩
 
 /-- The ledger names no group twice, and IP's tables hold only groups a host reports. -/
-structure GroupsSound {R MB : Usize} (ip : StackDriven.IpState R MB) (groups : List (Bool × Nat)) : Prop where
+structure GroupsSound {im : IpMemory} (ip : StackDriven.IpState im) (groups : List (Bool × Nat)) : Prop where
   once : groups.Nodup
   reportable4 : ∀ group ∈ liveGroups4 ip, FictionetSpec.Ip.igmpReportableGroup group.bv
   reportable6 : ∀ group ∈ liveGroups6 ip, FictionetSpec.Ip.mldReportableGroup group.bv
 
 /-- The ledger has as many groups of a family as IP's table of it. -/
-private theorem count4 {R MB : Usize} {ip : StackDriven.IpState R MB} {groups : List (Bool × Nat)}
+private theorem count4 {im : IpMemory} {ip : StackDriven.IpState im} {groups : List (Bool × Nat)}
     (held : GroupsHeld ip groups) (once : groups.Nodup) :
     (groups.filter fun x => !x.1).length = (liveGroups4 ip).length := by
   have perm : (groups.filter fun x => !x.1).Perm ((liveGroups4 ip).map fun group => (false, group.val)) := by
@@ -80,7 +81,7 @@ private theorem count4 {R MB : Usize} {ip : StackDriven.IpState R MB} {groups : 
       · simp
   rw [perm.length_eq, List.length_map]
 
-private theorem count6 {R MB : Usize} {ip : StackDriven.IpState R MB} {groups : List (Bool × Nat)}
+private theorem count6 {im : IpMemory} {ip : StackDriven.IpState im} {groups : List (Bool × Nat)}
     (held : GroupsHeld ip groups) (once : groups.Nodup) :
     (groups.filter fun x => x.1).length = (liveGroups6 ip).length := by
   have perm : (groups.filter fun x => x.1).Perm ((liveGroups6 ip).map fun group => (true, group.val)) := by
@@ -131,7 +132,7 @@ private theorem leave_refused {α : Type} {reportable : Prop} {group : α} {old 
 theorem group_refused {s : Settings} {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (mtu : before.ifaceState.stack.ip.host.config.mtu.val = s.mtu.val) {groups : List (Bool × Nat)}
     (held : GroupsHeld before.ifaceState.stack.ip groups) (sound : GroupsSound before.ifaceState.stack.ip groups)
-    {call : MulticastCall} {answer : Bool} {out : stackOn! p.link p.R p.MB}
+    {call : MulticastCall} {answer : Bool} {out : stackOn! p.link p.ip}
     (ran : call.run before.ifaceState.stack = ok (answer, out)) : answer = false ↔ GroupRefused s groups call := by
   obtain ⟨tables, -, -⟩ := group_call_tables reached ran
   have in4 (group : U32) : (false, group.val) ∈ groups ↔ group ∈ liveGroups4 before.ifaceState.stack.ip :=
@@ -176,7 +177,7 @@ theorem group_refused {s : Settings} {before : p.State} {m : PublicModel p} (rea
 private theorem GroupsSound.group {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {groups : List (Bool × Nat)} (held : GroupsHeld before.ifaceState.stack.ip groups)
     (sound : GroupsSound before.ifaceState.stack.ip groups) {call : MulticastCall}
-    {answer : Bool} {out : stackOn! p.link p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
+    {answer : Bool} {out : stackOn! p.link p.ip} (ran : call.run before.ifaceState.stack = ok (answer, out)) :
     GroupsSound out.ip (groupsAfter groups (.group call answer)) := by
   obtain ⟨tables, -, -⟩ := group_call_tables reached ran
   have filtered (x : Bool × Nat) : (groups.filter (· ≠ x)).Nodup := sound.once.filter _

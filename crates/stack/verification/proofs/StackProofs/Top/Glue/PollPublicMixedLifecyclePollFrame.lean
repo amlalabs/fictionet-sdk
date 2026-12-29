@@ -9,6 +9,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 /-! # `UdpSocketsPollFrame` across the maintenance of a poll, `pull_phase` and `turn` -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -26,7 +27,7 @@ local macro "pop2" h:ident : tactic =>
 
 section PollPhaseFrames
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
@@ -37,11 +38,11 @@ theorem poll_maintenance_now_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {st st' : stackOn! lm R MB} {ss ss' : Socks} {changed : Bool}
-    (maintained : Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) st ss = ok (changed, st', ss')) :
+    {st st' : stackOn! lm im} {ss ss' : Socks} {changed : Bool}
+    (maintained : Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) st ss = ok (changed, st', ss')) :
     UdpSocketsPollFrame udp ss.udp ss'.udp := by
   have hDrain : ∀ {start ip out tick} {b : Socks},
-      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
+      StackEffect.DrainRun (lm := lm) (im := im) (socketUpper tcp udp) tick start ip b out →
       UdpSocketsPollFrame udp b.udp out.2.2.udp := by
     intro start ip out tick b hd
     induction hd with
@@ -77,8 +78,8 @@ theorem pull_phase_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {s s' : ifaceOn! lm R MB} {ss after : Socks} {udpEmpty : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', after)) :
+    {s s' : ifaceOn! lm im} {ss after : Socks} {udpEmpty : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (udpEmpty, s', after)) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
@@ -106,9 +107,9 @@ theorem pull_phase_pollFrame
 private theorem tcp_step_keeps_udp_eq {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     set'.udp = set.udp := by
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -134,8 +135,8 @@ private theorem tcp_step_keeps_udp_eq {isIp : Bool}
 
 private theorem prepare_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {st st' : stackOn! lm R MB} {u u' : Udp} {step : tx.UdpIpStep}
-    (h : tx.Stack.prepare_udp_ip lm.mem mem st u = ok (step, st', u')) :
+    {st st' : stackOn! lm im} {u u' : Udp} {step : tx.UdpIpStep}
+    (h : tx.Stack.prepare_udp_ip lm.mem im.mem mem st u = ok (step, st', u')) :
     UdpRowsTxEmptyMonotone mem u u' := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
   | idle offered | emit offered _ _ => exact (prepare_aged law offered).1.rows.txMonotone law
@@ -144,11 +145,11 @@ private theorem prepare_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}
 
 private theorem prepare_udp_eth_txMonotone {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {st st' : stackOn! lm R MB} {u u' : Udp} {step : tx.UdpEthStep}
-    (h : tx.Stack.prepare_udp_eth lm.mem mem st u = ok (step, st', u')) :
+    {st st' : stackOn! lm im} {u u' : Udp} {step : tx.UdpEthStep}
+    (h : tx.Stack.prepare_udp_eth lm.mem im.mem mem st u = ok (step, st', u')) :
     UdpRowsTxEmptyMonotone mem u u' := by
-  have hUnres : ∀ {st0 st1 : stackOn! lm R MB} {u0 u1 : Udp} {now : U64} {req : fictionet_interface_packets.Frame U32},
-      tx.Stack.prepare_udp_unresolved_eth lm.mem mem st0 u0 now req = ok (st1, u1) →
+  have hUnres : ∀ {st0 st1 : stackOn! lm im} {u0 u1 : Udp} {now : U64} {req : fictionet_interface_packets.Frame U32},
+      tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem st0 u0 now req = ok (st1, u1) →
       UdpRowsTxEmptyMonotone mem u0 u1 := by
     intro st0 st1 u0 u1 now req hu
     cases StackEffect.Tx.DeferUdpEth.of_run hu with
@@ -174,13 +175,13 @@ private theorem udp_step_pollFrame {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     UdpSocketsPollFrame udp set.udp set'.udp := by
-  have hEmitIp : ∀ {st st' : stackOn! lm R MB} {u u' : Udp} {plan buf out'},
-      tx.Stack.emit_udp_ip lm.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
+  have hEmitIp : ∀ {st st' : stackOn! lm im} {u u' : Udp} {plan buf out'},
+      tx.Stack.emit_udp_ip lm.mem im.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
       UdpRowsTxEmptyMonotone (udpMemOf udp) u u' := by
     intro st st' u u' plan buf out' h
     unfold tx.Stack.emit_udp_ip at h; dsimp only at h; split at h
@@ -189,8 +190,8 @@ private theorem udp_step_pollFrame {isIp : Bool}
       simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
       exact (emit_aged udpRows hemit).rows.txMonotone udpRows
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
-  have hEmitEth : ∀ {st st' : stackOn! lm R MB} {u u' : Udp} {plan buf out'},
-      tx.Stack.emit_udp_eth lm.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
+  have hEmitEth : ∀ {st st' : stackOn! lm im} {u u' : Udp} {plan buf out'},
+      tx.Stack.emit_udp_eth lm.mem im.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
       UdpRowsTxEmptyMonotone (udpMemOf udp) u u' := by
     intro st st' u u' plan buf out' h
     unfold tx.Stack.emit_udp_eth at h; dsimp only at h; split at h
@@ -202,8 +203,8 @@ private theorem udp_step_pollFrame {isIp : Bool}
       · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
         exact (emit_aged udpRows hemit).rows.txMonotone udpRows
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
-  have hSendIp : ∀ {st st' : stackOn! lm R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
-      iface.egress.InterfaceOf.send_udp_ip lm.mem driver tcp udp st b plan ts d =
+  have hSendIp : ∀ {st st' : stackOn! lm im} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
+      iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by
     intro st st' b b' plan d d' sent hs
     cases StackEffect.Tx.SendUdpIp.of_run hs with
@@ -213,8 +214,8 @@ private theorem udp_step_pollFrame {isIp : Bool}
       exact ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
         cases Option.some.inj (h1.symm.trans h2)
         exact ⟨rfl, rfl, rfl⟩⟩, hEmitIp hemit⟩
-  have hSendEth : ∀ {st st' : stackOn! lm R MB} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
-      iface.egress.InterfaceOf.send_udp_eth lm.mem driver tcp udp st b plan ts d =
+  have hSendEth : ∀ {st st' : stackOn! lm im} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
+      iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp st b plan ts d =
         ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by
     intro st st' b b' plan d d' sent hs
     cases StackEffect.Tx.SendUdpEth.of_run hs with
@@ -255,12 +256,12 @@ theorem turn_pollFrame {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
+    (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) :
     UdpSocketsPollFrame udp set.udp set'.udp := by
-  have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
+  have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
       {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
       TcpTurnRun isIp driver tcp udp ts udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       set1.udp = set0.udp := by
@@ -270,7 +271,7 @@ theorem turn_pollFrame {isIp : Bool}
     | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => dsimp only; exact tcp_step_keeps_udp_eq step
     | sentMore step _ _ _ ih => exact ih.trans (tcp_step_keeps_udp_eq step)
     | sentMoreWake step _ _ _ _ _ ih => dsimp only at ih ⊢; exact ih.trans (tcp_step_keeps_udp_eq step)
-  have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
+  have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
       {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
       UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       UdpSocketsPollFrame udp set0.udp set1.udp := by

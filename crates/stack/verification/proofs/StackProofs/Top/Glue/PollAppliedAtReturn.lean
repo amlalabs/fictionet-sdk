@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollNativePublicConfigure
 /-! # The addressing applied when a public poll returns -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -18,8 +19,8 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem routes_clear {R MB : Usize} {timed configured : ifaceOn! lm R MB}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok configured) :
+theorem routes_clear {im : IpMemory} {timed configured : ifaceOn! lm im}
+    (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok configured) :
     configured.changed = false := by
   cases pending : timed.changed with
   | false =>

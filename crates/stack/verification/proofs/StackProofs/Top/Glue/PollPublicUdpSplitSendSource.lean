@@ -8,6 +8,7 @@ import UdpLayer.Lemmas.Sim.Readings
 as they were found. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -97,8 +98,8 @@ private theorem ends_of_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {li
 /-- Every datagram `send_room` and `send_slice` take is from a bound port to a port that
 is not zero, within the size for its family, and its source is one of three: the source of
 the send with the source `sourced` answers, the host's own when none was named. -/
-theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {RS MS : Usize}
-    {st : stackOn! lm RS MS} {row : Socket U P}
+theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : _root_.Ip.Calls.IpMemory}
+    {st : stackOn! lm im} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {len : Usize} {loc : addresses.Address} {check : SourceCheck}
     (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, check))) :
     row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ udpSameFamily loc to_.remote.address ∧
@@ -111,8 +112,8 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
   exact ⟨port, remotePort, family, size, given, sourced, source⟩
 
 /-- And it goes to a remote that a datagram may go to. -/
-theorem udpSplitEnds_remote {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {RS MS : Usize}
-    {st : stackOn! lm RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
+theorem udpSplitEnds_remote {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
+    {st : stackOn! lm im} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
     {ends : addresses.Address × SourceCheck} (found : udpSplitEnds udp table st row to_ len = ok (.Ok ends)) :
     remoteGiven to_.remote.address := by
   obtain ⟨_, sourced, ends⟩ := udpEndsFrom_inv found

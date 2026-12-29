@@ -15,6 +15,7 @@ refused on a run of real public calls, from the constructors, over the loopback 
 list the right times, and one of their settings hands IP another. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -25,7 +26,7 @@ namespace StackAccept
 open StackGlue.Poll
 
 /-- The same calls, all given `now`. -/
-def allAt {R MB : Usize} (now : U64) (made : List (IpCallAt R MB)) : List (IpCallAt R MB) :=
+def allAt {im : IpMemory} (now : U64) (made : List (IpCallAt im)) : List (IpCallAt im) :=
   made.map ({ · with now := now })
 
 /-- Whether the call sets IP. -/
@@ -89,7 +90,7 @@ theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
 
 /-- A new network given a route owes it to the next poll. -/
 private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : PublicNetStart p fresh) {answer : Bool}
-    {next : p.Iface} (ran : iface.InterfaceOf.set_routes p.link.mem fresh.ifaceState oneRoute = ok (answer, next)) :
+    {next : p.Iface} (ran : iface.InterfaceOf.set_routes p.link.mem p.ip.mem fresh.ifaceState oneRoute = ok (answer, next)) :
     next.changed = true := by
   obtain ⟨list, listed, _, holds⟩ := (IpGiven.given_routes_of_spec oneRoute).2
     (by simp [oneRoute, Slice.length]) (by simp [oneRoute, defaultRoute, IpGiven.RefusedGateway]; decide)
@@ -107,8 +108,8 @@ private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : Public
     exact absurd unrouted (by decide)
 
 /-- Its time leaves what a poll owes. -/
-private theorem advance_time_owes {R MB : Usize} {s timed : ifaceOn! lm R MB} {timestamp eff : time.Instant}
-    (ran : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed)) : timed.changed = s.changed := by
+private theorem advance_time_owes {im : IpMemory} {s timed : ifaceOn! lm im} {timestamp eff : time.Instant}
+    (ran : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed)) : timed.changed = s.changed := by
   unfold iface.InterfaceOf.advance_time at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -122,7 +123,7 @@ private theorem advance_time_owes {R MB : Usize} {s timed : ifaceOn! lm R MB} {t
 
 /-- A poll that owes the routes calls IP. -/
 private theorem owed_poll_calls {p : PublicProfile} {s : p.State} {timestamp : time.Instant}
-    {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (owed : s.ifaceState.changed = true)
+    {steps : List (IpStepMade p.ip p.TransportTurn)} (owed : s.ifaceState.changed = true)
     (made : PollSteps p s timestamp steps) : ∃ one, one ∈ ipCallsOf steps := by
   obtain ⟨_, timed, _, _, _, _, routes, _, _, advance, _, _, _, configured, _, _, rfl⟩ := made
   unfold RoutesSteps at configured
@@ -166,7 +167,7 @@ theorem settingTimeOfBuild_refused : ¬ MeetsIpClock settingTimeOfBuild := by
   obtain ⟨fresh, start, built, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨answer, mid, polled⟩ := poll_returns start (.nil fresh) five
   obtain ⟨next, told, set⟩ := public_net_calls_return start (.cons (.poll five answer mid polled) (.nil _))
-    (.setAnyIp true) (addressesSet_owned _ _ _ _)
+    (.setAnyIp true) (addressesSet_owned _ _ _)
   have at_ := (meets.2 _ _ _ start (.cons (.poll five answer mid polled) (.cons (.setAnyIp true next told set) (.nil _)))).2.1
   obtain ⟨made, listed⟩ := at_.listed
   have timed := at_.timed _ listed
@@ -183,7 +184,7 @@ theorem emptyIngressForgets_refused : ¬ MeetsIpClock emptyIngressForgets := by
   intro meets
   obtain ⟨fresh, start, built, empty⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨answer, mid, polled⟩ := public_net_calls_return start (.nil fresh) (.pollIngressSingle five)
-    ⟨addressesSet_owned _ _ _ _, _, _, bareIpLoopback_receives, trivial⟩
+    ⟨addressesSet_owned _ _ _, _, _, bareIpLoopback_receives, trivial⟩
   obtain rfl : answer = .None := by
     obtain ⟨_, _, _, _, _, _, _, run⟩ := ingress_single_run_iff.mp polled
     have received := run.receive
@@ -193,7 +194,7 @@ theorem emptyIngressForgets_refused : ¬ MeetsIpClock emptyIngressForgets := by
       rw [run.device, empty] at receive
       cases congrArg Prod.fst (Library.ok_inj receive)
   obtain ⟨next, told, set⟩ := public_net_calls_return start (.cons (.pollIngressSingle five .None mid polled) (.nil _))
-    (.setAnyIp true) (addressesSet_owned _ _ _ _)
+    (.setAnyIp true) (addressesSet_owned _ _ _)
   have at_ := (meets.2 _ _ _ start
     (.cons (.pollIngressSingle five .None mid polled) (.cons (.setAnyIp true next told set) (.nil _)))).2.1
   obtain ⟨made, listed⟩ := at_.listed
@@ -215,13 +216,13 @@ def configureHandsZero : IpCaller := { shippedCaller with setters := configureAt
 theorem anyIpHandsZero_refused : ¬ MeetsIpClock anyIpHandsZero := by
   intro meets
   obtain ⟨fresh, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
-  exact anyIpAtZero_refused _ fresh.ifaceState.stack (by decide) (meets.1 _)
+  exact anyIpAtZero_refused _ fresh.ifaceState.stack (meets.1 _)
 
 theorem configureHandsZero_refused : ¬ MeetsIpClock configureHandsZero := by
   intro meets
   obtain ⟨fresh, start, _⟩ := built_at someSources somePorts ⟨zeroKey⟩ noTime
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
-  exact configureAtZero_refused _ fresh.ifaceState.stack (by decide) reached.ipRead.configReady (meets.1 _)
+  exact configureAtZero_refused _ fresh.ifaceState.stack reached.ipRead.configReady (meets.1 _)
 
 end Runs
 

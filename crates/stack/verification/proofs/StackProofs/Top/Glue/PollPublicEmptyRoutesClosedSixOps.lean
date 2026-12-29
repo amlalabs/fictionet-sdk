@@ -21,6 +21,7 @@ Establishes:
    and IP operations. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -65,8 +66,8 @@ theorem sixFitAddressing_of_ge_1280 {deviceMtu : U32} {addressing : iface.Addres
     SixFitAddressing deviceMtu addressing :=
   ⟨hLe4, fun _ => h1280⟩
 
-theorem SixFitBounds.of_sameSixRoom {R MB : Usize}
-    {s s' : StackDriven.IpState R MB}
+theorem SixFitBounds.of_sameSixRoom {im : IpMemory}
+    {s s' : StackDriven.IpState im}
     (hFit : SixFitBounds s) (hSame : SameSettled s s') :
     SixFitBounds s' where
   limit := by rw [hSame.six, address_limits_eq hSame.limits]; exact hFit.limit
@@ -77,11 +78,11 @@ theorem SixFitBounds.of_sameSixRoom {R MB : Usize}
 
 /-- `InterfaceOf.new` starts with `EmptySixFitContext` (`Addressing.NONE` has
 empty static routes and `n6 = 0`). -/
-theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem emptySixFitContext_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     EmptySixFitContext s.cx := by
   have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   refine ⟨emptyContextRoutes_of_iface_new ifaceNew, ?_⟩
@@ -92,20 +93,20 @@ theorem emptySixFitContext_of_iface_new {R MB : Usize} {D : Type} {driver : devi
 /-- `InterfaceOf.new` initializes `s.stack.ip.host.six.len = 0#usize` and
 `s.stack.ip.host.address_limits.2 = 4#usize`, establishing `SixFitBounds`
 unconditionally across the entire native `68..65535` MTU range. -/
-theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem sixFit_initial_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     s.stack.ip.host.six.len = 0#usize ∧
     s.stack.ip.host.address_limits.2 = 4#usize ∧
     SixFitBounds s.stack.ip := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, hLimCfg, _, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
-  have hLim6 := (StackDifftest.arenaLimits_of hLimCfg).addresses6
-  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hIpCfg
-  have hNewRun := IpEffect.ip_new_to_run (ipMem R MB) _ limits (StackEffect.stackIpArenas R MB) (some ip0) hIpNew
+  have hLim6 := hLimCfg.addresses6
+  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem im) ip0 ipCfg).mp hIpCfg
+  have hNewRun := IpEffect.ip_new_to_run (ipMem im) _ limits ipArenas (some ip0) hIpNew
   cases hNewRun with
   | @created layout _ _ _ _ _ hLayout _ _ hHostNew _ hHostEq _ _ _ _ =>
     have hLay6 : layout.addresses6 = limits.addresses6 := (IpLayerTop.layout_of hLayout).addresses6
@@ -125,16 +126,16 @@ theorem sixFit_initial_of_iface_new {R MB : Usize} {D : Type} {driver : device.D
 /-- A completed `Stack.configure = ok (true, out)` preserves `4 ≤ address_limits.2`
 and establishes `SixFitBounds out.ip` whenever `addrs6Len ≤ 4` and any nonzero
 `addrs6Len` runs on a `1280 ≤ mtu` interface. -/
-theorem stack_configure_true_six_fit {R MB : Usize}
-    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+theorem stack_configure_true_six_fit {im : IpMemory}
+    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
-    (owed : Owes (ipMem R MB) before.ip.host.icmp frames)
+    (owed : Owes (ipMem im) before.ip.host.icmp frames)
     (hLim4 : 4 ≤ before.ip.host.address_limits.2.val)
     (hLe4 : addrs6Len.val ≤ 4)
     (hMtu : addrs6Len.val ≠ 0 → 1280 ≤ before.ip.host.config.mtu.val)
-    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     SixFitBounds out.ip ∧ 4 ≤ out.ip.host.address_limits.2.val := by
   obtain ⟨post, _⟩ := stack_configure_native_readback bounds owed returned
   have hLimOut : 4 ≤ out.ip.host.address_limits.2.val := by

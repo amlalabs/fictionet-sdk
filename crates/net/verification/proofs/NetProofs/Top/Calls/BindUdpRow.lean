@@ -20,7 +20,7 @@ theorem bind_udp_with_names {p : PublicProfile} {T : Type} {into : core.convert.
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {socket : fictionet_net.net.handles.UdpSocket}
     (reached : PublicReached p (stateOf n dev) m)
-    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem into n «local» options = ok (.Ok socket, n')) :
+    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (.Ok socket, n')) :
     (∃ entries final old new, UdpRowTurned .Named n.sockets.udp n'.sockets.udp socket.h entries final old new) ∧
       UdpNames n'.sockets.udp socket.h := by
   obtain ⟨_, _, calls, made⟩ := bind_udp_with (dev := dev) ran
@@ -45,7 +45,7 @@ theorem bind_udp_with_refused {p : PublicProfile} {T : Type} {into : core.conver
     {«local» : T} {n n' : NetOf p} {dev : p.D} {m : PublicModel p} {options : sockets.udp.UdpOptions}
     {e : NetAccept.BindError}
     (reached : PublicReached p (stateOf n dev) m)
-    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem into n «local» options = ok (.Err e, n')) (row : e ≠ .Full) :
+    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (.Err e, n')) (row : e ≠ .Full) :
     ∃ h entries final old new, UdpRowTurned .Free n.sockets.udp n'.sockets.udp h entries final old new := by
   obtain ⟨_, _, calls, made⟩ := bind_udp_with (dev := dev) ran
   generalize after : stateOf n' dev = last at calls made
@@ -87,7 +87,7 @@ theorem bind_udp_with_finds {p : PublicProfile} {T : Type} {into : core.convert.
     (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref n.sockets.udp.entries = ok entries)
     (here : entries[UScalar.cast .Usize r]? = some free) (state : free.state = .Free)
     (room : free.generation < core.num.U32.MAX)
-    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem into n «local» options = ok (.Err e, n')) : e ≠ .Full := by
+    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (.Err e, n')) : e ≠ .Full := by
   obtain ⟨_, _, calls, made⟩ := bind_udp_with (dev := dev) ran
   generalize stateOf n' dev = last at calls made
   generalize refused : (core.result.Result.Err e : core.result.Result _ _) = answer at made
@@ -104,8 +104,8 @@ theorem bind_udp_with_again {p : PublicProfile} {T S : Type} {into : core.conver
     {n n' n'' : NetOf p} {dev : p.D} {m : PublicModel p} {options optionsAgain : sockets.udp.UdpOptions}
     {e e' : NetAccept.BindError}
     (reached : PublicReached p (stateOf n dev) m)
-    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem into n «local» options = ok (.Err e, n')) (row : e ≠ .Full)
-    (ranAgain : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem intoAgain n' again optionsAgain = ok (.Err e', n'')) :
+    (ran : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (.Err e, n')) (row : e ≠ .Full)
+    (ranAgain : fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem intoAgain n' again optionsAgain = ok (.Err e', n'')) :
     ∃ h entries final old new, UdpRowTurned .Free n.sockets.udp n'.sockets.udp h entries final old new ∧
       (new.generation < core.num.U32.MAX → e' ≠ .Full) := by
   obtain ⟨h, entries, final, old, new, turned⟩ := bind_udp_with_refused reached ran row

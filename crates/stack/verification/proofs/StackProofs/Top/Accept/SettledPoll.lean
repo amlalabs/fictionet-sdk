@@ -30,7 +30,7 @@ private theorem loop_wakes_later {start mid : p.State} {next : p.Sockets} {now :
     (leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us start.sockets.udp)
     (told : next.udp.udp.send_error = none) {lower udp : U64}
-    (lowerRun : Stack.lower_wake p.link.mem mid.ifaceState.stack = ok lower) (udpRun : udpLayerWake p.udp next = ok udp) :
+    (lowerRun : Stack.lower_wake p.link.mem p.ip.mem mid.ifaceState.stack = ok lower) (udpRun : udpLayerWake p.udp next = ok udp) :
     mid.ifaceState.stack.last_now.val < lower.val ∧ mid.ifaceState.stack.last_now.val < udp.val := by
   have laws := public_poll_step_laws p
   have same := udpEndEgress_same sweep

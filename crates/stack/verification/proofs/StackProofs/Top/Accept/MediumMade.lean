@@ -20,8 +20,8 @@ variable {p : PublicProfile}
 theorem medium_made (initial : p.State) (o : Offsets) (start : PublicNetStart p initial) (s : Settings)
     (m : PublicModel p) (asked : MadeAsAsked o start s) (made : p.InitialModel start m) :
     initial.ifaceState.stack.link.medium = s.medium := by
-  obtain ⟨caps, _, capable, medium, _⟩ := asked.device
-  obtain ⟨⟨caps', _, capable', medium', _⟩, _⟩ := startSettings_device start made 0 0
+  obtain ⟨caps, capable, medium, _⟩ := asked.device
+  obtain ⟨⟨caps', capable', medium', _⟩, _⟩ := startSettings_device start made 0 0
   obtain rfl := Library.ok_inj (capable.symm.trans capable')
   rw [← made.medium, medium]
   exact medium'

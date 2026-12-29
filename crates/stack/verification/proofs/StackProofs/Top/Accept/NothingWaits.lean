@@ -24,7 +24,7 @@ theorem nothing_waits (reached : PublicReached p state m) (bare : state.ifaceSta
       state.ifaceState.stack.last_now.val < wake.val)
     (waits : NoWait state.ifaceState.stack.ip) :
     state.ifaceState.stack.link.owed_up_len = 0#usize ∧
-      Owes (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip.host.icmp [] := by
+      Owes (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host.icmp [] := by
   obtain ⟨wake, selected, -⟩ := reached.wake_in_time table
   have past := later wake selected
   obtain ⟨ip, ipRan, -⟩ := reached.ip_wake_before

@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthPoll
 import StackProofs.Top.Glue.PollPublicTcpApplicationOps
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The actual client read returns the echoed octets and clears the same native row -/
 
@@ -9,12 +8,10 @@ open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -76,7 +73,7 @@ structure LoopbackTcpEchoClientApplication (ss : AppVecSockets) (hClient : socke
 fourth public poll, using the true receive window and preserving the server
 and optional listener. -/
 theorem bare_ip_loopback_tcp_echo_client_application_after_ack
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver server : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpEchoAckPoll ifc ss pkt true receiver server extra)
     (hClient : sockets.TcpHandle) (out : Slice U8) (outFits : 6 ≤ out.length)

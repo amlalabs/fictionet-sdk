@@ -26,8 +26,8 @@ variable {p : PublicProfile}
 
 theorem StandsAt.same_state {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {g : Program} {r : Records}
     (stands : StandsAt o s n state g r) {step : Step}
-    (clock : ∃ clock, iface.InterfaceOf.impl.now p.link.mem state.ifaceState = ok clock ∧ step.now = clock.micros.val)
-    (addressing : iface.InterfaceOf.addressing p.link.mem state.ifaceState = ok step.addressing)
+    (clock : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem state.ifaceState = ok clock ∧ step.now = clock.micros.val)
+    (addressing : iface.InterfaceOf.addressing p.link.mem p.ip.mem state.ifaceState = ok step.addressing)
     (noPoll : step.noPoll) (read : step.read = [])
     (limit : ∀ asked, step.call ≠ .receiveLimit asked) (anyIp : ∀ on, step.call ≠ .anyIp on)
     (nothing : step.givesNothing) :

@@ -12,6 +12,7 @@ or when `Stack.holds_source` answers that the host does not hold it (`UdpSourceU
 Only this file unfolds `sockets.udp_calls.unheld`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerRfc
 
 set_option autoImplicit false
@@ -44,40 +45,40 @@ theorem unspecified_eq (loc : addresses.Address) :
     · simp [sockets.udp_calls.unspecified, lift, h0]
 
 /-- Whether the send check passes for the source `loc`. -/
-def udpStackHolds {R MB : Usize} (st : stackOn! lm R MB) (loc : addresses.Address) : Bool :=
+def udpStackHolds {im : IpMemory} (st : stackOn! lm im) (loc : addresses.Address) : Bool :=
   !(toAddress loc).zero &&
-    match (Stack.holds_source lm.mem st loc).match with
+    match (Stack.holds_source lm.mem im.mem st loc).match with
     | .ok held => held
     | _ => false
 
 /-- Why `unheld` refuses `loc`: it is unspecified, or the host does not hold it. -/
-def UdpSourceUnheld {R MB : Usize} (st : stackOn! lm R MB) (loc : addresses.Address) : Prop :=
-  (toAddress loc).zero = true ∨ Stack.holds_source lm.mem st loc = ok false
+def UdpSourceUnheld {im : IpMemory} (st : stackOn! lm im) (loc : addresses.Address) : Prop :=
+  (toAddress loc).zero = true ∨ Stack.holds_source lm.mem im.mem st loc = ok false
 
-variable {R MB : Usize} {st : stackOn! lm R MB} {loc : addresses.Address}
+variable {im : IpMemory} {st : stackOn! lm im} {loc : addresses.Address}
 
-theorem unheld_iff : sockets.udp_calls.unheld lm.mem st loc = ok true ↔ UdpSourceUnheld st loc := by
+theorem unheld_iff : sockets.udp_calls.unheld lm.mem im.mem st loc = ok true ↔ UdpSourceUnheld st loc := by
   unfold sockets.udp_calls.unheld UdpSourceUnheld
   rw [unspecified_eq, Std.bind_ok]
-  cases (toAddress loc).zero <;> cases Stack.holds_source lm.mem st loc using Result.cases <;> simp
+  cases (toAddress loc).zero <;> cases Stack.holds_source lm.mem im.mem st loc using Result.cases <;> simp
 
 /-- A source the check passes is not unheld. -/
-theorem unheld_of_udpStackHolds (h : udpStackHolds st loc = true) : sockets.udp_calls.unheld lm.mem st loc = ok false := by
+theorem unheld_of_udpStackHolds (h : udpStackHolds st loc = true) : sockets.udp_calls.unheld lm.mem im.mem st loc = ok false := by
   unfold sockets.udp_calls.unheld
   unfold udpStackHolds at h
   rw [unspecified_eq, Std.bind_ok]
-  cases zero : (toAddress loc).zero <;> cases held : Stack.holds_source lm.mem st loc using Result.cases <;> simp_all
+  cases zero : (toAddress loc).zero <;> cases held : Stack.holds_source lm.mem im.mem st loc using Result.cases <;> simp_all
 
 /-- What `unheld` answering false reads: the check passes the source. -/
-theorem udpStackHolds_of_unheld (h : sockets.udp_calls.unheld lm.mem st loc = ok false) : udpStackHolds st loc = true := by
+theorem udpStackHolds_of_unheld (h : sockets.udp_calls.unheld lm.mem im.mem st loc = ok false) : udpStackHolds st loc = true := by
   unfold sockets.udp_calls.unheld at h
   unfold udpStackHolds
   rw [unspecified_eq, Std.bind_ok] at h
-  cases zero : (toAddress loc).zero <;> cases held : Stack.holds_source lm.mem st loc using Result.cases <;> simp_all
+  cases zero : (toAddress loc).zero <;> cases held : Stack.holds_source lm.mem im.mem st loc using Result.cases <;> simp_all
 
 /-- `unheld` returns where `Stack.holds_source` does. -/
-theorem unheld_returns_of_holds {held : Bool} (holds : Stack.holds_source lm.mem st loc = ok held) :
-    ∃ u, sockets.udp_calls.unheld lm.mem st loc = ok u := by
+theorem unheld_returns_of_holds {held : Bool} (holds : Stack.holds_source lm.mem im.mem st loc = ok held) :
+    ∃ u, sockets.udp_calls.unheld lm.mem im.mem st loc = ok u := by
   unfold sockets.udp_calls.unheld
   rw [unspecified_eq, Std.bind_ok, holds, Std.bind_ok]
   cases (toAddress loc).zero <;> exact ⟨_, rfl⟩

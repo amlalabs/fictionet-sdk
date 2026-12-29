@@ -5,6 +5,7 @@ import LinkWork.AddressWithdraw
 /-! # Work of configured IPv4 withdrawal -/
 
 open Aeneas Aeneas.Std Result Counted
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 set_option autoImplicit false
 
@@ -12,9 +13,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
-theorem Stack.configure_ipv4_withdraw_work (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
+theorem Stack.configure_ipv4_withdraw_work {im : IpMemory} (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
     (link : lm.State) :
-    Bounded (Stack.configure_loop0 lm.mem addrs limit link 0#usize)
+    Bounded (Stack.configure_loop0 lm.mem im.mem addrs limit link 0#usize)
       (link.addresses_len.val *
         (4 + limit.val + fictionet_layer_link.Counted.Link.withdraw4Work
           link.owed_len.val link.neighbours.val.length)) :=

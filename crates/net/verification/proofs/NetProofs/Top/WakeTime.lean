@@ -51,15 +51,15 @@ theorem wakes_are_in_time : WakesAreInTime := by
   obtain ⟨_, _, tables⟩ := calls.tablesKept first (start.tablesKept first)
   obtain ⟨wake, selected, reads, inTime⟩ := reached.wake_in_time tables.tcp.ready
   obtain ⟨due, delay, atRun, delayRun, read⟩ := reads asked
-  change iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp n.iface.core asked n.sockets = ok (due, n.iface.core) at atRun
-  change iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp n.iface.core asked n.sockets = ok (delay, n.iface.core) at delayRun
+  change iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp n.iface.core asked n.sockets = ok (due, n.iface.core) at atRun
+  change iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp n.iface.core asked n.sockets = ok (delay, n.iface.core) at delayRun
   refine ⟨due, delay, ?_, ?_, before_deadline read inTime.link,
     fun t due => before_deadline read inTime.ip t (ipRoutedExceptIds4_counted .. ▸ due), before_deadline read inTime.tcp,
     fun i sock busy free => at_once read (inTime.udp i sock busy free),
     wake, selected, read⟩
-  · change fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem n asked = _
+  · change fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem p.ip.mem n asked = _
     rw [poll_at_eq, atRun, Std.bind_ok]
-  · change fictionet_net.net.Net.poll_delay p.tcp p.udp p.link.mem n asked = _
+  · change fictionet_net.net.Net.poll_delay p.tcp p.udp p.link.mem p.ip.mem n asked = _
     rw [poll_delay_eq, delayRun, Std.bind_ok]
 
 #print axioms wakes_are_in_time

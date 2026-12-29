@@ -14,6 +14,7 @@ public TCP socket lifecycle operations (`add_tcp`, `listen`, `connect`,
 final-poll theorems for both arbitrary native-TX drivers and exact-TX drivers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host
@@ -31,7 +32,7 @@ namespace StackGlue.Poll
 
 section ClosedTcpLifecycleOps
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -89,10 +90,10 @@ theorem socketSet_release_tcp_keeps_udp
 
 /-- `TcpSockets.connect` preserves both `device_ip_mtu` and `addressing`. -/
 theorem tcpSockets_connect_keeps_addressing_and_mtu
-    {ts ts' : TcpSocks} {i i' : ifaceOn! lm R MB}
+    {ts ts' : TcpSocks} {i i' : ifaceOn! lm im}
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote ep = ok (res, ts', i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote ep = ok (res, ts', i')) :
     i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.addressing = i.cx.addressing :=
   have moved := StackEffect.tcpSockets_connect_frame run
   ⟨congrArg (·.cx.device_ip_mtu) moved, congrArg (·.cx.addressing) moved⟩

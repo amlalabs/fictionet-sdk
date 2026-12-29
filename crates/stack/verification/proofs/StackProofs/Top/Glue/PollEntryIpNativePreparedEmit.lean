@@ -10,6 +10,7 @@ import IpLayer.Top.LaterClock
 /-! Replay the prepared ICMP wire output at the clock written by native emit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_packets (Frame)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -21,10 +22,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { h with
@@ -35,7 +36,7 @@ theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
     agedLe := le_trans h.agedLe hle }
 
 theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
+    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧

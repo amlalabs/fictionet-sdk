@@ -12,6 +12,7 @@ the group table they return, and the one IGMPv2 or MLDv2 message they leave in I
 ring, or none. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip
 open StackEffect.Tx (ipMem)
 open IpLayerWire (addrOf)
@@ -23,47 +24,47 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The IPv4 groups joined, in table order. -/
-def liveGroups4 (ip : StackDriven.IpState R MB) : List U32 :=
+def liveGroups4 (ip : StackDriven.IpState im) : List U32 :=
   ip.host.groups4.val.take ip.host.groups4_len.val
 
 /-- The IPv6 groups joined, in table order. -/
-def liveGroups6 (ip : StackDriven.IpState R MB) : List U128 :=
+def liveGroups6 (ip : StackDriven.IpState im) : List U128 :=
   ip.host.groups6.val.take ip.host.groups6_len.val
 
 /-- The source of an IGMP message: the first IPv4 address held, or 0.0.0.0 when none is. -/
-def multicastSource4 (ip : StackDriven.IpState R MB) : U32 :=
+def multicastSource4 (ip : StackDriven.IpState im) : U32 :=
   match liveAddrs4 ip with
   | [] => 0#u32
   | held :: _ => held.address
 
 /-- The source of an MLDv2 Report: the first link-local address held, or `::`. -/
-def multicastSource6 (ip : StackDriven.IpState R MB) : U128 := linkLocalSource6 (liveAddrs6 ip)
+def multicastSource6 (ip : StackDriven.IpState im) : U128 := linkLocalSource6 (liveAddrs6 ip)
 
 /-- The native call. -/
-def _root_.IpLayerTop.MulticastCall.run (s : stackOn! lm R MB) : MulticastCall → Result (Bool × stackOn! lm R MB)
-  | .join4 group => Stack.join_group4 lm.mem s group
-  | .leave4 group => Stack.leave_group4 lm.mem s group
-  | .join6 group => Stack.join_group6 lm.mem s group
-  | .leave6 group => Stack.leave_group6 lm.mem s group
+def _root_.IpLayerTop.MulticastCall.run (s : stackOn! lm im) : MulticastCall → Result (Bool × stackOn! lm im)
+  | .join4 group => Stack.join_group4 lm.mem im.mem s group
+  | .leave4 group => Stack.leave_group4 lm.mem im.mem s group
+  | .join6 group => Stack.join_group6 lm.mem im.mem s group
+  | .leave6 group => Stack.leave_group6 lm.mem im.mem s group
 
 /-- The octets of the call's message. Its source is read from the addresses IP holds. -/
-def _root_.IpLayerTop.MulticastCall.octets (ip : StackDriven.IpState R MB) : MulticastCall → List UInt8
+def _root_.IpLayerTop.MulticastCall.octets (ip : StackDriven.IpState im) : MulticastCall → List UInt8
   | .join4 group => igmpPacket .v2Report (multicastSource4 ip) group group
   | .leave4 group => igmpPacket .leave (multicastSource4 ip) igmp.ALL_ROUTERS group
   | .join6 group => mldPacket .changeToExclude (multicastSource6 ip) group
   | .leave6 group => mldPacket .changeToInclude (multicastSource6 ip) group
 
 /-- The frame IP owes for the call. -/
-def _root_.IpLayerTop.MulticastCall.frame (ip : StackDriven.IpState R MB) (call : MulticastCall) :
+def _root_.IpLayerTop.MulticastCall.frame (ip : StackDriven.IpState im) (call : MulticastCall) :
     StackBoundary.Frame :=
   ⟨addrOf call.hop, call.octets ip, 0⟩
 
 /-- What the call does to the two group tables. The other family's table is the same array with
 the same length. -/
-def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (joined : Bool) :
+def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState im) (joined : Bool) :
     MulticastCall → Prop
   | .join4 group =>
     GroupJoin (igmpReportableGroup group.bv) group 8 (liveGroups4 ip) joined (liveGroups4 ip') ∧
@@ -79,7 +80,7 @@ def _root_.IpLayerTop.MulticastCall.Groups (ip ip' : StackDriven.IpState R MB) (
       ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups4_len = ip.host.groups4_len
 
 /-- The stack `out` is `s` but for IP's two group tables and its control ring. -/
-def MulticastKept (s out : stackOn! lm R MB) : Prop :=
+def MulticastKept (s out : stackOn! lm im) : Prop :=
   out = { s with ip := { s.ip with host := { s.ip.host with
     groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
     groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
@@ -91,13 +92,13 @@ when `owed` was owed before.
 * `ringFull`: the groups are as the call says, and the ring had no place: it is unchanged, and no
   message exists.
 * `queued`: the call's one message is owed, last. -/
-inductive MulticastReceipt (call : MulticastCall) (s : stackOn! lm R MB)
-    (owed : List StackBoundary.Frame) : Bool → stackOn! lm R MB → List StackBoundary.Frame → Prop where
+inductive MulticastReceipt (call : MulticastCall) (s : stackOn! lm im)
+    (owed : List StackBoundary.Frame) : Bool → stackOn! lm im → List StackBoundary.Frame → Prop where
   | refused (groups : call.Groups s.ip s.ip false) : MulticastReceipt call s owed false s owed
-  | ringFull (out : stackOn! lm R MB) (groups : call.Groups s.ip out.ip true)
+  | ringFull (out : stackOn! lm im) (groups : call.Groups s.ip out.ip true)
       (kept : MulticastKept s out) (full : s.ip.host.icmp.len = s.ip.host.icmp.count)
       (ring : out.ip.host.icmp = s.ip.host.icmp) : MulticastReceipt call s owed true out owed
-  | queued (out : stackOn! lm R MB) (groups : call.Groups s.ip out.ip true)
+  | queued (out : stackOn! lm im) (groups : call.Groups s.ip out.ip true)
       (kept : MulticastKept s out) (room : s.ip.host.icmp.len.val < s.ip.host.icmp.count.val)
       (count_eq : out.ip.host.icmp.count = s.ip.host.icmp.count)
       (size_eq : out.ip.host.icmp.size = s.ip.host.icmp.size) :
@@ -105,7 +106,7 @@ inductive MulticastReceipt (call : MulticastCall) (s : stackOn! lm R MB)
 
 /-- What the call reads of IP: the two tables fit, the ring owes `owed`, and a ring slot holds the
 IGMP messages, and the MLD message where IPv6 runs, as it does where an IPv6 group is held. -/
-structure MulticastReady (ip : StackDriven.IpState R MB) (owed : List StackBoundary.Frame) :
+structure MulticastReady (ip : StackDriven.IpState im) (owed : List StackBoundary.Frame) :
     Prop where
   groups4 : ip.host.groups4_len.val ≤ 8
   groups6 : ip.host.groups6_len.val ≤ 8
@@ -115,10 +116,10 @@ structure MulticastReady (ip : StackDriven.IpState R MB) (owed : List StackBound
   slot : 32 ≤ ip.host.icmp.size.val
   slot6 : 1280 ≤ ip.host.config.mtu.val → 76 ≤ ip.host.icmp.size.val
   held6 : liveGroups6 ip ≠ [] → 1280 ≤ ip.host.config.mtu.val
-  owes : IpLayerQueue.Owes (ipMem R MB) ip.host.icmp owed
+  owes : IpLayerQueue.Owes (ipMem im) ip.host.icmp owed
 
 /-- The octets are the RFC message of the call, from the source IP holds for it. -/
-inductive MulticastMessage (cfg : Ipv6Config) (ip : StackDriven.IpState R MB) :
+inductive MulticastMessage (cfg : Ipv6Config) (ip : StackDriven.IpState im) :
     MulticastCall → List UInt8 → Prop where
   | join4 (group : U32) (octets : List UInt8) (d : Ipv4Datagram)
       (encodes : Ipv4Encodes d octets) (source : d.header.src = (multicastSource4 ip).bv)

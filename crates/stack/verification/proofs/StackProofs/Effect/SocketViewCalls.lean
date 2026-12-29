@@ -30,6 +30,7 @@ import FictionetStack.Groups.sockets_calls_UdpCalls_by_ref
 gives back what the table's call gave. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -50,9 +51,9 @@ theorem tcp_view_listen (memory : sockets.TcpMemory TM TE B G C O) :
   funext _ _ _
   exact bind_pure (m := Result) _
 
-theorem tcp_view_connect {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} (memory : sockets.TcpMemory TM TE B G C O) :
-    sockets.calls.TcpCallsMutATcpSockets.connect (R := R) (MB := MB) memory lm.mem = sockets.tcp_calls.TcpSockets.connect
-      (R := R) (MB := MB) memory lm.mem := by
+theorem tcp_view_connect {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} (memory : sockets.TcpMemory TM TE B G C O) :
+    sockets.calls.TcpCallsMutATcpSockets.connect memory lm.mem im.mem = sockets.tcp_calls.TcpSockets.connect
+      memory lm.mem im.mem := by
   funext _ _ _ _ _
   exact bind_pure (m := Result) _
 
@@ -135,21 +136,21 @@ theorem udp_view_take_error (memory : sockets.UdpMemory UM UE U P Rows Addr) :
   funext _ _
   exact bind_pure (m := Result) _
 
-theorem udp_view_send_slice {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
-    sockets.calls.UdpCallsMutAUdpSockets.send_slice (R := R) (MB := MB) memory lm.mem = sockets.udp_calls.UdpSockets.send_slice
-      (R := R) (MB := MB) memory lm.mem := by
+theorem udp_view_send_slice {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
+    sockets.calls.UdpCallsMutAUdpSockets.send_slice memory lm.mem im.mem = sockets.udp_calls.UdpSockets.send_slice
+      memory lm.mem im.mem := by
   funext _ _ _ _ _
   exact bind_pure (m := Result) _
 
-theorem udp_view_send_room {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
-    sockets.calls.UdpCallsMutAUdpSockets.send_room (R := R) (MB := MB) memory lm.mem = sockets.udp_calls.UdpSockets.send_room
-      (R := R) (MB := MB) memory lm.mem := by
+theorem udp_view_send_room {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
+    sockets.calls.UdpCallsMutAUdpSockets.send_room memory lm.mem im.mem = sockets.udp_calls.UdpSockets.send_room
+      memory lm.mem im.mem := by
   funext _ _ _ _ _
   exact bind_pure (m := Result) _
 
-theorem udp_view_send_written {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
-    sockets.calls.UdpCallsMutAUdpSockets.send_written (R := R) (MB := MB) memory lm.mem
-      = sockets.udp_calls.UdpSockets.send_written (R := R) (MB := MB) memory lm.mem := by
+theorem udp_view_send_written {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} (memory : sockets.UdpMemory UM UE U P Rows Addr) :
+    sockets.calls.UdpCallsMutAUdpSockets.send_written memory lm.mem im.mem
+      = sockets.udp_calls.UdpSockets.send_written memory lm.mem im.mem := by
   funext _ _ _
   exact bind_pure (m := Result) _
 

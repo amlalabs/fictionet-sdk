@@ -198,15 +198,15 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     (Std.Array.repeat 32#usize 0#u8) (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide)
     hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
     .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
   obtain ⟨bound, set₃, ran₃⟩ := public_net_calls_return start calls₂ (.bindUdp run.handleA run.mintedA ⟨some here, 1024#u16⟩)
-    (addressesSet_owned _ _ _ .Off)
+    (addressesSet_owned _ _ .Off)
   let calls₃ := join calls₂ (.cons (.bindUdp run.handleA run.mintedA _ bound set₃ ran₃) (.nil _))
   obtain ⟨sent, set₄, ran₄⟩ := public_net_calls_return start calls₃ (.udpSendSlice run.handleA run.mintedA abc ninth) trivial
   let calls₄ := join calls₃ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₄ ran₄) (.nil _))
@@ -240,7 +240,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨_, _, rfl, ⟨q₁, is₁, rfl⟩, none_⟩ := steps_cons all
   obtain rfl := steps_nil none_
   have ethernet_ : s.medium = .Ethernet := by
-    obtain ⟨caps, _, run, medium, _⟩ := asked.device
+    obtain ⟨caps, run, medium, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok ethernet = ok caps from run)
     exact medium
   obtain ⟨_, _, link, -⟩ := asked.link

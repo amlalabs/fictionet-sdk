@@ -7,6 +7,7 @@ Round by round, over the literal `EgressLoopRun`: its first drain, its rounds, a
 phases it resumes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,34 +15,34 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- The state with this list beside the device. -/
 abbrev EgressState.recorded (state : State) (entries : List (PublicDeviceEntry D)) :
-    EgressState lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr :=
+    EgressState lm im (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr :=
   ⟨state.ifaceState, (state.dev, entries), state.sockets⟩
 
 /-- The same for what a round leaves. -/
 private abbrev advanceRecorded (entries : List (PublicDeviceEntry D)) : EgressAdvance State →
-    EgressAdvance (EgressState lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
+    EgressAdvance (EgressState lm im (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
   | .next state changed => .next (state.recorded entries) changed
   | .stop state changed resume => .stop (state.recorded entries) changed resume
 
 private abbrev advanceDev : EgressAdvance State → D
   | .next state _ | .stop state _ _ => state.dev
 
-private theorem lower_drain_call_recorded {state state' : ifaceOn! lm R MB} {dev dev' : D}
+private theorem lower_drain_call_recorded {state state' : ifaceOn! lm im} {dev dev' : D}
     {before continues changed : Bool}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem driver state now dev before =
+    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver state now dev before =
       ok (continues, state', dev', changed)) :
     PublicRecordedRun driver now dev dev' fun a b =>
-      iface.egress.InterfaceOf.lower_drain lm.mem (recordingDevice driver) state now (dev, a) before =
+      iface.egress.InterfaceOf.lower_drain lm.mem im.mem (recordingDevice driver) state now (dev, a) before =
         ok (continues, state', (dev', b), changed) := by
   have run := lower_drain_to_run returned
   have frame : { state with stack := state'.stack } = state' := by

@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollEntryBareIpConfigRel
    `bareIpConfig_ip_fits_link`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
@@ -112,12 +113,12 @@ theorem chain_outer_bareIpConfig_routes_step {c₀ : _root_.Link.Calls.Config}
   cases Library.ok_inj (hrun.symm.trans hrun')
   exact ⟨g₁ ++ es₁, hrel'⟩
 
-theorem chain_outer_stack_configure_bareIp_link_step {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
+theorem chain_outer_stack_configure_bareIp_link_step {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
     {state : layer.Chain
       (layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal)
       U Rq₃ Rq₂ fictionet_interface_datagrams.SendRefusal}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab'' Rq₃ Ur₃
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₃ A₃
@@ -127,7 +128,7 @@ theorem chain_outer_stack_configure_bareIp_link_step {R MB : Usize} {c₀ : _roo
       (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
       upperInv state H_outer)
-    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     ChainInv netTakes transTakes
       (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, BareIpConfigRel c₀ s g h) I₂))
@@ -227,15 +228,15 @@ theorem bareIpConfig_link_ip_resolution
 /-- Derive `StackDriven.Own.ip_fits_link` from `BareIpConfigRel c₀` and `IpRelHosts`
 using BOTH outgoing Link MTUs (`device_mtu` and `nd.link_mtu`). -/
 theorem bareIpConfig_ip_fits_link
-    {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
+    {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
     {s₀ s₁ : lm.State} {l₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {s₂ : StackDriven.IpState R MB} {l₂ h₂}
+    {s₂ : StackDriven.IpState im} {l₂ h₂}
     (start₁ : BareIpConfigRel c₀ s₀ [] [])
     (live₁ : BareIpConfigRel c₀ s₁ l₁ h₁)
-    (live₂ : IpLayerTop.IpRelHosts (StackEffect.Tx.ipMem R MB) H ipCfg e4 g4 g6 ct s₂ l₂ h₂)
+    (live₂ : IpLayerTop.IpRelHosts (StackEffect.Tx.ipMem im) H ipCfg e4 g4 g6 ct s₂ l₂ h₂)
     (initMtu : s₀.device_mtu.val = ipCfg.mtu.val) :
     s₁.medium = .Ip →
       s₁.device_mtu.val = s₂.host.config.mtu.val ∧

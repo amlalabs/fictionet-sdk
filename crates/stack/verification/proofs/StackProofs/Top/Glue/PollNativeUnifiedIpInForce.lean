@@ -7,17 +7,18 @@ A record fixes what its events set, so every state that a record can end with ha
 that the record is of. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerHost IpLayerSend IpLayerTop
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-  {ctor : FictionetSpec.Ip.Host.Whole.State → Prop} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+  {ctor : FictionetSpec.Ip.Host.Whole.State → Prop} {s : StackDriven.IpState im}
 
 /-- What the calls of a program set is in the native IP `s` as it is in the state `st` of the rules. -/
-structure IpInForce (s : StackDriven.IpState R MB) (st : IpEvolvedState) : Prop where
+structure IpInForce (s : StackDriven.IpState im) (st : IpEvolvedState) : Prop where
   anyIp : st.anyIp = s.host.config.any_ip
   timeout4 : st.timeout4 = s.host.config.reassembly_timeout_ms
   addresses4 : st.addrs4 = liveAddrs4 s

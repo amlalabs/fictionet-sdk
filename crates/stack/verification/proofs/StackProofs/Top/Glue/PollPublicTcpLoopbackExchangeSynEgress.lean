@@ -23,7 +23,6 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_InterfaceOf_advance_time
 import FictionetStack.Groups.iface_ingress_InterfaceOf_receive_frames_loop
 import StackProofs.Top.Glue.ClockedSocketsSelf
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback TCP first poll: SYN egress
 
@@ -39,17 +38,17 @@ Proves:
    and preserves `BareIpLoopbackStackQuiet`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -194,7 +193,7 @@ private theorem single_row_idle_wake_two (host : AppVecTcpHost) (r0 r1 : Loopbac
 `finish_frame_cycle` over `bareIpLoopbackDevice` when TCP emits exactly one
 frame and then becomes quiet at `now = 0`. -/
 theorem bare_ip_loopback_egress_one_tcp_frame
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets)
     (hostPrep hostAfter : AppVecTcpHost) (r0' r1' : LoopbackTcpRow)
     (req : fictionet_interface_datagrams.IpSend U32 Unit)
     (segLen total : Usize) (segBytes : List UInt8) (received : Bool)
@@ -226,8 +225,8 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     (hAfterRep : hostAfter.reports_owed = false)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)) :
-    ∃ (ip' : StackEffect.StackIp R0 MB0) (frame : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram),
-      let ifc' : ifaceOn! lm R0 MB0 :=
+    ∃ (ip' : StackEffect.StackIp im) (frame : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram),
+      let ifc' : ifaceOn! lm im :=
         { ifc with stack := { ifc.stack with ip := ip', turn := .Second } }
       let ss' : AppVecSockets :=
         { ss with
@@ -235,7 +234,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
             host := hostAfter, now := 0#u64, input := false,
             touched := false, called := false, reported := false },
           arrived_changed := false }
-      iface.InterfaceOf.finish_frame_cycle true lm.mem bareIpLoopbackDevice
+      iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ss received true =
         ok (.SocketStateChanged, ifc', ⟨[frame], none⟩, ss') ∧
       BareIpLoopbackStackQuiet ifc'.stack ∧
@@ -253,7 +252,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   obtain ⟨totalBytes, _, hTxHdr⟩ :=
     bare_ip_loopback_tx_ip_header_tcp { ifc.stack with turn := .First } req
       { hQuiet with } hSrc hDst hHop (by change req.payload.val ≤ 1480; omega)
-  have hPrepIp : tx.Stack.prepare_tcp_ip lm.mem vecTcpMemory ifc.stack ss.tcp.host =
+  have hPrepIp : tx.Stack.prepare_tcp_ip lm.mem im.mem vecTcpMemory ifc.stack ss.tcp.host =
       ok (.Emit plan, { ifc.stack with turn := .First }, hostPrep) := by
     exact (StackEffect.Tx.PrepareTcpIp.emit (by rw [hQuiet.lastNow]; exact hPrep)
       ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans hTxHdr) hTotAdd).run
@@ -277,7 +276,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   have hBackPkt : backPkt frame = frame := hBackPktId frame hFrameLen
   have hPayEq : d.payload = segBytes := by
     rw [hPayD, ← List.map_drop, hPutPayDrop, wireBytes_eq_tb, hBodyBytes]
-  have hEmitIp : tx.Stack.emit_tcp_ip lm.mem vecTcpMemory { ifc.stack with turn := .First } hostPrep
+  have hEmitIp : tx.Stack.emit_tcp_ip lm.mem im.mem vecTcpMemory { ifc.stack with turn := .First } hostPrep
       plan buf = ok ({ ifc.stack with ip := ip', turn := .Second }, hostAfter, frame) := by
     unfold tx.Stack.emit_tcp_ip
     have h20Le : (20#usize : Usize) ≤ buf.len := by rw [hBufLen]; change 20 ≤ total.val; omega
@@ -286,9 +285,9 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       hBackFull, hIdxPkt, hWrap, hBackPkt, Std.bind_ok, Std.uncurry_apply_pair]
   let ssNow : AppVecSockets := { ss with tcp := { ss.tcp with now := 0#u64 } }
   let ssSent : AppVecSockets := { ssNow with tcp := { ssNow.tcp with host := hostAfter } }
-  let ifcSent : ifaceOn! lm R0 MB0 :=
+  let ifcSent : ifaceOn! lm im :=
     { ifc with stack := { ifc.stack with ip := ip', turn := .Second } }
-  have hStep1 : iface.egress.InterfaceOf.tcp_step true lm.mem bareIpLoopbackDevice
+  have hStep1 : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ssNow =
       ok (.Sent, ifcSent, ⟨[frame], none⟩, ssSent) := by
     unfold iface.egress.InterfaceOf.tcp_step
@@ -296,24 +295,24 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     apply thenOk3 hPrepIp
     dsimp only
     let ssPrep : AppVecSockets := { ssNow with tcp := { ssNow.tcp with host := hostPrep } }
-    have hSend : iface.egress.InterfaceOf.send_tcp_ip lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
+    have hSend : iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
         udpSockMem { ifc.stack with turn := .First } ssPrep plan loopbackZeroInstant ⟨[], none⟩ =
         ok (true, { ifc.stack with ip := ip', turn := .Second }, ssSent, ⟨[frame], none⟩) := by
       exact StackEffect.Tx.SendTcpIp.run (.sent hLent hEmitIp (by rw [hPutBuf frame]; rfl))
     apply thenOk4 hSend
     rw [ite_eq_left rfl]
-  have hStep2 : iface.egress.InterfaceOf.tcp_step true lm.mem bareIpLoopbackDevice
+  have hStep2 : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifcSent loopbackZeroInstant ⟨[frame], none⟩ ssSent =
       ok (.Nothing, ifcSent, ⟨[frame], none⟩, ssSent) := by
     unfold iface.egress.InterfaceOf.tcp_step
     rw [ite_eq_left rfl]
-    have hPrep2 : tx.Stack.prepare_tcp_ip lm.mem vecTcpMemory ifcSent.stack hostAfter =
+    have hPrep2 : tx.Stack.prepare_tcp_ip lm.mem im.mem vecTcpMemory ifcSent.stack hostAfter =
         ok (.None, ifcSent.stack, hostAfter) := by
       exact (StackEffect.Tx.PrepareTcpIp.idle
         (by rw [show ifcSent.stack.last_now = 0#u64 from hQuiet.lastNow]; exact hPrepQuiet)).run
     apply thenOk3 hPrep2
     rfl
-  have hTurnLoop : iface.egress.InterfaceOf.tcp_turn_loop true lm.mem bareIpLoopbackDevice
+  have hTurnLoop : iface.egress.InterfaceOf.tcp_turn_loop true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ssNow ifc loopbackZeroInstant ⟨[], none⟩ false false =
       ok (ifcSent, ⟨[frame], none⟩, ssSent, true, .Nothing) := by
     rw [iface.egress.InterfaceOf.tcp_turn_loop]
@@ -329,7 +328,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
       (alloc.vec.Vec fictionet_layer_tcp.Owed) :=
     { ssSent.tcp with input := false, touched := true }
-  have hTcpTurn : iface.egress.InterfaceOf.tcp_turn true lm.mem bareIpLoopbackDevice
+  have hTcpTurn : iface.egress.InterfaceOf.tcp_turn true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ssNow false received =
       ok (.Nothing, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }, true) := by
     unfold iface.egress.InterfaceOf.tcp_turn
@@ -337,18 +336,18 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     dsimp only
     unfold sockets.tcp.TcpSockets.egress_done
     rw [ite_eq_left (by simp), Std.bind_ok, Bool.or_true]
-  have hTurn : iface.egress.InterfaceOf.turn true lm.mem bareIpLoopbackDevice
+  have hTurn : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ssNow (true, false) received =
       ok (.Nothing, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }, true) := by
     unfold iface.egress.InterfaceOf.turn
     cases hT : ifc.stack.turn
-    · have hFirst : tx.Stack.tcp_first lm.mem ifc.stack = ok true := by
+    · have hFirst : tx.Stack.tcp_first lm.mem im.mem ifc.stack = ok true := by
         simp only [StackEffect.Tx.tcp_first_eq]; rw [hT]
       apply thenOk hFirst
       rw [ite_eq_left rfl]
       have hStep : (if true = true then do
           let (first1, self2, device2, socket_set2, changed2) ←
-            iface.egress.InterfaceOf.tcp_turn true lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
+            iface.egress.InterfaceOf.tcp_turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
               udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ssNow false received
           ok (self2, device2, socket_set2, changed2, first1)
         else ok (ifc, ⟨[], none⟩, ssNow, received, iface.Went.Nothing)) =
@@ -356,7 +355,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
         rw [ite_eq_left rfl]; exact thenOk5 hTcpTurn rfl
       apply thenOk5 hStep
       rw [ite_eq_right (by decide : ¬ false = true)]
-    · have hFirst : tx.Stack.tcp_first lm.mem ifc.stack = ok false := by
+    · have hFirst : tx.Stack.tcp_first lm.mem im.mem ifc.stack = ok false := by
         simp only [StackEffect.Tx.tcp_first_eq]; rw [hT]
       apply thenOk hFirst
       rw [ite_eq_right (by decide : ¬ false = true)]
@@ -365,10 +364,10 @@ theorem bare_ip_loopback_egress_one_tcp_frame
       rw [ite_eq_left rfl]
       exact hTcpTurn
   have hLoop : iface.egress.InterfaceOf.egress_until_blocked_loop true true false
-      lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
+      lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss received = ok ((true, false), ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop]
-    have hLast : Stack.impl.last_now lm.mem ifc.stack = ok 0#u64 := by
+    have hLast : Stack.impl.last_now lm.mem im.mem ifc.stack = ok 0#u64 := by
       simp only [StackEffect.last_now_eq]; exact congrArg ok hQuiet.lastNow
     have hDueOk : sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory
         { ss.tcp with now := 0#u64 } 0#u64 = ok true := by
@@ -386,19 +385,19 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   have hLower := bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant
     ⟨[], none⟩ received hQuiet
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
-      lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
+      lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss received = ok ((true, false), ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     unfold iface.egress.InterfaceOf.egress_until_blocked
     apply thenOk4 hLower
     rw [ite_eq_left rfl]
     exact hLoop
   have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false
-      lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
+      lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss received = ok (true, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     unfold iface.egress.InterfaceOf.egress_for_queues
     apply thenOk4_2 hUntil
     rw [ite_eq_right (by decide : ¬ false = true)]
-  have hEgressLoop : iface.egress.InterfaceOf.egress_loop true lm.mem bareIpLoopbackDevice
+  have hEgressLoop : iface.egress.InterfaceOf.egress_loop true lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ss received true =
       ok (true, ifcSent, ⟨[frame], none⟩, { ssSent with tcp := tsDone }) := by
     unfold iface.egress.InterfaceOf.egress_loop
@@ -433,16 +432,16 @@ server/client pair on an empty `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll1SynOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) where
   synTx : BareIpLoopbackSynTxOutcome opened
-  iface1 : ifaceOn! lm R0 MB0
+  iface1 : ifaceOn! lm im
   synFrame : Slice U8
   ss1 : AppVecSockets
   ipDatagram : FictionetSpec.Ip.Ipv4Datagram
   poll1 :
-    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1)
   quiet1 : BareIpLoopbackStackQuiet iface1.stack
@@ -490,7 +489,7 @@ poll or setup premises. -/
 theorem bare_ip_loopback_tcp_poll1_syn_egress
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     Nonempty (BareIpLoopbackPoll1SynOutcome opened) := by
@@ -530,7 +529,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
         (by rw [synTx.hostAfterEq]; exact opened.hostReportsOwed) synTx.prepareQuiet
   obtain ⟨ip1, synFrame, d, hFin, hQuiet1, hFLen, hEnc, hIhl, hTot, hTos, hId, hDf, hMf, hOff,
       hTtl, hPr, hSrc, hDst, hOpts, hPay⟩ := hEgress
-  let iface1 : ifaceOn! lm R0 MB0 :=
+  let iface1 : ifaceOn! lm im :=
     { f.iface1 with stack := { f.iface1.stack with ip := ip1, turn := .Second } }
   let ss1 : AppVecSockets :=
     { ssSynced with
@@ -539,10 +538,10 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
       tcp := { ssSynced.tcp with
         host := synTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }
-  have hPoll1 : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  have hPoll1 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       f.iface1 loopbackZeroInstant ⟨[], none⟩ opened.ssConnect =
       ok (.SocketStateChanged, iface1, ⟨[synFrame], none⟩, ss1) := by
-    have hAdv : iface.InterfaceOf.advance_time lm.mem f.iface1 loopbackZeroInstant =
+    have hAdv : iface.InterfaceOf.advance_time lm.mem im.mem f.iface1 loopbackZeroInstant =
         ok (loopbackZeroInstant, f.iface1) := by
       unfold iface.InterfaceOf.advance_time
       rw [hNow0]
@@ -563,7 +562,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk hSyncCall
     apply thenOk3 hPull
-    have hRecvEmpty : iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+    have hRecvEmpty : iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem f.iface1 loopbackZeroInstant ⟨[], none⟩ { ssSynced with udp_quiet := true } =
         ok (false, f.iface1, ⟨[], none⟩, { ssSynced with udp_quiet := true }) := by
       unfold iface.ingress.InterfaceOf.receive_frames

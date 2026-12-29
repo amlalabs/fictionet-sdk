@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollNativeRefusedReason4
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -21,7 +22,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Exact native transport refusal over the reached routed state, with the packet and
 any ICMP reply recorded in the host transition. The reply goes from the address the datagram
@@ -29,15 +30,15 @@ asked for, held or only taken in. -/
 structure NativeV4RefusedRoutedPost
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (s : StackDriven.IpState im) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (h' : StackHost R MB) (owe : List StackBoundary.Frame) (left : Whole.State)
+    (h' : StackHost im) (owe : List StackBoundary.Frame) (left : Whole.State)
     (drops : List StackBoundary.Frame) : Prop where
   retained : left = { q with owed := left.owed }
   room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed False
   has_room : s.host.icmp.len.val < s.host.icmp.count.val → drops = []
   redirect : redirOf h' = redirOf s.host
-  run : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h'
+  run : v4.refused (StackEffect.Tx.ipMem im) s.host now cast p why = ok h'
   step : Whole.Step (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices left
     (.handBack4 now.val (wire p.val) (castOf cast)
       (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
@@ -54,7 +55,7 @@ structure NativeV4RefusedRoutedPost
 theorem native_v4_refused_routed
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (atClock : now = s.host.now)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
@@ -70,29 +71,29 @@ theorem native_v4_refused_routed
   have reached : (callNow now).val ≤ s.host.now.val := by
     rw [atClock, callNow_val]
     exact Nat.min_le_left _ _
-  have clockOf {room : Bool} {settled : StackHost R MB} {left drops}
-      (post : ReportRoomPost (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
+  have clockOf {room : Bool} {settled : StackHost im} {left drops}
+      (post : ReportRoomPost (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
       settled.now = s.host.now := by
     apply UScalar.eq_of_val_eq
     rw [post.clock, Nat.max_eq_right reached]
     split <;> rfl
-  have redirectOfRoom {room : Bool} {settled : StackHost R MB} {left drops}
-      (post : ReportRoomPost (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
+  have redirectOfRoom {room : Bool} {settled : StackHost im} {left drops}
+      (post : ReportRoomPost (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
       redirOf settled = redirOf s.host := by
     rw [post.host_eq]
     rfl
-  have checked {room : Bool} {settled : StackHost R MB} {left drops}
-      (post : ReportRoomPost (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
-      ReportPrefix (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val settled.icmp left drops := by
+  have checked {room : Bool} {settled : StackHost im} {left drops}
+      (post : ReportRoomPost (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops) :
+      ReportPrefix (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val settled.icmp left drops := by
     have frame := post.host_eq
     rw [clockOf post] at frame
-    have replay : ReportRoomPost (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val room
+    have replay : ReportRoomPost (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val room
         { s.host with icmp := settled.icmp } left drops := by
       rw [← frame]
       exact post
     exact .checked replay
-  have no_drops {room : Bool} {settled : StackHost R MB} {left drops}
-      (post : ReportRoomPost (ipMem R MB) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops)
+  have no_drops {room : Bool} {settled : StackHost im} {left drops}
+      (post : ReportRoomPost (ipMem im) (hostOf c e4 e6 g4 g6) s.host q now now.val room settled left drops)
       (space : s.host.icmp.len.val < s.host.icmp.count.val) : drops = [] := by
     by_contra nonempty
     have full := ((checked post).room_made hinv.routed atClock).full nonempty
@@ -102,8 +103,8 @@ theorem native_v4_refused_routed
       (retained : left = { q with owed := left.owed })
       (room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed False)
       (has_room : s.host.icmp.len.val < s.host.icmp.count.val → drops = [])
-      (h' : StackHost R MB)
-      (run : v4.refused (ipMem R MB) s.host now cast p why = ok h')
+      (h' : StackHost im)
+      (run : v4.refused (ipMem im) s.host now cast p why = ok h')
       (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } left)
       (limit_last : h'.limit.last = s.host.limit.last) (now_kept : h'.now = s.host.now)
       (same : h'.ident4 = s.host.ident4) (redirect : redirOf h' = redirOf s.host)
@@ -119,13 +120,13 @@ theorem native_v4_refused_routed
       (counted : ∀ past, ErrorsCounted s.host.limit4 now.val past → ErrorsCounted after now.val past) :
       RefusedMessage4 cfg r4 r6 left now.val (wire p.val) (castOf cast) s.host.limit4 after [] :=
     { silent := fun _ => reason, counted, routed := nofun, from_ := nofun, one := Nat.zero_le _ }
-  have hquiet (ran : v4.refused (ipMem R MB) s.host now cast p why = ok s.host)
+  have hquiet (ran : v4.refused (ipMem im) s.host now cast p why = ok s.host)
       (reason : (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) →
         Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _) :=
     hnone (by cases q; rfl) RoomMade.nil (fun _ => rfl) s.host ran hinv rfl rfl rfl rfl
       (fun _ noStale => hnothing (reason noStale) fun _ counted => counted)
-  have ran := v4_refused_runs (ipMem R MB) s.host now cast p why
-  generalize refusedIs : v4.refused (ipMem R MB) s.host now cast p why = refused at ran
+  have ran := v4_refused_runs (ipMem im) s.host now cast p why
+  generalize refusedIs : v4.refused (ipMem im) s.host now cast p why = refused at ran
   cases ran with
   | unread no =>
     exact hquiet refusedIs fun _ handed _ _ => (no ⟨handed.well_formed, handed.clean⟩).elim
@@ -135,7 +136,7 @@ theorem native_v4_refused_routed
     obtain ⟨ac, hac, _, _, hours, _, _⟩ := class4_hostTaking4 hinv hinfo cast
     have ⟨hwf, hclean, _, _, hhl, htl, _, _, _, _, hfo, _, hpr, hsrc, hdst⟩ := hinfo
     have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; unfold v4.ICMP; rfl))
-    have rated {settled : StackHost R MB} {left : Whole.State} {limit : icmp.Limit}
+    have rated {settled : StackHost im} {left : Whole.State} {limit : icmp.Limit}
         (ready : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := settled } left)
         (bounded : limit.tokens.val ≤ 10) :
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { settled with limit4 := limit } } left :=
@@ -165,7 +166,7 @@ theorem native_v4_refused_routed
         exact ⟨room, _, left, drops, replay, .of_routed kept (by rw [replay.state_eq]; exact hinv.six.held_assigned),
           kept.path_room4 h.source⟩)
     rw [← refusedIs] at answer
-    generalize hran : v4.refused (ipMem R MB) s.host now cast p why = result at answer
+    generalize hran : v4.refused (ipMem im) s.host now cast p why = result at answer
     cases answer with
     | silent stays =>
       refine hquiet hran fun noStale handed _ _ => ?_
@@ -227,7 +228,7 @@ theorem native_v4_refused_routed
               unfold v4HeaderLen; omega
             checksum_ok := hdg.well_formed.fields.checksum_ok }
       have hquote : Icmp4Quote (datagram4 (wire p.val)) (wire whole.val) := hdslice_w ▸ quoted.quote
-      have routed : Host.next_hop4_for_at (ipMem R MB) host1 h.destination h.source 0#u8 host1.now = ok hop := by
+      have routed : Host.next_hop4_for_at (ipMem im) host1 h.destination h.source 0#u8 host1.now = ok hop := by
         have run := hinv1.reading.1.next_hop4_run h.destination h.source 0#u8 host1.now
         convert run using 2
         rw [← hopIs]

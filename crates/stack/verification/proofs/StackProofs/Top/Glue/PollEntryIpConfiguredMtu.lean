@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredInv
 bounds used by bare-IP egress. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue IpLayerSend FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -13,23 +14,23 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-structure IpEgressMtu (mtu : Usize) (ip : StackDriven.IpState R MB) : Prop where
+structure IpEgressMtu (mtu : Usize) (ip : StackDriven.IpState im) : Prop where
   device : ip.host.config.mtu = mtu
   ipv6 : IpLayerPmtu.hostMtu6 ip.host ≤ mtu.val
   payload : IpPayloadFitsMtu ip
 
-theorem IpEgressMtu.of_ipInv {mtu : Usize} {ip : StackDriven.IpState R MB}
+theorem IpEgressMtu.of_ipInv {mtu : Usize} {ip : StackDriven.IpState im}
     {c e4 e6 g4 g6 q}
-    (live : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q)
+    (live : IpInv (StackEffect.Tx.ipMem im) c e4 e6 g4 g6 ip q)
     (fixed : ip.host.config.mtu = mtu) :
     IpEgressMtu mtu ip := by
   refine ⟨fixed, ?_, IpPayloadFitsMtu.of_ipInv live⟩
   rw [← fixed, live.cfgEq, ← live.pmax.mtu6_eq]
   exact live.pmax.mtu6_le
 
-theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState R MB}
+theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState im}
     {c e4 e6 r4 r6 g4 g6 q}
     (live : IpConfiguredInv c e4 e6 r4 r6 g4 g6 ip q)
     (fixed : ip.host.config.mtu = mtu) :
@@ -43,7 +44,7 @@ theorem IpEgressMtu.of_configuredInv {mtu : Usize} {ip : StackDriven.IpState R M
 /-- The actual cache refresh establishes both output bounds from the
 configured device MTU and the IPv6 link MTU. -/
 theorem IpConfiguredPostCommit.keeps_ipEgressMtu
-    {mtu : Usize} {before out : stackOn! lm R MB}
+    {mtu : Usize} {before out : stackOn! lm im}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
     (start : IpEgressMtu mtu before.ip) :
@@ -61,9 +62,9 @@ theorem IpConfiguredPostCommit.keeps_ipEgressMtu
 
 /-- Changing the acquisition flag leaves the egress MTU facts intact. -/
 theorem IpEgressMtu.set_acquiring4
-    {mtu : Usize} {before after : StackDriven.IpState R MB} {active : Bool}
+    {mtu : Usize} {before after : StackDriven.IpState im} {active : Bool}
     (start : IpEgressMtu mtu before)
-    (run : Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) before active = ok after) :
+    (run : Ip.set_acquiring4 (StackEffect.Tx.ipMem im) before active = ok after) :
     IpEgressMtu mtu after := by
   cases active <;> cases Library.ok_inj run <;> exact ⟨start.device, start.ipv6, start.payload⟩
 

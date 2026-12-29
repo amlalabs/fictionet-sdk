@@ -10,6 +10,7 @@ what its table holds. A new interface has it (`installedContextRoutes_of_iface_n
 that can change them: `configure` or `poll`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -19,7 +20,7 @@ namespace StackGlue.Poll
 
 section RouteLifecycleActions
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
 
 /-- `InterfaceOf.new` starts with empty context routes and empty installed
 static routes, establishing `InstalledContextRoutes` unconditionally. -/
@@ -27,8 +28,8 @@ theorem installedContextRoutes_of_iface_new
     {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     InstalledContextRoutes s := by
   have hEmptyCtx := emptyContextRoutes_of_iface_new ifaceNew
   have hEmptyIp := ipNativeEmptyRoutes_iff_lens_zero.1 (ipNativeEmptyRoutes_of_iface_new ifaceNew)
@@ -41,7 +42,7 @@ theorem installedContextRoutes_of_iface_new
 /-- Any operation preserving `SameSettled` and `cx` preserves
 `InstalledContextRoutes`. -/
 theorem InstalledContextRoutes.of_same
-    {s s' : ifaceOn! lm R MB}
+    {s s' : ifaceOn! lm im}
     (h : InstalledContextRoutes s)
     (hSame : SameSettled s.stack.ip s'.stack.ip)
     (hCx : s'.cx = s.cx) :

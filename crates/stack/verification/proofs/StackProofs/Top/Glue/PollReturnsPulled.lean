@@ -28,7 +28,7 @@ private theorem limited_pull {link next : p.link.State} {now : U64} {a}
   rw [← limit]
 
 private theorem limited_drain {U : Type} {upper : Upper U} {now : U64} {free : p.link.State}
-    {ip : StackDriven.IpState p.R p.MB} {u : U} {out} (run : DrainRun upper now free ip u out) :
+    {ip : StackDriven.IpState p.ip} {u : U} {out} (run : DrainRun upper now free ip u out) :
     ∀ link, unboundedReceive link = free → ∃ last, DrainRun upper now link ip u (last, out.2) := by
   induction run with
   | stop pull =>
@@ -48,7 +48,7 @@ private theorem limited_drain {U : Type} {upper : Upper U} {now : U64} {free : p
 
 /-- The same loop from a Link whose first pull is the same. -/
 private theorem drain_first {U : Type} {upper : Upper U} {now : U64} {link other : p.link.State}
-    {ip : StackDriven.IpState p.R p.MB} {u : U} {out} (same : linkPull link now = linkPull other now)
+    {ip : StackDriven.IpState p.ip} {u : U} {out} (same : linkPull link now = linkPull other now)
     (run : DrainRun upper now other ip u out) : DrainRun upper now link ip u out := by
   cases run with
   | stop pull => exact .stop (same.trans pull)
@@ -58,7 +58,7 @@ private theorem drain_first {U : Type} {upper : Upper U} {now : U64} {link other
 /-- **The loop over Link's notices returns from any state inside a poll.** -/
 theorem PublicPollAt.notices_return {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {U : Type}
     {upper : Upper U} {K : U → Prop} (above : UpperTold upper K) {u : U} (told : K u) :
-    ∃ after u', Stack.drain_link_up p.link.mem upper before.ifaceState.stack u = ok (after, u') ∧ K u' := by
+    ∃ after u', Stack.drain_link_up p.link.mem p.ip.mem upper before.ifaceState.stack u = ok (after, u') ∧ K u' := by
   have hands : HandsOff (fun link h => ∃ l, m.base.link.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
     rw [m.base.linkRel]
@@ -82,7 +82,7 @@ theorem PublicPollAt.notices_return {before : p.State} {m : PublicModel p} (at_ 
     obtain ⟨_, _, u', run, kept⟩ := free
     obtain ⟨_, run⟩ := limited_drain run _ rfl
     exact ⟨_, _, u', run, kept⟩
-  have due : ∀ s : stackOn! p.link p.R p.MB, ∃ s', Stack.sync_link_due p.link.mem s = ok s' := by
+  have due : ∀ s : stackOn! p.link p.ip, ∃ s', Stack.sync_link_due p.link.mem p.ip.mem s = ok s' := by
     intro s; unfold Stack.sync_link_due; split <;> exact ⟨_, rfl⟩
   obtain ⟨after, dueRun⟩ := due { before.ifaceState.stack with link := last, ip := final }
   refine ⟨after, u', ?_, kept⟩

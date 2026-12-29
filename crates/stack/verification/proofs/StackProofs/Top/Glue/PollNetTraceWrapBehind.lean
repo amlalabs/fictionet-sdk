@@ -9,6 +9,7 @@ import IpLayer.Top.NotOwnAnswer6
 This holds of every `wrap` that returns, whatever state IP is in. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_interface_datagrams fictionet_interface_packets
 open StackEffect.Tx (ipMem)
 
@@ -114,20 +115,20 @@ theorem ip_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Me
       cases (Library.ok_pair_inj hW6).2
       exact drop_more (ipv6_write_behind hw) (six _ hDst)
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A ready header toward an IPv6 address has the 40 octets of IPv6's. -/
 theorem ip_ready_header_six {host : _} {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (ready : Host.header_for (ipMem R MB) host rq = ok (.Now hd)) {d : Std.Array U8 16#usize}
+    (ready : Host.header_for (ipMem im) host rq = ok (.Now hd)) {d : Std.Array U8 16#usize}
     (six : rq.destination = .V6 d) : 40 ≤ hd.len.val := by
-  cases (IpEffect.header_for_effect (ipMem R MB) _ _ _).mp ready with
+  cases (IpEffect.header_for_effect (ipMem im) _ _ _).mp ready with
   | v6 _ _ header =>
     cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
     | now => change 40 ≤ (v6.HEADER : Usize).val; unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; scalar_tac
   | v6Refused _ found =>
-    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp found with
+    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp found with
     | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
+      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
         | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
@@ -135,9 +136,9 @@ theorem ip_ready_header_six {host : _} {rq : IpSend U32 Unit} {hd : layer.Header
 
 /-- A header the layer gives now is the host's own answer. -/
 theorem ip_header_ready {ip : _} {rq : IpSend U32 Unit} {head : layer.Header (Frame U32)}
-    (header : (StackDriven.Prepare.ipTakes R MB).LayerInst.header ip rq = ok (.Now head, ip)) :
-    Host.header_for (ipMem R MB) ip.host rq = ok (.Now head) := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (ipMem R MB) ip rq = _ at header
+    (header : (StackDriven.Prepare.ipTakes im).LayerInst.header ip rq = ok (.Now head, ip)) :
+    Host.header_for (ipMem im) ip.host rq = ok (.Now head) := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (ipMem im) ip rq = _ at header
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
   obtain ⟨_, read, header⟩ := Library.bind_ok_inv header
   rw [read, (Library.ok_pair_inj header).1]
@@ -145,8 +146,8 @@ theorem ip_header_ready {ip : _} {rq : IpSend U32 Unit} {head : layer.Header (Fr
 /-- What IP was given behind the header it announced is in the packet it wrote, behind that header. -/
 theorem ip_wrap_keeps_body {ip ip' : _} {now : U64} {rq : IpSend U32 Unit} {out out' : Slice U8}
     {head : layer.Header (Frame U32)}
-    (header : (StackDriven.Prepare.ipTakes R MB).LayerInst.header ip rq = ok (.Now head, ip))
-    (ran : (StackDriven.Prepare.ipTakes R MB).LayerInst.wrap ip now rq out = ok (ip', out')) :
+    (header : (StackDriven.Prepare.ipTakes im).LayerInst.header ip rq = ok (.Now head, ip))
+    (ran : (StackDriven.Prepare.ipTakes im).LayerInst.wrap ip now rq out = ok (ip', out')) :
     out'.val.drop head.len.val = out.val.drop head.len.val := by
   have read := ip_header_ready header
   exact ip_wrap_behind ran (ip_ready_header_least_length read) fun _ six => ip_ready_header_six read six

@@ -15,6 +15,7 @@ import StackProofs.Top.Glue.PollNetTraceReachedClocked
 The step writes the clocks alone, so the model stays as it is. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -38,7 +39,7 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept texts, .same time rfl rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
-theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : ifaceOn! lm R MB} {timestamp : time.Instant}
+theorem MaintenanceClock.unlimited {im : IpMemory} {before timed : ifaceOn! lm im} {timestamp : time.Instant}
     (clock : MaintenanceClock before timestamp timed) :
     MaintenanceClock { before with stack := unlimitedStack before.stack } timestamp
       { timed with stack := unlimitedStack timed.stack } := by

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 host with the source among its own. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -14,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The operative view keeps only the active Redirect among IPv4 routes. -/
 theorem noStaleRoute4_staticRoutePathView
@@ -34,7 +35,7 @@ theorem noStaleRoute4_staticRoutePathView
 theorem IpNativeEvolvedInv.sender_firstHop4
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
     {selected : Option U32} {clock : U64}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)

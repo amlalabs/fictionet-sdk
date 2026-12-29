@@ -12,6 +12,7 @@ import IpLayer.Top.NotOwnAnswer6
 /-! The IP header and wrap receipts used by a prepared transport send. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ipLayer ipTakes)
 open StackEffect.Tx (ipMem)
@@ -22,28 +23,28 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- An IP offer supplies the same header before wrapping and requires no
 extra padding on either medium. -/
-theorem ip_ready_header_state {ip next : StackDriven.IpState R MB}
+theorem ip_ready_header_state {ip next : StackDriven.IpState im}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    (ready : (ipLayer R MB).header ip request = ok (.Now header, next)) :
+    (ready : (ipLayer im).header ip request = ok (.Now header, next)) :
     next = ip ∧ header.least = 0#usize := by
-  obtain ⟨unchanged, zero⟩ := IpLayerPads.ready_header_state (ipMem R MB) ip next request header ready
+  obtain ⟨unchanged, zero⟩ := IpLayerPads.ready_header_state (ipMem im) ip next request header ready
   exact ⟨unchanged, UScalar.eq_of_val_eq zero⟩
 
 /-- A ready IP header cannot change a supported IPv4 destination into
 an IPv6 next hop. A supported IPv6 destination already enables IPv6. -/
 theorem ip_ready_next_hop_enabled
-    {s : stackOn! lm R MB} {ip : StackDriven.IpState R MB}
+    {s : stackOn! lm im} {ip : StackDriven.IpState im}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (carried : fictionet_layer_link.Link.supports_family lm.mem s.link request.destination = ok true)
-    (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
+    (ready : (ipLayer im).header s.ip request = ok (.Now header, ip)) :
     ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
   cases family : request.destination with
   | V4 _ =>
-    obtain ⟨_, hop⟩ := IpLayerPads.ipv4_header_hop (ipMem R MB) s.ip ip request header family ready
+    obtain ⟨_, hop⟩ := IpLayerPads.ipv4_header_hop (ipMem im) s.ip ip request header family ready
     simp [LinkEffect.v6DisabledHop, hop]
   | V6 _ =>
     intro disabled
@@ -66,15 +67,15 @@ private theorem ipv6_route_loop_returns_v6
     (destination : U128) (now : U64)
     (rows : Slice fictionet_layer_ip.Cidr6) :
     ∀ (index : Usize) (address : addresses.Address),
-      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount first routes
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem im) cfg count routeCount first routes
         destination now rows index = ok (some address) → ∃ octets, address = .V6 octets := by
   suffices ∀ (index : Usize) (result : Option addresses.Address),
-      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem R MB) cfg count routeCount first routes
+      fictionet_layer_ip.Host.next_hop6_at_loop (ipMem im) cfg count routeCount first routes
         destination now rows index = ok result →
       ∀ address, result = some address → ∃ octets, address = .V6 octets by
     intro index address run
     exact this index (some address) run address rfl
-  apply fictionet_layer_ip.Host.next_hop6_at_loop.fixpoint_induct (ipMem R MB)
+  apply fictionet_layer_ip.Host.next_hop6_at_loop.fixpoint_induct (ipMem im)
     cfg count routeCount first routes destination now rows
     (motive := fun loop => ∀ index result, loop index = ok result →
       ∀ address, result = some address → ∃ octets, address = .V6 octets)
@@ -104,9 +105,9 @@ private theorem ipv6_route_loop_returns_v6
         · cases Library.ok_inj run
         · exact ipv6_address_some run
 
-private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState R MB} {destination : U128}
+private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState im} {destination : U128}
     {address : addresses.Address}
-    (run : fictionet_layer_ip.Host.next_hop6 (ipMem R MB) ip.host destination =
+    (run : fictionet_layer_ip.Host.next_hop6 (ipMem im) ip.host destination =
       ok (some address)) : ∃ octets, address = .V6 octets := by
   unfold fictionet_layer_ip.Host.next_hop6 fictionet_layer_ip.Host.next_hop6_at at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -124,25 +125,25 @@ private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState R MB} {destinati
 /-- A ready IPv6 header keeps the destination's address family at its
 next hop, including a selected static route or a cached gateway. -/
 theorem ip_ready_v6_next_hop
-    {ip next : StackDriven.IpState R MB} {request : IpSend U32 Unit}
+    {ip next : StackDriven.IpState im} {request : IpSend U32 Unit}
     {header : layer.Header (Frame U32)} {destination : Std.Array U8 16#usize}
     (family : request.destination = .V6 destination)
-    (ready : (ipLayer R MB).header ip request = ok (.Now header, next)) :
+    (ready : (ipLayer im).header ip request = ok (.Now header, next)) :
     ∃ octets, header.requested.next_hop = .V6 octets := by
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) ip request = _ at ready
+    (ipMem im) ip request = _ at ready
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
   obtain ⟨answer, read, returned⟩ := Library.bind_ok_inv ready
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj returned
-  cases (IpEffect.header_for_effect (ipMem R MB) _ _ _).mp read with
+  cases (IpEffect.header_for_effect (ipMem im) _ _ _).mp read with
   | unspecified v4 _ _ _ _ _ | held v4 _ _ _ _ _ | anyIp v4 _ _ _ _ _ _ =>
     rw [family] at v4
     cases v4
   | v6 _ hop prepared =>
     cases IpEffect.header_to_to_run prepared
-    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp hop with
+    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp hop with
     | fits route _ _ =>
-      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
+      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
         | unspecified _ _ read => exact ipv6_route_returns_v6 read
@@ -151,30 +152,30 @@ theorem ip_ready_v6_next_hop
           cases found with
           | held _ read | anyIp _ _ read => exact ipv6_route_returns_v6 read
   | v6Refused _ hop =>
-    cases (IpEffect.hop6_for_effect (ipMem R MB) _ _ _ _).mp hop with
+    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp hop with
     | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
+      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
         | lookup _ _ found => cases found with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 theorem ip_ready_next_hop_disabled
-    {s : stackOn! lm R MB} {ip : StackDriven.IpState R MB}
+    {s : stackOn! lm im} {ip : StackDriven.IpState im}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (disabled : LinkEffect.v6DisabledHop s.link request.destination)
-    (ready : (ipLayer R MB).header s.ip request = ok (.Now header, ip)) :
+    (ready : (ipLayer im).header s.ip request = ok (.Now header, ip)) :
     LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
   obtain ⟨⟨_, family⟩, small⟩ := disabled
   exact ⟨ip_ready_v6_next_hop family ready, small⟩
 
 /-- The native payload limits include enough room for a header of either
 IP family within the device MTU. -/
-def IpPayloadFitsMtu (ip : StackDriven.IpState R MB) : Prop :=
+def IpPayloadFitsMtu (ip : StackDriven.IpState im) : Prop :=
   20 + ip.host.payload_max.1.val ≤ ip.host.config.mtu.val ∧
   40 + ip.host.payload_max.2.val ≤ ip.host.config.mtu.val
 
 theorem IpPayloadFitsMtu.of_payloadMax
-    {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
+    {ip : StackDriven.IpState im} {cfg e4 e6 g4 g6 q}
     (cfgEq : ip.host.config = cfg) (floor : 576 ≤ cfg.mtu.val)
     (pmax : IpLayerSend.PayloadMax cfg e4 e6 g4 g6 ip q) :
     IpPayloadFitsMtu ip := by
@@ -185,8 +186,8 @@ theorem IpPayloadFitsMtu.of_payloadMax
   omega
 
 theorem IpPayloadFitsMtu.of_ipInv
-    {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
-    (live : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 ip q) :
+    {ip : StackDriven.IpState im} {cfg e4 e6 g4 g6 q}
+    (live : IpLayerSend.IpInv (ipMem im) cfg e4 e6 g4 g6 ip q) :
     IpPayloadFitsMtu ip := by
   refine IpPayloadFitsMtu.of_payloadMax live.cfgEq ?_ live.pmax
   have configFloor := live.cfgOk.mtu_ge
@@ -195,11 +196,11 @@ theorem IpPayloadFitsMtu.of_ipInv
 /-- The outgoing payload and the native header fit the Link MTU on bare IP. -/
 theorem bare_ip_offer_fits_link_of_payload_bounds
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm im T B G C O X U P Rows Addr}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (payload : IpPayloadFitsMtu s.stack.ip)
-    (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
+    (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
     ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop := by
   obtain ⟨mtu4, mtu6⟩ := own.ip_fits_link medium
   have mtu : (LinkEffect.sendMtu s.stack.link header.requested.next_hop).val = s.stack.ip.host.config.mtu.val := by
@@ -216,30 +217,30 @@ theorem bare_ip_offer_fits_link_of_payload_bounds
 /-- A full static IP relation supplies the payload bounds for a bare-IP offer. -/
 theorem bare_ip_offer_fits_link
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm im T B G C O X U P Rows Addr}
     {cfg e4 e6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
-    (ip : IpLayerSend.IpInv (ipMem R MB) cfg e4 e6 g4 g6 s.stack.ip q)
-    (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
+    (ip : IpLayerSend.IpInv (ipMem im) cfg e4 e6 g4 g6 s.stack.ip q)
+    (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
     ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop :=
   bare_ip_offer_fits_link_of_payload_bounds own medium (IpPayloadFitsMtu.of_ipInv ip) ready
 
 /-- The live IP header law supplies the length of the wrap returned on
 the transport's borrowed packet. -/
 theorem ip_live_wrap_length
-    {ip prepared next : StackDriven.IpState R MB} {tick : U64}
+    {ip prepared next : StackDriven.IpState im} {tick : U64}
     {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     {packet wire : Slice U8}
-    {IE IF IU IW IN IQ IA : Type} {api : Machines.Calls.Api (StackDriven.IpState R MB) IQ IA}
+    {IE IF IU IW IN IQ IA : Type} {api : Machines.Calls.Api (StackDriven.IpState im) IQ IA}
     {rfc : Machines.Rfc IE IF IU IW IN}
     {reading bound back backUp rel sized sizedDown waits arrival logs history}
-    (spec : Machines.Calls.MeetsRfc (ipTakes R MB) api rfc
+    (spec : Machines.Calls.MeetsRfc (ipTakes im) api rfc
       reading bound back backUp rel sized sizedDown waits arrival)
     (live : rel ip logs history)
-    (preparedHeader : (ipLayer R MB).header ip request = ok (.Now header, prepared))
+    (preparedHeader : (ipLayer im).header ip request = ok (.Now header, prepared))
     (fits : header.len.val ≤ packet.length)
     (size : sized request (packet.length - header.len.val))
-    (wrapped : (ipLayer R MB).wrap prepared tick request packet = ok (next, wire)) :
+    (wrapped : (ipLayer im).wrap prepared tick request packet = ok (next, wire)) :
     wire.length = packet.length := by
   obtain ⟨answer, staged, actual, _, _, ready, _⟩ := spec.header request live
   obtain ⟨rfl, sameState⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans preparedHeader))

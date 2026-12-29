@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
 import TcpLayer.Top.Calls.Status
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The end of a TCP connection on the bare-IP loopback
 

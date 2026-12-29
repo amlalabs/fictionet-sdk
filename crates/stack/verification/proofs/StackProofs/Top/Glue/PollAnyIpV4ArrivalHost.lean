@@ -14,6 +14,7 @@ the stack takes that in and accepts the datagram's source. With nothing taken in
 one there was. Else it is `.taken`, with the address and the clock at which the routes take it in. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerSix IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -24,22 +25,22 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q q' : Whole.State} {st : IpEvolvedState}
+  {s : StackDriven.IpState im} {q q' : Whole.State} {st : IpEvolvedState}
 
 /-- What the stack takes in for the IPv4 datagram `p`. -/
-def takenFor4 (host : StackDifftest.StackHost R MB) (p : List UInt8) : TakenAddress :=
+def takenFor4 (host : StackDifftest.StackHost im) (p : List UInt8) : TakenAddress :=
   (ipAdmissionView host).arrivesFor4 (wireSource4 p) (wireDestination4 p)
 
 /-- The configured host, with what the stack takes in for the IPv4 datagram `p` among its own. -/
 def hostTaking4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (host : StackDifftest.StackHost R MB) (p : List UInt8) : HostConfig :=
+    (host : StackDifftest.StackHost im) (p : List UInt8) : HostConfig :=
   hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 host p)
 
 /-- Only an IPv4 address is taken in for an IPv4 datagram: its destination, not held, with its
 source none of the host's own unless the host talks to itself. -/
-theorem takenFor4_named {host : StackDifftest.StackHost R MB} {p : List UInt8} :
+theorem takenFor4_named {host : StackDifftest.StackHost im} {p : List UInt8} :
     (takenFor4 host p).v6 = none ∧ ((takenFor4 host p).v4 = none → takenFor4 host p = {}) ∧
     ∀ d, (takenFor4 host p).v4 = some d → d = wireDestination4 p ∧
       (ipAdmissionView host).takes4 d = true ∧ (ipAdmissionView host).holds4 d = false ∧
@@ -58,7 +59,7 @@ theorem takenFor4_named {host : StackDifftest.StackHost R MB} {p : List UInt8} :
 
 /-- The stack's reading under the routed invariant. -/
 theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
+    IpAdmissionReads (ipMem im) s.host (ipAdmissionView s.host) ∧
     (ipAdmissionView s.host).config = c ∧
     (ipAdmissionView s.host).addresses4 = e4 ∧
     (ipAdmissionView s.host).tried4 = r4 := by
@@ -97,7 +98,7 @@ theorem class4_words (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Lis
     {source destination : U32} (from_ : source.val = v4Src p) (to_ : destination.val = v4Dst p)
     (link : fictionet_interface_packets.LinkCast) :
     let cfg := hostTaking4 c e4 e6 g4 g6 s.host p
-    ∃ cast, v4.Host.addressed4 (ipMem R MB) s.host source destination link = ok cast ∧
+    ∃ cast, v4.Host.addressed4 (ipMem im) s.host source destination link = ok cast ∧
       cast ≠ .Acquiring ∧ (cast ≠ .Not ↔ Addressed4 cfg p (castOf link)) ∧
       (cast = .Ours ↔ Addressed4 cfg p (castOf link) ∧ cfg.local4 (destination4 p) = true ∧ link ≠ .Broadcast) ∧
       (cast = .Broadcast ↔ Addressed4 cfg p (castOf link) ∧ IsBcast4 e4 destination ∧ ¬ IsLocal4 e4 destination) ∧
@@ -116,7 +117,7 @@ theorem class4_hostTaking4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     (link : fictionet_interface_packets.LinkCast) :
     let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
-    ∃ cast, v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok cast ∧
+    ∃ cast, v4.Host.addressed4 (ipMem im) s.host header.source header.destination link = ok cast ∧
       cast ≠ .Acquiring ∧ (cast ≠ .Not ↔ Addressed4 cfg (wire p.val) (castOf link)) ∧
       (cast = .Ours ↔ Addressed4 cfg (wire p.val) (castOf link) ∧
         cfg.local4 (destination4 (wire p.val)) = true ∧ link ≠ .Broadcast) ∧
@@ -254,7 +255,7 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
       rw [host]; exact .of_step step
 
 /-- With `any_ip` off nothing is taken in. -/
-theorem takenFor4_off {host : StackDifftest.StackHost R MB} (off : host.config.any_ip = false)
+theorem takenFor4_off {host : StackDifftest.StackHost im} (off : host.config.any_ip = false)
     (p : List UInt8) : takenFor4 host p = {} := by
   refine takenFor4_named.2.1 (Option.eq_none_iff_forall_ne_some.mpr fun d named => ?_)
   obtain ⟨_, takes, _, _⟩ := takenFor4_named.2.2 d named
@@ -263,7 +264,7 @@ theorem takenFor4_off {host : StackDifftest.StackHost R MB} (off : host.config.a
 
 /-- What is known of an address taken in for a datagram: it is the datagram's destination, a
 unicast address, not held, and no broadcast address of the host. -/
-theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8} {d : U32}
+theorem takenFor4_unicast {host : StackDifftest.StackHost im} {p : List UInt8} {d : U32}
     (named : (takenFor4 host p).v4 = some d) :
     d = wireDestination4 p ∧ unicastSource4 d = true ∧
       bcast4 (ipAdmissionView host).addresses4 d = false := by
@@ -280,7 +281,7 @@ theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8}
     · cases named
 
 /-- The host sends from it, too, as long as its clock and its routes stay. -/
-theorem takenFor4_sent {s1 : StackDriven.IpState R MB} {q1 : Whole.State}
+theorem takenFor4_sent {s1 : StackDriven.IpState im} {q1 : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (inv1 : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1)
     (still : r4 = [] ∨ s1.host.now = s.host.now) {p : List UInt8} {d : U32}
@@ -326,7 +327,7 @@ theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Sli
     {link : fictionet_interface_packets.LinkCast} {d : U32}
     (named : (takenFor4 s.host (wire p.val)).v4 = some d)
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) (castOf link)) :
-    v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok .Ours ∧
+    v4.Host.addressed4 (ipMem im) s.host header.source header.destination link = ok .Ours ∧
       link ≠ .Broadcast := by
   obtain ⟨cast, run, nonAcquiring, accepted, ours, broadcast, multicast⟩ := class4_hostTaking4 inv info link
   obtain ⟨is, _, _, _⟩ := takenFor4_named.2.2 d named

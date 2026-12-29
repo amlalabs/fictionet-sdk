@@ -2,7 +2,6 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Top.Glue.PollReturnsWhole
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
-import StackProofs.Lemmas.StandardMessages
 
 /-! # A device with a peer, for the wrong stacks
 
@@ -11,6 +10,7 @@ something, it gives back what `answer` says. The networks here have the sockets 
 loopback run and this device, on bare IP or on Ethernet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -146,7 +146,7 @@ theorem tookAll_silent (s : PeerState) (idle : s.pending = none) (frames : List 
 /-! ## Networks -/
 
 /-- A network of the crate's own memories on a device. -/
-abbrev OnNet {D : Type} (driver : device.Device D) : PublicProfile := .owned 7172#usize standardMessages driver .Off
+abbrev OnNet {D : Type} (driver : device.Device D) : PublicProfile := .owned .owned driver .Off
 
 abbrev PeerNet (caps : device.DeviceCapabilities) (answer : List U8 → List (Slice U8)) : PublicProfile := OnNet (peer caps answer)
 
@@ -162,13 +162,15 @@ frames of 1514 octets. -/
 def onNet {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas} {D : Type} {driver : device.Device D} {i : Net.Iface}
     {ss : Net.Sockets} (start : PublicNetStart Net (rest i ss)) (dev : D)
     (address : Option (Std.Array U8 6#usize)) {fresh : (OnNet driver).Iface}
-    (made : iface.InterfaceOf.new 7172#usize standardMessages _root_.Link.Calls.LinkMemory.owned.mem driver arenas address start.linkSources start.ports start.ipv4Ids dev start.now =
+    (made : iface.InterfaceOf.new _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem driver arenas StackEffect.sampleIp address start.linkSources start.ports start.ipv4Ids 1500#usize dev start.now =
       ok (some fresh, dev)) : PublicNetStart (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) where
   address := address
   linkArenas := arenas
+  ipArenas := StackEffect.sampleIp
   linkSources := start.linkSources
   ports := start.ports
   ipv4Ids := start.ipv4Ids
+  packetBytes := 1500#usize
   device := dev
   now := start.now
   fresh := fresh
@@ -188,6 +190,7 @@ def onNet {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas} {D : Type} {drive
   udpEntries := start.udpEntries
   caps := start.caps
   ifaceNew := made
+  waiting := StackEffect.sampleIp_waiting
   limited := interface_set_receive_limit _ _
   tcpNew := start.tcpNew
   installed := start.installed
@@ -199,7 +202,7 @@ theorem peer_poll_returns {initial final : (PeerNet caps answer).State} (start :
     (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
     (PublicAsk.poll timestamp : PublicAsk (PeerNet caps answer)).Returns final :=
   public_net_calls_return start calls _
-    ⟨addressesSet_owned _ _ _ .Off, _, _, peer_receives, peer_sends _, trivial⟩
+    ⟨addressesSet_owned _ _ .Off, _, _, peer_receives, peer_sends _, trivial⟩
 
 end
 

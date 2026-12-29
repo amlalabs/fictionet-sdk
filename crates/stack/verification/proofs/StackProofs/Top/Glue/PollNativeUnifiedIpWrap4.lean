@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 /-! IPv4 wrapping, ordered route selection and Redirect retirement on unified IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerQueue IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The actual wrapped bytes and ordered IPv4 route are recorded at their
 respective native clocks, keeping the quiet-event tail from `l₀`. -/
@@ -24,16 +25,16 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es selected, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out' es selected, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
@@ -114,15 +115,15 @@ theorem IpNativeUnifiedAt.wrap_v4
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es selected, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out' es selected, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧

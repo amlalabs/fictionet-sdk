@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeIpIngress
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback TCP second poll: SYN ingress, SYN-ACK egress, and crossing witness
 
@@ -20,17 +19,17 @@ Proves:
    + SYN-ACK egress) with zero caller setup or poll premises. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -116,7 +115,7 @@ theorem ack_frame_answers_at_once {host : AppVecTcpHost} {pkt : Slice U8} {d : F
 /-- Reusable bare-IP loopback `receive_frames` step for a single queued
 unfragmented 20-byte-header IPv4+TCP frame (`192.0.2.1 -> 192.0.2.1`). -/
 theorem bare_ip_loopback_receive_one_tcp_frame
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets) (pkt : Slice U8)
     (d : FictionetSpec.Ip.Ipv4Datagram) (arr : Arrived) (t' : AppVecTcpHost)
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hCountNz : ss.tcp.count ≠ 0#usize)
@@ -136,7 +135,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
       Tcp.take_with_mtu vecTcpMemory ss.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
         .Taken false 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
-    iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+    iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (true, ifc, ⟨[], none⟩,
         { ss with
@@ -150,7 +149,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
       arrived_changed := true }
   have hIfcEta :
       ({ now := ifc.now, cx := ifc.cx, changed := ifc.changed, stack := ifc.stack } :
-        ifaceOn! lm R0 MB0) = ifc := rfl
+        ifaceOn! lm im) = ifc := rfl
   unfold iface.ingress.InterfaceOf.receive_frames
   rw [iface.ingress.InterfaceOf.receive_frames_loop]
   apply thenOk2 (a := some pkt) (b := ({ queue := [pkt], pending := none } : BareIpLoopbackState)) rfl
@@ -171,7 +170,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
 structure BareIpLoopbackPoll2SynAckOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -189,12 +188,12 @@ structure BareIpLoopbackPoll2SynAckOutcome
   cliEdgeVal : cliEdge64.val = cliNext64.val + 8192
   synAckTx :
     BareIpLoopbackSynAckTxOutcome opened p1.synTx serverSynRcvd cliIss64 cliNext64 cliEdge64
-  iface2 : ifaceOn! lm R0 MB0
+  iface2 : ifaceOn! lm im
   synAckFrame : Slice U8
   ss2 : AppVecSockets
   ipDatagram : FictionetSpec.Ip.Ipv4Datagram
   poll2 :
-    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+    iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p1.iface1 loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1 =
       ok (.SocketStateChanged, iface2, ⟨[synAckFrame], none⟩, ss2)
   quiet2 : BareIpLoopbackStackQuiet iface2.stack
@@ -239,7 +238,7 @@ structure BareIpLoopbackPoll2SynAckOutcome
 theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16}
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
@@ -335,7 +334,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     synAckTx.prepareQuiet
   obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress
-  let iface2 : ifaceOn! lm R0 MB0 :=
+  let iface2 : ifaceOn! lm im :=
     { p1.iface1 with stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
   let ss2 : AppVecSockets :=
     { ssRx with
@@ -344,10 +343,10 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       tcp := { ssRx.tcp with
         host := synAckTx.hostAfter, now := 0#u64, input := false,
         touched := false, called := false, reported := false } }
-  have hPoll2 : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  have hPoll2 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p1.iface1 loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1 =
       ok (.SocketStateChanged, iface2, ⟨[synAckFrame], none⟩, ss2) := by
-    have hAdv : iface.InterfaceOf.advance_time lm.mem p1.iface1 loopbackZeroInstant =
+    have hAdv : iface.InterfaceOf.advance_time lm.mem im.mem p1.iface1 loopbackZeroInstant =
         ok (loopbackZeroInstant, p1.iface1) := by
       unfold iface.InterfaceOf.advance_time
       rw [p1.iface1Now]

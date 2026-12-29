@@ -10,6 +10,7 @@ recorded sequence of public calls. Each TCP handle has the tag `add_tcp` gave
 it: tags are never zero, and the Rust type has no public constructor. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 
 set_option autoImplicit false
@@ -18,12 +19,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- The clock facts of an interface and the soundness of its TCP host, which a
 poll needs to keep the TCP table ready. -/

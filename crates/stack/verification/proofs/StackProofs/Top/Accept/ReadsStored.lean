@@ -18,6 +18,7 @@ The premise is another clause of the text, `RecordsHold`: the records are ones t
 such a run. It is NOT PROVED here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm
 
 set_option autoImplicit false
@@ -102,8 +103,8 @@ theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st :
   (reached_ip reached).in_force (ip ▸ controlRun_runs run)
 
 /-- A native run of the reached IP log reads the actual static address and route tables. -/
-theorem _root_.StackGlue.Poll.IpNativeUnifiedRel.routing_read {R MB : Usize}
-    {nativeIp : StackDriven.IpState R MB} {c₀ e4₀ g4 g6 six₀ ctor log events}
+theorem _root_.StackGlue.Poll.IpNativeUnifiedRel.routing_read {im : IpMemory}
+    {nativeIp : StackDriven.IpState im} {c₀ e4₀ g4 g6 six₀ ctor log events}
     {st : IpLayerTop.IpEvolvedState}
     (reached : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor nativeIp log events)
     (recorded : IpLayerTop.IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) :

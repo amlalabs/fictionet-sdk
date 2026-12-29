@@ -9,6 +9,7 @@ import LinkLayer.Top.Form.Ethernet.Clock
 relation's clock where it was; an install moves it to the stack's clock. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open LinkLayerState LinkLayerTop LinkLayerArp LinkDriven LinkEffect
 open Machines Machines.Calls Machines.Storage
@@ -31,11 +32,11 @@ private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : 
   exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
 
 /-- Replay `Stack.configure_loop0` under `LinkClockRel c₀` with zero clock premise. -/
-theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
+theorem configure_loop0_preserves_linkClockRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {targetClock : U64} {t : _}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t)
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
@@ -44,12 +45,12 @@ theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
   exact ⟨es₁, rel, clock⟩
 
 /-- Replay the Link half of `Stack.configure_loop1` under `LinkClockRel c₀` with zero clock premise. -/
-theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
+theorem configure_loop1_preserves_linkClockRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State} {targetClock : U64}
+    {host host' : StackHost im} {link link' : lm.State} {targetClock : U64}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ link' targetClock (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
   obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
@@ -141,15 +142,15 @@ theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
       exact ⟨es₁, rel, clock⟩
 
 /-- Weakest monotonic Link clock guard for `Stack.configure`. -/
-def CombinedLinkMonotonicGuard {R MB : Usize} (self : stackOn! lm R MB) (addrs6Len : Usize) : Prop :=
+def CombinedLinkMonotonicGuard {im : IpMemory} (self : stackOn! lm im) (addrs6Len : Usize) : Prop :=
   addrs6Len = 0#usize ∨ self.link.now.val ≤ self.last_now.val
 
 /-- The whole Link half of one accepted configuration, with its IPv6 calls,
 from a Link already at a later clock `t₀`: the withdrawals at `t₀`, the
 installs at the stack's clock. With nothing installed the clock stays `t₀`. -/
-theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize}
+theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {im : IpMemory}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -182,9 +183,9 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize
 /-- The whole Link half of one accepted configuration, with its IPv6 calls:
 the withdrawals at the Link's clock, the installs at the stack's. With
 nothing installed the Link is at its own clock, whatever was asked for. -/
-theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
+theorem NativeStackConfigureStages.LinkCalls.linkClockRel {im : IpMemory}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
     {gone added : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
@@ -203,12 +204,12 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
 
 /-- Replay the full 5-stage Link half of `Stack.configure self ... = ok (true, out)`
 from `LinkConfigRel` under ONLY `CombinedLinkMonotonicGuard` (zero dummy clock advance). -/
-theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
+theorem stack_configure_link_preserves_linkClockRel {im : IpMemory}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : CombinedLinkMonotonicGuard self addrs6Len)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     let targetClock : U64 := if addrs6Len = 0#usize then self.link.now else self.last_now
@@ -237,12 +238,12 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
 /-- Native `Stack.configure = ok (true, out)` also composes directly from an
 already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
 `addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. -/
-theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
+theorem stack_configure_link_preserves_linkClockRel_from_lag {im : IpMemory}
     {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)
     (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
     let nextTarget : U64 := if addrs6Len = 0#usize then t₀ else self.last_now

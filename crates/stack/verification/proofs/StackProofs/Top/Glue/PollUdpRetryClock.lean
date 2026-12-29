@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollUdpTurn
 denials and neighbour discovery. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -15,13 +16,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 private theorem udp_unresolved_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before after : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {tick : U64} {request : fictionet_interface_packets.Frame U32}
-    (returned : tx.Stack.prepare_udp_unresolved_eth lm.mem mem before host tick request = ok (after, host')) :
+    (returned : tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem before host tick request = ok (after, host')) :
     after.last_now = before.last_now := by
   cases StackEffect.Tx.DeferUdpEth.of_run returned with
   | waits asks _ _ sync _ =>
@@ -30,9 +31,9 @@ private theorem udp_unresolved_clock
 
 private theorem udp_bare_prepare_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before after : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {step : tx.UdpIpStep}
-    (returned : tx.Stack.prepare_udp_ip lm.mem mem before host = ok (step, after, host')) :
+    (returned : tx.Stack.prepare_udp_ip lm.mem im.mem mem before host = ok (step, after, host')) :
     after.last_now = before.last_now := by
   unfold tx.Stack.prepare_udp_ip at returned
   obtain ⟨⟨offer, _⟩, _, tail⟩ := Library.bind_ok_inv returned
@@ -60,9 +61,9 @@ private theorem udp_bare_prepare_clock
 
 private theorem udp_ethernet_prepare_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before after : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {step : tx.UdpEthStep}
-    (returned : tx.Stack.prepare_udp_eth lm.mem mem before host = ok (step, after, host')) :
+    (returned : tx.Stack.prepare_udp_eth lm.mem im.mem mem before host = ok (step, after, host')) :
     after.last_now = before.last_now := by
   unfold tx.Stack.prepare_udp_eth at returned
   obtain ⟨⟨offer, _⟩, _, tail⟩ := Library.bind_ok_inv returned
@@ -106,9 +107,9 @@ private theorem udp_ethernet_prepare_clock
 
 private theorem udp_bare_emit_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before after : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.IpPlan} {buf out : Slice U8}
-    (returned : tx.Stack.emit_udp_ip lm.mem mem before host plan buf = ok (after, host', out)) :
+    (returned : tx.Stack.emit_udp_ip lm.mem im.mem mem before host plan buf = ok (after, host', out)) :
     after.last_now = before.last_now := by
   unfold tx.Stack.emit_udp_ip at returned
   dsimp only at returned
@@ -128,9 +129,9 @@ private theorem udp_bare_emit_clock
 
 private theorem udp_ethernet_emit_clock
     (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    {before after : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buf out : Slice U8}
-    (returned : tx.Stack.emit_udp_eth lm.mem mem before host plan buf = ok (after, host', out)) :
+    (returned : tx.Stack.emit_udp_eth lm.mem im.mem mem before host plan buf = ok (after, host', out)) :
     after.last_now = before.last_now := by
   unfold tx.Stack.emit_udp_eth at returned
   dsimp only at returned
@@ -173,9 +174,9 @@ private theorem udp_ethernet_emit_clock
 theorem udp_step_schedule_frame
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (went, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧ set'.udp.count = set.udp.count := by
   unfold iface.egress.InterfaceOf.udp_step at returned
@@ -241,9 +242,9 @@ theorem udp_step_schedule_frame
 theorem udp_step_keeps_clock
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (went, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now :=
   (udp_step_schedule_frame returned).1
@@ -252,9 +253,9 @@ theorem udp_step_keeps_clock
 theorem udp_step_retry_keeps_clock
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (.Retry, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now :=
   udp_step_keeps_clock returned

@@ -127,8 +127,8 @@ theorem PublicCrossed.refused_after_up {p : PublicProfile} {m : PublicModel p} (
 /-- In a reached state, a message of more than 76 octets that IP offers says that the link gave IP a packet. -/
 theorem PublicReached.long_offer {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) {now : U64} (clock : state.ifaceState.stack.ip.host.now.val ≤ callTime now)
-    {unit : layer.Header (fictionet_interface_packets.Frame U32)} {ip : StackDriven.IpState p.R p.MB}
-    (run : (ipTakes p.R p.MB).LayerInst.prepare state.ifaceState.stack.ip now = ok (some unit, ip))
+    {unit : layer.Header (fictionet_interface_packets.Frame U32)} {ip : StackDriven.IpState p.ip}
+    (run : (ipTakes p.ip).LayerInst.prepare state.ifaceState.stack.ip now = ok (some unit, ip))
     (long : 76 < unit.len.val) : ∃ packet, .below (.Packet packet) ∈ m.ipEvents := by
   have rel := reached.lower.lower.elim (·.ip) (·.ip)
   rcases ipNativeUnifiedRel_long_offer rel clock run long with came | ⟨⟨_, refused, _⟩, none_⟩

@@ -19,6 +19,7 @@ holds what they ask of Link: every address request returns and leaves a Link tha
 next one. Ethernet with IPv6, Ethernet without it, and a bare IP link each have it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Cidr4 Cidr6)
 open LinkReceiveLimit (unboundedReceive)
 
@@ -44,9 +45,9 @@ structure LinkRequestsRun (now : U64) (Takes : lm.State → Prop) : Prop where
 
 variable {now : U64} {Takes : lm.State → Prop}
 
-theorem LinkRequestsRun.withdraw4 (runs : LinkRequestsRun now Takes) (asked : Array Cidr4 8#usize) (limit : Usize) :
+theorem LinkRequestsRun.withdraw4 {im : IpMemory} (runs : LinkRequestsRun now Takes) (asked : Array Cidr4 8#usize) (limit : Usize) :
     ∀ (left : Nat) {link : lm.State} (at_ : Usize), link.addresses_len.val - at_.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop0 lm.mem asked limit link at_ = ok out ∧ Takes (unpackLoop0 out) := by
+      Takes link → ∃ out, Stack.configure_loop0 lm.mem im.mem asked limit link at_ = ok out ∧ Takes (unpackLoop0 out) := by
   intro left
   induction left with
   | zero =>

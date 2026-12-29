@@ -48,14 +48,14 @@ private theorem unblocked_rests {a b : p.Sockets} (ran : sockets.upper.SocketSet
   exact rests
 
 private theorem sync_rests {face : p.Iface} {a b : p.Sockets}
-    (ran : iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp face a = ok b) (rests : Rests p wake clock a.tcp) :
+    (ran : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp face a = ok b) (rests : Rests p wake clock a.tcp) :
     Rests p wake clock b.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.mp ran
   exact unblocked_rests sync.unblocked
     ⟨rests.1.frame (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩), rests.2⟩
 
 theorem tell_ip_addrs_tcp_idle {before after : p.Iface} {set told : p.Sockets}
-    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp before set = ok (after, told))
+    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before set = ok (after, told))
     (zero : before.stack.last_now = 0#u64) (idle : TcpTop.IdleUntil Mem set.tcp.host wake) :
     TcpTop.IdleUntil Mem told.tcp.host wake ∧ told.tcp.host.clock = set.tcp.host.clock := by
   have laws := p.storage.tcpLayer

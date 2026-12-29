@@ -5,6 +5,7 @@ import StackProofs.Acceptance.OnMemory
 /-! # `prepare_udp_unresolved_eth`: UDP's datagram waits for the link to resolve its next hop -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -12,41 +13,41 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
-variable {R MB : Usize} {M Meta Payload Rows Addresses : Type}
+variable {im : IpMemory} {M Meta Payload Rows Addresses : Type}
 
 /-- The link is asked for the next hop of `request`, or the lookup is put off (`ask`). If it runs an IPv6 resolution, UDP is
 told which one (`named`). UDP keeps the datagram (`deferred`), the stack notes when
 the link is next due (`sync`), and the turn passes to TCP. -/
-inductive DeferUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm R MB)
+inductive DeferUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm im)
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) (now : U64)
     (request : fictionet_interface_packets.Frame U32) :
-    stackOn! lm R MB → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
-  | waits {asked : stackOn! lm R MB} {link hop told synced kept}
+    stackOn! lm im → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
+  | waits {asked : stackOn! lm im} {link hop told synced kept}
       (asks : ask s now request = ok asked)
       (resolving : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem
         asked.link request = ok (hop, link))
       (named : (match (generalizing := false) hop with
         | none => ok host
         | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem host hop) = ok told)
-      (sync : Stack.sync_link_due lm.mem { asked with link := link } = ok synced)
+      (sync : Stack.sync_link_due lm.mem im.mem { asked with link := link } = ok synced)
       (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem told now = ok kept) :
       DeferUdpEth mem s host now request
         { synced with turn := .First } kept
 
-variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm R MB}
+variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm im}
   {host host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {now : U64}
   {request : fictionet_interface_packets.Frame U32}
 
 /-- The call asks first, and the rest reads what that left. -/
 theorem prepare_udp_unresolved_eth_eq :
-    tx.Stack.prepare_udp_unresolved_eth lm.mem mem s host now request = (do
+    tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem s host now request = (do
       let asked ← ask s now request
       let (hop, link) ← fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem
         asked.link request
       let told ← match hop with
         | none => ok host
         | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem host hop
-      let synced ← Stack.sync_link_due lm.mem { asked with link := link }
+      let synced ← Stack.sync_link_due lm.mem im.mem { asked with link := link }
       let kept ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem told now
       ok ({ synced with turn := .First }, kept)) := by
   unfold tx.Stack.prepare_udp_unresolved_eth ask
@@ -54,7 +55,7 @@ theorem prepare_udp_unresolved_eth_eq :
   rfl
 
 /-- What the call did. -/
-theorem DeferUdpEth.of_run (run : tx.Stack.prepare_udp_unresolved_eth lm.mem mem s host now request = ok (s', host')) :
+theorem DeferUdpEth.of_run (run : tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem s host now request = ok (s', host')) :
     DeferUdpEth mem s host now request s' host' := by
   rw [prepare_udp_unresolved_eth_eq] at run
   obtain ⟨asked, asks, run⟩ := Library.bind_ok_inv run
@@ -67,7 +68,7 @@ theorem DeferUdpEth.of_run (run : tx.Stack.prepare_udp_unresolved_eth lm.mem mem
 
 /-- That is what the call answers. -/
 theorem DeferUdpEth.run (case_ : DeferUdpEth mem s host now request s' host') :
-    tx.Stack.prepare_udp_unresolved_eth lm.mem mem s host now request = ok (s', host') := by
+    tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem s host now request = ok (s', host') := by
   rw [prepare_udp_unresolved_eth_eq]
   cases case_ with
   | @waits _ _ hop _ _ _ asks resolving named sync deferred =>
@@ -87,11 +88,11 @@ theorem prepare_udp_unresolved_eth_link (change : _ → _) (gen)
         (change link) request =
       (fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem
         link request >>= fun r => ok (r.1, change r.2)))
-    (sync : ∀ s : stackOn! lm R MB, Stack.sync_link_due lm.mem { s with link := change s.link, config_gen := gen } =
-      (Stack.sync_link_due lm.mem s >>= fun r =>
+    (sync : ∀ s : stackOn! lm im, Stack.sync_link_due lm.mem im.mem { s with link := change s.link, config_gen := gen } =
+      (Stack.sync_link_due lm.mem im.mem s >>= fun r =>
         ok { r with link := change r.link, config_gen := gen })) :
-    tx.Stack.prepare_udp_unresolved_eth lm.mem mem { s with link := change s.link, config_gen := gen } host now request =
-      (tx.Stack.prepare_udp_unresolved_eth lm.mem mem s host now request >>= fun r =>
+    tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem { s with link := change s.link, config_gen := gen } host now request =
+      (tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem s host now request >>= fun r =>
         ok ({ r.1 with link := change r.1.link, config_gen := gen }, r.2)) := by
   simp only [prepare_udp_unresolved_eth_eq, ask_changed change gen known want, bind_tc_eq, Std.bind_assoc]
   refine congrArg (Std.bind _) (funext fun asked => ?_)

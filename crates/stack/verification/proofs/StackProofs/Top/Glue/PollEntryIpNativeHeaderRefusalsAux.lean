@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 * `ipNative_send4_no_fit_of_tooLarge`: an IPv4 packet refused as too large does not fit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -22,7 +23,7 @@ namespace StackGlue.Poll
 
 section NativeHeaderRefusalsAux
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Only `.Arguments`, `.NoRoute`, and `.TooLarge` can be returned as
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and
@@ -30,7 +31,7 @@ variable {R MB : Usize}
 theorem ipNative_header_never_variant_cases
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
     {f : fictionet_interface_datagrams.SendRefusal}
     (post : IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq (.Never f)) :
     (f = .Arguments ∨ f = .NoRoute ∨ ∃ most, f = .TooLarge most) ∧

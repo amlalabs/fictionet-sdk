@@ -16,12 +16,12 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State}
 
 /-- `setAnyIp` keeps the receive limit Link holds. -/
-theorem PublicCall.setAnyIp_limit {on : Bool} {next : stackOn! p.link p.R p.MB}
-    (ran : Stack.set_any_ip p.link.mem before.ifaceState.stack on = ok next) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack := by
+theorem PublicCall.setAnyIp_limit {on : Bool} {next : stackOn! p.link p.ip}
+    (ran : Stack.set_any_ip p.link.mem p.ip.mem before.ifaceState.stack on = ok next) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack := by
   obtain ⟨last, copy⟩ := set_any_ip_copies ran
   have same := congrArg
-    (fun l : p.link.State => Stack.receive_limit p.link.mem { before.ifaceState.stack with link := l })
+    (fun l : p.link.State => Stack.receive_limit p.link.mem p.ip.mem { before.ifaceState.stack with link := l })
     (copied_preserves_layers copy).1
   exact same
 

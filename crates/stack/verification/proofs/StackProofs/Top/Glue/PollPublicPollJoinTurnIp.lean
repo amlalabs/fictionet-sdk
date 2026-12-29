@@ -7,6 +7,7 @@ kept in front, and its IPv6 route cache of that clock before and after each call
 header a transport asks for is the one the RFC's rules give. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons
 open StackEffect.Tx (ipMem)
@@ -17,17 +18,17 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E B U W D : Type}
+variable {im : IpMemory} {E B U W D : Type}
 variable {r : Rfc E B U W D} {rd : PollIpReading B U W D} {bound : Nat}
 variable {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
 variable {backUp : PollIpRefusal → PollIpUp → Prop}
-variable {Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
+variable {Rel : StackDriven.IpState im → List E → List PollIpEv → Prop}
 variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
 
 /-- IP went on from `l₀` and `h₀` by calls at `T`, with its clock and its route cache at the poll's clock. -/
-abbrev IpTurnSince (r : Rfc E B U W D) (Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop) (l₀ : List E)
-    (h₀ : List PollIpEv) (T : U64) (s : StackDriven.IpState R MB) (h : List PollIpEv) : Prop :=
+abbrev IpTurnSince (r : Rfc E B U W D) (Rel : StackDriven.IpState im → List E → List PollIpEv → Prop) (l₀ : List E)
+    (h₀ : List PollIpEv) (T : U64) (s : StackDriven.IpState im) (h : List PollIpEv) : Prop :=
   LayerTimed Rel r T l₀ h₀ s h ∧ IpEgressClockReadyAt T s
 
 variable {l₀ : List E} {h₀ : List PollIpEv}
@@ -35,21 +36,21 @@ variable {l₀ : List E} {h₀ : List PollIpEv}
 /-- The header field of the fixed-tick IP call laws, supplied by the actual
 egress cursor. All wrapping and refusal outcomes preserve the relation. -/
 theorem IpAdmittedClockSpec.header_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     {tick : U64} (bounded : tick.val < U64.max)
     {s h} (rq : IpSend U32 Unit) (before : IpTurnSince r Rel l₀ h₀ tick s h) :
     ∃ o prepared,
-      (ipLayer R MB).header s rq = ok (o, prepared) ∧ IpTurnSince r Rel l₀ h₀ tick prepared h ∧
-      (ipLayer R MB).header prepared rq = ok (o, prepared) ∧
+      (ipLayer im).header s rq = ok (o, prepared) ∧ IpTurnSince r Rel l₀ h₀ tick prepared h ∧
+      (ipLayer im).header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
         (∀ now : U64, now = tick → ∀ out : Slice U8, hd.len.val ≤ out.length →
           sized rq (out.length - hd.len.val) →
-          ∃ next out', (ipLayer R MB).wrap prepared now rq out = ok (next, out') ∧
+          ∃ next out', (ipLayer im).wrap prepared now rq out = ok (next, out') ∧
             out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             sizedDown hd.requested (pad hd.least.val out'.val).length ∧
             IpTurnSince r Rel l₀ h₀ tick next (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-        ∀ (f : SendRefusal) (selected : Bool), ∃ g, headerRefusal (ipLayer R MB) prepared hd.len selected f =
+        ∀ (f : SendRefusal) (selected : Bool), ∃ g, headerRefusal (ipLayer im) prepared hd.len selected f =
           ok g ∧ ∀ now : U64, now = tick →
             IpTurnSince r Rel l₀ h₀ tick prepared (h ++ [.above (.request rq), .down (.request hd.requested),
               .unsent f, .up (.never g)])) ∧
@@ -81,11 +82,11 @@ theorem IpAdmittedClockSpec.header_turn
     exact ⟨.grow st nextRel at' on, ready⟩
 
 private theorem heldThen_turn
-    {s : StackDriven.IpState R MB} {l : List E} {h : List PollIpEv} {tick : U64}
+    {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv} {tick : U64}
     (bounded : tick.val < U64.max) (ready : IpEgressClockReadyAt tick s)
     (st : Stamped r l₀ tick (l₀ ++ l))
-    (held : HeldThen (ipTakes R MB) r backUp Rel s (l₀ ++ l) (h₀ ++ h) tick) :
-    HeldOn (ipTakes R MB) backUp (IpTurnSince r Rel l₀ h₀ tick) s h tick := by
+    (held : HeldThen (ipTakes im) r backUp Rel s (l₀ ++ l) (h₀ ++ h) tick) :
+    HeldOn (ipTakes im) backUp (IpTurnSince r Rel l₀ h₀ tick) s h tick := by
   refine ⟨?_, ?_⟩
   · obtain ⟨next, _, ran, reached, at', on⟩ := held.drop
     exact ⟨next, ran, .grow st reached at' on, ready.of_release bounded ran⟩
@@ -100,9 +101,9 @@ private theorem heldThen_turn
 laws. Arrival readiness is supplied by the corresponding native arrival
 transition, independently of the header replay. -/
 theorem IpAdmittedClockSpec.lawful_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
-    Lawful (ipTakes R MB) (StackIpLessons.ipApi (ipMem R MB)) bound back backUp
+    Lawful (ipTakes im) (StackIpLessons.ipApi (ipMem im)) bound back backUp
       (IpTurnSince r Rel l₀ h₀ tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev) := by
   refine ⟨?_, ?_, ?_, spec.header_turn bounded, ?_, ?_, ?_, ?_⟩
   · rintro s h now same b evidence ⟨⟨log, rel, st⟩, ready⟩
@@ -167,9 +168,9 @@ theorem IpAdmittedClockSpec.lawful_turn
 /-- An upper-layer refusal after a fixed-tick IP arrival returns to the
 same reached clock and preserves its recorded history. -/
 theorem IpAdmittedClockSpec.answers_turn
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
-    Answers (ipTakes R MB) backUp (IpTurnSince r Rel l₀ h₀ tick) (fun now => now = tick) (evidenceOk ev) := by
+    Answers (ipTakes im) backUp (IpTurnSince r Rel l₀ h₀ tick) (fun now => now = tick) (evidenceOk ev) := by
   refine ⟨?_, ?_⟩
   · rintro s h next now same below up why evidence ⟨⟨log, rel, st⟩, ready⟩ arrival backProof
     subst now
@@ -185,7 +186,7 @@ theorem IpAdmittedClockSpec.answers_turn
       exact (ready.of_arrive bounded run).of_refused bounded ran
     · cases done
   · intro s h next now same up why reached ran backProof
-    have expected := IpLayerSend.pull_spec (ipMem R MB) s now
+    have expected := IpLayerSend.pull_spec (ipMem im) s now
     cases (Library.ok_pair_inj (expected.symm.trans ran)).1
 
 #print axioms IpAdmittedClockSpec.lawful_turn

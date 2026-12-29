@@ -5,7 +5,6 @@ import NetProofs.Acceptance.NetworkCallsWrongUse
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInterfaceConstructor
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Wrong calls on Ethernet that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -42,7 +41,7 @@ def quiet : device.Device Unit where
   transmit := fun s _ _ => ok (none, fun _ => s)
   send := fun s => ok s
 
-private abbrev Eth : PublicProfile := .owned 7172#usize standardMessages quiet .Off
+private abbrev Eth : PublicProfile := .owned .owned quiet .Off
 
 private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)
 
@@ -53,13 +52,14 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     0 < n.iface.core.stack.link.neighbours.val.length ∧
     ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by
   obtain ⟨iface0, ss, ⟨old⟩⟩ := some_start
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room quiet () false station
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room quiet () false station
     old.linkSources old.ports old.ipv4Ids old.now rfl (by decide)
   let limited : Eth.Iface := { fresh with stack := { fresh.stack with
     link := { fresh.stack.link with receive_limit := 1514#usize } } }
   let start : PublicNetStart Eth ⟨limited, (), ss⟩ :=
     { address := some station, linkSources := old.linkSources, ports := old.ports, ipv4Ids := old.ipv4Ids, device := (), now := old.now
-      linkArenas := _, fresh, receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
+      linkArenas := _, ipArenas := _, packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting
+      fresh, receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
       cookieKey := old.cookieKey, tcpFresh := old.tcpFresh, tcpHost := old.tcpHost, tcpEntries := old.tcpEntries
       udpCfg := old.udpCfg, udpHost := old.udpHost, udpArenas := old.udpArenas, udp := old.udp
       udpEntries := old.udpEntries, caps := old.caps, ifaceNew := made
@@ -109,7 +109,7 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
     (by rw [List.length_map]; exact StackEffect.interface_ip_addrs_within given)
   let mine : Slice Cidr := Slice.from [⟨.V6 (candidate i), 64#u8⟩] (by scalar_tac)
   have anyIp : nativeNetwork.anyIp Eth n = ok false := by
-    change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp Eth.link.mem n = ok false
+    change fictionet_net.net.Net.any_ip Eth.tcp Eth.udp Eth.link.mem Eth.ip.mem n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
       iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, off]
   have unusable := meets.2.2.2.2.1.tested Eth n _ mine before reached rfl anyIp ⟨ethernet, by rw [probes]; decide⟩ shown

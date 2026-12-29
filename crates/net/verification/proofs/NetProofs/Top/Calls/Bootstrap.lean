@@ -11,7 +11,7 @@ namespace NetAccept
 
 /-- `Net::start_bootstrap` is the stack's `permit_ipv4_bootstrap` on the socket's row. -/
 theorem start_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.UdpSocket) :
-    fictionet_net.net.Net.start_bootstrap p.tcp p.udp p.link.mem n socket = (do
+    fictionet_net.net.Net.start_bootstrap p.tcp p.udp p.link.mem p.ip.mem n socket = (do
       let r ← sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
       ok (gives socket { h := socket.h } r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.start_bootstrap]
@@ -21,7 +21,7 @@ theorem start_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet
 
 /-- `Net::end_bootstrap` is the stack's `end_ipv4_bootstrap` on the socket's row. -/
 theorem end_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket) :
-    fictionet_net.net.Net.end_bootstrap p.tcp p.udp p.link.mem n socket = (do
+    fictionet_net.net.Net.end_bootstrap p.tcp p.udp p.link.mem p.ip.mem n socket = (do
       let r ← sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp n.sockets socket.h
       ok (gives socket { h := socket.h } r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.end_bootstrap]

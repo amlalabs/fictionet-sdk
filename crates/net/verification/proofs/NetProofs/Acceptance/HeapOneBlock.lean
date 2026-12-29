@@ -32,7 +32,8 @@ theorem Owns.one {X T : Type} {x : X} {n : Usize} {a : Multiset (Type × Usize)}
   | room =>
     cases Multiset.mem_singleton.mp (one ▸ Multiset.mem_cons_self _ _)
     exact .inr ⟨_, rfl⟩
-  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right | link left right =>
+  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right
+  | link left right | ip left right =>
     have := left.some
     have := right.some
     simp at card

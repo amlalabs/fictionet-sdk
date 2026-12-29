@@ -8,6 +8,7 @@ The layer above takes it, refuses it, or lets it go (`HeldThen`). IP gives it up
 reassembly says (`Holds6`), and a refusal then is one of a packet that came whole. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerHost IpLayerTop IpLayerId4 IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -18,9 +19,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-  {s s' : StackDriven.IpState R MB} {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st st' : IpEvolvedState}
+  {s s' : StackDriven.IpState im} {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st st' : IpEvolvedState}
   {q' : Whole.State} {ev : Whole.Ev} {address : TakenAddress} {k : Key} {full : List UInt8} {group : Bool} {t : U64}
   {up : Whole.Up} {above : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
     (fictionet_interface_datagrams.Errored (Slice U8))}
@@ -32,7 +33,7 @@ theorem IpNativeUnifiedAt.refused6
     (handed : Handed6 c₀ (hostOf c e4 e6 st.groups4 st.groups6) st (callNow now) above) {why}
     (back : RfcFormIpReading.ipBackUp why above) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
+    ∃ s'' es', (ipTakes im).refused s now why = ok s'' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
   intro r
@@ -54,7 +55,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (now : U64) (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
     (ids : RoutedIdsRun c₀ st (hostIds s.host) es { st with q := q' } (hostIds s'.host))
     (shows : UnifiedFragmentSuffix c₀ h xs es)
-    (held : Holds6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
+    (held : Holds6 (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
       { st with q := q' })
     (table : q'.six = st.q.six)
     (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
@@ -63,7 +64,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) es) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     OnTime r l es (callTime now) (callTime now) ∧
-      HeldThen (ipTakes R MB) r RfcFormIpReading.ipBackUp (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s'
+      HeldThen (ipTakes im) r RfcFormIpReading.ipBackUp (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s'
         (l ++ es) (h ++ xs) now := by
   intro r
   obtain ⟨k, full, group, ev, above, up, free, here, made, taken, finishes, gives, step, shown, heldIs, reads,
@@ -87,7 +88,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     refine Nat.max_eq_left ?_
     rw [IpLayerTop.latest_append, ← atSt.now_eq]
     exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r _ _ timed⟩
-  have onTime {fs : List IpNativeRoutedEv} {sF : StackDriven.IpState R MB} {hF : List IpEv}
+  have onTime {fs : List IpNativeRoutedEv} {sF : StackDriven.IpState im} {hF : List IpEv}
       (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ sF (l ++ es ++ fs) hF)
       (at_ : r.At (callTime now) fs) : OnTime r (l ++ es) fs (callTime now) (callTime now) := by
     obtain ⟨⟨_, _, _, _, _, _, final⟩, _⟩ := rel

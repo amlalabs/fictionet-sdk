@@ -13,6 +13,7 @@ Ethernet and Bare IP.
 This module is independent of TCP `.Sent` lower-quiet lemmas. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 
@@ -24,7 +25,7 @@ namespace StackGlue.Poll
 
 section OperationLeaves
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 private theorem if_ok_cases {α : Type _} {c : Prop} [Decidable c] {t e : Result α} {r : α}
@@ -34,9 +35,9 @@ private theorem if_ok_cases {α : Type _} {c : Prop} [Decidable c] {t e : Result
   · right; simp only [hc, ↓reduceIte] at h; exact h
 
 /-- `Ip.Layer.header` is read-only on IP state. -/
-theorem ip_header_eq_self {ip ip' : StackDriven.IpState R MB}
+theorem ip_header_eq_self {ip ip' : StackDriven.IpState im}
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {ans}
-    (h : (ipLayer R MB).header ip req = ok (ans, ip')) : ip' = ip := by
+    (h : (ipLayer im).header ip req = ok (ans, ip')) : ip' = ip := by
   dsimp only [ipLayer] at h
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
@@ -53,12 +54,12 @@ theorem link_wrap_resolved_v4_eq_self {l l' : lm.State} {now : U64}
   | bare _ | v4 _ _ _ _ => rfl
   | v6 _ hop _ _ _ => rw [hHop] at hop; cases hop
 
-private theorem header4_preserves_next_hop {h : StackIpHost R MB}
+private theorem header4_preserves_next_hop {h : StackIpHost im}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
     {hop : Option addresses.Address} {hdr : layer.Header (fictionet_interface_packets.Frame U32)}
-    (hh : fictionet_layer_ip.Host.header4 (ipMem R MB) h send dst hop = ok (.Now hdr)) :
+    (hh : fictionet_layer_ip.Host.header4 (ipMem im) h send dst hop = ok (.Now hdr)) :
     hop = some hdr.requested.next_hop := by
-  obtain ⟨_, _, hto⟩ := IpEffect.header4_run (ipMem R MB) hh
+  obtain ⟨_, _, hto⟩ := IpEffect.header4_run (ipMem im) hh
   unfold fictionet_layer_ip.header_to at hto
   cases hop with
   | none => simp only [ok.injEq] at hto; cases hto
@@ -70,10 +71,10 @@ private theorem header4_preserves_next_hop {h : StackIpHost R MB}
       cases Library.ok_inj hto; rfl
 
 /-- Any successful IPv4 `Host.header_for` returns an IPv4 source and an IPv4 next hop. -/
-theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
+theorem header_for_v4_next_hop_v4 {h : StackIpHost im}
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 4#usize}
     {hdr : layer.Header (fictionet_interface_packets.Frame U32)} (hDst : req.destination = .V4 d)
-    (hh : fictionet_layer_ip.Host.header_for (ipMem R MB) h req = ok (.Now hdr)) :
+    (hh : fictionet_layer_ip.Host.header_for (ipMem im) h req = ok (.Now hdr)) :
     (∃ s, req.source = .V4 s) ∧ (∃ nh, hdr.requested.next_hop = .V4 nh) := by
   have hHopOfOpt : ∀ {hop : Option U32} {hop1 : Option addresses.Address},
       (match hop with
@@ -136,25 +137,25 @@ theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
 /-- Exact lower-layer operation trace of a native `InterfaceOf.udp_step` returning
 `.Sent`, indexed by the emitted IP request and preserving Link requests, resolved
 MACs, slices, and intermediate Link state across Bare IP and Ethernet media. -/
-inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm R MB) :
+inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm im) :
     fictionet_interface_datagrams.IpSend U32 Unit → Prop where
   | bareIpShort (hIsIp : isIp = true) (plan : tx.IpPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
-      (hHeader : tx.Stack.tx_ip_header lm.mem { before with turn := .Second } plan.request = ok (.Now ipHdr))
+      (hHeader : tx.Stack.tx_ip_header lm.mem im.mem { before with turn := .Second } plan.request = ok (.Now ipHdr))
       (hLink : after.link = before.link) (hIp : after.ip = before.ip)
       (hDue : after.link_due = before.link_due) (hNow : after.last_now = before.last_now) :
       UdpSentLowerOps isIp before after plan.request
   | bareIpWrap (hIsIp : isIp = true) (plan : tx.IpPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
-      (hHeader : tx.Stack.tx_ip_header lm.mem { before with turn := .Second } plan.request = ok (.Now ipHdr))
+      (hHeader : tx.Stack.tx_ip_header lm.mem im.mem { before with turn := .Second } plan.request = ok (.Now ipHdr))
       (sIn sOut : Slice U8)
-      (hWrap : (ipLayer R MB).wrap before.ip before.last_now plan.request sIn = ok (after.ip, sOut))
+      (hWrap : (ipLayer im).wrap before.ip before.last_now plan.request sIn = ok (after.ip, sOut))
       (hLink : after.link = before.link) (hDue : after.link_due = before.link_due)
       (hNow : after.last_now = before.last_now) :
       UdpSentLowerOps isIp before after plan.request
   | ethShort (hIsIp : isIp = false) (plan : tx.EthPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
-      (hHeader : fictionet_layer_ip.Host.header_for (ipMem R MB) before.ip.host plan.ip_request =
+      (hHeader : fictionet_layer_ip.Host.header_for (ipMem im) before.ip.host plan.ip_request =
         ok (.Now ipHdr))
       (hReq : plan.link_request = ipHdr.requested)
       (hSendTo : fictionet_layer_link.Link.send_to lm.mem before.link plan.link_request =
@@ -165,13 +166,13 @@ inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm R MB) :
   | ethV4 (hIsIp : isIp = false) (plan : tx.EthPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
       (nh : Std.Array U8 4#usize)
-      (hHeader : fictionet_layer_ip.Host.header_for (ipMem R MB) before.ip.host plan.ip_request =
+      (hHeader : fictionet_layer_ip.Host.header_for (ipMem im) before.ip.host plan.ip_request =
         ok (.Now ipHdr))
       (hReq : plan.link_request = ipHdr.requested) (hHop : plan.link_request.next_hop = .V4 nh)
       (hSendTo : fictionet_layer_link.Link.send_to lm.mem before.link plan.link_request =
         ok (.Now plan.mac, after.link))
       (sIpIn sIpOut : Slice U8)
-      (hWrap : (ipLayer R MB).wrap before.ip before.last_now plan.ip_request sIpIn =
+      (hWrap : (ipLayer im).wrap before.ip before.last_now plan.ip_request sIpIn =
         ok (after.ip, sIpOut))
       (sLinkIn sLinkOut : Slice U8)
       (hLinkWrap : fictionet_layer_link.Link.wrap_resolved lm.mem after.link before.last_now
@@ -180,19 +181,19 @@ inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm R MB) :
       UdpSentLowerOps isIp before after plan.ip_request
   | ethV6 (hIsIp : isIp = false) (plan : tx.EthPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
-      (nh : Std.Array U8 16#usize) (linkMid linkWrap : lm.State) (stSync : stackOn! lm R MB)
-      (hHeader : fictionet_layer_ip.Host.header_for (ipMem R MB) before.ip.host plan.ip_request =
+      (nh : Std.Array U8 16#usize) (linkMid linkWrap : lm.State) (stSync : stackOn! lm im)
+      (hHeader : fictionet_layer_ip.Host.header_for (ipMem im) before.ip.host plan.ip_request =
         ok (.Now ipHdr))
       (hReq : plan.link_request = ipHdr.requested) (hHop : plan.link_request.next_hop = .V6 nh)
       (hSendTo : fictionet_layer_link.Link.send_to lm.mem before.link plan.link_request =
         ok (.Now plan.mac, linkMid))
       (sIpIn sIpOut : Slice U8)
-      (hWrap : (ipLayer R MB).wrap before.ip before.last_now plan.ip_request sIpIn =
+      (hWrap : (ipLayer im).wrap before.ip before.last_now plan.ip_request sIpIn =
         ok (after.ip, sIpOut))
       (sLinkIn sLinkOut : Slice U8)
       (hLinkWrap : fictionet_layer_link.Link.wrap_resolved lm.mem linkMid before.last_now
         plan.link_request plan.mac sLinkIn = ok (linkWrap, sLinkOut))
-      (hSync : Stack.sync_link_due lm.mem { before with turn := .Second, link := linkWrap, ip := after.ip } =
+      (hSync : Stack.sync_link_due lm.mem im.mem { before with turn := .Second, link := linkWrap, ip := after.ip } =
         ok stSync)
       (hLink : after.link = linkWrap) (hDue : after.link_due = stSync.link_due)
       (hNow : after.last_now = before.last_now) :
@@ -202,9 +203,9 @@ inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm R MB) :
 grant, emitted frame, and device writeback. -/
 theorem udp_ip_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
@@ -214,10 +215,10 @@ theorem udp_ip_step_sent_operations (driver : device.Device D)
       let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
-      tx.Stack.tx_ip_header lm.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
       header.len + unit.len = ok total ∧
       iface.egress.lent driver dev ts total = ok (some grant, back) ∧
-      tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst staged prepared plan grant =
+      tx.Stack.emit_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst staged prepared plan grant =
         ok (s'.stack, set'.udp.udp, frame) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
@@ -270,9 +271,9 @@ theorem udp_ip_step_sent_operations (driver : device.Device D)
 including the padding minimum, exact device grant and emitted frame. -/
 theorem udp_eth_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step false lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
@@ -284,11 +285,11 @@ theorem udp_eth_step_sent_operations (driver : device.Device D)
         then fictionet_layer_link.MIN_FRAME else total, mac, unit.requested, header.requested⟩
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
-      (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
+      (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
       fictionet_layer_link.Link.send_to lm.mem s.stack.link header.requested = ok (.Now mac, link) ∧
       fictionet_layer_link.HEADER + header.len = ok offset ∧ offset + unit.len = ok total ∧
       iface.egress.lent driver dev ts plan.frame_len = ok (some grant, back) ∧
-      tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst staged prepared plan grant =
+      tx.Stack.emit_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst staged prepared plan grant =
         ok (s'.stack, set'.udp.udp, frame) ∧
       driver.send (back (some frame)) = ok dev' ∧
       s' = { s with stack := s'.stack } ∧
@@ -367,9 +368,9 @@ theorem udp_eth_step_sent_operations (driver : device.Device D)
 and `ip.host.acquiring4`. -/
 theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     (∃ req, UdpSentLowerOps isIp s.stack s'.stack req) ∧
     s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now ∧
@@ -378,7 +379,7 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
   | true =>
     obtain ⟨unit, ipHdr, total, _, _, _, _, _, header, _, _, emitted, _, state, _⟩ :=
       udp_ip_step_sent_operations driver tcp udp step
-    have clock := congrArg (fun point : ifaceOn! lm R MB => point.now) state
+    have clock := congrArg (fun point : ifaceOn! lm im => point.now) state
     let plan : tx.IpPlan := ⟨ipHdr.len, total, unit.requested⟩
     unfold tx.Stack.emit_udp_ip at emitted
     dsimp only at emitted
@@ -402,16 +403,16 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
   | false =>
     obtain ⟨unit, ipHdr, linkMid, mac, offset, total, _, grant, frame, _, _, ipHeader, hSendTo,
       _, _, _, hemit, _, state, _⟩ := udp_eth_step_sent_operations driver tcp udp step
-    have clock := congrArg (fun point : ifaceOn! lm R MB => point.now) state
+    have clock := congrArg (fun point : ifaceOn! lm im => point.now) state
     change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      (ipMem R MB) s.stack.ip unit.requested = _ at ipHeader
+      (ipMem im) s.stack.ip unit.requested = _ at ipHeader
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       at ipHeader
     obtain ⟨answer, hhdr, ipHeader⟩ := Library.bind_ok_inv ipHeader
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj ipHeader
     let plan : tx.EthPlan := ⟨offset, total, if total < fictionet_layer_link.MIN_FRAME
       then fictionet_layer_link.MIN_FRAME else total, mac, unit.requested, ipHdr.requested⟩
-    change tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst
+    change tx.Stack.emit_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst
       { s.stack with turn := .Second, link := linkMid } _ plan grant = ok (s'.stack, set'.udp.udp, frame) at hemit
     generalize s'.stack = st3 at hemit ⊢
     unfold tx.Stack.emit_udp_eth at hemit; dsimp only at hemit
@@ -460,7 +461,7 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
 
 /-- Any `.Sent` UDP step whose emitted IP request has an IPv4 destination never
 enters the Ethernet IPv6 branch, preserving `link_due` unconditionally. -/
-theorem udp_sent_v4_never_ethV6 {isIp : Bool} {before after : stackOn! lm R MB}
+theorem udp_sent_v4_never_ethV6 {isIp : Bool} {before after : stackOn! lm im}
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 4#usize}
     (ops : UdpSentLowerOps isIp before after req) (hDst : req.destination = .V4 d) :
     after.link_due = before.link_due ∧
@@ -470,7 +471,7 @@ theorem udp_sent_v4_never_ethV6 {isIp : Bool} {before after : stackOn! lm R MB}
         lReq.next_hop = .V4 nh ∧
         fictionet_layer_link.Link.send_to lm.mem before.link lReq = ok (.Now mac, after.link)) ∧
     (after.ip = before.ip ∨
-      ∃ sIn sOut, (ipLayer R MB).wrap before.ip before.last_now req sIn = ok (after.ip, sOut)) := by
+      ∃ sIn sOut, (ipLayer im).wrap before.ip before.last_now req sIn = ok (after.ip, sOut)) := by
   cases ops with
   | bareIpShort _ _ _ _ hLink hIp hDue _ => exact ⟨hDue, Or.inl hLink, Or.inl hIp⟩
   | bareIpWrap _ _ _ _ sIn sOut hWrap hLink hDue _ => exact ⟨hDue, Or.inl hLink, Or.inr ⟨sIn, sOut, hWrap⟩⟩

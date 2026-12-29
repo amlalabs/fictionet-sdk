@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollTcpFallbackPrep
 prepare results, before matching its ordered calls against the join. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
@@ -15,15 +16,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP header decisions use the native input IP state. -/
 theorem udp_ip_header_keeps_state
-    {s next : StackDriven.IpState R MB} {request : IpSend U32 Unit}
+    {s next : StackDriven.IpState im} {request : IpSend U32 Unit}
     {answer : layer.Sending (Frame U32) SendRefusal}
-    (header : (ipLayer R MB).header s request = ok (answer, next)) : next = s := by
+    (header : (ipLayer im).header s request = ok (answer, next)) : next = s := by
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) s request = _ at header
+    (ipMem im) s request = _ at header
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
   obtain ⟨_, _, returned⟩ := Library.bind_ok_inv header
   exact (Library.ok_pair_inj returned).2.symm

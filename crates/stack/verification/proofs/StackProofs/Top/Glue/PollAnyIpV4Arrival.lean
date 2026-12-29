@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
 /-! # One event of an IPv4 arrival, with `any_ip` on or off -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerSix IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -14,9 +15,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q q' : Whole.State} {st : IpEvolvedState}
+  {s : StackDriven.IpState im} {q q' : Whole.State} {st : IpEvolvedState}
 
 theorem arrivalEv4_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U64)
     (address : TakenAddress) (sg4 : Option U32) : (arrivalEv4 ev t address sg4).PreservesSix := by

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
 transport's SEND and the lookup clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -107,9 +108,9 @@ private theorem native_runs_occurrence {Q E : Type} {init : Q → Prop} {step : 
       subst log
       exact ih run
 
-theorem IpNativeUnifiedRel.transport_route_history {R MB : Usize}
+theorem IpNativeUnifiedRel.transport_route_history {im : IpMemory}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {s : StackDriven.IpState im}
     {l : List IpNativeRoutedEv} {h : List IpEv}
     (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     NativeTransportRouteHistory c₀ e4₀ g4 g6 six₀ ctor l := by

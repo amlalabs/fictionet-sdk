@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Top.Glue.TwoUdpRows
 import UdpLayer.Top.NamedSource
 import StackProofs.Effect.Time.MaxInstantMs
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
 
@@ -14,6 +13,7 @@ transmit queues empty for Poll 2) on the configured bare-IP loopback interface
 and 2-row borrowed-slice `SocketSet`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -22,8 +22,6 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
@@ -51,7 +49,7 @@ theorem borrow_udp_sendable (u : AppBorrowUdpState) (m : Meta)
     (borrowedBareIpLoopbackOctets_from_be_bytes.trans hSrc.symm) (hSrc ▸ bareIpLoopbackAddr_ne_zero)
     (hSrc ▸ bareIpLoopbackAddr_not_group4) (by rw [hS4, hS6, hRem]; exact borrow_fits_family_v4_1480 m.len hFit)
 
-private theorem stack_pull_idle_link {R MB : Usize} {s : stackOn! lm R MB}
+private theorem stack_pull_idle_link {im : IpMemory} {s : stackOn! lm im}
     (hOwedUp : s.link.owed_up_len = 0#usize)
     (hLinkDue : s.link_due = core.num.U64.MAX)
     (hLastLe : s.last_now ≤ facade.MAX_INSTANT_MS) :
@@ -68,7 +66,7 @@ private theorem stack_pull_idle_link {R MB : Usize} {s : stackOn! lm R MB}
 /-- `InterfaceOf.pull_phase` with a datagram that may go queued on row 0 and row 1
 empty returns `ok (false, iface1, { sSync with udp_quiet := false })` (`udp_tx_empty = false`). -/
 theorem borrow_pull_phase_queued
-    {R MB : Usize} {iface1 : ifaceOn! lm R MB} {sSync : AppBorrowSockets}
+    {im : IpMemory} {iface1 : ifaceOn! lm im} {sSync : AppBorrowSockets}
     {rowA : BorrowRow} {m : Meta} {met : Slice Meta} {pay : Slice U8} {portA : U16}
     (hOwedUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
@@ -79,7 +77,7 @@ theorem borrow_pull_phase_queued
     (lone : UdpLayerTop.OnlySend borrowUdpMem sSync.udp.udp 2#usize 0#usize rowA m met pay)
     (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
     (hSendable : Udp.sendable borrowUdpMem sSync.udp.udp m = ok true) :
-    iface.InterfaceOf.pull_phase lm.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
+    iface.InterfaceOf.pull_phase lm.mem im.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory sSync.tcp
       iface1.stack.last_now = ok (false, sSync.tcp) := tcp_pull_reports_quiet hTcpRep (.inl hTcpDef)
@@ -121,7 +119,7 @@ theorem borrow_pull_phase_queued
         sSync.udp.udp.rows = ok 2#usize := hCnt
     exact (StackEffect.udpSockets_pull_all_several hCnt' (by decide)).mpr
       (.last (pull_once_unnoted (udp := borrowUdpSockMem) (p := .Nothing) sSync.udp hUdpPull rfl) (.inr rfl))
-  have hSync6 : Stack.sync6 lm.mem iface1.stack = ok (false, iface1.stack) := by
+  have hSync6 : Stack.sync6 lm.mem im.mem iface1.stack = ok (false, iface1.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [hGenEq]
   have hPT : sockets.SocketSet.Insts.Fictionet_stackUpper.pull borrowTcpSocketsMemory borrowUdpSockMem
@@ -130,7 +128,7 @@ theorem borrow_pull_phase_queued
       ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, hTcpPull, rfl⟩,
         .inr ⟨.inr hWaiting, _, _, hPullAll, by simp⟩⟩
   have hMaint : Stack.poll_maintenance_now
-      lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
+      lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
       iface1.stack sSync = ok (false, iface1.stack, { sSync with udp_quiet := false }) := by
     unfold Stack.poll_maintenance_now Stack.pull
     rw [stack_pull_idle_link hOwedUp hLinkDue hLastLe]
@@ -142,7 +140,7 @@ theorem borrow_pull_phase_queued
 /-- `InterfaceOf.pull_phase` when both rows have empty transmit queues returns
 `ok (true, ifaceN, { ss with udp_quiet := true })` (`udp_tx_empty = true`). -/
 theorem borrow_pull_phase_empty
-    {R MB : Usize} {ifaceN : ifaceOn! lm R MB} {ss : AppBorrowSockets}
+    {im : IpMemory} {ifaceN : ifaceOn! lm im} {ss : AppBorrowSockets}
     {rowA rowB : BorrowRow}
     (hOwedUp : ifaceN.stack.link.owed_up_len = 0#usize)
     (hLinkDue : ifaceN.stack.link_due = core.num.U64.MAX)
@@ -152,7 +150,7 @@ theorem borrow_pull_phase_empty
     (hRows : ss.udp.udp.rows = mkSlice [rowA, rowB] (by simp))
     (hSendErr : ss.udp.udp.send_error = none)
     (hEmptyA : rowA.tx.len = 0#usize) (hEmptyB : rowB.tx.len = 0#usize) :
-    iface.InterfaceOf.pull_phase lm.mem borrowTcpSocketsMemory borrowUdpSockMem ifaceN ss =
+    iface.InterfaceOf.pull_phase lm.mem im.mem borrowTcpSocketsMemory borrowUdpSockMem ifaceN ss =
       ok (true, ifaceN, { ss with udp_quiet := true }) := by
   have hTcpPull : sockets.tcp.TcpSockets.pull_reports borrowTcpSocketsMemory ss.tcp
       ifaceN.stack.last_now = ok (false, ss.tcp) := tcp_pull_reports_quiet hTcpRep (.inl hTcpDef)
@@ -197,14 +195,14 @@ theorem borrow_pull_phase_empty
     · simp only [hC0, ↓reduceIte]
     · simp only [hC0, show (2#usize : Usize) ≠ 1#usize by decide, ↓reduceIte, Std.bind_ok, hL0,
         bne_self_eq_false]
-  have hSync6 : Stack.sync6 lm.mem ifaceN.stack = ok (false, ifaceN.stack) := by
+  have hSync6 : Stack.sync6 lm.mem im.mem ifaceN.stack = ok (false, ifaceN.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6; simp [hGenEq]
   have hPT : sockets.SocketSet.Insts.Fictionet_stackUpper.pull borrowTcpSocketsMemory borrowUdpSockMem
       ss ifaceN.stack.last_now = ok { ss with udp_quiet := true } :=
     StackEffect.socketSet_pull_transports_iff.mpr
       ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, hTcpPull, rfl⟩, .inl ⟨hSendErr, hNotWaiting, by simp⟩⟩
   have hMaint : Stack.poll_maintenance_now
-      lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
+      lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper borrowTcpSocketsMemory borrowUdpSockMem)
       ifaceN.stack ss = ok (false, ifaceN.stack, { ss with udp_quiet := true }) := by
     unfold Stack.poll_maintenance_now Stack.pull
     rw [stack_pull_idle_link hOwedUp hLinkDue hLastLe]

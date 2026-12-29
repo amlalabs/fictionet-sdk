@@ -24,7 +24,7 @@ private theorem datagrams_left4_held (stood : Stood codeOffsets s n state m g r)
     (head : waiting r slot = x :: others) {source destination : U32}
     (from_ : x.2.source = .V4 (core.num.U32.to_be_bytes source))
     (to_ : x.2.to_.remote.address = .V4 (core.num.U32.to_be_bytes destination)) (named : source ≠ 0#u32)
-    {view : IpHostView} (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view)
+    {view : IpHostView} (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)
     (held : view.holds4 source = true) :
     WaitsForHop s r (msOf clock)
       (pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) := by

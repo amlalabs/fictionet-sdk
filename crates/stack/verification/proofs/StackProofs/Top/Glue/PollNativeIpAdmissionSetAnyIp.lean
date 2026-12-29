@@ -7,6 +7,7 @@ import FictionetStack.Groups.Stack_set_any_ip
 returns, with the new setting. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
 open StackEffect.Tx (ipMem)
 open IpLayerTop
@@ -17,24 +18,24 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- After `set_any_ip` the host reads as before but for the setting, and the ring holds
 exactly the messages that reading keeps, at the later of the stack's and the host's clock. -/
-theorem stack_set_any_ip_admission {Id : Type} {before out : stackOn! lm R MB} {anyIp : Bool}
-    (laws : MemLaws (ipMem R MB))
+theorem stack_set_any_ip_admission {Id : Type} {before out : stackOn! lm im} {anyIp : Bool}
+    (laws : MemLaws (ipMem im))
     (fits4 : before.ip.host.v4_len.val ≤ 4) (fits6 : before.ip.host.v6_len.val ≤ 4)
     (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) before.ip.host.icmp (pending.map Prod.snd))
+    (owed : Owes (ipMem im) before.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
-    (run : Stack.set_any_ip lm.mem before anyIp = ok out) :
+    (run : Stack.set_any_ip lm.mem im.mem before anyIp = ok out) :
     ipAdmissionView out.ip.host = { ipAdmissionView before.ip.host with
       config := { before.ip.host.config with any_ip := anyIp } } ∧
     out.last_now = before.last_now ∧
-    Owes (ipMem R MB) out.ip.host.icmp ((IpAdmissionView.survivors
+    Owes (ipMem im) out.ip.host.icmp ((IpAdmissionView.survivors
       ((ipAdmissionView out.ip.host).recheckBoth
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)) pending).map Prod.snd) := by
-  let host : StackDifftest.StackHost R MB :=
+  let host : StackDifftest.StackHost im :=
     { before.ip.host with config := { before.ip.host.config with any_ip := anyIp } }
   have reads := ipAdmissionView_reads host fits4 fits6
   obtain ⟨host4, run4, frame4, count4, _, _, owes4, reads4⟩ :=

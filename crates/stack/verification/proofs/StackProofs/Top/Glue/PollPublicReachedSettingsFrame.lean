@@ -15,6 +15,7 @@ egress. The theorems here carry any such fact through the sync, an arrival and
 the pull phase. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 
 set_option autoImplicit false
@@ -26,7 +27,7 @@ namespace StackGlue.Poll
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -119,14 +120,14 @@ theorem unblocked_cold (frame : TcpPhaseFrame tcp I) {ss after : Socks}
     (run : sockets.upper.SocketSet.unblocked_cold tcp udp ss = ok after) (start : I ss.tcp) : I after.tcp :=
   frame.marked start (unblocked_cold_marks run).1 (unblocked_cold_marks run).2
 
-theorem sync_sockets_slow (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
+theorem sync_sockets_slow (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm im} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨entries, due⟩ := unblocked_cold_marks sync.unblocked
   exact frame.marked start ⟨entries.entries, entries.receive, entries.send⟩ due
 
-theorem sync_sockets (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets lm.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
+theorem sync_sockets (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm im} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
   unfold iface.InterfaceOf.sync_sockets at run
   pop run; pop run
   split at run
@@ -140,8 +141,8 @@ theorem refresh_ipv4_bootstrap_tcp {ss next : Socks} {active : Bool}
   cases (Library.ok_pair_inj run).2
   rfl
 
-theorem prepare_sockets_bootstrap (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm R MB} {ss next : Socks}
-    {active : Bool} (run : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s ss = ok (active, next))
+theorem prepare_sockets_bootstrap (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm im} {ss next : Socks}
+    {active : Bool} (run : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp s ss = ok (active, next))
     (start : I ss.tcp) : I next.tcp := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
   simp only [StackEffect.config_gen_eq] at run
@@ -196,8 +197,8 @@ theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {
   rw [shape]
   exact frame.failed start failed
 
-private theorem error_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState R MB} {tick} {b a : Socks}
-    (run : _root_.fictionet_stack.error_taken (socketUpper tcp udp) i b tick = ok (i', a)) (start : I b.tcp) :
+private theorem error_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState im} {tick} {b a : Socks}
+    (run : _root_.fictionet_stack.error_taken (socketUpper tcp udp) im.mem i b tick = ok (i', a)) (start : I b.tcp) :
     I a.tcp := by
   unfold _root_.fictionet_stack.error_taken at run
   obtain ⟨⟨lesson, m⟩, read, run⟩ := Library.bind_ok_inv run
@@ -206,8 +207,8 @@ private theorem error_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.Ip
   | none => cases (Library.ok_pair_inj run).2; exact step
   | some => pop run; cases (Library.ok_pair_inj run).2; exact step
 
-private theorem deliver_ip_held (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState R MB} {tick}
-    {b a : Socks} (run : _root_.fictionet_stack.deliver_ip_held (socketUpper tcp udp) i b tick = ok (i', a))
+private theorem deliver_ip_held (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState im} {tick}
+    {b a : Socks} (run : _root_.fictionet_stack.deliver_ip_held (socketUpper tcp udp) im.mem i b tick = ok (i', a))
     (start : I b.tcp) : I a.tcp := by
   unfold _root_.fictionet_stack.deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
@@ -221,9 +222,9 @@ private theorem deliver_ip_held (frame : TcpPhaseFrame tcp I) {i i' : StackDrive
     pop handed; cases (Library.ok_pair_inj handed).1
     exact frame.arrive arrived start
 
-private theorem deliver_ip_packet (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState R MB} {tick p answer}
+private theorem deliver_ip_packet (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState im} {tick p answer}
     {b a : Socks}
-    (run : _root_.fictionet_stack.deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', a))
+    (run : _root_.fictionet_stack.deliver_ip_packet (socketUpper tcp udp) im.mem i b tick p = ok (answer, i', a))
     (start : I b.tcp) : I a.tcp := by
   unfold _root_.fictionet_stack.deliver_ip_packet at run
   obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
@@ -251,8 +252,8 @@ private theorem deliver_ip_packet (frame : TcpPhaseFrame tcp I) {i i' : StackDri
     exact frame.deliver_ip_held held start
   | Refused => cases (Prod.mk.inj (Library.ok_pair_inj run).2).2; exact start
 
-theorem deliver_frame (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
+theorem deliver_frame (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm im} {ss after : Socks} {octets}
+    (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
     I after.tcp := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -281,12 +282,12 @@ theorem deliver_frame (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm R MB} 
   | Refused => cases (Library.ok_pair_inj step).2; exact start
 
 /-- A packet handed up, and the refusal it may get, in the fused deliveries. -/
-private theorem packet_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState R MB} {tick p answer}
-    {st : stackOn! lm R MB} {b mid : Socks} {out : stackOn! lm R MB × Socks}
-    (run : _root_.fictionet_stack.deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', mid))
+private theorem packet_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState im} {tick p answer}
+    {st : stackOn! lm im} {b mid : Socks} {out : stackOn! lm im × Socks}
+    (run : _root_.fictionet_stack.deliver_ip_packet (socketUpper tcp udp) im.mem i b tick p = ok (answer, i', mid))
     (told : (match (generalizing := false) answer with
       | none => ok (st, mid)
-      | some why => Stack.ip_refused lm.mem (socketUpper tcp udp) st mid tick why) = ok out) (start : I b.tcp) :
+      | some why => Stack.ip_refused lm.mem im.mem (socketUpper tcp udp) st mid tick why) = ok out) (start : I b.tcp) :
     I out.2.tcp := by
   have first := TcpPhaseFrame.deliver_ip_packet frame run start
   cases answer with
@@ -298,8 +299,8 @@ private theorem packet_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.I
     exact frame.unblocked told' first
 
 /-- The delivery of a bare IP link, on any link. -/
-theorem deliver_frame_ip (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame_ip lm.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
+theorem deliver_frame_ip (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm im} {ss after : Socks} {octets}
+    (run : Stack.deliver_frame_ip lm.mem im.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
     I after.tcp := by
   unfold Stack.deliver_frame_ip Stack.deliver_frame_slow at run
   pop run
@@ -317,8 +318,8 @@ theorem deliver_frame_ip (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm R M
     · exact frame.deliver_frame run start
 
 /-- The delivery of an Ethernet link, on any link. -/
-theorem deliver_frame_eth (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm R MB} {ss after : Socks} {octets}
-    (run : Stack.deliver_frame_eth lm.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
+theorem deliver_frame_eth (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm im} {ss after : Socks} {octets}
+    (run : Stack.deliver_frame_eth lm.mem im.mem (socketUpper tcp udp) st ss octets = ok (st', after)) (start : I ss.tcp) :
     I after.tcp := by
   unfold Stack.deliver_frame_eth Stack.deliver_frame_slow at run
   dsimp only at run
@@ -352,18 +353,18 @@ theorem pull_transports (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : 
   pull_transports_of run start frame.reports frame.same
 
 /-- A pull phase preserves a predicate kept by each of its calls that can change the TCP table. -/
-theorem pull_phase_of {s s' : ifaceOn! lm R MB} {ss after : Socks} {udpEmpty : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp)
+theorem pull_phase_of {s s' : ifaceOn! lm im} {ss after : Socks} {udpEmpty : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp)
     (unblocked : ∀ {a b : Socks}, (socketUpper tcp udp).unblocked a = ok b → I a.tcp → I b.tcp)
     (failed : ∀ {a b : Socks} {hop},
       (socketUpper tcp udp).failed_v6 a s.stack.last_now hop = ok b → I a.tcp → I b.tcp)
     (reports : ∀ {a b : Socks},
       sockets.upper.SocketSet.pull_transports tcp udp a s.stack.last_now = ok b → I a.tcp → I b.tcp)
-    (sync : ∀ {a b : Socks} {face : ifaceOn! lm R MB},
-      iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp face a = ok b → I a.tcp → I b.tcp) :
+    (sync : ∀ {a b : Socks} {face : ifaceOn! lm im},
+      iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp face a = ok b → I a.tcp → I b.tcp) :
     I after.tcp := by
   have drain : ∀ {first ip out} {b : Socks},
-      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) s.stack.last_now first ip b out →
+      StackEffect.DrainRun (lm := lm) (im := im) (socketUpper tcp udp) s.stack.last_now first ip b out →
       I b.tcp → I out.2.2.tcp := by
     intro first ip out b run
     induction run with
@@ -374,8 +375,8 @@ theorem pull_phase_of {s s' : ifaceOn! lm R MB} {ss after : Socks} {udpEmpty : B
       cases failure with
       | none => cases Library.ok_inj handed; exact h
       | some _ => exact failed handed h
-  have maintain : ∀ {changed} {st : stackOn! lm R MB} {mid : Socks},
-      Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) s.stack ss = ok (changed, st, mid) → I mid.tcp := by
+  have maintain : ∀ {changed} {st : stackOn! lm im} {mid : Socks},
+      Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) s.stack ss = ok (changed, st, mid) → I mid.tcp := by
     intro changed st mid run
     rw [poll_maintenance_now_eq] at run
     obtain ⟨⟨lower, first⟩, branch, run⟩ := Library.bind_ok_inv run
@@ -417,8 +418,8 @@ theorem pull_phase_of {s s' : ifaceOn! lm R MB} {ss after : Socks} {udpEmpty : B
       obtain ⟨_, rfl, rfl⟩ := run
       exact sync synced kept
 
-theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : ifaceOn! lm R MB} {ss after : Socks} {udpEmpty : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :
+theorem pull_phase (frame : TcpPhaseFrame tcp I) {s s' : ifaceOn! lm im} {ss after : Socks} {udpEmpty : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :
     I after.tcp := by
   exact pull_phase_of run start frame.unblocked frame.failed_v6 frame.pull_transports frame.sync_sockets_slow
 

@@ -20,9 +20,9 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- Each step of a walk has its own. -/
-theorem _root_.StackGlue.Poll.StepsProduced.step_of {now : time.Instant} {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+theorem _root_.StackGlue.Poll.StepsProduced.step_of {now : time.Instant} {steps : List (IpStepMade p.ip p.TransportTurn)}
     {dev out : p.D} {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
-    (walk : StepsProduced p now steps dev entries device out) {step : IpStepMade p.R p.MB p.TransportTurn}
+    (walk : StepsProduced p now steps dev entries device out) {step : IpStepMade p.ip p.TransportTurn}
     (here : step ∈ steps) : ∃ dev entries device out, StepProduced p now step dev entries device out := by
   induction walk with
   | done => cases here
@@ -36,8 +36,8 @@ variable {before after : p.State} {call : PublicCall p before after} {m next : P
   {seen : List (PublicObservation p)}
 
 /-- Only a poll has a step of UDP. -/
-private theorem polled_of_turn (shown : call.LowerShown seen) {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
-    (made : call.IpSteps steps) {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
+private theorem polled_of_turn (shown : call.LowerShown seen) {steps : List (IpStepMade p.ip p.TransportTurn)}
+    (made : call.IpSteps steps) {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (here : ⟨.udp turn, calls⟩ ∈ steps) : ∃ prior, PublicPollQuiet before after seen prior call.Tells := by
   cases call with
   | poll | pollEgress | pollIngressSingle | applyRoutes => exact shown
@@ -62,7 +62,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
     (went : PublicStepsMade p rows m seen next) (made : call.IpSteps (rows.map (·.step)))
     (reached : PublicReached p before m) (shown : call.LowerShown seen)
     (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.addressing)) {row : PublicStepRow p}
-    (listed : row ∈ rows) {turn : p.TransportTurn} {calls : List (IpCallAt p.R p.MB)} (is : row.step = ⟨.udp turn, calls⟩)
+    (listed : row ∈ rows) {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)} (is : row.step = ⟨.udp turn, calls⟩)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8}
     (unit_ : (request, wire) ∈ ipCallsUnits calls) (ready : request.initializing = false) :
     before.ifaceState.stack.ip.host.config.any_ip = true ∨ HoldsNow after.ifaceState.cx.addressing request.source := by
@@ -81,7 +81,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
   obtain ⟨_, _, walked⟩ := call.walked made
   obtain ⟨now, walk, -⟩ := walked.walk
   obtain ⟨_, _, _, _, one⟩ := walk.step_of here
-  have header : ∃ head, (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.header turn.iface.stack.ip request =
+  have header : ∃ head, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header turn.iface.stack.ip request =
       ok (.Now head, turn.iface.stack.ip) := by
     rw [← ipCallsUnits_writing] at unit_
     cases one with

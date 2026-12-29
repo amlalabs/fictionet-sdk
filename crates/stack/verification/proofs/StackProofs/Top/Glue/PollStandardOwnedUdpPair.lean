@@ -1,7 +1,6 @@
 import StackProofs.Effect.AddUdp
 import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Top.Glue.PollStandardOwnedSocketConstructor
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open StackEffect.StorageSliceVec

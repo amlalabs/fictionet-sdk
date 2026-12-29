@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeConfigureGateway
 /-! Exact stable-ID readback across the native configuration rechecks. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerDropTo
 open StackEffect.Tx (ipMem)
 
@@ -14,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The actual check for one old occurrence changes only its next hop. -/
 def recheckedOwedFrame (pick : StackBoundary.Frame → Option addresses.Address)
@@ -65,28 +66,28 @@ theorem nativeOwedSurvivors_lookup {Id : Type} [BEq Id] [LawfulBEq Id]
 /-- A native configure call reads back a queue whose original IDs follow the
 two physical passes. Constancy of the bytes does not affect either lookup. -/
 theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq Id]
-    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
+    {before after : ifaceOn! lm im} {requested : iface.Addressing}
     {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
-    (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))
+    (laws : MemLaws (ipMem im)) (pending : List (Id × StackBoundary.Frame))
+    (owed : Owes (ipMem im) before.stack.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max)
     (unique : (pending.map Prod.fst).Nodup) :
     ∃ survivors : List (Id × StackBoundary.Frame),
-      Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
+      Owes (ipMem im) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       (survivors.map owedOccurrenceWire).Sublist (pending.map owedOccurrenceWire) ∧
       if accepted then
         ∃ stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
             requested.v6 requested.n6 requested.routing after.stack,
-        let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+        let v4 := nativeObservedHop (ipMem im) stages.gw.kept .V4
           (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
-        Owes (ipMem R MB) stages.gatewaySet.host.icmp ((nativeOwedSurvivors v4 pending).map Prod.snd) ∧
+        Owes (ipMem im) stages.gatewaySet.host.icmp ((nativeOwedSurvivors v4 pending).map Prod.snd) ∧
         ((stages.gatewaySet.host.icmp.len = 0#usize ∧
             ∀ id, survivors.lookup id = (pending.lookup id).bind (recheckedOwedFrame v4)) ∨
-          ∃ routed rechecked : StackDifftest.StackHost R MB,
+          ∃ routed rechecked : StackDifftest.StackHost im,
             routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
-            Host.revalidate_owed (ipMem R MB) routed before.stack.last_now .V6 = ok rechecked ∧
+            Host.revalidate_owed (ipMem im) routed before.stack.last_now .V6 = ok rechecked ∧
             after.stack.ip.host.icmp = rechecked.icmp ∧
-            let v6 := nativeObservedHop (ipMem R MB) routed .V6
+            let v6 := nativeObservedHop (ipMem im) routed .V6
               (core.cmp.impls.OrdU64.max before.stack.last_now routed.now)
             ∀ id, survivors.lookup id =
               ((pending.lookup id).bind (recheckedOwedFrame v4)).bind (recheckedOwedFrame v6))
@@ -98,7 +99,7 @@ theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq 
     exact ⟨survivors, returned, observed ▸ .refl _, observed⟩
   | true =>
     obtain ⟨stages, checkedV4, rechecked⟩ := observed
-    let v4 := nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+    let v4 := nativeObservedHop (ipMem im) stages.gw.kept .V4
       (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)
     have wire := nativeOwedSurvivors_wire_sublist v4 pending
     have readV4 := nativeOwedSurvivors_lookup v4 pending unique
@@ -109,7 +110,7 @@ theorem NativeInterfaceConfigureRun.owed_lookup {Id : Type} [BEq Id] [LawfulBEq 
       · intro id
         rw [same]
         exact readV4 id
-    · let v6 := nativeObservedHop (ipMem R MB) routed .V6
+    · let v6 := nativeObservedHop (ipMem im) routed .V6
         (core.cmp.impls.OrdU64.max before.stack.last_now routed.now)
       refine ⟨survivors, returned, ?_, stages, checkedV4, Or.inr ⟨routed, checked, ring, nonempty, run, final, ?_⟩⟩
       · rw [same]

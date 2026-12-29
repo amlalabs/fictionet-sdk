@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerHistory
 /-! # One native lower step on the reached Link and IP state -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls IpLayerTop
 
 set_option autoImplicit false
@@ -12,14 +13,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
 variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- Link's plan has no padding: Link writes its own frames whole. -/
-private theorem ColdWildcardLowerPrepared.link_plan_unpadded {s mid : stackOn! lm R MB} {plan : tx.LinkPlan}
+private theorem ColdWildcardLowerPrepared.link_plan_unpadded {s mid : stackOn! lm im} {plan : tx.LinkPlan}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid (some (.Link plan)) linkCrossed ipCrossed) :
     plan = { len := plan.len, frame_len := plan.len } := by
@@ -30,7 +31,7 @@ private theorem ColdWildcardLowerPrepared.link_plan_unpadded {s mid : stackOn! l
   | @refused _ _ _ _ _ next | @deferred _ _ _ _ _ _ _ next => cases next <;> cases planned; rfl
 
 /-- IP's plan comes with nothing else crossed. -/
-private theorem ColdWildcardLowerPrepared.ip_plan_crossed {s mid : stackOn! lm R MB} {plan : tx.IpOnlyPlan}
+private theorem ColdWildcardLowerPrepared.ip_plan_crossed {s mid : stackOn! lm im} {plan : tx.IpOnlyPlan}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid (some (.Ip plan)) linkCrossed ipCrossed) :
     linkCrossed = [] ∧ ipCrossed = [] := by
@@ -41,11 +42,11 @@ private theorem ColdWildcardLowerPrepared.ip_plan_crossed {s mid : stackOn! lm R
   | @refused _ _ _ _ _ next | @deferred _ _ _ _ _ _ _ next => cases next <;> cases planned
 
 /-- The native calls and the octets of one returned lower step. -/
-theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor before ll lh il ih)
     (ready : LowerStackReady before)
-    (run : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (went, after, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, after, dev')) :
     (∃ lhe ihe frames, ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames) ∧
       after = { before with
         link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups } := by
@@ -58,7 +59,7 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm R MB} {dev d
     cases Library.ok_inj run
     exact ⟨⟨_, _, _, .nothing prepared⟩, midShape⟩
   | some plan =>
-    change iface.egress.InterfaceOf.lower_send lm.mem driver mid now dev plan = _ at run
+    change iface.egress.InterfaceOf.lower_send lm.mem im.mem driver mid now dev plan = _ at run
     unfold iface.egress.InterfaceOf.lower_send at run
     obtain ⟨len, length, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨buffer, done⟩, asked, run⟩ := Library.bind_ok_inv run
@@ -80,7 +81,7 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm R MB} {dev d
             link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups } := by
         rw [l, i, d, congrArg (·.lookups) shape]
         exact shape.trans
-          (congrArg (fun x : stackOn! lm R MB => { x with link := link, ip := ip, link_due := due }) midShape)
+          (congrArg (fun x : stackOn! lm im => { x with link := link, ip := ip, link_due := due }) midShape)
       cases plan with
       | Link plan =>
         have unpadded := prepared.link_plan_unpadded
@@ -116,11 +117,11 @@ theorem coldWildcardLowerCrossed_of_run {before after : stackOn! lm R MB} {dev d
 
 /-- One returned lower step, whatever it answered and however long the
 device's buffer is. -/
-theorem coldWildcardMany_lower_step_of_run {before after : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem coldWildcardMany_lower_step_of_run {before after : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor before ll lh il ih)
     (ready : LowerStackReady before)
-    (run : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (went, after, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, after, dev')) :
     ∃ le lhe ie ihe frames,
       ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames ∧
       ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe := by

@@ -11,6 +11,7 @@ of a live TCP connection need the row facts of the TCP host. Each comes from
 the relation a reached state has. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -37,7 +38,7 @@ end Tcp
 
 section TcpReads
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
 /-- At a reached state every read of a live connection is the observed one. The
@@ -47,8 +48,8 @@ theorem tcpSockets_live_observations_of_reached
     (entries : Machines.Storage.SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-    {deviceMtu : U32} {s : ifaceOn! lm R MB} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {control : Control} {joined : Joined lm R MB TM UM B G C O U P Rows Addr} {log history}
+    {deviceMtu : U32} {s : ifaceOn! lm im} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {control : Control} {joined : Joined lm im TM UM B G C O U P Rows Addr} {log history}
     (related : RelatedByRows tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       s ss control joined)
     (reached : TcpLayerTopJoin.OpenResolutionRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst laws config key

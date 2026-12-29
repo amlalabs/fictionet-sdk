@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 /-! The admitted-clock operations on the unified native IP relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -23,7 +24,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The exact grouped packet receipts needed by the layer's native dispatch,
 keeping the quiet-event tail from `l₀`. -/
@@ -32,7 +33,7 @@ theorem ipNativeUnifiedRel_arrive_quiet
     {six₀ : StartSix} {ctor : Whole.State → Prop} {deviceMtu : U32}
     (mtu : c₀.mtu.val = deviceMtu.val)
     {s l₀ l h} (now : U64) (b : ToIp (Slice U8))
-    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
   cases b with
@@ -54,7 +55,7 @@ theorem ipNativeUnifiedRel_arrive
     {six₀ : StartSix} {ctor : Whole.State → Prop} {deviceMtu : U32}
     (mtu : c₀.mtu.val = deviceMtu.val)
     {s l h} (now : U64) (b : ToIp (Slice U8))
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
   (ipNativeUnifiedRel_arrive_quiet mtu now b ⟨rel, .refl⟩ clock evidence).imp (fun h => h.1)
@@ -64,7 +65,7 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
     (mtu : c₀.mtu.val = deviceMtu.val) (l₀ : List IpNativeRoutedEv) :
-    IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+    IpAdmittedClockSpec im (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
@@ -85,7 +86,7 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
       ⟨es, live, atTime, onTime _ le_rfl⟩⟩
     intro hd isReady
     subst o
-    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd hHead
+    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem im) _ rq hd hHead
     refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, fun why selected =>
       let ⟨told, run, events⟩ := (ready hd rfl).2 why selected
       ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now
@@ -115,7 +116,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
     (mtu : c₀.mtu.val = deviceMtu.val) :
-    IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+    IpAdmittedClockSpec im (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
@@ -136,7 +137,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       ⟨es, live, atTime, onTime _ le_rfl⟩⟩
     intro hd isReady
     subst o
-    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd hHead
+    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem im) _ rq hd hHead
     refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, fun why selected =>
       let ⟨told, run, events⟩ := (ready hd rfl).2 why selected
       ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now

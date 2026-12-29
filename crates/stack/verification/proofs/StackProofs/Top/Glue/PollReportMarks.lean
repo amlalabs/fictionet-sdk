@@ -13,6 +13,7 @@ sets the mark of an arrival. No later pull, sync or bootstrap check of the same 
 them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
@@ -43,8 +44,8 @@ theorem pull_reports_keeps_marks {ts out : sockets.tcp.TcpSockets TM TE B G C O}
 
 /-! ### The rest of a pull phase -/
 
-theorem sync_sockets_slow_kept {s : ifaceOn! lm R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s before = ok after) : SocketsKept before after := by
+theorem sync_sockets_slow_kept {s : ifaceOn! lm im} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s before = ok after) : SocketsKept before after := by
   rw [(sync_sockets_slow_return run).fields]
   exact ⟨⟨id, fun _ => rfl, id⟩, rfl, rfl⟩
 
@@ -57,10 +58,10 @@ theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
   exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
-theorem drain_link_up_marks {st out : stackOn! lm R MB} {before after : Socks}
-    (run : Stack.drain_link_up lm.mem (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
+theorem drain_link_up_marks {st out : stackOn! lm im} {before after : Socks}
+    (run : Stack.drain_link_up lm.mem im.mem (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
   have walk : ∀ {start ip out tick} {b : Socks},
-      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
+      StackEffect.DrainRun (lm := lm) (im := im) (socketUpper tcp udp) tick start ip b out →
       SocketMarksKept b out.2.2 := by
     intro start ip out tick b drain
     induction drain with

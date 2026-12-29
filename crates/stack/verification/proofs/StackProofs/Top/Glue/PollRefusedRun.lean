@@ -10,6 +10,7 @@ is an ask for room, and none is `.noRoom` exactly when `noFull` holds. Each step
 `noFull` as its own answer: a native step answered Full exactly when its ask was refused. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D : Type}
 variable {driver : device.Device D} {now : time.Instant}
 
@@ -79,15 +80,15 @@ theorem PublicStepOrder.answeredRun {bareTransport : Bool} {dev next : D} {went 
     PublicAnsweredRun driver now dev next (went ≠ .Full) again :=
   ⟨entries, calls, step.order.1, step.order.2, step.asksOnly, step.answered, all⟩
 
-theorem lower_step_answered {s s' : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, s', dev')) :
+theorem lower_step_answered {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
-      iface.egress.InterfaceOf.lower_step lm.mem (recordingDevice driver) s now (dev, a) = ok (went, s', dev', b) := by
+      iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, a) = ok (went, s', dev', b) := by
   obtain ⟨_, _, step, all⟩ := lower_step_recorded returned
   exact step.answeredRun all
 
 /-- A drain: no step of it answered Full exactly when it says it may continue. -/
-theorem lower_drain_answered {s s' : stackOn! lm R MB} {dev dev' : D} {before continues changed : Bool}
+theorem lower_drain_answered {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues changed) :
     PublicAnsweredRun driver now dev dev' (continues = true) fun a b =>
       LowerDrain (recordingDevice driver) now s (dev, a) before s' (dev', b) continues changed := by
@@ -100,14 +101,14 @@ theorem lower_drain_answered {s s' : stackOn! lm R MB} {dev dev' : D} {before co
     exact (lower_step_answered step).then ih ⟨fun h => h.2, fun h => ⟨fun x => (nomatch x), h⟩⟩ fun _ _ _ => .sent
 
 /-- The native `lower_drain`: its run of steps, the interface it leaves, and its calls. -/
-theorem lower_drain_call_answered {state state' : ifaceOn! lm R MB} {dev dev' : D}
+theorem lower_drain_call_answered {state state' : ifaceOn! lm im} {dev dev' : D}
     {before continues changed : Bool}
-    (returned : iface.egress.InterfaceOf.lower_drain lm.mem driver state now dev before =
+    (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver state now dev before =
       ok (continues, state', dev', changed)) :
     LowerDrain driver now state.stack dev before state'.stack dev' continues changed ∧
     state' = { state with stack := state'.stack } ∧
     PublicAnsweredRun driver now dev dev' (continues = true) fun a b =>
-      iface.egress.InterfaceOf.lower_drain lm.mem (recordingDevice driver) state now (dev, a) before =
+      iface.egress.InterfaceOf.lower_drain lm.mem im.mem (recordingDevice driver) state now (dev, a) before =
         ok (continues, state', (dev', b), changed) := by
   have run := lower_drain_to_run returned
   have frame : { state with stack := state'.stack } = state' := by
@@ -118,10 +119,10 @@ theorem lower_drain_call_answered {state state' : ifaceOn! lm R MB} {dev dev' : 
 
 /-- The last step of a drain that may continue answered Nothing or Retry, and left the
 stack and the device the drain leaves. -/
-theorem lower_drain_last_step {s next : stackOn! lm R MB} {dev nextDev : D} {before changed : Bool}
+theorem lower_drain_last_step {s next : stackOn! lm im} {dev nextDev : D} {before changed : Bool}
     (run : LowerDrain driver now s dev before next nextDev true changed) :
-    ∃ (stack : stackOn! lm R MB) (from_ : D) (went : iface.Went),
-      iface.egress.InterfaceOf.lower_step lm.mem driver stack now from_ = ok (went, next, nextDev) ∧
+    ∃ (stack : stackOn! lm im) (from_ : D) (went : iface.Went),
+      iface.egress.InterfaceOf.lower_step lm.mem im.mem driver stack now from_ = ok (went, next, nextDev) ∧
       (went = .Nothing ∨ went = .Retry) := by
   obtain ⟨continued, continues, again⟩ : ∃ continued, true = continued ∧
       LowerDrain driver now s dev before next nextDev continued changed := ⟨_, rfl, run⟩

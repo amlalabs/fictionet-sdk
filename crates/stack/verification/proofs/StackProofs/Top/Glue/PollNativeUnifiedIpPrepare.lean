@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 `noRedir4`, preserving `RoutedPaths` and `IpNativeStaticRoutes6Clean`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -25,7 +26,7 @@ namespace StackGlue.Poll
 
 section UnifiedPrepareFull
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The first message owed, when it fits its path or is no longer than the least link of IPv6, is one that the
 rules let out. -/
@@ -34,9 +35,9 @@ theorem IpNativeUnifiedAt.preparedFrameFits
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (fits : ∀ f rest, st.q.owed = f :: rest → FitsPath6 (ipMem R MB) s.host f ∨ f.bytes.length ≤ 1280) :
+    (fits : ∀ f rest, st.q.owed = f :: rest → FitsPath6 (ipMem im) s.host f ∨ f.bytes.length ≤ 1280) :
     IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
   intro c e4 e6 r4 r6 state related frame rest queue ipv6
   rw [related.hostConfig_eq]
@@ -60,11 +61,11 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now) :
-    let m := ipTakes R MB
+    let m := ipTakes im
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es st', m.LayerInst.prepare s now = ok (o, s') ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
@@ -123,17 +124,17 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           have hz := hwk1.owed_zero hnil_q rfl (fun hl => hl.1 hmax64)
           have clearedWake : m.LayerInst.wake cleared = ok w1 :=
             hwk1.wake_eq
-          exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem R MB) s3, clearedWake, by omega⟩
+          exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem im) s3, clearedWake, by omega⟩
 
 /-- Preparation from the existential native relation, keeping the quiet-event tail from `l₀`. -/
 theorem ipNativeUnifiedRel_prepare_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) :
-    let m := ipTakes R MB
+    let m := ipTakes im
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧

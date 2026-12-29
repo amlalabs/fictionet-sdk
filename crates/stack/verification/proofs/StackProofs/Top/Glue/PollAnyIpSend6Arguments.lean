@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollAnyIpSender6
 the host sends from, and the packets those checks allow. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datagrams
 open IpLayerWire IpLayerHost IpLayerV4 IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -13,9 +14,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
-  {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
 
 /-- What holds of an IPv6 request from `sa` to `da` that the host's argument checks let pass. -/
 structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64)
@@ -42,10 +43,10 @@ structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6
 /-- A hop for an IPv6 send says the checks passed, from an address held or only taken in. -/
 theorem IpNativeEvolvedInv.sendArguments6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {hop : Option addresses.Address}
-    (route : Host.route6_for (ipMem R MB) s.host rq (core.num.U128.from_be_bytes da) = ok (.Ok hop)) :
+    (route : Host.route6_for (ipMem im) s.host rq (core.num.U128.from_be_bytes da) = ok (.Ok hop)) :
     ∃ sa, SendArguments6 c e6 r6 s.host.now rq sa da := by
   set dst := core.num.U128.from_be_bytes da
-  cases (IpEffect.route6_for_effect (ipMem R MB) s.host rq dst (.Ok hop)).mp route with
+  cases (IpEffect.route6_for_effect (ipMem im) s.host rq dst (.Ok hop)).mp route with
   | checked hse plain hd112 hd120 hd_ok hs120 hs_fine pick =>
     rename_i sa _ _ _
     set src := core.num.U128.from_be_bytes sa

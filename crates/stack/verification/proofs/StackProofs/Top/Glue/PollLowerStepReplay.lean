@@ -12,6 +12,7 @@ import FictionetStack
 exactly what is asked, no frame is dropped for its size. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (chainPrepare ifaceEmit ipLayer ipTakes)
 open Machines.Calls Machines.Storage
 
@@ -21,7 +22,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 variable {driver : device.Device D} {now : time.Instant}
 
 /-! ## Section 1: Exposed byte-size and layer readiness laws -/
@@ -89,16 +90,16 @@ inductive LowerDeviceOutcome (driver : device.Device D) (now : time.Instant) (de
       LowerDeviceOutcome driver now dev0 .Sent (some bytes) dev1
 
 /-- Unconditionally, `InterfaceOf.lower_step` never returns `Went.Retry`. -/
-theorem lower_step_ne_retry {s out : stackOn! lm R MB} {dev deviceOut : D} {answer : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (answer, out, deviceOut)) :
+theorem lower_step_ne_retry {s out : stackOn! lm im} {dev deviceOut : D} {answer : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (answer, out, deviceOut)) :
     answer ≠ .Retry := by
   intro hRetry
   subst hRetry
   exact lower_step_not_retry driver now s out dev deviceOut returned
 
 /-- Unconditionally, `InterfaceOf.lower_step` returns `.Nothing`, `.Sent`, or `.Full`. -/
-theorem lower_step_outcomes {s out : stackOn! lm R MB} {dev deviceOut : D} {answer : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (answer, out, deviceOut)) :
+theorem lower_step_outcomes {s out : stackOn! lm im} {dev deviceOut : D} {answer : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (answer, out, deviceOut)) :
     answer = .Nothing ∨ answer = .Sent ∨ answer = .Full := by
   cases answer with
   | Nothing => exact Or.inl rfl

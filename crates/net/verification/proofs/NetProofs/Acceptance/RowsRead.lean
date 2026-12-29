@@ -19,10 +19,10 @@ namespace NetAccept
 /-- The rows of TCP of a network that started on the new memory `memory` with no key for cookies:
 as many as asked for, each on buffers of the sizes asked for and with a table of sent packets'
 boundaries of the length asked for. -/
-theorem rows_shown {A G D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+theorem rows_shown {A G D : Type} {acquire : Bool} {driver : device.Device D}
     {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later} {cfg : sockets.layout.SocketConfig} {g : G}
     {memory : HeapMemory A G}
-    {state : (heapOf acquire R MB driver grows).State} (start : PublicNetStart (heapOf acquire R MB driver grows) state)
+    {state : (heapOf acquire driver grows).State} (start : PublicNetStart (heapOf acquire driver grows) state)
     (new : NewMemory cfg g memory) (on : start.tcpArenas.rows = memory.tcp_rows) (plain : start.cookieKey = none) :
     (state.sockets.tcp.host.rows : alloc.vec.Vec HeapTcpRow).slice.val.length = cfg.tcp.connections.val ∧
       ∀ (i : Usize) (row : HeapTcpRow),

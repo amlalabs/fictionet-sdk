@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSecondPoll
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Compose the first native FIN receive with its actual public ACK -/
 
@@ -7,12 +6,10 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The ACK planner, timer, and native checksum facts at the established
 server before the client's first close frame arrives. -/
@@ -77,7 +74,7 @@ theorem loopback_fin_peer_ack_fields_of_receive {before after : LoopbackTcpRow}
 /-- The next public poll consumes the sole exact first FIN and emits the native
 ACK. All ACK-ready fields come from the same reached native receive row. -/
 theorem bare_ip_loopback_tcp_second_close_poll_from_first
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     {room : Nat} {unread : Usize}

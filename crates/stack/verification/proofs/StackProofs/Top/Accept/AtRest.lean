@@ -37,7 +37,7 @@ structure AtRest (state : p.State) (t : Nat) : Prop where
 /-- At rest, the wake of each layer is never or past `t`. -/
 theorem AtRest.layers {state : p.State} {t : Nat} (rest : AtRest state t) {wake : U64}
     (selected : PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake) :
-    ∃ lower tcp udp, Stack.lower_wake p.link.mem state.ifaceState.stack = ok lower ∧ (lower.val = U64.max ∨ t < lower.val) ∧
+    ∃ lower tcp udp, Stack.lower_wake p.link.mem p.ip.mem state.ifaceState.stack = ok lower ∧ (lower.val = U64.max ∨ t < lower.val) ∧
       tcpHostWake p.tcp state.sockets = ok tcp ∧ (tcp.val = U64.max ∨ t < tcp.val) ∧
       udpLayerWake p.udp state.sockets = ok udp ∧ (udp.val = U64.max ∨ t < udp.val) := by
   have past := rest.past wake selected
@@ -94,7 +94,7 @@ variable {before : p.State} {m : PublicModel p}
 /-- `poll_at` answers the time it counts from, or the stack is at rest at that time. -/
 theorem wakeAt_now_or_rest (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
     {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
     {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
     due.map (·.micros.val) = some (countsFrom step.now asked.micros.val) ∨
       AtRest before (msOf (countsFrom step.now asked.micros.val)) := by
@@ -108,7 +108,7 @@ theorem wakeAt_now_or_rest (reached : PublicReached p before m) (table : TcpTabl
 /-- `poll_delay` answers no wait, or the stack is at rest at the time it counts from. -/
 theorem wakeIn_now_or_rest (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
     {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
     {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
     (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) =
         some (countsFrom step.now asked.micros.val) ∨

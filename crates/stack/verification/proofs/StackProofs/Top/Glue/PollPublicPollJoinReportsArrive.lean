@@ -71,11 +71,11 @@ private theorem socket_arrive_told {now : U64} {record refusal turn holder answe
       exact .none (.refl _)
 
 /-- What the joined layers hand up for a frame is in the entries after its delivery, and it marks the sockets. -/
-theorem deliver_frame_told {s next : stackOn! p.link p.R p.MB} {mid : p.Sockets} {frame : Slice U8} {pending turn holder}
+theorem deliver_frame_told {s next : stackOn! p.link p.ip} {mid : p.Sockets} {frame : Slice U8} {pending turn holder}
     {told : List (Told (layer.Either TcpNotice UdpLayerSim.Ab) A fictionet_interface_datagrams.SendRefusal)}
-    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s before frame = ok (next, after))
+    (run : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s before frame = ok (next, after))
     (first : FrameTold (socketUpper p.tcp p.udp) s frame before mid)
-    (hands : HandsOn (networkTakes p.link p.R p.MB) (transportsTakes PTcp PUdp) ⟨s.link, s.ip, pending⟩
+    (hands : HandsOn (networkTakes p.link p.ip) (transportsTakes PTcp PUdp) ⟨s.link, s.ip, pending⟩
       (socketPair mid turn holder) s.last_now { bytes := frame } told) :
     (told ≠ [] → SocketsMarked after) ∧ EntriesTold mtu before after told := by
   have heard : SocketsKept before mid := first.keeps (.refl _) unblocked_kept

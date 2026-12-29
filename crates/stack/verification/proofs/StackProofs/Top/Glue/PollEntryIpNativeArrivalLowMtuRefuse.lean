@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
   no ICMPv6 error goes. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4 IpLayerV6
@@ -24,7 +25,7 @@ namespace StackGlue.Poll
 
 section NativeArrivalLowMtuRefuse
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem low_refuse_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
@@ -47,7 +48,7 @@ theorem _root_.IpLayerTop.RoutedConfigOk.e6_nil_of_lt_1280
 theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280) :
     e6.held = [] ∧ s.host.v6_len = 0#usize := by
   have he6 : e6.held = [] := h.cfgOk.e6_nil_of_lt_1280 hlt
@@ -65,7 +66,7 @@ across the entire native `68..65535` range. -/
 theorem IpNativeEvolvedInv.data_max_ge_556
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     556 ≤ s.reasm.data_max.val := by
   have := h.data_room_576; omega

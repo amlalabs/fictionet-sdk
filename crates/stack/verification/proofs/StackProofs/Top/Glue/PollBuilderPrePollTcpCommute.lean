@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 /-! # Device-MTU commutation for cold pre-sync TCP operations -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open TcpDeviceMtu
 

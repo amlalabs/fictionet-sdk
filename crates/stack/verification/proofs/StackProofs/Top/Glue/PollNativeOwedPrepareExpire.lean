@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 /-! The actual settlement and expiration stages inside one native prepare. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect (StackIp)
 open StackDifftest (StackHost)
 open StackEffect.Tx (ipMem)
@@ -17,17 +18,17 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-local notation "IpState" => StackIp R MB
+local notation "IpState" => StackIp im
 
 /-- The expiry subcall of prepare, with the literal stored reassembly wake
 and the effective clock from the host after settlement. -/
 def nativePrepareExpireCall (clock : U64) (entry : IpState) : Result IpState :=
   if entry.reasm.earliest != core.num.U64.MAX then do
     let eff ← if clock > entry.host.now then ok clock else ok entry.host.now
-    let wake ← reasm.Reassembly.wake (ipMem R MB) entry.reasm
-    if wake ≤ eff then Ip.expire (ipMem R MB) entry eff else ok entry
+    let wake ← reasm.Reassembly.wake (ipMem im) entry.reasm
+    if wake ≤ eff then Ip.expire (ipMem im) entry eff else ok entry
   else ok entry
 
 /-- A native prepare expiry either skips with its actual guard, or runs
@@ -36,12 +37,12 @@ inductive NativePrepareExpireScan (clock : U64) (entry : IpState) : IpState → 
   | idle (empty : entry.reasm.earliest = core.num.U64.MAX) :
       NativePrepareExpireScan clock entry entry
   | waits (scheduled : entry.reasm.earliest ≠ core.num.U64.MAX) {wake : U64}
-      (read : reasm.Reassembly.wake (ipMem R MB) entry.reasm = ok wake)
+      (read : reasm.Reassembly.wake (ipMem im) entry.reasm = ok wake)
       (later : ¬ wake ≤ (if clock > entry.host.now then clock else entry.host.now)) :
       NativePrepareExpireScan clock entry entry
   | expires {after : IpState} (scheduled : entry.reasm.earliest ≠ core.num.U64.MAX)
       {wake scanClock : U64}
-      (read : reasm.Reassembly.wake (ipMem R MB) entry.reasm = ok wake)
+      (read : reasm.Reassembly.wake (ipMem im) entry.reasm = ok wake)
       (due : wake ≤ (if clock > entry.host.now then clock else entry.host.now))
       (time : layer.call_time (if clock > entry.host.now then clock else entry.host.now) = ok scanClock)
       (scan : NativeOwedExpireSlots scanClock 0#usize entry after) :
@@ -77,20 +78,20 @@ theorem native_prepare_expire_scan {clock : U64} {entry after : IpState}
 Retry handling retains the host and reassembly of that same output. -/
 structure NativeOwedPrepareExpiry (before after : IpState) (now : U64)
     (offer : Option (layer.Header (fictionet_interface_packets.Frame U32))) : Prop where
-  stages : ∃ (clock : U64) (aged settled : StackHost R MB) (afterExpiry : IpState)
+  stages : ∃ (clock : U64) (aged settled : StackHost im) (afterExpiry : IpState)
       (front : Option (layer.Header (fictionet_interface_packets.Frame U32))),
     layer.call_time now = ok clock ∧
     aged.icmp = before.host.icmp ∧
-    (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) aged clock else ok aged) = ok settled ∧
+    (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem im) aged clock else ok aged) = ok settled ∧
     nativePrepareExpireCall clock { before with host := settled } = ok afterExpiry ∧
     NativePrepareExpireScan clock { before with host := settled } afterExpiry ∧
-    icmp.Icmp.front (ipMem R MB) afterExpiry.host.icmp = ok front ∧
+    icmp.Icmp.front (ipMem im) afterExpiry.host.icmp = ok front ∧
     (offer = none ∨ offer = front) ∧
     after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm
 
 /-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, the
 largest payloads, and a clock short of the last instant. -/
-structure NativePrepareHostFrame (before after : StackHost R MB) : Prop where
+structure NativePrepareHostFrame (before after : StackHost im) : Prop where
   ring : after.icmp = before.icmp
   len4 : after.v4_len = before.v4_len
   len6 : after.v6_len = before.v6_len
@@ -98,25 +99,25 @@ structure NativePrepareHostFrame (before after : StackHost R MB) : Prop where
   payload : after.payload_max = before.payload_max
   clock : before.now.val < U64.max → after.now.val < U64.max
 
-theorem NativePrepareHostFrame.refl (host : StackHost R MB) : NativePrepareHostFrame host host :=
+theorem NativePrepareHostFrame.refl (host : StackHost im) : NativePrepareHostFrame host host :=
   ⟨rfl, rfl, rfl, rfl, rfl, id⟩
 
-theorem NativePrepareHostFrame.trans {first middle last : StackHost R MB}
+theorem NativePrepareHostFrame.trans {first middle last : StackHost im}
     (a : NativePrepareHostFrame first middle) (b : NativePrepareHostFrame middle last) :
     NativePrepareHostFrame first last :=
   ⟨b.ring.trans a.ring, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config,
     b.payload.trans a.payload, b.clock ∘ a.clock⟩
 
-theorem tick_preserves_frame {before after : StackHost R MB} {now eff : U64}
-    (ran : Host.tick (ipMem R MB) before now = ok (eff, after)) :
+theorem tick_preserves_frame {before after : StackHost im} {now eff : U64}
+    (ran : Host.tick (ipMem im) before now = ok (eff, after)) :
     NativePrepareHostFrame before after := by
-  obtain ⟨_, _, tick⟩ := IpLayerHost.host_tick_val (ipMem R MB) before now
+  obtain ⟨_, _, tick⟩ := IpLayerHost.host_tick_val (ipMem im) before now
   cases (Library.ok_pair_inj (tick.run.symm.trans ran)).2
   rw [tick.host_eq]
   exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by rw [tick.eff_val]; omega⟩
 
-private theorem set_now_preserves_frame {before after : StackHost R MB} {now : U64}
-    (ran : Host.set_now (ipMem R MB) before now = ok after) :
+private theorem set_now_preserves_frame {before after : StackHost im} {now : U64}
+    (ran : Host.set_now (ipMem im) before now = ok after) :
     NativePrepareHostFrame before after := by
   unfold Host.set_now at ran
   rw [Machines.call_time_eq, bind_ok] at ran
@@ -124,8 +125,8 @@ private theorem set_now_preserves_frame {before after : StackHost R MB} {now : U
   split_ifs at ran <;>
     (simp only [bind_ok] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by first | exact called | exact short⟩)
 
-theorem mtu_clock_preserves_frame {before after : StackHost R MB} {now : U64}
-    (ran : Host.path_mtu_clock (ipMem R MB) before now = ok after) :
+theorem mtu_clock_preserves_frame {before after : StackHost im} {now : U64}
+    (ran : Host.path_mtu_clock (ipMem im) before now = ok after) :
     NativePrepareHostFrame before after := by
   rw [IpLayerPmtu.path_mtu_clock_eq] at ran
   split at ran
@@ -136,7 +137,7 @@ theorem mtu_clock_preserves_frame {before after : StackHost R MB} {now : U64}
     exact .refl _
 
 private theorem unblocked_keeps_host_reasm {before after : IpState}
-    (ran : (ipTakes R MB).LayerInst.unblocked before = ok after) :
+    (ran : (ipTakes im).LayerInst.unblocked before = ok after) :
     after.host = before.host ∧ after.reasm = before.reasm := by
   change ok { before with deferred_at := core.num.U64.MAX, retry := none } = ok after at ran
   cases Library.ok_inj ran
@@ -146,22 +147,22 @@ private theorem unblocked_keeps_host_reasm {before after : IpState}
 the front. -/
 theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
     {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (ran : (ipTakes R MB).LayerInst.prepare before now = ok (offer, after)) :
-    ∃ (clock : U64) (aged settled : StackHost R MB) (afterExpiry : IpState)
+    (ran : (ipTakes im).LayerInst.prepare before now = ok (offer, after)) :
+    ∃ (clock : U64) (aged settled : StackHost im) (afterExpiry : IpState)
       (front : Option (layer.Header (fictionet_interface_packets.Frame U32))),
       layer.call_time now = ok clock ∧
       NativePrepareHostFrame before.host aged ∧
-      (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) aged clock else ok aged) = ok settled ∧
+      (if aged.icmp.len != 0#usize then Host.settle_owed (ipMem im) aged clock else ok aged) = ok settled ∧
       nativePrepareExpireCall clock { before with host := settled } = ok afterExpiry ∧
       NativePrepareExpireScan clock { before with host := settled } afterExpiry ∧
-      icmp.Icmp.front (ipMem R MB) afterExpiry.host.icmp = ok front ∧
+      icmp.Icmp.front (ipMem im) afterExpiry.host.icmp = ok front ∧
       (offer = none ∨ offer = front) ∧
       after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm ∧
       (afterExpiry.retry = none → afterExpiry.deferred_at = core.num.U64.MAX →
         after.retry = none ∧ after.deferred_at = core.num.U64.MAX ∧
           (afterExpiry.host.now.val < U64.max → offer = front ∧ after = afterExpiry)) := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    (ipMem R MB) before now = _ at ran
+    (ipMem im) before now = _ at ran
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
   obtain ⟨clock, callTime, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -232,7 +233,7 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
 /-- Read the native stages for any returned prepare and either answer. -/
 theorem native_owed_prepare_expiry {before after : IpState} {now : U64}
     {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (ran : (ipTakes R MB).LayerInst.prepare before now = ok (offer, after)) :
+    (ran : (ipTakes im).LayerInst.prepare before now = ok (offer, after)) :
     NativeOwedPrepareExpiry before after now offer := by
   obtain ⟨clock, aged, settled, expired, front, callTime, beforeSettle, settle, expiry, scan,
     read, offered, host, reasm, -⟩ := native_owed_prepare_expiry_fields ran

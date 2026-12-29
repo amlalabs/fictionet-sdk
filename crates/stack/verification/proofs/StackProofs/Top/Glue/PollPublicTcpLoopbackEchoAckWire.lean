@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native raw ACK words read from the exact emitted echo ACK frame -/
 
@@ -9,17 +8,15 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- Decode the actual public echo ACK's IPv4 payload with the native raw word
 reads used by the advancing ACK path. -/
 theorem LoopbackTcpEchoAckPoll.wireFields
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {clientAck : Bool} {receiver peer : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
     (poll : LoopbackTcpEchoAckPoll ifc ss pkt clientAck receiver peer extra window)
     (network : receiver.incarnation.ends.network = loopbackFinalAckNet)

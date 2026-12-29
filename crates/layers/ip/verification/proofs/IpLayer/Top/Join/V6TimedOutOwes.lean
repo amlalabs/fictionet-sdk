@@ -315,13 +315,14 @@ theorem v6_report_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl 
 theorem v6_timed_out_owes (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : Usize} {now : U64}
     (owes : OwesThenSix mem host.icmp frames) (four : ∀ f ∈ frames, byteAt f.bytes 0 / 16 ≠ 6)
-    (payload : host.payload_max.2.val ≤ 65535) (small : host.icmp.count.val + host.icmp.count.val ≤ Usize.max)
+    (payload : host.payload_max.2.val ≤ 65535)
     (ran : v6.timed_out mem host gathered at_ now = ok after) : OwesThenSix mem after.icmp frames := by
+  obtain ⟨_, held, _⟩ := id owes
   suffices all : Leaves mem frames (v6.timed_out mem host gathered at_ now) from all _ ran
   clear ran
   unfold v6.timed_out
   dsimp only
-  each_leaves (with_reducible apply Leaves.step; intro _) closing (.of fun _ => v6_report_owes laws owes four payload small)
+  each_leaves (with_reducible apply Leaves.step; intro _) closing (.of fun _ => v6_report_owes laws owes four payload held.count_twice)
 
 #print axioms v6_timed_out_owes
 

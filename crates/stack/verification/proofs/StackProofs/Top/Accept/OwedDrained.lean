@@ -11,6 +11,7 @@ The first drain of the egress loop sends them one after the other. It ends when 
 refuses the length of the next one, and then the loop ends too. No step after the drain writes an ICMPv4 packet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackGlue.Poll
 
 set_option autoImplicit false
@@ -19,11 +20,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {R MB : Usize} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
+variable {im : IpMemory} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
   {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
   {now : time.Instant} {udpEmpty before changed : Bool}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O P Q Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O P Q Rows Addr
 
 /-- `calls` are what the device was asked from `dev` to `dev'`. -/
 def Asked (driver : device.Device D) (dev : D) (calls : List (PublicDeviceCall D)) (dev' : D) : Prop :=
@@ -58,7 +59,7 @@ private theorem RefusedNext.after {left : List StackBoundary.Frame} (a : List (P
   exact List.mem_append_right _ here
 
 /-- The first drain. When the loop goes on after it, nothing is owed any more. -/
-private theorem owed_drain {s s' : stackOn! lm R MB} {dev dev' : D} {continues : Bool}
+private theorem owed_drain {s s' : stackOn! lm im} {dev dev' : D} {continues : Bool}
     (run : StackGlue.LowerDrain driver now s dev before s' dev' continues changed) (owes : BareOwes rest s) :
     ∃ calls left, Asked driver dev calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       RefusedNext calls left ∧ (continues = true → left = []) := by
@@ -75,11 +76,11 @@ private theorem owed_drain {s s' : stackOn! lm R MB} {dev dev' : D} {continues :
     exact ⟨_, last, .append ⟨_, order⟩ order', sends.append sends', owes, refused.after calls, done⟩
 
 /-- Nothing is owed, and what the device was asked since `dev₀` wrote no ICMPv4 packet. -/
-private def Silent (driver : device.Device D) (dev₀ : D) (s : ifaceOn! lm R MB) (dev : D) : Prop :=
+private def Silent (driver : device.Device D) (dev₀ : D) (s : ifaceOn! lm im) (dev : D) : Prop :=
   BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
 
 private theorem silent_kept (dev₀ : D) :
-    EgressPhaseKeep (R := R) (MB := MB) (Silent (lm := lm) driver dev₀) true driver now tcp udp where
+    EgressPhaseKeep (im := im) (Silent (lm := lm) driver dev₀) true driver now tcp udp where
   lower_step ran := fun ⟨owes, calls, asked, none_⟩ => by
     obtain ⟨_, more, left, order, ⟨sent, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
@@ -94,8 +95,8 @@ private theorem silent_kept (dev₀ : D) :
     rintro _ _ _ ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩
     exact ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
 
-private theorem silent_pulled {s s' : ifaceOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
-    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase lm.mem tcp udp s set = ok (quiet, s', set')) :
+private theorem silent_pulled {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
+    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, s', set')) :
     Silent driver dev₀ s dev → Silent driver dev₀ s' dev := fun ⟨owes, asked⟩ =>
   have ⟨ip, _, link, silent⟩ := pull_phase_silent owes.link owes.silent ran
   ⟨⟨link, silent, ip ▸ owes.ip, nofun⟩, asked⟩
@@ -117,7 +118,7 @@ private theorem owed_loop_on {start out : State}
     obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
     cases done rfl
     have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
-      have kept := silent_kept (lm := lm) (R := R) (MB := MB) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
+      have kept := silent_kept (lm := lm) (im := im) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
       have first := kept.lookups (EgressEnd.settle_iface settled) (kept.rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
       rw [← device] at first
       cases resume with

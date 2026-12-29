@@ -9,6 +9,7 @@ A call that finds its socket takes the socket's reservation away, whatever it th
 datagram is judged by `ends_now`, and pushed to the row's send queue when it may go. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -37,7 +38,7 @@ abbrev udpSlicePush (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket 
 
 /-- What one `send_slice` answered, and the table it left. -/
 inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
-    {RS MS : Std.Usize} (st : stackOn! lm RS MS) (handle : sockets.UdpHandle) (data : Slice U8)
+    {im : IpMemory} (st : stackOn! lm im) (handle : sockets.UdpHandle) (data : Slice U8)
     (to_ : sockets.udp.UdpTo) : core.result.Result Unit sockets.udp.UdpSendError → UdpSocks → Prop
   /-- No entry has the handle's tag on the handle's row. -/
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
@@ -81,12 +82,12 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
 section Runs
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {before : sockets.udp.UdpSockets UM UE U P Rows Addr}
-  {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo} {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+  {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo} {im : IpMemory} {i : ifaceOn! lm im}
 
 /-- A handle that names no socket changes nothing. -/
 theorem udpSockets_send_slice_of_stale
     (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
-    sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ =
+    sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ =
       ok (.Err .InvalidHandle, before) := by
   unfold sockets.udp_calls.UdpSockets.send_slice
   rw [refused, Std.bind_ok]
@@ -100,7 +101,7 @@ theorem udpSockets_send_slice_of_refused {why : sockets.udp.UdpSendError}
     (mutEs : udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut before.entries = ok (es, entriesBack))
     (here : es[slot]? = some entry)
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ (Slice.len data) (.Err why)) :
-    sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ =
+    sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ =
       ok (.Err why, { before with entries := entriesBack (es.set_opt slot (some (udpEntryGivenUp entry))) }) := by
   unfold sockets.udp_calls.UdpSockets.send_slice
   simp only [named, Std.bind_ok, mutEs, core.slice.Slice.get_mut, uncurry_apply_pair, here, ends_now_entries,
@@ -118,7 +119,7 @@ theorem udpSockets_send_slice_of_push {row : Socket U P} {rowBack : Option (Sock
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ (Slice.len data) (.Ok (loc, check)))
     (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
     (push : udpSlicePush udp row entry to_ loc check data = ok (taken, tx)) :
-    sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ =
+    sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ =
       ok (if taken then .Ok () else .Err .WouldBlock, { before with
         udp := { before.udp with rows := rowBack (some { row with tx := tx }) },
         entries := entriesBack (es.set_opt slot (some (udpEntryGivenUp entry))) }) := by
@@ -129,12 +130,12 @@ theorem udpSockets_send_slice_of_push {row : Socket U P} {rowBack : Option (Sock
 
 end Runs
 
-theorem udpSockets_send_slice_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_slice_call {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     UdpSendSliceCall udp before i.stack handle data to_ answer after := by
   have ran' := ran
   unfold sockets.udp_calls.UdpSockets.send_slice at ran

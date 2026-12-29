@@ -11,14 +11,15 @@ import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 the transports do not see. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem ip_set_acquiring4_host {R MB : Usize} {ip after : StackDriven.IpState R MB} {enabled : Bool}
-    (ran : fictionet_layer_ip.Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip enabled = ok after) :
+private theorem ip_set_acquiring4_host {im : IpMemory} {ip after : StackDriven.IpState im} {enabled : Bool}
+    (ran : fictionet_layer_ip.Ip.set_acquiring4 (StackEffect.Tx.ipMem im) ip enabled = ok after) :
     ∃ mode, after.host = { ip.host with acquiring4 := mode } := by
   unfold fictionet_layer_ip.Ip.set_acquiring4 at ran
   cases enabled <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;>

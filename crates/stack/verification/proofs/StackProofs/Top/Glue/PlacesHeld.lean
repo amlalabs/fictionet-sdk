@@ -18,6 +18,7 @@ only where no timer of Link is over. So every neighbor with a link address at th
 first has nothing more to send (`places_carried`). And IP puts no message off for such a neighbor (`NonePutOff`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerForm LinkLayerTop
 
 set_option autoImplicit false
@@ -29,18 +30,18 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {b : PublicBase p} {start : p.link.State} {clock : U64}
 
 /-- IP waits for no IPv6 hop with a link address at `start`. -/
-def NonePutOff {R MB : Usize} (start : lm.State) (ip : StackEffect.StackIp R MB) : Prop :=
+def NonePutOff {im : IpMemory} (start : lm.State) (ip : StackEffect.StackIp im) : Prop :=
   ∀ t (hop : Std.Array U8 16#usize), PutOff ip t (IpLayerWire.addrOf (.V6 hop)) →
     ¬ Resolved6 start (core.num.U128.from_be_bytes hop)
 
-private theorem NonePutOff.kept {R MB : Usize} {i i' : StackEffect.StackIp R MB} (none_ : NonePutOff start i)
+private theorem NonePutOff.kept {im : IpMemory} {i i' : StackEffect.StackIp im} (none_ : NonePutOff start i)
     (kept : PutOffKept i i') : NonePutOff start i' := fun t _ put => none_ t _ ((kept.same put t).mp put)
 
-private theorem NonePutOff.keeper {R MB : Usize} : IpKeeper (R := R) (MB := MB) (NonePutOff start) :=
+private theorem NonePutOff.keeper {im : IpMemory} : IpKeeper (im := im) (NonePutOff start) :=
   putOffKeeper (fun kept none_ => none_.kept kept) fun idle _ _ put => (idle.not_put_off.1 put).elim
 
 /-- The lookups do not have their turn, and at the clock `clock` Link kept the places it had at `start`. -/
-structure PlacesHeld (start : p.link.State) (clock : U64) (a : stackOn! p.link p.R p.MB) : Prop where
+structure PlacesHeld (start : p.link.State) (clock : U64) (a : stackOn! p.link p.ip) : Prop where
   turn : a.lookups ≠ .Now
   link : a.last_now = clock ∧ PlacesKept a.last_now start a.link
   ip : NonePutOff start a.ip
@@ -55,7 +56,7 @@ private theorem sends : LinkSendLeads True (fun now link => NoneDue link now ∧
     LinkLayerArp.wrap_resolved_preserves PlacesKept.keeper before.2.2 ran⟩
 
 /-- Preparing the next frame of Link or IP. -/
-private theorem prepared {s mid : stackOn! p.link p.R p.MB} {plan : Option tx.LowerStep} {linkCrossed : List PollLinkEv}
+private theorem prepared {s mid : stackOn! p.link p.ip} {plan : Option tx.LowerStep} {linkCrossed : List PollLinkEv}
     {ipCrossed : List IpLayerTop.IpEv} {there : p.link.State} (turn : s.lookups ≠ .Now)
     (held : PlacesKept s.last_now start s.link) (none_ : NonePutOff start s.ip) (related : LinkRelated b there)
     (same : p.link.takes.LayerInst.prepare s.link s.last_now = p.link.takes.LayerInst.prepare there s.last_now)
@@ -86,9 +87,9 @@ private theorem prepared {s mid : stackOn! p.link p.R p.MB} {plan : Option tx.Lo
     · exact headed
 
 /-- **A step below the transports.** -/
-private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.R p.MB} {now : time.Instant} {dev dev' : p.D}
+private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D}
     {went : iface.Went} (held : PlacesHeld start clock i.stack) (reached : PublicLowerReached p i m)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     PlacesHeld start clock stack := by
   obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run

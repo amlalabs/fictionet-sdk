@@ -16,6 +16,7 @@ both transports may send again. It pulls nothing: what UDP owes stays owed. UDP'
 a UDP bind does first, with IP's addresses read again. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -24,12 +25,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 
 /-- `u` told the interface's sources, its address list `addrs` and its sizes. -/
-abbrev syncedUdp (s : ifaceOn! lm R MB) (u : UdpState) (addrs : Addr) : UdpState :=
+abbrev syncedUdp (s : ifaceOn! lm im) (u : UdpState) (addrs : Addr) : UdpState :=
   { u with
     source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs
     size4_max := s.stack.sizes.1, size6_max := s.stack.sizes.2 }
@@ -37,7 +38,7 @@ abbrev syncedUdp (s : ifaceOn! lm R MB) (u : UdpState) (addrs : Addr) : UdpState
 /-- One sync from `ss` to `next`: the address list it stored, UDP after its check of the sources,
 whether a socket still acquires an address, and the generation that keeps that flag. -/
 structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : ifaceOn! lm R MB) (ss next : Socks) (addrs : Addr) (checked : UdpState)
+    (s : ifaceOn! lm im) (ss next : Socks) (addrs : Addr) (checked : UdpState)
     (acquiring : Bool) (generation : U64) : Prop where
   stored : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs
   checks : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
@@ -51,9 +52,9 @@ structure SocketsSync (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
       config_gen := generation } = ok next
 
 /-- The copy to UDP is the call with its parts named. Only this file unfolds `copy_to_udp`. -/
-theorem copy_to_udp_iff {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : ifaceOn! lm R MB}
+theorem copy_to_udp_iff {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : ifaceOn! lm im}
     {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} :
-    iface.InterfaceOf.copy_to_udp lm.mem udp s before s.stack.sources s.stack.addresses = ok after ↔
+    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s before s.stack.sources s.stack.addresses = ok after ↔
       ∃ addrs checked, udp.set_addresses before.udp.addresses s.stack.addresses = ok addrs ∧
         fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
           (syncedUdp s before.udp addrs) = ok checked ∧
@@ -78,15 +79,15 @@ theorem copy_to_udp_iff {udp : sockets.UdpMemory UM UE U P Rows Addr} {s : iface
 
 /-- UDP's part of a sync is the copy alone. -/
 theorem SocketsSync.copied {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : ifaceOn! lm R MB} {ss next : Socks} {addrs : Addr} {checked : UdpState} {acquiring : Bool}
+    {s : ifaceOn! lm im} {ss next : Socks} {addrs : Addr} {checked : UdpState} {acquiring : Bool}
     {generation : U64} (sync : SocketsSync tcp udp s ss next addrs checked acquiring generation) :
-    iface.InterfaceOf.copy_to_udp lm.mem udp s ss.udp s.stack.sources s.stack.addresses = ok { ss.udp with udp := checked } :=
+    iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s ss.udp s.stack.sources s.stack.addresses = ok { ss.udp with udp := checked } :=
   copy_to_udp_iff.2 ⟨addrs, checked, sync.stored, sync.checks, rfl⟩
 
 /-- The sync is the call with its parts named. Only this file unfolds `sync_sockets_slow`. -/
 theorem sync_sockets_slow_iff {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : ifaceOn! lm R MB} {ss next : Socks} :
-    iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok next ↔
+    {s : ifaceOn! lm im} {ss next : Socks} :
+    iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok next ↔
       ∃ addrs checked acquiring generation,
         SocketsSync tcp udp s ss next addrs checked acquiring generation := by
   constructor

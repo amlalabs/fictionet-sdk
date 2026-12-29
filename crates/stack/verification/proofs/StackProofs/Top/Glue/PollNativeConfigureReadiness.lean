@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollReceivePrep
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -10,16 +11,16 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `Stack.configure` preserves `LowerStackReady` and `last_now`
 unconditionally, whether configuration is accepted or rejected. -/
 theorem stack_configure_keeps_ready
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {applied : Bool}
-    (hCfg : Stack.configure lm.mem st addrs4 n4 addrs6 n6 routing = ok (applied, st'))
+    (hCfg : Stack.configure lm.mem im.mem st addrs4 n4 addrs6 n6 routing = ok (applied, st'))
     (hReady : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases applied with

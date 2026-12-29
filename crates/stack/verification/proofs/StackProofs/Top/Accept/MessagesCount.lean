@@ -12,6 +12,7 @@ On bare IP a frame that is no fragment counts at most one error, and an Echo Req
 only those that give IP a datagram back count any (`quiet_errors`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -23,7 +24,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The frame `f` is not an Echo Request, by its protocol and its ICMP type. -/
@@ -31,8 +32,8 @@ def notEcho (f : List U8) : Bool := ¬ (octet f 9 = 1 ∧ octet f 20 = 8)
 
 /-- Only the two calls that give IP a datagram back count errors. -/
 theorem quiet_errors (n : Nat) :
-    IpQuietKeeper (R := R) (MB := MB) fun ip => ErrorsWithin ip.host.limit4 n := by
-  have kept : ∀ {a b : StackEffect.StackIp R MB}, SameFitted a b →
+    IpQuietKeeper (im := im) fun ip => ErrorsWithin ip.host.limit4 n := by
+  have kept : ∀ {a b : StackEffect.StackIp im}, SameFitted a b →
       IpKept (fun ip => ErrorsWithin ip.host.limit4 n) a b := fun same held => by
     dsimp only at held ⊢; rw [same.limit4_eq]; exact held
   exact {
@@ -54,10 +55,10 @@ theorem quiet_errors (n : Nat) :
 
 section Frame
 
-variable {V : Type} {up : Upper V} {u : V} {now : U64} {ip ip' : StackEffect.StackIp R MB} {calls : List (IpCallAt R MB)}
+variable {V : Type} {up : Upper V} {u : V} {now : U64} {ip ip' : StackEffect.StackIp im} {calls : List (IpCallAt im)}
   {n : Nat} {frame : Slice U8}
 
-private theorem lesson_counts {from_ : StackEffect.StackIp R MB} (made : errorTakenCalls up from_ u now = ok calls) (ran : IpCallsRan calls ip ip')
+private theorem lesson_counts {from_ : StackEffect.StackIp im} (made : errorTakenCalls up from_ u now = ok calls) (ran : IpCallsRan calls ip ip')
     (within : ErrorsWithin ip.host.limit4 n) :
     ErrorsWithin ip'.host.limit4 n := by
   unfold errorTakenCalls at made
@@ -76,7 +77,7 @@ private theorem lesson_counts {from_ : StackEffect.StackIp R MB} (made : errorTa
 
 /-- The release of a completed IPv6 datagram counts none. -/
 private theorem held_counts (made : heldCalls up ip u now = ok calls) (ran : IpCallsRan calls ip ip')
-    (six : HeldIpv6 (ipMem R MB) ip) (within : ErrorsWithin ip.host.limit4 n) :
+    (six : HeldIpv6 (ipMem im) ip) (within : ErrorsWithin ip.host.limit4 n) :
     ErrorsWithin ip'.host.limit4 n := by
   unfold heldCalls at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
@@ -178,9 +179,9 @@ private theorem packet_counts {set : sockets.SocketSet TM UM TE B G C O UE U P R
             exact refused_not_echo begins (socket_arrive_refusal_holds tcp udp refuses) reads form other
 
 /-- **A frame that is no fragment** counts at most one error, and an Echo Request none. -/
-theorem frame_counts {s s' : stackOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+theorem frame_counts {s s' : stackOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (bare : s.link.medium = .Ip) (whole : word frame.val 6 % 16384 = 0)
-    (ran : Stack.deliver_frame lm.mem (socketUpper tcp udp) s set frame = ok (s', set')) (within : ErrorsWithin s.ip.host.limit4 n) :
+    (ran : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) s set frame = ok (s', set')) (within : ErrorsWithin s.ip.host.limit4 n) :
     ErrorsWithin s'.ip.host.limit4 n ∨ (ErrorsWithin s'.ip.host.limit4 (n + 1) ∧ notEcho frame.val = true) := by
   obtain ⟨calls, made, ran⟩ := deliver_frame_calls ran
   generalize s'.ip = after at ran ⊢

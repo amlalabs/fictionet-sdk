@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m n : PublicModel p} {mid s : stackOn! p.link p.R p.MB}
+variable {p : PublicProfile} {m n : PublicModel p} {mid s : stackOn! p.link p.ip}
   {host prepared after : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
 
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -108,7 +108,7 @@ private theorem tcp_step_keeps_reply_head_eth {before after : p.State} {now : ti
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         Mem before.sockets.tcp.host before.ifaceState.stack.last_now = ok (some unit, prepared) →
       prepared.prepared = .Reset → max prepared.clock.val before.ifaceState.stack.last_now.val < U64.max - 1)
-    (run : iface.egress.InterfaceOf.tcp_step false p.link.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
+    (run : iface.egress.InterfaceOf.tcp_step false p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
       ok (went, after.toTuple)) : FirstOwed Mem after.sockets.tcp.host head := by
   unfold iface.egress.InterfaceOf.tcp_step at run
   simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -150,7 +150,7 @@ theorem Settles.tcp_step_keeps_waiting_reply
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {log h}
     (rel : TcpTop.TcpRel Mem p.storage.tcpLayer config key cookieKey deviceMtu state.sockets.tcp.host log h)
     (early : max state.sockets.tcp.host.clock.val state.ifaceState.stack.last_now.val < U64.max - 1)
-    (run : iface.egress.InterfaceOf.tcp_step false p.link.mem p.driver p.tcp p.udp state.ifaceState now state.dev state.sockets =
+    (run : iface.egress.InterfaceOf.tcp_step false p.link.mem p.ip.mem p.driver p.tcp p.udp state.ifaceState now state.dev state.sockets =
       ok (went, next.toTuple)) : FirstOwed Mem next.sockets.tcp.host head := by
   refine tcp_step_keeps_reply_head_eth first (fun offer => ?_) (fun offer reset => ?_) run
   · exact settled.selected_reply_waits before here oldTime time first wire asks short source waits rel offer

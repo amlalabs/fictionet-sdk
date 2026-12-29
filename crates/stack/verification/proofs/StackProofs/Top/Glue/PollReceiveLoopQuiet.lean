@@ -15,6 +15,7 @@ record arriving at the transport pair leaves both `too_big` lesson slots
 untouched. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -25,7 +26,7 @@ namespace StackGlue.Poll
 
 open StackDriven.Prepare (ipTakes ipLayer ipLearns transportsTakes transportsLearns networkTakes networkTold)
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-! ## Join control preservation across `ifaceArrive` -/
@@ -107,8 +108,8 @@ private theorem pair_release_keeps_control
     exact ⟨rfl, rfl, rfl⟩
 
 private theorem network_arrive_keeps_pending
-    {n n' : Network lm R MB} {now : U64} {wire : StackDriven.Frame} {answer : _}
-    (run : (networkTakes lm R MB).arrive n now wire = ok (answer, n')) :
+    {n n' : Network lm im} {now : U64} {wire : StackDriven.Frame} {answer : _}
+    (run : (networkTakes lm im).arrive n now wire = ok (answer, n')) :
     n'.pending = n.pending := by
   unfold networkTakes at run
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes] at run
@@ -118,8 +119,8 @@ private theorem network_arrive_keeps_pending
   rfl
 
 private theorem network_refused_keeps_pending
-    {n n' : Network lm R MB} {now : U64} {why : _}
-    (run : (networkTakes lm R MB).refused n now why = ok n') :
+    {n n' : Network lm im} {now : U64} {why : _}
+    (run : (networkTakes lm im).refused n now why = ok n') :
     n'.pending = n.pending := by
   unfold networkTakes at run
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes] at run
@@ -129,8 +130,8 @@ private theorem network_refused_keeps_pending
   rfl
 
 private theorem network_release_keeps_pending
-    {n n' : Network lm R MB} {now : U64} {refused : _}
-    (run : (networkTakes lm R MB).HoldsInst.release n now refused = ok n') :
+    {n n' : Network lm im} {now : U64} {refused : _}
+    (run : (networkTakes lm im).HoldsInst.release n now refused = ok n') :
     n'.pending = n.pending := by
   unfold networkTakes at run
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes, layer.Chain.Insts.Fictionet_coreLayerHolds] at run
@@ -140,8 +141,8 @@ private theorem network_release_keeps_pending
   rfl
 
 private theorem network_told_keeps_pending
-    {n n' : Network lm R MB} {now : U64} {lesson : fictionet_interface_datagrams.TooBig}
-    (run : (networkTold lm R MB).told n now lesson = ok n') :
+    {n n' : Network lm im} {now : U64} {lesson : fictionet_interface_datagrams.TooBig}
+    (run : (networkTold lm im).told n now lesson = ok n') :
     n'.pending = n.pending := by
   unfold networkTold at run
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTold] at run
@@ -153,10 +154,10 @@ private theorem network_told_keeps_pending
 private theorem teach_keeps_control
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {n n' : Network lm R MB}
+    {n n' : Network lm im}
     {p p' : TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64}
-    (run : layer.teach (transportsLearns tcpMem udpMem) (networkTold lm R MB) n p now = ok (n', p')) :
+    (run : layer.teach (transportsLearns tcpMem udpMem) (networkTold lm im) n p now = ok (n', p')) :
     n'.pending = n.pending ∧
       p'.first_number = p.first_number ∧ p'.second_number = p.second_number ∧ p'.turn = p.turn := by
   unfold layer.teach at run
@@ -176,9 +177,9 @@ numbers, and its turn. Only `holder` may change (if a transport holds). -/
 theorem ifaceArrive_control_eq
     (tcpMem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpMem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {j j' : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {j j' : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64} {frame : Slice U8} {answer : _}
-    (step : StackGlue.ifaceArrive tcpMem udpMem lm R MB j now { bytes := frame } = ok (answer, j')) :
+    (step : StackGlue.ifaceArrive tcpMem udpMem lm im j now { bytes := frame } = ok (answer, j')) :
     j'.lower.pending = j.lower.pending ∧
       j'.pending = j.pending ∧
       j'.upper.first_number = j.upper.first_number ∧

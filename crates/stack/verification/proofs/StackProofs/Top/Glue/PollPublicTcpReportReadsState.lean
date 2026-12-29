@@ -9,6 +9,7 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 entry. They answer from it and clear the one field they answered from. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -95,8 +96,8 @@ end TcpReportReads
 
 section PublicState
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- One public read of a TCP report, with its handle, its answer and the native
 call that gave it. The caller holds the socket table, so the interface, the

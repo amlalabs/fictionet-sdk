@@ -19,6 +19,7 @@ it), IP names what it put off (`ip_deferred_for_of_owes`), a settings change tea
 (`configured_udp_learns_quiet`), and IP gives its part of the joins (`IpBoundaryWitness`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_layer_tcp fictionet_layer_udp
 open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons StackTcpQuiet
@@ -72,23 +73,23 @@ end SilentResolutionKept
 
 section IpRingDeferral
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native `Ip.deferred_for` after `Ip.deferred` on any state whose ICMP ring
 can be read: updates only `u'.retry` when an ICMP frame is owed,
 keeping `u'.deferred_at` and `u'.host` untouched. -/
-theorem ip_deferred_for_of_owes {u u' : StackDriven.IpState R MB} {now : U64}
-    (hDef : (ipTakes R MB).LayerInst.deferred u now = ok u')
-    {owed : List StackBoundary.Frame} (owes : IpLayerQueue.Owes (ipMem R MB) u'.host.icmp owed) (retry : layer.Retry) :
+theorem ip_deferred_for_of_owes {u u' : StackDriven.IpState im} {now : U64}
+    (hDef : (ipTakes im).LayerInst.deferred u now = ok u')
+    {owed : List StackBoundary.Frame} (owes : IpLayerQueue.Owes (ipMem im) u'.host.icmp owed) (retry : layer.Retry) :
     ∃ rOpt : Option (fictionet_core.addresses.Address × layer.Retry),
-      (ipTakes R MB).LayerInst.deferred_for u now retry =
+      (ipTakes im).LayerInst.deferred_for u now retry =
         ok { u' with deferred_at := u'.deferred_at, retry := rOpt } ∧
       (rOpt = u'.retry ∨ ∃ hop, rOpt = some (hop, retry)) := by
   obtain ⟨o, hFront, -⟩ := IpLayerQueue.front_spec _ _ _ owes
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem R MB) u now = ok u' at hDef
+    (ipMem im) u now = ok u' at hDef
   change ∃ rOpt, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (ipMem R MB) u now retry = ok { u' with deferred_at := u'.deferred_at, retry := rOpt } ∧ _
+    (ipMem im) u now retry = ok { u' with deferred_at := u'.deferred_at, retry := rOpt } ∧ _
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
   rw [hDef, bind_ok, hFront, bind_ok]
   cases o with
@@ -131,15 +132,15 @@ section BoundaryWitnesses
 
 /-- Minimal IP boundary witness for `insideRetry`, `resi`, and `res`, keeping
 the IP RFC log unchanged across retry, failure-slot, and waiting callbacks. -/
-structure IpBoundaryWitness (R MB : Usize) {E₂ : Type}
-    (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop) : Prop where
+structure IpBoundaryWitness (im : IpMemory) {E₂ : Type}
+    (Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop) : Prop where
   deferredFor : ∀ {u u' l h now} (retry : layer.Retry),
-    (ipTakes R MB).LayerInst.deferred u now = ok u' → Rel₂ u' l h →
-    ∃ v, (ipTakes R MB).LayerInst.deferred_for u now retry = ok v ∧ Rel₂ v l h
+    (ipTakes im).LayerInst.deferred u now = ok u' → Rel₂ u' l h →
+    ∃ v, (ipTakes im).LayerInst.deferred_for u now retry = ok v ∧ Rel₂ v l h
   lowerProgress : ∀ {u l h}, Rel₂ u l h →
-    ∃ v, (ipTakes R MB).LayerInst.lower_progress u = ok v ∧ Rel₂ v l h
+    ∃ v, (ipTakes im).LayerInst.lower_progress u = ok v ∧ Rel₂ v l h
   takeFailedV6 : ∀ {u l h}, Rel₂ u l h →
-    ∃ o u', (ipTakes R MB).LayerInst.take_failed_v6 u = ok (o, u') ∧
+    ∃ o u', (ipTakes im).LayerInst.take_failed_v6 u = ok (o, u') ∧
       Rel₂ u' l (h ++ o.toList.map fun t => Ev.failedUp t.val)
   recordFailed : ∀ {u l h} (t : U128), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
   recordWaiting : ∀ {u l h now} (t : U128),
@@ -148,9 +149,9 @@ structure IpBoundaryWitness (R MB : Usize) {E₂ : Type}
 
 /-- Build `IpBoundaryWitness` for any evolved IP relation from a readable ring
 and field-level invariance under `deferred_at`/`retry` and clearing `failed_v6`. -/
-theorem IpBoundaryWitness.of_owes_and_fields {R MB : Usize} {E₂ : Type}
-    {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
-    (owes : ∀ {u l h}, Rel₂ u l h → ∃ owed, IpLayerQueue.Owes (ipMem R MB) u.host.icmp owed)
+theorem IpBoundaryWitness.of_owes_and_fields {im : IpMemory} {E₂ : Type}
+    {Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop}
+    (owes : ∀ {u l h}, Rel₂ u l h → ∃ owed, IpLayerQueue.Owes (ipMem im) u.host.icmp owed)
     (keepsRetry : ∀ {u l h} (d : U64)
       (r : Option (fictionet_core.addresses.Address × layer.Retry)),
       Rel₂ u l h → Rel₂ { u with deferred_at := d, retry := r } l h)
@@ -162,19 +163,19 @@ theorem IpBoundaryWitness.of_owes_and_fields {R MB : Usize} {E₂ : Type}
     (recordWaiting : ∀ {u l h now} (t : U128),
       Rel₂ u l (h ++ [.deferred (callTime now)]) →
       Rel₂ u l (h ++ [.waiting t.val, .deferred (callTime now)])) :
-    IpBoundaryWitness R MB Rel₂ where
+    IpBoundaryWitness im Rel₂ where
   deferredFor retry hDef rel := by
     obtain ⟨_, owes⟩ := owes rel
     obtain ⟨rOpt, hRun, _⟩ := ip_deferred_for_of_owes hDef owes retry
     exact ⟨_, hRun, keepsRetry _ rOpt rel⟩
   lowerProgress := by
     intro u _ _ rel
-    obtain ⟨v, run⟩ := IpLayerTop.lower_progress_returns (ipMem R MB) u
+    obtain ⟨v, run⟩ := IpLayerTop.lower_progress_returns (ipMem im) u
     refine ⟨v, run, ?_⟩
-    rw [IpLayerTop.lower_progress_shape (ipMem R MB) run]
+    rw [IpLayerTop.lower_progress_shape (ipMem im) run]
     exact keepsRetry _ _ rel
   takeFailedV6 rel :=
-    ⟨_, _, IpEffect.ip_take_failed_v6_effect (ipMem R MB) _, keepsClearFailedV6 rel⟩
+    ⟨_, _, IpEffect.ip_take_failed_v6_effect (ipMem im) _, keepsClearFailedV6 rel⟩
   recordFailed := recordFailed
   recordWaiting := recordWaiting
 

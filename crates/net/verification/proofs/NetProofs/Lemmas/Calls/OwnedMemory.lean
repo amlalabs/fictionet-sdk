@@ -8,6 +8,7 @@ import StackProofs.Lemmas.StackStorageSliceVec
 `OwnedTcp`'s memory is the one the stack proofs have for vectors. `OwnedUdp`'s is not: its tables grow. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open BlockProofs (block_as_mut)
 open Machines.Storage StackGlue.Poll StackEffect.StorageSliceVec
 

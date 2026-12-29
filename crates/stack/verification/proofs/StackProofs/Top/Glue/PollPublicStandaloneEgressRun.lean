@@ -10,6 +10,7 @@ pulls what the layers owe up, runs the egress loop and sweeps TCP. It receives
 no frame. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -18,41 +19,41 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The native calls on the sockets from the configured interface `cfg` to the
 interface and sockets the egress loop starts with. `synced` are the sockets the
 first sync left. None of these calls takes the device. -/
 inductive StandaloneEgressEntry (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (cfg : ifaceOn! lm R MB) (before : Socks) :
-    Socks → ifaceOn! lm R MB → Socks → Prop where
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (cfg : ifaceOn! lm im) (before : Socks) :
+    Socks → ifaceOn! lm im → Socks → Prop where
   /-- The generations agree: no sync. -/
-  | matched {final : ifaceOn! lm R MB} {quiet : Bool} {pulled : Socks}
+  | matched {final : ifaceOn! lm im} {quiet : Bool} {pulled : Socks}
       (generation : before.config_gen = cfg.stack.config_gen)
-      (pull : iface.InterfaceOf.pull_phase lm.mem tcp udp cfg before = ok (quiet, final, pulled)) :
+      (pull : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp cfg before = ok (quiet, final, pulled)) :
       StandaloneEgressEntry tcp udp cfg before before final pulled
-  | regular {final : ifaceOn! lm R MB} {quiet : Bool} {synced pulled : Socks}
+  | regular {final : ifaceOn! lm im} {quiet : Bool} {synced pulled : Socks}
       (generation : before.config_gen ≠ cfg.stack.config_gen)
       (bootstrap : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp before = ok false)
-      (sync : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp cfg before = ok synced)
-      (pull : iface.InterfaceOf.pull_phase lm.mem tcp udp cfg synced = ok (quiet, final, pulled)) :
+      (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp cfg before = ok synced)
+      (pull : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp cfg synced = ok (quiet, final, pulled)) :
       StandaloneEgressEntry tcp udp cfg before synced final pulled
   /-- A socket still acquires its IPv4 address. Its mark alone makes the
   generations differ, so the sync runs only when `needs` says so. The mark is
   read again after the pull. -/
-  | acquiring {final : ifaceOn! lm R MB} {needs firstActive quiet active : Bool}
+  | acquiring {final : ifaceOn! lm im} {needs firstActive quiet active : Bool}
       {synced first pulled last : Socks}
       (generation : before.config_gen ≠ cfg.stack.config_gen)
       (bootstrap : sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp before = ok true)
       (test : facade.needs_config_sync before.config_gen cfg.stack.config_gen = ok needs)
-      (sync : (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp cfg before else ok before) = ok synced)
+      (sync : (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp cfg before else ok before) = ok synced)
       (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (firstActive, first))
-      (pull : iface.InterfaceOf.pull_phase lm.mem tcp udp cfg first = ok (quiet, final, pulled))
-      (prepare : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp final pulled = ok (active, last)) :
+      (pull : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp cfg first = ok (quiet, final, pulled))
+      (prepare : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp final pulled = ok (active, last)) :
       StandaloneEgressEntry tcp udp cfg before synced final last
 
 /-- One successful native `poll_egress` from `start` to `out`, call by call. The
@@ -60,15 +61,15 @@ loop starts at `entry` with the caller's device and ends at `mid`. The sweep
 writes TCP only. -/
 structure StandaloneEgressRun (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : time.Instant)
-    (start : State) (eff : time.Instant) (timed cfg : ifaceOn! lm R MB) (synced : Socks)
+    (start : State) (eff : time.Instant) (timed cfg : ifaceOn! lm im) (synced : Socks)
     (isIp : Bool) (entry mid : State) (changed swept : Bool) (answer : iface.PollResult) (out : State) : Prop where
-  advance : iface.InterfaceOf.advance_time lm.mem start.ifaceState timestamp = ok (eff, timed)
-  routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg
+  advance : iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (eff, timed)
+  routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg
   entered : StandaloneEgressEntry tcp udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)
       synced
     entry.ifaceState entry.sockets
   device : entry.dev = start.dev
-  medium : Stack.is_ip_medium lm.mem entry.ifaceState.stack = ok isIp
+  medium : Stack.is_ip_medium lm.mem im.mem entry.ifaceState.stack = ok isIp
   /-- UDP is always asked, whatever the pull found. -/
   loop : EgressLoopRun driver eff tcp udp isIp false entry mid false changed
   sweep : sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets)
@@ -79,10 +80,10 @@ variable (driver : device.Device D)
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 /-- `ready_egress` is the end of a frame cycle that received nothing. -/
-private theorem ready_egress_false (s : ifaceOn! lm R MB) (now : time.Instant) (dev : D) (ss : Socks) :
-    iface.egress.InterfaceOf.ready_egress false lm.mem driver tcp udp s now dev ss = (do
-      let isIp ← Stack.is_ip_medium lm.mem s.stack
-      iface.InterfaceOf.finish_frame_cycle isIp lm.mem driver tcp udp s now dev ss false false) := by
+private theorem ready_egress_false (s : ifaceOn! lm im) (now : time.Instant) (dev : D) (ss : Socks) :
+    iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss = (do
+      let isIp ← Stack.is_ip_medium lm.mem im.mem s.stack
+      iface.InterfaceOf.finish_frame_cycle isIp lm.mem im.mem driver tcp udp s now dev ss false false) := by
   unfold iface.egress.InterfaceOf.ready_egress iface.InterfaceOf.finish_frame_cycle
   simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   congr 1
@@ -94,10 +95,10 @@ private theorem ready_egress_false (s : ifaceOn! lm R MB) (now : time.Instant) (
      obtain ⟨_, _, _, _⟩ := looped
      simp only [uncurry_apply_pair, Std.bind_ok])
 
-private theorem ready_egress_true (s : ifaceOn! lm R MB) (now : time.Instant) (dev : D) (ss : Socks) :
-    iface.egress.InterfaceOf.ready_egress true lm.mem driver tcp udp s now dev ss = (do
-      let (_, ss) ← iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s ss
-      iface.egress.InterfaceOf.ready_egress false lm.mem driver tcp udp s now dev ss) := by
+private theorem ready_egress_true (s : ifaceOn! lm im) (now : time.Instant) (dev : D) (ss : Socks) :
+    iface.egress.InterfaceOf.ready_egress true lm.mem im.mem driver tcp udp s now dev ss = (do
+      let (_, ss) ← iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp s ss
+      iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss) := by
   unfold iface.egress.InterfaceOf.ready_egress
   simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.bind_assoc]
   congr 1
@@ -105,10 +106,10 @@ private theorem ready_egress_true (s : ifaceOn! lm R MB) (now : time.Instant) (d
   obtain ⟨_, set⟩ := prepared
   simp only [uncurry_apply_pair, Std.bind_ok]
 
-private theorem ready_run_iff {s : ifaceOn! lm R MB} {now : time.Instant} {dev : D} {ss : Socks}
+private theorem ready_run_iff {s : ifaceOn! lm im} {now : time.Instant} {dev : D} {ss : Socks}
     {answer : iface.PollResult} {out : State} :
-    iface.egress.InterfaceOf.ready_egress false lm.mem driver tcp udp s now dev ss = ok (answer, out.toTuple) ↔
-    ∃ isIp mid changed swept, Stack.is_ip_medium lm.mem s.stack = ok isIp ∧
+    iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss = ok (answer, out.toTuple) ↔
+    ∃ isIp mid changed swept, Stack.is_ip_medium lm.mem im.mem s.stack = ok isIp ∧
       EgressLoopRun driver now tcp udp isIp false ⟨s, dev, ss⟩ mid false changed ∧
       sockets.upper.SocketSet.end_egress_poll tcp udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, out.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧ out = { mid with sockets := out.sockets } := by
@@ -132,17 +133,17 @@ private theorem ready_run_iff {s : ifaceOn! lm R MB} {now : time.Instant} {dev :
 /-- A native `poll_egress` returned `answer` and `out` exactly when these calls
 did. -/
 theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant} {answer : iface.PollResult} :
-    iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple) ↔
     ∃ eff timed cfg synced isIp entry mid changed swept,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept
         answer out := by
-  have pulled : ∀ {s : ifaceOn! lm R MB} {ss : Socks} {eff : time.Instant},
+  have pulled : ∀ {s : ifaceOn! lm im} {ss : Socks} {eff : time.Instant},
       (do
-        let (_, s, ss) ← iface.InterfaceOf.pull_phase lm.mem tcp udp s ss
-        iface.egress.InterfaceOf.ready_egress false lm.mem driver tcp udp s eff start.dev ss) = ok (answer, out.toTuple) ↔
-      ∃ quiet final ss', iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (quiet, final, ss') ∧
-        iface.egress.InterfaceOf.ready_egress false lm.mem driver tcp udp final eff start.dev ss' =
+        let (_, s, ss) ← iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss
+        iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s eff start.dev ss) = ok (answer, out.toTuple) ↔
+      ∃ quiet final ss', iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (quiet, final, ss') ∧
+        iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp final eff start.dev ss' =
           ok (answer, out.toTuple) := by
     intro s ss eff
     constructor
@@ -211,7 +212,7 @@ theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant}
       change start.sockets.config_gen ≠ _ at generation
       simp only [bne_iff_ne.mpr generation, ↓reduceIte, bootstrap, Std.bind_ok]
       unfold iface.egress.InterfaceOf.acquisition_egress
-      have prepared : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp cfg
+      have prepared : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp cfg
           (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) = ok (firstActive, first) := by
         unfold iface.InterfaceOf.prepare_sockets_bootstrap
         rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok, sync, Std.bind_ok, refresh]

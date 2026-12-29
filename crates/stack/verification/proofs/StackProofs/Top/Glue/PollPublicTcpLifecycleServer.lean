@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.TcpConsume
-import StackProofs.Top.Glue.PollPublicTcpLifecycleChecks
 
 /-! # Negative handle/state/count/output checks for public TCP calls
 
@@ -22,24 +21,6 @@ private theorem list_set_opt_some_srv2 {α : Type} (l : List α) (i : Nat) (x : 
   induction l generalizing i with
   | nil => simp
   | cons _ _ ih => cases i <;> simp_all
-
-section SmallArenaRejection
-
-/-- Negative check: `InterfaceOf.new 1024#usize 1024#usize` can never succeed
-with `ok (some s, dev')` for any driver, medium, address, or timestamp. -/
-theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.Device D)
-    (address : Option (Std.Array U8 6#usize)) (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
-    (s : ifaceOn! lm 1024#usize 1024#usize) :
-    iface.InterfaceOf.new 1024#usize 1024#usize lm.mem driver arenas address linkSources ports ipv4Ids dev now ≠
-      ok (some s, dev') := by
-  intro ifaceNew
-  obtain ⟨_, _, _, suits, _⟩ := interface_new_some ifaceNew
-  have least := suits.room.reassembled
-  have data : StackDifftest.arenaData 1024#usize 1024#usize = 112 := by decide
-  omega
-
-end SmallArenaRejection
 
 section NegativeChecks
 
@@ -88,7 +69,7 @@ theorem tcp_add_full_table_rejected
       obtain ⟨e, hIdx, hBusy⟩ := hAllBusy at_ (by omega)
       rw [hIdx]
       dsimp only
-      obtain ⟨at1, hat1, hat1v⟩ := TcpLayerAcceptable.ok_of_spec
+      obtain ⟨at1, hat1, hat1v⟩ := Library.ok_of_spec
         (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have hSetSame : s.set_opt at_ (some e) = s := by
         apply Slice.ext
@@ -173,6 +154,5 @@ end NegativeChecks
 #print axioms tcp_wrong_state_rejected
 #print axioms tcp_invalid_count_rejected
 
-#print axioms small_arena_1024_interface_new_impossible
 
 end StackGlue.Poll

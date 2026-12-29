@@ -17,6 +17,7 @@ Each stage of `Stack.configure` is read once. `InterfaceOf.new` has no argument
 for the limits: they are the sizes of its tables of addresses and routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
 
@@ -29,14 +30,14 @@ namespace StackGlue.Poll
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- What no stage of a configuration writes: the limits of the tables, what the program set of IP, and the
 count of IPv4 errors. -/
-private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host, host.limit4)
+private def limitsAndSet (host : StackIpHost im) := (tableLimits host, programSet host, host.limit4)
 
-private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added : Bool}
-    (ran : Host.add4 (ipMem R MB) host cidr = ok (added, host')) : limitsAndSet host' = limitsAndSet host := by
+private theorem add4_kept {host host' : StackIpHost im} {cidr : Cidr4} {added : Bool}
+    (ran : Host.add4 (ipMem im) host cidr = ok (added, host')) : limitsAndSet host' = limitsAndSet host := by
   unfold Host.add4 at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   unfold limitsAndSet tableLimits
@@ -50,24 +51,24 @@ private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added 
     · pop ran; cases (Library.ok_pair_inj ran).2; rfl
 
 private theorem install4_kept {addrs : Std.Array Cidr4 8#usize} {len kept count count' i : Usize}
-    {host host' : StackIpHost R MB} {link link'} {broadcasts broadcasts' : Std.Array U32 4#usize}
-    (ran : Stack.configure_loop1 lm.mem addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
+    {host host' : StackIpHost im} {link link'} {broadcasts broadcasts' : Std.Array U32 4#usize}
+    (ran : Stack.configure_loop1 lm.mem im.mem addrs len host link kept broadcasts count i = ok (host', link', broadcasts', count')) :
     limitsAndSet host' = limitsAndSet host := by
   replace ran := StackEffect.configure_loop1_rounds.mp ran
   induction ran with
   | done _ => rfl
   | round _ _ _ _ add _ _ _ _ _ _ ih => exact ih.trans (add4_kept add)
 
-private theorem install_routes_kept {host host' : StackIpHost R MB} {now : U64}
+private theorem install_routes_kept {host host' : StackIpHost im} {now : U64}
     {routing : fictionet_layer_ip.given.Routing}
-    (ran : install_routes host now routing = ok host') : limitsAndSet host' = limitsAndSet host := by
+    (ran : install_routes im.mem host now routing = ok host') : limitsAndSet host' = limitsAndSet host := by
   obtain ⟨_, _, _, _, _, installed, _⟩ := StackEffect.install_routes_readback host now routing
   obtain rfl := Library.ok_inj (installed.symm.trans ran)
   rfl
 
 /-- `Stack.configure`, accepted or refused, leaves them. -/
-private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+private theorem stack_configure_keeps {before after : stackOn! lm im} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     limitsAndSet after.ip.host = limitsAndSet before.ip.host := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]
@@ -85,7 +86,7 @@ private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 
       exact kept
     have configured : limitsAndSet stages.configured.host = limitsAndSet stages.routed := by
       obtain ⟨_, _, same⟩ := native_configured_readback stages.configureIp
-      exact congrArg (fun ip : StackEffect.StackIp R MB => limitsAndSet ip.host) same
+      exact congrArg (fun ip : StackEffect.StackIp im => limitsAndSet ip.host) same
     have six : limitsAndSet stages.configuredV6.host = limitsAndSet stages.gatewaySet.host := by
       have ran := stages.configure6
       unfold Ip.configure6 at ran
@@ -96,26 +97,26 @@ private theorem stack_configure_keeps {before after : stackOn! lm R MB} {addrs4 
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
 /-- `Stack.configure`, accepted or refused, leaves the limits of IP's tables. -/
-theorem stack_configure_keeps_table_limits {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_table_limits {before after : stackOn! lm im} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     tableLimits after.ip.host = tableLimits before.ip.host :=
   congrArg Prod.fst (stack_configure_keeps ran)
 
 /-- `Stack.configure`, accepted or refused, leaves what the program set of IP. -/
-theorem stack_configure_keeps_program_set {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_program_set {before after : stackOn! lm im} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     programSet after.ip.host = programSet before.ip.host :=
   congrArg (·.2.1) (stack_configure_keeps ran)
 
 /-- `Stack.configure`, accepted or refused, leaves the count of IPv4 errors. -/
-theorem stack_configure_keeps_limit4 {before after : stackOn! lm R MB} {addrs4 n4 addrs6 n6 routing applied}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
+theorem stack_configure_keeps_limit4 {before after : stackOn! lm im} {addrs4 n4 addrs6 n6 routing applied}
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     after.ip.host.limit4 = before.ip.host.limit4 :=
   congrArg (·.2.2) (stack_configure_keeps ran)
 
 /-- `set_any_ip` writes the setting, and else leaves what `SameFitted` compares. -/
-theorem stack_set_any_ip_six_fit {before after : stackOn! lm R MB} {any_ip : Bool}
-    (ran : Stack.set_any_ip lm.mem before any_ip = ok after) :
+theorem stack_set_any_ip_six_fit {before after : stackOn! lm im} {any_ip : Bool}
+    (ran : Stack.set_any_ip lm.mem im.mem before any_ip = ok after) :
     SameFitted { before.ip with host := { before.ip.host with config := { before.ip.host.config with any_ip } } }
       after.ip := by
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
@@ -134,10 +135,10 @@ theorem stack_set_any_ip_six_fit {before after : stackOn! lm R MB} {any_ip : Boo
 
 /-- IP of a new interface has places for four addresses and eight routes of each family. -/
 theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm R MB}
-    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some made, dev')) :
+    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm im}
+    (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some made, dev')) :
     tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
-  obtain ⟨_, _, _, _, _, _, _, stack, _, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp ran
   rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
   subst loopback
@@ -160,8 +161,7 @@ theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address so
         cases Library.ok_inj stacked
         refine (stack_configure_keeps_table_limits configured).trans ?_
         change tableLimits ip.host = _
-        obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
-        have asked := StackDifftest.arenaLimits_of asked
+        obtain ⟨limits, _, layout, asked, _, _, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
         have sized := IpLayerTop.layout_of laid
         rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6,
           asked.addresses4, asked.addresses6, asked.routes4, asked.routes6]

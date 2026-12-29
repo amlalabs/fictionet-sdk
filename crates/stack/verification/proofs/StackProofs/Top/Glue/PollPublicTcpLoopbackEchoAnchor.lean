@@ -7,7 +7,6 @@ import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 import StackProofs.Top.Glue.TcpPullQuiet
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The established pair on the bare-IP loopback, and `finish_egress_poll`
 

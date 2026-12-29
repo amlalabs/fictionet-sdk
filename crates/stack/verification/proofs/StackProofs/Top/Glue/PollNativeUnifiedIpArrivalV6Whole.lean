@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Waits
 By IP's own theorems (`RoutedAt.arrive_whole6`), with the steps on the record. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -17,9 +18,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-  {s s' : StackDriven.IpState R MB} {l₀ l es : List IpNativeRoutedEv} {h : List IpEv} {st st' : IpEvolvedState}
+  {s s' : StackDriven.IpState im} {l₀ l es : List IpNativeRoutedEv} {h : List IpEv} {st st' : IpEvolvedState}
   {q' : Whole.State} {now : U64} {p : Slice U8} {group : Bool}
   {a : fictionet_core.layer.Arrival RfcFormIpReading.IpLayerUp fictionet_interface_packets.Taken}
 
@@ -35,7 +36,7 @@ theorem Asks6.bare {host : HostConfig} {taken : TakenAddress} {p : List UInt8}
 theorem IpNativeUnifiedAt.arrives_took
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
     (admitted : s.host.now.val ≤ callTime now)
-    (actual : (ipTakes R MB).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s'))
+    (actual : (ipTakes im).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s'))
     (took : Took6 c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st h p group a s' es st') :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p group)) := by
   obtain ⟨q', rfl⟩ : ∃ q', st' = { st with q := q' } := ⟨_, took.same.1⟩
@@ -66,8 +67,8 @@ theorem IpNativeUnifiedAt.arrives_took
 theorem IpNativeUnifiedAt.arrives_unanswered
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
     (admitted : s.host.now.val ≤ callTime now)
-    (actual : (ipTakes R MB).arrive s now (.Packet (.Ipv6 p group)) = ok (.Done, s'))
-    (waits : Unanswered6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st s' st'
+    (actual : (ipTakes im).arrive s now (.Packet (.Ipv6 p group)) = ok (.Done, s'))
+    (waits : Unanswered6 (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st s' st'
       (Asks6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (st.takenFor6 c₀ (callNow now) (wire p.val)))
         (wire p.val))) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p group)) := by

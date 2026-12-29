@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 the first `n4` and `n6` of the two lists, is one no host may hold (`NotForHosts4`, `NotForHosts6`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The addresses `Stack::configure` reads of a list are its first `n`. -/
 private theorem configure_front {α : Type} {addrs : Array α 8#usize} {n len : Usize} {asked : Slice α}
@@ -40,14 +41,14 @@ private theorem configure_front {α : Type} {addrs : Array α 8#usize} {n len : 
   · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
 
 /-- `Stack::configure` answers no only when an address given is one no host may hold. -/
-theorem native_configure_refused {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem native_configure_refused {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (false, out)) :
+    (ran : Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (false, out)) :
     (∃ c ∈ addrs4.val.take n4.val, IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c) ∨
       ∃ c ∈ addrs6.val.take n6.val, IpLayerTop.NotForHosts6 c := by
   obtain ⟨len4, len6, asked4, asked6, count4, count6, front4, front6, refused⟩ :=
     stack_configure_refused_addresses ran
-  obtain ⟨answer, valid, why⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) asked4 asked6
+  obtain ⟨answer, valid, why⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem im) asked4 asked6
   obtain rfl := Library.ok_inj (valid.symm.trans refused)
   rw [configure_front count4 front4, configure_front count6 front6] at why
   exact why.mp rfl

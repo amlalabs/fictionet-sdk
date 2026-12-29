@@ -39,6 +39,7 @@ import StackProofs.Top.Glue.PollNativeLowerQuietCache
 /-! The MTU that a host on record was configured with, and when it has no IPv4 route. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams (IpSend)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
@@ -54,14 +55,14 @@ namespace StackGlue.Poll
 
 section NativeArrivalHighMtu
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem IpNativeEvolvedAt.mtu_eq_base
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     s.host.config.mtu = c₀.mtu := by
   rw [atSt.inv.cfgEq, atSt.cfgBase]
@@ -69,7 +70,7 @@ theorem IpNativeEvolvedAt.mtu_eq_base
 theorem IpNativeEvolvedRel.mtu_eq_base
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.config.mtu = c₀.mtu := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
@@ -78,7 +79,7 @@ theorem IpNativeEvolvedRel.mtu_eq_base
 theorem liveRoutes4_eq_nil_iff_len_zero
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     liveRoutes4 s = [] ↔ s.host.routes4_len = 0#usize := by
   have hlen : (liveRoutes4 s).length = s.host.routes4_len.val := by

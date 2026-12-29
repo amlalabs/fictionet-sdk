@@ -12,6 +12,7 @@ The same holds after `pull_transports` and after a poll's maintenance. A socket 
 notes no error. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -19,7 +20,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
@@ -40,8 +41,8 @@ theorem pull_transports_told {before after : Socks} {tick : U64}
   | quiet idle _ => exact idle
   | drained pulled _ => exact pull_all_told pulled
 
-theorem sync_sockets_slow_keeps_send_error {s : ifaceOn! lm R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s before = ok after) :
+theorem sync_sockets_slow_keeps_send_error {s : ifaceOn! lm im} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s before = ok after) :
     after.udp.udp.send_error = before.udp.udp.send_error := by
   obtain ⟨_, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
   have pair := steps.unblocked .First .First
@@ -66,8 +67,8 @@ theorem udp_unblock_told {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
     exact UdpLayerTop.unblocked_keeps_send_error _ told
   · cases Library.ok_inj run; rfl
 
-theorem pull_phase_told {s final : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s before = ok (quiet, final, after)) : after.udp.udp.send_error = none := by
+theorem pull_phase_told {s final : ifaceOn! lm im} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s before = ok (quiet, final, after)) : after.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls run
   have sync := calls.sync
   cases sync with

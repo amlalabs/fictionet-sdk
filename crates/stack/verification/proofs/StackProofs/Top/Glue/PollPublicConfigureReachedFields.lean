@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollStateInvariant
 /-! Public configure's readback at the same return as its installed routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,10 +15,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The fields used at the next public boundary after either form of configure. -/
-structure PublicConfigureReachedFields (before after : ifaceOn! lm R MB)
+structure PublicConfigureReachedFields (before after : ifaceOn! lm im)
     (applied : iface.Addressing) : Prop where
   ready : LowerStackReady after.stack
   ifaceFields : PollIfaceInvariants after
@@ -31,7 +32,7 @@ structure PublicConfigureReachedFields (before after : ifaceOn! lm R MB)
 /-- The native configure result is the state with these clocks, stable fields,
 and installed routes. Deferred refusal only clears the pending bit. -/
 theorem NativeInterfaceConfigureRun.reached_fields
-    {before after : ifaceOn! lm R MB} {applied requested : iface.Addressing}
+    {before after : ifaceOn! lm im} {applied requested : iface.Addressing}
     {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before after requested deferred accepted)
     (ready : LowerStackReady before.stack) (ifaceFields : PollIfaceInvariants before)

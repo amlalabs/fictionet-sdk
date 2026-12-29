@@ -71,8 +71,8 @@ abbrev udpSplitPlace (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket
 /-- The source and its check that native code finds for a datagram of `len` octets to `to_` from
 `row` of `table`, under the interface's own sizes. A send that names no source has
 the one the host chooses now (`UdpSourced`). -/
-abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {RS MS : Usize}
-    (st : stackOn! lm RS MS) (row : Socket U P)
+abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {im : _root_.Ip.Calls.IpMemory}
+    (st : stackOn! lm im) (row : Socket U P)
     (to_ : sockets.udp.UdpTo) (len : Usize) :
     Result (core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError) :=
   udpEndsFrom (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -101,7 +101,7 @@ structure UdpRoomRefused (udp : sockets.UdpMemory UM UE U P Rows Addr) (before a
 /-- What one `send_room` answered, and the table it left once the caller had put
 `written` in the run. A refusal writes nothing of `written`. -/
 inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
-    {RS MS : Std.Usize} (st : stackOn! lm RS MS) (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo) (written : Slice U8) :
+    {im : _root_.Ip.Calls.IpMemory} (st : stackOn! lm im) (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo) (written : Slice U8) :
     core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks → Prop
   /-- No entry has the handle's tag on the handle's row. -/
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
@@ -162,7 +162,7 @@ def udpSplitMeta (row : Socket U P) (entry : sockets.UdpEntry) (loc : addresses.
 /-- What one `send_written` answered, and the table it left. Every call that finds its
 socket takes the reservation away, whatever it then answers. -/
 inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
-    {RS MS : Std.Usize} (st : stackOn! lm RS MS) (handle : sockets.UdpHandle) : core.result.Result Unit sockets.udp.UdpSendError → UdpSocks → Prop
+    {im : _root_.Ip.Calls.IpMemory} (st : stackOn! lm im) (handle : sockets.UdpHandle) : core.result.Result Unit sockets.udp.UdpSendError → UdpSocks → Prop
   /-- No entry has the handle's tag on the handle's row. -/
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
       UdpSendWrittenCall udp before st handle (.Err .InvalidHandle) before

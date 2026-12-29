@@ -9,6 +9,7 @@ import UdpLayer.Effect.Arrive
 /-! The arrivals of the joined layers hold no record, and the socket set dispatches as `SocketDispatchHyp` says. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open Machines Machines.Calls
 open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkTold)
@@ -21,7 +22,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 private abbrev tcpRows (tcp : sockets.TcpMemory TM TE B Runs Rows Owed) :=
@@ -159,9 +160,9 @@ and neither TCP nor UDP ever holds an arrival. -/
 theorem iface_arrive_ne_held
     (tcpM : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udpM : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {joined joined' : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
+    {joined joined' : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
     {now : U64} {frame : fictionet_interface_frames.Wire (Slice U8)} {answer : _}
-    (h : StackGlue.ifaceArrive tcpM udpM lm R MB joined now frame = ok (answer, joined')) :
+    (h : StackGlue.ifaceArrive tcpM udpM lm im joined now frame = ok (answer, joined')) :
     answer ≠ .Held := by
   unfold StackGlue.ifaceArrive at h
   dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes] at h
@@ -220,7 +221,7 @@ theorem upward_protocol_total
 theorem socket_dispatch_of_entries
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s : ifaceOn! lm R MB}
+    {s : ifaceOn! lm im}
     {ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {control : Control}
     (udpEntriesLaw : Machines.Storage.SliceLawful

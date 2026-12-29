@@ -19,7 +19,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {g : Program} {r : Records} {clock : Int} {slot : Usize} {x : Nat × Datagram} {others : List (Nat × Datagram)}
 
 private theorem configured_here (reached : PublicReached p state m) {view : IpHostView}
-    (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view)
+    (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)
     {source : U128} {addr : fictionet_layer_ip.Cidr6} (here : addr ∈ view.addresses6.configured)
     (named : addr.address = source) :
     HoldsNow state.ifaceState.cx.addressing (.V6 (core.num.U128.to_be_bytes source)) := by

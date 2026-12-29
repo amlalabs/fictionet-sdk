@@ -17,7 +17,6 @@ import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
-import StackProofs.Lemmas.StandardMessages
 import StackProofs.Top.Glue.PollRowsReadInjectiveVec
 import UdpLayer.Top.NewOnClosed
 

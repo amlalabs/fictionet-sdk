@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 theorem PublicCall.setReceiveLimit_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {limit : Usize} {next : p.Iface}
-      (ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem before.ifaceState limit = ok next) :
+      (ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem before.ifaceState limit = ok next) :
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran : PublicCall p before
     (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran

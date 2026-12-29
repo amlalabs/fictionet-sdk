@@ -44,7 +44,7 @@ theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
   · by_cases there : (unlimitedStack state.ifaceState.stack).link.now = m.linkTarget
     · exact at_ (m.base.linkClock.to_rel staged.link there)
     · have stage := staged.link
-      change ((configuredLinkStagedClockLaws p.link p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
+      change ((configuredLinkStagedClockLaws p.link p.ip m.base.linkCfg m.base.mtu m.base.medium True).cast
         m.base.linkRel.symm).Stage _ _ _ _ at stage
       rw [LinkStagedClockLaws.cast_stage] at stage
       have clock : m.linkTarget.val < U64.max := by
@@ -61,7 +61,7 @@ theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
 
 /-- IP's wake, before every deadline of its log. -/
 theorem PublicReached.ip_wake_before (reached : PublicReached p state m) :
-    ∃ w, (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok w ∧
+    ∃ w, (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok w ∧
       WakeBefore (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog w := by
   rcases reached.lower.lower with staged | aligned
   · exact ipNativeUnifiedRel_wake_spec staged.ip
@@ -90,13 +90,13 @@ theorem PublicReached.wake_in_time (reached : PublicReached p state m)
   have udpRows := p.storage.udpLayer.rows
   obtain ⟨udp, udpRun⟩ := udp_wake_returns udpRows udpCount
   change udpLayerWake p.udp state.sockets = ok udp at udpRun
-  obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake p.link.mem state.ifaceState.stack = ok w ∧
+  obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake p.link.mem p.ip.mem state.ifaceState.stack = ok w ∧
       w.val = min link.val ip.val := by
     refine ⟨if link < ip then link else ip, ?_, wake_min_val _ _⟩
     have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _
         state.ifaceState.stack.link = ok link := linkRun
     have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
+        p.ip.mem
         state.ifaceState.stack.ip = ok ip := ipRun
     rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]
     split <;> rfl

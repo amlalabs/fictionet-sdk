@@ -7,6 +7,7 @@ import LinkWork.AddressCalls
 /-! # Cost composition of IPv4 configuration -/
 
 open Aeneas Aeneas.Std Result Counted
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 set_option autoImplicit false
 
@@ -14,12 +15,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace fictionet_stack.Counted
 
-private abbrev ipMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
+private abbrev ipMem (im : IpMemory) :=
+  im.mem
 
-theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fictionet_layer_ip.Cidr4) :
-    Bounded (fictionet_layer_ip.Counted.Host.add4 (ipMem R MB) host cidr) 43 := by
-  apply fictionet_layer_ip.Counted.Host.add4.work (ipMem R MB) host cidr 4
+theorem configured_add4_work {im : IpMemory} (host : AddressHost im) (cidr : fictionet_layer_ip.Cidr4) :
+    Bounded (fictionet_layer_ip.Counted.Host.add4 (ipMem im) host cidr) 43 := by
+  apply fictionet_layer_ip.Counted.Host.add4.work (ipMem im) host cidr 4
   intro s back run
   change Array.Insts.CoreConvertAsMutSlice.as_mut host.v4 = ok (s, back) at run
   rw [array_as_mut_eq] at run
@@ -28,11 +29,11 @@ theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fi
   simp only [Slice.len_val, Slice.length, Array.val_to_slice, host.v4.property]
   decide
 
-theorem Stack.configure_loop1_fixed_work {R MB : Usize}
+theorem Stack.configure_loop1_fixed_work {im : IpMemory}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
+    (host : AddressHost im) (link : lm.State) (kept : Usize) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) :
-    Bounded (Stack.configure_loop1 lm.mem addrs limit host link kept broadcasts broadcastCount at_)
+    Bounded (Stack.configure_loop1 lm.mem im.mem addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
         (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 +
           (8 + fictionet_layer_link.Counted.Link.rearmWork link.neighbours.val.length))) :=

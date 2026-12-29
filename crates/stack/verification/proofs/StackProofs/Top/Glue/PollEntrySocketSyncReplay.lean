@@ -11,6 +11,7 @@ sources (`Udp.check_sources`), `Tcp.set_device_mtu` (skipped when `s.cx.device_i
 ss.tcp.host.device_mtu`), and `SocketSet.unblocked_cold` (replayed by `ChainScheduleCall.unblock`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls Machines.Storage
 open StackDriven.Prepare (transportsTakes)
 
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "TcpState" => fictionet_layer_tcp.Tcp TM B G C O
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
@@ -31,7 +32,7 @@ checks its sockets' sources, TCP is told the link's MTU, and both may send again
 structure SyncSocketsSlowSteps
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s : ifaceOn! lm R MB) (ss ss' : Socks)
+    (s : ifaceOn! lm im) (ss ss' : Socks)
     (addrs' : Addr) (uChecked : UdpState) (tMtu : TcpState) : Prop where
   setAddresses : udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs'
   checkSources : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst
@@ -49,8 +50,8 @@ structure SyncSocketsSlowSteps
 theorem sync_sockets_slow_factor
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : ifaceOn! lm R MB} {ss ss' : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok ss') :
+    {s : ifaceOn! lm im} {ss ss' : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok ss') :
     ∃ addrs' uChecked tMtu, SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu := by
   obtain ⟨addrs', uChecked, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact ⟨addrs', uChecked, _, sync.stored, sync.checks, rfl, fun turn holder =>

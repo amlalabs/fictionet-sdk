@@ -9,7 +9,7 @@ namespace StackGlue.Poll
 
 /-- **IP's law for a public poll**: IP does what its RFCs ask. -/
 theorem public_ip_law (p : PublicProfile) : PublicIpSpec p := fun m =>
-  ipNativeUnifiedRel_quiet_admittedClockSpec (R := p.R) (MB := p.MB) m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+  ipNativeUnifiedRel_quiet_admittedClockSpec (im := p.ip) m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
     m.base.mtu m.base.ipMtu m.ipLog
 
 #print axioms public_ip_law

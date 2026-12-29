@@ -11,6 +11,7 @@ of Link ends, and IP hears of no change of a route. So IP picks the next hops it
 goes on waiting (`QuietAt.after_quiet`). The sending side is walked once, for Link, IP and the clock together. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerForm LinkLayerTop LinkLayerState
 
 set_option autoImplicit false
@@ -22,8 +23,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {start : p.link.State}
 
 /-- What Link hands up to IP is that an IPv6 address is unreachable, which changes no routing. -/
-private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} {link link' : p.link.State}
-    {ip ip' : StackEffect.StackIp R MB} {u u' : V}
+private theorem drained {im : IpMemory} {V : Type} {upper : Upper V} {now : U64} {link link' : p.link.State}
+    {ip ip' : StackEffect.StackIp im} {u u' : V}
     (run : StackEffect.DrainRun upper now link ip u (link', ip', u')) (kept : LinkSettled now start link) :
     routing ip'.host = routing ip.host := by
   generalize same : (link', ip', u') = out at run
@@ -38,7 +39,7 @@ private theorem drained {R MB : Usize} {V : Type} {upper : Upper V} {now : U64} 
     cases answer <;> cases Library.ok_inj done
     exact ((next kept same).trans (take_failed_v6_routing read)).trans (arrive_unreachable6_routing arrived)
 
-variable {mid : stackOn! p.link p.R p.MB}
+variable {mid : stackOn! p.link p.ip}
 
 /-- What each part of a phase does. A fact that reads `Settles mid` at every step is walked beside it. -/
 theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s _ => Settles mid s where

@@ -10,6 +10,7 @@ import IpLayer.Top.Error4.TimeExceeded
 device MTU range (`IpNativeEvolvedInv`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -23,7 +24,7 @@ namespace StackGlue.Poll
 
 section NativePrepareRoutes4
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Condition under which live IPv4 static routes `r4` align identically with
 `FirstHopWithStatic`: when `r4` is nonempty, `paths.routes` carries no stale
@@ -33,7 +34,7 @@ Holds vacuously whenever `r4 = []`, and holds automatically after any
 `Stack.configure` commit whose static IPv4 gateways are non-broadcast. -/
 structure IpNativeStaticRoutes4Clean
     (e4 : List Cidr4) (r4 : List routes.Route4)
-    (s : StackDriven.IpState R MB) (paths : HostPaths) : Prop where
+    (s : StackDriven.IpState im) (paths : HostPaths) : Prop where
   noStaleDefault : r4 ≠ [] → ∀ e ∈ paths.routes, e.key.ipv6 = false →
     ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
       e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
@@ -43,7 +44,7 @@ structure IpNativeStaticRoutes4Clean
     bcastHop4 e4 r₁.gateway = true → bcastHop4 e4 r₂.gateway = true
 
 theorem IpNativeStaticRoutes4Clean.of_empty
-    (e4 : List Cidr4) (s : StackDriven.IpState R MB) (paths : HostPaths) :
+    (e4 : List Cidr4) (s : StackDriven.IpState im) (paths : HostPaths) :
     IpNativeStaticRoutes4Clean e4 [] s paths where
   noStaleDefault h := absurd rfl h
   noBroadcastTie _ hr := by cases hr

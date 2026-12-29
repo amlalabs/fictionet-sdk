@@ -8,7 +8,6 @@ import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollNativeIpv6OnlyConfigure
-import StackProofs.Lemmas.StandardMessages
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
 
@@ -19,6 +18,7 @@ it tests the address, and its IP has nothing to wait for (`tested_set_ip_addrs`)
 leaves both so (`PublicReached.told_tested`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
@@ -54,12 +54,12 @@ def testedCidrs : Slice fictionet_core.addresses.Cidr := Slice.from [⟨.V6 octe
 
 private theorem cidrs_val : testedCidrs.val = [⟨.V6 octets, 64#u8⟩] := by simp [testedCidrs]
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas}
 
 /-- What a run of `set_ip_addrs` with that address leaves, on a Link of 1280 bytes or more that holds
 no IPv6 address, when the interface has no addressing yet and no route was given. -/
-theorem tested_set_ip_addrs {s next : ifaceOn! lm R MB} {answer : Bool} {c₀ : _root_.Link.Calls.Config}
-    {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.give_ip_addrs lm.mem s testedCidrs = ok (answer, next))
+theorem tested_set_ip_addrs {s next : ifaceOn! lm im} {answer : Bool} {c₀ : _root_.Link.Calls.Config}
+    {l : List LinkConfigEv} {h : LinkCrossed} (run : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s testedCidrs = ok (answer, next))
     (six : 1280 ≤ s.stack.link.device_mtu.val) (rel : LinkConfigRel c₀ s.stack.link l h)
     (none_ : s.cx.addressing = iface.Addressing.NONE) (clock : s.stack.last_now = s.stack.link.now)
     (empty : s.stack.link.nd.own_len = 0#usize)
@@ -133,14 +133,14 @@ theorem tested_set_ip_addrs {s next : ifaceOn! lm R MB} {answer : Bool} {c₀ : 
       (fun eq => by have := congrArg UScalar.val eq; rw [held_value] at this; exact absurd this (by decide))
       (by rw [held_value]; decide), stages.ip_idle { idle with }, last, link.1, rfl⟩
 
-private theorem idle_keeper : IpPullKeeper (R := R) (MB := MB) IpLayerTop.Idle where
+private theorem idle_keeper : IpPullKeeper (im := im) IpLayerTop.Idle where
   notice up ran idle := idle.notice (fun _ is => by subst is; exact up) ran
-  take_failed_v6 ran idle := idle.take_failed_v6 (mem := StackEffect.Tx.ipMem R MB) ran
+  take_failed_v6 ran idle := idle.take_failed_v6 (mem := StackEffect.Tx.ipMem im) ran
 
 /-- The word of new addresses at time 0 ends no test and gives IP nothing to wait for. -/
 theorem PublicReached.told_tested {p : PublicProfile} {state : p.State} {m : PublicModel p} {next : p.Iface}
     {told : p.Sockets} (reached : PublicReached p state m)
-    (tells : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp state.ifaceState state.sockets = ok (next, told))
+    (tells : iface.InterfaceOf.tell_ip_addrs p.link.mem p.ip.mem p.tcp p.udp state.ifaceState state.sockets = ok (next, told))
     (zero : state.ifaceState.stack.last_now = 0#u64) (tests : TestsAddress state.ifaceState.stack.link)
     (idle : IpLayerTop.Idle state.ifaceState.stack.ip) :
     TestsAddress next.stack.link ∧ IpLayerTop.Idle next.stack.ip ∧ next.stack.last_now = 0#u64 ∧
@@ -159,14 +159,14 @@ theorem PublicReached.told_tested {p : PublicProfile} {state : p.State} {m : Pub
   exact ⟨still, kept idle, at_, pull_phase_keeps_medium _ _ pull, context⟩
 
 /-- A new interface over that device at time 0. -/
-theorem tested_interface (room : StackEffect.LinkRoom arenas) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
-    ∃ s : ifaceOn! lm 7172#usize standardMessages,
-      iface.InterfaceOf.new 7172#usize standardMessages lm.mem testedDevice arenas (some testedStation) sources ports ipv4Ids () ⟨0#i64⟩ =
+theorem tested_interface (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
+    ∃ s : ifaceOn! lm im,
+      iface.InterfaceOf.new lm.mem im.mem testedDevice arenas ipArenas (some testedStation) sources ports ipv4Ids 1500#usize () ⟨0#i64⟩ =
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧
       s.stack.link.receive_limit = core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
-  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor room testedDevice () false testedStation sources ports ipv4Ids
+  obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor room ipRoom testedDevice () false testedStation sources ports ipv4Ids
     ⟨0#i64⟩ rfl (by decide)
   have made := iface_new_initial_facts testedDevice (some testedStation) sources ports ipv4Ids _ _ _ s make
   have zero : s.stack.last_now = 0#u64 := by

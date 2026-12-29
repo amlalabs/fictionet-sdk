@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardManySyncReturn
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerRfc Machines Machines.Calls
 open StackEffect.StorageSliceVec
 open FictionetSpec.Ip.Host IpLayerTop
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The actual stack acquisition switch changes IP only. It records the
 exact routed model and API observation at the returned state and keeps the
@@ -28,10 +29,10 @@ theorem coldWildcardIngress_set_acquiring4
     {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    {before after : stackOn! lm R MB} {active : Bool}
+    {before after : stackOn! lm im} {active : Bool}
     (lower : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor before ll lh il ih)
     (valid : StackUdpSourcesValid before)
-    (run : Stack.set_acquiring4 lm.mem before active = ok after) :
+    (run : Stack.set_acquiring4 lm.mem im.mem before active = ok after) :
     let enabled := match before.link.medium with | .Ethernet => active | .Ip => false
     StackUdpSourcesValid after ∧ after.link = before.link ∧ after.last_now = before.last_now ∧
     ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor after ll lh

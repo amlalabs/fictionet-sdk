@@ -10,6 +10,7 @@ IP's answer as the stack reads it, where a Link without IPv6 turns a ready heade
 the deadline read again; and the lengths of a frame on Ethernet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -21,12 +22,12 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- The header the stack gets from IP: IP's answer, or a refusal. -/
-theorem IpCarries.stack_header {s : stackOn! p.link p.R p.MB} {rq answer} (carries : IpCarries m s rq answer) (turn : layer.Turn) :
-    ∃ sending, tx.Stack.tx_ip_header p.link.mem { s with turn } rq = ok sending ∧
+theorem IpCarries.stack_header {s : stackOn! p.link p.ip} {rq answer} (carries : IpCarries m s rq answer) (turn : layer.Turn) :
+    ∃ sending, tx.Stack.tx_ip_header p.link.mem p.ip.mem { s with turn } rq = ok sending ∧
       (sending = answer ∨ ∃ why, sending = .Never why) := by
   obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family p.link.mem s.link rq.destination = ok b :=
     ⟨_, LinkEffect.supports_family_eq p.link.mem s.link rq.destination⟩
-  have decides : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) s.ip.host { rq with options := () } = ok answer :=
+  have decides : fictionet_layer_ip.Host.header_for (ipMem p.ip) s.ip.host { rq with options := () } = ok answer :=
     carries.decides
   unfold tx.Stack.tx_ip_header
   rw [show fictionet_layer_link.Link.supports_family _ s.link rq.destination = _ from family, Std.bind_ok,
@@ -39,7 +40,7 @@ theorem IpCarries.stack_header {s : stackOn! p.link p.R p.MB} {rq answer} (carri
     | Later => exact ⟨.Later, by simp, .inl rfl⟩
     | Never why => exact ⟨.Never why, by simp, .inl rfl⟩
 
-theorem link_due_returns {R MB : Usize} (s : stackOn! lm R MB) : ∃ s', Stack.sync_link_due lm.mem s = ok s' := by
+theorem link_due_returns {im : IpMemory} (s : stackOn! lm im) : ∃ s', Stack.sync_link_due lm.mem im.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]
   split <;> exact ⟨_, rfl⟩
 
@@ -55,7 +56,7 @@ structure EthLengths (b : PublicBase p) (header unit : Nat) (first total frame :
   whole : total.val ≤ frame.val
   most : frame.val ≤ _root_.Link.Calls.linkMaxFrameFor b.mtu
 
-theorem LowerAt.mtu_small {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) : m.base.mtu.val ≤ 65535 := by
+theorem LowerAt.mtu_small {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : m.base.mtu.val ≤ 65535 := by
   obtain ⟨_, _, _, _, _, _, rel⟩ := at_.ip
   have small := rel.inv.cfgOk.mtu_le
   rw [rel.cfgBase] at small

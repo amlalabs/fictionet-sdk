@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollReturnsWhole
 So what `PublicAsk.Served` asks of a device can be met, for a frame of any length. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -23,11 +24,11 @@ theorem bareIpLoopback_sends (most : Nat) : DeviceSends bareIpLoopbackDevice (fu
   transmit := fun _ _ _ _ => ⟨_, _, rfl, fun _ => trivial, fun _ _ _ _ _ => ⟨_, rfl, trivial⟩⟩
 
 /-- The crate's own memories over the loopback: `poll` returns after any sequence of calls. -/
-theorem loopback_poll_returns {R MB : Usize} {boot : fictionet_layer_udp.Bootstrap}
-    {initial final : (PublicProfile.owned R MB bareIpLoopbackDevice boot).State} (start : PublicNetStart _ initial)
+theorem loopback_poll_returns {im : IpMemory} {boot : fictionet_layer_udp.Bootstrap}
+    {initial final : (PublicProfile.owned im bareIpLoopbackDevice boot).State} (start : PublicNetStart _ initial)
     (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
-    (PublicAsk.poll timestamp : PublicAsk (.owned R MB bareIpLoopbackDevice boot)).Returns final :=
-  public_net_calls_return start calls _ ⟨addressesSet_owned R MB _ boot, _, _, bareIpLoopback_receives,
+    (PublicAsk.poll timestamp : PublicAsk (.owned im bareIpLoopbackDevice boot)).Returns final :=
+  public_net_calls_return start calls _ ⟨addressesSet_owned im _ boot, _, _, bareIpLoopback_receives,
     bareIpLoopback_sends _, trivial⟩
 
 #print axioms loopback_poll_returns

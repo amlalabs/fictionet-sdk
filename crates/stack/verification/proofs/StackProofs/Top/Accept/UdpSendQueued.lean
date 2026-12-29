@@ -11,6 +11,7 @@ bound, one the host has, the length an IP datagram takes, and the permission whe
 (`queuedAs_of_ends`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerRfc (toAddress)
 
 set_option autoImplicit false

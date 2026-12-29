@@ -9,6 +9,7 @@ A record for TCP marks the sockets, whatever TCP makes of it. A record for UDP m
 something up for it. The rest of the delivery clears no mark. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls
 open StackDriven.Prepare (ipTakes linkTold ipLearns networkTakes transportsTakes)
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Above" => fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -117,8 +118,8 @@ private theorem too_big_taken_kept {before after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
-private theorem error_taken_kept {ip ip' : StackDriven.IpState R MB} {now : U64} {before after : Socks}
-    (run : error_taken (socketUpper tcp udp) ip before now = ok (ip', after)) : SocketsKept before after := by
+private theorem error_taken_kept {ip ip' : StackDriven.IpState im} {now : U64} {before after : Socks}
+    (run : error_taken (socketUpper tcp udp) im.mem ip before now = ok (ip', after)) : SocketsKept before after := by
   unfold fictionet_stack.error_taken at run
   obtain ⟨⟨lesson, next⟩, taken, run⟩ := Library.bind_ok_inv run
   have kept := too_big_taken_kept taken
@@ -140,16 +141,16 @@ theorem SocketsGiven.then {hands : Above → Prop} {now : U64} {a b c : Socks} (
   given.imp (.imp_right (·.trans kept)) fun ⟨_, _, _, handed, gave, first⟩ => ⟨_, _, _, handed, gave, first.trans kept⟩
 
 /-- What IP hands up of a packet is given to the sockets, once they are told of a route that ends (`told`). -/
-private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {before told after : Socks} {now : U64}
+private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState im} {before told after : Socks} {now : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)} {refusal}
     (first : StackEffect.RouteTold (socketUpper tcp udp) ip now before told)
-    (run : deliver_ip_packet (socketUpper tcp udp) ip before now packet = ok (refusal, ip', after)) :
-    SocketsGiven tcp udp (HandedIn (ipTakes R MB) ip now packet) now told after := by
+    (run : deliver_ip_packet (socketUpper tcp udp) im.mem ip before now packet = ok (refusal, ip', after)) :
+    SocketsGiven tcp udp (HandedIn (ipTakes im) ip now packet) now told after := by
   unfold deliver_ip_packet at run
   replace run := (first.goes_on _).symm.trans run
   obtain ⟨⟨answer, got⟩, arrived, run⟩ := Library.bind_ok_inv run
-  have sole {record} (handed : HandedIn (ipTakes R MB) ip now packet record) :
-      answer = .Up record ∨ answer = .Held ∧ (ipTakes R MB).held got = ok (some record) := by
+  have sole {record} (handed : HandedIn (ipTakes im) ip now packet record) :
+      answer = .Up record ∨ answer = .Held ∧ (ipTakes im).held got = ok (some record) := by
     obtain ⟨_, _, again, handed⟩ := handed
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans again)
     exact handed
@@ -193,11 +194,11 @@ private theorem deliver_ip_packet_given {ip ip' : StackDriven.IpState R MB} {bef
       exact .inr ⟨record, _, _, ⟨_, _, arrived, .inr ⟨rfl, held⟩⟩, ran, kept⟩
 
 /-- Link with IP hands up in an arrival what IP hands up of the packet Link took out of the frame. -/
-private theorem network_handedIn {link : lm.State} {ip : StackDriven.IpState R MB} {pending} {now : U64}
+private theorem network_handedIn {link : lm.State} {ip : StackDriven.IpState im} {pending} {now : U64}
     {frame : Slice U8} {record : Above} :
-    HandedIn (networkTakes lm R MB) ⟨link, ip, pending⟩ now { bytes := frame } record ↔
+    HandedIn (networkTakes lm im) ⟨link, ip, pending⟩ now { bytes := frame } record ↔
       ∃ packet link', lm.takes.arrive link now { bytes := frame } = ok (.Up packet, link') ∧
-        HandedIn (ipTakes R MB) ip now packet record := by
+        HandedIn (ipTakes im) ip now packet record := by
   constructor
   · rintro ⟨_, _, run, handed⟩
     cases chain_arrive_effect.1 run with
@@ -222,10 +223,10 @@ private theorem network_handedIn {link : lm.State} {ip : StackDriven.IpState R M
       · exact .inr ⟨rfl, held⟩
 
 /-- The record that Link with IP hands up of a frame is given to the sockets, as the frame's packet finds them. -/
-theorem deliver_frame_given {s next : stackOn! lm R MB} {before mid after : Socks} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) s before frame = ok (next, after))
+theorem deliver_frame_given {s next : stackOn! lm im} {before mid after : Socks} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) s before frame = ok (next, after))
     (first : FrameTold (socketUpper tcp udp) s frame before mid) (pending) :
-    SocketsGiven tcp udp (HandedIn (networkTakes lm R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame }) s.last_now
+    SocketsGiven tcp udp (HandedIn (networkTakes lm im) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame }) s.last_now
       mid after := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, _⟩, lower, run⟩ := Library.bind_ok_inv run
@@ -233,8 +234,8 @@ theorem deliver_frame_given {s next : stackOn! lm R MB} {before mid after : Sock
   obtain ⟨⟨_, _⟩, went, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  have sole {record} (handed : HandedIn (networkTakes lm R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
-      ∃ packet, answer = .Up packet ∧ HandedIn (ipTakes R MB) s.ip s.last_now packet record := by
+  have sole {record} (handed : HandedIn (networkTakes lm im) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
+      ∃ packet, answer = .Up packet ∧ HandedIn (ipTakes im) s.ip s.last_now packet record := by
     obtain ⟨packet, _, again, handed⟩ := network_handedIn.1 handed
     exact ⟨packet, (Library.ok_pair_inj (lower.symm.trans again)).1, handed⟩
   cases answer with
@@ -256,7 +257,7 @@ theorem deliver_frame_given {s next : stackOn! lm R MB} {before mid after : Sock
     exact .inl ⟨fun _ handed => by simpa using sole handed, .refl _⟩
   | Up packet =>
     obtain ⟨⟨refusal, _, _⟩, packetRun, went⟩ := Library.bind_ok_inv went
-    have given : SocketsGiven tcp udp (HandedIn (networkTakes lm R MB) ⟨s.link, s.ip, pending⟩ s.last_now
+    have given : SocketsGiven tcp udp (HandedIn (networkTakes lm im) ⟨s.link, s.ip, pending⟩ s.last_now
         { bytes := frame }) s.last_now mid _ := (deliver_ip_packet_given first packetRun).imp
       (.imp_left fun none_ record handed => by
         obtain ⟨_, same_, handed⟩ := sole handed
@@ -273,8 +274,8 @@ theorem deliver_frame_given {s next : stackOn! lm R MB} {before mid after : Sock
       exact SocketsGiven.then given (unblocked_kept told)
 
 /-- A frame delivered clears no mark. -/
-theorem deliver_frame_keeps_marks {s next : stackOn! lm R MB} {before after : Socks} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) s before frame = ok (next, after)) :
+theorem deliver_frame_keeps_marks {s next : stackOn! lm im} {before after : Socks} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) s before frame = ok (next, after)) :
     SocketMarksKept before after := by
   obtain ⟨_, first⟩ := FrameTold.of_run run
   refine (first.keeps (.refl _) unblocked_kept).toSocketMarksKept.trans ?_
@@ -283,10 +284,10 @@ theorem deliver_frame_keeps_marks {s next : stackOn! lm R MB} {before after : So
   · exact (socket_arrive_marks gave).1.trans kept.toSocketMarksKept
 
 /-- **A delivery that gives TCP a record, or of which UDP hands something up, marks the sockets.** -/
-theorem deliver_frame_tells {s next : stackOn! lm R MB} {before mid after : Socks} {frame : Slice U8} {pending} {record : Above}
-    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) s before frame = ok (next, after))
+theorem deliver_frame_tells {s next : stackOn! lm im} {before mid after : Socks} {frame : Slice U8} {pending} {record : Above}
+    (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) s before frame = ok (next, after))
     (first : FrameTold (socketUpper tcp udp) s frame before mid)
-    (handed : HandedIn (networkTakes lm R MB) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
+    (handed : HandedIn (networkTakes lm im) ⟨s.link, s.ip, pending⟩ s.last_now { bytes := frame } record) :
     (protocolOf record = ok fictionet_layer_tcp.PROTOCOL → SocketsMarked after) ∧
       ∀ {turn holder y pair}, (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst
         udp.fictionet_layer_udpmemoryMemoryInst).arrive ⟨mid.tcp.host, fictionet_layer_tcp.PROTOCOL,

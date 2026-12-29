@@ -11,6 +11,7 @@ The delivery is that of the joined layers, but for one step: when Link hands a p
 transports are told that they may try again if a route ends by now. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect (RouteTold)
 
 set_option autoImplicit false
@@ -19,11 +20,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue
 
-variable {R MB : Usize} {U V : Type} {above : Upper U} {hosts : Upper V} {s : stackOn! lm R MB} {frame : Slice U8} {u told : U}
+variable {im : IpMemory} {U V : Type} {above : Upper U} {hosts : Upper V} {s : stackOn! lm im} {frame : Slice U8} {u told : U}
 
 /-- `told` is `u` as the frame's packet finds it: told, when Link hands a packet up, that it may try again if a
 route ends by now. -/
-def FrameTold (above : Upper U) (s : stackOn! lm R MB) (frame : Slice U8) (u told : U) : Prop :=
+def FrameTold (above : Upper U) (s : stackOn! lm im) (frame : Slice U8) (u told : U) : Prop :=
   ∃ answer link, lm.takes.arrive s.link s.last_now { bytes := frame } = ok (answer, link) ∧
     match answer with
     | .Up _ => RouteTold above s.ip s.last_now u told
@@ -32,7 +33,7 @@ def FrameTold (above : Upper U) (s : stackOn! lm R MB) (frame : Slice U8) (u tol
 namespace FrameTold
 
 /-- A delivery that ran told the transports first. -/
-theorem of_run {out : stackOn! lm R MB × U} (ran : Stack.deliver_frame lm.mem above s u frame = ok out) :
+theorem of_run {out : stackOn! lm im × U} (ran : Stack.deliver_frame lm.mem im.mem above s u frame = ok out) :
     ∃ told, FrameTold above s frame u told := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨answer, _⟩, lower, ran⟩ := Library.bind_ok_inv ran

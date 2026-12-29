@@ -15,6 +15,7 @@ import StackProofs.Top.Glue.PollUdpStepDecision
 It asked Link for the station of the next hop, on Ethernet, and nothing more. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -22,18 +23,18 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type} {isIp : Bool} {driver : device.Device D}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type} {isIp : Bool} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {s s' : ifaceOn! lm R MB} {now : time.Instant} {dev dev' : D}
+  {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
 /-- The clock and IP stay, and Link does, or it chose a station. -/
-def OnlyHopAsked (before after : stackOn! lm R MB) : Prop :=
+def OnlyHopAsked (before after : stackOn! lm im) : Prop :=
   after.last_now = before.last_now ∧ after.ip = before.ip ∧ (after.link = before.link ∨
     ∃ rq mac, fictionet_layer_link.Link.send_to lm.mem before.link rq = ok (.Now mac, after.link))
 
 theorem tcp_step_full_link
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (.Full, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (.Full, s', dev', set')) :
     OnlyHopAsked s.stack s'.stack := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
@@ -61,7 +62,7 @@ theorem tcp_step_full_link
     | idle | later | never | refused | unresolved => cases Library.ok_inj rest
 
 theorem udp_step_full_link
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (.Full, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (.Full, s', dev', set')) :
     OnlyHopAsked s.stack s'.stack := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with

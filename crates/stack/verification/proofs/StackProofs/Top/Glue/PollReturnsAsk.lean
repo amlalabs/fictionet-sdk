@@ -93,81 +93,81 @@ inductive PublicAsk (p : PublicProfile) : Type where
 /-- The native call of `ask` returns at `before`. -/
 def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → Prop
   | .poll timestamp =>
-    ∃ (answer : iface.PollResult) (next : p.State), iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp
+    ∃ (answer : iface.PollResult) (next : p.State), iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
   | .pollIngressSingle timestamp =>
     ∃ (answer : iface.PollIngressSingleResult) (next : p.State), iface.ingress.InterfaceOf.poll_ingress_single
-      p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
+      p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
   | .pollEgress timestamp =>
-    ∃ (answer : iface.PollResult) (next : p.State), iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp
+    ∃ (answer : iface.PollResult) (next : p.State), iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
   | .pollAt timestamp =>
-    ∃ (answer : Option time.Instant) (next : p.Iface), iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState
+    ∃ (answer : Option time.Instant) (next : p.Iface), iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState
       timestamp before.sockets = ok (answer, next)
   | .pollDelay timestamp =>
-    ∃ (answer : Option time.Duration) (next : p.Iface), iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp
+    ∃ (answer : Option time.Duration) (next : p.Iface), iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp
       before.ifaceState timestamp before.sockets = ok (answer, next)
   | .setIpAddrs cidrs =>
     ∃ (answer : Bool) (next : p.Iface) (told : p.Sockets),
-      iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)
+      iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)
   | .setRoutes routes =>
-    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)
+    ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_routes p.link.mem p.ip.mem before.ifaceState routes = ok (answer, next)
   | .applyRoutes =>
     ∃ (next : p.Iface) (told : p.Sockets),
-      iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
+      iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
   | .setAnyIp on =>
     ∃ (next : p.Iface) (told : p.Sockets),
-      iface.InterfaceOf.set_any_ip p.link.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
+      iface.InterfaceOf.set_any_ip p.link.mem p.ip.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)
   | .joinGroup4 group =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group4 p.link.mem before.ifaceState group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group4 p.link.mem p.ip.mem before.ifaceState group = ok (answer,
       next)
   | .joinGroup6 group =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group6 p.link.mem before.ifaceState group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.join_group6 p.link.mem p.ip.mem before.ifaceState group = ok (answer,
       next)
   | .leaveGroup4 group =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group4 p.link.mem before.ifaceState group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group4 p.link.mem p.ip.mem before.ifaceState group = ok (answer,
       next)
   | .leaveGroup6 group =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group6 p.link.mem before.ifaceState group = ok (answer,
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.leave_group6 p.link.mem p.ip.mem before.ifaceState group = ok (answer,
       next)
   | .setReceiveLimit limit =>
-    ∃ (next : p.Iface), iface.settings.InterfaceOf.set_receive_limit p.link.mem before.ifaceState limit = ok next
+    ∃ (next : p.Iface), iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem before.ifaceState limit = ok next
   | .setReassemblyTimeout timeout =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem before.ifaceState timeout =
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState timeout =
       ok (answer, next)
   | .setHardwareAddr address =>
-    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_hardware_addr p.link.mem before.ifaceState address = ok
+    ∃ (answer : Bool) (next : p.Iface), iface.settings.InterfaceOf.set_hardware_addr p.link.mem p.ip.mem before.ifaceState address = ok
       (answer, next)
   | .learnNeighbour4 address link =>
     ∃ (next : p.Iface) (told : p.Sockets),
-      iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.tcp p.udp before.ifaceState
+      iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.ip.mem p.tcp p.udp before.ifaceState
         before.sockets address link = ok (next, told)
   | .sourceFor remote =>
-    ∃ (answer : Option fictionet_core.addresses.Address), iface.settings.InterfaceOf.source_for p.link.mem before.ifaceState remote = ok answer
+    ∃ (answer : Option fictionet_core.addresses.Address), iface.settings.InterfaceOf.source_for p.link.mem p.ip.mem before.ifaceState remote = ok answer
   | .readNow =>
-    ∃ (answer : time.Instant), iface.InterfaceOf.impl.now p.link.mem before.ifaceState = ok answer
+    ∃ (answer : time.Instant), iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readAddressing =>
-    ∃ (answer : iface.Addressing), iface.InterfaceOf.addressing p.link.mem before.ifaceState = ok answer
+    ∃ (answer : iface.Addressing), iface.InterfaceOf.addressing p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readIpAddrs =>
-    ∃ (answer : Slice fictionet_core.addresses.Cidr), iface.InterfaceOf.ip_addrs p.link.mem before.ifaceState = ok answer
+    ∃ (answer : Slice fictionet_core.addresses.Cidr), iface.InterfaceOf.ip_addrs p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readRoutes =>
-    ∃ (answer : Slice fictionet_layer_ip.given.GivenRoute), iface.InterfaceOf.routes p.link.mem before.ifaceState = ok answer
+    ∃ (answer : Slice fictionet_layer_ip.given.GivenRoute), iface.InterfaceOf.routes p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readHardwareAddr =>
-    ∃ (answer : Option (Std.Array U8 6#usize)), iface.settings.InterfaceOf.hardware_addr p.link.mem before.ifaceState = ok answer
+    ∃ (answer : Option (Std.Array U8 6#usize)), iface.settings.InterfaceOf.hardware_addr p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readMedium =>
-    ∃ (answer : fictionet_layer_link.Medium), iface.settings.InterfaceOf.medium p.link.mem before.ifaceState = ok answer
+    ∃ (answer : fictionet_layer_link.Medium), iface.settings.InterfaceOf.medium p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readReceiveLimit =>
-    ∃ (answer : Usize), iface.settings.InterfaceOf.receive_limit p.link.mem before.ifaceState = ok answer
+    ∃ (answer : Usize), iface.settings.InterfaceOf.receive_limit p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readReassemblyTimeout =>
-    ∃ (answer : time.Duration), iface.settings.InterfaceOf.reassembly_timeout p.link.mem before.ifaceState = ok answer
+    ∃ (answer : time.Duration), iface.settings.InterfaceOf.reassembly_timeout p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readAnyIp =>
-    ∃ (answer : Bool), iface.settings.InterfaceOf.any_ip p.link.mem before.ifaceState = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.any_ip p.link.mem p.ip.mem before.ifaceState = ok answer
   | .hasGroup4 group =>
-    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group4 p.link.mem before.ifaceState group = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group4 p.link.mem p.ip.mem before.ifaceState group = ok answer
   | .hasGroup6 group =>
-    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group6 p.link.mem before.ifaceState group = ok answer
+    ∃ (answer : Bool), iface.settings.InterfaceOf.has_group6 p.link.mem p.ip.mem before.ifaceState group = ok answer
   | .udpMaxSizes source remote tos =>
-    ∃ (answer : Usize × Usize), iface.settings.InterfaceOf.udp_max_sizes p.link.mem before.ifaceState source remote tos = ok answer
+    ∃ (answer : Usize × Usize), iface.settings.InterfaceOf.udp_max_sizes p.link.mem p.ip.mem before.ifaceState source remote tos = ok answer
   | .addTcp =>
     ∃ (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets),
       sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)
@@ -186,7 +186,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)
   | .connect handle _ remote endpoint =>
     ∃ (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (nextIface : p.Iface),
-      sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState remote endpoint =
+      sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState remote endpoint =
         ok (answer, next, nextIface)
   | .setTcpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable),
@@ -243,7 +243,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.calls.UdpCallsMutAUdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)
   | .bindUdp handle _ endpoint =>
     ∃ (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets),
-      iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)
+      iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)
   | .setUdpOptions handle _ options =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable),
       sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
@@ -259,14 +259,14 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)
   | .udpSendSlice handle _ data to_ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem before.sockets.udp before.ifaceState handle data to_ = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle data to_ = ok (answer, next)
   | .udpSendRoom handle _ len to_ =>
     ∃ (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError) (back : core.result.Result (Slice U8)
-      sockets.udp.UdpSendError → p.UdpTable), sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp p.link.mem before.sockets.udp before.ifaceState
+      sockets.udp.UdpSendError → p.UdpTable), sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState
       handle len to_ = ok (answer, back)
   | .udpSendWritten handle _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpSendError) (next : p.UdpTable),
-      sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp p.link.mem before.sockets.udp before.ifaceState handle = ok (answer, next)
+      sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle = ok (answer, next)
   | .giveUpUdpRoom handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.UdpTable),
       sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, next)

@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 the routed IP invariant with any installed static routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -18,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The route row and next hop behind a native IPv4 header answer: the earliest
 longest-prefix row at the header clock, and the hop the answer names. -/
@@ -33,12 +34,12 @@ def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
     hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
 
 private theorem header4_now_readback
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {dst : U32}
+    {s : StackDriven.IpState im} {rq : IpSend U32 Unit} {dst : U32}
     {address : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (header : Host.header4 (ipMem R MB) s.host rq dst address = ok (.Now hd)) :
-    (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
+    (header : Host.header4 (ipMem im) s.host rq dst address = ok (.Now hd)) :
+    (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
       address = some hd.requested.next_hop := by
-  obtain ⟨most, limit, answered⟩ := IpEffect.header4_run (ipMem R MB) header
+  obtain ⟨most, limit, answered⟩ := IpEffect.header4_run (ipMem im) header
   cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now hd)).mp answered with
   | now within _ _ => exact ⟨⟨most, limit, by scalar_tac⟩, rfl⟩
 
@@ -48,17 +49,17 @@ selected route row with the answered next hop. -/
 theorem ipNativeRouted_header4_now
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :
     let src := core.num.U32.from_be_bytes sa
     let dst := core.num.U32.from_be_bytes da
     (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
     (SendSource4 c e4 r4 s.host.now rq src dst) ∧
     dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-    (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
+    (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
     ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
   intro src dst
   have top (x : U32) : ∃ r, x >>> 24#i32 = ok r ∧ r.val = x.val / 2 ^ 24 :=
@@ -74,9 +75,9 @@ theorem ipNativeRouted_header4_now
     exact UScalar.eq_of_val_eq (by rw [zero]; rfl)
   have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
         takenSender4 c e4 r4 s.host.now src = true)
-      (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Now hd)) :
+      (run : IpEffect.Route4 (ipMem im) s.host rq s24 src dst (.Now hd)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
-      (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
+      (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
       ∃ selected, NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected := by
     cases run with
     | routed first notZero notLoopback found made headerRun =>
@@ -91,7 +92,7 @@ theorem ipNativeRouted_header4_now
         exact ⟨fun h => notZero (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
           fun h => notLoopback (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)), most,
           selected, sa, da, hop, source, destination, ordered, native, nextHop⟩
-  have run := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Now hd)).mp header
+  have run := (IpEffect.header_for_effect (ipMem im) s.host rq (.Now hd)).mp header
   cases run with
   | unspecified dest srcEq nonzero shifted zero initial run =>
     cases addresses.Address.V4.inj (dest.symm.trans destination)
@@ -110,7 +111,7 @@ theorem ipNativeRouted_header4_now
     cases addresses.Address.V4.inj (srcEq.symm.trans source)
     cases Library.ok_inj (shifted.symm.trans hs24)
     obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
-    obtain ⟨answer, ran, value⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host addrs read bound src)
+    obtain ⟨answer, ran, value⟩ := ok_of_spec (holds4_spec (ipMem im) s.host addrs read bound src)
     rw [Library.ok_inj (ran.symm.trans holds), entries] at value
     have held : e4.any (fun e => e.address == src) = true := by
       rw [show (e4.any fun e => e.address == src) = e4.any fun e => decide (e.address = src) from

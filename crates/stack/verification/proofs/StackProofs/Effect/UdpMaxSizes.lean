@@ -8,6 +8,7 @@ The stack asks IP for the remote address and hands both numbers on unchanged. Fo
 names the local address as the source, or `0.0.0.0` when that is an IPv6 address. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -16,7 +17,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The IPv4 source the stack names to IP: `source`, or `0.0.0.0` for an IPv6 address. -/
 def sizeSource4 (source : fictionet_core.addresses.Address) : U32 :=
@@ -28,11 +29,11 @@ private theorem widen (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val :=
   rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by scalar_tac)
 
 /-- For an IPv4 remote the answer is that of `Ip::max_sizes4`. -/
-theorem udp_max_sizes_v4 {stack : stackOn! lm R MB} (source : fictionet_core.addresses.Address)
+theorem udp_max_sizes_v4 {stack : stackOn! lm im} (source : fictionet_core.addresses.Address)
     {remote : Array U8 4#usize} {tos : U8} {sizes : U32 × U32}
-    (asked : fictionet_layer_ip.Ip.max_sizes4 (Tx.ipMem R MB) stack.ip stack.last_now
+    (asked : fictionet_layer_ip.Ip.max_sizes4 (Tx.ipMem im) stack.ip stack.last_now
       (sizeSource4 source, core.num.U32.from_be_bytes remote, tos) = ok sizes) :
-    ∃ answer, Stack.udp_max_sizes lm.mem stack source (.V4 remote) tos = ok answer ∧
+    ∃ answer, Stack.udp_max_sizes lm.mem im.mem stack source (.V4 remote) tos = ok answer ∧
       answer.1.val = sizes.1.val ∧ answer.2.val = sizes.2.val := by
   refine ⟨(UScalar.cast .Usize sizes.1, UScalar.cast .Usize sizes.2), ?_, widen _, widen _⟩
   obtain ⟨receive, send⟩ := sizes
@@ -40,11 +41,11 @@ theorem udp_max_sizes_v4 {stack : stackOn! lm R MB} (source : fictionet_core.add
   cases source <;> simp only [sizeSource4] at asked <;> simp only [lift, Std.bind_ok] <;> erw [asked, Std.bind_ok] <;> rfl
 
 /-- For an IPv6 remote the answer is that of `Ip::max_sizes6`. -/
-theorem udp_max_sizes_v6 {stack : stackOn! lm R MB} (source : fictionet_core.addresses.Address)
+theorem udp_max_sizes_v6 {stack : stackOn! lm im} (source : fictionet_core.addresses.Address)
     {remote : Array U8 16#usize} (tos : U8) {sizes : U32 × U32}
-    (asked : fictionet_layer_ip.Ip.max_sizes6 (Tx.ipMem R MB) stack.ip
+    (asked : fictionet_layer_ip.Ip.max_sizes6 (Tx.ipMem im) stack.ip
       (core.num.U128.from_be_bytes remote) = ok sizes) :
-    ∃ answer, Stack.udp_max_sizes lm.mem stack source (.V6 remote) tos = ok answer ∧
+    ∃ answer, Stack.udp_max_sizes lm.mem im.mem stack source (.V6 remote) tos = ok answer ∧
       answer.1.val = sizes.1.val ∧ answer.2.val = sizes.2.val := by
   refine ⟨(UScalar.cast .Usize sizes.1, UScalar.cast .Usize sizes.2), ?_, widen _, widen _⟩
   obtain ⟨receive, send⟩ := sizes

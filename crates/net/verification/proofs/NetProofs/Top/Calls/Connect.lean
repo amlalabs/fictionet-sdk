@@ -23,7 +23,7 @@ theorem connect_with_eq (p : PublicProfile) {T S : Type} (toRemote : core.conver
       onNewTcp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
-          let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem n.sockets.tcp h n.iface.core remote named
+          let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem n.sockets.tcp h n.iface.core remote named
           ok (opened connectRefused { h } answer, { withTcp n tcp with iface := { core } })) := by
   unfold nativeOpens fictionet_net.net.Net.connect_with onNewTcp
   refine congrArg (Std.bind _) (funext fun to_ => congrArg (Std.bind _) (funext fun named => ?_))
@@ -107,7 +107,7 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
     {into : core.convert.Into S LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : SocketAnswer TcpStream ConnectError}
-    (ran : fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem intoRemote into n remote «local» options = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem p.ip.mem intoRemote into n remote «local» options = ok (answer, n')) :
     ∃ to_ named, intoRemote.into remote = ok to_ ∧ into.into «local» = ok named ∧
       ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
         ConnectCalls to_ named options (stateOf n dev) calls answer := by

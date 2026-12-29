@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.Addresses
+import StackProofs.Effect.Stack.ConfigureLoops
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
@@ -11,6 +12,7 @@ import IpLayer.Top.Given.Split
 import IpLayer.Top.Given.Routing
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -64,8 +66,8 @@ private theorem check_broadcasts :
     addr4_head, Std.bind_ok, show ¬ bareIpLoopbackCidr.prefix < 31#u8 by decide,
     StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, done]
 
-private theorem addr4_valid (R MB : Usize) :
-    Ip.addrs_valid (ipMem R MB) addr4Slice (initEmptySlice Cidr6) = ok true := by
+private theorem addr4_valid (im : IpMemory) :
+    Ip.addrs_valid (ipMem im) addr4Slice (initEmptySlice Cidr6) = ok true := by
   have first : Ip.addrs_valid_loop0 addr4Slice true 0#usize = ok true := by
     rw [Ip.addrs_valid_loop0]
     simp only [addr4_size, show (0#usize : Usize) < 1#usize by decide, decide_true, Bool.and_true,
@@ -146,11 +148,11 @@ theorem bare_ip_loopback_cidrs_split :
 
 /-- An interface that has no addressing and no routes given, and accepts `bareIpLoopbackAddressing` accepts
 `bareIpLoopbackCidrs` from `set_ip_addrs`, as that `configure` with the list kept beside it. -/
-theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : ifaceOn! lm R MB}
+theorem bare_ip_loopback_set_ip_addrs {im : IpMemory} {s mid : ifaceOn! lm im}
     (none_ : s.cx.addressing = iface.Addressing.NONE)
     (given : s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE)
-    (configured : iface.InterfaceOf.configure lm.mem s bareIpLoopbackAddressing = ok (true, mid)) :
-    ∃ a, iface.InterfaceOf.give_ip_addrs lm.mem s bareIpLoopbackCidrs =
+    (configured : iface.InterfaceOf.configure lm.mem im.mem s bareIpLoopbackAddressing = ok (true, mid)) :
+    ∃ a, iface.InterfaceOf.give_ip_addrs lm.mem im.mem s bareIpLoopbackCidrs =
       ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
   obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
@@ -163,10 +165,10 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : ifaceOn! lm R MB}
   exact absurd (congrArg (·.n4) same) (by simp [iface.Addressing.NONE])
 
 /-- `InterfaceOf.new` gives no routes. -/
-theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem iface_new_given_routes {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (ran : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE :=
   (StackEffect.iface_new_addresses ran).2.2
 
@@ -192,22 +194,22 @@ private theorem cidrs_head : cidrs.val[0]? = some bareIpLoopbackCidr := rfl
 
 /-- The public configure input's requested IPv4 prefix passes the actual
 native address validity check. -/
-theorem bare_ip_loopback_address_valid (R MB : Usize) :
+theorem bare_ip_loopback_address_valid (im : IpMemory) :
     (do
       let v4 ← core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
         { «end» := bareIpLoopbackAddressing.n4 }
-      Ip.addrs_valid (ipMem R MB) v4 (initEmptySlice Cidr6)) = ok true := by
+      Ip.addrs_valid (ipMem im) v4 (initEmptySlice Cidr6)) = ok true := by
   change (do
     let v4 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 1#usize } cidrs.to_slice
-    Ip.addrs_valid (ipMem R MB) v4 (initEmptySlice Cidr6)) = _
+    Ip.addrs_valid (ipMem im) v4 (initEmptySlice Cidr6)) = _
   exact thenOk (singleton_prefix (by rw [Slice.length, Array.val_to_slice, cidrs.property]; decide)
-    (by rw [Array.val_to_slice]; exact cidrs_head)) (addr4_valid R MB)
+    (by rw [Array.val_to_slice]; exact cidrs_head)) (addr4_valid im)
 
-private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
+private theorem install_host4 {im : IpMemory} (h : StackHost im)
     (empty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1) :
     ∃ places,
-      Host.add4 (ipMem R MB) h bareIpLoopbackCidr = ok (true, { h with
+      Host.add4 (ipMem im) h bareIpLoopbackCidr = ok (true, { h with
         v4 := places, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX }) ∧
       places.val[0]? = some bareIpLoopbackCidr := by
   have inside : (0#usize : Usize).val < h.v4.to_slice.length := by
@@ -228,7 +230,7 @@ private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
   let back := LinkLayerState.arrayMutBack h.v4
   let places := back s
   have view : places.val = s.val := LinkLayerState.arrayMutBack_val _ _ size
-  have writable : (ipMem R MB).coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut h.v4 =
+  have writable : (ipMem im).coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut h.v4 =
       ok (h.v4.to_slice, back) := rfl
   have sliceLen : h.v4.to_slice.len = 4#usize := by
     apply UScalar.eq_of_val_eq
@@ -245,8 +247,8 @@ private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
   apply thenOk write
   apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
   apply thenOk (singleton_prefix (by omega) head)
-  have valid : Ip.addrs_valid (ipMem R MB) addr4Slice (Std.Array.empty Cidr6).to_slice = ok true :=
-    addr4_valid R MB
+  have valid : Ip.addrs_valid (ipMem im) addr4Slice (Std.Array.empty Cidr6).to_slice = ok true :=
+    addr4_valid im
   exact thenOk rfl (thenOk valid rfl)
 
 /-- The link holds no IPv4 address, or the loopback one alone with no ARP request due. -/
@@ -257,14 +259,14 @@ def LoopbackAddressFits (link : lm.State) : Prop :=
 
 /-- Installing the single loopback IPv4 host address writes the first address on the IP host, and the link holds it
 first: asked for it, or holding it before. A /32 contributes no broadcast. -/
-theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
+theorem bare_ip_loopback_install_address {im : IpMemory} (h : StackHost im)
     (link : lm.State) (broadcasts : Array U32 4#usize)
     (hostEmpty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1)
     (places : LoopbackAddressFits link) (table : 0 < link.neighbours.val.length)
     (neighbours : link.neighbours.val = List.replicate link.neighbours.val.length fictionet_layer_link.NO_NEIGHBOUR) :
     ∃ kept hostPlaces linkPlaces,
       kept_addrs4 lm.mem link bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 = ok kept ∧
-      Stack.configure_loop1 lm.mem bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
+      Stack.configure_loop1 lm.mem im.mem bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link kept
         broadcasts 0#usize 0#usize =
       ok ({ h with v4 := hostPlaces, v4_len := 1#usize, last4 := (0#u32, none), last4_until := core.num.U64.MAX },
         { link with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX },
@@ -318,11 +320,11 @@ private theorem first_cidr {n : Usize} (a : Array Cidr4 n) (inside : 0 < n.val)
     exact Option.some.inj head
   exact run.trans (congrArg ok (read.trans val))
 
-private theorem copy_tail {R MB : Usize} (h : StackHost R MB)
+private theorem copy_tail {im : IpMemory} (h : StackHost im)
     (v4One : h.v4_len = 1#usize) (v6Empty : h.v6_len = 0#usize)
     (v4 : Array U32 4#usize) (v6 : Array U128 4#usize)
     (idx : Usize) (remaining : Nat) (start : 1 ≤ idx.val) (distance : idx.val + remaining = 4) :
-    Stack.all_addresses_loop h v4 v6 idx = ok (v4, v6) := by
+    Stack.all_addresses_loop lm.mem im.mem h v4 v6 idx = ok (v4, v6) := by
   have total : fictionet_layer_udp.memory.ADDRESSES = 4#usize := by
     unfold fictionet_layer_udp.memory.ADDRESSES
     rfl
@@ -344,10 +346,10 @@ private theorem copy_tail {R MB : Usize} (h : StackHost R MB)
 
 /-- After installing the loopback address, the actual stack copy publishes it
 as the IPv4 source and first address for UDP, keeping IP and link state. -/
-theorem bare_ip_loopback_copy_address {R MB : Usize} (s : stackOn! lm R MB)
+theorem bare_ip_loopback_copy_address {im : IpMemory} (s : stackOn! lm im)
     (v4One : s.ip.host.v4_len = 1#usize) (v6Empty : s.ip.host.v6_len = 0#usize)
     (head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
-    ∃ next, Stack.copied lm.mem s = ok next ∧
+    ∃ next, Stack.copied lm.mem im.mem s = ok next ∧
       next.sources = (bareIpLoopbackCidr.address, 0#u128) ∧
       next.addresses.v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32] ∧
       next.addresses.v6.val = [0#u128, 0#u128, 0#u128, 0#u128] ∧
@@ -367,26 +369,26 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : stackOn! lm R MB)
   have v4Values : v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32] := by
     rw [values, Array.set_val_eq]
     rfl
-  have rest := copy_tail s.ip.host v4One v6Empty v4 zeros6 1#usize 3 (by decide) rfl
-  have collected : Stack.all_addresses_loop s.ip.host zeros4 zeros6 0#usize =
+  have rest := copy_tail (lm := lm) s.ip.host v4One v6Empty v4 zeros6 1#usize 3 (by decide) rfl
+  have collected : Stack.all_addresses_loop lm.mem im.mem s.ip.host zeros4 zeros6 0#usize =
       ok (v4, zeros6) := by
     rw [Stack.all_addresses_loop]
     have inside : (0#usize : Usize) < fictionet_layer_udp.memory.ADDRESSES := by
       rw [fictionet_layer_udp.memory.ADDRESSES]
       decide
     simp only [inside, v4One, v6Empty, show (0#usize : Usize) < 1#usize by decide, lt_irrefl,
-      ↓reduceIte, indexed, Std.bind_ok]
+      ↓reduceIte, StackEffect.read_held, indexed, Std.bind_ok]
     apply thenOk write
     exact thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) rest
-  have first : Stack.first_addresses lm.mem { s with generation := s.ip.host.six.changes } =
+  have first : Stack.first_addresses lm.mem im.mem { s with generation := s.ip.host.six.changes } =
       ok (bareIpLoopbackCidr.address, 0#u128) := by
     unfold Stack.first_addresses
     simp only [v4One, v6Empty, show (0#usize : Usize) < 1#usize by decide, lt_irrefl,
-      ↓reduceIte, indexed, Std.bind_ok]
-  let seeded : stackOn! lm R MB := { s with
+      ↓reduceIte, StackEffect.read_held, indexed, Std.bind_ok]
+  let seeded : stackOn! lm im := { s with
     generation := s.ip.host.six.changes
     sources := (bareIpLoopbackCidr.address, 0#u128) }
-  have all : Stack.all_addresses lm.mem seeded =
+  have all : Stack.all_addresses lm.mem im.mem seeded =
       ok ⟨v4, zeros6, s.ip.host.config.any_ip⟩ := by
     unfold Stack.all_addresses fictionet_layer_ip.Ip.any_ip
     exact thenOk collected (by simp [seeded])

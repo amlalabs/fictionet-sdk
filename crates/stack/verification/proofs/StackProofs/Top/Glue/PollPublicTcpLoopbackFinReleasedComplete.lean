@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedReuseReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinConcreteBounds
-import StackProofs.Lemmas.StandardMessages
 
 /-! The complete native close and slot reuse after the actual accepted release. -/
 
@@ -9,18 +8,16 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The five native public close calls share the original server/client,
 released table and optional listener. The fifth call settles the original
 slot and native allocation reuses that same slot. -/
 structure LoopbackTcpReleasedCloseRun
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent (spare.map Prod.fst) client out serverEnd}
@@ -48,7 +45,7 @@ structure LoopbackTcpReleasedCloseRun
 /-- Follow the same native packets all the way from the accepted release
 to the final quiet poll and successful allocator reuse. -/
 theorem LoopbackTcpEchoAcceptedRelease.complete
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent (spare.map Prod.fst) client out serverEnd}

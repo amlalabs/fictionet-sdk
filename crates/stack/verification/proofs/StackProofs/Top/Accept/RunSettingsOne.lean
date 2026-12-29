@@ -56,10 +56,9 @@ private theorem addresses_one {AD : Type} {inst : fictionet_layer_udp.memory.Add
 /-- Two settings that fit one start are the same. -/
 theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Settings} (a : MadeAsRun o start s)
     (b : MadeAsRun o start t) : s = t := by
-  obtain ⟨caps, most, capable, mediumS, arenas, mtuS, ipS⟩ := a.asked.device
-  obtain ⟨caps', most', capable', mediumT, arenas', mtuT, ipT⟩ := b.asked.device
+  obtain ⟨caps, capable, mediumS, mtuS, ipS⟩ := a.asked.device
+  obtain ⟨caps', capable', mediumT, mtuT, ipT⟩ := b.asked.device
   cases ok_one (capable.symm.trans capable')
-  cases ok_one (arenas.symm.trans arenas')
   have medium : s.medium = t.medium := mediumS.trans mediumT.symm
   have mtu : s.mtu = t.mtu := UScalar.eq_of_val_eq (by rw [mtuS, mtuT, medium])
   have ipMtu : s.ip.mtu = t.ip.mtu := UScalar.eq_of_val_eq (by rw [a.asked.ipMtu, b.asked.ipMtu, mtu])

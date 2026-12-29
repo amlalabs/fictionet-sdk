@@ -37,7 +37,7 @@ rest, or there is no such later rest. -/
 theorem message_wait4_at_rest (stood : Stood o s n state m g r) {start : U64} {t : Nat}
     (clock : state.ifaceState.stack.last_now.val ≤ start.val)
     (rest : AtRest state t) {wake : U64}
-    (woke : (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok wake)
+    (woke : (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok wake)
     {address : U32}
     (waits : StillAsks state.ifaceState.stack.link address start ∨
       ∀ u : U64, u.val < wake.val → WaitsUntil state.ifaceState.stack.link address u) :

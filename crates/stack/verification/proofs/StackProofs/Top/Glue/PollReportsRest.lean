@@ -30,7 +30,7 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 /-- An addressing that is taken or refused leaves Link with none. -/
 private theorem PublicReached.configured_owes_no_report (reached : PublicReached p before m) (ethernet : m.base.medium = .Ethernet)
     (none_ : ∀ a, ¬ AssignedOwed before.ifaceState.stack.link a) {addressing answer} {given : p.Iface}
-    (configured : iface.InterfaceOf.configure p.link.mem before.ifaceState addressing = ok (answer, given)) :
+    (configured : iface.InterfaceOf.configure p.link.mem p.ip.mem before.ifaceState addressing = ok (answer, given)) :
     ∀ a, ¬ AssignedOwed given.stack.link a := by
   have told : ToldAll before.ifaceState.stack.link :=
     ⟨reached.lower.called, reached.lower.medium.trans ethernet, none_⟩
@@ -49,7 +49,7 @@ private theorem PublicReached.configured_owes_no_report (reached : PublicReached
 /-- Taking a list of addresses leaves Link with none. -/
 theorem PublicReached.given_owes_no_report (reached : PublicReached p before m) (ethernet : m.base.medium = .Ethernet)
     (none_ : ∀ a, ¬ AssignedOwed before.ifaceState.stack.link a) {cidrs : Slice fictionet_core.addresses.Cidr}
-    {answer : Bool} {given : p.Iface} (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, given)) :
+    {answer : Bool} {given : p.Iface} (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (answer, given)) :
     ∀ a, ¬ AssignedOwed given.stack.link a := by
   rcases set_ip_addrs_made gives with ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, takes, rfl⟩
   · exact none_
@@ -66,9 +66,9 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
     ⟨reached.lower.called, reached.lower.medium.trans ethernet, none_⟩
   have rests {s : p.Iface} (at_ : LinkRests s) (a : U128) : ¬ AssignedOwed s.stack.link a := at_.told a
   have pulled_ {s : p.Iface} (at_ : LinkPulled s) : LinkRests s := at_.1.tests.emptied at_.2
-  have still {next : stackOn! p.link p.R p.MB} (same : next.link = before.ifaceState.stack.link) (a : U128) :
+  have still {next : stackOn! p.link p.ip} (same : next.link = before.ifaceState.stack.link) (a : U128) :
       ¬ AssignedOwed next.link a := same ▸ none_ a
-  have group {call : IpLayerTop.MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+  have group {call : IpLayerTop.MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
       (ran : call.run before.ifaceState.stack = ok (answer, next)) (a : U128) : ¬ AssignedOwed next.link a := by
     have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at kept

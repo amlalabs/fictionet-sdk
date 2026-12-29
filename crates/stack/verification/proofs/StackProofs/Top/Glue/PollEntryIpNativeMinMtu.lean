@@ -14,6 +14,7 @@ and the evolved IP RFC model:
    `576 ≤ s.cx.device_ip_mtu.val`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open IpLayerBuild
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -69,7 +70,7 @@ end NativeEvolvedRfc
 
 section NativeEvolvedRelation
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- State-level relation between a native `IpState` and an `IpEvolvedState`
 running under `ipNativeEvolvedRfc` over the entire native `68..65535` MTU range. -/
@@ -78,7 +79,7 @@ structure IpNativeEvolvedAt
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
@@ -99,7 +100,7 @@ macro_rules
 def IpNativeEvolvedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
+    (s : StackDriven.IpState im) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
 /-- Above `576` bytes (or whenever IPv6 addresses are configured, hence `1280 ≤ mtu`),
@@ -109,7 +110,7 @@ theorem IpNativeEvolvedAt.toEvolved
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (h576 : 576 ≤ c₀.mtu.val ∨ e6.held ≠ []) :
@@ -135,8 +136,8 @@ IPv6-disabled Ethernet, and Bare IP):
 theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧

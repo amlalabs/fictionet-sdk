@@ -8,6 +8,7 @@ One run of the record gives every path from an address the host holds the next h
 forgets no Redirect that this run still follows. -/
 
 open Aeneas.Std fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
@@ -22,11 +23,11 @@ theorem firstHop_set6 {st : IpEvolvedState} {cfg : HostConfig} {r4 : List routes
       OrderedFirstHopWithStatic cfg r4 st.tried6 paths now path hop := orderedFirstHop_tried6.symm
 
 /-- The state of IP's record has the any-IP setting, the IPv4 addresses and the IPv4 routes that IP reads. -/
-theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.reads_state {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4}
+theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.reads_state {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {e6 : IpLayerHost.Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {ip : StackDriven.IpState im} {l : List IpNativeRoutedEv}
     {h : List IpEv} {st : IpEvolvedState} {view : IpHostView}
-    (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) (reads : IpReads (ipMem R MB) ip view) :
+    (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) (reads : IpReads (ipMem im) ip view) :
     view.config.any_ip = st.anyIp ∧ view.addresses4 = st.addrs4 ∧ view.tried4 = st.tried4 := by
   obtain ⟨config, addresses, routes⟩ := at_.inv.routed.reads4 reads
   exact ⟨congrArg (·.any_ip) (config.trans at_.cfgBase), addresses.trans at_.addrs4Eq.symm, routes.trans at_.routes4Eq.symm⟩
@@ -35,7 +36,7 @@ theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.reads_state {R MB : Usize} {c₀
 and gives every path from one of them the next hop IP reads, at every clock. -/
 theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) {view : IpHostView}
-    (reads : IpReads (ipMem p.R p.MB) state.ifaceState.stack.ip view) :
+    (reads : IpReads (ipMem p.ip) state.ifaceState.stack.ip view) :
     ∃ st, ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
       ∀ source : U32, (st.hostConfig m.base.ipCfg).local4 (natBytes 4 source.val) = view.holds4 source ∧
         (view.holds4 source = true → ∀ (clock : U64) (destination : U32) (tos : U8) (hop : List UInt8),
@@ -51,7 +52,7 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {sta
 /-- So for IPv6. The type of service does not count. -/
 theorem _root_.StackGlue.Poll.PublicReached.record_hop6 {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) {view : IpHostView}
-    (reads : IpReads (ipMem p.R p.MB) state.ifaceState.stack.ip view) :
+    (reads : IpReads (ipMem p.ip) state.ifaceState.stack.ip view) :
     ∃ st, ControlRun m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog st ∧
       IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st ∧ ∀ source : U128, (st.hostConfig m.base.ipCfg).own6 (natBytes 16 source.val) = view.holds6 source ∧
         ∀ (clock : U64) (destination : U128) (tos : Nat), match view.nextHop6 clock destination with

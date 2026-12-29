@@ -5,6 +5,7 @@ import StackProofs.Acceptance.OnMemory
 /-! # `send_tcp_ip`: a planned TCP datagram goes to a bare IP device -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -12,34 +13,34 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
-variable {R MB : Usize} {D TM UM TE B G C O UE U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE B G C O UE U P Rows Addr : Type}
 
 /-- The device lends no buffer of the planned size and nothing is sent (`refused`),
 or the datagram is written into the buffer and the device sends it (`sent`). -/
 inductive SendTcpIp (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm R MB)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (plan : tx.IpPlan)
     (now : time.Instant) (dev : D) :
-    Bool → stackOn! lm R MB → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
+    Bool → stackOn! lm im → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
   | refused {back}
       (lent : iface.egress.lent driver dev now plan.total = ok (none, back)) :
       SendTcpIp driver tcp udp s set plan now dev false s set (back none)
   | sent {back buffer s' host written dev'}
       (lent : iface.egress.lent driver dev now plan.total = ok (some buffer, back))
-      (emitted : tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer =
+      (emitted : tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer =
         ok (s', host, written))
       (sends : driver.send (back (some written)) = ok dev') :
       SendTcpIp driver tcp udp s set plan now dev true s'
         { set with tcp := { set.tcp with host := host } } dev'
 
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : stackOn! lm R MB}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : stackOn! lm im}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.IpPlan}
   {now : time.Instant} {dev dev' : D} {sent : Bool}
 
 /-- The case that ran. -/
 theorem SendTcpIp.of_run
-    (run : iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev')) :
+    (run : iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev')) :
     SendTcpIp driver tcp udp s set plan now dev sent s' set' dev' := by
   unfold iface.egress.InterfaceOf.send_tcp_ip at run
   obtain ⟨⟨loan, back⟩, lent, run⟩ := Library.bind_ok_inv run
@@ -54,19 +55,19 @@ theorem SendTcpIp.of_run
 
 /-- Each case is what the call answers. -/
 theorem SendTcpIp.run (case_ : SendTcpIp driver tcp udp s set plan now dev sent s' set' dev') :
-    iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev') := by
+    iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev = ok (sent, s', set', dev') := by
   unfold iface.egress.InterfaceOf.send_tcp_ip
   cases case_ with
   | refused lent => simp only [lent, bind_ok, uncurry_apply_pair]
   | sent lent emitted sends => simp only [lent, emitted, sends, bind_ok, uncurry_apply_pair]
 
 /-- A change of the stack that goes through the datagram's emission goes through the send. -/
-theorem send_tcp_ip_change (change : stackOn! lm R MB → stackOn! lm R MB)
-    (emits : ∀ buffer, tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst (change s) set.tcp.host plan buffer =
-      (tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer >>= fun r =>
+theorem send_tcp_ip_change (change : stackOn! lm im → stackOn! lm im)
+    (emits : ∀ buffer, tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst (change s) set.tcp.host plan buffer =
+      (tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s set.tcp.host plan buffer >>= fun r =>
         ok (change r.1, r.2))) :
-    iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp (change s) set plan now dev =
-      (iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s set plan now dev >>= fun r =>
+    iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp (change s) set plan now dev =
+      (iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r =>
         ok (r.1, change r.2.1, r.2.2)) := by
   unfold iface.egress.InterfaceOf.send_tcp_ip
   simp only [emits, bind_tc_eq, Std.bind_assoc]

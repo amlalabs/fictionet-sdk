@@ -12,6 +12,7 @@ import UdpLayer.Effect.BindAt
 entries no handle names. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 open UdpLayerTop
 
@@ -226,11 +227,11 @@ theorem udpSockets_take_error_steady (entriesLaw : EntriesLaw udp) {before after
       (.inr ⟨state, state, rfl, rfl, rfl⟩) rfl rfl (.refl _)
 
 /-- What `send_slice` leaves of the table beside the rows and the entries. -/
-theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+theorem udpSockets_send_slice_fields {im : IpMemory} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     after.set = before.set ∧ after.count = before.count ∧ UdpSizesKept before after ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with

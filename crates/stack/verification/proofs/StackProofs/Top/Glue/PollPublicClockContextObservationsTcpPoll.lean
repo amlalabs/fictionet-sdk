@@ -19,6 +19,7 @@ phase takes the marks `pending` and `touched` back, and one that marks nothing e
 connection. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
@@ -35,7 +36,7 @@ local macro "pop" h:ident : tactic =>
 
 section
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -126,8 +127,8 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
   exact .of_host rfl rfl rfl (.of_unblocked · cleared) id (fun idle => idle.unblocked tcpRows cleared)
     fun _ same => nomatch same
 
-theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) :
+theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm im} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
@@ -136,8 +137,8 @@ theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm R MB} {ss after : Socks}
     (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans
       (unblocked_cold_tcp_polled tcpRows sync.unblocked)
 
-theorem prepare_sockets_bootstrap_tcp_polled {s : ifaceOn! lm R MB} {ss next : Socks} {active : Bool}
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s ss = ok (active, next)) :
+theorem prepare_sockets_bootstrap_tcp_polled {s : ifaceOn! lm im} {ss next : Socks} {active : Bool}
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp s ss = ok (active, next)) :
     TcpSocketsPolled tcp reads ss.tcp next.tcp := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
   simp only [StackEffect.config_gen_eq] at ran

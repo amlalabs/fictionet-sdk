@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.R p.MB}
+variable {p : PublicProfile} {m n : PublicModel p} {a b : stackOn! p.link p.ip}
 
 /-- Reoffering a short reply at the same route clock leaves IP's answer and its entire header the same. -/
 theorem LowerAt.reoffer_short_reply
@@ -26,9 +26,9 @@ theorem LowerAt.reoffer_short_reply
     (source : match rq.destination with
       | .V4 _ => ∃ s, rq.source = .V4 s ∧ core.num.U32.from_be_bytes s ≠ 0#u32
       | .V6 _ => ∃ s, rq.source = .V6 s ∧ core.num.U128.from_be_bytes s ≠ 0#u128)
-    {answer} (first : (ipTakes p.R p.MB).LayerInst.header a.ip rq = ok (answer, a.ip))
+    {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
     (usable : ∀ why, answer ≠ .Never why) :
-    (ipTakes p.R p.MB).LayerInst.header b.ip rq = ok (answer, b.ip) := by
+    (ipTakes p.ip).LayerInst.header b.ip rq = ok (answer, b.ip) := by
   obtain ⟨_, _, _, _, _, _, oldAt⟩ := before.ip
   obtain ⟨cNew, _, _, _, _, _, newAt⟩ := after.ip
   obtain ⟨v, old⟩ := IpReads.exists StackDriven.ipMem_laws a.ip

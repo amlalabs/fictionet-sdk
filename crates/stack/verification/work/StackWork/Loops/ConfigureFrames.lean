@@ -23,6 +23,7 @@ rechecks of `Stack.configure` walk a queue no longer than the one it started
 with, over tables within their limits (`KeepsQueue`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -230,21 +231,21 @@ theorem keep_redirect4_keeps (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 
       · exact same _ (Result.ok_injective run).symm
     · exact same _ (Result.ok_injective run).symm
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP's host as the stack holds it. -/
-abbrev StackHost (R MB : Usize) :=
-  fictionet_layer_ip.Host (IpArena R MB) (Array fictionet_layer_ip.Cidr4 4#usize)
+abbrev StackHost (im : IpMemory) :=
+  fictionet_layer_ip.Host im.M (Array fictionet_layer_ip.Cidr4 4#usize)
     (Array fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize)
     (Array fictionet_layer_ip.routes.Route6 8#usize) (Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Array Std.U8 R) (Array fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB)
+    im.Reassembly im.Messages im.MessageBytes
     (Array fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- **The IPv4 address walk keeps IP's queue and limits**, and stays within
 the address limit. -/
 theorem configure_loop1_keeps {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} {len4 kept count i : Usize}
-    {host : StackHost R MB} {link rows} {r : StackHost R MB × _}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept rows count i = ok r) (fit : Addresses4Fit host) :
+    {host : StackHost im} {link rows} {r : StackHost im × _}
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept rows count i = ok r) (fit : Addresses4Fit host) :
     KeepsLimits host r.1 ∧ Addresses4Fit r.1 := by
   obtain ⟨host', link', rows', count'⟩ := r
   replace run := StackEffect.configure_loop1_rounds.mp run
@@ -256,14 +257,14 @@ theorem configure_loop1_keeps {addrs4 : Array fictionet_layer_ip.Cidr4 8#usize} 
     exact ⟨keeps.trans rest, fit2⟩
 
 theorem install_routes_loop0_keeps (now : U64) (routing : fictionet_layer_ip.given.Routing) :
-    ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),
-      install_routes_loop0 host now routing at_ = ok r → Routes4Fit host →
+    ∀ (host : StackHost im) (at_ : Usize) (r : StackHost im × _),
+      install_routes_loop0 im.mem host now routing at_ = ok r → Routes4Fit host →
         KeepsLimits host r.1 ∧ Routes4Fit r.1 ∧ r.1.v4_len = host.v4_len := by
   apply install_routes_loop0.fixpoint_induct
-    (motive := fun f => ∀ (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _),
+    (motive := fun f => ∀ (host : StackHost im) (at_ : Usize) (r : StackHost im × _),
       f host at_ = ok r → Routes4Fit host →
         KeepsLimits host r.1 ∧ Routes4Fit r.1 ∧ r.1.v4_len = host.v4_len)
-  · exact Loop.answers_admissible2 (fun (host : StackHost R MB) (at_ : Usize) (r : StackHost R MB × _) =>
+  · exact Loop.answers_admissible2 (fun (host : StackHost im) (at_ : Usize) (r : StackHost im × _) =>
       Routes4Fit host → KeepsLimits host r.1 ∧ Routes4Fit r.1 ∧ r.1.v4_len = host.v4_len)
   · intro f ih host at_ r run fit
     dsimp only at run
@@ -278,16 +279,16 @@ theorem install_routes_loop0_keeps (now : U64) (routing : fictionet_layer_ip.giv
       exact ⟨KeepsLimits.refl host, fit, rfl⟩
 
 theorem install_routes_loop1_keeps (now : U64) (a : Array fictionet_layer_ip.routes.Route6 8#usize) (n : Usize) :
-    ∀ (host : StackHost R MB) (at_ : Usize) r,
-      install_routes_loop1 host now a n at_ = ok r → Routes6Fit host →
+    ∀ (host : StackHost im) (at_ : Usize) r,
+      install_routes_loop1 im.mem host now a n at_ = ok r → Routes6Fit host →
         KeepsLimits host r ∧ Routes6Fit r ∧ r.v4_len = host.v4_len ∧
           r.routes4_len = host.routes4_len := by
   apply install_routes_loop1.fixpoint_induct
-    (motive := fun f => ∀ (host : StackHost R MB) (at_ : Usize) r,
+    (motive := fun f => ∀ (host : StackHost im) (at_ : Usize) r,
       f host at_ = ok r → Routes6Fit host →
         KeepsLimits host r ∧ Routes6Fit r ∧ r.v4_len = host.v4_len ∧
           r.routes4_len = host.routes4_len)
-  · exact Loop.answers_admissible2 (fun (host : StackHost R MB) (at_ : Usize) r =>
+  · exact Loop.answers_admissible2 (fun (host : StackHost im) (at_ : Usize) r =>
       Routes6Fit host → KeepsLimits host r ∧ Routes6Fit r ∧ r.v4_len = host.v4_len ∧
         r.routes4_len = host.routes4_len)
   · intro f ih host at_ r run fit
@@ -304,8 +305,8 @@ theorem install_routes_loop1_keeps (now : U64) (a : Array fictionet_layer_ip.rou
 
 /-- **The route installation keeps IP's queue and limits and its IPv4
 addresses**, and leaves at most the route limit of routes of each family. -/
-theorem install_routes_keeps (host host' : StackHost R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing)
-    (run : install_routes host now routing = ok host') :
+theorem install_routes_keeps (host host' : StackHost im) (now : U64) (routing : fictionet_layer_ip.given.Routing)
+    (run : install_routes im.mem host now routing = ok host') :
     KeepsLimits host host' ∧ Routes4Fit host' ∧ Routes6Fit host' ∧ host'.v4_len = host.v4_len := by
   unfold install_routes at run
   obtain ⟨host1, h1, run⟩ := Library.bind_ok_inv run

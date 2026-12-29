@@ -188,12 +188,12 @@ local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 transports as IP has it, `U` as the transports have it. They took nothing and handed nothing up,
 and the transports handed IP at most one SEND. -/
 private def StepPassed (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64) (turn : layer.Turn) (unit : Option PublicTransportUnit)
-    (frames : List LinkDeviceFrame) (lower : Network p.link p.R p.MB)
+    (frames : List LinkDeviceFrame) (lower : Network p.link p.ip)
     (first : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
     (second : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
     (keep : List (Nat × UdpOutcome) → Prop := fun _ => True) : Prop :=
   ∃ L U tcp udp, Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)) lower L ∧
+      (ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)) lower L ∧
     PublicTcpSince m host T first tcp ∧ UdpKept m second udp keep ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL U tcp udp ∧
     LinkedRecords L U ∧ came L = [] ∧ framesOf L = frames ∧ writtenUnitsDown U = unit.toList ∧
@@ -320,7 +320,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
     (synced : PublicSynced p state m) (ready : PublicTurnReady p state m) {T : U64}
     (clock : IpEgressClockReadyAt T state.ifaceState.stack.ip) (control : Control) :
     Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T))
+      (ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T))
       (publicView state control).lower [] ∧
     PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T state.sockets.tcp.host [] ∧
       PublicUdpSince m state.sockets.udp.udp [] := by
@@ -417,11 +417,11 @@ private theorem recorded_write {D : Type} {driver : device.Device D} {now : time
       exact equal.trans (grantWriteback_take fits')
 
 /-- A pair of transports that gave no unit: neither did. -/
-private theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {turn : layer.Turn} {lower : Network p.link p.R p.MB}
+private theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {turn : layer.Turn} {lower : Network p.link p.ip}
     {upper : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {L U}
     (numbers : upper.first_number = fictionet_layer_tcp.PROTOCOL ∧ upper.second_number = fictionet_layer_udp.PROTOCOL)
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)) lower L)
+      (ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)) lower L)
     (above : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) upper U) (linked : LinkedRecords L U)
     (cameNone : came L = []) (downNone : downs L = []) (units : writtenUnitsDown U = [])
     (silent : arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val U) (answered : StackAccept.Answered U) :
@@ -440,12 +440,12 @@ private theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp 
   · rw [two]; cases turn <;> rfl
 
 /-- The unit of the transport that sent, with nothing of the other. -/
-private theorem unit_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {turn : layer.Turn} {lower : Network p.link p.R p.MB}
+private theorem unit_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {turn : layer.Turn} {lower : Network p.link p.ip}
     {first : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {second : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets bytes : List U8}
     {device : fictionet_interface_frames.Device}
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)) lower
+      (ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)) lower
       [.above (.unit request octets), .down (.unit device bytes)])
     (tcpLive : PublicTcpSince m host T first (match turn with | .First => [.down (.unit request octets)] | .Second => []))
     {keep : List (Nat × UdpOutcome) → Prop}
@@ -571,7 +571,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have ipMtu := ready.2.ip.egressMtu
   have own (bare : isIp = true) : StackDriven.Own
       (⟨u.ifaceState.stack, ⟨u.sockets.tcp.host, u.sockets.udp.udp⟩⟩ :
-        StackDriven.State p.link p.R p.MB p.TM p.B p.G p.C p.O p.UM p.U p.P p.Rows p.Addr) := by
+        StackDriven.State p.link p.ip p.TM p.B p.G p.C p.O p.UM p.U p.P p.Rows p.Addr) := by
     have isBare : u.ifaceState.stack.link.medium = .Ip := by rw [media, bare]; rfl
     refine ⟨at_.lower.ready.linkDue, ?_, fun _ => ?_, at_.lower.ready.ipClock⟩
     · change before.ifaceState.stack.link.now.val ≤ _

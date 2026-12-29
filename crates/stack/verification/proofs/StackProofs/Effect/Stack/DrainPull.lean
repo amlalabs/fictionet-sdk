@@ -30,6 +30,7 @@ import FictionetStack.Groups.Stack_drain_link_up_loop
 import FictionetStack.Groups.Stack_pull
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -41,19 +42,19 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem drain_link_up_loop_true {U : Type} (UpperInst : Upper U)
-    (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64) :
-    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now true = ok (l, ip, upper) := by
+    (l : lm.State) (ip : StackIp im) (upper : U) (now : U64) :
+    Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now true = ok (l, ip, upper) := by
   rw [StackEffect.drain_link_up_loop_eq]
   simp
 
 theorem drain_link_up_loop_step_nothing {U : Type} (UpperInst : Upper U)
-    (l l1 : lm.State) (ip : StackIp R MB) (upper : U) (now : U64)
+    (l l1 : lm.State) (ip : StackIp im) (upper : U) (now : U64)
     (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       lm.mem l now = ok (.Nothing, l1)) :
-    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l1, ip, upper) := by
+    Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now false = ok (l1, ip, upper) := by
   rw [StackEffect.drain_link_up_loop_eq]
   simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_ok]
   exact drain_link_up_loop_true UpperInst l1 ip upper now
@@ -66,17 +67,17 @@ link's clock and runs the ARP failure scan, so the link comes back changed
 `arp_due = 0`, `last_now = 5`; after `drain_link_up` the link clock went from
 0 to 5). -/
 theorem drain_link_up_empty_before_due {U : Type} (UpperInst : Upper U)
-    (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64)
+    (l : lm.State) (ip : StackIp im) (upper : U) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) (harp : now.val < l.arp_due.val) :
-    Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l, ip, upper) :=
+    Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now false = ok (l, ip, upper) :=
   drain_link_up_loop_step_nothing UpperInst l l ip upper now (LinkEffect.pull_fast lm.mem l now hzero hnow harp)
 
 /-- Read and clear the IP slot written by a notice. -/
-theorem read_notice_failure (delivered : StackIp R MB) :
+theorem read_notice_failure (delivered : StackIp im) :
     StackEffect.takeResolutionFailure delivered =
       ok (if delivered.failed_v6 = 0#u128 then none else some delivered.failed_v6,
         { delivered with failed_v6 := 0#u128 }) :=
-  IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem R MB) delivered
+  IpEffect.ip_take_failed_v6_effect (StackEffect.stackMem im) delivered
 
 /-- A successful upper layer handles the optional failure before unblocking. -/
 theorem dispatch_notice {U : Type} (UpperInst : Upper U)
@@ -148,9 +149,9 @@ theorem read_arp_before_drain (s : lm.State) (start : s.owed_up_start.val < s.ow
 open fictionet_layer_link LinkLayerState in
 /-- An accepted native notice leaves the IP clock's wake inputs intact when
 its transmit queue starts empty and it has at most eight IPv6 addresses. -/
-theorem deliver_notice_quiet (ip : StackIp R MB) (now : U64) (item : OwedUp)
+theorem deliver_notice_quiet (ip : StackIp im) (now : U64) (item : OwedUp)
     (empty : ip.host.icmp.len = 0#usize) (six : ip.host.six.len.val ≤ 8) :
-    ∃ next, deliver_link_up_notice ip now (queuedNotice item) = ok (true, next) ∧
+    ∃ next, deliver_link_up_notice im.mem ip now (queuedNotice item) = ok (true, next) ∧
       next.reasm = ip.reasm ∧ next.host.icmp.len = 0#usize ∧
       next.host.want_wake = ip.host.want_wake ∧
       next.host.six.len = ip.host.six.len := by
@@ -255,11 +256,11 @@ owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (hfailed : ∀ u now token, ∃ u', UpperInst.failed_v6 u now token = ok u') :
-    ∀ (n : Nat) (l : lm.State) (ip : StackIp R MB) (upper : U) (now : U64),
+    ∀ (n : Nat) (l : lm.State) (ip : StackIp im) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < l.owed_up.val.length →
       l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
       l.upward_notices.val ≤ l.owed_up.val.length → l.nd.router_next.val < 2 →
-      ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
+      ∃ l' ip' upper', Stack.drain_link_up_loop lm.mem im.mem UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
         l'.nd = { l.nd with router_told := l'.nd.router_told } ∧

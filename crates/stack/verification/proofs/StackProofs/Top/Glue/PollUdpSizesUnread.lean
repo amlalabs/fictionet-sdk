@@ -16,6 +16,7 @@ them again. So a program that binds its sockets before the interface has an addr
 yet (`bind_udp_unsourced`, `sync_sockets_slow_sized`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -24,7 +25,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type} {R MB : Usize} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {TM UM TE UE B G C O U P Rows Addr : Type} {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {tcp : sockets.TcpMemory TM TE B G C O} {handle : sockets.UdpHandle}
 local notation "Table" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
@@ -44,12 +45,12 @@ theorem bind_sized {table next : Table} {endpoint : sockets.ListenEndpoint} (siz
   | _ => cases answered
 
 /-- The sizes a sync finds are not read. -/
-theorem sync_sockets_slow_sized (s : ifaceOn! lm R MB) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
+theorem sync_sockets_slow_sized (s : ifaceOn! lm im) (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (sizes : Usize × Usize) :
-    iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s { set with udp := sized set.udp sizes } =
-      iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s set := by
-  have copy : ∀ sources addresses, iface.InterfaceOf.copy_to_udp lm.mem udp s (sized set.udp sizes) sources addresses =
-      iface.InterfaceOf.copy_to_udp lm.mem udp s set.udp sources addresses := fun _ _ => by
+    iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s { set with udp := sized set.udp sizes } =
+      iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s set := by
+  have copy : ∀ sources addresses, iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s (sized set.udp sizes) sources addresses =
+      iface.InterfaceOf.copy_to_udp lm.mem im.mem udp s set.udp sources addresses := fun _ _ => by
     unfold iface.InterfaceOf.copy_to_udp
     simp only [udp_set_sizes_run]
     rfl
@@ -100,7 +101,7 @@ theorem UnsourcedTable.sized {udp : sockets.UdpMemory UM UE U P Rows UdpAddresse
   ⟨cold.addresses, cold.source4, cold.source6, cold.rows⟩
 
 /-- A bind of a named port, while the interface has no address and no socket names one. -/
-theorem bind_udp_unsourced {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses} {s : ifaceOn! lm R MB}
+theorem bind_udp_unsourced {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses} {s : ifaceOn! lm im}
     {set : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses}
     {next : sockets.udp.UdpSockets UM UE U P Rows UdpAddresses} {endpoint : sockets.ListenEndpoint}
     (metas : UdpLayerRfc.Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -109,7 +110,7 @@ theorem bind_udp_unsourced {udp : sockets.UdpMemory UM UE U P Rows UdpAddresses}
     (stores : ∀ old new, udp.set_addresses old new = ok new) (fresh : Unaddressed s.stack)
     (cold : UnsourcedTable udp set.udp) (named : endpoint.port ≠ 0#u16)
     (run : sockets.udp_calls.UdpSockets.bind udp set.udp handle endpoint = ok (.Ok (), next)) :
-    iface.InterfaceOf.bind_udp lm.mem tcp udp s set handle endpoint =
+    iface.InterfaceOf.bind_udp lm.mem im.mem tcp udp s set handle endpoint =
       ok (.Ok (), { set with udp := sized next s.stack.sizes }) := by
   obtain ⟨no4, no6, off⟩ := fresh
   have all := all_addresses_empty s.stack no4 no6

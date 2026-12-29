@@ -9,23 +9,24 @@ import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 Each case reads it off `SameSettled`, proved of the same call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What the program set of IP is `set`. -/
 def ProgramSetIs (set : List U32 × List U128 × (Nat × Nat) × Bool)
-    (ip : StackEffect.StackIp R MB) : Prop :=
+    (ip : StackEffect.StackIp im) : Prop :=
   programSet ip.host = set
 
-theorem SameSettled.keeps_program_set {set} {a b : StackEffect.StackIp R MB}
+theorem SameSettled.keeps_program_set {set} {a b : StackEffect.StackIp im}
     (same : SameSettled a b) : IpKept (ProgramSetIs set) a b := fun held => same.programSet_eq.trans held
 
 /-- Every IP call outside a configuration leaves what the program set. -/
-theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (R := R) (MB := MB) set) where
+theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (im := im) set) where
   arrive ran := ((SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set
   unblocked ran := ((SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads ran).settled).keeps_program_set
   lower_progress ran := ((SameFitted.of (IpLayerTop.lower_progress_reads StackDriven.ipMem_laws ran)).settled).keeps_program_set

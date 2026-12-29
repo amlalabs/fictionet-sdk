@@ -10,6 +10,7 @@ The receive loop takes and releases every frame, also one past the receive limit
 first time the device has none. `poll_ingress_single` asks for one frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,15 +18,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 open private receiveAndPull acquisitionBeforeEgress from StackProofs.Top.Glue.PollPublicRun
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Input" => PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Input" => PollEgressInput lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 private theorem receive_run {dev next : D} {answer : Option (Slice U8)}
@@ -51,8 +52,8 @@ private theorem frame_run {dev lent next : D} {frame : Slice U8}
     fun _ here => by rw [List.mem_singleton.mp here]; rfl,
     fun l => ⟨_, receive_run receive l, by rw [release_run release, List.append_assoc]; rfl⟩⟩
 
-theorem receive_loop_recorded {isIp acquiring : Bool} {s : ifaceOn! lm R MB} {dev : D} {set : Socks}
-    {before : Bool} {result : Bool × ifaceOn! lm R MB × D × Socks}
+theorem receive_loop_recorded {isIp acquiring : Bool} {s : ifaceOn! lm im} {dev : D} {set : Socks}
+    {before : Bool} {result : Bool × ifaceOn! lm im × D × Socks}
     (run : ReceiveLoopRun isIp acquiring driver tcp udp now s dev set before result) :
     PublicRecordedRun driver now dev result.2.2.1 fun a b =>
       ReceiveLoopRun isIp acquiring (recordingDevice driver) tcp udp now s (dev, a) set before
@@ -62,12 +63,12 @@ theorem receive_loop_recorded {isIp acquiring : Bool} {s : ifaceOn! lm R MB} {de
   | step some_ delivered release _ ih =>
     exact (frame_run some_ release).then ih fun _ _ _ ⟨_, taken, released⟩ rest => .step taken delivered released rest
 
-private theorem receive_frames_recorded {isIp acquiring received : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+private theorem receive_frames_recorded {isIp acquiring received : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks}
-    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp s now dev set =
+    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s now dev set =
       ok (received, s', dev', set')) :
     PublicRecordedRun driver now dev dev' fun a b =>
-      iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem (recordingDevice driver) tcp udp s now (dev, a) set =
+      iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem (recordingDevice driver) tcp udp s now (dev, a) set =
         ok (received, s', (dev', b), set') :=
   (receive_loop_recorded ((receive_frames_loop_iff isIp acquiring driver tcp udp now s dev set false _).1 returned)).imp
     fun a _ again => (receive_frames_loop_iff isIp acquiring (recordingDevice driver) tcp udp now s (dev, a) set false
@@ -75,7 +76,7 @@ private theorem receive_frames_recorded {isIp acquiring received : Bool} {s s' :
 
 /-- What egress starts from, with this list beside the device. -/
 abbrev PollEgressInput.recorded (input : Input) (entries : List (PublicDeviceEntry D)) :
-    PollEgressInput lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr :=
+    PollEgressInput lm im (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr :=
   ⟨input.state.recorded entries, input.now, input.isIp, input.received, input.udpEmpty⟩
 
 private theorem receive_and_pull_recorded {isIp : Bool} {start : State} {input : Input}
@@ -128,7 +129,7 @@ theorem poll_before_egress_recorded {start : State} {timestamp : time.Instant} {
   obtain ⟨cfg, routes, returned⟩ := Library.bind_ok_inv returned
   obtain ⟨generation, read, returned⟩ := Library.bind_ok_inv returned
   simp only [medium, advance, routes, read, Std.bind_ok, uncurry_apply_pair]
-  have received {sockets : Socks} {entry : ifaceOn! lm R MB}
+  have received {sockets : Socks} {entry : ifaceOn! lm im}
       (ran : receiveAndPull driver tcp udp isIp ⟨entry, start.dev, sockets⟩ tick = ok input) :
       PublicRecordedRun driver input.now start.dev input.state.dev fun a b =>
         receiveAndPull (recordingDevice driver) tcp udp isIp ⟨entry, (start.dev, a), sockets⟩ tick =
@@ -161,10 +162,10 @@ private theorem PublicRecordedRun.list {dev next : D}
 
 /-- The native `poll`. The receives are all before the attempts to send. -/
 theorem poll_recorded {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ eff, PublicRecordedRun driver eff start.dev out.dev fun a b =>
-      iface.InterfaceOf.poll lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, a) start.sockets =
+      iface.InterfaceOf.poll lm.mem im.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, a) start.sockets =
         ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
@@ -176,10 +177,10 @@ theorem poll_recorded {start out : State} {timestamp : time.Instant} {answer : i
 
 /-- The native `poll_egress` takes no frame. -/
 theorem poll_egress_recorded {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (returned : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev
+    (returned : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff, PublicRecordedRun driver eff start.dev out.dev fun a b =>
-      iface.egress.InterfaceOf.poll_egress lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, a)
+      iface.egress.InterfaceOf.poll_egress lm.mem im.mem (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, a)
         start.sockets = ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, run⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 returned
@@ -195,10 +196,10 @@ theorem poll_egress_recorded {start out : State} {timestamp : time.Instant} {ans
 /-- The native `poll_ingress_single` asks for one frame, and sends none. -/
 theorem poll_ingress_single_recorded {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (returned : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
+    (returned : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff, PublicRecordedRun driver eff start.dev out.dev fun a b =>
-      iface.ingress.InterfaceOf.poll_ingress_single lm.mem (recordingDevice driver) tcp udp start.ifaceState timestamp
+      iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem (recordingDevice driver) tcp udp start.ifaceState timestamp
         (start.dev, a) start.sockets = ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.1 returned
   have received : PublicRecordedRun driver eff ready.dev out.dev fun a b =>

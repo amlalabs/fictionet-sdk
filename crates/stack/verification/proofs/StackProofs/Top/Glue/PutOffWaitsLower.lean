@@ -21,20 +21,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll.PutOffWaits
 
-variable {p : PublicProfile} {b : PublicBase p} {s mid : stackOn! p.link p.R p.MB} {plan : Option tx.LowerStep}
+variable {p : PublicProfile} {b : PublicBase p} {s mid : stackOn! p.link p.ip} {plan : Option tx.LowerStep}
   {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
 
 /-- A new wait: Link had nothing to do, and IP put its message off to `retry`. Link was asked, or the lookup is put off. -/
 private theorem start {there link headed waiting next : p.link.State}
-    {ip offered after : StackDriven.IpState p.R p.MB} {now : U64}
+    {ip offered after : StackDriven.IpState p.ip} {now : U64}
     {unit : layer.Header (fictionet_interface_packets.Frame U32)} {first retry : layer.Retry} {o} {off : Prop}
     (related : LinkRelated b there) (idle : p.link.takes.LayerInst.prepare there now = ok (none, link))
     (called : LinkCalled .DEFAULT False link) (clock : link.now = now) (low : now.val < U64.max / 2)
-    (ready : (ipTakes p.R p.MB).LayerInst.prepare ip now = ok (some unit, offered))
+    (ready : (ipTakes p.ip).LayerInst.prepare ip now = ok (some unit, offered))
     (later : p.link.takes.LayerInst.header link unit.requested = ok (.Later, headed))
     (wanted : p.link.takes.LayerInst.want_retry headed now unit.requested = ok (some first, waiting) ∨ waiting = headed ∧ off)
     (again : p.link.takes.LayerInst.prepare waiting now = ok (o, next))
-    (kept : (ipTakes p.R p.MB).LayerInst.deferred_for offered now retry = ok after)
+    (kept : (ipTakes p.ip).LayerInst.deferred_for offered now retry = ok after)
     (chosen : retry = first ∨
       first = .OnLowerProgress ∧ ∃ wake, p.link.takes.LayerInst.wake next = ok wake ∧ retry = .At wake) :
     PutOffWaits b.medium next after off := by
@@ -97,10 +97,10 @@ private theorem prepared {there : p.link.State} {off : Prop} (held : PutOffWaits
     exact UScalar.eq_of_val_eq (by omega)
 
 /-- **A step below the transports keeps the wait**, or puts a lookup off. -/
-theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.R p.MB}
+theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip}
     {now : time.Instant} {dev dev' : p.D} {went : iface.Went} (held : PutOffHeld m.base.medium i.stack)
     (reached : PublicLowerReached p i m)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     PutOffHeld m.base.medium stack := by
   have stays := (lower_step_lookups_left run).put_off
   obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime

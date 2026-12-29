@@ -8,6 +8,7 @@ own, so for an address taken in it is the one a host gives that holds this addre
 record is the one of the wider host, which names the address among the interface's. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -17,9 +18,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q : Whole.State}
+  {s : StackDriven.IpState im} {q : Whole.State}
 
 /-- The datagram handed up for an address taken in, read at the wider host. -/
 theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
@@ -29,7 +30,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) (castOf link))
     (unicast : link ≠ .Broadcast) (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1)
     {packet : Slice U8} (packetWire : wire packet.val = datagram4 (wire p.val)) :
-    ∃ dg specific interfaces, v4.datagram (ipMem R MB) s.host header .Ours link packet = ok dg ∧
+    ∃ dg specific interfaces, v4.datagram (ipMem im) s.host header .Ours link packet = ok dg ∧
       dg.packet = packet ∧
       SpecDest (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) false (destination4 (wire p.val)) specific ∧
       InterfaceAddresses (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) false interfaces ∧
@@ -46,7 +47,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
   -- a host that holds this address alone
   let one : List Cidr4 := [⟨d, 32#u8⟩]
   let c1 : Config := { c with mtu := 1280#usize, any_ip := false, loopback := true }
-  let host1 : StackDifftest.StackHost R MB :=
+  let host1 : StackDifftest.StackHost im :=
     { s.host with v4 := Array.make 4#usize [⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩], v4_len := 1#usize }
   have base := inv.cfgOk.at1280 (any := false)
   have valid : ConfigOk c1 one e6 g4 g6 := {
@@ -99,7 +100,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     · rw [sourceIs]
       show (validSource4 _ _ && !(false && _)) = true
       rw [sourceOne]; rfl
-  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) c1 one e6 g4 g6 valid host1 host1.v4.to_slice rfl
+  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem im) c1 one e6 g4 g6 valid host1 host1.v4.to_slice rfl
     (by show (1#usize : Usize).val ≤ _; simp [host1]) (by simp [host1, one, Array.make]) header .Ours link packet (wire p.val)
     info.well_formed whole transport packetWire info.header_len_eq info.total_len_eq info.source_eq
     info.destination_eq info.tos_eq (by nofun) (by nofun) addressedOne
@@ -129,7 +130,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
   refine ⟨dg, specific, natBytes 4 d.val :: e4.map (fun cidr => natBytes 4 cidr.address.val), ?_,
     delivery.packet_eq, ?_, fun a => ?_, ?_⟩
   · rw [← delivery.run]
-    have same : v4.specific (ipMem R MB) s.host true = v4.specific (ipMem R MB) host1 true := by
+    have same : v4.specific (ipMem im) s.host true = v4.specific (ipMem im) host1 true := by
       unfold v4.specific; rfl
     unfold v4.datagram
     simp only [bind_ok, same]

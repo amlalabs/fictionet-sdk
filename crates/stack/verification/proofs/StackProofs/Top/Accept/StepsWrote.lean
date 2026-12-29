@@ -19,12 +19,12 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {seen : List (PublicObservation p)}
 
 /-- `by_` wrote `frame` at some time. -/
-def WroteFrame (p : PublicProfile) (by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB) (frame : List U8) : Prop :=
+def WroteFrame (p : PublicProfile) (by_ : IpStepKind p.TransportTurn × IpCallAt p.ip) (frame : List U8) : Prop :=
   ∃ now write, WroteBy p now by_ write ∧ write.operation.emitted.val = frame
 
 /-- A step that wrote is a lower step or a step of a transport. -/
 theorem _root_.StackGlue.Poll.WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.TransportTurn}
-    {by_ : IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (kind, by_) write) :
+    {by_ : IpCallAt p.ip} {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (kind, by_) write) :
     (∃ turn went, kind = .lower turn ∧
       LowerProduced turn.iface.stack turn.nextIface.stack now [by_] went [.wrote now write]) ∨
         ∃ turn, kind.turn = some turn := by
@@ -34,7 +34,7 @@ theorem _root_.StackGlue.Poll.WroteBy.lower_or_turn {now : time.Instant} {kind :
   | transport made => cases made <;> exact .inr ⟨_, rfl⟩
 
 /-- **The steps of a call wrote the frames it shows**, in order. -/
-theorem steps_wrote {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed : call.IpSteps steps) {step : Step}
+theorem steps_wrote {steps : List (IpStepMade p.ip p.TransportTurn)} (listed : call.IpSteps steps) {step : Step}
     (ran : RunStepOf call step) : List.Forall₂ (WroteFrame p) (stepsWriting steps) step.wrote := by
   obtain ⟨_, device, order, _, walk, -⟩ := PublicCall.walked call listed
   obtain ⟨_, _, order', native, -, wrote, -⟩ := ran.run
@@ -46,7 +46,7 @@ theorem steps_wrote {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed
   exact walk.writes.imp fun _ write wrote => ⟨_, write.2, wrote.2, rfl⟩
 
 /-- A call of a layer that writes is one of the step of a row. -/
-theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.TransportTurn × IpCallAt p.R p.MB}
+theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.TransportTurn × IpCallAt p.ip}
     (writing : by_ ∈ stepsWriting (rows.map (·.step))) :
     ∃ row ∈ rows, by_.1 = row.step.kind ∧ by_.2 ∈ row.step.calls := by
   obtain ⟨_, listed, is⟩ := List.mem_flatMap.mp writing

@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFillHistory
 It accepts no datagram. What its caller writes lies outside every queued one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -22,7 +23,7 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
     (rowsLaw : Machines.Storage.RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) {capacity : Usize}
+    {im : IpMemory} {st : stackOn! lm im} (call : UdpSendRoomCall udp before st handle len to_ written answer after) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
     UdpSocketOccupiedTable udp after capacity := by
   cases call with
@@ -35,7 +36,7 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
       (selected.named table minted) rfl rfl rfl
 
 theorem UdpSendRoomCall.report_slot {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {RS MS : Std.Usize} {st : stackOn! lm RS MS}
+    {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {im : IpMemory} {st : stackOn! lm im}
     {handle : sockets.UdpHandle} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpCallKept before after := by
@@ -50,7 +51,7 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError} {back : core.result.Result
     (Slice U8) sockets.udp.UdpSendError → p.UdpTable} {written : Slice U8}
-    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp p.link.mem before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
+    (ran : sockets.calls.UdpCallsMutAUdpSockets.send_room p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length :
       PublicCall p before (before.withUdp (back (loanReturned answer written)))).StepsSaw model := by

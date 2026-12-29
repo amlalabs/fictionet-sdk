@@ -20,7 +20,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHeld state.ifaceState.cx)
-    {list : StackEffect.StorageSliceVec.UdpAddresses} (all : Stack.all_addresses p.link.mem state.ifaceState.stack = ok list)
+    {list : StackEffect.StorageSliceVec.UdpAddresses} (all : Stack.all_addresses p.link.mem p.ip.mem state.ifaceState.stack = ok list)
     {c : Cfg} (four : c.addrs.v4 = list.v4.to_slice) (six : c.addrs.v6 = list.v6.to_slice)
     {a : addresses.Address} (here : HoldsNow state.ifaceState.cx.addressing a)
     (has : IpHas state.ifaceState.stack.ip a) : toAddress a ∈ hostAddressesOf c := by
@@ -40,7 +40,7 @@ theorem listed_of_ipHas (reached : PublicReached p state m) (valid : AddressesHe
     have named : e.address = core.num.U128.from_be_bytes a := UScalar.eq_of_val_eq value
     obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
     obtain ⟨table, read, fits, -⟩ := at_.inv.addr6
-    obtain ⟨_, run, found⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host
+    obtain ⟨_, run, found⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host
       table read fits (core.num.U128.from_be_bytes a))
     obtain rfl := Library.ok_inj (run.symm.trans has)
     obtain ⟨held, inside, equal⟩ := List.any_eq_true.mp found.symm

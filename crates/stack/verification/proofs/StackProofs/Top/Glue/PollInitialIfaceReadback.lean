@@ -31,6 +31,7 @@ Ethernet and bare-IP media) and `Stack::set_loopback` into the underlying
 `Link::new`, `Ip::new`, `Ip::configured`, and `Ip::build` constructors. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 open TableProofs (ok_of_spec)
 
@@ -41,18 +42,18 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 namespace StackGlue.Poll
 
 private abbrev bindOk := @Library.bind_ok_inv
-private abbrev ipMem (R MB : Usize) := StackEffect.Tx.ipMem R MB
-private abbrev ArrayIp (R MB : Usize) := StackEffect.StackIp R MB
-private abbrev ArrayIpHost (R MB : Usize) :=
-  fictionet_layer_ip.Host (IpArena R MB)
+private abbrev ipMem (im : IpMemory) := StackEffect.Tx.ipMem im
+private abbrev ArrayIp (im : IpMemory) := StackEffect.StackIp im
+private abbrev ArrayIpHost (im : IpMemory) :=
+  fictionet_layer_ip.Host im.M
     (Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 16#usize)
-    (Std.Array U8 MB)
+    im.Reassembly
+    im.Messages
+    im.MessageBytes
     (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
     (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
@@ -113,12 +114,12 @@ theorem link_new_initial_fields
       f.addressesLenEq, f.broadcastsLenEq, LinkLayerArp.link_new_rows _ _ _ _ _ _ _ hnew, f.neighboursUsedEq,
       by rw [f.ndEq]; exact ndRun.ownLenEq, f.nowEq, f.dueEq, f.arpDueEq⟩
 
-theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB) (now : U64)
+theorem install_routes_none_id {im : IpMemory} (h : ArrayIpHost im) (now : U64)
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
     (first : h.default4 = 0#usize ∧ h.default6 = 0#usize)
     (hl4 : h.last4 = (0#u32, none)) (hl4u : h.last4_until = core.num.U64.MAX)
     (hl6 : h.last6 = (0#u128, 0#u128, none)) (hl6u : h.last6_until = core.num.U64.MAX) :
-    install_routes h now fictionet_layer_ip.given.Routing.NONE = ok h := by
+    install_routes im.mem h now fictionet_layer_ip.given.Routing.NONE = ok h := by
   unfold install_routes
   simp only [fictionet_layer_ip.Host.clear_routes4, bind_ok]
   rw [install_routes_loop0]
@@ -126,11 +127,11 @@ theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB) (now : U64)
   rw [install_routes_loop1]
   simp; cases h; simp_all
 
-theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
+theorem ip_new_initial_fields {im : IpMemory} {ipArenas : im.Arenas} {limits : fictionet_layer_ip.memory.Limits}
     {ipv4Key : Std.Array U8 32#usize}
-    (mtu : Usize) (ip : ArrayIp R MB)
-    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false ipv4Key) limits
-      (StackEffect.stackIpArenas R MB) = ok (some ip)) :
+    (mtu : Usize) (ip : ArrayIp im)
+    (hnew : fictionet_layer_ip.Ip.new (ipMem im) (initStackIpConfig mtu false ipv4Key) limits
+      ipArenas = ok (some ip)) :
     ip.host.v4_len = 0#usize ∧ ip.host.v6_len = 0#usize ∧
     ip.host.config = initStackIpConfig mtu false ipv4Key ∧ ip.host.now = 0#u64 ∧
     ip.host.icmp.len = 0#usize ∧
@@ -139,20 +140,20 @@ theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX ∧
     ip.host.six.len = 0#usize ∧ ip.host.six.gateway = 0#u128 ∧
     ip.host.six.router = 0#u128 ∧ ip.host.six.changes = 0#u64 ∧ ip.host.link_mtu6 = 0#u32 := by
-  cases (IpEffect.ip_new_effect (ipMem R MB) _ _ _ _).mp hnew with
+  cases (IpEffect.ip_new_effect (ipMem im) _ _ _ _).mp hnew with
   | created _ _ _ icmpNew hostNew _ hostEq _ =>
-    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
-    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem R MB) _ _ _ _).mp icmpNew
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem im) _ _ _ _ _ _ _ _).mp hostNew
+    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem im) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
-theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
+theorem ip_configure6_empty_on_empty {im : IpMemory} (ip : ArrayIp im) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
     (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
     (hsrt : ip.host.six.router = 0#u128) :
-    fictionet_layer_ip.Ip.configure6 (ipMem R MB) ip now
+    fictionet_layer_ip.Ip.configure6 (ipMem im) ip now
         (initEmptySlice fictionet_layer_ip.Cidr6) 0#u128 =
       ok { ip with host := { ip.host with six := { ip.host.six with changes := core.num.U64.wrapping_add ip.host.six.changes 1#u64 } } } := by
   unfold fictionet_layer_ip.Ip.configure6
@@ -170,12 +171,12 @@ theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U
   have hsixId : ({ ip.host.six with len := 0#usize, gateway := 0#u128 } :
       fictionet_layer_ip.Configured6) = ip.host.six := by
     cases h6 : ip.host.six; simp only [h6] at hslen hsgw; subst hslen; subst hsgw; rfl
-  change fictionet_layer_ip.Ip.apply6 (ipMem R MB)
+  change fictionet_layer_ip.Ip.apply6 (ipMem im)
     { ip with host := { ip.host with six := { ip.host.six with len := 0#usize, gateway := 0#u128 } } } now = _
   rw [hsixId]
-  have hv6Id : ({ ip.host with v6_len := 0#usize } : ArrayIpHost R MB) = ip.host := by
+  have hv6Id : ({ ip.host with v6_len := 0#usize } : ArrayIpHost im) = ip.host := by
     cases h : ip.host; simp only [h] at hv6; subst hv6; rfl
-  have hhold : ∀ dep : Bool, fictionet_layer_ip.Host.hold6 (ipMem R MB) ip.host dep = ok ip.host := by
+  have hhold : ∀ dep : Bool, fictionet_layer_ip.Host.hold6 (ipMem im) ip.host dep = ok ip.host := by
     intro dep; unfold fictionet_layer_ip.Host.hold6; rw [fictionet_layer_ip.Host.hold6_loop]
     have hlt : ¬ (0#usize < ip.host.six.len) := by rw [hslen]; exact lt_irrefl _
     simp only [hlt, ↓reduceIte, Std.bind_ok]; rfl
@@ -191,20 +192,20 @@ theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U
     simp only [hcfg] at hcfgGw6
     subst hcfgGw6; subst hl6; subst hl6u; rfl
 
-theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
+theorem ip_configure6_empty_on_fresh {im : IpMemory} (ip : ArrayIp im) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
     (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
     (hsrt : ip.host.six.router = 0#u128) (hsch : ip.host.six.changes = 0#u64) :
-    fictionet_layer_ip.Ip.configure6 (ipMem R MB) ip now
+    fictionet_layer_ip.Ip.configure6 (ipMem im) ip now
         (initEmptySlice fictionet_layer_ip.Cidr6) 0#u128 =
       ok { ip with host := { ip.host with six := { ip.host.six with changes := 1#u64 } } } := by
   have bump : core.num.U64.wrapping_add ip.host.six.changes 1#u64 = 1#u64 := by rw [hsch]; decide
   simpa only [bump] using ip_configure6_empty_on_empty ip now hv6 hicmp hcfgGw6 hl6 hl6u hslen hsgw hsrt
 
-private theorem stack_copied_preserves {R MB : Usize} (s self1 : stackOn! lm R MB)
-    (hc : Stack.copied lm.mem s = ok self1) :
+private theorem stack_copied_preserves {im : IpMemory} (s self1 : stackOn! lm im)
+    (hc : Stack.copied lm.mem im.mem s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now ∧ self1.turn = s.turn := by
   unfold Stack.copied at hc
   iterate 8 obtain ⟨_, _, hc⟩ := bindOk hc
@@ -212,9 +213,9 @@ private theorem stack_copied_preserves {R MB : Usize} (s self1 : stackOn! lm R M
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- At time zero the clock step of a new IP layer changes nothing. -/
-theorem set_now_start {R MB : Usize} (h : ArrayIpHost R MB)
+theorem set_now_start {im : IpMemory} (h : ArrayIpHost im)
     (until4 : h.last4_until = core.num.U64.MAX) (until6 : h.last6_until = core.num.U64.MAX) :
-    fictionet_layer_ip.Host.set_now (ipMem R MB) h 0#u64 = ok h := by
+    fictionet_layer_ip.Host.set_now (ipMem im) h 0#u64 = ok h := by
   have still : ¬ Machines.callNow 0#u64 > h.now := by
     rw [Machines.callNow_of_lt (by simp [U64.max_eq])]
     exact Nat.not_lt_zero _
@@ -225,11 +226,11 @@ theorem set_now_start {R MB : Usize} (h : ArrayIpHost R MB)
 
 /-- Exact readback of `Stack::new` for arbitrary `initMs : U64` and arbitrary
 medium (`Ethernet` or `Ip`). -/
-theorem stack_new_initial_parts {R MB : Usize}
+theorem stack_new_initial_parts {im : IpMemory} {ipArenas : im.Arenas}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64)
-    (st : stackOn! lm R MB)
-    (start : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
+    (st : stackOn! lm im)
+    (start : Stack.new lm.mem im.mem arenas ipArenas medium address mtu sources ipv4Ids initMs = ok (some st)) :
     (∃ link0,
       fictionet_layer_link.Link.new lm.mem (StackEffect.linkConfig arenas)
         arenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
@@ -244,11 +245,11 @@ theorem stack_new_initial_parts {R MB : Usize}
     st.link.nd.link_mtu = UScalar.cast .U32 mtu ∧
     (UScalar.cast .U32 mtu : U32).val = mtu.val ∧
     ∃ ip ipCfg limits,
-      fictionet_stack.ip_limits R MB = ok limits ∧
+      StackDifftest.ArenaLimits ipArenas limits ∧
       fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
-      fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false ipv4Ids.seed) limits
-        (StackEffect.stackIpArenas R MB) = ok (some ip) ∧
-      fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg ∧
+      fictionet_layer_ip.Ip.new (ipMem im) (initStackIpConfig mtu false ipv4Ids.seed) limits
+        ipArenas = ok (some ip) ∧
+      fictionet_layer_ip.Ip.configured (ipMem im) ip = ok ipCfg ∧
       st.ip = { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
       st.ip.host.config = initStackIpConfig mtu false ipv4Ids.seed ∧
       st.ip.host.now = 0#u64 := by
@@ -283,11 +284,8 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [StackEffect.link_layer_eq] at hll
         obtain ⟨hlMed, hlDmtu, hlLmtu, hlAlen, hlBlen, hlNb, hlNbu, hlOwn, hlNow, hlDue, hlArp⟩ :=
           link_new_initial_fields arenas medium address sources (UScalar.cast .U32 mtu) link0 hll
-        obtain ⟨limitsV, hlimV, hvalid⟩ := StackDifftest.configuredIpLimits_valid_of_ip_layer hipl
-        obtain ⟨limits, config, hlimC, _, hcfgRead, hipNew⟩ :=
-          StackEffect.ip_layer_some_limits hipl
-        have hlimEq : limitsV = limits := Library.ok_inj (hlimV.symm.trans hlimC)
-        subst limitsV
+        obtain ⟨limits, config, _, hlimC, hvalid, hcfgRead, hipNew, _⟩ :=
+          StackDifftest.configuredIpLayout_of_ip_layer hipl
         have hcfgEq : config = initStackIpConfig mtu false ipv4Ids.seed :=
           Library.ok_inj (hcfgRead.symm.trans (keyed_ip_config_initial mtu ipv4Ids.seed))
         subst config
@@ -311,7 +309,7 @@ theorem stack_new_initial_parts {R MB : Usize}
               a.to_slice (by simp [Slice.length, Std.Array.val_to_slice]))
           change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } a.to_slice = _
           rw [hs0]; congr 1; apply Aeneas.Std.Slice.ext; rw [hs0v.1]; simp [initEmptySlice, List.slice]
-        have hvalidEmpty : fictionet_layer_ip.Ip.addrs_valid (ipMem R MB)
+        have hvalidEmpty : fictionet_layer_ip.Ip.addrs_valid (ipMem im)
             (initEmptySlice fictionet_layer_ip.Cidr4) (initEmptySlice fictionet_layer_ip.Cidr6) = ok true := by
           unfold fictionet_layer_ip.Ip.addrs_valid
           have hl0 : fictionet_layer_ip.Ip.addrs_valid_loop0 (initEmptySlice fictionet_layer_ip.Cidr4)
@@ -328,7 +326,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have noRedirect := ip_new_redirect_unset hipNew
         simp only [fictionet_layer_ip.Host.take_redirect4, noRedirect, Bool.false_eq_true, ↓reduceIte,
           Std.bind_ok, Std.uncurry_apply_pair] at hconf
-        have hc0 : ∀ v4 n4, Stack.configure_loop0 lm.mem v4 n4 link0 0#usize = ok
+        have hc0 : ∀ v4 n4, Stack.configure_loop0 lm.mem im.mem v4 n4 link0 0#usize = ok
             (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
              link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
              link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
@@ -344,10 +342,10 @@ theorem stack_new_initial_parts {R MB : Usize}
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨_, keptCall, hconf⟩ := bindOk hconf
         cases Library.ok_inj (keptCall.symm.trans (StackEffect.kept_addrs4_none (link := link0) hlAlen _ _))
-        have hv4Id : ({ ip.host with v4_len := 0#usize } : ArrayIpHost R MB) = ip.host := by
+        have hv4Id : ({ ip.host with v4_len := 0#usize } : ArrayIpHost im) = ip.host := by
           cases h : ip.host; simp only [h] at hipV4; subst hipV4; rfl
         have hc1 : Stack.configure_loop1
-            lm.mem (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
+            lm.mem im.mem (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
             ip.host link0 0#usize (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
             ok (ip.host, link0, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
           rw [StackEffect.configure_loop1_eq]; simp
@@ -397,7 +395,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [install_routes_none_id ip.host _ hipR4 hipR6 (ip_new_first_defaults hipNew) hipL4 hipL4u hipL6 hipL6u, ok.injEq] at hinst
         subst host1
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
-        change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
+        change fictionet_layer_ip.Ip.configured (ipMem im) ip = ok ipCfg at hipConf
         obtain ⟨_, _, configuredEq⟩ := native_configured_readback hipConf
         have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
         obtain ⟨ipGw, hipGw, hconf⟩ := bindOk hconf
@@ -464,12 +462,12 @@ theorem stack_new_initial_parts {R MB : Usize}
           by rw [hsync.2.1, hs1Ip, hipC6Eq]; exact hcfgNow⟩
 
 /-- Commute `Stack::set_loopback` into `stack_new_initial_parts`. -/
-theorem stack_new_set_loopback_parts {R MB : Usize}
+theorem stack_new_set_loopback_parts {im : IpMemory} {ipArenas : im.Arenas}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
     (mtu : Usize) (sources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (initMs : U64) (loopback : Bool)
-    {st0 st : stackOn! lm R MB}
-    (start : Stack.new R MB lm.mem arenas medium address mtu sources ipv4Ids initMs = ok (some st0))
-    (setLb : Stack.set_loopback lm.mem st0 loopback = ok st) :
+    {st0 st : stackOn! lm im}
+    (start : Stack.new lm.mem im.mem arenas ipArenas medium address mtu sources ipv4Ids initMs = ok (some st0))
+    (setLb : Stack.set_loopback lm.mem im.mem st0 loopback = ok st) :
     (∃ link0,
       fictionet_layer_link.Link.new lm.mem (StackEffect.linkConfig arenas)
         arenas medium address sources (UScalar.cast .U32 mtu) = ok (some link0) ∧
@@ -484,11 +482,11 @@ theorem stack_new_set_loopback_parts {R MB : Usize}
     st.link.nd.link_mtu = UScalar.cast .U32 mtu ∧
     (UScalar.cast .U32 mtu : U32).val = mtu.val ∧
     ∃ ip ipCfg limits,
-      fictionet_stack.ip_limits R MB = ok limits ∧
+      StackDifftest.ArenaLimits ipArenas limits ∧
       fictionet_layer_ip.memory.limits_valid limits mtu = ok true ∧
-      fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Ids.seed) limits
-        (StackEffect.stackIpArenas R MB) = ok (some ip) ∧
-      fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg ∧
+      fictionet_layer_ip.Ip.new (ipMem im) (initStackIpConfig mtu loopback ipv4Ids.seed) limits
+        ipArenas = ok (some ip) ∧
+      fictionet_layer_ip.Ip.configured (ipMem im) ip = ok ipCfg ∧
       st.ip = { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } ∧
       st.ip.host.config = initStackIpConfig mtu loopback ipv4Ids.seed ∧
       st.ip.host.now = 0#u64 := by
@@ -497,9 +495,9 @@ theorem stack_new_set_loopback_parts {R MB : Usize}
   obtain ⟨hlink, hnow, hturn, hdue, hldue, harp, hmed, hdmtu, hlmtu, hcast,
       ip, ipCfg, limits, hlim, hval, hnew, hcfg, hipEq, hcfgEq, hipNow⟩ :=
     stack_new_initial_parts medium address mtu sources ipv4Ids initMs st0 start
-  have hnewLb := IpLayerBuild.ip_new_with_loopback (ipMem R MB) (initStackIpConfig mtu false ipv4Ids.seed)
-    limits (StackEffect.stackIpArenas R MB) ip loopback hnew
-  have hcfgLb := IpLayerBuild.ip_configured_with_loopback (ipMem R MB) ip ipCfg loopback hcfg
+  have hnewLb := IpLayerBuild.ip_new_with_loopback (ipMem im) (initStackIpConfig mtu false ipv4Ids.seed)
+    limits ipArenas ip loopback hnew
+  have hcfgLb := IpLayerBuild.ip_configured_with_loopback (ipMem im) ip ipCfg loopback hcfg
   refine ⟨hlink, hnow, hturn, hdue, hldue, harp, hmed, hdmtu, hlmtu, hcast,
     IpLayerBuild.withLoopback ip loopback, IpLayerBuild.withLoopback ipCfg loopback,
     limits, hlim, hval, hnewLb, hcfgLb, ?_, ?_, ?_⟩

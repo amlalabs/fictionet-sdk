@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsIpSend
 /-! # The egress loop keeps what every IP call keeps -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,9 +15,9 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
+variable {im : IpMemory} {P : StackEffect.StackIp im → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P' Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P' Rows Addr
 
 theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : Bool}
     {driver : device.Device D} {now : time.Instant}
@@ -25,7 +26,7 @@ theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : 
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     IpKept P start.ifaceState.stack.ip out.ifaceState.stack.ip ∧
       out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed := by
-  have steps : EgressLoopKeep (fun (s : ifaceOn! lm R MB) _ => s.stack.link.medium = start.ifaceState.stack.link.medium ∧
+  have steps : EgressLoopKeep (fun (s : ifaceOn! lm im) _ => s.stack.link.medium = start.ifaceState.stack.link.medium ∧
       IpKept P start.ifaceState.stack.ip s.stack.ip ∧ s.cx = start.ifaceState.cx ∧
       s.changed = start.ifaceState.changed) isIp driver now tcp udp :=
     { lower_step := fun ran ⟨on, kept, cx, mark⟩ => ⟨(lower_step_keeps_medium ran).trans on,

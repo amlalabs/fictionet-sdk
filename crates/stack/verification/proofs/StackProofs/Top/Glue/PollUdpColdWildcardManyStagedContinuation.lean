@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerRfc UdpLayerTop Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open FictionetSpec.Ip.Host IpLayerTop
@@ -13,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -24,12 +25,12 @@ variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State �
 variable {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize}
 
 private theorem ColdWildcardLowerAt.set_acquiring4
-    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
-    {before after : stackOn! lm R MB} {active : Bool} {target : U64}
+    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm im pack.Rel₁}
+    {before after : stackOn! lm im} {active : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor before target ll lh il ih)
     (valid : StackUdpSourcesValid before)
-    (run : Stack.set_acquiring4 lm.mem before active = ok after) :
+    (run : Stack.set_acquiring4 lm.mem im.mem before active = ok after) :
     let enabled := match before.link.medium with | .Ethernet => active | .Ip => false
     StackUdpSourcesValid after ∧ after.link = before.link ∧ after.last_now = before.last_now ∧
     ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor after target ll lh

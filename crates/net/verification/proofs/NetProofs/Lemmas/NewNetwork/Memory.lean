@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-variable {A G D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+variable {A G D : Type} {acquire : Bool} {driver : device.Device D}
   {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later}
 
 theorem times_same {α : Type} (n : Usize) (x : α) : Times n x (same x n) :=
@@ -33,11 +33,12 @@ theorem new_memory {cfg : sockets.layout.SocketConfig} {g : G} {memory : HeapMem
   rw [← count]
   exact times_same _ _
 
-theorem on_settings {B : Type} {b : Builder B acquire R MB} {memory : HeapMemory A G} {dev : D}
-    {now : time.Instant} {state : (heapOf acquire R MB driver grows).State}
-    {link : (heapOf acquire R MB driver grows).link.Arenas} {start : PublicNetStart (heapOf acquire R MB driver grows) state}
-    (asked : NetCalls.Asked (p := heapOf acquire R MB driver grows) b link (sizesOf b.limits) memory dev now start) :
-    OnSettings (p := heapOf acquire R MB driver grows) b link memory dev now start where
+theorem on_settings {B : Type} {b : Builder B acquire} {memory : HeapMemory A G} {dev : D}
+    {now : time.Instant} {state : (heapOf acquire driver grows).State}
+    {link : (heapOf acquire driver grows).link.Arenas} {ip : (heapOf acquire driver grows).ip.Arenas}
+    {start : PublicNetStart (heapOf acquire driver grows) state}
+    (asked : NetCalls.Asked (p := heapOf acquire driver grows) b link ip (sizesOf b.limits) memory dev now start) :
+    OnSettings (p := heapOf acquire driver grows) b link ip memory dev now start where
   now := asked.now
   device := asked.device
   address := asked.address.trans (by cases b.hardware <;> rfl)
@@ -50,6 +51,8 @@ theorem on_settings {B : Type} {b : Builder B acquire R MB} {memory : HeapMemory
   udpHost := asked.udpHost.trans (UdpLayerTop.zero_host _)
   id := asked.id
   linkArenas := asked.linkArenas
+  ipArenas := asked.ipArenas
+  packetBytes := asked.packetBytes
   tcpSizes := asked.tcpCfg
   udpSizes := asked.udpCfg
   tcpRows := asked.tcpArenas

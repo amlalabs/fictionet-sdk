@@ -39,19 +39,19 @@ abbrev PublicSyncedStep (kept : PublicModel p → PublicModel p → Prop) (befor
 /-- The interface's clock, and the TCP table's clock set to the stack's. The step ends at the clock it
 moved the stack to, and adds nothing to TCP's log. -/
 def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instant} {timed : p.Iface},
-  iface.InterfaceOf.advance_time p.link.mem before.ifaceState timestamp = ok (eff, timed) →
+  iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     PublicQuietStep p PublicBookStill before
       ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
           timed.stack.last_now
 
 /-- The configure an interface owes, at the state the clock step left. -/
 def PublicRoutesLaw : Prop := ∀ {before : p.State} {next : p.Iface},
-  before.ifaceState.changed = true → iface.InterfaceOf.routes_due p.link.mem before.ifaceState = ok next →
+  before.ifaceState.changed = true → iface.InterfaceOf.routes_due p.link.mem p.ip.mem before.ifaceState = ok next →
     PublicQuietStep p PublicReceived before (before.withIface next)
 
 /-- It gives TCP the device MTU, and calls IP not at all. -/
 def PublicSlowSyncLaw : Prop := ∀ {before : p.State} {next : p.Sockets},
-  iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok next →
+  iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok next →
     ∀ m, PublicPollAt p before m → PublicPollRan p before (before.withSockets next) m
       (PublicNoDevice before (before.withSockets next))
       (fun last => PublicSynced p (before.withSockets next) last ∧ PublicBookStill m last ∧ PublicSlowSyncLogged before m last)
@@ -60,17 +60,17 @@ def PublicBootstrapReadLaw : Prop := ∀ {before : p.State} {active : Bool} {nex
   sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp before.sockets = ok (active, next) →
     PublicSyncedStep p PublicBookStill before (before.withSockets next)
 
-def PublicAcquiringLaw : Prop := ∀ {before : p.State} {active : Bool} {next : stackOn! p.link p.R p.MB},
-  Stack.set_acquiring4 p.link.mem before.ifaceState.stack active = ok next →
+def PublicAcquiringLaw : Prop := ∀ {before : p.State} {active : Bool} {next : stackOn! p.link p.ip},
+  Stack.set_acquiring4 p.link.mem p.ip.mem before.ifaceState.stack active = ok next →
     PublicSyncedStep p PublicReceived before (before.withStack next)
 
 /-- One frame the device gave, delivered and released. A frame past the receive limit
 is shown as such and no layer reads it. On Ethernet it still moves Link's clock. Where Link carries IPv6, it gives a
 place away only for a neighbor heard of. -/
 def PublicFrameLaw : Prop := ∀ {before : p.State} {now : time.Instant} {frame : Slice U8} {lent released : p.D}
-  {stack : stackOn! p.link p.R p.MB} {set : p.Sockets},
+  {stack : stackOn! p.link p.ip} {set : p.Sockets},
   p.driver.receive before.dev now = ok (some frame, lent) →
-  Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) →
+  Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) →
   p.driver.release lent = ok released →
   ∀ m, PublicPollAt p before m → PublicSynced p before m →
     PublicPollRan p before ⟨{ before.ifaceState with stack }, released, set⟩ m
@@ -79,7 +79,7 @@ def PublicFrameLaw : Prop := ∀ {before : p.State} {now : time.Instant} {frame 
 
 /-- The notices Link owes, the reports both transports owe, and IP's addresses. -/
 def PublicPullPhaseLaw : Prop := ∀ {before : p.State} {quiet : Bool} {next : p.Iface} {set : p.Sockets},
-  iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (quiet, next, set) →
+  iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (quiet, next, set) →
     PublicSyncedStep p PublicReceived before ⟨next, before.dev, set⟩
 
 /-! Egress -/
@@ -87,8 +87,8 @@ def PublicPullPhaseLaw : Prop := ∀ {before : p.State} {quiet : Bool} {next : p
 /-- A frame IP or Link owed, or why none went. It asks nothing of the route cache. The messages
 IP sends in it are those `lowerStepSent` reads off the native step. -/
 def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {went : iface.Went}
-  {stack : stackOn! p.link p.R p.MB} {dev : p.D},
-  iface.egress.InterfaceOf.lower_step p.link.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) →
+  {stack : stackOn! p.link p.ip} {dev : p.D},
+  iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) →
   ∀ m, PublicPollAt p before m →
     PublicPollRan p before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m
       (PublicDeviceSent p now before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩)
@@ -96,14 +96,14 @@ def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {we
         ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent) ∧ next.transportUnits = m.transportUnits)
 
 /-- The reassemblies past their deadline end where the device was full. -/
-def PublicExpireLaw : Prop := ∀ {before : p.State} {ip : StackEffect.StackIp p.R p.MB},
-  fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) before.ifaceState.stack.ip
+def PublicExpireLaw : Prop := ∀ {before : p.State} {ip : StackEffect.StackIp p.ip},
+  fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) before.ifaceState.stack.ip
     before.ifaceState.stack.last_now = ok ip →
     PublicQuietStep p PublicReceived before (before.withStack { before.ifaceState.stack with ip })
 
 /-- A drain that goes on leaves the route cache and Link at the clock of the stack. It
 starts with clocks that are not past it. -/
-def PublicDrainReadyLaw : Prop := ∀ {before : p.State} {now : time.Instant} {stack : stackOn! p.link p.R p.MB} {dev : p.D}
+def PublicDrainReadyLaw : Prop := ∀ {before : p.State} {now : time.Instant} {stack : stackOn! p.link p.ip} {dev : p.D}
   {marked changed : Bool} {m : PublicModel p},
   LowerStackReady before.ifaceState.stack → before.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
   LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed →
@@ -123,12 +123,12 @@ def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (
 
 def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
-  iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
+  iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
     ok (went, after.toTuple) → PublicTransportStep p .First isIp now went before after
 
 def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
-  iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
+  iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
     ok (went, after.toTuple) → PublicTransportStep p .Second isIp now went before after
 
 /-- UDP's reports at the clock of the stack, whatever it owes. The answer tells of a report. -/

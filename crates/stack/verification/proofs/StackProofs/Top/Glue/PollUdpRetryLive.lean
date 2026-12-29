@@ -11,6 +11,7 @@ import LinkLayer.Effect.Discovery.Resolving
 /-! Match a returned UDP retry using the live transport and lower receipts. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
 open StackDriven.Prepare (ipLayer ipTakes networkTakes)
 open StackEffect.Tx (ipMem)
@@ -21,19 +22,19 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- Read the actual lookup outcome, resolution token and both UDP writes from
 the native Ethernet deferral. The resolution query itself is read-only. -/
 private theorem udp_unresolved_ethernet_receipt
-    {stack next : stackOn! lm R MB} {offered after : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {stack next : stackOn! lm im} {offered after : fictionet_layer_udp.Udp UM U P Rows Addr}
     {tick : U64} {frame : Frame U32}
-    (returned : tx.Stack.prepare_udp_unresolved_eth lm.mem Udp stack offered tick frame = ok (next, after)) :
+    (returned : tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem Udp stack offered tick frame = ok (next, after)) :
     ∃ asked token marked,
       StackEffect.Tx.ask stack tick frame = ok asked ∧
       lm.takes.LayerInst.resolving_v6 asked.link frame = ok (token, asked.link) ∧
@@ -48,7 +49,7 @@ private theorem udp_unresolved_ethernet_receipt
     obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
     subst answer
     subst sameLink
-    have sameAsked : ({ asked with link := asked.link } : stackOn! lm R MB) = asked := by cases asked; rfl
+    have sameAsked : ({ asked with link := asked.link } : stackOn! lm im) = asked := by cases asked; rfl
     rw [sameAsked] at sync
     have cache : synced = { asked with
         link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
@@ -59,8 +60,8 @@ private theorem udp_unresolved_ethernet_receipt
     exact ⟨asked, token, marked, asks, read, recorded, wrote, rfl⟩
 
 private theorem udp_prepare_ip_retry_network_write
-    {before after : stackOn! lm R MB} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
-    (run : tx.Stack.prepare_udp_ip lm.mem Udp before host = ok (.Retry, after, updated)) :
+    {before after : stackOn! lm im} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (run : tx.Stack.prepare_udp_ip lm.mem im.mem Udp before host = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
   unfold tx.Stack.prepare_udp_ip at run
   obtain ⟨⟨offer, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -87,9 +88,9 @@ private theorem udp_prepare_ip_retry_network_write
       exact .unchanged rfl rfl
 
 private theorem udp_prepare_eth_unit_retry_network_write
-    {before after : stackOn! lm R MB} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {before after : stackOn! lm im} {host updated : fictionet_layer_udp.Udp UM U P Rows Addr}
     {offer : layer.Header (IpSend U32 Unit)}
-    (run : tx.Stack.prepare_udp_eth_unit lm.mem Udp { before with turn := .Second }
+    (run : tx.Stack.prepare_udp_eth_unit lm.mem im.mem Udp { before with turn := .Second }
       host before.last_now offer = ok (.Retry, after, updated)) :
     TransportRetryNetworkWrite before after := by
   unfold tx.Stack.prepare_udp_eth_unit at run
@@ -141,7 +142,7 @@ private theorem udp_prepare_eth_unit_retry_network_write
 following native lower step executes its prepare. -/
 theorem udp_step_retry_network_write
     {isIp : Bool} {before after : State}
-    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp before.ifaceState now
+    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp before.ifaceState now
       before.dev before.sockets = ok (.Retry, after.toTuple)) :
     TransportRetryNetworkWrite before.ifaceState.stack after.ifaceState.stack := by
   unfold iface.egress.InterfaceOf.udp_step at run

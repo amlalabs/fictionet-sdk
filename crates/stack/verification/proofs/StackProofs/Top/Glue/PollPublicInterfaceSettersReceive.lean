@@ -8,6 +8,7 @@ import LinkLayer.Top.ReceiveLimit
 own, and the link drops a longer frame on either medium. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 
 set_option autoImplicit false
@@ -16,15 +17,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `i` with the receive limit `limit` and everything else kept. -/
-abbrev withReceiveLimit (i : ifaceOn! lm R MB) (limit : Usize) : ifaceOn! lm R MB :=
+abbrev withReceiveLimit (i : ifaceOn! lm im) (limit : Usize) : ifaceOn! lm im :=
   { i with stack := { i.stack with link := { i.stack.link with receive_limit := limit } } }
 
 /-- The stack's call is the link's. -/
-theorem stack_set_receive_limit_call {before after : stackOn! lm R MB} {limit : Usize}
-    (ran : Stack.set_receive_limit lm.mem before limit = ok after) :
+theorem stack_set_receive_limit_call {before after : stackOn! lm im} {limit : Usize}
+    (ran : Stack.set_receive_limit lm.mem im.mem before limit = ok after) :
     Link.set_receive_limit lm.mem before.link limit = ok after.link := by
   unfold Stack.set_receive_limit at ran
   obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
@@ -32,18 +33,18 @@ theorem stack_set_receive_limit_call {before after : stackOn! lm R MB} {limit : 
   exact set
 
 /-- The public call stores exactly `limit`. -/
-theorem interface_set_receive_limit (i : ifaceOn! lm R MB) (limit : Usize) :
-    iface.settings.InterfaceOf.set_receive_limit lm.mem i limit = ok (withReceiveLimit i limit) := by
+theorem interface_set_receive_limit (i : ifaceOn! lm im) (limit : Usize) :
+    iface.settings.InterfaceOf.set_receive_limit lm.mem im.mem i limit = ok (withReceiveLimit i limit) := by
   simp only [iface.settings.InterfaceOf.set_receive_limit, Stack.set_receive_limit, LinkLayerTop.set_receive_limit_eq,
     bind_ok]
 
 /-- The public observer reads the stored limit. -/
-theorem interface_receive_limit (i : ifaceOn! lm R MB) :
-    iface.settings.InterfaceOf.receive_limit lm.mem i = ok i.stack.link.receive_limit := by
+theorem interface_receive_limit (i : ifaceOn! lm im) :
+    iface.settings.InterfaceOf.receive_limit lm.mem im.mem i = ok i.stack.link.receive_limit := by
   simp only [iface.settings.InterfaceOf.receive_limit, Stack.receive_limit, Link.impl.receive_limit]
 
-theorem receive_limit_keeps_wake (i : ifaceOn! lm R MB) (limit : Usize) :
-    Stack.lower_wake lm.mem (withReceiveLimit i limit).stack = Stack.lower_wake lm.mem i.stack := rfl
+theorem receive_limit_keeps_wake (i : ifaceOn! lm im) (limit : Usize) :
+    Stack.lower_wake lm.mem im.mem (withReceiveLimit i limit).stack = Stack.lower_wake lm.mem im.mem i.stack := rfl
 
 /-- A frame longer than the limit is dropped on either medium. Bare IP changes nothing; Ethernet
 moves the link's clock as for any arrival. -/

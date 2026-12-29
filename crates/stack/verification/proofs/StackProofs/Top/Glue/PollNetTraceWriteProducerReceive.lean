@@ -12,6 +12,7 @@ arrival make writes a frame. The receive loop takes and releases each frame, up 
 the device has none. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -26,23 +27,23 @@ namespace StackGlue.Poll
 
 section Quiet
 
-variable {R MB : Usize} {U : Type} {up : Upper U}
+variable {im : IpMemory} {U : Type} {up : Upper U}
 
-private theorem drain_quiet {now : U64} {link : lm.State} {ip : StackEffect.StackIp R MB} {u : U}
-    {calls : List (IpCallAt R MB)} (made : DrainCalls up now link ip u calls) : ipCallsWriting calls = [] := by
+private theorem drain_quiet {now : U64} {link : lm.State} {ip : StackEffect.StackIp im} {u : U}
+    {calls : List (IpCallAt im)} (made : DrainCalls up now link ip u calls) : ipCallsWriting calls = [] := by
   induction made with
   | stop => rfl
   | taken _ _ _ ih => exact ih
   | notice _ _ _ _ _ _ ih => exact ih
 
-theorem PullCalls.quiet {s : stackOn! lm R MB} {u : U} {calls : List (IpCallAt R MB)} (made : PullCalls up s u calls) :
+theorem PullCalls.quiet {s : stackOn! lm im} {u : U} {calls : List (IpCallAt im)} (made : PullCalls up s u calls) :
     ipCallsWriting calls = [] := by
   unfold PullCalls at made
   split at made
   · exact drain_quiet made
   · rw [made]; rfl
 
-private theorem error_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {calls : List (IpCallAt R MB)}
+private theorem error_quiet {ip : StackEffect.StackIp im} {u : U} {now : U64} {calls : List (IpCallAt im)}
     (made : errorTakenCalls up ip u now = ok calls) : ipCallsWriting calls = [] := by
   unfold errorTakenCalls at made
   obtain ⟨⟨lesson, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -51,7 +52,7 @@ private theorem error_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} 
   | none => cases Library.ok_inj made; rfl
   | some _ => obtain ⟨_, _, made⟩ := Library.bind_ok_inv made; cases Library.ok_inj made; rfl
 
-private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {calls : List (IpCallAt R MB)}
+private theorem held_quiet {ip : StackEffect.StackIp im} {u : U} {now : U64} {calls : List (IpCallAt im)}
     (made : heldCalls up ip u now = ok calls) : ipCallsWriting calls = [] := by
   unfold heldCalls at made
   obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
@@ -62,8 +63,8 @@ private theorem held_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {
   cases Library.ok_inj made
   exact (error_quiet lesson : ipCallsWriting _ = [])
 
-private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {packet : _}
-    {calls : List (IpCallAt R MB)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by
+private theorem packet_quiet {ip : StackEffect.StackIp im} {u : U} {now : U64} {packet : _}
+    {calls : List (IpCallAt im)} (made : packetCalls up ip u now packet = ok calls) : ipCallsWriting calls = [] := by
   unfold packetCalls at made
   obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -91,7 +92,7 @@ private theorem packet_quiet {ip : StackEffect.StackIp R MB} {u : U} {now : U64}
     rw [ipCallsWriting_append, none_, List.append_nil]
     cases why <;> rfl
 
-theorem frameCalls_quiet {s : stackOn! lm R MB} {u : U} {frame : Slice U8} {calls : List (IpCallAt R MB)}
+theorem frameCalls_quiet {s : stackOn! lm im} {u : U} {frame : Slice U8} {calls : List (IpCallAt im)}
     (made : frameCalls up s u frame = ok calls) : ipCallsWriting calls = [] := by
   unfold frameCalls at made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -106,7 +107,7 @@ end Quiet
 
 variable {p : PublicProfile} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
+local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
 
 /-! ## Steps that leave the device alone -/
@@ -114,7 +115,7 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 /-- Each step walks by leaving the device as it is. -/
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
-theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.R p.MB)}
+theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
         ∃ turn, kind = .lookups turn)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
@@ -127,12 +128,12 @@ theorem RoutesSteps.no_device {timed cfg : p.Iface} {steps : Steps} (made : Rout
   · obtain ⟨_, _, rfl⟩ := made; exact .one (.inr (.inl rfl)) rfl
   · rw [made]; exact fun dev _ => .done dev
 
-theorem PullSteps.no_device {s : stackOn! p.link p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
+theorem PullSteps.no_device {s : stackOn! p.link p.ip} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
     StillSteps steps := by
   obtain ⟨_, made, rfl⟩ := made
   exact .one (.inr (.inr (.inr (.inl rfl)))) made.quiet
 
-theorem acquiringStep_still (on : Bool) (before after : stackOn! p.link p.R p.MB) :
+theorem acquiringStep_still (on : Bool) (before after : stackOn! p.link p.ip) :
     StillSteps [acquiringStep p on before after] := .one (.inr (.inr (.inl ⟨_, rfl⟩))) rfl
 
 /-- Steps before a walk that leave the device alone. -/
@@ -155,7 +156,7 @@ theorem StillSteps.nil : StillSteps (p := p) [] := fun dev _ => .done dev
 /-! ## The receive loop -/
 
 /-- A frame taken and released. -/
-theorem frame_walked {dev lent next : p.D} {frame : Slice U8} {calls : List (IpCallAt p.R p.MB)}
+theorem frame_walked {dev lent next : p.D} {frame : Slice U8} {calls : List (IpCallAt p.ip)}
     (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)
     (none_ : ipCallsWriting calls = []) : ProducedRun p now [⟨.frame frame, calls⟩] dev next fun a b => ∃ mid,
       (recordingDevice p.driver).receive (dev, a) now = ok (some frame, lent, mid) ∧
@@ -165,10 +166,10 @@ theorem frame_walked {dev lent next : p.D} {frame : Slice U8} {calls : List (IpC
 
 theorem receive_frames_walked {isIp acquiring received : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {steps : Steps}
-    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.driver p.tcp p.udp s now dev set =
+    (returned : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set =
       ok (received, s', dev', set')) (made : FrameSteps p isIp acquiring now ⟨s, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' fun a b =>
-      iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem (recordingDevice p.driver) p.tcp p.udp s now (dev, a)
+      iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp s now (dev, a)
         set = ok (received, s', (dev', b), set') := by
   have loop {s : p.Iface} {dev : p.D} {set : p.Sockets} {before : Bool} {result : Bool × p.Iface × p.D × p.Sockets}
       (run : ReceiveLoopRun isIp acquiring p.driver p.tcp p.udp now s dev set before result) {steps : Steps}
@@ -211,7 +212,7 @@ private theorem regular_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} 
 
 private theorem acquiring_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set first : p.Sockets}
     {active : Bool} {input : _} {steps : Steps}
-    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp cfg set =
+    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp cfg set =
       ok (active, first)) (made : ReceiveSteps p cfg eff dev first true input steps) : input.now = eff ∧
     ProducedRun p eff steps dev input.state.dev fun a b =>
       acquisitionBeforeEgress (recordingDevice p.driver) p.tcp p.udp ⟨cfg, (dev, a), set⟩ eff =
@@ -234,16 +235,16 @@ private theorem acquiring_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D
 theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {input : _} {eff : time.Instant}
     {timed cfg : p.Iface} {acquiring : Bool} {first : p.Sockets} {routes receive : Steps}
     (returned : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input)
-    (advance : iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed))
-    (owed : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg)
+    (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
+    (owed : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg)
     (entry : EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first)
     (routes_ : RoutesSteps p timed cfg routes)
     (receive_ : ReceiveSteps p cfg eff start.dev first acquiring input receive) : input.now = eff ∧
     ProducedRun p eff (routes ++ receive) start.dev input.state.dev fun a b =>
       pollBeforeEgress (recordingDevice p.driver) p.tcp p.udp (start.recorded a) timestamp = ok (input.recorded b) := by
-  have isIp : Stack.is_ip_medium p.link.mem start.ifaceState.stack = ok input.isIp := by
+  have isIp : Stack.is_ip_medium p.link.mem p.ip.mem start.ifaceState.stack = ok input.isIp := by
     rw [(pollBeforeEgress_medium_and_isIp returned).2.1]; exact (stack_is_ip_medium_spec _).1
-  have read : Stack.impl.config_gen p.link.mem cfg.stack = ok cfg.stack.config_gen := StackEffect.config_gen_eq _
+  have read : Stack.impl.config_gen p.link.mem p.ip.mem cfg.stack = ok cfg.stack.config_gen := StackEffect.config_gen_eq _
   have whole {steps : Steps} {again : Entries → Entries → Prop} (run : ProducedRun p eff steps start.dev input.state.dev
       again) : ProducedRun p eff (routes ++ steps) start.dev input.state.dev again := by
     simpa only [List.append_nil] using run.within routes_.no_device StillSteps.nil

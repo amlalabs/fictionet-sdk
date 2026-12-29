@@ -27,7 +27,7 @@ variable {p : PublicProfile}
 
 /-- The joined layers at a native state, Link read without the receive limit. -/
 abbrev publicView (state : p.State) (control : Control) :
-    Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
+    Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
   joinedView { state.ifaceState with stack := unlimitedStack state.ifaceState.stack } state.sockets control
 
 /-- The Link the joined layers start from: the native one, or the native one brought to
@@ -73,7 +73,7 @@ theorem PublicPollAt.endsRead {state : p.State} {m : PublicModel p} (at_ : Publi
 
 /-- Nothing has passed yet at the state a step starts from. -/
 theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.ip → List IpEv → Prop}
     (ready : clock state.ifaceState.stack.ip []) (control : Control) {T : U64} {heard takes : Prop} :
     ∃ link, PublicLinkFrom m state link ∧
       (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
@@ -209,7 +209,7 @@ theorem publicStepSeen_over : framesOverLimit Shown = framesOverLimit shown := b
 
 theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicModel p} {next : PublicSourceHistory}
     {accepted : List PublicUdpOrdinalEntry}
-    {owed : IpOwedPoint p.R p.MB}
+    {owed : IpOwedPoint p.ip}
     (nextRun : next.ordinary = m.udp.ordinary ++ ordinary) (nextLog : next.log = m.udp.log ++ log)
     (ledgerKept : UdpLedgerKept m.accepted accepted) :
     m.Follows Shown { m with
@@ -245,7 +245,7 @@ theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ s
 
 /-- TCP has the interface's device MTU, by its own relation, and UDP keeps the payload sizes. -/
 theorem PublicJoinedSince.synced {before : p.State} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
-    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+    {clock : StackDriven.IpState p.ip → List IpEv → Prop}
     {heard takes : Prop} {after : p.State} {control : Control} {H}
     (joined : PublicJoinedSince m host T clock heard takes (publicView after control) H) (at_ : PublicPollAt p before m)
     (was : PublicSynced p before m) : PublicSynced p after m := by
@@ -260,7 +260,7 @@ writes them, not both. Where it returned, Link is at its clock. What a transport
 (`marks`), and their entries hold what the transports handed up (`written`). No transport asks IP for a SEND in it
 (`unasked`). -/
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
-    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {heard takes : Prop} {control : Control} {H}
+    {clock : StackDriven.IpState p.ip → List IpEv → Prop} {heard takes : Prop} {control : Control} {H}
     (at_ : PublicPollAt p before m)
     (reached : PublicJoinedSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now clock heard takes (publicView after control) H)
     (unasked : ∀ {s h}, clock s h → NoUnitAbove h) (frame : PublicStepFrame before after m)

@@ -12,6 +12,7 @@ selected-row `.Never .NoRoute` refusal readback, and exact projections onto exis
 empty-route and no-tie rules. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -26,25 +27,25 @@ namespace StackGlue.Poll
 
 section OrderedIpv4RouteLookup
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Under `IpNativeEvolvedInv`, native `Host.next_hop4_for_at` uses the exact
 deterministic `OrderedRoute4Match` from `routes.lookup4` at clock `now`,
 retaining on-link and Redirect precedence and broadcast refusal of the selected row. -/
 theorem ipNative_next_hop4_at_ordered_lookup
-    {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {s : StackDriven.IpState im} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64)
-    (own : OwnSource4 (ipMem R MB) s.host src) :
+    (own : OwnSource4 (ipMem im) s.host src) :
     ∃ selected : Option U32,
       routes.lookup4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now = ok selected ∧
       OrderedRoute4Match r4 dst.bv now.val selected ∧
-      Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now =
+      Host.next_hop4_for_at (ipMem im) s.host src dst tos now =
         ok (hop4Routed c e4 s.host.redirect4_router (redirOf s.host) selected src dst tos) := by
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
   obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_lookup_spec
-    (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now own
+    (ipMem im) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now own
   obtain ⟨selected', tableRun', hord⟩ :=
     lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst now
   obtain rfl := Library.ok_inj (tableRun.symm.trans tableRun')

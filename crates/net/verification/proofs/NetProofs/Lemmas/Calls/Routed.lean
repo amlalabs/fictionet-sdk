@@ -33,7 +33,7 @@ theorem routed_still (still : n.iface.core.changed = false) : routed n = ok n :=
 theorem Live.routed_returns (live : Live (stateOf n dev)) (set : AddressesSet p) : ∃ asked, routed n = ok asked := by
   obtain ⟨_, live, _⟩ := live
   obtain ⟨_, _, applied⟩ := live.applyRoutes_returns set
-  have applied : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp n.iface.core n.sockets = _ := applied
+  have applied : iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets = _ := applied
   exact ⟨_, by rw [routed, applied, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
 theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (stateOf n dev) m)

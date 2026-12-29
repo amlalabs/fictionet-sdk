@@ -97,11 +97,13 @@ theorem EnoughForAll.one {blocks : List (Usize × Type × Usize)} : ∀ {m n}, E
     rw [ih all all']
 
 theorem Needs.one {limits : NetLimits} {m n : Nat} (first : Needs limits m) (second : Needs limits n) : m = n := by
-  obtain ⟨_, _, _, flights, neighbours, notices, all⟩ := first
-  obtain ⟨_, _, _, flights', neighbours', notices', all'⟩ := second
+  obtain ⟨_, _, _, _, _, flights, neighbours, notices, reassembly, bytes, all⟩ := first
+  obtain ⟨_, _, _, _, _, flights', neighbours', notices', reassembly', bytes', all'⟩ := second
   cases UScalar.eq_of_val_eq (flights.trans flights'.symm)
   cases UScalar.eq_of_val_eq (neighbours.trans neighbours'.symm)
   cases UScalar.eq_of_val_eq (notices.trans notices'.symm)
+  cases UScalar.eq_of_val_eq (reassembly.trans reassembly'.symm)
+  cases UScalar.eq_of_val_eq (bytes.trans bytes'.symm)
   exact all.one all'
 
 variable {needed : Usize}
@@ -138,12 +140,12 @@ theorem skipsSize_refuted (size : calls.tryMemoryBytes few = ok (.Ok needed)) (s
     ¬ NewNetworkMeets skipsSize := by
   intro meets
   -- No octet is not enough, and must be told so.
-  obtain ⟨sized, ran, run⟩ := meets.buildIn R0 M0 (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends
+  obtain ⟨sized, ran, run⟩ := meets.buildIn (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends
     (plain false) 0#usize ([], 0) false _ (Nat.zero_le _) rfl ⟨0#i64⟩
   cases Library.ok_inj (size.symm.trans ran)
   replace run := cast (ite_eq_left some_) (run.2 serves_bare)
   -- `build` has no such answer.
-  obtain ⟨answer, _, _, ran, -, told, -⟩ := meets.build R0 M0 (quiet (bareCaps 1500#usize)) lent _ lent_keeps _
+  obtain ⟨answer, _, _, ran, -, told, -⟩ := meets.build (quiet (bareCaps 1500#usize)) lent _ lent_keeps _
     (noHeap_grows _) (plain false) ([], 0) () false _ rfl ⟨0#i64⟩
   cases (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   exact told
@@ -151,7 +153,7 @@ theorem skipsSize_refuted (size : calls.tryMemoryBytes few = ok (.Ok needed)) (s
 theorem sizeFirst_refuted (size : calls.tryMemoryBytes few = ok (.Ok needed)) (some_ : 0#usize < needed) :
     ¬ NewNetworkMeets sizeFirst := by
   intro meets
-  obtain ⟨_, _, told, -⟩ := meets.buildIn R0 M0 (quiet (bareCaps 60#usize)) lent _ _ lent_keeps lent_lends
+  obtain ⟨_, _, told, -⟩ := meets.buildIn (quiet (bareCaps 60#usize)) lent _ _ lent_keeps lent_lends
     (plain false) 0#usize ([], 0) false _ (Nat.zero_le _) rfl ⟨0#i64⟩
   have some_ : 0 < needed.val := some_
   simpa [sizeFirst, size, plain, some_] using told serves_no_short

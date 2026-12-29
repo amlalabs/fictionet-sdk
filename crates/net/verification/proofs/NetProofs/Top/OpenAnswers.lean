@@ -48,7 +48,7 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
     (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports ((forStack_port asks).2.1.mp zero))
   have left : Live (stateOf { withTcp made tcp with iface := { core } } dev) :=
     live.step (.connect h minted _ _ answer tcp core run)
-  have run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem made.sockets.tcp h made.iface.core remote
+  have run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem made.sockets.tcp h made.iface.core remote
     given = ok (answer, tcp, core) := StackEffect.tcp_view_connect _ ▸ run
   dsimp only
   rw [run, Std.bind_ok]
@@ -85,7 +85,7 @@ theorem bind_udp_with_returns {p : PublicProfile} {T : Type} {into : core.conver
   | some given =>
   obtain ⟨answer, next, run⟩ := live.returns (.bindUdp h minted given) rfl addresses
   have left : Live (stateOf (withSockets made next) dev) := live.step (.bindUdp h minted _ answer next run)
-  have run : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp made.iface.core made.sockets h given =
+  have run : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp made.iface.core made.sockets h given =
     ok (answer, next) := run
   dsimp only
   rw [run, Std.bind_ok]

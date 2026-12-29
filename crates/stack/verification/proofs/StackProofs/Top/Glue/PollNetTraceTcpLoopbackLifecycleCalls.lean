@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
-import StackProofs.Lemmas.StandardMessages
 
 /-! # One TCP connection over owned storage, call by call
 
@@ -25,7 +24,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll.TcpLoopback
 
 /-- Owned storage over the bare-IP loopback. -/
-abbrev Net : PublicProfile := .owned 7172#usize standardMessages bareIpLoopbackDevice .Off
+abbrev Net : PublicProfile := .owned .owned bareIpLoopbackDevice .Off
 
 /-- The octets of the loopback interface's address. -/
 abbrev home : Std.Array U8 4#usize := core.num.U32.to_be_bytes bareIpLoopbackCidr.address
@@ -41,7 +40,7 @@ abbrev rest (i : Net.Iface) (ss : Net.Sockets) : Net.State := ⟨i, ⟨[], none�
 /-- One public poll at the time zero: the frames on the loopback before it and after it. -/
 abbrev Polled (i : Net.Iface) (before : List (Slice U8)) (ss : Net.Sockets)
     (i' : Net.Iface) (after : List (Slice U8)) (ss' : Net.Sockets) : Prop :=
-  iface.InterfaceOf.poll Net.link.mem Net.driver Net.tcp Net.udp i ⟨0#i64⟩ ⟨before, none⟩ ss =
+  iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp i ⟨0#i64⟩ ⟨before, none⟩ ss =
     ok (.SocketStateChanged, i', ⟨after, none⟩, ss')
 
 /-- The loopback address with a port. -/
@@ -58,14 +57,14 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   mintedClient : client.tag ≠ 0#u64
   (syn synAck ack : Slice U8)
   accepted : sockets.tcp.TcpStatus
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.link.mem Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.link.mem Net.ip.mem Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
   /-- A socket may as well be added before the address is given. -/
   adds : ∃ next, sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, next)
   addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
   addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
-  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem listening client iface1 (ended serverPort)
+  connect : sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem Net.ip.mem listening client iface1 (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1)
   poll₁ : Polled iface1 [] { added₂ with tcp := connecting } iface2 [syn] s₁
   poll₂ : Polled iface2 [syn] s₁ iface3 [synAck] s₂

@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 assigned. So what IP proves of a host with static routes is read here with `routed` and `of_routed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerHost IpLayerTop
 open FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -16,18 +17,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB} {q : Whole.State}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im} {q : Whole.State}
 
 theorem IpNativeEvolvedInv.routed (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    RoutedInv (ipMem R MB) c e4 e6 r4 r6 g4 g6 s q :=
+    RoutedInv (ipMem im) c e4 e6 r4 r6 g4 g6 s q :=
   { inv with
     routeCache := { inv.routeCache with }
     routes4Take := ⟨s.host.routes4.to_slice, rfl, by simpa using inv.routes4Len, by simpa [triedRoutes4, liveRoutes4] using inv.routes4Take⟩
     routes6Take := ⟨s.host.routes6.to_slice, rfl, by simpa using inv.routes6Len, by simpa [triedRoutes6, liveRoutes6] using inv.routes6Take⟩
     six := { inv.six with } }
 
-theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem R MB) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem im) c e4 e6 r4 r6 g4 g6 s q)
     (held : q.six.held = q.six.assigned.take (min 4 s.host.address_limits.2.val)) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q := by
   obtain ⟨rows4, read4, len4, take4⟩ := inv.routes4Take
@@ -45,7 +46,7 @@ theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem R MB) c e4 e6 r4 r6
 /-- The first message is gone from the ring. -/
 theorem IpNativeEvolvedInv.popped {frame : StackBoundary.Frame} {rest : List StackBoundary.Frame}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (queue : q.owed = frame :: rest) {ring}
-    (owes : IpLayerQueue.Owes (ipMem R MB) ring rest) (count : ring.count = s.host.icmp.count)
+    (owes : IpLayerQueue.Owes (ipMem im) ring rest) (count : ring.count = s.host.icmp.count)
     (size : ring.size = s.host.icmp.size) {ident4 : id4.Identifications} (key : ident4.key = s.host.ident4.key)
     (sent6 : List (List UInt8 × List UInt8)) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := ring, ident4 } }

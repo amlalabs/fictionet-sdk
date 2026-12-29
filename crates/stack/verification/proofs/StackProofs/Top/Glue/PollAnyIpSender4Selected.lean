@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 /-! The route row behind an IPv4 send from any source the host sends from. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -13,22 +14,22 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The native hop of an IPv4 send, from the last-route cache or the table, is
 the hop of the earliest longest-prefix row. -/
 theorem ipNativeRouted_hop4_selected
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {src dst top : U32} {tos : U8} {hop : Option U32}
+    {s : StackDriven.IpState im} {q : Whole.State} {src dst top : U32} {tos : U8} {hop : Option U32}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (topValue : top.val = src.val / 2 ^ 24)
     (sourceOk : top ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
       takenSender4 c e4 r4 s.host.now src = true)
-    (found : IpEffect.Hop4 (ipMem R MB) s.host top src dst tos hop) :
+    (found : IpEffect.Hop4 (ipMem im) s.host top src dst tos hop) :
     ∃ selected, OrderedRoute4Match r4 dst.bv s.host.now.val selected ∧
       senderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now selected src dst tos = hop := by
-  have own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem R MB) s.host src := by
+  have own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem im) s.host src := by
     by_cases zero : top = 0#u32
     · exact .inr (own_source4_of_zero (by rw [← topValue, zero]; rfl))
     · exact (sourceOk zero).symm.imp id (own_source4_of_any inv.addr4)

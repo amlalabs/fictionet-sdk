@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataInitial
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynRows
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The first public echo poll, from native client queueing to one exact frame -/
 
@@ -12,12 +11,10 @@ open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -28,7 +25,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- Configuration, sockets and TCP host metadata preserved by a loopback echo poll. -/
 structure LoopbackTcpEchoPollReadback
-    (ifc ifcAfter : ifaceOn! lm R0 MB0) (ss socketsAfter : AppVecSockets)
+    (ifc ifcAfter : ifaceOn! lm im) (ss socketsAfter : AppVecSockets)
     (hostAtSend : AppVecTcpHost) : Prop where
   now : ifcAfter.now = ifc.now
   changed : ifcAfter.changed = ifc.changed
@@ -55,7 +52,7 @@ structure LoopbackTcpEchoPollReadback
 /-- Complete result of queueing the six octets and running the public poll that sends them, with the
 window that the segment advertises. -/
 structure LoopbackTcpEchoFirstPoll
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64) (window : U16 := 8192#u16) where
   clientLookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize)
@@ -67,7 +64,7 @@ structure LoopbackTcpEchoFirstPoll
   queuedRows : queued.tcp.host.rows = loopbackTcpRowsOf server
     { client with owes := true, send_buffer := tx } extra
   queuedBytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
-  ifcAfter : ifaceOn! lm R0 MB0
+  ifcAfter : ifaceOn! lm im
   socketsAfter : AppVecSockets
   frame : Slice U8
   datagram : FictionetSpec.Ip.Ipv4Datagram
@@ -75,7 +72,7 @@ structure LoopbackTcpEchoFirstPoll
   ack : U32
   endSeq : U64
   sent : LoopbackTcpRow
-  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[], none⟩ queued =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
@@ -147,7 +144,7 @@ private theorem quiet_spare (host : AppVecTcpHost) (server client : LoopbackTcpR
 public poll with an empty receive device. Both table sizes emit one 46-byte frame with exact TCP
 payload and leave the reached TCP host quiet at the same poll time. -/
 theorem bare_ip_loopback_tcp_echo_send_poll
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64)
     (window : U16) (fields : LoopbackTcpEchoSendFields client clientPort serverPort clientSeq serverSeq window)
@@ -283,7 +280,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
       (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
-  let ifcAfter : ifaceOn! lm R0 MB0 := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm im := { ifc with stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
@@ -353,7 +350,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
 empty receive device. Both table sizes emit one 46-byte frame with exact TCP
 payload and leave the reached TCP host quiet at the same poll time. -/
 theorem bare_ip_loopback_tcp_echo_first_poll
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64)
     (fields : LoopbackTcpEchoInitialFields client clientPort serverPort clientSeq serverSeq)

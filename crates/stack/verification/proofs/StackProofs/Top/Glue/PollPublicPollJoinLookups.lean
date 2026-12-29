@@ -24,9 +24,9 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State}
 
-private theorem ip_told {ip : StackEffect.StackIp p.R p.MB} (lookups : Lookups)
+private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
     (told : ip = before.ifaceState.stack.ip ∨
-      (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.unblocked before.ifaceState.stack.ip = ok ip) :
+      (StackDriven.Prepare.ipTakes p.ip).LayerInst.unblocked before.ifaceState.stack.ip = ok ip) :
     PublicSyncedStep p PublicNoneSent before
       (before.withStack { before.ifaceState.stack with ip, lookups }) := by
   intro m at_ synced

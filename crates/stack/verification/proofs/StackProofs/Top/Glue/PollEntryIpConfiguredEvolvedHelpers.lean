@@ -10,6 +10,7 @@ step that moves the clock, refills the limit of IPv4 errors or changes the owed 
 static routes. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerV4 IpLayerFrontFitting
@@ -22,13 +23,13 @@ namespace StackGlue.Poll
 
 section EvolvedArrivalHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 end EvolvedArrivalHelpers
 
 section EvolvedInvHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `hostOf` with static-selected `gateway4` equals `hostConfigWithStatic`. -/
 theorem hostConfigWithStatic_v4_eq
@@ -49,10 +50,10 @@ or was fresh before. -/
 theorem IpEvolvedInv.with_set_now_later
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
-      Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
+      Host.set_now (StackEffect.Tx.ipMem im) s.host now = ok h' ∧
       h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
       (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
       IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
@@ -68,12 +69,12 @@ theorem IpEvolvedInv.with_set_now_later
   let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
   let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
   let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
-  let h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+  let h' : Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
     { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
-  have hrun : Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' := by
+  have hrun : Host.set_now (StackEffect.Tx.ipMem im) s.host now = ok h' := by
     unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]

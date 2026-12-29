@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
 /-! The constructor-selected Link relation fixes the medium. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host
 open StackHeadlineJoin (ipUpRouted)
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 

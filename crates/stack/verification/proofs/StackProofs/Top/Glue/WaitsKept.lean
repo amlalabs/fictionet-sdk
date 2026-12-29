@@ -15,6 +15,7 @@ poll keeps it where the sockets are in step with the stack (`WaitsKept.polls`). 
 put off at an earlier time goes there. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -23,15 +24,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- Link and IP have nothing more to send, and IP reads its routes at the clock of the stack. -/
-def LowerRest {R MB : Usize} (a : stackOn! lm R MB) : Prop := LinkLayerForm.NoneDue a.link a.last_now ∧ IpRoutesNow a
+def LowerRest {im : IpMemory} (a : stackOn! lm im) : Prop := LinkLayerForm.NoneDue a.link a.last_now ∧ IpRoutesNow a
 
 /-- What the calls of a poll up to its first pull do to a fact. -/
-structure WaitsCarried (p : PublicProfile) (Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) : Prop where
+structure WaitsCarried (p : PublicProfile) (Waits : stackOn! p.link p.ip → p.Sockets → Prop) : Prop where
   untold : ∀ {a b ss}, Waits a ss → Untold a b → Waits b ss
   told : ∀ {a ss after}, Waits a ss → (socketUpper p.tcp p.udp).unblocked ss = ok after → ∀ b, Waits b after
   failed : ∀ {a ss mid after now hop}, Waits a ss → (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok mid →
     (socketUpper p.tcp p.udp).unblocked mid = ok after → ∀ b, Waits b after
-  sync : ∀ {a ss after} {s : p.Iface}, Waits a ss → iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok after →
+  sync : ∀ {a ss after} {s : p.Iface}, Waits a ss → iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok after →
     ∀ b, Waits b after
   /-- The count of the configuration may change, and the mark that something changed. -/
   marks : ∀ {a ss} {gen : U64} {arrived : Bool}, Waits a ss → Waits a { ss with config_gen := gen, arrived_changed := arrived }
@@ -41,7 +42,7 @@ structure WaitsCarried (p : PublicProfile) (Waits : stackOn! p.link p.R p.MB →
   clock : ∀ {a ss now micros}, Waits a ss → Waits a (clockedSockets ss now micros)
 
 /-- What the calls of a poll that sends nothing do to it. -/
-structure WaitsIntake (p : PublicProfile) (Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) : Prop extends WaitsCarried p Waits where
+structure WaitsIntake (p : PublicProfile) (Before Waits : stackOn! p.link p.ip → p.Sockets → Prop) : Prop extends WaitsCarried p Waits where
   first : WaitsCarried p Before
   before : ∀ {a ss}, Waits a ss → Before a ss
   arrive : ∀ {a ss after now record answer}, Waits a ss →
@@ -57,7 +58,7 @@ structure WaitsIntake (p : PublicProfile) (Before Waits : stackOn! p.link p.R p.
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Waits a after
 
 /-- What each call of a poll does to it. -/
-structure WaitsKept (p : PublicProfile) (Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) : Prop
+structure WaitsKept (p : PublicProfile) (Before Waits : stackOn! p.link p.ip → p.Sockets → Prop) : Prop
     extends WaitsIntake p Before Waits where
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
@@ -70,22 +71,22 @@ structure WaitsKept (p : PublicProfile) (Before Waits : stackOn! p.link p.R p.MB
     Waits a after
   tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → LowerRest s.ifaceState.stack →
     Waits s.ifaceState.stack s.sockets →
-    iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Waits after.ifaceState.stack after.sockets
   udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → LowerRest s.ifaceState.stack →
     Waits s.ifaceState.stack s.sockets →
-    iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple) → Waits after.ifaceState.stack after.sockets
 
-variable {p : PublicProfile} {Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop} {a b : stackOn! p.link p.R p.MB} {ss after : p.Sockets}
+variable {p : PublicProfile} {Before Waits : stackOn! p.link p.ip → p.Sockets → Prop} {a b : stackOn! p.link p.ip} {ss after : p.Sockets}
 
 /-- The fact holds, and the sockets are in step with the stack. -/
-structure WaitsInStep (Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) (a : stackOn! p.link p.R p.MB) (ss : p.Sockets) : Prop
+structure WaitsInStep (Waits : stackOn! p.link p.ip → p.Sockets → Prop) (a : stackOn! p.link p.ip) (ss : p.Sockets) : Prop
     extends SocketsInStep a ss where
   waits : Waits a ss
 
 /-- The clock and the routes are set: the fact holds, or the sockets are about to be told of the routes. -/
-structure WaitsEntered (Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop) (a : stackOn! p.link p.R p.MB) (ss : p.Sockets) : Prop where
+structure WaitsEntered (Waits : stackOn! p.link p.ip → p.Sockets → Prop) (a : stackOn! p.link p.ip) (ss : p.Sockets) : Prop where
   marked : StackConfigGenMarked a.config_gen
   held : ∃ before, Waits before ss
   now_ : Waits a ss ∨ facade.needs_config_sync ss.config_gen a.config_gen = ok true
@@ -105,7 +106,7 @@ variable (kept : WaitsCarried p Waits)
 include kept
 
 /-- Link hands its notices to IP, and the transports are told after each. -/
-private theorem WaitsCarried.drained {link ip u out} {s : stackOn! p.link p.R p.MB}
+private theorem WaitsCarried.drained {link ip u out} {s : stackOn! p.link p.ip}
     (run : StackEffect.DrainRun (socketUpper p.tcp p.udp) s.last_now link ip u out) (waits : Waits { s with link, ip } u) :
     Waits { s with link := out.1, ip := out.2.1 } out.2.2 ∧ out.2.2.config_gen = u.config_gen := by
   induction run with
@@ -159,13 +160,13 @@ private theorem calls (waits : Waits a ss) (run : ReceiveUpperRun (socketUpper p
   | trans _ _ first next => exact next (first waits)
 
 private theorem frame {octets} (waits : Waits a ss)
-    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) a ss octets = ok (b, after)) : Waits b after := by
+    (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) a ss octets = ok (b, after)) : Waits b after := by
   obtain ⟨_, ⟨rfl, untold⟩ | ⟨_, before, told⟩, last⟩ := Untold.deliver_frame ran
   · exact kept.untold (kept.calls waits last) untold
   · exact kept.calls (kept.told (kept.calls waits before) told _) last
 
 private theorem pull_phase {s s' : p.Iface} {quiet : Bool} (held : WaitsInStep Before s.stack ss)
-    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s ss = ok (quiet, s', after)) : WaitsInStep Waits s'.stack after := by
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s ss = ok (quiet, s', after)) : WaitsInStep Waits s'.stack after := by
   obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls run
   have heard := kept.first.notices held calls.notices
   have waits := kept.untold (kept.pull heard.waits calls.reports) (.sync6 calls.copy)

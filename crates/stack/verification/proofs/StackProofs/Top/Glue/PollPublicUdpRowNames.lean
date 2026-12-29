@@ -11,6 +11,7 @@ import UdpLayer.Top.BoundPort
 one of its row, a close takes it away, and every other call leaves all of them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 open fictionet_interface_datagrams_with_ports
 open UdpLayerTop
@@ -105,7 +106,7 @@ theorem UdpTableAdded.names {more : Bool} (added : UdpTableAdded udp more before
     ⟨next, now, by rw [is], by rw [is]⟩) fun i read =>
       (added.none_ i read).imp_right fun ⟨_, next, now, fresh⟩ => ⟨next, now, fresh.nameless⟩
 
-theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS} {len : Usize}
+theorem UdpSendRoomCall.names {im : IpMemory} {st : stackOn! lm im} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
@@ -114,7 +115,7 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS} {len 
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
-theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS}
+theorem UdpSendWrittenCall.names {im : IpMemory} {st : stackOn! lm im}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
@@ -124,10 +125,10 @@ theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : stackOn! lm RS MS}
   | moved _ _ _ _ _ rows | refused _ _ _ _ _ rows => exact udpNameAt_same rows.rows
   | queued _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
-theorem udpSockets_send_slice_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS} {data : Slice U8} {to_ : sockets.udp.UdpTo}
+theorem udpSockets_send_slice_names {im : IpMemory} (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
+    {i : ifaceOn! lm im} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases answer with
   | Ok _ =>

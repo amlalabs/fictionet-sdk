@@ -14,6 +14,7 @@ import UdpLayer.Top.ArriveAnswer
 Arrivals, reports, failed lookups, the pull and the sync, each `UdpTableAged`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open UdpLayerTop
@@ -26,7 +27,7 @@ namespace StackGlue.Poll
 
 local macro "pop" h:ident : tactic => `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
@@ -172,8 +173,8 @@ theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
   .noted entriesLaw noted aged fun i was => silent i was _
 
 /-- The copy of the interface's settings: new sources, sizes and checks. -/
-theorem udpCopy_aged (storage : UdpStorageLaws (memOf udp)) {cfg : ifaceOn! lm R MB} {before after : UdpSocks}
-    (run : iface.InterfaceOf.copy_to_udp lm.mem udp cfg before cfg.stack.sources cfg.stack.addresses = ok after) :
+theorem udpCopy_aged (storage : UdpStorageLaws (memOf udp)) {cfg : ifaceOn! lm im} {before after : UdpSocks}
+    (run : iface.InterfaceOf.copy_to_udp lm.mem im.mem udp cfg before cfg.stack.sources cfg.stack.addresses = ok after) :
     UdpTableAged udp before after := by
   obtain ⟨addresses, _, _, checks, rfl⟩ := copy_to_udp_iff.1 run
   exact .of_rows rfl rfl rfl
@@ -182,8 +183,8 @@ theorem udpCopy_aged (storage : UdpStorageLaws (memOf udp)) {cfg : ifaceOn! lm R
 
 /-- The slow sync: the copy, and the waits it ends. -/
 theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
-    {cfg : ifaceOn! lm R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp cfg before = ok after) :
+    {cfg : ifaceOn! lm im} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp cfg before = ok after) :
     UdpTableAged udp before.udp after.udp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
@@ -202,8 +203,8 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
   · cases Library.ok_inj unblocked; exact .refl _
 
 theorem udpPrepareSockets_aged (storage : UdpStorageLaws (memOf udp))
-    {cfg : ifaceOn! lm R MB} {before after : Socks} {active : Bool}
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp cfg before = ok (active, after)) :
+    {cfg : ifaceOn! lm im} {before after : Socks} {active : Bool}
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp cfg before = ok (active, after)) :
     UdpTableAged udp before.udp after.udp := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at ran
   simp only [StackEffect.config_gen_eq] at ran

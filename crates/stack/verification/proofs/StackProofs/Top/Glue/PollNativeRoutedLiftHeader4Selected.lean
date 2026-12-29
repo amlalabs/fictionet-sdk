@@ -7,6 +7,7 @@ size, on the routed IP invariant with any installed static routes: the earliest
 longest-prefix row, the hop it gives, and the datagram the request describes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -18,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The route row behind a native IPv4 refusal: the earliest longest-prefix row
 at the header clock gives no usable hop for `NoRoute`, and a hop for
@@ -34,11 +35,11 @@ def NativeNever4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4
     ((why = .NoRoute ∧ hop = none) ∨ ∃ most nextHop, why = .TooLarge most ∧ hop = some nextHop)
 
 private theorem header4_never_readback
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit} {dst : U32}
+    {s : StackDriven.IpState im} {rq : IpSend U32 Unit} {dst : U32}
     {address : Option addresses.Address} {why : fictionet_interface_datagrams.SendRefusal}
-    (header : Host.header4 (ipMem R MB) s.host rq dst address = ok (.Never why)) :
+    (header : Host.header4 (ipMem im) s.host rq dst address = ok (.Never why)) :
     (why = .NoRoute ∧ address = none) ∨ ∃ most hop, why = .TooLarge most ∧ address = some hop := by
-  obtain ⟨most, _, offered⟩ := IpEffect.header4_run (ipMem R MB) header
+  obtain ⟨most, _, offered⟩ := IpEffect.header4_run (ipMem im) header
   cases (IpEffect.header_to_effect rq v4.HEADER most address (.Never why)).mp offered with
   | noRoute => exact .inl ⟨rfl, rfl⟩
   | tooLarge _ => exact .inr ⟨_, _, rfl, rfl⟩
@@ -48,11 +49,11 @@ its refusal is the one the selected row gives. -/
 theorem ipNativeRouted_header4_never_selected
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) :
     let src := core.num.U32.from_be_bytes sa
     let dst := core.num.U32.from_be_bytes da
@@ -74,7 +75,7 @@ theorem ipNativeRouted_header4_never_selected
     exact UScalar.eq_of_val_eq (by rw [zero]; rfl)
   have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
         takenSender4 c e4 r4 s.host.now src = true)
-      (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Never why)) :
+      (run : IpEffect.Route4 (ipMem im) s.host rq s24 src dst (.Never why)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
       ∃ selected, NativeNever4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq s.host.now why selected := by
     cases run with
@@ -89,7 +90,7 @@ theorem ipNativeRouted_header4_never_selected
         subst address <;> cases made
       · exact .inl ⟨reason, rfl⟩
       · exact .inr ⟨most, _, reason, rfl⟩
-  have run := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Never why)).mp header
+  have run := (IpEffect.header_for_effect (ipMem im) s.host rq (.Never why)).mp header
   cases run with
   | mixed _ src6 => rw [source] at src6; cases src6
   | zeroTtl _ _ _ => exact absurd rfl legal
@@ -112,7 +113,7 @@ theorem ipNativeRouted_header4_never_selected
     cases addresses.Address.V4.inj (srcEq.symm.trans source)
     cases Library.ok_inj (shifted.symm.trans hs24)
     obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
-    obtain ⟨answer, ran, value⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host addrs read bound src)
+    obtain ⟨answer, ran, value⟩ := ok_of_spec (holds4_spec (ipMem im) s.host addrs read bound src)
     rw [Library.ok_inj (ran.symm.trans holds), entries] at value
     have held : e4.any (fun e => e.address == src) = true := by
       rw [show (e4.any fun e => e.address == src) = e4.any fun e => decide (e.address = src) from
@@ -134,7 +135,7 @@ total length. -/
 theorem ipNativeRouted_datagram4
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ttl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
@@ -160,7 +161,7 @@ first hops of an IPv4 request are exactly the native hop of the selected row. -/
 theorem ipNativeRouted_firstHop4_selected
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
     {sa da : Array U8 4#usize} {selected : Option U32} {clock : U64}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)

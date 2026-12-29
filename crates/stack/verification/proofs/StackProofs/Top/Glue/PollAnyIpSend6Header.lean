@@ -7,6 +7,7 @@ import IpLayer.Top.NotOwnAnswer6
 and the one event of the relation when the packet is then not sent. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,15 +17,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im}
   {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
 
 theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :
     let dst := core.num.U128.from_be_bytes da
     ∃ (sa : Array U8 16#usize) (nh : U128),
       SendArguments6 c e6 r6 s.host.now rq sa da ∧
@@ -46,18 +47,18 @@ theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
   obtain ⟨sa, nh, hSrcEq, hLenEq, hNextHop, hConf⟩ := hNowDst
   have hBytes40 : hd.requested.bytes.val = 40 + rq.payload.val := by
     rw [hBytes, hLenEq]; rfl
-  have hrun := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Now hd)).mp header
+  have hrun := (IpEffect.header_for_effect (ipMem im) s.host rq (.Now hd)).mp header
   have hRouteAndLim :
       ∃ nextHop limit,
-        Host.route6_for (ipMem R MB) s.host rq dst = ok (.Ok (some nextHop)) ∧
-        Host.payload_max6 (ipMem R MB) s.host dst = ok limit ∧
+        Host.route6_for (ipMem im) s.host rq dst = ok (.Ok (some nextHop)) ∧
+        Host.payload_max6 (ipMem im) s.host dst = ok limit ∧
         rq.payload.val ≤ limit.val ∧ rq.payload.val ≤ s.host.payload_max.2.val := by
     cases hrun with
     | unspecified hde _ _ _ _ _ _ | held hde _ _ _ _ _ _ | anyIp hde _ _ _ _ _ _ _ =>
       rw [destination] at hde; cases hde
     | v6 hde hfound hht =>
       obtain rfl := addresses.Address.V6.inj (destination.symm.trans hde)
-      have hhop := (IpEffect.hop6_for_effect (ipMem R MB) s.host rq dst _).mp hfound
+      have hhop := (IpEffect.hop6_for_effect (ipMem im) s.host rq dst _).mp hfound
       cases hhop with
       | noHop _ _ =>
         have htr := (IpEffect.header_to_effect rq v6.HEADER s.host.payload_max.2 none _).mp hht
@@ -69,10 +70,10 @@ theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
           exact ⟨_, _, hrt, hlim, le_of_not_gt hle, le_of_not_gt hlink⟩
     | v6Refused hde hfound =>
       obtain rfl := addresses.Address.V6.inj (destination.symm.trans hde)
-      have hhop := (IpEffect.hop6_for_effect (ipMem R MB) s.host rq dst _).mp hfound
+      have hhop := (IpEffect.hop6_for_effect (ipMem im) s.host rq dst _).mp hfound
       cases hhop with
       | refused hrt =>
-        have hrtRun := (IpEffect.route6_for_effect (ipMem R MB) s.host rq dst _).mp hrt
+        have hrtRun := (IpEffect.route6_for_effect (ipMem im) s.host rq dst _).mp hrt
         cases hrtRun with
         | checked _ _ _ _ _ _ _ hpick =>
           cases hpick with
@@ -104,7 +105,7 @@ theorem SendView.unsent6_step {st : IpEvolvedState} {entries : List RouteEntry}
       FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) st.q.paths
         ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val))
     (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :
     ∃ selected, ∀ (t : Nat) (why : StackBoundary.SendRefusal), IpEvolvedStep c₀ st
       (sendEv (.send6Unsent t (RfcFormIpReading.ipRequestOf rq) why (addrOf hd.requested.next_hop)
           hd.requested.bytes.val hd.requested.tos.val) s.host.now

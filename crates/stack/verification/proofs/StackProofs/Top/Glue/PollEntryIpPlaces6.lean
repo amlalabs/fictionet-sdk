@@ -15,33 +15,34 @@ In the RFC state the number is the start's after any run (`ipNativeEvolvedRuns_p
 `ipNativeRoutedRuns_places6`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop FictionetSpec.Ip.Host
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP has places for four addresses and eight routes of each family, as it was made, and the start
 `six₀` names the four IPv6 addresses. -/
-abbrev IpPlaces (six₀ : StartSix) (ip : StackDriven.IpState R MB) : Prop :=
+abbrev IpPlaces (six₀ : StartSix) (ip : StackDriven.IpState im) : Prop :=
   tableLimits ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) ∧ six₀.places = 4
 
 /-- The IPv6 side of the stack's IP as it is made: no address, no router, places for 4 addresses
 (`Limits::new`, `ADDRESSES`) and 4 reassemblies (`SLOTS`). -/
 abbrev publicInitialSix : StartSix := ⟨RfcFormIpReading.ipSixOf 0#u128 [], 4, 4⟩
 
-theorem IpPlaces.kept {six₀ : StartSix} {ip ip' : StackDriven.IpState R MB} (places : IpPlaces six₀ ip)
+theorem IpPlaces.kept {six₀ : StartSix} {ip ip' : StackDriven.IpState im} (places : IpPlaces six₀ ip)
     (same : tableLimits ip'.host = tableLimits ip.host) : IpPlaces six₀ ip' :=
   ⟨same.trans places.1, places.2⟩
 
 /-- Any IP with the limits it is made with has them, and one with fewer places for routes does not. -/
-example (ip : StackDriven.IpState R MB) : IpPlaces publicInitialSix { ip with host := { ip.host with
+example (ip : StackDriven.IpState im) : IpPlaces publicInitialSix { ip with host := { ip.host with
     address_limits := (4#usize, 4#usize), route_limits := (8#usize, 8#usize) } } :=
   ⟨rfl, rfl⟩
 
-example {six₀ : StartSix} (ip : StackDriven.IpState R MB) :
+example {six₀ : StartSix} (ip : StackDriven.IpState im) :
     ¬ IpPlaces six₀ { ip with host := { ip.host with route_limits := (8#usize, 4#usize) } } :=
   fun places => absurd (show (4 : Nat) = 8 from congrArg (·.2.2.val) places.1) (by decide)
 
@@ -120,7 +121,7 @@ theorem ipNativeRoutedRuns_places6 {l : List IpNativeRoutedEv}
 
 /-- The table IP holds after a report, `v` with as many of its addresses reported unique as IP has
 places for (`cap`), is the one the report makes. -/
-theorem IpPlaces.reported {ip : StackDriven.IpState R MB} {v : Whole.Six} {ev : Whole.Ev} {cap : Nat}
+theorem IpPlaces.reported {ip : StackDriven.IpState im} {v : Whole.Six} {ev : Whole.Ev} {cap : Nat}
     (places : IpPlaces six₀ ip) (start : st.places6 = six₀.places)
     (has : cap = min 4 ip.host.address_limits.2.val) (made : v = sixAfterReport st.q.six ev)
     (differs : v ≠ st.q.six) :

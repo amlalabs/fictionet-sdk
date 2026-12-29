@@ -5,6 +5,7 @@ import LinkLayer.Top.ReachedClock
 /-! # The stack's calls on Ethernet under MTU 1280, with the stack's clock ahead of the link's -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerDisabledV6Eth LinkDriven LinkEffect
@@ -17,11 +18,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- `Stack.configure` keeps the relation at the same later clock, and the Link's own. -/
-theorem stack_configure_link_preserves_disabledV6EthClockRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+theorem stack_configure_link_preserves_disabledV6EthClockRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing} {t : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
-    (run : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (run : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (rel : DisabledV6EthClockRel c₀ self.link t l h) :
     ∃ more, DisabledV6EthClockRel c₀ out.link t (l ++ more) h ∧ out.link.now = self.link.now := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
@@ -48,8 +49,8 @@ theorem stack_configure_link_preserves_disabledV6EthClockRel {R MB : Usize} {c�
 
 /-- The staged laws of a Link without IPv6 whose clock may be behind the stack's. The bridges are those of
 `linkStagedClockLaws_of_ethernetClock`: they read the medium and the two clocks. -/
-def linkStagedClockLaws_of_disabledV6Clock (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (c₀ : _root_.Link.Calls.Config) :
-    LinkStagedClockLaws lm R MB (DisabledV6EthConfigRel c₀) where
+def linkStagedClockLaws_of_disabledV6Clock (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (c₀ : _root_.Link.Calls.Config) :
+    LinkStagedClockLaws lm im (DisabledV6EthConfigRel c₀) where
   Stage link t l h := DisabledV6EthClockRel c₀ link t l h
   atTarget link t := { link with now := t }
   of_rel rel := .of_configRel rel

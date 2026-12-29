@@ -9,6 +9,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : _root_.Ip.Calls.IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -20,7 +21,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 theorem loopback_three_tcp_closed_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey) :
+    (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.tcp1.owed = loopbackTcpOwed ∧
     f.closedRow.incarnation.send_cold.urgent_active = false ∧
     f.closedRow.incarnation.retrans.negative_advice_owed = false ∧
@@ -107,7 +108,7 @@ theorem loopback_three_tcp_closed_fields
 theorem loopback_three_find_for_syn
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
@@ -181,7 +182,7 @@ the client row and the original closed spare. -/
 theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort)
     (bytes : Slice U8) (length : bytes.length = 32)
@@ -219,7 +220,7 @@ both existing socket entries and the closed spare. -/
 theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) (portsDistinct : serverPort ≠ clientPort) :
     ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
@@ -229,7 +230,7 @@ theorem bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports
         { p1.ss1 with
           tcp := { p1.ss1.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
           arrived_changed := true }
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p1.iface1 loopbackZeroInstant
         ⟨[p1.synFrame], none⟩ (tableClocked p1.ss1 0#u64) = ok (true, p1.iface1, ⟨[], none⟩, ssRx) ∧
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧

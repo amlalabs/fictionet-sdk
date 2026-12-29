@@ -9,16 +9,12 @@ import TcpLayer.Top.Calls.InUse
 import TcpLayer.Top.Calls.Sizes
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.NewNoConnections
-import StackProofs.Top.Glue.PollStandardArenas
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
-import StackProofs.Lemmas.StandardMessages
 
-/-! # Non-vacuous concrete UDP lifecycle setup and standard-arena constructor witness
+/-! # Non-vacuous concrete UDP lifecycle setup
 
-Provides concrete, non-vacuous witnesses at the standard 1500-byte MTU IP
-arenas (`R = 7172#usize`, `MB = standardMessages`):
-1. Standard arena admission (`arena_mtu = 1500#usize` and actual `ip_layer`
-   construction) paired with constructive `Tcp.new`, `Tcp.set_device_mtu`,
+Provides concrete, non-vacuous witnesses:
+1. Constructive `Tcp.new`, `Tcp.set_device_mtu`,
    `Udp.new` (at `MIN_RECEIVE_BUFFER = 1452`), and `SocketSet.new` successes
    on a 2-row borrowed-slice socket set, plus `UdpSocketTableInv`.
 2. Symbolic-tail O(1) payload slices (`concretePayloadSlice`) and helper

@@ -33,11 +33,11 @@ def AsksAnswer (g : Program) (held : List (Nat × Nat)) (most : Nat) (f : List U
 def NoSocket (g : Program) (port : Nat) : Prop := ∀ h ∈ g.udps, ∀ slot q, g.port h = some (slot, q) → q.val ≠ port
 
 structure Answering (g : Program) (clock : Int) (held : List (Nat × Nat)) (most : Nat) (past : List (List U8))
-    (owed : List StackBoundary.Frame) (stack : stackOn! p.link p.R p.MB) (set : p.Sockets) : Prop where
+    (owed : List StackBoundary.Frame) (stack : stackOn! p.link p.ip) (set : p.Sockets) : Prop where
   limit : most ≤ stack.link.receive_limit.val
   routes : RoutesByProgram (ipAdmissionView stack.ip.host) stack.last_now g clock
   nets : netsOf (ipAdmissionView stack.ip.host).addresses4 = held
-  owes : Owes (ipMem p.R p.MB) stack.ip.host.icmp owed
+  owes : Owes (ipMem p.ip) stack.ip.host.icmp owed
   errors : ErrorsWithin stack.ip.host.limit4 (past.filter notEcho).length
   ports : ∀ port, NoSocket g port → PortFree p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows port
 
@@ -68,8 +68,8 @@ theorem Answering.frame {state : p.State} {m : PublicModel p} (reached : PublicR
     (at_ : Answering g clock held most past owed state.ifaceState.stack state.sockets) (few : owed.length < 4) {frame : Slice U8}
     (plain : AsksAnswer g held most frame.val)
     (errors : ¬ PlainEcho held most frame.val → ((past ++ [frame.val]).filter notEcho).length ≤ 10)
-    {stack : stackOn! p.link p.R p.MB} {set : p.Sockets}
-    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set))
+    {stack : stackOn! p.link p.ip} {set : p.Sockets}
+    (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set))
     (limit : stack.link.receive_limit = state.ifaceState.stack.link.receive_limit) :
     ∃ owed', Answering g clock held most (past ++ [frame.val]) owed' stack set ∧ Adds g held clock frame.val owed owed' := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := reached.lower.lower.ip

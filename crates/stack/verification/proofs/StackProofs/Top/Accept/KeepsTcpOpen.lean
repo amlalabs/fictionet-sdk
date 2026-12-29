@@ -33,7 +33,7 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
@@ -78,7 +78,7 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
 private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) (e : sockets.tcp.ConnectError)
     (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Err e, next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Err e) next cx' ran) := by
@@ -110,7 +110,7 @@ theorem keepsProgram_listen (handle : sockets.TcpHandle) (minted : handle.tag �
 theorem keepsProgram_connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState
       remote from_ = ok (answer, next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ answer next cx' ran) := by

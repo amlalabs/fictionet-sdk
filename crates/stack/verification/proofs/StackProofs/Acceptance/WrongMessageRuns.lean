@@ -121,12 +121,12 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     Replies (most < ·) false (asks.map (·.val)) ((frames (asks.map (·.val))).filter isIcmp4) := by
   obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
+  obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
   let start := onNet old asks none made
   have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet (later most))).Returns final :=
-    public_net_calls_return start calls _ ⟨addressesSet_owned _ _ _ .Off, _, _, later_receives, later_sends _, trivial⟩
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+    public_net_calls_return start calls _ ⟨addressesSet_owned _ _ .Off, _, _, later_receives, later_sends _, trivial⟩
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ :=
     returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
@@ -140,10 +140,9 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   obtain rfl := steps_nil all₃
   have bare : s.medium = .Ip := (made_bare asked rfl rfl).medium
   have mtu : s.mtu.val = 1500 := by
-    obtain ⟨caps, largest, run, _, arena, mtu, _⟩ := asked.device
+    obtain ⟨caps, run, _, mtu, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok bareIp = ok caps from run)
-    obtain rfl := Result.ok_injective (compile_time_applications_standard_arenas.1.symm.trans arena)
-    rw [mtu, bare]
+    rw [mtu, bare, show start.packetBytes = 1500#usize from rfl]
     decide
   have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
   have callA : (reframed frames a).call = .addresses hereCidrs.val true := by simp only [reframed]; rw [isA.said]; rfl

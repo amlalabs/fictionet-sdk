@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 routed over it, unless the list was refused (`RefusedList`) or the interface held just this addressing
 (`InterfaceHolds`). -/
 def AddressSteps {p : PublicProfile} (before : p.Iface) (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool)
-    (next : p.Iface) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
+    (next : p.Iface) (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop :=
   (RefusedList before cidrs ∧ steps = []) ∨
   ∃ addrs v4 n4 v6 n6 routing, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
     fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
@@ -27,8 +27,8 @@ def AddressSteps {p : PublicProfile} (before : p.Iface) (cidrs : Slice fictionet
 /-- The steps of IP in `set_ip_addrs`: those of taking the list, and those of telling the sockets and IP of it unless it
 was refused. -/
 def SetAddrsSteps {p : PublicProfile} (before : p.Iface) (sockets_ : p.Sockets) (cidrs : Slice fictionet_core.addresses.Cidr)
-    (answer : Bool) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
-  ∃ given taking telling, iface.InterfaceOf.give_ip_addrs p.link.mem before cidrs = ok (answer, given) ∧
+    (answer : Bool) (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop :=
+  ∃ given taking telling, iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before cidrs = ok (answer, given) ∧
     AddressSteps before cidrs answer given taking ∧
     ((answer = false ∧ telling = []) ∨ (answer = true ∧ TellSteps p given sockets_ telling)) ∧ steps = taking ++ telling
 
@@ -38,8 +38,8 @@ last, and no step is left out. A setter of the stack is one call of IP, at the s
 clock, and so is `learnNeighbour4`, which tells IP that it may send; `setIpAddrs` has those of `SetAddrsSteps`.
 Any other call has none, so IP is then the very same. -/
 def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
-  let own (op : IpOp) : List (IpStepMade p.R p.MB p.TransportTurn) :=
+    (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop :=
+  let own (op : IpOp) : List (IpStepMade p.ip p.TransportTurn) :=
     [⟨.own, [stackCall op before.ifaceState.stack after.ifaceState.stack]⟩]
   match call with
   | .poll timestamp _ _ _ => PollSteps p before timestamp steps
@@ -59,7 +59,7 @@ def PublicCall.IpSteps {p : PublicProfile} {before after : p.State} (call : Publ
   | _ => steps = []
 
 private theorem AddressSteps.one {p : PublicProfile} {before given : p.Iface} {cidrs : Slice fictionet_core.addresses.Cidr}
-    {answer : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : AddressSteps before cidrs answer given a)
+    {answer : Bool} {a b : List (IpStepMade p.ip p.TransportTurn)} (x : AddressSteps before cidrs answer given a)
     (y : AddressSteps before cidrs answer given b) : a = b := by
   rcases x with ⟨refused, rfl⟩ | ⟨_, _, _, _, _, _, listed, split, fits, routed, taken⟩ <;>
     rcases y with ⟨refused', rfl⟩ | ⟨_, _, _, _, _, _, listed', split', fits', routed', taken'⟩
@@ -76,7 +76,7 @@ private theorem AddressSteps.one {p : PublicProfile} {before given : p.Iface} {c
     · rfl
 
 private theorem SetAddrsSteps.one {p : PublicProfile} {before : p.Iface} {sockets_ : p.Sockets}
-    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+    {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : SetAddrsSteps before sockets_ cidrs answer a) (y : SetAddrsSteps before sockets_ cidrs answer b) : a = b := by
   obtain ⟨_, _, _, gives, taking, telling, rfl⟩ := x
   obtain ⟨_, _, _, gives', taking', telling', rfl⟩ := y
@@ -88,7 +88,7 @@ private theorem SetAddrsSteps.one {p : PublicProfile} {before : p.Iface} {socket
 /-- **A public call has one list of steps.** It is fixed by the state before the call and what
 the call holds: no second list, with a call fewer, more, elsewhere or under another step. -/
 theorem PublicCall.IpSteps.one {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
-    {a b : List (IpStepMade p.R p.MB p.TransportTurn)} (x : call.IpSteps a) (y : call.IpSteps b) : a = b := by
+    {a b : List (IpStepMade p.ip p.TransportTurn)} (x : call.IpSteps a) (y : call.IpSteps b) : a = b := by
   cases call with
   | poll => exact PollSteps.one x y
   | pollEgress => exact PollEgressSteps.one x y

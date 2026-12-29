@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeTransportRouteHistory
 and reached history prefix on either device medium. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -15,20 +16,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Read the exact IPv4 transport route on the request and frame of the
 native wrap. The wrap may advance the time, while the selected route was
 looked up against the clock at which the native header answered. -/
 theorem IpNativeUnifiedRel.transport_wrap_v4
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (live : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (live : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
-    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
+    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState im}
     (size : out.length = hd.requested.bytes.val)
-    (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
+    (actual : (ipLayer im).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     ∃ c e4 e6 r4 r6 st after address selected dg,
@@ -59,14 +60,14 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
 choice takes precedence over its operative longest-prefix or default hop. -/
 theorem IpNativeUnifiedRel.transport_wrap_v6
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (live : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (live : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
-    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
+    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState im}
     (admitted : s.host.now.val ≤ callTime now)
     (size : out.length = hd.requested.bytes.val)
-    (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
+    (actual : (ipLayer im).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     ∃ c e4 e6 r4 r6 st after selected hop,
@@ -137,13 +138,13 @@ send event extending the reached prefix. Both route families use the
 literal native request, header, wrapped frame and the pre-wrap clock. -/
 theorem IpNativeUnifiedRel.transport_wrap_route
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (live : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (live : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
-    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
+    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState im}
     (v6Ready : ∀ da, rq.destination = .V6 da → s.host.now.val ≤ callTime now)
     (size : out.length = hd.requested.bytes.val)
-    (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
+    (actual : (ipLayer im).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     ∃ before after event,

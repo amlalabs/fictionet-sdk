@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedFourthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedTerminal
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedLastAckPull
-import StackProofs.Lemmas.StandardMessages
 
 /-! Bind the final close poll and native slot reuse to the reached socket table. -/
 
@@ -10,17 +9,15 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The original server release and fourth poll determine the terminal
 Leaving slot, its generation and the unchanged client and spare entries. -/
 theorem LoopbackReleasedFirstAck.finishClose
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent (spare.map Prod.fst) client out serverEnd}

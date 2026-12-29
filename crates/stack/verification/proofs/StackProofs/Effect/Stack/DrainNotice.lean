@@ -21,39 +21,40 @@ keeps IP's reassembly, its ICMP queue, its wake times and the length of its
 IPv6 configuration (`KeepsQuiet`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The IP host as the stack holds it. -/
-abbrev StackHost (R MB : Usize) :=
-  Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
-    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize)
-    (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
+abbrev StackHost (im : IpMemory) :=
+  Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
+    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) im.Reassembly im.Messages
+    im.MessageBytes (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- What a quiet delivery keeps: IP's reassembly, its ICMP queue, its wake
 times and the length of its IPv6 configuration. -/
-structure KeepsQuiet (ip ip' : StackIp R MB) : Prop where
+structure KeepsQuiet (ip ip' : StackIp im) : Prop where
   reasm : ip'.reasm = ip.reasm
   icmp : ip'.host.icmp = ip.host.icmp
   want : ip'.host.want_wake = ip.host.want_wake
   sixLen : ip'.host.six.len = ip.host.six.len
 
-theorem KeepsQuiet.refl (ip : StackIp R MB) : KeepsQuiet ip ip := ⟨rfl, rfl, rfl, rfl⟩
+theorem KeepsQuiet.refl (ip : StackIp im) : KeepsQuiet ip ip := ⟨rfl, rfl, rfl, rfl⟩
 
-theorem KeepsQuiet.trans {a b c : StackIp R MB} (h1 : KeepsQuiet a b) (h2 : KeepsQuiet b c) :
+theorem KeepsQuiet.trans {a b c : StackIp im} (h1 : KeepsQuiet a b) (h2 : KeepsQuiet b c) :
     KeepsQuiet a c :=
   ⟨h2.reasm.trans h1.reasm, h2.icmp.trans h1.icmp, h2.want.trans h1.want,
     h2.sixLen.trans h1.sixLen⟩
 
 /-- Telling IP the lower layer moved changes only its retry state. -/
-theorem lower_progress_frame (ip : StackIp R MB) :
+theorem lower_progress_frame (ip : StackIp im) :
     ∃ ip', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      (StackEffect.stackMem R MB) ip = ok ip' ∧ ip'.host = ip.host ∧ ip'.reasm = ip.reasm := by
+      (StackEffect.stackMem im) ip = ok ip' ∧ ip'.host = ip.host ∧ ip'.reasm = ip.reasm := by
   rcases ip with ⟨host, reasm, deferred, retry⟩
   rcases retry with _ | ⟨hop, kind⟩
   · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress]
@@ -63,10 +64,10 @@ theorem lower_progress_frame (ip : StackIp R MB) :
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked]
 
 /-- Adding an IPv6 address changes only the address arena and its count. -/
-theorem add6_shape (h : StackHost R MB) (cidr : Cidr6) :
-    ∃ b v l, Host.add6 (StackEffect.stackMem R MB) h cidr = ok (b, { h with v6 := v, v6_len := l }) := by
+theorem add6_shape (h : StackHost im) (cidr : Cidr6) :
+    ∃ b v l, Host.add6 (StackEffect.stackMem im) h cidr = ok (b, { h with v6 := v, v6_len := l }) := by
   rw [IpEffect.add6_eq]
-  obtain ⟨valid, hv, -⟩ := ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.stackMem R MB)
+  obtain ⟨valid, hv, -⟩ := ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.stackMem im)
     (Array.to_slice (Std.Array.empty Cidr4)) (Array.to_slice (Array.make 1#usize [cidr])))
   rw [hv, bind_ok]
   cases valid
@@ -90,7 +91,7 @@ theorem add6_shape (h : StackHost R MB) (cidr : Cidr6) :
       exact ⟨true, back upd, cnt, rfl⟩
 
 /-- The fields `Host.hold6_loop` answers, read from a host. -/
-abbrev hold6Fields (h : StackHost R MB) :=
+abbrev hold6Fields (h : StackHost im) :=
   (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, h.limit, h.limit4, h.icmp,
     h.payload_max, h.routes4_len, h.routes6_len, h.default4, h.default6, h.now, h.last4_until, h.last6_until, h.routes4,
     h.routes6, h.want_wake, h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
@@ -102,8 +103,8 @@ abbrev hold6Fields (h : StackHost R MB) :=
 /-- `Host.hold6_loop` adds the assigned addresses of the asked deprecation and
 changes nothing else. -/
 theorem hold6_loop_frame (deprecated : Bool) :
-    ∀ (fuel : Nat) (h : StackHost R MB) (i : Usize), h.six.len.val ≤ 8 → h.six.len.val - i.val = fuel →
-      ∃ v l, Host.hold6_loop (StackEffect.stackMem R MB) h deprecated i =
+    ∀ (fuel : Nat) (h : StackHost im) (i : Usize), h.six.len.val ≤ 8 → h.six.len.val - i.val = fuel →
+      ∃ v l, Host.hold6_loop (StackEffect.stackMem im) h deprecated i =
         ok (hold6Fields { h with v6 := v, v6_len := l }) := by
   intro fuel
   induction fuel with
@@ -124,7 +125,7 @@ theorem hold6_loop_frame (deprecated : Bool) :
     rw [hb, bind_ok, hd, bind_ok]
     have step : ∃ v l, (if b && (d = deprecated) then (do
         let c ← Array.index_usize h.six.addresses i
-        let (_, host2) ← Host.add6 (StackEffect.stackMem R MB) h c
+        let (_, host2) ← Host.add6 (StackEffect.stackMem im) h c
         ok host2) else ok h) = ok { h with v6 := v, v6_len := l } := by
       by_cases hit : (b && (d = deprecated)) = true
       · obtain ⟨c, hc, -⟩ := ok_of_spec (Array.index_usize_spec h.six.addresses i (by scalar_tac))
@@ -139,22 +140,22 @@ theorem hold6_loop_frame (deprecated : Bool) :
     exact ⟨v, l, hrest⟩
 
 /-- `Host.hold6` adds addresses and changes nothing else. -/
-theorem hold6_frame (h : StackHost R MB) (deprecated : Bool) (small : h.six.len.val ≤ 8) :
-    ∃ v l, Host.hold6 (StackEffect.stackMem R MB) h deprecated = ok { h with v6 := v, v6_len := l } := by
+theorem hold6_frame (h : StackHost im) (deprecated : Bool) (small : h.six.len.val ≤ 8) :
+    ∃ v l, Host.hold6 (StackEffect.stackMem im) h deprecated = ok { h with v6 := v, v6_len := l } := by
   obtain ⟨v, l, run⟩ := hold6_loop_frame deprecated (h.six.len.val - (0#usize : Usize).val) h 0#usize
     small rfl
   exact ⟨v, l, by unfold Host.hold6; rw [run, bind_ok]; rfl⟩
 
 /-- With no ICMP message owed, `Ip.apply6` keeps IP quiet. -/
-theorem apply6_quiet (ip : StackIp R MB) (now : U64)
+theorem apply6_quiet (ip : StackIp im) (now : U64)
     (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
-    ∃ ip', Ip.apply6 (StackEffect.stackMem R MB) ip now = ok ip' ∧ KeepsQuiet ip ip' := by
+    ∃ ip', Ip.apply6 (StackEffect.stackMem im) ip now = ok ip' ∧ KeepsQuiet ip ip' := by
   obtain ⟨v1, l1, run1⟩ := hold6_frame { ip.host with v6_len := 0#usize } false hsix
   obtain ⟨v2, l2, run2⟩ := hold6_frame { { ip.host with v6_len := 0#usize } with v6 := v1, v6_len := l1 }
     true hsix
-  obtain ⟨H, hH, run2⟩ : ∃ H : StackHost R MB,
+  obtain ⟨H, hH, run2⟩ : ∃ H : StackHost im,
       H = { { { ip.host with v6_len := 0#usize } with v6 := v1, v6_len := l1 } with v6 := v2, v6_len := l2 } ∧
-      Host.hold6 (StackEffect.stackMem R MB)
+      Host.hold6 (StackEffect.stackMem im)
         { { ip.host with v6_len := 0#usize } with v6 := v1, v6_len := l1 } true = ok H := ⟨_, rfl, run2⟩
   have hi : H.icmp = ip.host.icmp := by rw [hH]
   unfold Ip.apply6
@@ -165,10 +166,10 @@ theorem apply6_quiet (ip : StackIp R MB) (now : U64)
   split <;> simp only [bind_ok] <;> exact ⟨_, rfl, rfl, rfl, hw, hs⟩
 
 /-- With no ICMP message owed, an address report keeps IP quiet. -/
-theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport)
+theorem address6_quiet (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport)
     (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
-    ∃ ip', Ip.address6 (StackEffect.stackMem R MB) ip now r = ok ip' ∧ KeepsQuiet ip ip' := by
-  obtain ⟨six1, ch, done⟩ := IpLayerSix.address6_report (StackEffect.stackMem R MB) ip now r hsix
+    ∃ ip', Ip.address6 (StackEffect.stackMem im) ip now r = ok ip' ∧ KeepsQuiet ip ip' := by
+  obtain ⟨six1, ch, done⟩ := IpLayerSix.address6_report (StackEffect.stackMem im) ip now r hsix
   rw [done.run]
   cases ch
   · exact ⟨_, rfl, rfl, rfl, rfl, done.len⟩
@@ -177,9 +178,9 @@ theorem address6_quiet (ip : StackIp R MB) (now : U64) (r : fictionet_interface_
     exact ⟨ip', run, kept.reasm, kept.icmp, kept.want, kept.sixLen.trans done.len⟩
 
 /-- With no ICMP message owed, a router notice keeps IP quiet. -/
-theorem router6_quiet (ip : StackIp R MB) (now : U64) (router : U128)
+theorem router6_quiet (ip : StackIp im) (now : U64) (router : U128)
     (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
-    ∃ ip', Ip.router6 (StackEffect.stackMem R MB) ip now router = ok ip' ∧ KeepsQuiet ip ip' := by
+    ∃ ip', Ip.router6 (StackEffect.stackMem im) ip now router = ok ip' ∧ KeepsQuiet ip ip' := by
   unfold Ip.router6
   split
   · obtain ⟨ip', run', q⟩ := apply6_quiet
@@ -188,8 +189,8 @@ theorem router6_quiet (ip : StackIp R MB) (now : U64) (router : U128)
   · exact ⟨ip, rfl, KeepsQuiet.refl ip⟩
 
 /-- The same router leaves IP as it is. -/
-theorem router6_same (ip : StackIp R MB) (now : U64) :
-    Ip.router6 (StackEffect.stackMem R MB) ip now ip.host.six.router = ok ip := by
+theorem router6_same (ip : StackIp im) (now : U64) :
+    Ip.router6 (StackEffect.stackMem im) ip now ip.host.six.router = ok ip := by
   unfold Ip.router6
   simp
 
@@ -217,8 +218,8 @@ private theorem payload_limits_exists (mtu : Usize) :
   exact ⟨(four, six), rfl⟩
 
 /-- A parameter notice changes only IP's payload limits and its IPv6 link MTU. -/
-theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_packets.LinkParameters) :
-    ∃ host, Host.link_parameters (StackEffect.stackMem R MB) h p = ok host ∧
+theorem link_parameters_frame (h : StackHost im) (p : fictionet_interface_packets.LinkParameters) :
+    ∃ host, Host.link_parameters (StackEffect.stackMem im) h p = ok host ∧
       host.icmp = h.icmp ∧ host.want_wake = h.want_wake ∧
       host.six = h.six := by
   unfold Host.link_parameters
@@ -233,7 +234,7 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
       split <;> rfl
     rw [capRead, Std.bind_ok]
     let mtu : Usize := if cap = 0#u32 then h.config.mtu else UScalar.cast .Usize cap
-    have mtuRead : Host.mtu6 (StackEffect.stackMem R MB) { h with link_mtu6 := cap } = ok mtu := by
+    have mtuRead : Host.mtu6 (StackEffect.stackMem im) { h with link_mtu6 := cap } = ok mtu := by
       unfold Host.mtu6 mtu
       split <;> rfl
     rw [mtuRead, Std.bind_ok]
@@ -244,9 +245,9 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
     exact ⟨h, rfl, rfl, rfl, rfl⟩
 
 /-- With no ICMP message owed, IP gives the hop up and nothing else. -/
-theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
+theorem unreachable_empty (ip : StackIp im) (hop : fictionet_core.addresses.Address)
     (hicmp : ip.host.icmp.len = 0#usize) :
-    Ip.unreachable (StackEffect.stackMem R MB) ip hop = ok (IpLayerDropTo.gaveUp ip hop) := by
+    Ip.unreachable (StackEffect.stackMem im) ip hop = ok (IpLayerDropTo.gaveUp ip hop) := by
   refine IpLayerDropTo.unreachable_run ?_
   unfold icmp.Icmp.drop_to
   rw [icmp.Icmp.drop_to_loop]
@@ -254,60 +255,60 @@ theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Ad
   rw [← hicmp]
 
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
-theorem deliver_address_eq (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
-    deliver_link_up_notice ip now (.Address r) = (do
-      let ip1 ← Ip.address6 (StackEffect.stackMem R MB) ip (Machines.callNow now) r
+theorem deliver_address_eq (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport) :
+    deliver_link_up_notice im.mem ip now (.Address r) = (do
+      let ip1 ← Ip.address6 (StackEffect.stackMem im) ip (Machines.callNow now) r
       let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.stackMem R MB) ip1
+        (StackEffect.stackMem im) ip1
       ok (true, ip2)) := by
   simp [deliver_link_up_notice,
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
 
-theorem deliver_parameters_eq (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
-    deliver_link_up_notice ip now (.Parameters p) = (do
-      let host ← Host.link_parameters (StackEffect.stackMem R MB) ip.host p
-      let ip1 ← Ip.router6 (StackEffect.stackMem R MB) { ip with host } (Machines.callNow now) p.router
+theorem deliver_parameters_eq (ip : StackIp im) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
+    deliver_link_up_notice im.mem ip now (.Parameters p) = (do
+      let host ← Host.link_parameters (StackEffect.stackMem im) ip.host p
+      let ip1 ← Ip.router6 (StackEffect.stackMem im) { ip with host } (Machines.callNow now) p.router
       let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.stackMem R MB) ip1
+        (StackEffect.stackMem im) ip1
       ok (true, ip2)) := by
   simp [deliver_link_up_notice,
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
 
-theorem deliver_unreachable_eq (ip : StackIp R MB) (now : U64)
+theorem deliver_unreachable_eq (ip : StackIp im) (now : U64)
     (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    deliver_link_up_notice ip now (.Unreachable u) = (do
-      let given ← Ip.unreachable (StackEffect.stackMem R MB) ip u.next_hop
-      let left ← IpEffect.afterSilence (StackEffect.stackMem R MB) u.silent now u.next_hop given
+    deliver_link_up_notice im.mem ip now (.Unreachable u) = (do
+      let given ← Ip.unreachable (StackEffect.stackMem im) ip u.next_hop
+      let left ← IpEffect.afterSilence (StackEffect.stackMem im) u.silent now u.next_hop given
       let ip1 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.stackMem R MB) left
+        (StackEffect.stackMem im) left
       ok (true, ip1)) := by
   simp [deliver_link_up_notice, IpEffect.afterSilence,
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
 
 /-- What IP does besides for a silent router keeps it quiet. -/
-theorem after_silence_quiet (ip : StackIp R MB) (silent : Bool) (now : U64) (hop : fictionet_core.addresses.Address) :
-    ∃ ip', IpEffect.afterSilence (StackEffect.stackMem R MB) silent now hop ip = ok ip' ∧ KeepsQuiet ip ip' := by
+theorem after_silence_quiet (ip : StackIp im) (silent : Bool) (now : U64) (hop : fictionet_core.addresses.Address) :
+    ∃ ip', IpEffect.afterSilence (StackEffect.stackMem im) silent now hop ip = ok ip' ∧ KeepsQuiet ip ip' := by
   unfold IpEffect.afterSilence
   cases silent
   · exact ⟨ip, rfl, .refl ip⟩
-  have timed := IpLayerHost.set_now_route_cache_eq (StackEffect.stackMem R MB) ip.host (Machines.callNow now)
+  have timed := IpLayerHost.set_now_route_cache_eq (StackEffect.stackMem im) ip.host (Machines.callNow now)
   obtain ⟨host, run, passed⟩ := IpLayerTop.set_now_pass_default (ip := ip) rfl rfl timed hop
   refine ⟨{ ip with host }, by rw [ite_eq_left rfl, timed, Std.bind_ok, run], rfl, ?_, ?_, ?_⟩ <;> rw [passed.host]
 
 /-- A step that keeps the host and the reassembly keeps IP quiet. -/
-private theorem keepsQuiet_of_host {ip ip' : StackIp R MB} (host : ip'.host = ip.host)
+private theorem keepsQuiet_of_host {ip ip' : StackIp im} (host : ip'.host = ip.host)
     (reasm : ip'.reasm = ip.reasm) : KeepsQuiet ip ip' :=
   ⟨reasm, by rw [host], by rw [host], by rw [host]⟩
 
 /-- **With no ICMP message owed and at most eight configured IPv6 addresses,
 IP takes every link notice and stays quiet.** -/
-theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interface_packets.ToIp (Slice U8))
+theorem deliver_quiet (ip : StackIp im) (now : U64) (record : fictionet_interface_packets.ToIp (Slice U8))
     (notPacket : ∀ input, record ≠ .Packet input)
     (hicmp : ip.host.icmp.len = 0#usize) (hsix : ip.host.six.len.val ≤ 8) :
-    ∃ ip', deliver_link_up_notice ip now record = ok (true, ip') ∧ KeepsQuiet ip ip' := by
+    ∃ ip', deliver_link_up_notice im.mem ip now record = ok (true, ip') ∧ KeepsQuiet ip ip' := by
   cases record with
   | Packet input => exact absurd rfl (notPacket input)
   | Address r =>

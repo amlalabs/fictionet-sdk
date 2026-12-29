@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationCall
 on or off before and after. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What a change of `any_ip` on the native stack reads of IP. -/
-def anyIpReadingOf (before : stackOn! lm R MB) : IpAnyIpReading where
+def anyIpReadingOf (before : stackOn! lm im) : IpAnyIpReading where
   gateway6 := liveGateway6 before.ip
   addrs6 := liveAddresses6 before.ip
   redirect := redirOf before.ip.host
@@ -30,18 +31,18 @@ def anyIpReadingOf (before : stackOn! lm R MB) : IpAnyIpReading where
   stored := before.ip.host.now
 
 /-- IP after `set_any_ip` is IP before it but for the setting and the owed messages. -/
-structure AnyIpKept (before out : stackOn! lm R MB) (on : Bool) : Prop where
+structure AnyIpKept (before out : stackOn! lm im) (on : Bool) : Prop where
   ip : out.ip = { before.ip with host := { before.ip.host with
     config := { before.ip.host.config with any_ip := on }, icmp := out.ip.host.icmp } }
   count : out.ip.host.icmp.count = before.ip.host.icmp.count
   size : out.ip.host.icmp.size = before.ip.host.icmp.size
   clock : out.last_now = before.last_now
 
-theorem stack_set_any_ip_kept {before out : stackOn! lm R MB} {on : Bool} {floor : Nat}
+theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor : Nat}
     (bounds : IpLiveBounds before.ip floor) {frames : List StackBoundary.Frame}
-    (owed : Owes (ipMem R MB) before.ip.host.icmp frames)
-    (run : Stack.set_any_ip lm.mem before on = ok out) : AnyIpKept before out on := by
-  let host : StackDifftest.StackHost R MB :=
+    (owed : Owes (ipMem im) before.ip.host.icmp frames)
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out) : AnyIpKept before out on := by
+  let host : StackDifftest.StackHost im :=
     { before.ip.host with config := { before.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
   obtain ⟨host4, run4, frame4, count4, size4, _, owes4, reads4⟩ :=
@@ -66,7 +67,7 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm R MB} {on : Bool} {floor
     conv_lhs => rw [frame6, frame4]
   refine ⟨?_, ?_, ?_, kept.2⟩
   · rw [kept.1]
-    show ({ before.ip with host := host6 } : StackDriven.IpState R MB) =
+    show ({ before.ip with host := host6 } : StackDriven.IpState im) =
       { before.ip with host := { host with icmp := host6.icmp } }
     rw [← same]
   · rw [kept.1]; exact count6.trans count4
@@ -79,22 +80,22 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheckBoth_timeout (view : IpAdmissio
 
 /-- `set_any_ip` is its event: the reading is the state's, and the messages owed after the
 call are those the event leaves. It holds for both values and from both values. -/
-theorem stack_set_any_ip_native {before out : stackOn! lm R MB} {on : Bool} {c₀ c : Config}
+theorem stack_set_any_ip_native {before out : stackOn! lm im} {on : Bool} {c₀ c : Config}
     {st : IpEvolvedState} {e6 : Addresses6} {room floor : Nat} {stored : U64}
-    (run : Stack.set_any_ip lm.mem before on = ok out)
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out)
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { st.settings c₀ with
       gateway4 := st.gateway4, gateway6 := before.ip.host.config.gateway6, reassembly_timeout_ms := stored })
     (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddresses6 before.ip = e6)
     (routes4 : triedRoutes4 before.ip = st.tried4) (routes6 : triedRoutes6 before.ip = st.tried6)
-    (owed : Owes (ipMem R MB) before.ip.host.icmp st.q.owed)
+    (owed : Owes (ipMem im) before.ip.host.icmp st.q.owed)
     (paths : RoutedPaths c (redirOf before.ip.host) before.ip.host.redirect4_router st.q.paths) (router4 : c.gateway4 = st.gateway4)
     (six : ConfiguredSix before.ip.host.six e6 (liveGateway6 before.ip) room st.q.six)
     (clock : before.ip.host.now.val = st.q.aged) :
     AnyIpKept before out on ∧ (anyIpReadingOf before).Fits st ∧
     (ipAdmissionView out.ip.host).inOrder = { ((anyIpReadingOf before).view c₀ st on).inOrder with
       config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } ∧
-    Owes (ipMem R MB) out.ip.host.icmp ((anyIpReadingOf before).state c₀ st on).q.owed := by
+    Owes (ipMem im) out.ip.host.icmp ((anyIpReadingOf before).state c₀ st on).q.owed := by
   have kept := stack_set_any_ip_kept bounds owed run
   obtain ⟨_, _, left⟩ := stack_set_any_ip_admission bounds.memLaws bounds.v4Len bounds.v6Len
     (st.q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
@@ -124,13 +125,13 @@ theorem stack_set_any_ip_native {before out : stackOn! lm R MB} {on : Bool} {c�
       (IpAdmissionView.recheckBoth_inOrder _).symm.trans ((congrArg IpAdmissionView.recheckBoth view).trans
         ((IpAdmissionView.recheckBoth_timeout _ stored).trans (IpAdmissionView.recheckBoth_inOrder _)))
     rw [IpAdmissionView.survivors_frames, checks, List.map_map] at left
-    show Owes (ipMem R MB) out.ip.host.icmp (st.q.owed.filterMap
+    show Owes (ipMem im) out.ip.host.icmp (st.q.owed.filterMap
       (((anyIpReadingOf before).view c₀ st on).recheckBoth
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
     simpa [Function.comp_def] using left
 
 open IpLayerTop.MulticastCall in
-theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (ip : StackDriven.IpState R MB) :
+theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (ip : StackDriven.IpState im) :
     call.frameFrom (liveAddrs4 ip) (liveAddrs6 ip) = call.frame ip := by
   have source : ((liveAddrs4 ip).head?.map (·.address)).getD 0#u32 = multicastSource4 ip := by
     unfold multicastSource4
@@ -139,7 +140,7 @@ theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (i
   cases call <;> simp only [octetsFrom, octets, source, multicastSource6]
 
 /-- The event of a native group call. -/
-def groupCallOf (call : MulticastCall) (before out : stackOn! lm R MB) (answer : Bool) : IpGroupCall where
+def groupCallOf (call : MulticastCall) (before out : stackOn! lm im) (answer : Bool) : IpGroupCall where
   call := call
   answer := answer
   groups4 := liveGroups4 out.ip
@@ -149,7 +150,7 @@ def groupCallOf (call : MulticastCall) (before out : stackOn! lm R MB) (answer :
     then some (call.frame before.ip) else none
 
 /-- The message read off the native ring is the one the event leaves in the state. -/
-theorem groupCallOf_born {call : MulticastCall} {before out : stackOn! lm R MB} {answer : Bool}
+theorem groupCallOf_born {call : MulticastCall} {before out : stackOn! lm im} {answer : Bool}
     {st : IpEvolvedState} (ready : MulticastReady before.ip st.q.owed)
     (addrs4 : liveAddrs4 before.ip = st.addrs4)
     (ring : st.q.ring = before.ip.host.icmp.count.val) :
@@ -159,7 +160,7 @@ theorem groupCallOf_born {call : MulticastCall} {before out : stackOn! lm R MB} 
 
 /-- A native group call is its event: the answer and tables are those it allows, and the
 messages owed after the call are those it leaves. -/
-theorem stack_group_call_native {call : MulticastCall} {before out : stackOn! lm R MB} {answer : Bool}
+theorem stack_group_call_native {call : MulticastCall} {before out : stackOn! lm im} {answer : Bool}
     {st : IpEvolvedState}
     (run : call.run before = ok (answer, out))
     (ready : MulticastReady before.ip st.q.owed)

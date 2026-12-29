@@ -9,6 +9,7 @@ Every frame received from the device goes through the entrance of its medium
 `none`, the loop stops immediately without calling `Device.release`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-! ## Device RX trace, joined arrival run, and `receive_frames_loop` simulation -/
@@ -41,20 +42,20 @@ inductive ReceiveLoopRun {D : Type} (IS_IP ACQUIRING : Bool)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (timestamp : time.Instant) :
-    ifaceOn! lm R MB → D →
+    ifaceOn! lm im → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
     Bool →
-    (Bool × ifaceOn! lm R MB × D ×
+    (Bool × ifaceOn! lm im × D ×
       sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) → Prop where
-  | stop {s : ifaceOn! lm R MB} {d d₁ : D}
+  | stop {s : ifaceOn! lm im} {d d₁ : D}
       {ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {received : Bool}
       (recvNone : dev.receive d timestamp = ok (none, d₁)) :
       ReceiveLoopRun IS_IP ACQUIRING dev tcp udp timestamp s d ss received (received, s, d₁, ss)
-  | step {s : ifaceOn! lm R MB} {st₁ : stackOn! lm R MB} {d d₁ d₂ : D}
+  | step {s : ifaceOn! lm im} {st₁ : stackOn! lm im} {d d₁ d₂ : D}
       {ss ss₁ : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {received : Bool} {frame : Slice U8}
-      {res : Bool × ifaceOn! lm R MB × D ×
+      {res : Bool × ifaceOn! lm im × D ×
         sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       (recvSome : dev.receive d timestamp = ok (some frame, d₁))
       (delivered : deliverForBranch IS_IP ACQUIRING tcp udp s.stack ss frame = ok (st₁, ss₁))
@@ -69,12 +70,12 @@ theorem receive_frames_loop_iff {D : Type} (IS_IP ACQUIRING : Bool)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (timestamp : time.Instant)
-    (s : ifaceOn! lm R MB) (d : D)
+    (s : ifaceOn! lm im) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (received : Bool)
-    (res : Bool × ifaceOn! lm R MB × D ×
+    (res : Bool × ifaceOn! lm im × D ×
       sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
-    iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING lm.mem dev tcp udp timestamp
+    iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING lm.mem im.mem dev tcp udp timestamp
       s d ss received = ok res ↔
     ReceiveLoopRun IS_IP ACQUIRING dev tcp udp timestamp s d ss received res := by
   constructor
@@ -152,12 +153,12 @@ theorem receive_loop_run_rx_trace {D : Type} {IS_IP ACQUIRING : Bool}
     {tcp : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
     {timestamp : time.Instant}
-    {s s' : ifaceOn! lm R MB} {d d' : D}
+    {s s' : ifaceOn! lm im} {d d' : D}
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {received received' : Bool}
     (run : ReceiveLoopRun IS_IP ACQUIRING dev tcp udp timestamp s d ss received (received', s', d', ss')) :
     ∃ frames, RxDeviceTrace dev timestamp d frames d' ∧ received' = (received || !frames.isEmpty) := by
-  have aux : ∀ {s : ifaceOn! lm R MB} {d ss received res},
+  have aux : ∀ {s : ifaceOn! lm im} {d ss received res},
       ReceiveLoopRun IS_IP ACQUIRING dev tcp udp timestamp s d ss received res →
       ∃ frames, RxDeviceTrace dev timestamp d frames res.2.2.1 ∧ res.1 = (received || !frames.isEmpty) := by
     intro s d ss received res hrun

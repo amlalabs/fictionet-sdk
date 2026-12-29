@@ -25,7 +25,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
     (from_ : x.2.source = .V4 (core.num.U32.to_be_bytes source))
     (to_ : x.2.to_.remote.address = .V4 (core.num.U32.to_be_bytes destination))
     (named : source ≠ 0#u32) {view : IpHostView}
-    (reads : IpReads (ipMem p.R p.MB) state.ifaceState.stack.ip view) (unheld : view.holds4 source = false) :
+    (reads : IpReads (ipMem p.ip) state.ifaceState.stack.ip view) (unheld : view.holds4 source = false) :
     WaitsByAnyIp s r (msOf clock) x.2 := by
   obtain ⟨t, at_, small⟩ := time_of_ms clock
   have rested : AtRest state t.val := at_.symm ▸ rest

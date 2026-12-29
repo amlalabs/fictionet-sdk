@@ -35,7 +35,7 @@ private theorem none_queued {us us' : sockets.udp.UdpSockets p.UM p.UE p.U p.P p
 
 /-- A poll that leaves UDP out of its loop found that UDP had nothing to send, and queued nothing since. -/
 theorem poll_before_egress_leaves_udp_out {start : p.State} {timestamp : time.Instant}
-    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) (leftOut : input.udpEmpty = true) :
     ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us input.state.sockets.udp := by

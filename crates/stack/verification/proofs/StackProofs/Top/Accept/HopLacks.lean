@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.QuietAt
 (`AssignedStand.carried`), so Link can ask from it, and then each neighbor it knew has its place (`QuietAt.places`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerForm LinkLayerState LinkLayerTop StackGlue.Poll StackAcceptJoin
 open FictionetSpec.Ip (natBytes)
 open StackEffect.Tx (ipMem)
@@ -20,8 +21,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackAccept
 
 /-- Link has no link address for the neighbor `a`, and the host has an IPv6 address to send to it from. -/
-def HopLacks {R MB : Usize} (stack : stackOn! lm R MB) (a : _root_.Link.Nd.Ip6) : Prop :=
-  ∃ view source hop, IpReads (ipMem R MB) stack.ip view ∧ view.holds6 source = true ∧ bytes16 hop = a.toList ∧
+def HopLacks {im : IpMemory} (stack : stackOn! lm im) (a : _root_.Link.Nd.Ip6) : Prop :=
+  ∃ view source hop, IpReads (ipMem im) stack.ip view ∧ view.holds6 source = true ∧ bytes16 hop = a.toList ∧
     Unresolved6 stack.link hop
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before begun mid after : p.State}

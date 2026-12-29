@@ -18,6 +18,7 @@ import TcpLayer.Effect.Tcp.TooLargeChosen
 /-! `RelatedByRows` where a TCP deadline changes, and where `egress_done` marks a socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls Machines.Storage
 open StackGlue (tcpLayer udpLayer)
 open StackDriven.Prepare (chainPrepare)
@@ -28,10 +29,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "rowOps" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst

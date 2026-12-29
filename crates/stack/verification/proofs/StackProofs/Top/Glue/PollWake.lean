@@ -19,6 +19,7 @@ import FictionetStack.Groups.sockets_upper_SocketSet_wake
 /-! Public wake readback (`poll_at` and `poll_delay`) against the joined layers. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -29,17 +30,17 @@ namespace StackGlue.Poll
 
 open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkTold)
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-- Wake of the full four-layer joined state. -/
 abbrev ifaceWake
     (tcp : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     (udp : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
+    (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.wake
     (transportsTakes tcp udp) (transportsTakes tcp udp).LayerInst
-    (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns tcp udp)
+    (networkTakes lm im) (networkTold lm im) (transportsLearns tcp udp)
 
 /-- When inactive socket sets report idle wakes, `SocketSet.wake` equals the
 transport pair's wake. -/
@@ -154,10 +155,10 @@ leaves the interface state unchanged. -/
 theorem poll_at_joined_eq
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : ifaceOn! lm R MB)
+    (s : ifaceOn! lm im)
     (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control)
-    (joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
+    (joined : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant) (wake : U64)
     (related : RelatedByRows
       tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -169,11 +170,11 @@ theorem poll_at_joined_eq
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udpMem.fictionet_layer_udpmemoryMemoryInst socketSet.udp.udp = ok core.num.U64.MAX)
     (joinedWake : ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-      udpMem.fictionet_layer_udpmemoryMemoryInst lm R MB joined = ok wake) :
-    iface.InterfaceOf.poll_at lm.mem tcpMem udpMem s timestamp socketSet = (do
+      udpMem.fictionet_layer_udpmemoryMemoryInst lm im joined = ok wake) :
+    iface.InterfaceOf.poll_at lm.mem im.mem tcpMem udpMem s timestamp socketSet = (do
       let base ← facade.effective_micros s.stack.last_now timestamp.micros
       let rawMs ← iface.instant_to_ms timestamp
-      let now ← Stack.clamped_now lm.mem s.stack rawMs
+      let now ← Stack.clamped_now lm.mem im.mem s.stack rawMs
       let nextMs :=
         if wake = core.num.U64.MAX then none
         else if wake < now then some now
@@ -188,14 +189,14 @@ theorem poll_at_joined_eq
     s.stack ⟨socketSet.tcp.host, socketSet.udp.udp⟩
     control.holder control.networkPending control.transportPending
   change _ = ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-    udpMem.fictionet_layer_udpmemoryMemoryInst lm R MB (joinedView s socketSet control) at hWakeLayers
+    udpMem.fictionet_layer_udpmemoryMemoryInst lm im (joinedView s socketSet control) at hWakeLayers
   have hWrittenWake := StackGlue.wake_of_layers_eq
     tcpMem.fictionet_layer_tcpmemoryMemoryInst
     udpMem.fictionet_layer_udpmemoryMemoryInst
     s.stack ⟨{ socketSet.tcp.host with rows := joined.upper.first.rows }, socketSet.udp.udp⟩
     control.holder control.networkPending control.transportPending
   change _ = ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-    udpMem.fictionet_layer_udpmemoryMemoryInst lm R MB
+    udpMem.fictionet_layer_udpmemoryMemoryInst lm im
     (withTcpRows (joinedView s socketSet control) joined.upper.first.rows) at hWrittenWake
   rw [related.2, ← hWrittenWake, ← TcpLayerTop.wake_rows related.1, hWakeLayers] at joinedWake
   rw [joinedWake] at hWakeLayers
@@ -221,7 +222,7 @@ theorem poll_at_joined_eq
     unfold iface.instant_to_ms
     simp only [StackTime.total_micros_eq]
     simp [hRawMs]
-  have hClampEx : ∃ now, Stack.clamped_now lm.mem s.stack rawMs = ok now := by
+  have hClampEx : ∃ now, Stack.clamped_now lm.mem im.mem s.stack rawMs = ok now := by
     simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     split_ifs <;> exact ⟨_, rfl⟩
   obtain ⟨now, hNow⟩ := hClampEx
@@ -262,10 +263,10 @@ the interface state unchanged. -/
 theorem poll_delay_joined_eq
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : ifaceOn! lm R MB)
+    (s : ifaceOn! lm im)
     (socketSet : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (control : Control)
-    (joined : Joined lm R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
+    (joined : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
     (timestamp : time.Instant) (wake : U64)
     (related : RelatedByRows
       tcpMem.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -277,11 +278,11 @@ theorem poll_delay_joined_eq
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udpMem.fictionet_layer_udpmemoryMemoryInst socketSet.udp.udp = ok core.num.U64.MAX)
     (joinedWake : ifaceWake tcpMem.fictionet_layer_tcpmemoryMemoryInst
-      udpMem.fictionet_layer_udpmemoryMemoryInst lm R MB joined = ok wake) :
-    iface.InterfaceOf.poll_delay lm.mem tcpMem udpMem s timestamp socketSet = (do
+      udpMem.fictionet_layer_udpmemoryMemoryInst lm im joined = ok wake) :
+    iface.InterfaceOf.poll_delay lm.mem im.mem tcpMem udpMem s timestamp socketSet = (do
       let base ← facade.effective_micros s.stack.last_now timestamp.micros
       let rawMs ← iface.instant_to_ms timestamp
-      let now ← Stack.clamped_now lm.mem s.stack rawMs
+      let now ← Stack.clamped_now lm.mem im.mem s.stack rawMs
       let nextMs :=
         if wake = core.num.U64.MAX then none
         else if wake < now then some now
@@ -298,7 +299,7 @@ theorem poll_delay_joined_eq
     unfold iface.instant_to_ms
     simp only [StackTime.total_micros_eq]
     simp [hRawMs]
-  have hClampEx : ∃ now, Stack.clamped_now lm.mem s.stack rawMs = ok now := by
+  have hClampEx : ∃ now, Stack.clamped_now lm.mem im.mem s.stack rawMs = ok now := by
     simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     split_ifs <;> exact ⟨_, rfl⟩
   obtain ⟨now, hNow⟩ := hClampEx

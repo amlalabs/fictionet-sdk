@@ -10,6 +10,7 @@ state, what either queues has the shape native code asks, and its check is the o
 a send from 0.0.0.0 under the permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -25,13 +26,13 @@ variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- A taken `send_slice`: what it read, its push, and the one row it wrote. -/
-theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_slice_pushed {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (.Ok (), after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (.Ok (), after)) :
     ∃ slot row entry loc sc tx', UdpReadySendInput udp before i.stack handle data to_ slot row entry loc sc ∧
       Queue.push (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -70,10 +71,10 @@ def udpWrittenSend {U P : Type} (slot : Usize) (row : Socket U P) (entry : socke
 /-- A successful push with the native call inputs available as data. -/
 inductive UdpPushReceipt {p : PublicProfile} (before : p.State) : p.UdpTable → Type
   | slice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem before.sockets.udp before.ifaceState handle data to_ =
+      (ran : sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle data to_ =
         ok (.Ok (), next)) : UdpPushReceipt before next
   | written (handle : sockets.UdpHandle) {next : p.UdpTable}
-      (ran : sockets.udp_calls.UdpSockets.send_written p.udp p.link.mem before.sockets.udp before.ifaceState handle =
+      (ran : sockets.udp_calls.UdpSockets.send_written p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle =
         ok (.Ok (), next)) : UdpPushReceipt before next
 
 /-- The datagram identified by the native reads of this successful push. -/
@@ -82,14 +83,14 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
   | slice {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
       {next : p.UdpTable} {slot : Usize} {row : Socket p.U p.P} {entry : sockets.UdpEntry}
       {loc : addresses.Address} {check : SourceCheck}
-      {ran : sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem before.sockets.udp before.ifaceState handle data to_ =
+      {ran : sockets.udp_calls.UdpSockets.send_slice p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle data to_ =
         ok (.Ok (), next)}
       (input : UdpReadySendInput p.udp before.sockets.udp before.ifaceState.stack handle data to_ slot row entry loc check) :
       Sends before (.slice handle data to_ ran) (publicUdpSendOf slot row entry to_ data loc check)
   | written {handle : sockets.UdpHandle} {next : p.UdpTable}
       {slot : Usize} {entry : sockets.UdpEntry} {row : Socket p.U p.P} {es : List Meta}
       {met : Slice Meta} {pay : Slice U8} {loc : addresses.Address} {check : SourceCheck}
-      {ran : sockets.udp_calls.UdpSockets.send_written p.udp p.link.mem before.sockets.udp before.ifaceState handle =
+      {ran : sockets.udp_calls.UdpSockets.send_written p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle =
         ok (.Ok (), next)}
       (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
       (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row))

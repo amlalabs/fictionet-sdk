@@ -46,7 +46,7 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag â‰
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag â‰  0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (next : p.TcpTable) (cx' : p.Iface)
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
   rw [StackEffect.tcp_view_connect] at ran

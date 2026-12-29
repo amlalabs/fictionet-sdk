@@ -79,7 +79,7 @@ theorem messages_answered {before after : p.State} {call : PublicCall p before a
   intro held most ip idle _ _ whole few plain
   have rest := rests ip idle whole
   have bare := rest.reached.lower.medium.trans rest.bare
-  have along := frames_tell (lm := p.link) (R := p.R) (MB := p.MB) (tcp := p.tcp) (udp := p.udp)
+  have along := frames_tell (lm := p.link) (im := p.ip) (tcp := p.tcp) (udp := p.udp)
   have begun := fun timestamp => (frames_tell_configure _).begun (timestamp := timestamp) rest.frames
   have old : ∀ f ∈ g.got.map (·.2), word f 6 % 16384 = 0 := List.forall_mem_map.mpr whole
   obtain ⟨now, clock, at_, -⟩ := ran.shown.device

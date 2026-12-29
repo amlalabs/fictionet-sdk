@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollUdpTurn
 and Link. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend SendRefusal)
 open fictionet_interface_packets (Frame)
@@ -23,7 +24,7 @@ open StackGlue (tcpLayer udpLayer)
 
 section TurnTraces
 
-variable {D : Type} {R MB : Usize}
+variable {D : Type} {im : IpMemory}
 
 /-- Observable record of one transmitted frame: input device, requested length,
 exact granted buffer, emitted wire octets, and post-send device state. -/
@@ -35,11 +36,11 @@ structure FrameOp (D : Type) where
   devOut : D
 
 /-- Network writes on a transport retry before the shared lower prepare. -/
-inductive TransportRetryNetworkWrite (before after : stackOn! lm R MB) : Prop
+inductive TransportRetryNetworkWrite (before after : stackOn! lm im) : Prop
   | unchanged (link : after.link = before.link) (ip : after.ip = before.ip)
   | ipWant (request : IpSend U32 Unit)
       (link : after.link = before.link)
-      (run : (ipLayer R MB).want before.ip before.last_now request = ok after.ip)
+      (run : (ipLayer im).want before.ip before.last_now request = ok after.ip)
   | linkWant (request : Frame U32)
       (ip : after.ip = before.ip)
       (run : lm.takes.LayerInst.want before.link before.last_now request = ok after.link)

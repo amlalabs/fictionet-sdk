@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollStackConstructorConfigured
 such a copy, or is refused and changes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,13 +15,13 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- The longest IPv4 and IPv6 payloads at `mtu`. -/
 def PayloadsAt (mtu : Nat) (sizes : Usize × Usize) : Prop :=
   sizes.1.val = mtu - 20 ∧ sizes.2.val = if mtu < 1280 then 0 else mtu - 40
 
-theorem stack_copied_sizes {before out : stackOn! lm R MB} (copied : Stack.copied lm.mem before = ok out) {mtu : Nat}
+theorem stack_copied_sizes {before out : stackOn! lm im} (copied : Stack.copied lm.mem im.mem before = ok out) {mtu : Nat}
     (ip : before.ip.host.config.mtu.val = mtu) (link : before.link.device_mtu.val = mtu) :
     PayloadsAt mtu out.sizes := by
   unfold Stack.copied at copied
@@ -41,11 +42,11 @@ theorem stack_copied_sizes {before out : stackOn! lm R MB} (copied : Stack.copie
     cases Library.ok_inj six
     rw [Library.usize_saturating_sub_val, ip]; rfl
 
-variable {before out : stackOn! lm R MB} {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
+variable {before out : stackOn! lm im} {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
   {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : given.Routing}
 
 theorem stack_configure_taken_sizes {mtu : Nat}
-    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (ip : out.ip.host.config.mtu.val = mtu) (link : out.link.device_mtu.val = mtu) : PayloadsAt mtu out.sizes := by
   obtain ⟨stages⟩ := Stack_configure_native_stages returned
   obtain ⟨sameLink, sameIp, _⟩ := stages.returned_layers
@@ -58,7 +59,7 @@ theorem stack_configure_taken_sizes {mtu : Nat}
 
 /-- A configuration, taken or refused, leaves the sizes at the MTU when they were there before. -/
 theorem stack_configure_sizes {accepted : Bool} {mtu : Nat} (same : PayloadsAt mtu before.sizes)
-    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (accepted, out))
+    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (accepted, out))
     (ip : out.ip.host.config.mtu.val = mtu) (link : out.link.device_mtu.val = mtu) : PayloadsAt mtu out.sizes := by
   cases accepted with
   | false => rw [(stack_configure_native_refused returned).1]; exact same
@@ -67,8 +68,8 @@ theorem stack_configure_sizes {accepted : Bool} {mtu : Nat} (same : PayloadsAt m
 /-- A new interface's sizes are those of its MTU. -/
 theorem iface_new_sizes {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm R MB} {mtu : Nat}
-    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev'))
+    {now : time.Instant} {s : ifaceOn! lm im} {mtu : Nat}
+    (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
     (ip : s.stack.ip.host.config.mtu.val = mtu) (link : s.stack.link.device_mtu.val = mtu) :
     PayloadsAt mtu s.stack.sizes := by
   obtain ⟨_, _, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made

@@ -80,10 +80,10 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from asksFromFar (by simp [asksFromFar]; scalar_tac)], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let calls₁ : PublicTrace (PeerNet ethernet silent) _ _ := .cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)
   obtain ⟨routed, set₂, ranRoutes⟩ := public_net_calls_return start calls₁ (.setRoutes (Slice.from [oldRoute] (by scalar_tac))) trivial
   let calls₂ := join calls₁ (.cons (.setRoutes _ routed set₂ ranRoutes) (.nil _))
@@ -105,7 +105,7 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   obtain ⟨_, _, rfl, ⟨q₁, is₁, rfl⟩, none_⟩ := steps_cons all
   obtain rfl := steps_nil none_
   have ethernet_ : s.medium = .Ethernet := by
-    obtain ⟨caps, _, run, medium, _⟩ := asked.device
+    obtain ⟨caps, run, medium, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok ethernet = ok caps from run)
     exact medium
   obtain ⟨called, read, _, _⟩ := peer_poll isZ

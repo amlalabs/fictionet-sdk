@@ -7,7 +7,6 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Stack.Sizes
 import StackProofs.Effect.Stack.Sources
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The word of the loopback's address, on borrowed sockets
 
@@ -16,17 +15,17 @@ Two borrowed UDP sockets that are bound and have sent nothing learn of the confi
 rows' `checked4` go from `.Unchecked` to `.Held`, and the set has the interface's generation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 open scoped UdpLayerRfc
 
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 private abbrev borrowUdpMem := borrowUdpMemory .Off
 private abbrev borrowUdpSockMem := borrowUdpSocketsMemory .Off
@@ -41,16 +40,16 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
   rw [first, Std.bind_ok, rest]
 
 theorem borrow_cold_sync_sockets_slow
-    {s0 iface1 : ifaceOn! lm R0 MB0}
+    {s0 iface1 : ifaceOn! lm im}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
-    (cfg : BareIpLoopbackConfigured arenas s0 iface1 sources ports ipv4Ids stamp)
+    (cfg : BareIpLoopbackConfigured arenas ipArenas s0 iface1 sources ports ipv4Ids stamp)
     {s : AppBorrowSockets} {portA portB : U16}
     (hRows : s.udp.udp.rows =
       mkSlice [borrowedBoundRow portA .Unchecked, borrowedBoundRow portB .Unchecked] (by simp))
     (hConfigGen0 : s.config_gen = 0#u64)
     (hDefAt : s.udp.udp.deferred_at = core.num.U64.MAX)
     (hTcpDef : s.tcp.host.deferred_mask = 0#u8) :
-    iface.InterfaceOf.sync_sockets_slow lm.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 s =
+    iface.InterfaceOf.sync_sockets_slow lm.mem im.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 s =
       ok (loopbackTold iface1 s
         (mkSlice [borrowedBoundRow portA .Held, borrowedBoundRow portB .Held] (by simp))
         iface1.stack.config_gen) := by

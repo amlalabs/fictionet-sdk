@@ -30,7 +30,7 @@ and routes that `n` shows. -/
 private theorem way_of_reaches {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (clear : state.ifaceState.changed = false) (given : state.ifaceState.cx = n.iface.core.cx) {source remote : addresses.Address}
     (good : sockets.tcp_calls.bad_remote remote = ok false)
-    (way : Stack.reaches p.link.mem state.ifaceState.stack source remote = ok true) : ¬ NoWay n source remote := by
+    (way : Stack.reaches p.link.mem p.ip.mem state.ifaceState.stack source remote = ok true) : ¬ NoWay n source remote := by
   cases source with
   | V6 _ => exact id
   | V4 source =>

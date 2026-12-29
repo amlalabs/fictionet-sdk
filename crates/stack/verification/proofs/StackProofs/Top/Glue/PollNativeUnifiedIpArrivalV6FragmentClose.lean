@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 with the step of the clock when the call moved it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerHost IpLayerTop IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -21,7 +22,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config}
+variable {im : IpMemory} {c₀ : Config}
 
 /-- No event of an arrival writes the IPv6 table. -/
 theorem Arrived6.preservesSix (c₀ : Config) {now : U64} {e : IpNativeRoutedEv} (event : Arrived6 now e) : e.PreservesSix := by
@@ -70,12 +71,12 @@ theorem UnifiedFragmentSuffix.of_shows {st st' : IpEvolvedState} {now : Nat} {be
   taken
 
 variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB}
+  {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState im}
   {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {t : Nat} {now : U64}
 
 /-- The stack's invariant of IP, from IP's own, when the IPv6 table and its limits are as they were. -/
 theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
+    (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six) (settled : SameSettled s s') :
     IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
   .of_routed left.inv (by rw [table, address_limits_eq settled.limits]; exact atSt.inv.six.held_assigned)
@@ -87,7 +88,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
     (ids : RoutedIdsRun c₀ st (hostIds s.host) es { st with q := q' } (hostIds s'.host))
     (shows : UnifiedFragmentSuffix c₀ h xs es)
-    (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
+    (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six)
     (settled : SameSettled s s') (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
@@ -103,7 +104,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q })
       (ids : RoutedIdsRun c₀ st (hostIds s.host) log { st with q } (hostIds s'.host))
       (obs : UnifiedFragmentSuffix c₀ h xs log)
-      (here : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q })
+      (here : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q })
       (table : q.six = st.q.six) (routes : q.paths.routes = st.q.paths.routes)
       (clock : s'.host.now.val = r.latest (l ++ log)) (aged : q.aged = s'.host.now.val) (atTime : r.At t log) :
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ log) (h ++ xs) { st with q } ∧

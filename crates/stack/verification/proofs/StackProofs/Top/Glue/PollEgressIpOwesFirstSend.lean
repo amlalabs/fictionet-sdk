@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 of IP leave the messages alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue IpLayerTop IpLayerWire FictionetSpec.Ip
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
@@ -19,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {rest : List StackBoundary.Frame} {before after : StackIp R MB}
+variable {im : IpMemory} {rest : List StackBoundary.Frame} {before after : StackIp im}
 
 /-- `f` is the first message owed and `left` stay: the first of `rest`, or an IPv6 one when `rest` is empty. -/
 def FirstOwed (rest : List StackBoundary.Frame) (f : StackBoundary.Frame) (left : List StackBoundary.Frame) : Prop :=
@@ -46,7 +47,7 @@ private theorem first_of {more : List StackBoundary.Frame} {n : Nat} {f : StackB
 
 /-- The front is the first message owed. -/
 theorem IpOwesFirst.front {head : layer.Header (fictionet_interface_packets.Frame U32)} (first : IpOwesFirst rest before)
-    (front : icmp.Icmp.front (ipMem R MB) before.host.icmp = ok (some head)) :
+    (front : icmp.Icmp.front (ipMem im) before.host.icmp = ok (some head)) :
     ∃ f left, FirstOwed rest f left ∧ head.len.val = f.bytes.length ∧
       head.requested.bytes.val = f.bytes.length ∧ addrOf head.requested.next_hop = f.nextHop := by
   obtain ⟨more, owes, six⟩ := first.owes
@@ -61,7 +62,7 @@ theorem IpOwesFirst.empty (first : IpOwesFirst rest before) (none_ : before.host
 
 /-- IP that offers nothing owes nothing. -/
 theorem IpOwesFirst.nothing (first : IpOwesFirst rest before)
-    (front : icmp.Icmp.front (ipMem R MB) before.host.icmp = ok none) : rest = [] := by
+    (front : icmp.Icmp.front (ipMem im) before.host.icmp = ok none) : rest = [] := by
   obtain ⟨more, owes, -⟩ := first.owes
   obtain ⟨_, run, -, some_⟩ := front_spec _ _ _ owes
   cases Library.ok_inj (front.symm.trans run)
@@ -71,9 +72,9 @@ theorem IpOwesFirst.nothing (first : IpOwesFirst rest before)
 
 /-- `emit` writes the first message, and the others stay owed. -/
 theorem IpOwesFirst.emit {head : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {room written : Slice U8}
-    (first : IpOwesFirst rest before) (front : icmp.Icmp.front (ipMem R MB) before.host.icmp = ok (some head))
+    (first : IpOwesFirst rest before) (front : icmp.Icmp.front (ipMem im) before.host.icmp = ok (some head))
     (fits : room.length = head.len.val)
-    (ran : (ipTakes R MB).LayerInst.emit before now room = ok (after, written)) :
+    (ran : (ipTakes im).LayerInst.emit before now room = ok (after, written)) :
     ∃ f left, FirstOwed rest f left ∧ wire written.val = f.bytes ∧ IpOwesFirst left after := by
   obtain ⟨more, owes, six⟩ := first.owes
   obtain ⟨_, f, left, at_, owes, _, bytes, clock, same⟩ :=
@@ -89,8 +90,8 @@ theorem IpOwesFirst.emit {head : layer.Header (fictionet_interface_packets.Frame
 /-- `unsent` drops the first message, and the others stay owed. -/
 theorem IpOwesFirst.unsent {head : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (first : IpOwesFirst rest before)
-    (front : icmp.Icmp.front (ipMem R MB) before.host.icmp = ok (some head))
-    (ran : (ipTakes R MB).LayerInst.unsent before now why = ok after) :
+    (front : icmp.Icmp.front (ipMem im) before.host.icmp = ok (some head))
+    (ran : (ipTakes im).LayerInst.unsent before now why = ok after) :
     ∃ f left, FirstOwed rest f left ∧ IpOwesFirst left after := by
   obtain ⟨more, owes, six⟩ := first.owes
   obtain ⟨_, f, left, at_, owes, same⟩ :=
@@ -99,14 +100,14 @@ theorem IpOwesFirst.unsent {head : layer.Header (fictionet_interface_packets.Fra
   refine ⟨f, left', f_, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_⟩ <;> rw [same]
   exacts [first.gathers, first.waits, first.clock, first.payload]
 
-theorem IpOwesFirst.pathMtuClock {host : StackDifftest.StackHost R MB} {now : U64} (first : IpOwesFirst rest before)
-    (ran : Host.path_mtu_clock (ipMem R MB) before.host now = ok host) : IpOwesFirst rest { before with host } := by
+theorem IpOwesFirst.pathMtuClock {host : StackDifftest.StackHost im} {now : U64} (first : IpOwesFirst rest before)
+    (ran : Host.path_mtu_clock (ipMem im) before.host now = ok host) : IpOwesFirst rest { before with host } := by
   have frame := mtu_clock_preserves_frame ran
   exact ⟨by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, first.waits, frame.clock first.clock,
     by dsimp only; rw [frame.payload]; exact first.payload⟩
 
 theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit} {room written : Slice U8}
-    (first : IpOwesFirst rest before) (ran : (ipTakes R MB).LayerInst.wrap before now request room = ok (after, written)) :
+    (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.wrap before now request room = ok (after, written)) :
     IpOwesFirst rest after := by
   have kept := ip_wrap_fields_preserved ran
   refine ⟨kept.icmp ▸ first.owes, ?_, wrap_no_wait ran first.waits, ?_,
@@ -116,7 +117,7 @@ theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.Ip
     rw [kept.now_eq, core.cmp.impls.OrdU64.max_val, Machines.callNow_val]; omega
 
 theorem IpOwesFirst.want {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (first : IpOwesFirst rest before) (ran : (ipTakes R MB).LayerInst.want before now request = ok after) :
+    (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.want before now request = ok after) :
     IpOwesFirst rest after := by
   obtain ⟨_, _, rfl⟩ := ip_want_wake_fields ran
   exact ⟨first.owes, first.gathers, first.waits, first.clock, first.payload⟩

@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
-import StackProofs.Lemmas.StandardMessages
 
 /-! Native socket identity of the original loopback entries. -/
 
@@ -10,6 +9,7 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 variable {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+  {ipArenas : _root_.Ip.Calls.IpMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -58,7 +58,7 @@ variable {serverPort clientPort : U16}
 /-- Native listen and connect preserve the original named entries in the
 two-slot fixture, and record the distinct opened host generations. -/
 theorem BareIpLoopbackTcpOpenedState.entry_identity
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
     ∃ first second, opened.ssConnect.tcp.entries.slice.val = [first, second] ∧
       LoopbackTcpEntryIdentity opened.ssConnect f.server 0#u32 1#u64 first ∧
@@ -75,7 +75,7 @@ theorem BareIpLoopbackTcpOpenedState.entry_identity
 /-- The same native identities in the three-slot fixture, with the third
 entry still free. -/
 theorem BareIpLoopbackTcpThreeOpenedState.entry_identity
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     (opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) :
     ∃ first second, opened.ssConnect.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] ∧
       LoopbackTcpEntryIdentity opened.ssConnect f.server 0#u32 1#u64 first ∧
@@ -92,7 +92,7 @@ theorem BareIpLoopbackTcpThreeOpenedState.entry_identity
 /-- Actual fourth poll of the two-slot public handshake, preserving the
 listener's original accepted handle and its native reuse identity. -/
 theorem BareIpLoopbackTcpEstablishedOutcome.entry_identity
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened} {distinct : serverPort ≠ clientPort}
     {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1} {p3 : BareIpLoopbackPoll3AckOutcome p2}
@@ -111,7 +111,7 @@ theorem BareIpLoopbackTcpEstablishedOutcome.entry_identity
 /-- Actual fourth poll of the three-slot public handshake. The original
 pair remains named and retains both entry counters and native handle tags. -/
 theorem BareIpLoopbackThreeHandshake.entry_identity
-    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
+    (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
     ∃ first second,
       handshake.state.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] ∧
       handshake.state.sockets.tcp.set = id ∧ handshake.established.server.generation = 1#u64 ∧
@@ -131,8 +131,8 @@ theorem BareIpLoopbackThreeHandshake.entry_identity
 /-- On the exact rearmed table, the accepted and client entries are still
 the original first and second entries from the actual public handshake. -/
 theorem LoopbackReachedListenerContinuity.entry_identity
-    {handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState} {listening : LoopbackTcpRow}
+    {handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
+    {after : AppVecState .owned .owned BareIpLoopbackState} {listening : LoopbackTcpRow}
     (continuity : LoopbackReachedListenerContinuity handshake after listening)
     {first second third : sockets.TcpEntry}
     (entries : after.sockets.tcp.entries.slice.val = [first, second, third]) :

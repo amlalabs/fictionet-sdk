@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollTcpTableRanOpen
 The interface's device MTU goes to the host first, and the open reads it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 open StackEffect (activeOpen tcpEndsTaken tcpConnectFrom tcpConnectAborts tcpConnectPort EphemeralTries)
 
@@ -16,7 +17,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : stackOn! lm R MB}
+variable {im : IpMemory} {stack : stackOn! lm im}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
@@ -122,7 +123,7 @@ private theorem tcp_open_active_calls (law : RowsLawful TcpRows) {ts ts' : TcpSo
 /-- The ends of an open to an IPv6 peer are chosen only on a device that carries IPv6. -/
 theorem tcp_active_ends_v6 {cx : iface.context.Context} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {chosen : fictionet_core.addresses.Address × Bool}
-    (run : sockets.tcp_calls.active_ends lm.mem cx stack remote endpoint = ok (.Ok chosen))
+    (run : sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote endpoint = ok (.Ok chosen))
     (a : Std.Array U8 16#usize) (v6 : remote.address = .V6 a) : 1280 ≤ cx.device_ip_mtu.val := by
   unfold sockets.tcp_calls.active_ends iface.context.Context.impl.device_ip_mtu at run
   rw [v6] at run
@@ -140,7 +141,7 @@ variable (tcp) in
 state it does not open from, or ends it cannot choose; else the ABORT of `abort_before_open` in LISTEN
 and TIME-WAIT, those of `open_active` on the host with the interface's device MTU, and, when a
 connection was named, those of `finish_open`. Setting the device MTU is no host call. -/
-def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.Context) (stack : stackOn! lm R MB)
+def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.Context) (stack : stackOn! lm im)
     (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) : Result HostCalls := do
   let found ← sockets.tcp.TcpSockets.row_of tcp ts h
   match found with
@@ -148,7 +149,7 @@ def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.
   | .Ok at_ => do
     let state ← sockets.tcp.TcpSockets.state_at tcp ts at_
     if tcpConnectFrom state then do
-      let ends ← sockets.tcp_calls.active_ends lm.mem cx stack remote endpoint
+      let ends ← sockets.tcp_calls.active_ends lm.mem im.mem cx stack remote endpoint
       let chosen ← core.result.Result.Insts.CoreOpsTry.branch ends
       match chosen with
       | .Break _ => ok []
@@ -171,19 +172,19 @@ def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.
         | .Err _ => ok (first ++ second)
     else ok []
 
-theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {i i' : ifaceOn! lm R MB}
+theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {i i' : ifaceOn! lm im}
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote endpoint = ok (result, ts', i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote endpoint = ok (result, ts', i')) :
     i'.cx.device_ip_mtu = i.cx.device_ip_mtu := by
   rw [StackEffect.tcpSockets_connect_frame run]
 
 /-- `connect` makes the host calls `tcpConnectCalls` names. -/
-theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {i i' : ifaceOn! lm R MB}
+theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {i i' : ifaceOn! lm im}
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError} (device : i.cx.device_ip_mtu = mtu)
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote endpoint = ok (result, ts', i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote endpoint = ok (result, ts', i')) :
     ∃ calls, tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   have kept := tcp_connect_keeps_device_mtu run

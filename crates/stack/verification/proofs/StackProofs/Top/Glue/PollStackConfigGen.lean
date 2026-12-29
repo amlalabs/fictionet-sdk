@@ -12,6 +12,7 @@ import FictionetStack.Groups.iface_InterfaceOf_routes_due
 interface always holds a count that a new socket set does not. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -21,14 +22,14 @@ namespace StackGlue.Poll
 
 section ConfigGen
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- `Stack.configure` counts one copy when it applies and changes nothing when it refuses. -/
-theorem stack_configure_counts {st st' : stackOn! lm R MB} {applied : Bool}
+theorem stack_configure_counts {st st' : stackOn! lm im} {applied : Bool}
     {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing}
-    (hCfg : Stack.configure lm.mem st v4 n4 v6 n6 routing = ok (applied, st')) :
+    (hCfg : Stack.configure lm.mem im.mem st v4 n4 v6 n6 routing = ok (applied, st')) :
     if applied then next_config_gen st.config_gen = ok st'.config_gen else st' = st := by
   unfold Stack.configure at hCfg
   iterate 4 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
@@ -52,23 +53,23 @@ theorem stack_configure_counts {st st' : stackOn! lm R MB} {applied : Bool}
       simpa using counted
 
 /-- An applied `Stack.configure` changes `config_gen`. -/
-theorem stack_configure_config_gen_changes {st st' : stackOn! lm R MB}
+theorem stack_configure_config_gen_changes {st st' : stackOn! lm im}
     {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing}
-    (hCfg : Stack.configure lm.mem st v4 n4 v6 n6 routing = ok (true, st')) :
+    (hCfg : Stack.configure lm.mem im.mem st v4 n4 v6 n6 routing = ok (true, st')) :
     st'.config_gen ≠ st.config_gen := by
   obtain ⟨_, run, _, changed⟩ := next_config_gen_spec st.config_gen
   rwa [← Library.ok_inj (run.symm.trans (stack_configure_counts hCfg))]
 
 /-- `Stack.configure` preserves `StackConfigGenMarked` on both applied and
 rejected returns. -/
-theorem stack_configure_preserves_config_gen_marked {st st' : stackOn! lm R MB} {applied : Bool}
+theorem stack_configure_preserves_config_gen_marked {st st' : stackOn! lm im} {applied : Bool}
     {v4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {v6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing}
     (hBefore : StackConfigGenMarked st.config_gen)
-    (hCfg : Stack.configure lm.mem st v4 n4 v6 n6 routing = ok (applied, st')) :
+    (hCfg : Stack.configure lm.mem im.mem st v4 n4 v6 n6 routing = ok (applied, st')) :
     StackConfigGenMarked st'.config_gen := by
   have counted := stack_configure_counts hCfg
   cases applied with
@@ -82,8 +83,8 @@ theorem stack_configure_preserves_config_gen_marked {st st' : stackOn! lm R MB} 
 theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen := by
   obtain ⟨_, _, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
   have first : StackConfigGenMarked 1#u64 := by
@@ -97,10 +98,10 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
 
 /-- Public `InterfaceOf.configure` preserves `StackConfigGenMarked` on both
 applied and rejected returns. -/
-theorem iface_configure_preserves_config_gen_marked {s s' : ifaceOn! lm R MB}
+theorem iface_configure_preserves_config_gen_marked {s s' : ifaceOn! lm im}
     {addr : iface.Addressing} {applied : Bool}
     (hBefore : StackConfigGenMarked s.stack.config_gen)
-    (hCfg : iface.InterfaceOf.configure lm.mem s addr = ok (applied, s')) :
+    (hCfg : iface.InterfaceOf.configure lm.mem im.mem s addr = ok (applied, s')) :
     StackConfigGenMarked s'.stack.config_gen := by
   unfold iface.InterfaceOf.configure at hCfg
   obtain ⟨⟨b, st'⟩, hSt, hTail⟩ := Library.bind_ok_inv hCfg
@@ -121,20 +122,20 @@ theorem iface_configure_preserves_config_gen_marked {s s' : ifaceOn! lm R MB}
 /-- Public `InterfaceOf.set_addressing` leaves `stack` (and its marked
 `config_gen`) untouched while setting `changed = true` and replacing
 `cx.addressing`. -/
-theorem iface_set_addressing_fields {s s' : ifaceOn! lm R MB} {addr : iface.Addressing}
-    (hSet : iface.InterfaceOf.set_addressing lm.mem s addr = ok s') :
+theorem iface_set_addressing_fields {s s' : ifaceOn! lm im} {addr : iface.Addressing}
+    (hSet : iface.InterfaceOf.set_addressing lm.mem im.mem s addr = ok s') :
     s' = { s with cx := { s.cx with addressing := addr }, changed := true } := by
   unfold iface.InterfaceOf.set_addressing at hSet
   exact (Library.ok_inj hSet).symm
 
 /-- `InterfaceOf.routes_due` clears `changed`, applies `Stack.configure` to
 `cx.addressing`, and preserves `StackConfigGenMarked`. -/
-theorem iface_routes_due_preserves_config_gen_marked {s s' : ifaceOn! lm R MB}
+theorem iface_routes_due_preserves_config_gen_marked {s s' : ifaceOn! lm im}
     (hBefore : StackConfigGenMarked s.stack.config_gen)
-    (hDue : iface.InterfaceOf.routes_due lm.mem s = ok s') :
+    (hDue : iface.InterfaceOf.routes_due lm.mem im.mem s = ok s') :
     s'.changed = false ∧ s'.cx = s.cx ∧ s'.now = s.now ∧
     ∃ applied,
-      Stack.configure lm.mem s.stack s.cx.addressing.v4 s.cx.addressing.n4
+      Stack.configure lm.mem im.mem s.stack s.cx.addressing.v4 s.cx.addressing.n4
         s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (applied, s'.stack) ∧
       StackConfigGenMarked s'.stack.config_gen := by
   unfold iface.InterfaceOf.routes_due at hDue

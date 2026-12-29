@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollTcpTableRanConnect
 made no host call and left the table, and the interface's context, as they were. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -13,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {stack : stackOn! lm R MB}
+variable {im : IpMemory} {stack : stackOn! lm im}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
@@ -93,8 +94,8 @@ theorem listen_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {endpoint :
           exact .refused row port bound_ first second
 
 inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h : sockets.TcpHandle)
-    (i : ifaceOn! lm R MB) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
-    sockets.tcp.ConnectError → TcpSocks → ifaceOn! lm R MB → Prop
+    (i : ifaceOn! lm im) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    sockets.tcp.ConnectError → TcpSocks → ifaceOn! lm im → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
       ConnectErr tcp ts h i remote endpoint .InvalidHandle ts i
@@ -106,7 +107,7 @@ inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h 
   | ends {at_ : Usize} {state : sockets.tcp.State} {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
-      (none_ : sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Err e)) :
+      (none_ : sockets.tcp_calls.active_ends lm.mem im.mem i.cx i.stack remote endpoint = ok (.Err e)) :
       ConnectErr tcp ts h i remote endpoint e ts i
   /-- The host refused the OPEN between the ends chosen. -/
   | refused {at_ : Usize} {state : sockets.tcp.State} {chosen : addresses.Address × Bool} {port : U16}
@@ -114,16 +115,16 @@ inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h 
       {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
-      (ends_ : sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Ok chosen))
+      (ends_ : sockets.tcp_calls.active_ends lm.mem im.mem i.cx i.stack remote endpoint = ok (.Ok chosen))
       (port_ : StackEffect.tcpConnectPort i.cx endpoint chosen.2 = ok (context, port))
       (opened : sockets.tcp_calls.TcpSockets.open_active tcp one at_
         { «local» := { address := chosen.1, port := port }, remote := remote } chosen.2 = ok (.Err why, last))
       (said : e = .InvalidState ↔ why = .ConnectionAlreadyExists ∨ why = .InsufficientResources) :
       ConnectErr tcp ts h i remote endpoint e last { i with cx := context }
 
-theorem connect_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
+theorem connect_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {i i' : ifaceOn! lm im}
     {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote endpoint = ok (.Err e, ts', i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote endpoint = ok (.Err e, ts', i')) :
     ConnectErr tcp ts h i remote endpoint e ts' i' := by
   generalize said : core.result.Result.Err e = answer at run
   cases StackEffect.tcpSockets_connect_ran run with

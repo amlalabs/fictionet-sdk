@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinTurnSent
 /-! # A transport turn that sends, for both transports on both media -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open StackDriven.Prepare (ipLayer networkTakes transportsTakes)
 
@@ -12,12 +13,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -28,13 +29,13 @@ theorem native_transport_sent_exact
     (medium : start.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
     (own : isIp = true → StackDriven.Own
       (⟨start.ifaceState.stack, ⟨start.sockets.tcp.host, start.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr))
+        StackDriven.State lm im TM B G C O UM U P Rows Addr))
     (payload : isIp = true → IpPayloadFitsMtu start.ifaceState.stack.ip)
     (coherent : isIp = false → LinkLayerArp.LinkCoherent start.ifaceState.stack.link)
     (exactDev : DeviceTransmitExact driver start.dev now)
     (step : (match turn with
-      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp start.ifaceState now start.dev start.sockets
-      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp start.ifaceState now start.dev
+      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp start.ifaceState now start.dev start.sockets
+      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp start.ifaceState now start.dev
           start.sockets) = ok (.Sent, after.toTuple)) :
     ∃ op frame, NativeTransportEmission (tcp := tcp) (udp := udp)
         (joinedView (start.chooseTransport turn).ifaceState start.sockets control)
@@ -46,7 +47,7 @@ theorem native_transport_sent_exact
   have bareOwn (bare : isIp = true) : StackDriven.Own
       (⟨selected.concrete.ifaceState.stack,
         ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
-          StackDriven.State lm R MB TM B G C O UM U P Rows Addr) :=
+          StackDriven.State lm im TM B G C O UM U P Rows Addr) :=
     ⟨(own bare).link_due, (own bare).link_clock, (own bare).ip_fits_link, (own bare).ip_clock⟩
   have wrap (ran : ∃ joined op frame, NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
         start.ifaceState.stack.last_now frame ∧
@@ -91,7 +92,7 @@ theorem native_transport_sent_exact
           udp_eth_step_sent_operations driver tcp udp step
         exact ⟨unit, written, prepared⟩
     obtain ⟨_, _, ready_⟩ := ready_
-    have sent : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp selected.concrete.ifaceState now
+    have sent : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp selected.concrete.ifaceState now
         selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
       (udp_step_with_preferred_turn (ready := start) isIp ready_).trans step
     cases isIp with

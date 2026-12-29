@@ -48,11 +48,11 @@ theorem quiet_calls {o : Offsets} {s : Settings} {x : List Step} (y : List Step)
 theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed untold) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨_, _, _, gone⟩ := public_net_calls_return start dial (.setIpAddrs (Slice.from [] (by scalar_tac))) (addressesSet_owned _ _ _ _)
+  obtain ⟨_, _, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, _, gone⟩ := public_net_calls_return start dial (.setIpAddrs (Slice.from [] (by scalar_tac))) (addressesSet_owned _ _ _)
   obtain ⟨_, _, poll⟩ := peer_poll_returns start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.nil _))) ⟨0#i64⟩
   obtain ⟨_, _, _, back⟩ := public_net_calls_return start
-    (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll) (.nil _)))) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+    (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll) (.nil _)))) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   obtain ⟨_, _, wake⟩ := public_net_calls_return start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll)
     (.cons (.setIpAddrs _ _ _ _ back) (.nil _))))) (.pollAt ⟨0#i64⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne

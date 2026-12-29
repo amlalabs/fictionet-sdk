@@ -9,6 +9,7 @@ with no time of its own, or none, so this holds at whatever time the call is mad
 reassembly keeps its deadline, and a message owed before stays owed or is dropped as the rules say. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -19,20 +20,20 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv}
 
 /-- The events `es` come next in the log of a call that leaves IP at `s` and that is made at `t`:
 they are at `t`, and a deadline that could be met before the call still can be. -/
 structure IpCalledInTime (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
-    (ctor : Whole.State → Prop) (s : StackDriven.IpState R MB) (l es : List IpNativeRoutedEv) (h : List IpEv)
+    (ctor : Whole.State → Prop) (s : StackDriven.IpState im) (l es : List IpNativeRoutedEv) (h : List IpEv)
     (t : Nat) : Prop where
   rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es) h
   «at» : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es
   onTime : OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t
 
 /-- Events that lead from one state of IP to another at `t` miss no deadline. -/
-theorem IpNativeUnifiedRel.calledInTime {s s' : StackDriven.IpState R MB} {es : List IpNativeRoutedEv}
+theorem IpNativeUnifiedRel.calledInTime {s s' : StackDriven.IpState im} {es : List IpNativeRoutedEv}
     {h' : List IpEv} {t : Nat} (before : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (after : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h')
     (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) : IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor s' l es h' t := by
@@ -42,7 +43,7 @@ theorem IpNativeUnifiedRel.calledInTime {s s' : StackDriven.IpState R MB} {es : 
   exact was.onTime is at_
 
 /-- What such a call logged is on the clock of the calls at `T`. -/
-theorem IpCalledInTime.stamped {s : StackDriven.IpState R MB} {es : List IpNativeRoutedEv} {T : U64}
+theorem IpCalledInTime.stamped {s : StackDriven.IpState im} {es : List IpNativeRoutedEv} {T : U64}
     (called : IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor s l es h ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l T)) :
     Stamped (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l T (l ++ es) :=
   ⟨es, rfl, called.at, called.onTime⟩
@@ -53,10 +54,10 @@ theorem ipNativeRouted_at_untimed {e : IpNativeRoutedEv} (untimed : ipNativeRout
   rw [List.mem_singleton.mp inside] at time
   exact absurd (untimed.symm.trans time) nofun
 
-variable {before out : stackOn! lm R MB}
+variable {before out : stackOn! lm im}
 
 theorem set_any_ip_inTime {on : Bool} (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.set_any_ip lm.mem before on = ok out) (t : Nat) :
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l [.evolved (.setting (.anyIp on (anyIpReadingOf before)))] h t := by
   have reached := rel
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached
@@ -64,7 +65,7 @@ theorem set_any_ip_inTime {on : Bool} (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6
 
 theorem set_reassembly_timeout_inTime {timeout : time.Duration} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (answer, out)) (t : Nat) :
+    (run : Stack.set_reassembly_timeout lm.mem im.mem before timeout = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
       (h ++ timeoutCalls (StackEffect.millis timeout) answer) t :=
@@ -72,28 +73,28 @@ theorem set_reassembly_timeout_inTime {timeout : time.Duration} {answer : Bool}
 
 theorem join_group4_inTime {group : U32} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.join_group4 lm.mem before group = ok (answer, out)) (t : Nat) :
+    (run : Stack.join_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       [.evolved (.setting (.group (groupCallOf (.join4 group) before out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .join4 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem leave_group4_inTime {group : U32} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.leave_group4 lm.mem before group = ok (answer, out)) (t : Nat) :
+    (run : Stack.leave_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       [.evolved (.setting (.group (groupCallOf (.leave4 group) before out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .leave4 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem join_group6_inTime {group : U128} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.join_group6 lm.mem before group = ok (answer, out)) (t : Nat) :
+    (run : Stack.join_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       [.evolved (.setting (.group (groupCallOf (.join6 group) before out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .join6 group) rel run) (ipNativeRouted_at_untimed rfl t)
 
 theorem leave_group6_inTime {group : U128} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.leave_group6 lm.mem before group = ok (answer, out)) (t : Nat) :
+    (run : Stack.leave_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       [.evolved (.setting (.group (groupCallOf (.leave6 group) before out answer)))] h t :=
   rel.calledInTime (ipNativeUnifiedRel_group (call := .leave6 group) rel run) (ipNativeRouted_at_untimed rfl t)
@@ -102,7 +103,7 @@ theorem leave_group6_inTime {group : U128} {answer : Bool}
 theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Array Cidr6 8#usize}
     {addrs6Len : Usize} {routing : given.Routing} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (answer, out)) :
+    (run : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (answer, out)) :
     ∃ keep4 keep6, IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       (if answer then (commitEvents before out keep4 keep6).map .evolved else []) h
       ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now) := by

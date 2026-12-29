@@ -5,6 +5,7 @@ import IpLayer.Top.Routed.PathsHop
 /-! Recording an actual selected IPv6 header refusal on the unified relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,11 +17,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem firstHop6_of_routed_header
     {c e4 e6 r4 r6 g4 g6 s q selected src dst hop tos}
-    (inv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (clean : IpNativeStaticRoutes6Clean r6 q.paths)
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (selected.map UScalar.bv))
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
@@ -49,23 +50,23 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
+    ∃ g, headerRefusal (ipLayer im) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
         IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  let sClear : StackDriven.IpState R MB :=
+  let sClear : StackDriven.IpState im :=
     { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
-  have headerClear : Host.header_for (ipMem R MB) sClear.host rq = ok (.Now hd) :=
+  have headerClear : Host.header_for (ipMem im) sClear.host rq = ok (.Now hd) :=
     (header_for_v6_eq_cleared s rq da destination).trans header
   obtain ⟨selected, refused6⟩ := atSt.sendView.unsent6_step atSt.inv.toEvolvedV6Only
     (fun longest chosen src tos => firstHop6_of_routed_header atSt.inv atSt.clean6 longest chosen)
@@ -113,14 +114,14 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
+    ∃ g, headerRefusal (ipLayer im) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
         IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)

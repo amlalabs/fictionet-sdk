@@ -61,7 +61,7 @@ theorem first_poll {frames : Step → List (List U8)}
     (port : at_.port ≠ 0#u16) (named : ∀ a, at_.address = some a → a = here) :
     ∃ (d : Dial) (step : Step) (seq : Nat), step.now = 0 ∧ d.remote = there ∧ isV6 d.source = false ∧
       valueOf d.source = 3221225985 ∧ ∃ frame ∈ frames step, CarriesSyn .Ip frame d.toFlow seq := by
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle at_ port named
+  obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle at_ port named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
@@ -98,7 +98,7 @@ theorem neverSends_refuted (sources : fictionet_layer_link.Sources) (ports : ent
 theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed stopsAt) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
@@ -119,7 +119,7 @@ theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entrop
 theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed asksTooMuch) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, _, dial, _, long, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨1000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨1000#i64⟩ said next ran) (.nil _)))
@@ -142,7 +142,7 @@ theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : en
     simp only [asksTooMuch]
     rw [ite_eq_right (by rw [now]; rintro ⟨_, no⟩; cases no)]
     exact List.mem_singleton.mpr rfl)
-  rw [made_mtu made bare.medium, bare.medium] at few
+  rw [made_mtu made long bare.medium, bare.medium] at few
   revert few; decide
 
 /-- The program named no source, so it has to be the host's own, and the SYN has to carry it. -/
@@ -258,7 +258,7 @@ theorem take_few (P : Prop) [Decidable P] (list : List (List U8)) : (if P then l
 theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed oneSyn) := by
   intro meets
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
@@ -289,7 +289,7 @@ theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
 theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed lateForEver) := by
   intro meets
-  obtain ⟨_, middle, start, h, _, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
   obtain ⟨said₃, next₃, ran₃⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)

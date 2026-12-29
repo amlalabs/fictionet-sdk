@@ -15,6 +15,7 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeReceive
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
@@ -26,7 +27,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
@@ -37,7 +38,7 @@ next frame of this exact native receive loop. -/
 structure ColdWildcardIngressLower (pack : LinkBundlePack linkBase mtu E)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
     (g4 : List U32) (g6 : List U128) (six : StartSix) (ctor : Whole.State → Prop)
-    (stack : stackOn! lm R MB) (linkLog : List E) (linkHistory : List PollLinkEv)
+    (stack : stackOn! lm im) (linkLog : List E) (linkHistory : List PollLinkEv)
     (ipLog : List IpNativeRoutedEv) (ipHistory : List IpEv) : Prop where
   link : pack.Rel₁ stack.link linkLog linkHistory
   ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor stack.ip ipLog ipHistory

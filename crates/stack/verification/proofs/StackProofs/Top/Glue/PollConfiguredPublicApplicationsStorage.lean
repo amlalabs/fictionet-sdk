@@ -6,6 +6,7 @@ The arenas, layers, socket set and state for borrowed `&mut [T]` slices and for 
 buffers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host
 open StackEffect.StorageSliceVec
@@ -19,7 +20,7 @@ namespace StackGlue.Poll
 
 section StandardStorageApplications
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 
 /-- Borrowed `&mut [T]` TCP arena bundle. -/
 abbrev AppBorrowTcpArenas :=
@@ -85,8 +86,8 @@ abbrev AppVecSockets :=
       (alloc.vec.Vec U8))) UdpAddresses
 
 /-- Owned `Vec<T>` egress state. -/
-abbrev AppVecState (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (D : Type) :=
-  EgressState lm R MB D Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec sockets.UdpEntry)
+abbrev AppVecState (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (D : Type) :=
+  EgressState lm im D Unit Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec sockets.UdpEntry)
     (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
     (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))

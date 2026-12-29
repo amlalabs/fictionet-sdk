@@ -14,6 +14,7 @@ longer one reaches neither IP nor the transports: on Ethernet Link's clock moves
 call, and the layers above are told that they may send. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 open StackDriven.Prepare (ipTakes ipLayer)
 open LinkLayerForm
@@ -26,10 +27,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem sync_link_due_unlimited {s s' : stackOn! lm R MB} (run : Stack.sync_link_due lm.mem s = ok s') :
-    Stack.sync_link_due lm.mem (unlimitedStack s) = ok (unlimitedStack s') ∧
+theorem sync_link_due_unlimited {s s' : stackOn! lm im} (run : Stack.sync_link_due lm.mem im.mem s = ok s') :
+    Stack.sync_link_due lm.mem im.mem (unlimitedStack s) = ok (unlimitedStack s') ∧
       s'.link = s.link ∧ s'.ip = s.ip ∧ s'.last_now = s.last_now := by
   rw [StackEffect.sync_link_due_eq] at run ⊢
   by_cases earlier : s.link.due < s.link.arp_due
@@ -41,17 +42,17 @@ theorem sync_link_due_unlimited {s s' : stackOn! lm R MB} (run : Stack.sync_link
     exact ⟨ite_eq_right earlier, rfl, rfl, rfl⟩
 
 /-- What a frame over the limit does. -/
-structure OverLimitDelivery {U : Type} (above : Upper U) (s : stackOn! lm R MB) (u : U) (s' : stackOn! lm R MB) (u' : U) : Prop where
+structure OverLimitDelivery {U : Type} (above : Upper U) (s : stackOn! lm im) (u : U) (s' : stackOn! lm im) (u' : U) : Prop where
   link : (s.link.medium = .Ip ∧ s'.link = s.link) ∨
     (s.link.medium = .Ethernet ∧ s'.link = LinkEffect.advancedLink s.link (Machines.callNow s.last_now))
-  ip : (ipLayer R MB).unblocked s.ip = ok s'.ip
+  ip : (ipLayer im).unblocked s.ip = ok s'.ip
   told : above.unblocked u = ok u'
-  due : Stack.sync_link_due lm.mem { s with link := s'.link, ip := s'.ip } = ok s'
+  due : Stack.sync_link_due lm.mem im.mem { s with link := s'.link, ip := s'.ip } = ok s'
 
-theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem above s u frame = ok (s', u')) :
+theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem above s u frame = ok (s', u')) :
     (frame.length ≤ s.link.receive_limit.val ∧ s'.link.receive_limit = s.link.receive_limit ∧
-        Stack.deliver_frame lm.mem above (unlimitedStack s) u frame = ok (unlimitedStack s', u')) ∨
+        Stack.deliver_frame lm.mem im.mem above (unlimitedStack s) u frame = ok (unlimitedStack s', u')) ∨
       (s.link.receive_limit.val < frame.length ∧ OverLimitDelivery above s u s' u') := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, arrived, run⟩ := Library.bind_ok_inv run
@@ -79,13 +80,13 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm R M
         (unlimitedStack s).link (unlimitedStack s).last_now { bytes := frame } = ok (answer, unboundedReceive link) :=
       compared
     suffices free : mid.link.receive_limit = s.link.receive_limit ∧ (match answer with
-        | .Done => Stack.link_took lm.mem above { unlimitedStack s with link := unboundedReceive link } u
+        | .Done => Stack.link_took lm.mem im.mem above { unlimitedStack s with link := unboundedReceive link } u
         | .Up packet => do
-          let (o, i, upper2) ← deliver_ip_packet above s.ip u s.last_now packet
+          let (o, i, upper2) ← deliver_ip_packet above im.mem s.ip u s.last_now packet
           match o with
           | none => ok ({ unlimitedStack s with link := unboundedReceive link, ip := i }, upper2)
           | some why =>
-            Stack.ip_refused lm.mem above { unlimitedStack s with link := unboundedReceive link, ip := i } upper2 s.last_now why
+            Stack.ip_refused lm.mem im.mem above { unlimitedStack s with link := unboundedReceive link, ip := i } upper2 s.last_now why
         | .Held => do
           let upper2 ← above.unblocked u
           ok ({ unlimitedStack s with link := unboundedReceive link }, upper2)
@@ -186,7 +187,7 @@ theorem configured_clock_step_with_arp_record {cfg : _root_.Link.Calls.Config} {
 
 /-- After a frame over the limit Link is at its history again, with nothing passed: the call's clock is past the
 one the history had reached. What Link logs there is normal and on that clock. -/
-theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s s' : stackOn! p.link p.R p.MB} {u u' : U}
+theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s s' : stackOn! p.link p.ip} {u u' : U}
     (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
     {link : p.link.State} (from_ : link = (unlimitedStack s).link ∨
       ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧

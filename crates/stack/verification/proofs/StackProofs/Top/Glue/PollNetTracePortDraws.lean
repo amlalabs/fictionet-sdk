@@ -17,6 +17,7 @@ once at most, and it has 2^70. So the next port can be drawn after any calls wit
 among them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open EntropyProofs
 
 set_option autoImplicit false
@@ -65,8 +66,8 @@ private theorem Drawn.draw {cx cx' : iface.context.Context} {draws : Nat} {port 
     omega
   · exact absurd word (moves _)
 
-private theorem configure_ports {R MB : Usize} {before after : ifaceOn! lm R MB} {addressing answer}
-    (run : iface.InterfaceOf.configure lm.mem before addressing = ok (answer, after)) : after.cx.ports = before.cx.ports := by
+private theorem configure_ports {im : IpMemory} {before after : ifaceOn! lm im} {addressing answer}
+    (run : iface.InterfaceOf.configure lm.mem im.mem before addressing = ok (answer, after)) : after.cx.ports = before.cx.ports := by
   unfold iface.InterfaceOf.configure at run
   obtain ⟨⟨done, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases done <;> (cases (Library.ok_pair_inj run).2; rfl)
@@ -109,7 +110,7 @@ private theorem PublicTrace.drawn (calls : PublicTrace p before after) :
 /-- A new network has drawn no port. -/
 private theorem PublicNetStart.drawn {state : p.State} (start : PublicNetStart p state) :
     Drawn state.ifaceState.cx.ports 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, ports, _, _, _, _, _, _, _, streams, fresh, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, ports, _, _, _, _, _, _, streams, fresh, _⟩ :=
     StackEffect.iface_new_some_iff.mp start.ifaceNew
   obtain ⟨first, news, good, zero⟩ := with_generator_spec _ _ () chacha20_computes start.ports.seed
   have same : first = ports := Library.ok_inj (news.symm.trans streams)

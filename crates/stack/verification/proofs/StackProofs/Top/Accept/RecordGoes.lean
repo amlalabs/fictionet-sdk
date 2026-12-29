@@ -29,7 +29,7 @@ theorem RecordsOf.ip_now (records : RecordsOf n m r) (holds : HoldsSettings s m)
   exact ⟨st, run.any_start, here⟩
 
 variable (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) {view : IpHostView}
-  (reads : IpReads (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip view)
+  (reads : IpReads (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip view)
 
 include reached records holds reads
 

@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollReassemblyDrop
 arbitrary static routes, default router, broadcast ties and Redirect state. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerFrontFitting
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
@@ -25,7 +26,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Postcondition of `v4.fragment` on `IpNativeRoutedInv` across all `68..65535`
 device MTUs, with the silent ends of reassemblies past their deadline (`pre`)
@@ -34,15 +35,15 @@ the reassembly timeout set now as its deadline. -/
 structure V4FragmentRoutedPost
     (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState)
+    (s : StackDriven.IpState im) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop where
-  run : v4.fragment (ipMem R MB) s now link p = ok (a, s')
+    (s' : StackDriven.IpState im) : Prop where
+  run : v4.fragment (ipMem im) s now link p = ok (a, s')
   not_refused : match (generalizing := false) a with | .Refused _ => False | _ => True
   limit_last : NoSweep6 st.q (Host.key4 (wire p.val)) t → s'.host.limit.last = s.host.limit.last
   after_pre : ∃ s1 q0 pre,
@@ -63,7 +64,7 @@ legacy IPv4 reassemblies and owed frames while emitting exact
 theorem v4_fragment_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.tried4 = r4) (hR6Eq : st.tried6 = r6)
@@ -90,7 +91,7 @@ theorem v4_fragment_routed
     (hsrc : h.source.val = v4Src (wire p.val))
     (hdst : h.destination.val = v4Dst (wire p.val)) :
     ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   let q := st.q
   have allowed := taken_source_route_allowed hot
   have hstep_drop_frag : ∀ (q' : Whole.State),

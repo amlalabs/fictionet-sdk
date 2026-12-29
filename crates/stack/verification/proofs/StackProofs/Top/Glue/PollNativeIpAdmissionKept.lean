@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 /-! The two ways of a branch. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -16,8 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
-  {ip done : StackEffect.StackIp R MB}
+variable {im : IpMemory} {call : IpCallAt im} {host after : StackDifftest.StackHost im}
+  {ip done : StackEffect.StackIp im}
 
 /-- The two ways of a branch. -/
 theorem branch_inv {α : Type} {c : Prop} [Decidable c] {yes no answer : Result α}

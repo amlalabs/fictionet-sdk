@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 /-! Actual address and route configuration on the unified routed relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerV4 IpLayerV6 IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -25,10 +26,10 @@ namespace StackGlue.Poll
 
 section UnifiedIpCoreOps
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP's clock reaches the time of a call: one event, which ages the learned path MTUs. -/
-theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before : stackOn! lm R MB}
+theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before : stackOn! lm im}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     ∃ keep4 keep6 q, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (clocked before).ip
       (l ++ [.evolved (.normal (.age (clocked before).ip.host.now.val keep4 keep6))]) h { st with q := q } := by
@@ -54,12 +55,12 @@ Redirect's path alone. -/
 theorem IpNativeUnifiedAt.commit_staged
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st)
     (stages : NativeStackConfigureStages before addrs4 addrs4Len addrs6 addrs6Len routing out) :
     let change := commitOf before out
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor
@@ -114,13 +115,13 @@ theorem IpNativeUnifiedAt.commit_staged
 theorem ipNativeUnifiedRel_configure_commit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {l : List IpNativeRoutedEv} {h : List IpEv}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
+    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     ∃ keep4 keep6,
-      IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor out.ip
+      IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor out.ip
         (l ++ (commitEvents before out keep4 keep6).map .evolved) h ∧
       (assignedFrom before.ip.host.six 0 = [] → assignedFrom out.ip.host.six 0 = []) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
@@ -134,9 +135,9 @@ theorem ipNativeUnifiedRel_configure_commit
 theorem ipNativeUnifiedRel_commitReadback
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
-    IpNativeLiveBounds ip ∧ ∃ frames, IpLayerQueue.Owes (ipMem R MB) ip.host.icmp frames := by
+    IpNativeLiveBounds ip ∧ ∃ frames, IpLayerQueue.Owes (ipMem im) ip.host.icmp frames := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
   exact ⟨atSt.inv.nativeBounds, st.q.owed, atSt.inv.owed⟩
 

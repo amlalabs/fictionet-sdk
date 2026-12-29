@@ -1,12 +1,13 @@
 import StackProofs.Acceptance.OnMemory
-import FictionetStack.Groups.IpArena
+import StackProofs.Lemmas.ArenaData
+import StackProofs.Lemmas.StackMemory
 import FictionetLayerIp.Groups.routes_ROUTES
 import CoreProofs.Effect.Entropy.Ipv4IdKeyIntoKey
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
-import IpLayer.Lemmas.LimitsValid
 
 open Aeneas Aeneas.Std Result ControlFlow Error
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -15,71 +16,30 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackEffect
 
-abbrev StackIpArenas (R MB : Usize) :=
-  fictionet_layer_ip.memory.Arenas (IpArena R MB)
-    (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-    (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-    (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 16#usize)
-    (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
-
-/-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
-def stackIpArenas (R MB : Usize) : StackIpArenas R MB :=
-  { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
-    addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
-    routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
-    routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
-    slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-    reassembly := Std.Array.repeat R 0#u8
-    messages := Std.Array.repeat 16#usize fictionet_layer_ip.icmp.NO_MESSAGE
-    message_bytes := Std.Array.repeat MB 0#u8
-    path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
-    path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
-
 /-- The settings `ip_layer` gives IP: `Config::new`, with the key of the IPv4 Identifications. -/
 def keyedIpConfig (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) : Result fictionet_layer_ip.Config := do
   let config ← fictionet_layer_ip.Config.new mtu
   ok { config with ipv4_id_key := ipv4Key }
 
-/-- A successful IP constructor uses the limits computed from its configured arenas. -/
-theorem ip_layer_some_limits {R MB mtu : Usize} {ipv4Key : Std.Array U8 32#usize} {ip : StackIp R MB}
-    (run : ip_layer R MB mtu ipv4Key = ok (some ip)) :
-    ∃ limits config,
-      ip_limits R MB = ok limits ∧
-      fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
-      keyedIpConfig mtu ipv4Key = ok config ∧
-      fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) = ok (some ip) := by
+/-- A layer that `ip_layer` made is `Ip::new`'s, on the arenas given and with what the stack asks for on them. -/
+theorem ip_layer_some_limits {im : IpMemory} {ipArenas : im.Arenas} {mtu : Usize} {ipv4Key : Std.Array U8 32#usize}
+    {ip : StackIp im} (run : ip_layer im.mem ipArenas mtu ipv4Key = ok (some ip)) :
+    ∃ limits config, StackDifftest.ArenaLimits ipArenas limits ∧ keyedIpConfig mtu ipv4Key = ok config ∧
+      fictionet_layer_ip.Ip.new im.mem config limits ipArenas = ok (some ip) := by
+  obtain ⟨octets, _, reassembly, _⟩ := im.reassemblyLaw ipArenas.reassembly
+  obtain ⟨places, _, messages, _⟩ := im.messagesLaw ipArenas.messages
+  obtain ⟨limits, limitsRun, asked⟩ := StackDifftest.ip_limits_val ipArenas reassembly messages
   unfold ip_layer at run
-  rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨limits, hlimits, run⟩ := run
-  simp only at run
-  rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨plain, hplain, run⟩ := run
-  let config : fictionet_layer_ip.Config := { plain with ipv4_id_key := ipv4Key }
-  have hconfig : keyedIpConfig mtu ipv4Key = ok config := by
-    unfold keyedIpConfig
-    rw [hplain, Std.bind_ok]
-  have hnew : fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) =
-      ok (some ip) := by simpa [stackIpArenas, stackMem, config] using run
-  have hmtu : config.mtu = mtu := by
-    unfold fictionet_layer_ip.Config.new at hplain
-    obtain rfl := Result.ok_injective hplain
-    rfl
-  cases IpEffect.ip_new_to_run _ _ _ _ _ hnew with
-  | created valid =>
-    rw [hmtu] at valid
-    obtain ⟨_, _, _, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
-    exact ⟨limits, config, hlimits, lok.reassemblesCall, hconfig, hnew⟩
+  simp only [reassembly, messages, limitsRun, Std.bind_ok] at run
+  obtain ⟨config, configRun, run⟩ := Library.bind_ok_inv run
+  exact ⟨limits, _, asked, by rw [keyedIpConfig, configRun, Std.bind_ok], run⟩
 
 theorem new_eq
-  (R MB : Usize) (arenas : lm.Arenas)
+  (im : IpMemory) (arenas : lm.Arenas) (ipArenas : im.Arenas)
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
   (mtu : Std.Usize) (sources : fictionet_layer_link.Sources) (ipv4_ids : fictionet_core.entropy.Ipv4IdKey)
   (initial_now_ms : Std.U64) :
-    Stack.new R MB lm.mem arenas medium address mtu sources ipv4_ids initial_now_ms = (
+    Stack.new lm.mem im.mem arenas ipArenas medium address mtu sources ipv4_ids initial_now_ms = (
   do
     let i ← fictionet_layer_link.MAX_DEVICE_MTU
     let i1 ← lift (UScalar.cast .Usize i)
@@ -91,7 +51,7 @@ theorem new_eq
       match o with
       | none => ok none
       | some link =>
-        let o1 ← ip_layer R MB mtu ipv4_ids.seed
+        let o1 ← ip_layer im.mem ipArenas mtu ipv4_ids.seed
         match o1 with
         | none => ok none
         | some ip =>
@@ -99,7 +59,7 @@ theorem new_eq
           let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
           let (_, stack) ←
             Stack.configure
-              lm.mem {
+              lm.mem im.mem {
                 last_now := 0#u64,
                 link_due := core.num.U64.MAX,
                 config_gen := 1#u64,
@@ -120,8 +80,10 @@ theorem new_eq
           ok (some { stack with last_now := initial_now_ms, link := link1 })) := by
   unfold Stack.new
   simp only [CoreEffect.Entropy.ipv4_id_key_into_key_eq, Std.bind_ok]
-  congr! 12
-  funext _ made _ _
-  cases made <;> rfl
+  congr! 8
+  funext link
+  cases link
+  · rfl
+  · exact congrArg (Std.bind _) (funext fun | none | some _ => rfl)
 
 end StackEffect

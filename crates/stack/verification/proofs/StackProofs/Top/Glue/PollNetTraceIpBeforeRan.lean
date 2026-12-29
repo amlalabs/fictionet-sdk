@@ -17,16 +17,16 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Input" => PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr
+local notation "Input" => PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr
 
 theorem routes_keep_medium {timed cfg : p.Iface}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
+    (run : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     cfg.stack.link.medium = timed.stack.link.medium := by
   cases owed : timed.changed with
   | false => rw [owed] at run; rw [← Library.ok_inj run]
   | true =>
     rw [owed] at run
-    change iface.InterfaceOf.routes_due p.link.mem timed = ok cfg at run
+    change iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed = ok cfg at run
     unfold iface.InterfaceOf.routes_due at run
     obtain ⟨⟨accepted, _⟩, configured, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
@@ -38,10 +38,10 @@ theorem routes_keep_medium {timed cfg : p.Iface}
 private theorem plain_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets} {isIp : Bool} {input : Input}
     (medium : isIp = isIpMediumBool cfg.stack.link.medium)
     (run : (do
-      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp cfg set
-      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false p.link.mem p.driver p.tcp p.udp
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp cfg set
+      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false p.link.mem p.ip.mem p.driver p.tcp p.udp
         state eff dev sockets
-      let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp state sockets
+      let (udpEmpty, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp state sockets
       ok (⟨⟨state, dev, sockets⟩, eff, isIp, received, udpEmpty⟩ : Input)) = ok input) :
     ∃ steps, ReceiveSteps p cfg eff dev set false input steps ∧
       IpCallsRan (ipCallsOf steps) cfg.stack.ip input.state.ifaceState.stack.ip := by
@@ -63,14 +63,14 @@ private theorem plain_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {se
 /-- The branch of a socket that acquires its address. -/
 private theorem acquiring_branch_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {input : Input}
     (run : (do
-      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp cfg first
-      let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp state sockets
-      let stack ← Stack.set_acquiring4 p.link.mem state.stack active
-      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames false true p.link.mem p.driver p.tcp p.udp
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp cfg first
+      let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp state sockets
+      let stack ← Stack.set_acquiring4 p.link.mem p.ip.mem state.stack active
+      let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames false true p.link.mem p.ip.mem p.driver p.tcp p.udp
         { state with stack } eff dev sockets
-      let stack ← Stack.set_acquiring4 p.link.mem state.stack false
-      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp { state with stack } sockets
-      let isIp ← Stack.is_ip_medium p.link.mem state.stack
+      let stack ← Stack.set_acquiring4 p.link.mem p.ip.mem state.stack false
+      let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp { state with stack } sockets
+      let isIp ← Stack.is_ip_medium p.link.mem p.ip.mem state.stack
       ok (⟨⟨state, dev, sockets⟩, eff, isIp, received, false⟩ : Input)) = ok input) :
     ∃ steps, ReceiveSteps p cfg eff dev first true input steps ∧
       IpCallsRan (ipCallsOf steps) cfg.stack.ip input.state.ifaceState.stack.ip := by
@@ -98,8 +98,8 @@ private theorem acquiring_branch_steps {cfg : p.Iface} {eff : time.Instant} {dev
 theorem poll_before_egress_steps {start : p.State} {timestamp : time.Instant} {input : Input}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) :
     ∃ eff timed cfg acquiring first steps,
-      iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed) ∧
-      (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg ∧
+      iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
+      (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg ∧
       EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ ReceiveSteps p cfg eff start.dev first acquiring input steps ∧
       IpCallsRan (ipCallsOf steps) cfg.stack.ip input.state.ifaceState.stack.ip := by
   unfold pollBeforeEgress at run

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 /-! A native configuration keeps the evolved IP invariant, at the state the change gives. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -15,13 +16,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A configuration the native host accepts, from the clock it reached, fits the state before it and keeps the
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
 theorem IpEvolvedInv.commit
-    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {base c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

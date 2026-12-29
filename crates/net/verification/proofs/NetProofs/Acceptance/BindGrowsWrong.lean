@@ -31,18 +31,18 @@ private def noUdp : NetLimits := { few with udp := { few.udp with sockets := 0#u
 
 private theorem no_udp_good : Good noUdp := by
   refine ⟨few_good.1, ?_, ?_⟩
-  · unfold Fits noticesFor neighboursFor noUdp few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor noUdp few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
   · unfold RowsNumbered sizesOf noUdp few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
 
 /-- A network with no row for a UDP socket. -/
 private theorem without_udp (right : NewNetworkMeets native.{1}) :
-    ∃ n : NetOf (heapOf false R0 M0 (quiet (bareCaps 1500#usize)) counted_grows), Reached n ∧
+    ∃ n : NetOf (heapOf false (quiet (bareCaps 1500#usize)) counted_grows), Reached n ∧
       n.sockets.udp.entries.written.slice.val = [] ∧
       n.sockets.udp.queue_entries.val = 2 ∧ n.sockets.udp.queue_bytes.val = 1500 := by
-  obtain ⟨_, _, _, -, logged, told, starts⟩ := right.build R0 M0 (quiet (bareCaps 1500#usize)) generous _
+  obtain ⟨_, _, _, -, logged, told, starts⟩ := right.build (quiet (bareCaps 1500#usize)) generous _
     generous_keeps counted counted_grows (limited noUdp) nothing (0, 0) false _ rfl ⟨0#i64⟩
   obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare no_udp_good (none_refused logged)
-  obtain ⟨_, memory, -, new, -, start, asked⟩ := starts net rfl
+  obtain ⟨_, _, memory, -, -, new, -, start, asked⟩ := starts net rfl
   obtain ⟨_, reached, -⟩ := public_net_udp_rows_fit start (.nil _)
   have table := NetCalls.udp_table_of reached
   refine ⟨net, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, ?_, ?_⟩

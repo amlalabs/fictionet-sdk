@@ -11,6 +11,7 @@ import LayerJoin.ChainIngress
 /-! # The octets native `emit_link` and `emit_ip` write -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackDriven.Prepare (ipTakes)
 
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Opening `start..stop` of a buffer and writing as many octets back. -/
 private theorem open_range (out : Slice U8) {start stop : Usize}
@@ -51,19 +52,19 @@ private theorem open_prefix (out : Slice U8) {stop : Usize} (fits : stop.val ≤
     rw [write, Machines.Calls.setSlice_eq (by omega), same, Nat.zero_add, List.take_zero, List.nil_append]
 
 /-- `sync_link_due` writes only the cached Link deadline. -/
-private theorem settled_stack {s out : stackOn! lm R MB} {link} {ip : StackEffect.StackIp R MB}
-    (run : Stack.sync_link_due lm.mem { s with link, ip } = ok out) :
+private theorem settled_stack {s out : stackOn! lm im} {link} {ip : StackEffect.StackIp im}
+    (run : Stack.sync_link_due lm.mem im.mem { s with link, ip } = ok out) :
     out.link = link ∧ out.ip = ip ∧ out = { s with link := out.link, ip := out.ip, link_due := out.link_due } := by
   rw [StackEffect.sync_link_due_eq] at run
   split at run <;> (cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩)
 
 /-- Link writes its frame at the front of the buffer. -/
-theorem emit_link_written {s out : stackOn! lm R MB} {len : Usize} {buf bytes : Slice U8}
+theorem emit_link_written {s out : stackOn! lm im} {len : Usize} {buf bytes : Slice U8}
     (enough : len.val ≤ buf.length)
-    (run : tx.Stack.emit_link lm.mem s { len, frame_len := len } buf = ok (out, bytes)) :
+    (run : tx.Stack.emit_link lm.mem im.mem s { len, frame_len := len } buf = ok (out, bytes)) :
     ∃ body wire : Slice U8, body.val = buf.val.take len.val ∧
       lm.takes.LayerInst.emit s.link s.last_now body = ok (out.link, wire) ∧
-      (ipTakes R MB).LayerInst.lower_progress s.ip = ok out.ip ∧
+      (ipTakes im).LayerInst.lower_progress s.ip = ok out.ip ∧
       (wire.length = len.val → bytes.val = wire.val ++ buf.val.drop len.val) ∧
       out = { s with link := out.link, ip := out.ip, link_due := out.link_due } := by
   have fits : len ≤ buf.len := enough
@@ -81,13 +82,13 @@ theorem emit_link_written {s out : stackOn! lm R MB} {len : Usize} {buf bytes : 
   exact ⟨body, wire, bodyVal, by rw [linkEq]; exact emitted, by rw [ipEq]; exact progress, wrote wire, frame⟩
 
 /-- IP writes the packet, and Link wraps everything before the padding. -/
-theorem emit_ip_written {s out : stackOn! lm R MB} {plan : tx.IpOnlyPlan} {buf bytes : Slice U8}
+theorem emit_ip_written {s out : stackOn! lm im} {plan : tx.IpOnlyPlan} {buf bytes : Slice U8}
     (ordered : plan.link_len.val ≤ plan.total.val) (fits : plan.total.val ≤ plan.frame_len.val)
     (enough : plan.frame_len.val ≤ buf.length)
-    (run : tx.Stack.emit_ip lm.mem s plan buf = ok (out, bytes)) :
+    (run : tx.Stack.emit_ip lm.mem im.mem s plan buf = ok (out, bytes)) :
     ∃ body packet framed wire : Slice U8,
       body.val = (buf.val.take plan.total.val).drop plan.link_len.val ∧
-      (ipTakes R MB).LayerInst.emit s.ip s.last_now body = ok (out.ip, packet) ∧
+      (ipTakes im).LayerInst.emit s.ip s.last_now body = ok (out.ip, packet) ∧
       packet.length = plan.total.val - plan.link_len.val ∧
       framed.val = buf.val.take plan.link_len.val ++ packet.val ∧
       lm.takes.LayerInst.wrap s.link s.last_now plan.request framed = ok (out.link, wire) ∧

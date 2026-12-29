@@ -10,6 +10,7 @@ where the row was in TIME-WAIT after the first OPEN (`ListenAborts`), and `conne
 nothing else. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 open fictionet_interface_streams.tcp (TcpHostCall)
 open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer opensCall)
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem TcpUnopened.numbers {asks : TcpHostCall → Prop} {slot : Usize} {aborts : Prop}
     {c : TcpSettleCall × TcpSettleAnswer} (unopened : TcpUnopened asks slot aborts c) {opens : Usize → Prop} : NumbersWithin opens c.1 c.2 := by
@@ -86,9 +87,9 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
       ⟨fun c mem => ⟨_, row, (unopened c mem).mono (fun _ is => by rw [is]; rfl) False.elim⟩,
         fun c mem => ⟨_, row, (again c mem).mono (fun _ is => by rw [is]; rfl) (⟨_, _, _, _, first, ·⟩)⟩⟩⟩
 
-theorem public_tcp_connect_err_calls {i i' : ifaceOn! lm R MB} {remote : addresses.Endpoint}
+theorem public_tcp_connect_err_calls {i i' : ifaceOn! lm im} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {error}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts handle i remote endpoint = ok (.Err error, ts', i'))
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts handle i remote endpoint = ok (.Err error, ts', i'))
     (named : tcpConnectCalls tcp ts handle i.cx i.stack remote endpoint = ok calls) :
     ∃ es es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es ∧
       TcpTableAfter tcp ts es calls ts' es' ∧

@@ -20,6 +20,7 @@ were, and no handle names a row that its socket left (`leaving_apart`). `remove_
 and set both marks. A new socket set has no such row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 open StackGlue.Poll StackEffect.Kept
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
@@ -71,8 +72,8 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.call (kept : TcpLeavingKept tcp one
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans slot.choose_spec.2.2))
     exact ⟨old, held, reads.state.symm.trans over.1, (reads.reset quiet).symm.trans over.2⟩
 
-theorem connect_touched {R MB : Usize} {i i' : ifaceOn! lm R MB} {remote endpoint}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem one handle i remote endpoint = ok (.Ok (), two, i')) :
+theorem connect_touched {im : IpMemory} {i i' : ifaceOn! lm im} {remote endpoint}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem one handle i remote endpoint = ok (.Ok (), two, i')) :
     two.touched = true := by
   generalize said : core.result.Result.Ok () = answer at run
   cases StackEffect.tcpSockets_connect_ran run with

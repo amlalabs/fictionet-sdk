@@ -8,6 +8,7 @@ A poll moves the stack's clock once, in its first step. Every call of IP it list
 that step left, and the poll returns the stack with that clock. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,13 +18,13 @@ namespace StackGlue.Poll
 
 section Parts
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The configure an interface owes leaves the stack's clock. -/
-theorem routes_keep_clock {timed cfg : ifaceOn! lm R MB}
-    (owed : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg)
+theorem routes_keep_clock {timed cfg : ifaceOn! lm im}
+    (owed : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg)
     (ready : LowerStackReady timed.stack) :
     LowerStackReady cfg.stack ∧ cfg.stack.last_now = timed.stack.last_now := by
   split at owed
@@ -32,14 +33,14 @@ theorem routes_keep_clock {timed cfg : ifaceOn! lm R MB}
   · cases Library.ok_inj owed; exact ⟨ready, rfl⟩
 
 /-- `set_acquiring4`, when the poll calls it, leaves the stack's clock. -/
-theorem acquiring_keeps_clock {acquiring on : Bool} {s out : stackOn! lm R MB}
-    (ran : (if acquiring then Stack.set_acquiring4 lm.mem s on else ok s) = ok out) (ready : LowerStackReady s) :
+theorem acquiring_keeps_clock {acquiring on : Bool} {s out : stackOn! lm im}
+    (ran : (if acquiring then Stack.set_acquiring4 lm.mem im.mem s on else ok s) = ok out) (ready : LowerStackReady s) :
     LowerStackReady out ∧ out.last_now = s.last_now := by
   split at ran
   · exact set_acquiring4_keeps_ready ran ready
   · cases Library.ok_inj ran; exact ⟨ready, rfl⟩
 
-theorem StandaloneEgressEntry.keeps_clock {cfg final : ifaceOn! lm R MB}
+theorem StandaloneEgressEntry.keeps_clock {cfg final : ifaceOn! lm im}
     {before synced last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (entered : StandaloneEgressEntry tcp udp cfg before synced final last) (ready : LowerStackReady cfg.stack) :
     LowerStackReady final.stack ∧ final.stack.last_now = cfg.stack.last_now := by
@@ -54,7 +55,7 @@ theorem StandaloneEgressEntry.keeps_clock {cfg final : ifaceOn! lm R MB}
     obtain ⟨kept, clock, _⟩ := pull_phase_keeps_ready tcp udp pull ready
     exact ⟨kept, clock⟩
 
-theorem IngressSingleEntry.keeps_clock {cfg ready_ : ifaceOn! lm R MB} {acquiring active : Bool}
+theorem IngressSingleEntry.keeps_clock {cfg ready_ : ifaceOn! lm im} {acquiring active : Bool}
     {before last : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (entered : IngressSingleEntry tcp udp cfg before acquiring active ready_ last) (ready : LowerStackReady cfg.stack) :
     LowerStackReady ready_.stack ∧ ready_.stack.last_now = cfg.stack.last_now := by
@@ -70,7 +71,7 @@ theorem IngressSingleEntry.keeps_clock {cfg ready_ : ifaceOn! lm R MB} {acquirin
     exact ⟨kept, clock⟩
 
 theorem IngressSingleReceive.keeps_clock {acquiring active : Bool} {eff : time.Instant}
-    {ready_ out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr} {frame : Option (Slice U8)}
+    {ready_ out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {frame : Option (Slice U8)}
     {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive driver tcp udp acquiring active eff ready_ frame answer out)
     (ready : LowerStackReady ready_.ifaceState.stack) :
@@ -88,7 +89,7 @@ end Parts
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
+local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
 theorem RoutesSteps.clocked {timed cfg : p.Iface} {steps : Steps} (made : RoutesSteps p timed cfg steps) :
     IpCallsAt timed.stack.last_now (ipCallsOf steps) := by
@@ -98,14 +99,14 @@ theorem RoutesSteps.clocked {timed cfg : p.Iface} {steps : Steps} (made : Routes
     exact .step (.cons rfl (.none _)) .noSteps
   · rw [made]; exact .noSteps
 
-theorem acquiringStep_clocked (on : Bool) (before after : stackOn! p.link p.R p.MB) {rest : Steps} {tick : U64}
+theorem acquiringStep_clocked (on : Bool) (before after : stackOn! p.link p.ip) {rest : Steps} {tick : U64}
     (same : before.last_now = tick) (then_ : IpCallsAt tick (ipCallsOf rest)) :
     IpCallsAt tick (ipCallsOf (acquiringStep p on before after :: rest)) :=
   IpCallsAt.step (kind := .acquiring on) (.cons same (.none _)) then_
 
 /-- A frame taken in, on either medium and while an address is being acquired or not, leaves the stack
 ready and its clock where it was. -/
-theorem delivered_keeps_clock (isIp acquiring : Bool) {st st' : stackOn! p.link p.R p.MB} {ss ss' : p.Sockets} {frame : Slice U8}
+theorem delivered_keeps_clock (isIp acquiring : Bool) {st st' : stackOn! p.link p.ip} {ss ss' : p.Sockets} {frame : Slice U8}
     (delivered : deliverForBranch isIp acquiring p.tcp p.udp st ss frame = ok (st', ss')) (ready : LowerStackReady st) :
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   unfold deliverForBranch at delivered
@@ -128,7 +129,7 @@ theorem FrameSteps.clocked {isIp acquiring : Bool} {eff : time.Instant} {s : p.S
 /-- The frames of a poll and the pulls around them: every call is given the clock they began with, and
 they leave it. -/
 theorem ReceiveSteps.clocked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
-    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {steps : Steps}
+    {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {steps : Steps}
     (made : ReceiveSteps p cfg eff dev first acquiring input steps) (ready : LowerStackReady cfg.stack) :
     IpCallsAt cfg.stack.last_now (ipCallsOf steps) ∧ LowerStackReady input.state.ifaceState.stack ∧
       input.state.ifaceState.stack.last_now = cfg.stack.last_now := by
@@ -178,10 +179,10 @@ theorem SingleFrameSteps.clocked {acquiring active : Bool} {eff : time.Instant} 
 that clock. -/
 theorem PollSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
     (made : PollSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
-    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed) ∧
+    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
       ∀ (answer : iface.PollResult) (out : p.State),
-        iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+        iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
           ok (answer, out.toTuple) → out.ifaceState.stack.last_now = timed.stack.last_now := by
   obtain ⟨eff, timed, cfg, acquiring, first, input, routes, receive, egress, advance, owed, _, before, a, b, c, rfl⟩ :=
     made
@@ -202,10 +203,10 @@ theorem PollSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : 
 /-- **`poll_egress`**, the same. -/
 theorem PollEgressSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
     (made : PollEgressSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
-    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed) ∧
+    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
       ∀ (answer : iface.PollResult) (out : p.State),
-        iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+        iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
           ok (answer, out.toTuple) → out.ifaceState.stack.last_now = timed.stack.last_now := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer', out', acquiring, first, routes, pull,
     egress, run, _, a, b, c, rfl⟩ := made
@@ -229,10 +230,10 @@ theorem PollEgressSteps.clocked {start : p.State} {timestamp : time.Instant} {st
 /-- **`poll_ingress_single`**, the same. -/
 theorem PollIngressSingleSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
     (made : PollIngressSingleSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
-    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed) ∧
+    ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
       ∀ (answer : iface.PollIngressSingleResult) (out : p.State),
-        iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
+        iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
           start.sockets = ok (answer, out.toTuple) → out.ifaceState.stack.last_now = timed.stack.last_now := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready_, frame, answer', out', first, routes, pull, single, run, _, a, b, c,
     rfl⟩ := made

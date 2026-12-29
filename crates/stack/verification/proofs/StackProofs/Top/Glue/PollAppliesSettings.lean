@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 `changed` says that `set_routes` gave settings that no poll has applied yet. Every poll applies them first. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,13 +15,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-private theorem begun_applied {timed cfg : ifaceOn! lm R MB}
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg) : cfg.changed = false := by
+private theorem begun_applied {timed cfg : ifaceOn! lm im}
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) : cfg.changed = false := by
   cases waits : timed.changed with
   | false => rw [waits] at routes; cases Library.ok_inj routes; exact waits
   | true =>
@@ -30,7 +31,7 @@ private theorem begun_applied {timed cfg : ifaceOn! lm R MB}
     rfl
 
 theorem public_poll_egress_applies {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) : out.ifaceState.changed = false := by
   obtain ⟨_, _, _, _, _, _, _, _, _, native⟩ := (standalone_egress_run_iff driver tcp udp).mp run
   rw [native.final]
@@ -39,7 +40,7 @@ theorem public_poll_egress_applies {start out : State} {timestamp : time.Instant
   | matched _ pull | regular _ _ _ pull | acquiring _ _ _ _ _ pull _ => exact (pull_phase_keeps_installed_routes tcp udp pull).2.2
 
 theorem public_poll_ingress_single_applies {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) : out.ifaceState.changed = false := by
   obtain ⟨_, _, _, _, _, ready, _, native⟩ := ingress_single_run_iff.mp run
   have entered : ready.ifaceState.changed = false := by

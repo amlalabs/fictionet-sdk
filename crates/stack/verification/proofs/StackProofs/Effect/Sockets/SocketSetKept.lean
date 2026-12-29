@@ -23,6 +23,7 @@ a set whose TCP table keeps the one it had. The calls on a TCP socket go through
 calls write the UDP table, a field beside the TCP table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -83,16 +84,16 @@ theorem unblocked_cold_leaves (kept : TableKept tcp N ss.tcp) :
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine unblocked_cold_leaves ?_); table_same)
 
 /-- `sync_sockets_slow` gives the sockets the stack's addresses, sizes and MTU. -/
-theorem sync_sockets_slow_leaves {R MB : Usize} {x1 : ifaceOn! lm R MB} (kept : TableKept tcp N ss.tcp) :
-    Answers (iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp x1 ss) (fun r => TableKept tcp N r.tcp) := by
+theorem sync_sockets_slow_leaves {im : IpMemory} {x1 : ifaceOn! lm im} (kept : TableKept tcp N ss.tcp) :
+    Answers (iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp x1 ss) (fun r => TableKept tcp N r.tcp) := by
   unfold iface.InterfaceOf.sync_sockets_slow
   table_run tcp N
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine sync_sockets_slow_leaves ?_); table_same)
 
 /-- `sync_sockets`. -/
-theorem sync_sockets_leaves {R MB : Usize} {x1 : ifaceOn! lm R MB} (kept : TableKept tcp N ss.tcp) :
-    Answers (iface.InterfaceOf.sync_sockets lm.mem tcp udp x1 ss) (fun r => TableKept tcp N r.tcp) := by
+theorem sync_sockets_leaves {im : IpMemory} {x1 : ifaceOn! lm im} (kept : TableKept tcp N ss.tcp) :
+    Answers (iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp x1 ss) (fun r => TableKept tcp N r.tcp) := by
   unfold iface.InterfaceOf.sync_sockets
   table_run tcp N
 
@@ -131,9 +132,9 @@ theorem end_ipv4_bootstrap_leaves {x1} (kept : TableKept tcp N ss.tcp) :
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine end_ipv4_bootstrap_leaves ?_); table_same)
 
 /-- `learn_neighbour4` tells the sockets that they may send, which marks TCP's table. -/
-theorem learn_neighbour4_leaves {R MB : Usize} {stack next : stackOn! lm R MB}
+theorem learn_neighbour4_leaves {im : IpMemory} {stack next : stackOn! lm im}
     {told : sockets.SocketSet TM UM TE B G C O UE U P D A} {address : U32} {link : Std.Array U8 6#usize}
-    (ran : Stack.learn_neighbour4 lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stack ss address link =
+    (ran : Stack.learn_neighbour4 lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) stack ss address link =
       ok (next, told)) : TableKept tcp ss.tcp told.tcp := by
   obtain ⟨_, _, _, -, -, heard, -⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran heard

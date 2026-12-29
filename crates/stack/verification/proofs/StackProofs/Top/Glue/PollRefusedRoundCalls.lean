@@ -8,6 +8,7 @@ Every native round has its `EgressRoundAnswered`, and none of its device calls i
 exactly when that says no step answered Full. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -15,17 +16,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- What a round leaves, with this list beside the device. -/
 abbrev EgressAdvance.recorded (entries : List (PublicDeviceEntry D)) : EgressAdvance State →
-    EgressAdvance (EgressState lm R MB (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
+    EgressAdvance (EgressState lm im (D × List (PublicDeviceEntry D)) TM UM TE UE B G C O U P Rows Addr)
   | .next state changed => .next (state.recorded entries) changed
   | .stop state changed ended => .stop (state.recorded entries) changed ended
 

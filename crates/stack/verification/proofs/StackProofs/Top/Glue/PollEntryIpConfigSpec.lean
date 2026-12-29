@@ -6,6 +6,7 @@ import IpLayer.Top.Inv.AddrFrame
 between them each call changes the native state only (`IpConfigMode`, `IpConfigRel`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -49,36 +50,36 @@ def ipConfigRfc (hosts : Whole.Hosts) (ch : Whole.Choices) :
   Defers | .normal e => (Whole.wholeAnyIds4 hosts ch).Defers e | _ => False
   Waits | .normal d, .normal e => (Whole.wholeAnyIds4 hosts ch).Waits d e | _, _ => False
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Two-mode invariant: `.stable` carries full `IpControlAt` at the live config;
 `.staged` preserves the pre-change `baseAt` witness for preceding history
 together with `IpConfigStable`, `IpLiveBounds`, and `Owes` on `ip.host.icmp`. -/
 inductive IpConfigMode (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
-    (ip : StackDriven.IpState R MB) (log : List Whole.Ev)
+    (ip : StackDriven.IpState im) (log : List Whole.Ev)
     (calls : List IpControlEv) (q : Whole.State) (liveOwed : List StackBoundary.Frame) : Prop where
   | stable (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
       (atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip log calls q) (owedEq : liveOwed = q.owed)
   | staged (baseC : Config) (baseE4 : List Cidr4) (baseE6 : Addresses6)
-      (g4 : List U32) (g6 : List U128) (baseIp : StackDriven.IpState R MB)
+      (g4 : List U32) (g6 : List U128) (baseIp : StackDriven.IpState im)
       (baseAt : IpControlAt hosts baseC baseE4 baseE6 g4 g6 ctor baseIp log calls q)
       (stableFields : IpConfigStable baseIp ip) (bounds : IpLiveBounds ip)
-      (owed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp liveOwed)
+      (owed : Owes (StackEffect.Tx.ipMem im) ip.host.icmp liveOwed)
 
 structure IpConfigRelBody (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
-    (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv) (h₂ : List IpControlEv)
+    (ip : StackDriven.IpState im) (g₂ : List IpConfigEv) (h₂ : List IpControlEv)
     (q : Whole.State) (liveOwed : List StackBoundary.Frame) : Prop where
   mode : IpConfigMode hosts ctor ip (ipConfigHostLog g₂) h₂ q liveOwed
   kept : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂ h₂
 
 def IpConfigRel (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
-    (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv) (h₂ : List IpControlEv) : Prop :=
+    (ip : StackDriven.IpState im) (g₂ : List IpConfigEv) (h₂ : List IpControlEv) : Prop :=
   ∃ q liveOwed, IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed
 
 namespace IpConfigRelBody
 
 variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-  {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
+  {ip : StackDriven.IpState im} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
   {q : Whole.State} {liveOwed : List StackBoundary.Frame}
 
 theorem bounds (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed) : IpLiveBounds ip := by
@@ -87,7 +88,7 @@ theorem bounds (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed) : IpLive
   | staged _ _ _ _ _ _ _ _ hb _ => exact hb
 
 theorem live_owed (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed) :
-    Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp liveOwed := by
+    Owes (StackEffect.Tx.ipMem im) ip.host.icmp liveOwed := by
   cases r.mode with
   | stable _ _ _ _ _ atIp hEq => rw [hEq]; exact atIp.inv.owed
   | staged _ _ _ _ _ _ _ _ _ ho => exact ho

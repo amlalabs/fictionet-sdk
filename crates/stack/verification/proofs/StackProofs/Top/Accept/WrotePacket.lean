@@ -26,16 +26,16 @@ variable {p : PublicProfile}
 from `room`, where the transport's octets stood behind the header, and Link framed it for the next hop. -/
 structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 Unit)
     (head : layer.Header (fictionet_interface_packets.Frame U32)) (room packet : Slice U8) (frame : List U8) : Prop where
-  header : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) turn.iface.stack.ip.host request = ok (.Now head)
+  header : fictionet_layer_ip.Host.header_for (ipMem p.ip) turn.iface.stack.ip.host request = ok (.Now head)
   size : room.length = head.requested.bytes.val
-  ran : (ipTakes p.R p.MB).LayerInst.wrap turn.iface.stack.ip turn.iface.stack.last_now request room =
+  ran : (ipTakes p.ip).LayerInst.wrap turn.iface.stack.ip turn.iface.stack.last_now request room =
     ok (turn.nextIface.stack.ip, packet)
   framed : FrameOf turn.iface.stack turn.nextIface.stack head.requested packet.val
     (isIpMediumBool turn.iface.stack.link.medium) frame
   holds : PacketOf request (room.val.drop head.len.val) packet.val
 
 private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} {dev : p.D} {now : time.Instant}
-    {call : IpCallAt p.R p.MB} {prepared : layer.Header (IpSend U32 Unit) → Prop} {writer : Slice U8 → Slice U8 → Prop}
+    {call : IpCallAt p.ip} {prepared : layer.Header (IpSend U32 Unit) → Prop} {writer : Slice U8 → Slice U8 → Prop}
     {went : iface.Went} {write : DeviceTransmitFrame p.D}
     (made : TurnProduced (isIpMediumBool turn.iface.stack.link.medium) turn.iface.stack turn.nextIface.stack now [call]
       prepared writer went [.wrote now write]) (writes : call.op.writes = true)
@@ -53,14 +53,14 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
     obtain ⟨live, clock⟩ := reached.ipRel
     have size : room.length = head.requested.bytes.val := by
       rw [sized, (gives unit asked).1]
-      exact (IpLayerPads.header_shape (ipMem p.R p.MB) _ _ _ ready).2.2.symm
+      exact (IpLayerPads.header_shape (ipMem p.ip) _ _ _ ready).2.2.symm
     obtain ⟨_, _, _, _, step, event, _⟩ := live.transport_wrap_route ready (fun _ _ => clock) size ran
     exact ⟨_, head, room, packet, ipCallUnit_wrap header, (gives unit asked).2, ready, size, ran,
       by rw [publicWriteOf_operation]; exact frame, event.packetOf step⟩
 
 /-- **What a transport's step wrote is the frame of the unit it gave IP**, and UDP's unit has UDP's protocol number. -/
 theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p} (stands : row.Stands)
-    {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : time.Instant} {call : IpCallAt p.R p.MB}
+    {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : time.Instant} {call : IpCallAt p.ip}
     {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (row.step.kind, call) write) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
       (∀ turn, row.step.kind = .udp turn → request.protocol = 17#u8) ∧

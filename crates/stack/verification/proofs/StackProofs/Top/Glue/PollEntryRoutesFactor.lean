@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollNativeSetGateway4Stages
 /-! Field preservation through the ordered native stages of `Stack.configure`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
@@ -20,23 +21,23 @@ namespace StackGlue.Poll
 
 /-- Fields of `Ip` unchanged across every stage of `Stack.configure` once its clock is the call's. The wait of a
 message put off is not one: `Ip.configured` ends it. -/
-structure IpConfigStable {R MB : Usize} (a b : StackDriven.IpState R MB) : Prop where
+structure IpConfigStable {im : IpMemory} (a b : StackDriven.IpState im) : Prop where
   reasm : b.reasm = a.reasm
   failed_v6 : b.failed_v6 = a.failed_v6
   now : b.host.now = a.host.now
   acquiring4 : b.host.acquiring4 = a.host.acquiring4
 
-theorem IpConfigStable.refl {R MB : Usize} (a : StackDriven.IpState R MB) : IpConfigStable a a :=
+theorem IpConfigStable.refl {im : IpMemory} (a : StackDriven.IpState im) : IpConfigStable a a :=
   ⟨rfl, rfl, rfl, rfl⟩
 
-theorem IpConfigStable.trans {R MB : Usize} {a b c : StackDriven.IpState R MB}
+theorem IpConfigStable.trans {im : IpMemory} {a b c : StackDriven.IpState im}
     (h1 : IpConfigStable a b) (h2 : IpConfigStable b c) : IpConfigStable a c :=
   ⟨h2.reasm.trans h1.reasm, h2.failed_v6.trans h1.failed_v6, h2.now.trans h1.now, h2.acquiring4.trans h1.acquiring4⟩
 
 /-- Installing routes leaves the host's addresses, configuration, messages and IPv6 state, and its clock when that
 has reached the time of the call. -/
-theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {now : U64}
-    {routing : fictionet_layer_ip.given.Routing} (run : install_routes host now routing = ok host') :
+theorem install_routes_keeps {im : IpMemory} {host host' : StackHost im} {now : U64}
+    {routing : fictionet_layer_ip.given.Routing} (run : install_routes im.mem host now routing = ok host') :
     ((Machines.callNow now).val ≤ host.now.val → host'.now = host.now) ∧ host'.acquiring4 = host.acquiring4 ∧
     host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
     host'.v6 = host.v6 ∧ host'.v6_len = host.v6_len ∧
@@ -46,8 +47,8 @@ theorem install_routes_keeps {R MB : Usize} {host host' : StackHost R MB} {now :
   refine ⟨fun reached => UScalar.eq_of_val_eq ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rwa [Nat.max_eq_left reached, ite_self] at time
 
-theorem ip_configured_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
-    (run : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip') :
+theorem ip_configured_keeps {im : IpMemory} {ip ip' : StackDriven.IpState im}
+    (run : Ip.configured (StackEffect.Tx.ipMem im) ip = ok ip') :
     IpConfigStable ip ip' ∧
     ip'.host.v4 = ip.host.v4 ∧ ip'.host.v4_len = ip.host.v4_len ∧
     ip'.host.v6 = ip.host.v6 ∧ ip'.host.v6_len = ip.host.v6_len ∧
@@ -57,12 +58,12 @@ theorem ip_configured_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
   obtain ⟨_, _, rfl⟩ := native_configured_readback run
   exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private def unpackHold6 {R MB : Usize}
+private def unpackHold6 {im : IpMemory}
     (t : Config × Array Cidr4 4#usize × Usize × Array Cidr6 4#usize × Usize ×
       (U32 × Option U32) × (U128 × U128 × Option U128) × icmp.Limit × icmp.Limit ×
-      icmp.Icmp (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+      icmp.Icmp im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
         (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-        (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+        (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
         (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) ×
       (U32 × U32) × Usize × Usize × Usize × Usize ×
       U64 × U64 × U64 × Array routes.Route4 8#usize × Array routes.Route6 8#usize × U64 ×
@@ -71,7 +72,7 @@ private def unpackHold6 {R MB : Usize}
       U32 ×
       Array Cidr6 8#usize × Usize × Array Bool 8#usize × Array Bool 8#usize × Array Bool 8#usize ×
       U128 × U128 × U64 ×
-      Acquiring × Array PathMtu4 61#usize × (Usize × Usize) × (Usize × Usize)) : StackHost R MB :=
+      Acquiring × Array PathMtu4 61#usize × (Usize × Usize) × (Usize × Usize)) : StackHost im :=
   match t with
   | (c, t, i, t1, i1, p, t2, l, l1, i2, p1, i3, i4, first4, first6, i5, i6, i7, t3, t4, i8,
      i9, i10, i11, b, i12, i16, i13, i14, a, a1, t5, p2, b1, b2, i15, ident6, i17, a2,
@@ -86,9 +87,9 @@ private def unpackHold6 {R MB : Usize}
       six := Configured6.mk a2 i18 a3 a4 a5 i19 i20 i21,
       acquiring4 := a6, pmtu4 := t6, address_limits := p3, route_limits := p4 }
 
-private theorem add6_keeps_stable {R MB : Usize} {h h1 : StackHost R MB}
+private theorem add6_keeps_stable {im : IpMemory} {h h1 : StackHost im}
     {c : Cidr6} {added : Bool}
-    (run : Host.add6 (StackEffect.Tx.ipMem R MB) h c = ok (added, h1)) :
+    (run : Host.add6 (StackEffect.Tx.ipMem im) h c = ok (added, h1)) :
     h1.now = h.now ∧ h1.acquiring4 = h.acquiring4 ∧
     h1.v4 = h.v4 ∧ h1.v4_len = h.v4_len ∧
     h1.routes4_len = h.routes4_len ∧ h1.routes6_len = h.routes6_len ∧
@@ -116,8 +117,8 @@ private theorem add6_keeps_stable {R MB : Usize} {h h1 : StackHost R MB}
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem hold6_keeps_stable {R MB : Usize} {host host' : StackHost R MB} {dep : Bool}
-    (run : Host.hold6 (StackEffect.Tx.ipMem R MB) host dep = ok host') :
+private theorem hold6_keeps_stable {im : IpMemory} {host host' : StackHost im} {dep : Bool}
+    (run : Host.hold6 (StackEffect.Tx.ipMem im) host dep = ok host') :
     host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
     host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
     host'.routes4_len = host.routes4_len ∧ host'.routes6_len = host.routes6_len ∧
@@ -128,8 +129,8 @@ private theorem hold6_keeps_stable {R MB : Usize} {host host' : StackHost R MB} 
   rw [hh]
   clear hh run
   revert hl
-  refine Host.hold6_loop.fixpoint_induct (StackEffect.Tx.ipMem R MB) dep
-    (motive := fun f => ∀ (h : StackHost R MB) i res, f h i = ok res →
+  refine Host.hold6_loop.fixpoint_induct (StackEffect.Tx.ipMem im) dep
+    (motive := fun f => ∀ (h : StackHost im) i res, f h i = ok res →
       (unpackHold6 res).now = h.now ∧ (unpackHold6 res).acquiring4 = h.acquiring4 ∧
       (unpackHold6 res).v4 = h.v4 ∧ (unpackHold6 res).v4_len = h.v4_len ∧
       (unpackHold6 res).routes4_len = h.routes4_len ∧
@@ -160,9 +161,9 @@ private theorem hold6_keeps_stable {R MB : Usize} {host host' : StackHost R MB} 
   · cases Result.ok_injective hl
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem ip_configure6_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
+theorem ip_configure6_keeps {im : IpMemory} {ip ip' : StackDriven.IpState im}
     {now : U64} {addrs6 : Slice Cidr6} {router6 : U128}
-    (run : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok ip') :
+    (run : Ip.configure6 (StackEffect.Tx.ipMem im) ip now addrs6 router6 = ok ip') :
     IpConfigStable ip ip' ∧
     ip'.host.v4 = ip.host.v4 ∧ ip'.host.v4_len = ip.host.v4_len ∧
     ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
@@ -203,10 +204,10 @@ abbrev StackConfigureSteps := @NativeStackConfigureStages
 
 /-- The actual native configuration stages together with the link and IP fields,
 turn, and clock preserved across the successful call. -/
-theorem stack_configure_factor {R MB : Usize}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+theorem stack_configure_factor {im : IpMemory}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (hcfg : Stack.configure lm.mem self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
+    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
     Nonempty (StackConfigureSteps (clocked self) addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
     LinkConfigStable self.link out.link ∧ IpConfigStable (clocked self).ip out.ip ∧
     out.turn = self.turn ∧ out.last_now = self.last_now := by

@@ -18,7 +18,7 @@ noncomputable section
 theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed oneSyn) := by
   intro meets
-  obtain ⟨_, middle, start, h, minted, dial, dev, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, middle, start, h, minted, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨gone, next₂, ran₂⟩ := public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _)))
     (.abortTcp h minted) trivial

@@ -16,8 +16,8 @@ variable {p : PublicProfile} (laws : PublicPollStepLaws p)
 include laws
 
 /-- The switch that lets IP take an IPv4 address, made on the acquiring path only. -/
-theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : stackOn! p.link p.R p.MB}
-    (run : (if acquiring then Stack.set_acquiring4 p.link.mem state.ifaceState.stack active else ok state.ifaceState.stack) =
+theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {next : stackOn! p.link p.ip}
+    (run : (if acquiring then Stack.set_acquiring4 p.link.mem p.ip.mem state.ifaceState.stack active else ok state.ifaceState.stack) =
       ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m
       (· = if acquiring then [acquiringStep p active state.ifaceState.stack next] else [])
@@ -33,7 +33,7 @@ that a frame was read and no socket changed tells that the transports heard noth
 theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     {next : p.State}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .PacketProcessed) p before next model
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
@@ -68,7 +68,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
   have device : ∀ events : List (PublicDeviceEvent p.D), events = frame.toList.map .received →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).DeviceCalls events :=
     fun _ eq => ⟨eff, timed, cfg, acquiring, active, ready, frame, run, eq⟩
-  have listed (x y : List (IpStepMade p.R p.MB p.TransportTurn)) : (∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
+  have listed (x y : List (IpStepMade p.ip p.TransportTurn)) : (∃ first routes pull, EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧
         RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧ x = routes ++ pull) →
       SingleFrameSteps p acquiring active eff ready y →
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).IpSteps (x ++ y) := by

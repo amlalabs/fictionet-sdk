@@ -9,6 +9,7 @@ Link offers nothing of its own there and makes nothing wait, so the step is the 
 message only when Link says it never goes, which it says of no IPv4 one within the device's MTU. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue IpLayerTop IpLayerWire FictionetSpec.Ip LinkLayerForm
 open StackEffect.Tx (ipMem)
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {rest : List StackBoundary.Frame} {s ready : stackOn! lm R MB}
+variable {im : IpMemory} {rest : List StackBoundary.Frame} {s ready : stackOn! lm im}
 
 /-- An ICMPv4 message to an IPv4 first hop, within the device's MTU. -/
 structure Icmp4Fits (mtu : Nat) (f : StackBoundary.Frame) : Prop where
@@ -28,19 +29,19 @@ structure Icmp4Fits (mtu : Nat) (f : StackBoundary.Frame) : Prop where
   fits : f.bytes.length ≤ mtu
 
 /-- A stack on bare IP that owes the messages `rest`, and whose link has no notice for IP. -/
-structure BareOwes (rest : List StackBoundary.Frame) (s : stackOn! lm R MB) : Prop where
+structure BareOwes (rest : List StackBoundary.Frame) (s : stackOn! lm im) : Prop where
   link : BareQuiet s.link
   silent : s.link.owed_up_len = 0#usize
   ip : IpOwesFirst rest s.ip
   fits : ∀ f ∈ rest, Icmp4Fits s.link.device_mtu.val f
 
 /-- The step sends the front of IP, and nothing is before it or behind it. -/
-def SendsFront (ready : stackOn! lm R MB) (step : tx.LowerStep) : Prop :=
-  ∃ plan head, step = .Ip plan ∧ fictionet_layer_ip.icmp.Icmp.front (ipMem R MB) ready.ip.host.icmp = ok (some head) ∧
+def SendsFront (ready : stackOn! lm im) (step : tx.LowerStep) : Prop :=
+  ∃ plan head, step = .Ip plan ∧ fictionet_layer_ip.icmp.Icmp.front (ipMem im) ready.ip.host.icmp = ok (some head) ∧
     plan.link_len.val = 0 ∧ plan.total = head.len ∧ plan.frame_len = head.len
 
 private theorem BareOwes.prepareLink {next : Option tx.LinkPlan} (bare : BareOwes rest s)
-    (ran : tx.Stack.prepare_link lm.mem s = ok (next, ready)) : next = none ∧ BareOwes rest ready := by
+    (ran : tx.Stack.prepare_link lm.mem im.mem s = ok (next, ready)) : next = none ∧ BareOwes rest ready := by
   unfold tx.Stack.prepare_link at ran
   obtain ⟨⟨_, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
   simp only [uncurry_apply_pair] at ran
@@ -51,7 +52,7 @@ private theorem BareOwes.prepareLink {next : Option tx.LinkPlan} (bare : BareOwe
   exact ⟨rfl, link ▸ quiet, by rw [link, up]; exact bare.silent, ip ▸ bare.ip, by rw [link, mtu]; exact bare.fits⟩
 
 private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes rest s)
-    (ran : tx.Stack.prepare_lower_ip lm.mem s = ok (step, ready)) :
+    (ran : tx.Stack.prepare_lower_ip lm.mem im.mem s = ok (step, ready)) :
     BareOwes rest ready ∧ ((step = none ∧ rest = []) ∨ ∃ plan, step = some plan ∧ SendsFront ready plan) := by
   unfold tx.Stack.prepare_lower_ip at ran
   obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv ran
@@ -106,11 +107,11 @@ private theorem BareOwes.prepareIp {step : Option tx.LowerStep} (bare : BareOwes
 
 /-- **The preparation of a lower step on bare IP.** -/
 theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest s)
-    (ran : tx.Stack.prepare_lower lm.mem s = ok (step, ready)) :
+    (ran : tx.Stack.prepare_lower lm.mem im.mem s = ok (step, ready)) :
     BareOwes rest ready ∧ ((step = none ∧ rest = []) ∨ ∃ plan, step = some plan ∧ SendsFront ready plan) := by
-  have behind {s : stackOn! lm R MB} {due : Bool} (bare : BareOwes rest s) (asked : tx.Stack.needs_ip_drain lm.mem s = ok due)
-      (ran : (if due then tx.Stack.prepare_lower_ip lm.mem s else do
-        let host ← fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now
+  have behind {s : stackOn! lm im} {due : Bool} (bare : BareOwes rest s) (asked : tx.Stack.needs_ip_drain lm.mem im.mem s = ok due)
+      (ran : (if due then tx.Stack.prepare_lower_ip lm.mem im.mem s else do
+        let host ← fictionet_layer_ip.Host.path_mtu_clock (ipMem im) s.ip.host s.last_now
         ok (none, { s with ip := { s.ip with host } })) = ok (step, ready)) :
       BareOwes rest ready ∧ ((step = none ∧ rest = []) ∨ ∃ plan, step = some plan ∧ SendsFront ready plan) := by
     cases due with

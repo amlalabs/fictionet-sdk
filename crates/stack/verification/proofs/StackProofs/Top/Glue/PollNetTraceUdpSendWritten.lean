@@ -7,6 +7,7 @@ It is the step of the model, whatever the host became since `send_room`, and for
 from 0.0.0.0 under the address acquisition permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -24,7 +25,7 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The entries still stand for the rows after `send_written`, whatever it answers. -/
 theorem UdpSendWrittenCall.occupied {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    {im : IpMemory} {st : stackOn! lm im} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after)
     {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
     UdpSocketOccupiedTable udp after capacity := by
@@ -42,7 +43,7 @@ theorem UdpSendWrittenCall.occupied {before after : UdpSocks} {handle : sockets.
 
 /-- A refused `send_written` leaves every row as it read. -/
 theorem UdpSendWrittenCall.refusal_rows {before after : UdpSocks} {handle : sockets.UdpHandle} {why : sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS}
+    {im : IpMemory} {st : stackOn! lm im}
     (call : UdpSendWrittenCall udp before st handle (.Err why) after) :
     UdpRowsExtEq (udpMemOf udp) before.udp after.udp := by
   cases call with
@@ -51,7 +52,7 @@ theorem UdpSendWrittenCall.refusal_rows {before after : UdpSocks} {handle : sock
   | moved _ _ _ _ _ rows _ frame | refused _ _ _ _ _ rows _ frame => exact ⟨by rw [frame], rows.count, rows.rows⟩
 
 theorem UdpSendWrittenCall.report_slot {before after : UdpSocks} {handle : sockets.UdpHandle}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    {im : IpMemory} {st : stackOn! lm im} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) :
     UdpCallKept before after := by
   cases call with
@@ -67,7 +68,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.udp.UdpSendError} {next : p.UdpTable}
-      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp p.link.mem before.sockets.udp before.ifaceState handle = ok (answer, next)) :
+      (ran : sockets.calls.UdpCallsMutAUdpSockets.send_written p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withUdp next)).StepsSaw model := by
   rw [StackEffect.udp_view_send_written] at ran

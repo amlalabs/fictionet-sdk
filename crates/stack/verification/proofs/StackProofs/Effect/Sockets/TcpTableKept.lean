@@ -49,6 +49,7 @@ function that marks the table asks only for the clock and the marks. `mark_input
 functions, walked by `table_run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -259,8 +260,8 @@ macro_rules
   | `(tactic| table_same) => `(tactic| exact TableKept.host ‹_› fun _ _ idle => idle.set_device_mtu ‹_›)
 
 /-- `connect`. -/
-theorem connect_leaves {R MB : Usize} {x1} {x2 : ifaceOn! lm R MB} {x3 x4} (kept : TableKept tcp N s) :
-    Answers (sockets.tcp_calls.TcpSockets.connect tcp lm.mem s x1 x2 x3 x4) (fun r => TableKept tcp N r.2.1) := by
+theorem connect_leaves {im : IpMemory} {x1} {x2 : ifaceOn! lm im} {x3 x4} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem s x1 x2 x3 x4) (fun r => TableKept tcp N r.2.1) := by
   unfold sockets.tcp_calls.TcpSockets.connect
   table_run tcp N
 

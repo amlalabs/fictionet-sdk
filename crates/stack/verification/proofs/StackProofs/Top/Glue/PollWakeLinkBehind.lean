@@ -8,6 +8,7 @@ A settings call logs its Link events at the stack's clock, and Link's own clock 
 Link's next call. In between, Link's wake as it stands comes before every deadline of its log. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
@@ -16,13 +17,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium} {ahead : Prop}
+variable {im : IpMemory} {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium} {ahead : Prop}
   {link : lm.State} {t : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
 /-- While Link is behind, its log's last event is at the clock it is to move to, and moving the
 clock gives a link at that log. -/
 theorem configuredLinkStage_behind
-    (staged : (configuredLinkStagedClockLaws lm R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t) :
+    (staged : (configuredLinkStagedClockLaws lm im cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t) :
     (linkConfigRfc cfg).latest l = t.val ∧
       configuredLinkLogRelForMedium cfg mtu medium ahead { link with now := t } l h := by
   cases medium with
@@ -45,12 +46,12 @@ theorem configuredLinkStage_behind
 /-- Link's wake as it stands, while Link is behind the clock `t` of its log. `meets` is what a
 link at its log gives (`MeetsRfc.wake`). -/
 theorem link_wake_before_behind
-    (staged : (configuredLinkStagedClockLaws lm R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t)
+    (staged : (configuredLinkStagedClockLaws lm im cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t)
     (small : t.val < U64.max)
     (meets : ∀ {s : lm.State}, configuredLinkLogRelForMedium cfg mtu medium ahead s l h →
       ∃ w, lm.takes.LayerInst.wake s = ok w ∧ WakeBefore (linkConfigRfc cfg) l w) :
     ∃ w, lm.takes.LayerInst.wake link = ok w ∧ WakeBefore (linkConfigRfc cfg) l w := by
-  have le := (configuredLinkStagedClockLaws lm R MB cfg mtu medium ahead).clock_le staged
+  have le := (configuredLinkStagedClockLaws lm im cfg mtu medium ahead).clock_le staged
   have before : link.now.val < t.val := Nat.lt_of_le_of_ne le fun same => behind (UScalar.eq_of_val_eq same)
   obtain ⟨latest, rel⟩ := configuredLinkStage_behind staged behind
   obtain ⟨moved, movedRun, bound⟩ := meets rel

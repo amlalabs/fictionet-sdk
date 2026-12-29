@@ -10,6 +10,7 @@ this moment, and refuses a datagram that may not go by its source or has no way 
 `send_room` and `send_written` all ask it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerRfc (toAddress)
 
 set_option autoImplicit false
@@ -23,13 +24,13 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
 
 /-- What `ends_now` answers for a datagram of `len` octets to `to_` from row `slot`, under `mode`. -/
-inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {R MB : Usize}
-    (st : stackOn! lm R MB) (slot : Usize) (mode : fictionet_interface_datagrams.DfMode) (to_ : sockets.udp.UdpTo)
+inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {im : IpMemory}
+    (st : stackOn! lm im) (slot : Usize) (mode : fictionet_interface_datagrams.DfMode) (to_ : sockets.udp.UdpTo)
     (len : Usize) :
     core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError → Prop
   /-- The layer has no row there. -/
   | noRow {limits : Usize × Usize}
-      (found : sockets.udp_calls.limits_to lm.mem st mode to_.remote.address = ok limits)
+      (found : sockets.udp_calls.limits_to lm.mem im.mem st mode to_.remote.address = ok limits)
       (missing : (rowsOf udp).row table.udp.rows slot = ok none) :
       UdpEndsNow udp table st slot mode to_ len (.Err .InvalidHandle)
   /-- The addresses, the ports or the size are refused. -/
@@ -51,7 +52,7 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
       UdpEndsNow udp table st slot mode to_ len (.Ok ends)
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpSockets UM UE U P Rows Addr}
-  {R MB : Usize} {st : stackOn! lm R MB} {slot : Usize} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo} {len : Usize}
+  {im : IpMemory} {st : stackOn! lm im} {slot : Usize} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo} {len : Usize}
   {answer : core.result.Result (addresses.Address × SourceCheck) sockets.udp.UdpSendError}
 
 /-- A socket that does not ask for `Do` is judged under the interface's own sizes. -/
@@ -65,15 +66,15 @@ theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × Sou
         (table.udp.source4, table.udp.source6) =
         ok (.Ok ends))
     (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true)
-    (reaches : Stack.reaches lm.mem st ends.1 to_.remote.address = ok true) :
+    (reaches : Stack.reaches lm.mem im.mem st ends.1 to_.remote.address = ok true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
   .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
     (udpMayGo_of_reaches named holds reaches)
 
 /-- The entries are not read. -/
 theorem ends_now_entries (entries : UE) :
-    sockets.udp_calls.UdpSockets.ends_now udp lm.mem { table with entries := entries } st slot mode to_ len =
-      sockets.udp_calls.UdpSockets.ends_now udp lm.mem table st slot mode to_ len := by
+    sockets.udp_calls.UdpSockets.ends_now udp lm.mem im.mem { table with entries := entries } st slot mode to_ len =
+      sockets.udp_calls.UdpSockets.ends_now udp lm.mem im.mem table st slot mode to_ len := by
   unfold sockets.udp_calls.UdpSockets.ends_now
   cases mode <;> rfl
 
@@ -91,16 +92,16 @@ private theorem judged_eq {α : Type} (bootstrap : Bootstrap) (loc rem : address
       let goes ←
         if b then bootstrap_send bootstrap loc rem
         else do
-          let unheld ← sockets.udp_calls.unheld lm.mem st loc
+          let unheld ← sockets.udp_calls.unheld lm.mem im.mem st loc
           if unheld then ok false
           else do
-            let went ← Stack.went lm.mem st rem
-            if went then ok true else Stack.reaches lm.mem st loc rem
+            let went ← Stack.went lm.mem im.mem st rem
+            if went then ok true else Stack.reaches lm.mem im.mem st loc rem
       next goes) = Std.bind (udpMayGo st bootstrap rem (loc, check)) next := by
   cases check <;> simp [udpMayGo, udpWay]
 
 /-- `ends_now`, exactly. -/
-theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp lm.mem table st slot mode to_ len = ok answer ↔
+theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp lm.mem im.mem table st slot mode to_ len = ok answer ↔
     UdpEndsNow udp table st slot mode to_ len answer := by
   constructor
   · intro ran

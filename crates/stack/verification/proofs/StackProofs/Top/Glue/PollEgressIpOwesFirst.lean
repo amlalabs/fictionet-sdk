@@ -11,6 +11,7 @@ waits for nothing. An IPv6 reassembly that ends may put a message behind; no IPv
 comes. `prepare` keeps this, and offers the first message there is. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue IpLayerTop FictionetSpec.Ip
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
@@ -20,14 +21,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {rest : List StackBoundary.Frame} {before after : StackIp R MB}
+variable {im : IpMemory} {rest : List StackBoundary.Frame} {before after : StackIp im}
 
 /-- Every reassembly that is held is of IPv6. -/
-def GathersSix (ip : StackIp R MB) : Prop :=
-  ∀ i, ¬ IpLayerMoves.SlotOf (ipMem R MB) ip.reasm.slots i .V4
+def GathersSix (ip : StackIp im) : Prop :=
+  ∀ i, ¬ IpLayerMoves.SlotOf (ipMem im) ip.reasm.slots i .V4
 
-structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp R MB) : Prop where
-  owes : OwesThenSix (ipMem R MB) ip.host.icmp rest
+structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp im) : Prop where
+  owes : OwesThenSix (ipMem im) ip.host.icmp rest
   gathers : GathersSix ip
   waits : NoWait ip
   clock : ip.host.now.val < U64.max
@@ -35,17 +36,16 @@ structure IpOwesFirst (rest : List StackBoundary.Frame) (ip : StackIp R MB) : Pr
 
 /-- IP told that it may send owes the same and still waits for nothing. -/
 theorem IpOwesFirst.unblocked (owes : IpOwesFirst rest before)
-    (ran : (ipTakes R MB).LayerInst.unblocked before = ok after) : IpOwesFirst rest after := by
-  have waits := unblocked_no_wait (mem := ipMem R MB) ran
-  rw [unblocked_shape (mem := ipMem R MB) ran] at waits ⊢
+    (ran : (ipTakes im).LayerInst.unblocked before = ok after) : IpOwesFirst rest after := by
+  have waits := unblocked_no_wait (mem := ipMem im) ran
+  rw [unblocked_shape (mem := ipMem im) ran] at waits ⊢
   exact ⟨owes.owes, owes.gathers, waits, owes.clock, owes.payload⟩
 
 /-- An ended slot puts at most an IPv6 message behind. -/
-private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipMem R MB) before at_ now = ok after)
+private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipMem im) before at_ now = ok after)
     (first : IpOwesFirst rest before)
     (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) : IpOwesFirst rest after := by
   obtain ⟨call, moved, slot, time, pick, read, writer, freed, same⟩ := native_ip_end_slot_writer run
-  obtain ⟨_, owes, _⟩ := first.owes
   have gathers : GathersSix after := fun i ⟨slot, at_, busy, version⟩ =>
     have ⟨old, was, life, busy'⟩ := (IpLayerMoves.reasm_free_slots StackDriven.ipMem_laws freed).1 i slot at_
     first.gathers i ⟨old, was, busy' busy, life.key ▸ version⟩
@@ -62,11 +62,11 @@ private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipM
     exact (first.gathers at_.val ⟨slot, IpLayerMoves.slot_read slots read, by rw [gathering]; nofun, family⟩).elim
   | v6 _ _ _ ran =>
     have left := v6_timed_out_owes StackDriven.ipMem_laws (host := { before.host with now := moved })
-      first.owes four first.payload.2 (ring_count_fits owes) ran
+      first.owes four first.payload.2 ran
     have reached : (Machines.callNow call).val ≤ moved.val := by
       rw [Machines.callNow_val, IpLayerHost.later_clock_val pick]
       exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
-    have kept := IpLayerMoves.v6_timed_out_owed (ipMem R MB) { before.host with now := moved } before.reasm at_
+    have kept := IpLayerMoves.v6_timed_out_owed (ipMem im) { before.host with now := moved } before.reasm at_
       reached
     rw [ran, bind_ok, ok.injEq] at kept
     refine ⟨left, gathers, waits, ?_, ?_⟩ <;> rw [kept]
@@ -75,8 +75,8 @@ private theorem end_slot_first {at_ : Usize} {now : U64} (run : Ip.end_slot (ipM
 /-- IP's `prepare` keeps this, and offers the first message there is. -/
 theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (four : ∀ f ∈ rest, byteAt f.bytes 0 / 16 ≠ 6) (first : IpOwesFirst rest before)
-    (ran : (ipTakes R MB).LayerInst.prepare before now = ok (offer, after)) :
-    IpOwesFirst rest after ∧ icmp.Icmp.front (ipMem R MB) after.host.icmp = ok offer := by
+    (ran : (ipTakes im).LayerInst.prepare before now = ok (offer, after)) :
+    IpOwesFirst rest after ∧ icmp.Icmp.front (ipMem im) after.host.icmp = ok offer := by
   obtain ⟨clock, aged, settled, expired, front, _, frame, settle, _, scan, read, _, _, _, offered⟩ :=
     native_owed_prepare_expiry_fields ran
   obtain ⟨more, owes, six⟩ := first.owes

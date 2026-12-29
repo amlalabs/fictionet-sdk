@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientApplication
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The last public echo poll consumes the client ACK with quiet egress -/
 
@@ -8,19 +7,17 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
 /-- The real final ACK poll drains the incoming device without emitting a packet. -/
-structure LoopbackTcpEchoFifthPoll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+structure LoopbackTcpEchoFifthPoll (ifc : ifaceOn! lm im) (ss : AppVecSockets) (pkt : Slice U8)
     (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) where
   socketsAfter : AppVecSockets
-  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, ifc, ⟨[], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifc.stack
   readback : LoopbackTcpEchoPollReadback ifc ifc ss socketsAfter hostRx
@@ -37,7 +34,7 @@ private theorem quiet_at_row (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot
 /-- Take a pure ACK that the poll before emitted, into the row it is for, and finish the actual public
 poll with no queued output. `clientAck` says whose ACK it is. -/
 theorem bare_ip_loopback_tcp_echo_quiet_poll
-    {ifc : ifaceOn! lm R0 MB0} {before : AppVecSockets} {pkt : Slice U8} {clientAck : Bool} {window : U16}
+    {ifc : ifaceOn! lm im} {before : AppVecSockets} {pkt : Slice U8} {clientAck : Bool} {window : U16}
     {receiver peer : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (ack : LoopbackTcpEchoAckPoll ifc before pkt clientAck receiver peer extra window)
     (ss : AppVecSockets) (slot : Usize) (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow)
@@ -105,7 +102,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
 /-- After the client receives the echoed bytes, take the exact final client
 ACK into the server and finish the actual public poll with no queued output. -/
 theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver serverSent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpEchoAckPoll ifc ss pkt true receiver serverSent extra)
     (hClient : sockets.TcpHandle) (out : Slice U8)

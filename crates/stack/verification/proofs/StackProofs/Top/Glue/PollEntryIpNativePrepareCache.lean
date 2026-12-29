@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 import StackProofs.Lemmas.Driven.IpMemory
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open Machines
 open StackDriven.Prepare (ipLayer)
@@ -13,16 +14,16 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native IP preparation preserves the IPv6 route count. With a static route
 installed it brings IP to the poll clock, and with an IPv6 one it leaves a future
 cache deadline, for either an offered frame or a quiet result. -/
 theorem ipNative_prepare_last6Fresh
-    {s next : StackDriven.IpState R MB} {tick : U64}
+    {s next : StackDriven.IpState im} {tick : U64}
     {header : Option (layer.Header (fictionet_interface_packets.Frame U32))}
     (hClock : s.host.now.val ≤ callTime tick)
-    (hPrepare : (ipLayer R MB).prepare s tick = ok (header, next)) :
+    (hPrepare : (ipLayer im).prepare s tick = ok (header, next)) :
     next.host.routes6_len = s.host.routes6_len ∧
       (HasRoutes next → next.host.now.val = callTime tick) ∧
       IpSendLast6Fresh (triedRoutes6 next) next := by
@@ -34,7 +35,7 @@ theorem ipNative_prepare_last6Fresh
       rw [bne_iff_ne, ne_eq, IpEffect.no_routes_iff, IpEffect.NoRoutes, not_and_or]
       exact live.of_lens kept.routes4_len kept.routes6_len
     rw [ite_eq_left routed,
-      IpLayerHost.set_now_route_cache_eq_of_le (ipMem R MB) _ _ (by rwa [callNow_callNow, callNow_val]), callNow_callNow] at set
+      IpLayerHost.set_now_route_cache_eq_of_le (ipMem im) _ _ (by rwa [callNow_callNow, callNow_val]), callNow_callNow] at set
     cases Library.ok_inj set
     have called : (callNow tick).val = callTime tick := callNow_val tick
     have below : callTime tick < core.num.U64.MAX.val := by

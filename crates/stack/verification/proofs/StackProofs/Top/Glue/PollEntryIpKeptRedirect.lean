@@ -10,6 +10,7 @@ configured. For IPv4 that host answers what the returned one does, so the Redire
 host may hold. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
 open StackEffect.Tx (ipMem)
 open IpLayerTop
@@ -21,7 +22,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
+variable {im : IpMemory} {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize}
   {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The IPv4 side of a reading, without its Redirect. -/
@@ -39,7 +40,7 @@ private theorem written_router (stages : NativeStackConfigureStages before v4 n4
   obtain ⟨_, _, _, _, _, routes, _⟩ := StackEffect.install_routes_readback stages.hostV4 before.last_now routing
   have routed := congrArg Host.redirect4_router (Library.ok_inj (stages.routes.symm.trans routes))
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
-  have configured := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_router) configured
+  have configured := congrArg (fun ip : StackEffect.StackIp im => ip.host.redirect4_router) configured
   rw [stages.written_eq]
   exact configured.trans (routed.trans (addresses.trans taken))
 
@@ -59,8 +60,8 @@ private theorem kept_four (stages : NativeStackConfigureStages before v4 n4 v6 n
 private theorem returned_four (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     fourOf (ipAdmissionView stages.written) = fourOf (ipAdmissionView out.ip.host) := by
   have rechecked := congrArg (fun host => fourOf (ipAdmissionView host)) (revalidate_owed_host_frame stages.recheckKept)
-  have six := congrArg (fun ip : StackEffect.StackIp R MB => fourOf (ipAdmissionView ip.host))
-    (IpLayerDropTo.native_configure6_field_frame (ipMem R MB) before.last_now stages.valid6 routing.gateway6
+  have six := congrArg (fun ip : StackEffect.StackIp im => fourOf (ipAdmissionView ip.host))
+    (IpLayerDropTo.native_configure6_field_frame (ipMem im) before.last_now stages.valid6 routing.gateway6
       stages.configure6)
   rw [stages.returned_layers.2.1]
   exact (six.trans (rechecked.trans stages.kept_four)).symm
@@ -72,7 +73,7 @@ theorem keeps_redirect_router (stages : NativeStackConfigureStages before v4 n4 
 
 private theorem written_reads (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (fits6 : before.ip.host.v6_len.val ≤ 4) :
-    IpAdmissionReads (ipMem R MB) stages.written (ipAdmissionView stages.written) := by
+    IpAdmissionReads (ipMem im) stages.written (ipAdmissionView stages.written) := by
   obtain ⟨fits4, same6, _⟩ := stages.recheck4_host
   have counts : (stages.gw.kept.v4_len, stages.gw.kept.v6_len) = (stages.written.v4_len, stages.written.v6_len) := by
     rcases keep_redirect4_host_readback stages.keepWritten with same | ⟨_, _, _, _, _, _, _, _, same⟩ <;> rw [same]
@@ -83,13 +84,13 @@ private theorem written_reads (stages : NativeStackConfigureStages before v4 n4 
 
 theorem written_sends4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (fits6 : before.ip.host.v6_len.val ≤ 4) (source : U32) :
-    Host.sends_from4 (ipMem R MB) stages.written source = ok ((ipAdmissionView out.ip.host).sends4 source) :=
+    Host.sends_from4 (ipMem im) stages.written source = ok ((ipAdmissionView out.ip.host).sends4 source) :=
   ((stages.written_reads fits6).sends4_run source).trans
     (congrArg (fun view : IpAdmissionView => ok (view.sends4 source)) stages.returned_four :)
 
 theorem written_routes4_by (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (fits6 : before.ip.host.v6_len.val ≤ 4) (router destination : U32) (clock : U64) :
-    Host.routes4_by (ipMem R MB) stages.written router destination clock =
+    Host.routes4_by (ipMem im) stages.written router destination clock =
       ok (decide (staticOrDefault4 out.ip.host.config (liveAddrs4 out.ip)
         (selectRoute4 (triedRoutes4 out.ip) destination clock) = some router)) :=
   (routes4_by_run ((stages.written_reads fits6).route4_run destination clock) router).trans
@@ -98,7 +99,7 @@ theorem written_routes4_by (stages : NativeStackConfigureStages before v4 n4 v6 
 
 theorem written_direct4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (fits6 : before.ip.host.v6_len.val ≤ 4) (source destination : U32) :
-    Host.is_direct4 (ipMem R MB) stages.written source destination =
+    Host.is_direct4 (ipMem im) stages.written source destination =
       ok ((ipAdmissionView out.ip.host).takes4 source && takenDirect4 (liveAddrs4 out.ip) source destination ||
         direct4 (hostOf out.ip.host.config (liveAddrs4 out.ip) ⟨[], []⟩ [] []) (natBytes 4 source.val)
           (natBytes 4 destination.val)) :=
@@ -120,9 +121,9 @@ theorem written_fits4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 ro
 
 theorem written_broadcast_hop4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (fits6 : before.ip.host.v6_len.val ≤ 4) (gateway : U32) :
-    fictionet_layer_ip.v4.broadcast_hop4 (ipMem R MB) stages.written gateway =
+    fictionet_layer_ip.v4.broadcast_hop4 (ipMem im) stages.written gateway =
       ok (bcastHop4 (liveAddrs4 out.ip) gateway) := by
-  obtain ⟨_, run, meaning⟩ := Library.ok_of_spec (broadcast_hop4_spec (ipMem R MB) stages.written
+  obtain ⟨_, run, meaning⟩ := Library.ok_of_spec (broadcast_hop4_spec (ipMem im) stages.written
     stages.written.v4.to_slice rfl (by simpa using stages.written_fits4 fits6) gateway)
   rw [run, meaning, Array.val_to_slice, stages.written_addresses4]
 

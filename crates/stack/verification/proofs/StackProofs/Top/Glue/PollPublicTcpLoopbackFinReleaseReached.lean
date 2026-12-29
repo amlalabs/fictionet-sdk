@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAfterEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinCloseHandle
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinServerRelease
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
-import StackProofs.Lemmas.StandardMessages
 
 /-! Native status, close and release of the original accepted socket after echo. -/
 
@@ -11,17 +10,15 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The accepted entry read at the real fifth echo output also belongs to the
 receiving CloseWait row after the second close. -/
 structure LoopbackTcpEchoAcceptedRelease
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
@@ -45,7 +42,7 @@ structure LoopbackTcpEchoAcceptedRelease
 /-- Read the actual accepted socket's native status, close it, then release
 it before the next poll. The old handle is invalid on the returned sockets. -/
 theorem LoopbackTcpEchoFirstTwoClose.releaseAccepted
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}

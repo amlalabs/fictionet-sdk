@@ -7,6 +7,7 @@ Each is one call on the socket table. The interface, the device and the TCP sock
 are not its arguments. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -15,8 +16,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
@@ -28,15 +29,15 @@ inductive NativeUdpSplitSend (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
   | room (handle : sockets.UdpHandle) (len : Usize) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
       (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks) (written : Slice U8)
-      {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem before.sockets.udp i handle len to_ = ok (answer, back))
+      {i : ifaceOn! lm im}
+      (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before.sockets.udp i handle len to_ = ok (answer, back))
       (length : ∀ first, answer = .Ok first → written.length = first.length)
       (returned : after.sockets.udp = back (udpRoomReturned answer written))
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
   | written (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem before.sockets.udp i handle =
+      {i : ifaceOn! lm im}
+      (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem before.sockets.udp i handle =
         ok (answer, after.sockets.udp))
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
@@ -149,7 +150,7 @@ theorem UdpSplitTableKept.of_same_rows {udp : sockets.UdpMemory UM UE U P Rows A
 theorem UdpSendRoomCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpSplitTableKept udp before after := by
+    {st : stackOn! lm im} (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpSplitTableKept udp before after := by
   cases call with
   | invalidHandle | noRow => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
@@ -162,7 +163,7 @@ theorem UdpSendRoomCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (ent
 theorem UdpSendWrittenCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS}
+    {st : stackOn! lm im}
     (call : UdpSendWrittenCall udp before st handle answer after) : UdpSplitTableKept udp before after := by
   cases call with
   | invalidHandle => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
@@ -177,7 +178,7 @@ theorem NativeUdpSplitSend.observed {udp : sockets.UdpMemory UM UE U P Rows Addr
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : State}
     (call : NativeUdpSplitSend udp before after) : call.Observation := by
   cases call with
-  | @room handle len to_ answer back written _ _ i ran length returned =>
+  | @room handle len to_ answer back written i ran length returned =>
     show UdpSendRoomCall udp before.sockets.udp i.stack handle len to_ written answer after.sockets.udp
     rw [returned]
     exact udpSockets_send_room_call storage entriesLaw ran written length

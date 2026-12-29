@@ -28,9 +28,9 @@ structure LinkStart {p : PublicProfile} (m : PublicModel p) (startMs : U64) : Pr
 structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (start : PublicNetStart p state)
     (m : PublicModel p) : Prop where
   mtu : m.base.mtu = state.ifaceState.cx.device_ip_mtu
-  /-- The device's IP MTU, or the most the arenas take. -/
+  /-- The device's IP MTU, up to the packets asked for. -/
   usedMtu : ∃ caps, p.driver.capabilities start.device = ok caps ∧
-    m.base.mtu.val = StackGlue.Poll.usedMtu p.R p.MB caps
+    m.base.mtu.val = StackGlue.Poll.usedMtu start.packetBytes caps
   /-- The clock and the receive limit are the ones asked for. -/
   now : state.ifaceState.now = start.now
   receiveLimit : state.ifaceState.stack.link.receive_limit = start.receiveLimit

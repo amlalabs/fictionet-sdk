@@ -10,6 +10,7 @@ reassembly timeout. The host takes the timeouts `RfcFormIpReading.reassemblyTime
 answers false, and the stack stays as it was. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The stack with the IPv4 reassembly timeout `ms` stored in its IP host. -/
-def withReassemblyTimeout (stack : stackOn! lm R MB) (ms : U64) : stackOn! lm R MB :=
+def withReassemblyTimeout (stack : stackOn! lm im) (ms : U64) : stackOn! lm im :=
   { stack with ip := { stack.ip with host := { stack.ip.host with
       config := { stack.ip.host.config with reassembly_timeout_ms := ms } } } }
 
@@ -39,8 +40,8 @@ theorem total_millis_eq (timeout : time.Duration) :
   have : ms = millis timeout := UScalar.eq_of_val_eq (by rw [millis_val]; simpa using value)
   simp only [time.Duration.total_millis, run, this]
 
-private theorem set_reassembly_timeout_bounds (stack : stackOn! lm R MB) (timeout : time.Duration) :
-    Stack.set_reassembly_timeout lm.mem stack timeout =
+private theorem set_reassembly_timeout_bounds (stack : stackOn! lm im) (timeout : time.Duration) :
+    Stack.set_reassembly_timeout lm.mem im.mem stack timeout =
       if (millis timeout).val = 0 ∨ U64.max / 2 < (millis timeout).val then ok (false, stack)
       else ok (true, withReassemblyTimeout stack (millis timeout)) := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -64,8 +65,8 @@ private theorem set_reassembly_timeout_bounds (stack : stackOn! lm R MB) (timeou
 
 /-- The answer is whether `reassemblyTimeoutOk` takes the duration's whole milliseconds; only a
 timeout it takes is stored. -/
-theorem set_reassembly_timeout_eq (stack : stackOn! lm R MB) (timeout : time.Duration) :
-    Stack.set_reassembly_timeout lm.mem stack timeout =
+theorem set_reassembly_timeout_eq (stack : stackOn! lm im) (timeout : time.Duration) :
+    Stack.set_reassembly_timeout lm.mem im.mem stack timeout =
       ok (RfcFormIpReading.reassemblyTimeoutOk (millis timeout).val,
         if RfcFormIpReading.reassemblyTimeoutOk (millis timeout).val then
           withReassemblyTimeout stack (millis timeout) else stack) := by
@@ -79,13 +80,13 @@ theorem set_reassembly_timeout_eq (stack : stackOn! lm R MB) (timeout : time.Dur
     rw [ite_eq_right out, taken]; rfl
 
 /-- The call returns, at any state and for any duration. -/
-theorem set_reassembly_timeout_returns (stack : stackOn! lm R MB) (timeout : time.Duration) :
-    ∃ answer next, Stack.set_reassembly_timeout lm.mem stack timeout = ok (answer, next) :=
+theorem set_reassembly_timeout_returns (stack : stackOn! lm im) (timeout : time.Duration) :
+    ∃ answer next, Stack.set_reassembly_timeout lm.mem im.mem stack timeout = ok (answer, next) :=
   ⟨_, _, set_reassembly_timeout_eq stack timeout⟩
 
 /-- The getter answers the stored milliseconds as a duration, held at the largest one. -/
-theorem reassembly_timeout_eq (stack : stackOn! lm R MB) :
-    ∃ read : time.Duration, Stack.reassembly_timeout lm.mem stack = ok read ∧
+theorem reassembly_timeout_eq (stack : stackOn! lm im) :
+    ∃ read : time.Duration, Stack.reassembly_timeout lm.mem im.mem stack = ok read ∧
       read.micros.val = min (stack.ip.host.config.reassembly_timeout_ms.val * 1000) U64.max := by
   obtain ⟨read, run, value⟩ := StackTime.duration_from_millis stack.ip.host.config.reassembly_timeout_ms
   exact ⟨read, by simp only [Stack.reassembly_timeout, fictionet_layer_ip.Ip.reassembly_timeout_ms,
@@ -93,8 +94,8 @@ theorem reassembly_timeout_eq (stack : stackOn! lm R MB) :
 
 /-- What the call did: whole milliseconds `reassemblyTimeoutOk` takes are stored and answered
 true; any other are refused, answered false, and the stack is the same. -/
-theorem set_reassembly_timeout_cases {stack next : stackOn! lm R MB} {timeout : time.Duration}
-    {answer : Bool} (ran : Stack.set_reassembly_timeout lm.mem stack timeout = ok (answer, next)) :
+theorem set_reassembly_timeout_cases {stack next : stackOn! lm im} {timeout : time.Duration}
+    {answer : Bool} (ran : Stack.set_reassembly_timeout lm.mem im.mem stack timeout = ok (answer, next)) :
     (answer = true ∧ RfcFormIpReading.reassemblyTimeoutOk (millis timeout).val = true ∧
         next = withReassemblyTimeout stack (millis timeout)) ∨
       (answer = false ∧ RfcFormIpReading.reassemblyTimeoutOk (millis timeout).val = false ∧

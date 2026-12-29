@@ -10,6 +10,7 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : _root_.Ip.Calls.IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -19,7 +20,7 @@ original closed spare. -/
 theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackThreePoll1Outcome opened}
     (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)
@@ -34,7 +35,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
         { p2.ss2 with
           tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },
           arrived_changed := true }
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p2.iface2 loopbackZeroInstant
         ⟨[p2.synAckFrame], none⟩ (tableClocked p2.ss2 0#u64) = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
       srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧

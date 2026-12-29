@@ -32,7 +32,7 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
       (∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e) ∧
       (answer = false → PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∧
       (answer = true → ∃ (given : p.Iface) (heard : List IpLayerTop.IpNativeRoutedEv),
-        iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, given) ∧ (∀ e ∈ heard, IpEvQuiet e) ∧
+        iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given) ∧ (∀ e ∈ heard, IpEvQuiet e) ∧
         ((InterfaceHolds before.ifaceState given.cx.addressing ∧ PublicObservation.ipSteps seen = heard) ∨
           (¬ InterfaceHolds before.ifaceState given.cx.addressing ∧ ∃ keep4 keep6, PublicObservation.ipSteps seen =
             (commitEvents before.ifaceState.stack given.stack keep4 keep6).map .evolved ++ heard)))
@@ -90,7 +90,7 @@ private theorem AddressesGiven.linkQuiet {before given : p.Iface} {cidrs : Slice
 theorem AddressesGiven.ipShown {before given : p.Iface} {cidrs : Slice fictionet_core.addresses.Cidr}
     {m mid : PublicModel p} {taking : List (PublicObservation p)}
     (gave : AddressesGiven before cidrs true given m mid taking)
-    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem before cidrs = ok (true, given)) :
+    (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before cidrs = ok (true, given)) :
     (InterfaceHolds before given.cx.addressing ∧ PublicObservation.ipSteps taking = []) ∨
       (¬ InterfaceHolds before given.cx.addressing ∧ ∃ keep4 keep6,
         PublicObservation.ipSteps taking = (commitEvents before.stack given.stack keep4 keep6).map .evolved) := by
@@ -202,11 +202,11 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
 /-- A commit in the step of a list of addresses is that of the configuration that takes the list. -/
 theorem PublicCall.commit_given {before : p.State} {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
     {next : p.Iface} {told : p.Sockets}
-    {ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)}
+    {ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)}
     {seen : List (PublicObservation p)}
     (shown : (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next told ran).LowerShown seen)
     {change : IpLayerTop.IpCommit} (here : .evolved (.commit change) ∈ PublicObservation.ipSteps seen) :
-    ∃ given, iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (true, given) ∧ next.cx = given.cx ∧
+    ∃ given, iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given) ∧ next.cx = given.cx ∧
       ¬ InterfaceHolds before.ifaceState given.cx.addressing ∧
         change = commitOf (clocked before.ifaceState.stack) given.stack := by
   obtain ⟨-, -, refused, taken⟩ := shown

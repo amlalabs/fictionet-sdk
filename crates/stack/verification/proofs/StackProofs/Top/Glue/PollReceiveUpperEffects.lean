@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -22,11 +23,11 @@ inductive ReceiveUpperRun {S : Type} (upper : Upper S) : S → S → Prop where
   | trans {s middle out} (first : ReceiveUpperRun upper s middle)
       (next : ReceiveUpperRun upper middle out) : ReceiveUpperRun upper s out
 
-variable {R MB : Usize} {S : Type} {upper : Upper S}
-local notation "Ip" => StackDriven.IpState R MB
+variable {im : IpMemory} {S : Type} {upper : Upper S}
+local notation "Ip" => StackDriven.IpState im
 
 private theorem error_taken_upper_run {start out : Ip} {before after : S} {now : U64}
-    (run : error_taken upper start before now = ok (out, after)) : ReceiveUpperRun upper before after := by
+    (run : error_taken upper im.mem start before now = ok (out, after)) : ReceiveUpperRun upper before after := by
   unfold error_taken at run
   obtain ⟨⟨lesson, learned⟩, took, run⟩ := Library.bind_ok_inv run
   cases lesson with
@@ -39,7 +40,7 @@ private theorem error_taken_upper_run {start out : Ip} {before after : S} {now :
     exact .learn took
 
 private theorem deliver_ip_held_upper_run {start out : Ip} {before after : S} {now : U64}
-    (run : deliver_ip_held upper start before now = ok (out, after)) : ReceiveUpperRun upper before after := by
+    (run : deliver_ip_held upper im.mem start before now = ok (out, after)) : ReceiveUpperRun upper before after := by
   unfold deliver_ip_held at run
   obtain ⟨held, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨delivered, _⟩, handoff, run⟩ := Library.bind_ok_inv run
@@ -59,7 +60,7 @@ private theorem deliver_ip_held_upper_run {start out : Ip} {before after : S} {n
 theorem deliver_ip_packet_told_run {start out : Ip} {before told after : S} {now : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)} {refusal : Option fictionet_interface_packets.Taken}
     (first : StackEffect.RouteTold upper start now before told)
-    (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) : ReceiveUpperRun upper told after := by
+    (run : deliver_ip_packet upper im.mem start before now packet = ok (refusal, out, after)) : ReceiveUpperRun upper told after := by
   unfold deliver_ip_packet at run
   obtain ⟨_, ⟨_, reads, tells⟩, run⟩ := StackEffect.RouteTold.of_run run
   obtain ⟨_, read, tell⟩ := first
@@ -98,7 +99,7 @@ theorem deliver_ip_packet_told_run {start out : Ip} {before told after : S} {now
 
 theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} {now : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)} {refusal : Option fictionet_interface_packets.Taken}
-    (run : deliver_ip_packet upper start before now packet = ok (refusal, out, after)) :
+    (run : deliver_ip_packet upper im.mem start before now packet = ok (refusal, out, after)) :
     ReceiveUpperRun upper before after := by
   have whole := run
   unfold deliver_ip_packet at run
@@ -107,8 +108,8 @@ theorem deliver_ip_packet_upper_run {start out : Ip} {before after : S} {now : U
 
 /-- Factor the actual native frame return, including held delivery, the
 optional path lesson, and notification of unblocked transports. -/
-theorem deliver_frame_upper_run {start out : stackOn! lm R MB} {before after : S} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem upper start before frame = ok (out, after)) :
+theorem deliver_frame_upper_run {start out : stackOn! lm im} {before after : S} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem upper start before frame = ok (out, after)) :
     ReceiveUpperRun upper before after := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨arrival, link⟩, _, run⟩ := Library.bind_ok_inv run

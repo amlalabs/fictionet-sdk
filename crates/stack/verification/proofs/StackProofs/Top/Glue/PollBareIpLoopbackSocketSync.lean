@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -22,7 +23,7 @@ private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 /-- `ss` told of the interface `s`, whose one address is the loopback's: `rows` are UDP's checked rows, and
 `generation` is the one the set then has. -/
-abbrev loopbackTold {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : ifaceOn! lm R MB)
+abbrev loopbackTold {im : IpMemory} {TM UM TE B G C O UE U P Rows : Type} (s : ifaceOn! lm im)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses) (rows : Rows) (generation : U64) :
     sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses :=
   { ss with
@@ -41,7 +42,7 @@ abbrev loopbackTold {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : if
     config_gen := generation }
 
 /-- `ss` after `set_ip_addrs` gave the interface `s` the loopback's address: told of it, at its time, and pulled. -/
-abbrev loopbackAddressed {R MB : Usize} {TM UM TE B G C O UE U P Rows : Type} (s : ifaceOn! lm R MB)
+abbrev loopbackAddressed {im : IpMemory} {TM UM TE B G C O UE U P Rows : Type} (s : ifaceOn! lm im)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses) (rows : Rows) (generation : U64) :
     sockets.SocketSet TM UM TE B G C O UE U P Rows UdpAddresses :=
   { loopbackTold s (clockedSockets ss s.stack.last_now s.clockMicros) rows generation with udp_quiet := true }
@@ -57,7 +58,7 @@ theorem owned_unblocked_cold (ss : AppVecSockets)
   simp [tcpCold, udpCold]
 
 /-- One sync of two owned UDP rows on the bare-IP loopback, from the check of each. -/
-theorem bare_ip_loopback_sync_pair {R MB : Usize} (s : ifaceOn! lm R MB) (ss : AppVecSockets)
+theorem bare_ip_loopback_sync_pair {im : IpMemory} (s : ifaceOn! lm im) (ss : AppVecSockets)
     (rowA rowB a' b' : Row)
     (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
     (sizes : s.stack.sizes = (1480#usize, 1460#usize))
@@ -70,7 +71,7 @@ theorem bare_ip_loopback_sync_pair {R MB : Usize} (s : ifaceOn! lm R MB) (ss : A
     (checkedB : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
       rowB bareIpLoopbackCidr.address 0#u128 s.stack.addresses = ok b') :
     ∃ (checked : alloc.vec.Vec Row) (generation : U64),
-      iface.InterfaceOf.sync_sockets_slow lm.mem vecTcpSocketsMemory udpMemory s ss =
+      iface.InterfaceOf.sync_sockets_slow lm.mem im.mem vecTcpSocketsMemory udpMemory s ss =
         ok (loopbackTold s ss checked generation) ∧
       checked.slice.val = [a', b'] ∧
       facade.aux_gen_set s.stack.config_gen false = ok generation ∧

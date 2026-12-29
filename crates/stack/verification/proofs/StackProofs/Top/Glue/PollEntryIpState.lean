@@ -9,6 +9,7 @@ import IpLayer.Step.V6.Arrive
 facts and clocks together with the one-way acquisition commands. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_stack IpLayerHost IpLayerSend IpLayerTop
 open IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip.Host Machines Machines.Calls
@@ -19,17 +20,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The IP state relation at the interface boundary. Its history includes
 the acquisition input, which has no matching transport answer. -/
 structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (v4 : List Cidr4) (v6 : IpLayerHost.Addresses6) (g4 : List U32) (g6 : List U128)
-    (ctor : Whole.State → Prop) (ip : StackDriven.IpState R MB)
+    (ctor : Whole.State → Prop) (ip : StackDriven.IpState im)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
   runs : DrawsRun hosts ctor (IpLayerId4.counterOf cfg) (IpLayerId4.hostIds ip.host) log q
   host : IpLayerTop.HostIs hosts q (hostOf cfg v4 v6 g4 g6)
-  inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 ip q
+  inv : IpInv (StackEffect.stackMem im) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
   kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls
   clock : ip.host.now.val = (Whole.wholeAnyIds4 hosts ipChoices).latest log
@@ -40,13 +41,13 @@ namespace IpControlAt
 
 variable {hosts : Whole.Hosts} {cfg : Config}
   {v4 : List Cidr4} {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
-  {ctor : Whole.State → Prop} {ip : StackDriven.IpState R MB}
+  {ctor : Whole.State → Prop} {ip : StackDriven.IpState im}
   {log : List Whole.Ev} {calls : List IpControlEv} {q : Whole.State}
 
 local notation "AtIp" => IpControlAt hosts cfg v4 v6 g4 g6 ctor
 local notation "hostRfc" => Whole.wholeAnyIds4 hosts ipChoices
-local notation "ipMem" => StackEffect.stackMem R MB
-local notation "takes" => StackDriven.Prepare.ipTakes R MB
+local notation "ipMem" => StackEffect.stackMem im
+local notation "takes" => StackDriven.Prepare.ipTakes im
 local notation "arriveFn" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
 
@@ -55,8 +56,8 @@ theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoice
 
 /-- A setter keeps the full relation, including the constructor's
 restriction on the starting host. The control input leaves time unchanged. -/
-theorem set {s after : stackOn! lm R MB} {active : Bool}
-    (live : AtIp s.ip log calls q) (write : Stack.set_acquiring4 lm.mem s active = ok after) :
+theorem set {s after : stackOn! lm im} {active : Bool}
+    (live : AtIp s.ip log calls q) (write : Stack.set_acquiring4 lm.mem im.mem s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     AtIp after.ip (log ++ [.setAcquiring4 enabled])
       (calls ++ [.above (.call (.acquiring enabled))]) { q with acquiring4 := enabled } := by

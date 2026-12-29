@@ -25,6 +25,7 @@ import StackProofs.Top.Glue.PollReassemblyDrop
 /-! IPv6 reassembly is untouched by an IPv4 fragment. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerFrontFitting
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
@@ -39,7 +40,7 @@ namespace StackGlue.Poll
 
 section EvolvedV4FragHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `ReasmV6Inv` is preserved when updating or adding a V4 key `(k, r_new)`. -/
 theorem reasmV6Inv_append_v4 {cfg : HostConfig}

@@ -11,6 +11,7 @@ of `QuietRefusal4`, the limit on the rate of errors being that of the errors the
 Not here: the events of the arrival itself (`Arrive4`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open fictionet_core fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost
 open IpLayerTop StackAccept
@@ -19,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {st : IpEvolvedState}
+variable {im : IpMemory} {c₀ : Config} {st : IpEvolvedState}
 
 /-- The errors the record owes are those the limit counts. -/
 theorem errors4_eq (log : List IpNativeRoutedEv) : errors4 log = errorTimes4 log := by
@@ -89,7 +90,7 @@ variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 section
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState R MB} {limit : icmp.Limit} {before : Whole.Ids4} {t : Nat}
+  {g4 : List U32} {g6 : List U128} {s' : StackDriven.IpState im} {limit : icmp.Limit} {before : Whole.Ids4} {t : Nat}
   {q q' : Whole.State} {above : List Whole.FromTransport} {up : List Whole.Up}
 
 /-- So the call that takes a delivery back, or lets a held one go, keeps every event explained. -/

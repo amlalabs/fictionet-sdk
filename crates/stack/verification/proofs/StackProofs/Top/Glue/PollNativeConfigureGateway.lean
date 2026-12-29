@@ -10,6 +10,7 @@ Redirect taken out before is put back on the host with the new gateway written, 
 the messages owed are rechecked after it. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 open StackDifftest (StackHost)
 
@@ -19,11 +20,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 section
 
-variable {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
 /-- The stages of the configuration's `Ip.set_gateway4` call. -/
@@ -37,12 +38,12 @@ noncomputable def NativeStackConfigureStages.gw
 Redirect is taken out, with the new IPv4 default gateway written and the last IPv4
 route looked up forgotten. -/
 noncomputable def NativeStackConfigureStages.written
-    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) : StackHost R MB :=
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) : StackHost im :=
   gatewayWritten stages.gw.taken routing.gateway4
 
 /-- The configured host with only the new IPv4 default gateway written. -/
 def NativeStackConfigureStages.configuredWritten
-    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) : StackHost R MB :=
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) : StackHost im :=
   { stages.configured.host with
       config := { stages.configured.host.config with gateway4 := routing.gateway4 } }
 
@@ -50,11 +51,11 @@ def NativeStackConfigureStages.configuredWritten
 host with the new gateway written. -/
 theorem NativeStackConfigureStages.keepWritten
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    Host.keep_redirect4 (ipMem R MB) stages.written before.last_now stages.redirect =
+    Host.keep_redirect4 (ipMem im) stages.written before.last_now stages.redirect =
       ok stages.gw.kept := by
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have unset : stages.configured.host.redirect4_set = false := by
-    have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
+    have field := congrArg (fun ip : StackEffect.StackIp im => ip.host.redirect4_set) configured
     exact field
   have takeAgain : (stages.gw.own, stages.gw.taken) = (none, stages.configured.host) :=
     Result.ok_injective (stages.gw.take.symm.trans (take_redirect4_unset stages.configured _ unset))
@@ -73,13 +74,13 @@ theorem NativeStackConfigureStages.written_eq
     stages.written = stages.configuredWritten := by
   obtain ⟨_, _, configured⟩ := native_configured_readback stages.configureIp
   have unset : stages.configured.host.redirect4_set = false := by
-    have field := congrArg (fun ip : StackEffect.StackIp R MB => ip.host.redirect4_set) configured
+    have field := congrArg (fun ip : StackEffect.StackIp im => ip.host.redirect4_set) configured
     exact field
   have takeAgain : (stages.gw.own, stages.gw.taken) = (none, stages.configured.host) :=
     Result.ok_injective (stages.gw.take.symm.trans (take_redirect4_unset stages.configured _ unset))
   have takenEq : stages.gw.taken = stages.configured.host := congrArg Prod.snd takeAgain
   have hostEq : stages.configured.host = _ :=
-    congrArg (fun ip : StackEffect.StackIp R MB => ip.host) configured
+    congrArg (fun ip : StackEffect.StackIp im => ip.host) configured
   unfold NativeStackConfigureStages.written NativeStackConfigureStages.configuredWritten
   rw [takenEq]
   unfold gatewayWritten
@@ -88,14 +89,14 @@ theorem NativeStackConfigureStages.written_eq
 /-- `keepWritten` on the configured host with only the gateway written. -/
 theorem NativeStackConfigureStages.keepConfigured
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    Host.keep_redirect4 (ipMem R MB) stages.configuredWritten before.last_now stages.redirect =
+    Host.keep_redirect4 (ipMem im) stages.configuredWritten before.last_now stages.redirect =
       ok stages.gw.kept := by
   rw [← stages.written_eq]; exact stages.keepWritten
 
 /-- The messages owed are rechecked for IPv4 on the host the Redirect step leaves. -/
 theorem NativeStackConfigureStages.recheckKept
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    Host.revalidate_owed (ipMem R MB) stages.gw.kept before.last_now .V4 =
+    Host.revalidate_owed (ipMem im) stages.gw.kept before.last_now .V4 =
       ok stages.gatewaySet.host :=
   stages.gw.recheck
 

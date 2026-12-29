@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 /-- `setAnyIp`, on or off, shows one event of IP, the setting with what the stack read, and then the sockets hear of it. -/
 theorem PublicCall.setAnyIp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {on : Bool} {next : p.Iface} {told : p.Sockets}
-    (ran : iface.InterfaceOf.set_any_ip p.link.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.set_any_ip p.link.mem p.ip.mem p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
     (PublicCall.setAnyIp (p := p) (before := before) on next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by
   obtain ⟨sets, same, syncs⟩ := StackEffect.set_any_ip_ran ran

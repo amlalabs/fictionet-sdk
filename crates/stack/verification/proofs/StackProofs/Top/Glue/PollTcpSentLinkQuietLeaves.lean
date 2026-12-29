@@ -13,6 +13,7 @@ both BareIp and Ethernet, plus the sharp clock-ceiling counterexample witness
 for Ethernet IPv6 `Stale → Delay` at `U64.max - 1`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link
 open LinkEffect (LinkQuietFields apply6_update_no_actions_quiet link_sending6_preserves_quiet_fields resolve_owed_na_eq_self_of_empty)
 
@@ -30,16 +31,16 @@ local macro "pop2" h:ident : tactic =>
 
 /-! ## Section 3: Native TCP `.Sent` step Link leaves (both media) -/
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- On Bare IP (`isIp = true`), a native TCP `.Sent` step leaves `stack.link`,
 `stack.link_due`, and `stack.last_now` completely unchanged. -/
 theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.link = s.stack.link ∧
       s'.stack.link_due = s.stack.link_due ∧
@@ -77,9 +78,9 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
 followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
 theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step false lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧
     ∃ (plan : tx.EthPlan) (l1 : lm.State),

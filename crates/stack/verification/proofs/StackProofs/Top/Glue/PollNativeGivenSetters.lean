@@ -13,6 +13,7 @@ the interface holds the addressing already, with the given list kept beside it w
 route list and the addressing the next poll installs. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -20,12 +21,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The lists `set_ip_addrs` refuses with nothing changed: one past the cap, one with more than four
 addresses of a family, all that IP and the link hold, and one with an IPv6 address on a link whose MTU
 is under 1280, which carries no IPv6 (RFC 8200 section 5). -/
-def RefusedList (s : ifaceOn! lm R MB) (cidrs : Slice fictionet_core.addresses.Cidr) : Prop :=
+def RefusedList (s : ifaceOn! lm im) (cidrs : Slice fictionet_core.addresses.Cidr) : Prop :=
   fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none ∨
   ∃ addrs v4 n4 v6 n6, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
     fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
@@ -33,7 +34,7 @@ def RefusedList (s : ifaceOn! lm R MB) (cidrs : Slice fictionet_core.addresses.C
 
 /-- A list with at most four addresses of a family, its IPv6 addresses, if any, for a link of MTU
 1280 or more, is not refused. -/
-theorem RefusedList.not_taken {s : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+theorem RefusedList.not_taken {s : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
     (refused : RefusedList s cidrs) {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
@@ -44,7 +45,7 @@ theorem RefusedList.not_taken {s : ifaceOn! lm R MB} {cidrs : Slice fictionet_co
     cases Library.ok_inj (split'.symm.trans split)
     omega
 
-private theorem set_ip_addrs_refusal_iff (s : ifaceOn! lm R MB) (n4 n6 : Usize) :
+private theorem set_ip_addrs_refusal_iff (s : ifaceOn! lm im) (n4 n6 : Usize) :
     ((decide (n4 > fictionet_layer_ip.ADDRESSES) || decide (n6 > fictionet_layer_ip.ADDRESSES)) ||
       (decide (n6 > 0#usize) && decide (s.stack.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU))) = true ↔
       (4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280)) := by
@@ -57,16 +58,16 @@ private theorem set_ip_addrs_refusal_iff (s : ifaceOn! lm R MB) (n4 n6 : Usize) 
   rw [least, places]
 
 /-- The interface holds the addressing `a`, and none waits for its next poll. -/
-def InterfaceHolds (s : ifaceOn! lm R MB) (a : iface.Addressing) : Prop := s.changed = false ∧ a = s.cx.addressing
+def InterfaceHolds (s : ifaceOn! lm im) (a : iface.Addressing) : Prop := s.changed = false ∧ a = s.cx.addressing
 
 /-- What a setter's addressing `a` does to the interface: nothing when it holds `a`, else one `configure`. -/
-def TakesAddressing (s : ifaceOn! lm R MB) (a : iface.Addressing) (answer : Bool) (mid : ifaceOn! lm R MB) :
+def TakesAddressing (s : ifaceOn! lm im) (a : iface.Addressing) (answer : Bool) (mid : ifaceOn! lm im) :
     Prop :=
   (InterfaceHolds s a ∧ answer = true ∧ mid = s) ∨
-    (¬ InterfaceHolds s a ∧ iface.InterfaceOf.configure lm.mem s a = ok (answer, mid))
+    (¬ InterfaceHolds s a ∧ iface.InterfaceOf.configure lm.mem im.mem s a = ok (answer, mid))
 
 /-- The test `set_ip_addrs` makes, once the addressings are compared. -/
-private theorem holds_iff {s : ifaceOn! lm R MB} {a : iface.Addressing} {same : Bool}
+private theorem holds_iff {s : ifaceOn! lm im} {a : iface.Addressing} {same : Bool}
     (compared : same = true ↔ a = s.cx.addressing) :
     (decide (¬ s.changed = true) && same) = true ↔ InterfaceHolds s a := by
   simp [InterfaceHolds, compared]
@@ -74,8 +75,8 @@ private theorem holds_iff {s : ifaceOn! lm R MB} {a : iface.Addressing} {same : 
 /-- `set_ip_addrs` answers `false` with the interface as it was when the list is refused
 (`RefusedList`). Otherwise it splits the list and routes the routes kept over it, and the interface
 takes that addressing (`TakesAddressing`), with the list kept beside it when accepted. -/
-theorem set_ip_addrs_made {s next : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
-    {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (answer, next)) :
+theorem set_ip_addrs_made {s next : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (answer, next)) :
     (RefusedList s cidrs ∧ answer = false ∧ next = s) ∨
     ∃ addrs v4 n4 v6 n6 routing mid, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs) ∧
       fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6) ∧
@@ -117,20 +118,20 @@ theorem set_ip_addrs_made {s next : ifaceOn! lm R MB} {cidrs : Slice fictionet_c
            exact ⟨.inr ⟨fun holds => other ((holds_iff compared).mpr holds), configured⟩, rfl⟩)
 
 /-- `set_ip_addrs` answers `false` with the interface as it was when the list is past the cap. -/
-theorem set_ip_addrs_of_none {s : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+theorem set_ip_addrs_of_none {s : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
     (none : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok none) :
-    iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (false, s) := by
+    iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (false, s) := by
   unfold iface.InterfaceOf.give_ip_addrs
   rw [none, Std.bind_ok]
 
 /-- `set_ip_addrs` answers `false` with the interface as it was when a split list exceeds four
 addresses of a family or carries an IPv6 address on a link whose MTU is under 1280. -/
-theorem set_ip_addrs_of_refused {s : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+theorem set_ip_addrs_of_refused {s : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
     {addrs v4 n4 v6 n6}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
     (past : 4 < n4.val ∨ 4 < n6.val ∨ (0 < n6.val ∧ s.stack.link.device_mtu.val < 1280)) :
-    iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (false, s) := by
+    iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (false, s) := by
   unfold iface.InterfaceOf.give_ip_addrs
   rw [listed, Std.bind_ok]
   have flag := (set_ip_addrs_refusal_iff s n4 n6).mpr past
@@ -138,14 +139,14 @@ theorem set_ip_addrs_of_refused {s : ifaceOn! lm R MB} {cidrs : Slice fictionet_
 
 /-- When a list fits within four addresses per family and any IPv6 addresses are for a link of MTU
 1280 or more, the interface takes the split addressing and keeps the list beside it when accepted. -/
-theorem set_ip_addrs_of_takes {s mid : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
+theorem set_ip_addrs_of_takes {s mid : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
     {addrs v4 n4 v6 n6 routing} {answer : Bool}
     (listed : fictionet_layer_ip.given.GivenAddrs.of cidrs = ok (some addrs))
     (split : fictionet_layer_ip.given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
     (fits : n4.val ≤ 4 ∧ n6.val ≤ 4 ∧ (0 < n6.val → 1280 ≤ s.stack.link.device_mtu.val))
     (routed : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes addrs = ok routing)
     (takes : TakesAddressing s { v4, n4, v6, n6, routing } answer mid) :
-    iface.InterfaceOf.give_ip_addrs lm.mem s cidrs =
+    iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs =
       ok (answer, if answer then { mid with cx := { mid.cx with given_addrs := addrs } } else mid) := by
   unfold iface.InterfaceOf.give_ip_addrs
   rw [listed, Std.bind_ok]
@@ -166,11 +167,11 @@ theorem set_ip_addrs_of_takes {s mid : ifaceOn! lm R MB} {cidrs : Slice fictione
 /-- `set_ip_addrs` answers `false` with the interface as it was (a refused list), or with
 what a refused `configure` returned; or `true`, as an accepted `configure` with the list kept, or
 with the list kept alone when the interface held its addressing. -/
-theorem set_ip_addrs_run {s next : ifaceOn! lm R MB} {cidrs : Slice fictionet_core.addresses.Cidr}
-    {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (answer, next)) :
+theorem set_ip_addrs_run {s next : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool} (ran : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (answer, next)) :
     (answer = false ∧ next = s) ∨
-    (answer = false ∧ ∃ addressing, iface.InterfaceOf.configure lm.mem s addressing = ok (false, next)) ∨
-    (answer = true ∧ ∃ addressing mid addrs, iface.InterfaceOf.configure lm.mem s addressing = ok (true, mid) ∧
+    (answer = false ∧ ∃ addressing, iface.InterfaceOf.configure lm.mem im.mem s addressing = ok (false, next)) ∨
+    (answer = true ∧ ∃ addressing mid addrs, iface.InterfaceOf.configure lm.mem im.mem s addressing = ok (true, mid) ∧
       mid.cx.addressing = addressing ∧ next = { mid with cx := { mid.cx with given_addrs := addrs } }) ∨
     (answer = true ∧ s.changed = false ∧ ∃ addrs, next = { s with cx := { s.cx with given_addrs := addrs } }) := by
   rcases set_ip_addrs_made ran with ⟨-, refused, same⟩ | ⟨addrs, _, _, _, _, _, mid, -, -, -, -, taken, rfl⟩
@@ -188,9 +189,9 @@ theorem set_ip_addrs_run {s next : ifaceOn! lm R MB} {cidrs : Slice fictionet_co
     | true => obtain ⟨-, rfl⟩ := Library.ok_pair_inj configured; rfl
 
 /-- Taking a list of addresses keeps the device MTU, whatever it answers. -/
-theorem set_ip_addrs_keeps_device_mtu {s next : ifaceOn! lm R MB}
+theorem set_ip_addrs_keeps_device_mtu {s next : ifaceOn! lm im}
     {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
-    (ran : iface.InterfaceOf.give_ip_addrs lm.mem s cidrs = ok (answer, next)) : next.cx.device_ip_mtu = s.cx.device_ip_mtu := by
+    (ran : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (answer, next)) : next.cx.device_ip_mtu = s.cx.device_ip_mtu := by
   rcases set_ip_addrs_made ran with
     ⟨-, -, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, rfl⟩
   · rfl
@@ -199,16 +200,16 @@ theorem set_ip_addrs_keeps_device_mtu {s next : ifaceOn! lm R MB}
     cases answer <;> exact congrArg (·.device_ip_mtu) context
 
 /-- `set_routes` keeps the stack, the clock, the device MTU and the stream of ports, whatever it answers. -/
-theorem set_routes_frame {s next : ifaceOn! lm R MB} {routes : Slice fictionet_layer_ip.given.GivenRoute}
-    {answer : Bool} (ran : iface.InterfaceOf.set_routes lm.mem s routes = ok (answer, next)) :
+theorem set_routes_frame {s next : ifaceOn! lm im} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    {answer : Bool} (ran : iface.InterfaceOf.set_routes lm.mem im.mem s routes = ok (answer, next)) :
     next.stack = s.stack ∧ next.now = s.now ∧ next.cx.device_ip_mtu = s.cx.device_ip_mtu ∧ next.cx.ports = s.cx.ports := by
   rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, -, -, -, rfl⟩ <;>
     exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `set_routes` leaves the given addresses. A call that answers false leaves the given routes; one that
 answers true holds the list `GivenRoutes::of` made of the routes asked. -/
-theorem set_routes_given {s next : ifaceOn! lm R MB} {routes : Slice fictionet_layer_ip.given.GivenRoute}
-    {answer : Bool} (ran : iface.InterfaceOf.set_routes lm.mem s routes = ok (answer, next)) :
+theorem set_routes_given {s next : ifaceOn! lm im} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    {answer : Bool} (ran : iface.InterfaceOf.set_routes lm.mem im.mem s routes = ok (answer, next)) :
     next.cx.given_addrs = s.cx.given_addrs ∧
       (answer = false → next.cx.given_routes = s.cx.given_routes) ∧
       (answer = true → fictionet_layer_ip.given.GivenRoutes.of routes = ok (some next.cx.given_routes)) := by
@@ -217,8 +218,8 @@ theorem set_routes_given {s next : ifaceOn! lm R MB} {routes : Slice fictionet_l
   · exact ⟨rfl, fun no => Bool.noConfusion no, fun _ => made⟩
 
 /-- `set_routes` answers no only when the list is one `GivenRoutes::of` does not take. -/
-theorem set_routes_refused {s next : ifaceOn! lm R MB} {routes : Slice fictionet_layer_ip.given.GivenRoute}
-    (ran : iface.InterfaceOf.set_routes lm.mem s routes = ok (false, next)) :
+theorem set_routes_refused {s next : ifaceOn! lm im} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    (ran : iface.InterfaceOf.set_routes lm.mem im.mem s routes = ok (false, next)) :
     fictionet_layer_ip.given.GivenRoutes.of routes = ok none := by
   rcases StackEffect.iface_set_routes_made ran with ⟨-, refused, -⟩ | ⟨yes, -⟩
   · exact refused

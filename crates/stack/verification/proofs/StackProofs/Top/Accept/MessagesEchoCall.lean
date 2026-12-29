@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4ControlLocal
 the reply has no first hop and the ring is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerSend IpLayerQueue
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines (callNow_callNow callNow_val callTime)
@@ -19,16 +20,16 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {s : StackDriven.IpState im}
   {st : IpEvolvedState} {most : Nat} {p : Slice U8}
 
 /-- IP answers a plain Echo Request at once while its ring of owed messages has room. -/
 theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (room : s.host.icmp.len.val < s.host.icmp.count.val) (echo : PlainEcho (netsOf e4) most p.val) (now : U64) :
-    ∃ host owed, (ipTakes R MB).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, { s with host := host }) ∧
-      Owes (ipMem R MB) host.icmp owed ∧ host.now.val = max (callTime now) s.host.now.val ∧
+    ∃ host owed, (ipTakes im).arrive s now (.Packet (.Ipv4 p .Unicast)) = ok (.Done, { s with host := host }) ∧
+      Owes (ipMem im) host.icmp owed ∧ host.now.val = max (callTime now) s.host.now.val ∧
       Leaves host p.val (AnswersEcho p.val) st.q.owed owed := by
   obtain ⟨plain, protocol, least, kind, -, sum⟩ := id echo
   obtain ⟨host, q1, entered, ready1, ring, -, before, -, clock⟩ := enter_plain base ready now

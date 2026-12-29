@@ -9,6 +9,7 @@ Each definition follows the native function of its name, branch by branch, and l
 of IP in the order they run. The upper layer's answers are those of its own native calls. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open StackEffect (linkPull takeResolutionFailure)
 open StackEffect.Tx (ipMem)
@@ -20,10 +21,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {U : Type} (up : Upper U)
+variable {im : IpMemory} {U : Type} (up : Upper U)
 
-local notation "StackIp" => StackEffect.StackIp R MB
-local notation "Calls" => List (IpCallAt R MB)
+local notation "StackIp" => StackEffect.StackIp im
+local notation "Calls" => List (IpCallAt im)
 
 /-- `error_taken`: IP learns a path only when a transport took the error as its own. -/
 def errorTakenCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
@@ -31,12 +32,12 @@ def errorTakenCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
   match lesson with
   | none => ok []
   | some lesson =>
-    let after ← Ip.path_too_big (ipMem R MB) ip now lesson
+    let after ← Ip.path_too_big (ipMem im) ip now lesson
     ok [⟨.pathTooBig lesson, now, ip, after⟩]
 
 /-- `deliver_ip_held`: the release, which answers a refusal, then the lesson. -/
 def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
-  let record ← (ipTakes R MB).held ip
+  let record ← (ipTakes im).held ip
   let (u, why) ← match record with
     | none => ok (u, none)
     | some record => do
@@ -44,10 +45,10 @@ def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
       let back ← match why with
         | none => ok none
         | some why => do
-          let back ← (ipTakes R MB).held_refused ip why
+          let back ← (ipTakes im).held_refused ip why
           ok (some back)
       ok (u, back)
-  let after ← (ipTakes R MB).HoldsInst.release ip now why
+  let after ← (ipTakes im).HoldsInst.release ip now why
   let lesson ← errorTakenCalls up after u now
   ok (⟨.release why, now, ip, after⟩ :: lesson)
 
@@ -55,10 +56,10 @@ def heldCalls (ip : StackIp) (u : U) (now : U64) : Result Calls := do
 lesson of an error. The upper layer's answers are those it gives after it was told of a route that ends. -/
 def packetCalls (ip : StackIp) (u : U) (now : U64) (packet : fictionet_interface_packets.ToIp (Slice U8)) :
     Result Calls := do
-  let ends ← Ip.route_ends (ipMem R MB) ip now
+  let ends ← Ip.route_ends (ipMem im) ip now
   let u ← if ends then up.unblocked u else ok u
-  let (answer, arrived) ← (ipTakes R MB).arrive ip now packet
-  let first : IpCallAt R MB := ⟨.arrive packet answer, now, ip, arrived⟩
+  let (answer, arrived) ← (ipTakes im).arrive ip now packet
+  let first : IpCallAt im := ⟨.arrive packet answer, now, ip, arrived⟩
   match answer with
   | .Done => ok [first]
   | .Refused _ => ok [first]
@@ -68,7 +69,7 @@ def packetCalls (ip : StackIp) (u : U) (now : U64) (packet : fictionet_interface
   | .Up handed => do
     let error ← is_error handed
     let (why, u) ← up.arrive u now handed
-    let answered ← answer_ip_refusal arrived now why
+    let answered ← answer_ip_refusal im.mem arrived now why
     let refused : Calls := match why with
       | none => []
       | some why => [⟨.refused why, now, arrived, answered⟩]
@@ -77,12 +78,12 @@ def packetCalls (ip : StackIp) (u : U) (now : U64) (packet : fictionet_interface
 
 /-- `Stack.deliver_frame`: IP sees the packet Link hands up, or is told that Link took the
 frame itself. -/
-def frameCalls (s : stackOn! lm R MB) (u : U) (frame : Slice U8) : Result Calls := do
+def frameCalls (s : stackOn! lm im) (u : U) (frame : Slice U8) : Result Calls := do
   let (answer, _) ← lm.takes.arrive s.link s.last_now { bytes := frame }
   match answer with
   | .Up packet => packetCalls up s.ip u s.last_now packet
   | .Done => do
-    let after ← (ipTakes R MB).LayerInst.unblocked s.ip
+    let after ← (ipTakes im).LayerInst.unblocked s.ip
     ok [⟨.unblocked, s.last_now, s.ip, after⟩]
   | .Held => ok []
   | .Refused _ => ok []
@@ -98,8 +99,8 @@ inductive DrainCalls (now : U64) : lm.State → StackIp → U → Calls → Prop
   | notice {link next : lm.State} {ip arrived after : StackIp} {u failed told : U} {rest : Calls}
       {record : fictionet_interface_packets.ToIp (Slice U8)} {hop : Option U128}
       (pull : linkPull link now = ok (.Up record, next))
-      (arrive : (ipTakes R MB).arrive ip now record = ok (.Done, arrived))
-      (read : (ipTakes R MB).LayerInst.take_failed_v6 arrived = ok (hop, after))
+      (arrive : (ipTakes im).arrive ip now record = ok (.Done, arrived))
+      (read : (ipTakes im).LayerInst.take_failed_v6 arrived = ok (hop, after))
       (hears : (match (generalizing := false) hop with
         | none => ok u
         | some hop => up.failed_v6 u now hop) = ok failed)
@@ -108,7 +109,7 @@ inductive DrainCalls (now : U64) : lm.State → StackIp → U → Calls → Prop
         (⟨.arrive record .Done, now, ip, arrived⟩ :: ⟨.takeFailed6 hop, now, arrived, after⟩ :: rest)
 
 /-- `Stack.pull`: the drain, when Link owes a notice or its time has come. -/
-def PullCalls (s : stackOn! lm R MB) (u : U) (calls : Calls) : Prop :=
+def PullCalls (s : stackOn! lm im) (u : U) (calls : Calls) : Prop :=
   if (s.link.owed_up_len > 0#usize) || (s.last_now >= s.link_due) then DrainCalls up s.last_now s.link s.ip u calls
   else calls = []
 

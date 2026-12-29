@@ -3,9 +3,9 @@ import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.Host.IsDirect4
 import AddressOctets
 import StackProofs.Effect.Tx.PrepareUdpIp
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackDifftest (StackHost)
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer)
@@ -16,10 +16,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
-private abbrev mem := ipMem R0 MB0
+private abbrev mem {im : IpMemory} := ipMem im
 private abbrev octets := core.num.U32.to_be_bytes bareIpLoopbackCidr.address
 private abbrev loopAddress := addresses.Address.V4 octets
 
@@ -28,7 +26,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem entry_prefix (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
+private theorem entry_prefix {im : IpMemory} (h : StackHost im) (ready : BareIpLoopbackIpv4Ready h) :
     (h.v4.to_slice.val.take h.v4_len.val) = [bareIpLoopbackCidr] := by
   rw [ready.addressCount, Array.val_to_slice]
   have head := ready.address
@@ -39,7 +37,7 @@ private theorem entry_prefix (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4R
     have eq : first = bareIpLoopbackCidr := Option.some.inj head
     simp [eq]
 
-private theorem loopback_holds (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
+private theorem loopback_holds {im : IpMemory} (h : StackHost im) (ready : BareIpLoopbackIpv4Ready h) :
     Host.holds4 mem h bareIpLoopbackCidr.address = ok true := by
   have length : h.v4_len.val ≤ h.v4.to_slice.length := by
     rw [ready.addressCount, Slice.length, Array.val_to_slice, h.v4.property]
@@ -49,7 +47,7 @@ private theorem loopback_holds (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv
   rw [entry_prefix h ready] at checked
   exact run.trans (congrArg ok (by simpa using checked))
 
-theorem bare_ip_loopback_ipv4_route (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
+theorem bare_ip_loopback_ipv4_route {im : IpMemory} (h : StackHost im) (ready : BareIpLoopbackIpv4Ready h) :
     Host.next_hop4_for_at mem h bareIpLoopbackCidr.address bareIpLoopbackCidr.address 0#u8 h.now =
       ok (some bareIpLoopbackCidr.address) := by
   have length : h.v4_len.val ≤ h.v4.to_slice.length := by
@@ -72,13 +70,13 @@ private def frameHeader (bytes : U32) : layer.Header (fictionet_interface_packet
 
 /-- On the configured loopback, IP admits the prepared ordinary UDP request
 and computes a twenty-byte IPv4 header and the exact device frame length. -/
-theorem bare_ip_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0)
+theorem bare_ip_loopback_ipv4_header {im : IpMemory} (ip : StackEffect.StackIp im)
     (ready : BareIpLoopbackIpv4Ready ip.host) (len : Usize) (fits : len.val ≤ 1480) :
     ∃ bytes : U32,
       bytes.val = 20 + len.val ∧
       Host.header_for mem ip.host (bareIpLoopbackUdpHeader len none .Want).requested =
         ok (.Now (frameHeader bytes)) ∧
-      (ipLayer R0 MB0).header ip (bareIpLoopbackUdpHeader len none .Want).requested =
+      (ipLayer im).header ip (bareIpLoopbackUdpHeader len none .Want).requested =
         ok (.Now (frameHeader bytes), ip) := by
   let req := (bareIpLoopbackUdpHeader len none .Want).requested
   have payloadValue : req.payload.val = len.val := by
@@ -148,19 +146,19 @@ theorem bare_ip_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0)
 
 /-- The native bare-IP transmit plan selects an exact IP header and frame
 extent from the prepared UDP header. -/
-theorem bare_ip_loopback_udp_plan (s : stackOn! lm R0 MB0) (udp : AppVecUdpState)
+theorem bare_ip_loopback_udp_plan {im : IpMemory} (s : stackOn! lm im) (udp : AppVecUdpState)
     (ready : BareIpLoopbackIpv4Ready s.ip.host) (len : Usize) (fits : len.val ≤ 1480)
     (prepare : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       (StackEffect.StorageSliceVec.vecUdpMemory .Off) udp s.last_now =
       ok (some (bareIpLoopbackUdpHeader len none .Want), { udp with chosen := 0#usize })) :
     ∃ total : Usize, total.val = 20 + len.val ∧
-      tx.Stack.prepare_udp_ip lm.mem (StackEffect.StorageSliceVec.vecUdpMemory .Off) s udp =
+      tx.Stack.prepare_udp_ip lm.mem im.mem (StackEffect.StorageSliceVec.vecUdpMemory .Off) s udp =
         ok (.Emit ⟨20#usize, total, (bareIpLoopbackUdpHeader len none .Want).requested⟩,
           { s with turn := .Second }, { udp with chosen := 0#usize }) := by
   obtain ⟨bytes, _, ipHeader, _⟩ := bare_ip_loopback_ipv4_header s.ip ready len fits
   have support : fictionet_layer_link.Link.supports_family lm.mem s.link loopAddress = ok true := by
     rw [LinkEffect.supports_family_eq]
-  have txHeader : tx.Stack.tx_ip_header lm.mem { s with turn := .Second }
+  have txHeader : tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .Second }
       (bareIpLoopbackUdpHeader len none .Want).requested =
       ok (.Now (frameHeader bytes)) := by
     unfold tx.Stack.tx_ip_header

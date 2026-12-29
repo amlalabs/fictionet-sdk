@@ -18,21 +18,20 @@ values drawn included.
 -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack Machines.Storage
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory}
 
 namespace StackClone
 
-/-- A clone of the stack under an interface is the stack, when a clone of its link is the link. -/
-theorem stack_copies (R MB : Usize) {link : core.clone.Clone lm.State} (copies : Copies link) :
-    Copies (Stack.Insts.CoreCloneClone R MB lm.mem link) := by
+/-- A clone of the stack under an interface is the stack, when the clones of its link and its IP are what they were
+made from. -/
+theorem stack_copies {link : core.clone.Clone lm.State} {ip : core.clone.Clone im.State} (copies : Copies link)
+    (ipCopies : Copies ip) : Copies (Stack.Insts.CoreCloneClone lm.mem im.mem link ip) := by
   intro x
   have hl := copies x.link
-  have hi := IpClone.arrays_copies (m := IpArena.Insts.CoreCloneClone R MB)
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) x.ip
-  dsimp only [fictionet_layer_ip.Ip.Insts.CoreCloneClone] at hi
+  have hi := ipCopies x.ip
   simp [Stack.Insts.CoreCloneClone.clone, hl, hi]
 
 theorem addressing_copies : Copies iface.Addressing.Insts.CoreCloneClone := fun _ => rfl
@@ -60,12 +59,12 @@ theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
   simp [iface.context.Context.Insts.CoreCloneClone.clone, EntropyProofs.clone_spec, ha, hr, hg,
     lift]
 
-/-- A clone of the interface is the interface, when a clone of its link is the link. -/
-theorem interface_copies (R MB : Usize) {link : core.clone.Clone lm.State} (copies : Copies link) :
-    Copies (iface.InterfaceOf.Insts.CoreCloneClone R MB lm.mem link) := by
+/-- A clone of the interface is the interface, when a clone of its stack is the stack. -/
+theorem interface_copies {stack : core.clone.Clone (stackOn! lm im)} (copies : Copies stack) :
+    Copies (iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem stack) := by
   intro x
   have hc : iface.context.Context.Insts.CoreCloneClone.clone x.cx = ok x.cx := context_copies x.cx
-  have hs : Stack.Insts.CoreCloneClone.clone lm.mem link x.stack = ok x.stack := stack_copies R MB copies x.stack
+  have hs := copies x.stack
   simp [iface.InterfaceOf.Insts.CoreCloneClone.clone, hc, hs]
 
 variable {TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses : Type}

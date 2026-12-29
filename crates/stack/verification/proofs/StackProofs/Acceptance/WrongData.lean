@@ -50,7 +50,7 @@ theorem wholeFrames_poll_returns {initial final : (OnNet (wholeFrames reply)).St
     (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
     (PublicAsk.poll timestamp : PublicAsk (OnNet (wholeFrames reply))).Returns final :=
   public_net_calls_return start calls _
-    ⟨addressesSet_owned _ _ _ .Off, _, _, wholeFrames_receives, wholeFrames_sends _, trivial⟩
+    ⟨addressesSet_owned _ _ .Off, _, _, wholeFrames_receives, wholeFrames_sends _, trivial⟩
 
 /-- It gives the reply once, when its time has come. -/
 theorem wholeFrames_read {now : time.Instant} {dev after : Bool} {read : List (List U8)}
@@ -95,15 +95,15 @@ theorem whole_frames_go {before next : (OnNet (wholeFrames reply)).State} {t : t
   exact ⟨is.said, clock, now, wholeFrames_wrote sent ▸ wholeFrames_read reads⟩
 
 theorem made_ethernet {state : (OnNet (wholeFrames reply)).State} {o : Offsets} {start : PublicNetStart _ state} {s : Settings}
-    (made : MadeAsAsked o start s) (station_ : start.address.isSome) : s.medium = .Ethernet ∧ s.mtu.val = 1500 := by
-  obtain ⟨caps, most, run, medium, arena, mtu, _⟩ := made.device
+    (made : MadeAsAsked o start s) (station_ : start.address.isSome)
+    (long : start.packetBytes = 1500#usize) : s.medium = .Ethernet ∧ s.mtu.val = 1500 := by
+  obtain ⟨caps, run, medium, mtu, _⟩ := made.device
   obtain rfl := Result.ok_injective (show ok ethernet = ok caps from run)
-  obtain rfl := Result.ok_injective (compile_time_applications_standard_arenas.1.symm.trans arena)
   obtain ⟨address, is⟩ := Option.isSome_iff_exists.mp station_
   rw [is] at medium
   have medium : s.medium = .Ethernet := medium
   refine ⟨medium, ?_⟩
-  rw [mtu, medium]
+  rw [mtu, medium, long]
   decide
 
 /-! ## The frames -/
@@ -165,9 +165,9 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   intro meets
   let reply : Slice U8 := Slice.from answerFrame (by rw [answerFrame_length]; scalar_tac)
   have station_ : LinkEffect.isInvalidEthAddress .Ethernet (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)) = false := by decide
-  obtain ⟨_, middle, start, h, minted, dial, dev, _, address, reads⟩ := dial_run_on (wholeFrames reply) true
+  obtain ⟨_, middle, start, h, minted, dial, dev, _, address, long, reads⟩ := dial_run_on (wholeFrames reply) true
     (some (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)))
-    (fun links ports ids now => (standard_ethernet_interface_constructor StackEffect.sampleOwned_room (wholeFrames reply) true false _ links ports ids now rfl station_).imp
+    (fun links ports ids now => (standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (wholeFrames reply) true false _ links ports ids now rfl station_).imp
       fun _ => And.left) sources ports ipv4Ids fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := wholeFrames_poll_returns start dial ⟨0#i64⟩
   let one := join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))
@@ -190,7 +190,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨_, _, rfl, early, all₁⟩ := steps_join dial _ upTo₁
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, none₁⟩ := steps_cons all₁
   obtain rfl := steps_nil none₁
-  obtain ⟨medium, mtu⟩ := made_ethernet made (by rw [address]; rfl)
+  obtain ⟨medium, mtu⟩ := made_ethernet made (by rw [address]; rfl) long
   obtain ⟨_, known⟩ := reads keepsData_obliges made
   -- What the program knows, call by call.
   obtain ⟨callP, clockP, nowP, readP⟩ := whole_frames_go isP

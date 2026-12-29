@@ -9,6 +9,7 @@ a datagram does what a `send_slice` of the octets in the run, to where the
 reservation is for, does at that moment. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -34,12 +35,12 @@ inductive UdpSendSliceGivesUp (udp : sockets.UdpMemory UM UE U P Rows Addr) (bef
         (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX }))
       (rows : ∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j)
 
-theorem udpSockets_send_slice_gives_up {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_slice_gives_up {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     UdpSendSliceGivesUp udp before handle after := by
   cases udpSockets_send_slice_call storage.rows entriesLaw ran with
   | invalidHandle refused => exact .invalidHandle refused rfl

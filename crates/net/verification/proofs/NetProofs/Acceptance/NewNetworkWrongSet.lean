@@ -17,13 +17,13 @@ namespace NetAccept
 
 /-- `native`, whose `build` changes the answer of `Builder::build`; `change` is told whether the
 sockets may acquire an address, and the limits. -/
-def changed (change : ∀ {A G : Type} {R MB : Usize}, Bool → NetLimits → Answer A G R MB → Answer A G R MB) : Makers.{1} :=
-  { calls with build := fun {_ _ _ _ acquire _ _} driver heap later b h g device now => do
+def changed (change : ∀ {A G : Type}, Bool → NetLimits → Answer A G → Answer A G) : Makers.{1} :=
+  { calls with build := fun {_ _ _ _ acquire} driver heap later b h g device now => do
       let (answer, h, dev) ← native.build driver heap later b h g device now
       ok (change acquire b.limits answer, h, dev) }
 
 /-- A network is `ArenasRefused`. -/
-def refused {A G : Type} {R MB : Usize} : Answer A G R MB → Answer A G R MB
+def refused {A G : Type} : Answer A G → Answer A G
   | .Ok _ => .Err .ArenasRefused
   | .Err e => .Err e
 
@@ -49,9 +49,9 @@ def blamesLayout := changed fun _ _ answer =>
   | other => other
 
 /-- Such a builder's answer is the change of one. -/
-private theorem changed_ran {change : ∀ {A G : Type} {R MB : Usize}, Bool → NetLimits → Answer A G R MB → Answer A G R MB} {acquire : Bool}
-    {caps : device.DeviceCapabilities} {b : Builder Unit acquire R0 M0} {now : time.Instant} {h dev}
-    {answer : Answer Unit _ R0 M0}
+private theorem changed_ran {change : ∀ {A G : Type}, Bool → NetLimits → Answer A G → Answer A G} {acquire : Bool}
+    {caps : device.DeviceCapabilities} {b : Builder Unit acquire} {now : time.Instant} {h dev}
+    {answer : Answer Unit _}
     (ran : (changed change).build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (answer, h, dev)) :
     ∃ was, answer = change acquire b.limits was := by
   obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
@@ -61,12 +61,12 @@ private theorem changed_ran {change : ∀ {A G : Type} {R MB : Usize}, Bool → 
 private theorem made {make : Makers.{1}} (meets : NewNetworkMeets make) (acquire : Bool) :
     ∃ (net : Network (sample acquire (bareCaps 1500#usize))) (h : Grants),
       make.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain acquire) nothing () false ⟨0#i64⟩ = ok (.Ok net, h, false) ∧
-      ∃ (link : HeapLink) (memory : MemoryOf (sample acquire (bareCaps 1500#usize)))
+      ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire (bareCaps 1500#usize)))
         (start : PublicNetStart (sample acquire (bareCaps 1500#usize)) (stateOf (p := sample acquire (bareCaps 1500#usize)) net false)),
-        OnSettings (plain acquire) link memory false ⟨0#i64⟩ start := by
+        OnSettings (plain acquire) link ip memory false ⟨0#i64⟩ start := by
   obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨link, memory, -, -, start, on⟩ := started meets run
-  exact ⟨net, h, run, link, memory, start, on⟩
+  obtain ⟨link, ip, memory, -, -, -, start, on⟩ := started meets run
+  exact ⟨net, h, run, link, ip, memory, start, on⟩
 
 theorem refusesAll_refuted : ¬ NewNetworkMeets refusesAll := by
   intro meets
@@ -82,7 +82,7 @@ theorem refusesAcquiring_refuted : ¬ NewNetworkMeets refusesAcquiring := by
 
 theorem oneNumber_refuted : ¬ NewNetworkMeets oneNumber := by
   intro meets
-  obtain ⟨net, _, run, _, _, start, on⟩ := made meets false
+  obtain ⟨net, _, run, _, _, _, start, on⟩ := made meets false
   have told := (set_shown start).1.trans on.id
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -94,7 +94,7 @@ theorem oneNumber_refuted : ¬ NewNetworkMeets oneNumber := by
 
 theorem swapsCapacities_refuted : ¬ NewNetworkMeets swapsCapacities := by
   intro meets
-  obtain ⟨net, _, run, _, _, start, on⟩ := made meets false
+  obtain ⟨net, _, run, _, _, _, start, on⟩ := made meets false
   have told := (set_shown start).2.1.trans (congrArg (·.tcp_receive) on.capacities)
   obtain ⟨was, is⟩ := changed_ran run
   cases was with
@@ -167,11 +167,17 @@ def forgetsRuns : Makers.{1} :=
 def acquiringForgets : Makers.{1} :=
   { calls with acquiring := fun b => ok ⟨b.hardware, b.secrets,
       { b.limits with udp := { b.limits.udp with sockets := 0#usize } }, b.cookie_key, b.receive_limit, b.allocator⟩ }
+/-- `build` makes other limits of the ones it was given. -/
+def relimited (limits : NetLimits → NetLimits) : Makers.{1} :=
+  { calls with build := fun {A _ _ _ acquire} driver heap later b h g device now =>
+      let others : Builder A acquire := { b with limits := limits b.limits }
+      native.build driver heap later others h g device now }
 /-- The places for neighbours always follow the sockets, whatever number was set. -/
-def forgetsNeighbours : Makers.{1} :=
-  { calls with build := fun {A _ _ _ acquire R MB} driver heap later b h g device now =>
-      let follows : Builder A acquire R MB := { b with limits := { b.limits with neighbors := .ForSockets } }
-      native.build driver heap later follows h g device now }
+def forgetsNeighbours := relimited fun limits => { limits with neighbors := .ForSockets }
+/-- There are always 16 places for ICMP messages. -/
+def forgetsMessages := relimited fun limits => { limits with icmp_messages := 16#usize }
+/-- Packets always have up to 1500 octets. -/
+def forgetsPackets := relimited fun limits => { limits with packet_bytes := 1500#usize }
 /-- The key for cookies takes the place of the key of the sequence numbers. -/
 def cookieForIsn : Makers.{1} :=
   { calls with synCookies := fun b key => ok { b with secrets := { b.secrets with tcp_sequence_numbers := key } } }
@@ -198,16 +204,28 @@ theorem cookieForIsn_refuted : ¬ NewNetworkMeets cookieForIsn := by
   have := congrArg (·.cookie_key.isSome) (Library.ok_inj (meets.settings.synCookies (plain false) (key 1#u8)))
   exact absurd this (by decide)
 
-/-- 0 neighbours must be refused, and 3 may not be. -/
-theorem forgetsNeighbours_refuted : ¬ NewNetworkMeets forgetsNeighbours := by
+/-- Limits that must be refused, and `few`, which may not be, are the same limits to such a builder. -/
+private theorem relimited_refuted {limits : NetLimits → NetLimits} (bad : NetLimits) (no : ¬ Taken bad)
+    (alike : limits bad = limits few) : ¬ NewNetworkMeets (relimited limits) := by
   intro meets
-  let none_ : NetLimits := { few with neighbors := .Set 0#usize }
-  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited none_) ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited bad) ⟨0#i64⟩
   obtain ⟨same, _, _, run', logged, right', -⟩ := on_generous meets (bareCaps 1500#usize) (limited few) ⟨0#i64⟩
-  obtain rfl := (Prod.mk.inj (Library.ok_inj ((show _ = forgetsNeighbours.build _ generous _ (limited few) _ _ _ _ from
-    run.symm).trans run'))).1
+  simp only [relimited, alike] at run run'
+  obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans run'))).1
   obtain ⟨net, rfl⟩ := nothing_wrong right' serves_bare few_good (none_refused logged)
-  exact absurd right.2.1.2.2.2.2.2 (Nat.not_lt_zero _)
+  exact no right.2.1
+
+/-- No place for a neighbour. -/
+theorem forgetsNeighbours_refuted : ¬ NewNetworkMeets forgetsNeighbours :=
+  relimited_refuted { few with neighbors := .Set 0#usize } (fun taken => absurd taken.2.2.2.2.2.1 (Nat.not_lt_zero _)) rfl
+
+/-- Three places for messages. -/
+theorem forgetsMessages_refuted : ¬ NewNetworkMeets forgetsMessages :=
+  relimited_refuted { few with icmp_messages := 3#usize } (fun taken => absurd taken.2.2.2.2.2.2.2 (by decide)) rfl
+
+/-- Packets of 60 octets. -/
+theorem forgetsPackets_refuted : ¬ NewNetworkMeets forgetsPackets :=
+  relimited_refuted { few with packet_bytes := 60#usize } (fun taken => absurd taken.2.2.2.2.2.2.1 (by decide)) rfl
 
 #print axioms refusesAll_refuted
 #print axioms refusesAcquiring_refuted
@@ -220,5 +238,7 @@ theorem forgetsNeighbours_refuted : ¬ NewNetworkMeets forgetsNeighbours := by
 #print axioms acquiringForgets_refuted
 #print axioms cookieForIsn_refuted
 #print axioms forgetsNeighbours_refuted
+#print axioms forgetsMessages_refuted
+#print axioms forgetsPackets_refuted
 
 end NetAccept

@@ -38,7 +38,7 @@ private theorem refused_of_ends (stands : StandsWith o s n before m g r) (valid 
   obtain ⟨-, -, family, -, given, sourced, from_⟩ := udpSplitEnds_source taken
   have why : ((toAddress source).zero = true ∨ ¬ IpHas before.ifaceState.stack.ip source) ∨
       udpStackHolds before.ifaceState.stack source = true ∧
-        Stack.reaches p.link.mem before.ifaceState.stack source to_.remote.address = ok false :=
+        Stack.reaches p.link.mem p.ip.mem before.ifaceState.stack source to_.remote.address = ok false :=
     (udpMayGo_refused refused).elim (fun check_ => .inl (.inl (unspecified_iff.mp (unspecified_check
       (udpSendEnds_of_run (state.checks slot row read) state.sources taken) check_).2)))
       (Or.imp_left (Or.imp_right holdsSource_reads))

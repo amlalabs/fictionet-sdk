@@ -9,6 +9,7 @@ import LinkLayer.Effect.WrapResolved
 `Stack.sync_link_due`, Link send-to/wrap-v4 helpers, and `InterfaceOf.lower_step`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkEffect
 
 set_option autoImplicit false
@@ -17,15 +18,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Shorthand for the synced `link_due` cache invariant on `Stack`. -/
-abbrev StackDueOk (s : stackOn! lm R MB) : Prop :=
+abbrev StackDueOk (s : stackOn! lm im) : Prop :=
   s.link_due.val = min s.link.due.val s.link.arp_due.val
 
 /-- `Stack.sync_link_due` preserves `last_now` and refreshes `link_due`. -/
-theorem sync_link_due_preserves {s s' : stackOn! lm R MB}
-    (h : Stack.sync_link_due lm.mem s = ok s') :
+theorem sync_link_due_preserves {s s' : stackOn! lm im}
+    (h : Stack.sync_link_due lm.mem im.mem s = ok s') :
     s'.last_now = s.last_now ∧ StackDueOk s' := by
   rw [StackEffect.sync_link_due_eq] at h
   by_cases hlt : s.link.due < s.link.arp_due
@@ -63,8 +64,8 @@ theorem wrap_resolved_v4_keeps_due {M A N O N6 R6 D6 Ow OU : Type}
   | v6 _ hv6 _ _ _ => rw [hv4] at hv6; cases hv6
 
 /-- `prepare_ip` keeps the clock, and what the stack notes of when the link is next due stays true. -/
-theorem prepare_ip_keeps_due {s mid : stackOn! lm R MB} {o : Option tx.IpStep}
-    (h : tx.Stack.prepare_ip lm.mem s = ok (o, mid)) (hd : StackDueOk s) :
+theorem prepare_ip_keeps_due {s mid : stackOn! lm im} {o : Option tx.IpStep}
+    (h : tx.Stack.prepare_ip lm.mem im.mem s = ok (o, mid)) (hd : StackDueOk s) :
     mid.last_now = s.last_now ∧ StackDueOk mid := by
   rw [StackEffect.Tx.prepare_ip_eq] at h
   obtain ⟨⟨oi, ip⟩, _, h⟩ := Library.bind_ok_inv h

@@ -6,6 +6,7 @@ import Library
 import LinkLayer.Inv.State.Memory
 
 open Aeneas Aeneas.Std Result ControlFlow Error
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip fictionet_layer_link
 open StackEffect.Tx (ipMem)
 
@@ -15,13 +16,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP's host as the stack holds it. -/
-private abbrev StackHost (R MB : Usize) :=
-  Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
-    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize)
-    (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
+private abbrev StackHost (im : IpMemory) :=
+  Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize) (Array routes.Route4 8#usize)
+    (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize) im.Reassembly im.Messages
+    im.MessageBytes (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- A place of an array, read through its slice. -/
 theorem read_place {α : Type} {n : Usize} (places : Array α n) (i : Usize) :
@@ -30,10 +31,16 @@ theorem read_place {α : Type} {n : Usize} (places : Array α n) (i : Usize) :
   simp only [Slice.getElem?_Usize_eq, Array.getElem?_Usize_eq, Std.Array.val_to_slice]
   cases places.val[i.val]? <;> rfl
 
+/-- A place of an array that a memory holds: the memory gives the slice, and the place is read there. -/
+theorem read_held {α β : Type} {n : Usize} (places : Array α n) (i : Usize) (next : α → Result β) :
+    Std.bind (Array.Insts.CoreConvertAsRefSlice.as_ref places) (fun held => Std.bind (Slice.index_usize held i) next) =
+      Std.bind (Array.index_usize places i) next :=
+  (Std.bind_ok places.to_slice _).trans (by rw [read_place])
+
 theorem configure_loop0_eq
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : lm.State) («at» : Std.Usize) :
-    Stack.configure_loop0 lm.mem addrs4 len4 link «at» = (do
+    Stack.configure_loop0 lm.mem im.mem addrs4 len4 link «at» = (do
   if «at» < link.addresses_len
   then
     let held ← Array.index_usize link.addresses «at»
@@ -41,13 +48,13 @@ theorem configure_loop0_eq
     if b
     then
       let at1 ← «at» + 1#usize
-      Stack.configure_loop0 lm.mem addrs4 len4 link at1
+      Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at1
     else
     let link1 ←
       fictionet_layer_link.Link.address4
         lm.mem
         link (fictionet_interface_packets.Address4Request.Withdraw held)
-    Stack.configure_loop0 lm.mem addrs4 len4 link1 «at»
+    Stack.configure_loop0 lm.mem im.mem addrs4 len4 link1 «at»
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -73,18 +80,18 @@ def noteBroadcast (cidr : Cidr4) (added : Bool) (rows : Array U32 4#usize) (coun
 
 /-- One round of the loop over the IPv4 addresses: IP is given the address at `i`, its broadcast is noted, and Link
 is asked for it, unless the list names it before or it is one of the first `kept` Link holds. -/
-theorem configure_loop1_eq (addrs4 : Array Cidr4 8#usize) (len4 : Usize) (host : StackHost R MB) (link : lm.State)
+theorem configure_loop1_eq (addrs4 : Array Cidr4 8#usize) (len4 : Usize) (host : StackHost im) (link : lm.State)
     (kept : Usize) (rows : Array U32 4#usize) (count i : Usize) :
-    Stack.configure_loop1 lm.mem addrs4 len4 host link kept rows count i =
+    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept rows count i =
       if i < len4 then do
         let cidr ← Array.index_usize addrs4 i
-        let (added, host1) ← Host.add4 (ipMem R MB) host cidr
+        let (added, host1) ← Host.add4 (ipMem im) host cidr
         let (rows1, count1) ← noteBroadcast cidr added rows count
         let named ← contains_addr4 addrs4 i cidr.address
         let place ← Link.place4 lm.mem link cidr.address
         let link1 ← if named = false ∧ kept ≤ place then Link.address4 lm.mem link (.Install cidr.address) else ok link
         let next ← i + 1#usize
-        Stack.configure_loop1 lm.mem addrs4 len4 host1 link1 kept rows1 count1 next
+        Stack.configure_loop1 lm.mem im.mem addrs4 len4 host1 link1 kept rows1 count1 next
       else ok (host, link, rows, count) := by
   rw [Stack.configure_loop1.eq_def]
   refine ite_congr rfl (fun _ => ?_) fun _ => rfl
@@ -97,14 +104,14 @@ theorem configure_loop1_eq (addrs4 : Array Cidr4 8#usize) (len4 : Usize) (host :
 
 /-- The run of the loop over the IPv4 addresses from place `i`: what it starts from, then what it leaves. -/
 inductive ConfigureAdds4 (addrs4 : Array Cidr4 8#usize) (len4 kept : Usize) :
-    StackHost R MB → lm.State → Array U32 4#usize → Usize → Usize →
-      StackHost R MB → lm.State → Array U32 4#usize → Usize → Prop
-  | done {host : StackHost R MB} {link : lm.State} {rows : Array U32 4#usize} {count i : Usize} (last : ¬ i < len4) :
+    StackHost im → lm.State → Array U32 4#usize → Usize → Usize →
+      StackHost im → lm.State → Array U32 4#usize → Usize → Prop
+  | done {host : StackHost im} {link : lm.State} {rows : Array U32 4#usize} {count i : Usize} (last : ¬ i < len4) :
       ConfigureAdds4 addrs4 len4 kept host link rows count i host link rows count
-  | round {host host' : StackHost R MB} {link link1 link' : lm.State} {rows rows1 rows' : Array U32 4#usize}
-      {count count1 count' place : Usize} {added named : Bool} {i next : Usize} (cidr : Cidr4) (host1 : StackHost R MB)
+  | round {host host' : StackHost im} {link link1 link' : lm.State} {rows rows1 rows' : Array U32 4#usize}
+      {count count1 count' place : Usize} {added named : Bool} {i next : Usize} (cidr : Cidr4) (host1 : StackHost im)
       (more : i < len4) (read : Array.index_usize addrs4 i = ok cidr)
-      (add : Host.add4 (ipMem R MB) host cidr = ok (added, host1))
+      (add : Host.add4 (ipMem im) host cidr = ok (added, host1))
       (note : noteBroadcast cidr added rows count = ok (rows1, count1))
       (scan : contains_addr4 addrs4 i cidr.address = ok named)
       (found : Link.place4 lm.mem link cidr.address = ok place)
@@ -115,9 +122,9 @@ inductive ConfigureAdds4 (addrs4 : Array Cidr4 8#usize) (len4 kept : Usize) :
       ConfigureAdds4 addrs4 len4 kept host link rows count i host' link' rows' count'
 
 /-- The loop over the IPv4 addresses returns exactly what its rounds leave. -/
-theorem configure_loop1_rounds {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize} {host host' : StackHost R MB}
+theorem configure_loop1_rounds {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize} {host host' : StackHost im}
     {link link' : lm.State} {rows rows' : Array U32 4#usize} {count count' i : Usize} :
-    Stack.configure_loop1 lm.mem addrs4 len4 host link kept rows count i = ok (host', link', rows', count') ↔
+    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept rows count i = ok (host', link', rows', count') ↔
       ConfigureAdds4 addrs4 len4 kept host link rows count i host' link' rows' count' := by
   constructor
   · intro run

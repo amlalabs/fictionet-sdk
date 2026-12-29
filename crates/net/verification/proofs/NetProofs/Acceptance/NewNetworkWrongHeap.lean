@@ -22,9 +22,9 @@ def asksLater : Makers.{1} :=
       native.build driver heap later b h g device now }
 
 /-- The state of the heap that the rows grow from is in the network. -/
-private theorem heap_shown {A G D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+private theorem heap_shown {A G D : Type} {acquire : Bool} {driver : device.Device D}
     {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later}
-    {state : (heapOf acquire R MB driver grows).State} (start : PublicNetStart (heapOf acquire R MB driver grows) state) :
+    {state : (heapOf acquire driver grows).State} (start : PublicNetStart (heapOf acquire driver grows) state) :
     state.sockets.udp.udp.rows.heap = start.udpArenas.rows.heap := by
   rw [(host_shown start).2]
   exact UdpLayerTop.udp_new_keeps (·.heap) (NetCalls.owned_udp_lawful acquire later).rows
@@ -32,16 +32,16 @@ private theorem heap_shown {A G D : Type} {acquire : Bool} {R MB : Usize} {drive
 
 theorem asksLater_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMeets asksLater := by
   intro meets
-  obtain ⟨_, _, _, run, logged, told, starts⟩ := meets.build R0 M0 (quiet (bareCaps 1500#usize)) generous _
+  obtain ⟨_, _, _, run, logged, told, starts⟩ := meets.build (quiet (bareCaps 1500#usize)) generous _
     generous_keeps counted counted_grows (plain false) nothing (1, 0) false _ rfl ⟨0#i64⟩
   obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare few_good (none_refused logged)
-  obtain ⟨_, _, -, one, -, a, asked⟩ := starts net rfl
+  obtain ⟨_, _, _, -, -, one, -, a, asked⟩ := starts net rfl
   -- It is a run of `native` on a heap that has nothing left.
   obtain ⟨⟨_, _⟩, spent, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj spent
-  obtain ⟨_, _, _, ran, -, -, starts'⟩ := right.build R0 M0 (quiet (bareCaps 1500#usize)) generous _
+  obtain ⟨_, _, _, ran, -, -, starts'⟩ := right.build (quiet (bareCaps 1500#usize)) generous _
     generous_keeps counted counted_grows (plain false) nothing (0, 0) false _ rfl ⟨0#i64⟩
-  obtain ⟨_, _, -, none_, -, b, asked'⟩ := starts' net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
+  obtain ⟨_, _, _, -, -, none_, -, b, asked'⟩ := starts' net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   have alike := (heap_shown a).symm.trans (heap_shown b)
   rw [asked.udpRows, asked'.udpRows] at alike
   exact absurd (one.later.symm.trans (alike.trans none_.later)) (by decide)

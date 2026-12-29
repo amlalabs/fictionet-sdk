@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollNativeRouter4Hop
 The clock moves before the answer, so the host asks again whether it sends from the address. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerV4 IpLayerFrontFitting IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -19,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A validated Echo Request that arrived at the host `before` is answered, with room for the reply, from the address
 asked, to a first hop of the answer's own path; or the route that took that address in has ended, and nothing is sent.
@@ -27,7 +28,7 @@ The path estimates are aged to the call first. -/
 theorem native_v4_deliver_echo_routed
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {before : StackHost R MB} {q0 : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State} {before : StackHost im} {q0 : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (arrived : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := before } q0)
@@ -39,7 +40,7 @@ theorem native_v4_deliver_echo_routed
     (checks : ChecksumVerifies (payload4 (wire p.val))) (long : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 8) (room : s.host.icmp.len.val < s.host.icmp.count.val) :
     let t := max (callNow now).val s.host.now.val
-    ∃ host1 host' keep4 keep6 qa, v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧
+    ∃ host1 host' keep4 keep6 qa, v4.deliver (ipMem im) s.host now h { cast := .Ours, link } p = ok (.Done, host') ∧
       host1.now.val = t ∧ host1.ident4 = s.host.ident4 ∧ host'.now = host1.now ∧ redirOf host' = redirOf s.host ∧
       (∀ cfg ch, Whole.Step cfg ch q (.age t keep4 keep6) qa) ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := t } ∧

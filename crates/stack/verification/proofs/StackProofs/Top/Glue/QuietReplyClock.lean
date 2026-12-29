@@ -80,7 +80,7 @@ theorem unblocked {before after : p.Sockets} (kept : ReplyHeadAt p head bound be
 theorem pull_phase {before : p.State} {face : p.Iface} {set : p.Sockets} {returned : Bool}
     (kept : ReplyHeadAt p head bound before.sockets.tcp.host)
     (early : Machines.callTime before.ifaceState.stack.last_now ≤ bound)
-    (ran : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (returned, face, set)) :
+    (ran : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (returned, face, set)) :
     ReplyHeadAt p head bound set.tcp.host := by
   refine TcpPhaseFrame.pull_phase_of (I := fun table => ReplyHeadAt p head bound table.host)
     ran kept (fun {a b} told held => unblocked (before := a) (after := b) held told) ?_ ?_ ?_

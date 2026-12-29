@@ -10,7 +10,7 @@ namespace StackGlue.Poll
 
 /-- The calls of IP listed for a step of this transport. -/
 def turnStepCalls (p : PublicProfile) (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (before : p.State) :
-    Result (List (IpCallAt p.R p.MB)) :=
+    Result (List (IpCallAt p.ip)) :=
   match turn with
   | .First => tcpStepCalls p.driver p.tcp isIp now before.ifaceState.stack before.dev before.sockets.tcp.host
   | .Second => udpStepCalls p.driver p.udp isIp now before.ifaceState.stack before.dev before.sockets.udp.udp

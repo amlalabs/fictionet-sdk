@@ -11,6 +11,7 @@ Imports `PollTcpSentIpPrepareNone` (and transitively `PollTcpSentIpWrapFields`),
 so downstream assembly only needs `import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 
@@ -20,24 +21,24 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-! ## Section 4: Native TCP `.Sent` / `.Full` IP transition and quiet transfer -/
 
 /-- On `went = .Sent` (both `isIp = true` and `isIp = false`), `InterfaceOf.tcp_step`
 preserves `last_now` and either leaves `ip` unchanged or updates it solely via
-`(ipLayer R MB).wrap s.stack.ip s.stack.last_now req buf`. -/
+`(ipLayer im).wrap s.stack.ip s.stack.last_now req buf`. -/
 theorem tcp_step_sent_ip_step
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set =
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (.Sent, s', dev', set')) :
     s'.stack.last_now = s.stack.last_now ∧
     (s'.stack.ip = s.stack.ip ∨
-      ∃ req buf buf', (ipLayer R MB).wrap s.stack.ip s.stack.last_now req buf = ok (s'.stack.ip, buf')) := by
+      ∃ req buf buf', (ipLayer im).wrap s.stack.ip s.stack.last_now req buf = ok (s'.stack.ip, buf')) := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>

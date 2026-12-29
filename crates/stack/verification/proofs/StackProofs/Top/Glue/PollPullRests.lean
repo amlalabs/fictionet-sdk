@@ -11,6 +11,7 @@ over at that clock, nor any wait of Link's for a neighbor, and Link has no notic
 (`link_rests_sends`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop LinkEffect
 open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
 
@@ -21,10 +22,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- No test of an address is over at the clock of the stack, and no report that one is assigned waits for IP. -/
-abbrev LinkRests {R MB : Usize} (s : ifaceOn! lm R MB) : Prop := TestsRest s.stack.last_now False s.stack.link
+abbrev LinkRests {im : IpMemory} (s : ifaceOn! lm im) : Prop := TestsRest s.stack.last_now False s.stack.link
 
 /-- No wait of Link's for a neighbor or an address is over at the clock of the stack, and Link has no notice left for IP. -/
-abbrev LinkPulled {R MB : Usize} (s : ifaceOn! lm R MB) : Prop :=
+abbrev LinkPulled {im : IpMemory} (s : ifaceOn! lm im) : Prop :=
   PlacesRest s.stack.last_now s.stack.link ∧ s.stack.link.owed_up_len = 0#usize
 
 theorem link_rests_sends {owed : Prop} : LinkSends fun now (link : lm.State) => TestsRest now owed link :=
@@ -59,7 +60,7 @@ private theorem PublicReached.link_pull_rests (reached : PublicReached p state m
 /-- **After the pull phase of a poll** Link is as `LinkPulled` says. -/
 theorem PublicReached.pull_phase_places (reached : PublicReached p state m) {quiet : Bool} {next : p.Iface}
     {set : p.Sockets}
-    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
     LinkPulled next := by
   obtain ⟨_, _, maintained⟩ := pull_phase_maintained run
   obtain ⟨_, _, _, pulled, link, -, clock⟩ := maintenance_now_pulls maintained
@@ -69,7 +70,7 @@ theorem PublicReached.pull_phase_places (reached : PublicReached p state m) {qui
   · obtain ⟨clock, _, drained⟩ := drain_link_up_drains drained
     rw [clock]
     have rests {l i u r} {now : U64}
-        (run : StackEffect.DrainRun (lm := p.link) (R := p.R) (MB := p.MB) (socketUpper p.tcp p.udp) now l i u r)
+        (run : StackEffect.DrainRun (lm := p.link) (im := p.ip) (socketUpper p.tcp p.udp) now l i u r)
         (first : ∀ {answer link}, p.link.takes.pull l now = ok (answer, link) → PlacesRest now link) :
         PlacesRest now r.1 ∧ r.1.owed_up_len = 0#usize := by
       induction run with

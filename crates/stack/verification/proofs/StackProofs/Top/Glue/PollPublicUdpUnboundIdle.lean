@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 port, leaves the queue and marks the entry, and the entry is free for a new handle only once the queue is empty. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -94,10 +95,10 @@ theorem UdpUnboundIdle.bound (idle : UdpUnboundIdle udp before) {slot : Usize} {
     cases Library.ok_inj (now.symm.trans rowAt)
     exact (bound free).elim
 
-theorem UdpUnboundIdle.sendSlice (idle : UdpUnboundIdle udp before) (storage : UdpStorageLaws (memOf udp))
-    (entriesLaw : EntriesLaw udp) {RS MS : Std.Usize} {i : ifaceOn! lm RS MS} {data : Slice U8}
+theorem UdpUnboundIdle.sendSlice {im : IpMemory} (idle : UdpUnboundIdle udp before) (storage : UdpStorageLaws (memOf udp))
+    (entriesLaw : EntriesLaw udp) {i : ifaceOn! lm im} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after))
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after))
     (bound : answer = .Ok () → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same => rw [same]; exact idle
@@ -109,8 +110,8 @@ theorem UdpUnboundIdle.sendSlice (idle : UdpUnboundIdle udp before) (storage : U
       cases Library.ok_inj (selected.selected.symm.trans input.rowOf)
       exact idle.bound ⟨entries, rows⟩ wrote.written fun free => bound rfl _ _ input.rowOf input.rowAt free
 
-theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {RS MS : Std.Usize}
-    {st : stackOn! lm RS MS} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
+theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {im : IpMemory}
+    {st : stackOn! lm im} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after)
     (bound : ∀ given, answer = .Ok given → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
@@ -122,8 +123,8 @@ theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {RS MS : Std.
   | room selected _ _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound _ rfl _ _ selected.selected rows.read free
 
-theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {RS MS : Std.Usize}
-    {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {im : IpMemory}
+    {st : stackOn! lm im} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after)
     (bound : answer = .Ok () → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases call with

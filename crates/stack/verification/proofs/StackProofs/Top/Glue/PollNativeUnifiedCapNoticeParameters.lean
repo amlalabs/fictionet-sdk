@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedCapNotices
 for every device MTU from 68 to 65535 and any installed static routes. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerSix IpLayerDropTo IpLayerReconfig
@@ -16,20 +17,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem arrive_parameters
-    {s s1 s2 : StackDriven.IpState R MB} {host} (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
-    (params : Host.link_parameters (ipMem R MB) s.host p_ = ok host)
-    (router : Ip.router6 (ipMem R MB) { s with host := host } (callNow now) p_.router = ok s1)
-    (lower : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem R MB) s1 = ok s2) :
-    (ipTakes R MB).arrive s now (.Parameters p_) = ok (.Done, s2) := by
+    {s s1 s2 : StackDriven.IpState im} {host} (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
+    (params : Host.link_parameters (ipMem im) s.host p_ = ok host)
+    (router : Ip.router6 (ipMem im) { s with host := host } (callNow now) p_.router = ok s1)
+    (lower : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem im) s1 = ok s2) :
+    (ipTakes im).arrive s now (.Parameters p_) = ok (.Done, s2) := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
-  change (do let h0 ← Host.link_parameters (ipMem R MB) s.host p_
-             let s1 ← Ip.router6 (ipMem R MB) { s with host := h0 } (callNow now) p_.router
-             let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem R MB) s1
+  change (do let h0 ← Host.link_parameters (ipMem im) s.host p_
+             let s1 ← Ip.router6 (ipMem im) { s with host := h0 } (callNow now) p_.router
+             let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem im) s1
              ok (fictionet_core.layer.Arrival.Done, s2)) = _
   rw [params, bind_tc_ok, router, bind_tc_ok, lower, bind_tc_ok]
 
@@ -37,7 +38,7 @@ private theorem arrive_parameters
 theorem ipNativeUnifiedRel_notice_parameters_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
-    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, hident1, -, inv1⟩ :=
@@ -47,7 +48,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
   by_cases same : host.six.router = p_.router
-  · have router : Ip.router6 (ipMem R MB) { s with host := host } (callNow now) p_.router =
+  · have router : Ip.router6 (ipMem im) { s with host := host } (callNow now) p_.router =
         ok { s with host := host } := by
       unfold Ip.router6; simp [same]
     obtain ⟨s', lower, hhost, inv'⟩ := inv1.lower_progress
@@ -84,7 +85,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
       { s with host := { host with six := six1 } } (callNow now) r6
       inv1.memLaws inv1.sixLen inv1.sixValid inv1.routes6Take
       q'.owed inv1.owed inv1.icmpCountHalf
-    have router : Ip.router6 (ipMem R MB) { s with host := host } (callNow now) p_.router = ok s2 := by
+    have router : Ip.router6 (ipMem im) { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6
       have changed : (host.six.router != p_.router) = true := by simpa using same
       simp only [changed, ↓reduceIte]; exact post.run
@@ -100,7 +101,7 @@ assigned, so no MTU premise is needed. -/
 theorem ipNativeUnifiedRel_notice_parameters
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) :=
   (ipNativeUnifiedRel_notice_parameters_quiet (l₀ := l) now p_ ⟨rel, .refl⟩).imp (·.1)
 

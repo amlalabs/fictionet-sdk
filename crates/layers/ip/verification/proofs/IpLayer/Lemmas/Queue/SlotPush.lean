@@ -281,7 +281,7 @@ theorem slot_push
       omega
   have howes_back : Holds mem (slotBack (some s')) held := by
     refine { count_pos := hc, start_lt := hs, len_le := hl, arena_bound := hcs,
-                             size_le := hsz_hi, held_len := hlen, sound := h.sound,
+                             size_ge := h.size_ge, size_le := hsz_hi, held_len := hlen, sound := h.sound,
                              slices := ⟨ms, bs', { queue_ref := hms, bytes_ref := hbs'_ref, message_room := hmsl,
                                                    byte_room := by rw [hbs'_len]; exact hbsl, slots := ?_ }⟩ }
     intro i hi
@@ -332,7 +332,7 @@ theorem slot_push
   refine ⟨q', { run := hpush, owes := ⟨held ++ [written s' n hop piece identification], ?_, by simp⟩,
                  count_eq := rfl, size_eq := rfl }⟩
   refine { count_pos := hc, start_lt := hs, len_le := by show l1.val ≤ q.count.val; omega,
-                           arena_bound := hcs, size_le := hsz_hi,
+                           arena_bound := hcs, size_ge := h.size_ge, size_le := hsz_hi,
                            held_len := by show (held ++ [_]).length = l1.val; simp [hlen, hl1v'],
                            sound := by simpa [or_imp, forall_and] using ⟨h.sound, sound⟩,
                            slices := ⟨ms', bs', { queue_ref := hms'_ref, bytes_ref := hbs'_ref,

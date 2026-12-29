@@ -36,7 +36,7 @@ variable {p : PublicProfile}
 
 /-- The joined layers where nothing has passed: each layer at its history. -/
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
-    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
+    {clock : StackDriven.IpState p.ip → List PollIpEv → Prop}
     {heard takes : Prop} {state : p.State} {control : Control}
     (link : PublicLinkSince m T takes (unlimitedStack state.ifaceState.stack).link [])
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
@@ -55,8 +55,8 @@ private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (a
 
 /-- Where a frame was delivered, the facts the layers do not say. -/
 private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)
-    {frame : Slice U8} {stack : stackOn! p.link p.R p.MB} {set : p.Sockets} {dev : p.D}
-    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set))
+    {frame : Slice U8} {stack : stackOn! p.link p.ip} {set : p.Sockets} {dev : p.D}
+    (run : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set))
     (limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
@@ -98,7 +98,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
   · obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now)
       ceiling initControl (heard := SocketsMarked set) (takes := True)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
-    have whole : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) start.stack before.sockets frame =
+    have whole : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) start.stack before.sockets frame =
         ok (unlimitedStack stack, set) := by
       rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
       · exact free

@@ -9,6 +9,7 @@ its first message yet, which puts IP off, or the link will never carry it, which
 last can leave a message to send now, and `ipLeft` falls with it. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open LinkLayerTop (LinkCalled)
 
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 
 /-- IP's part, when neither layer offers a frame. -/
-private theorem prepare_lower_ip_quiet {s mid : stackOn! lm R MB} (run : tx.Stack.prepare_lower_ip lm.mem s = ok (none, mid))
+private theorem prepare_lower_ip_quiet {s mid : stackOn! lm im} (run : tx.Stack.prepare_lower_ip lm.mem im.mem s = ok (none, mid))
     (reached : IpReached s.ip s.last_now)
         (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower_ip at run
@@ -87,7 +88,7 @@ private theorem prepare_lower_ip_quiet {s mid : stackOn! lm R MB} (run : tx.Stac
         exact at_.unsent_burst clock asked dropped
 
 /-- IP is not asked only when it owes no message. -/
-private theorem not_asked_owes_nothing {s mid : stackOn! lm R MB} (no : tx.Stack.needs_ip_drain lm.mem s = ok false)
+private theorem not_asked_owes_nothing {s mid : stackOn! lm im} (no : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false)
     (icmp : mid.ip.host.icmp = s.ip.host.icmp) : IpEffect.ipReady mid.ip mid.last_now = false := by
   refine IpEffect.ipReady_empty ?_
   rw [StackEffect.Tx.needs_ip_drain_eq] at no
@@ -99,7 +100,7 @@ private theorem not_asked_owes_nothing {s mid : stackOn! lm R MB} (no : tx.Stack
   rw [icmp]
   exact (Nat.or_eq_zero_iff.mp (Nat.or_eq_zero_iff.mp bits).1).1
 
-private theorem prepare_lower_quiet {s mid : stackOn! lm R MB} (run : tx.Stack.prepare_lower lm.mem s = ok (none, mid))
+private theorem prepare_lower_quiet {s mid : stackOn! lm im} (run : tx.Stack.prepare_lower lm.mem im.mem s = ok (none, mid))
     (reached : IpReached s.ip s.last_now)
         (owes : IpEffect.ipReady mid.ip mid.last_now = true) : ipLeft mid < ipLeft s := by
   unfold tx.Stack.prepare_lower at run
@@ -142,11 +143,11 @@ private theorem prepare_lower_quiet {s mid : stackOn! lm R MB} (run : tx.Stack.p
 
 /-- **A drain that ends with a message IP can send now has dropped another.** `live` holds of every state between two
 steps. -/
-theorem lower_drain_owes_burst_lt {live : stackOn! lm R MB → D → Prop} {driver : device.Device D} {now : time.Instant}
-    {s out : stackOn! lm R MB} {dev outDev : D}
+theorem lower_drain_owes_burst_lt {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : time.Instant}
+    {s out : stackOn! lm im} {dev outDev : D}
     {before changed : Bool} (ready : ∀ s dev, live s dev → LinkCalled .DEFAULT False s.link ∧ IpReached s.ip s.last_now)
     (keeps : ∀ {s dev went next nextDev},
-        iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, next, nextDev) →
+        iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, nextDev) →
       live s dev → live next nextDev) (start : live s dev)
     (drain : LowerDrain driver now s dev before out outDev true changed) (owes : IpEffect.ipReady out.ip out.last_now = true) :
     ipLeft out < ipLeft s := by
@@ -159,7 +160,7 @@ theorem lower_drain_owes_burst_lt {live : stackOn! lm R MB → D → Prop} {driv
     cases plan with
     | none => cases Library.ok_inj step; exact prepare_lower_quiet prepares (ready _ _ start).2 owes
     | some plan =>
-      change iface.egress.InterfaceOf.lower_send lm.mem driver mid now _ plan = _ at step
+      change iface.egress.InterfaceOf.lower_send lm.mem im.mem driver mid now _ plan = _ at step
       unfold iface.egress.InterfaceOf.lower_send at step
       obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
       obtain ⟨⟨lent, _⟩, _, step⟩ := Library.bind_ok_inv step

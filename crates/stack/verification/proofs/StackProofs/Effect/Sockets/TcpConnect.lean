@@ -7,6 +7,7 @@ import StackProofs.Effect.Sockets.TcpOpen
 /-! The steps of `connect` of `TcpSockets`, and `connect` itself, the one place proofs read them. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpError TcpHostCall TcpName)
 
@@ -16,7 +17,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {s b : sockets.tcp.TcpSockets TM TE B G C O} {i : Usize} {ends : sockets.tcp_calls.Active}
@@ -148,8 +149,8 @@ def tcpConnectError : TcpError → sockets.tcp.ConnectError
 
 /-- `connect`, with one case for each place it ends. -/
 inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h : sockets.TcpHandle)
-    (i : ifaceOn! lm R MB) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
-    core.result.Result Unit sockets.tcp.ConnectError → TcpSocks → ifaceOn! lm R MB → Prop
+    (i : ifaceOn! lm im) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    core.result.Result Unit sockets.tcp.ConnectError → TcpSocks → ifaceOn! lm im → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Err ())) :
       ConnectRan tcp s h i remote endpoint (.Err .InvalidHandle) s i
@@ -160,13 +161,13 @@ inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h :
   /-- There are no ends to open. -/
   | ends {slot state e} (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Ok slot))
       (read : sockets.tcp.TcpSockets.state_at tcp s slot = ok state) (from_ : tcpConnectFrom state = true)
-      (none_ : sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Err e)) :
+      (none_ : sockets.tcp_calls.active_ends lm.mem im.mem i.cx i.stack remote endpoint = ok (.Err e)) :
       ConnectRan tcp s h i remote endpoint (.Err e) s i
   /-- The open between the ends chosen, on the host with the interface's device MTU, was answered `opened`. -/
   | asked {slot state source drawn context port mid host opened last answer b}
       (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Ok slot))
       (read : sockets.tcp.TcpSockets.state_at tcp s slot = ok state) (from_ : tcpConnectFrom state = true)
-      (chosen : sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)))
+      (chosen : sockets.tcp_calls.active_ends lm.mem im.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)))
       (port_ : tcpConnectPort i.cx endpoint drawn = ok (context, port))
       (aborted : (if tcpConnectAborts state then sockets.tcp_calls.TcpSockets.abort_before_open tcp s slot else ok s) =
         ok mid)
@@ -180,9 +181,9 @@ inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h :
         | .Err why => answer = .Err (tcpConnectError why) ∧ b = last) :
       ConnectRan tcp s h i remote endpoint answer b { i with cx := context }
 
-theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : ifaceOn! lm R MB} {remote : addresses.Endpoint}
+theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : ifaceOn! lm im} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem s h i remote endpoint = ok (answer, b, i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem s h i remote endpoint = ok (answer, b, i')) :
     ConnectRan tcp s h i remote endpoint answer b i' := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
@@ -226,18 +227,18 @@ theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
     next no => cases Library.ok_inj run; exact .busy row read (Bool.eq_false_of_not_eq_true no)
 
 /-- `connect` leaves the interface's context, or draws one port from it. -/
-theorem tcpSockets_connect_context {h : sockets.TcpHandle} {i i' : ifaceOn! lm R MB} {remote : addresses.Endpoint}
+theorem tcpSockets_connect_context {h : sockets.TcpHandle} {i i' : ifaceOn! lm im} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem s h i remote endpoint = ok (answer, b, i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem s h i remote endpoint = ok (answer, b, i')) :
     i'.cx = i.cx ∨ ∃ port, iface.context.Context.draw_port i.cx = ok (port, i'.cx) := by
   cases tcpSockets_connect_ran run with
   | stale | busy | ends => exact .inl rfl
   | asked _ _ _ _ port_ => exact (tcpConnectPort_ran port_).imp (·.2.2) fun drew => ⟨_, drew.2⟩
 
 /-- A drawn port is all that `connect` changes in the interface. -/
-theorem tcpSockets_connect_frame {h : sockets.TcpHandle} {i i' : ifaceOn! lm R MB} {remote : addresses.Endpoint}
+theorem tcpSockets_connect_frame {h : sockets.TcpHandle} {i i' : ifaceOn! lm im} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem s h i remote endpoint = ok (answer, b, i')) :
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem s h i remote endpoint = ok (answer, b, i')) :
     i' = { i with cx := { i.cx with ports := i'.cx.ports } } := by
   have ports : i'.cx = { i.cx with ports := i'.cx.ports } := by
     rcases tcpSockets_connect_context run with same | ⟨_, drew⟩

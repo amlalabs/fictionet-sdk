@@ -2,7 +2,6 @@ import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalReport
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReportAt
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Public pull-phase retention of the actual native close report -/
 
@@ -11,7 +10,7 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
@@ -21,8 +20,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
   rw [step, Std.bind_ok, next]
 
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 local notation "pullTcp" => Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
 
@@ -111,7 +108,7 @@ def loopbackNormalReportPulledSockets (ss : AppVecSockets) (server client : Loop
 /-- On the actual bare-IP interface the pull phase records the TCP report,
 leaves the entry in place, and returns without a lower-layer event. -/
 theorem bare_ip_loopback_pull_phase_server_normal_report
-    (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets)
+    (ifc : ifaceOn! lm im) (ss : AppVecSockets)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (entry : sockets.TcpEntry) (entryAt : ss.tcp.entries.val[0]? = some entry)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
@@ -121,12 +118,12 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
     (quietClient : client.reports.pending = false)
     (quietExtra : ∀ row, extra = some row → row.reports.pending = false)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
-    iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem ifc ss =
+    iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc ss =
       ok (true, ifc, loopbackNormalReportPulledSockets ss server client extra) := by
   have tcpPull := loopback_native_socket_drain_server_normal_report ss server client extra entry
     entryAt rows clock owed report quietClient quietExtra
   let out := loopbackNormalReportPulledSockets ss server client extra
-  have stackPull : Stack.pull lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
+  have stackPull : Stack.pull lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
       ifc.stack ss = ok (false, ifc.stack, out) := by
     unfold Stack.pull
     rw [quiet.linkOwedUpLen, quiet.lastNow, quiet.linkDue, u64_max_eq]
@@ -142,7 +139,7 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
             .inl ⟨udpErr, waits, by simp [out, loopbackNormalReportPulledSockets]⟩⟩, Std.bind_ok]
   unfold iface.InterfaceOf.pull_phase Stack.poll_maintenance_now
   rw [stackPull, Std.bind_ok]
-  have sync : Stack.sync6 lm.mem ifc.stack = ok (false, ifc.stack) := by
+  have sync : Stack.sync6 lm.mem im.mem ifc.stack = ok (false, ifc.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     rw [Std.bind_ok, quiet.ipSixSync, ite_eq_left rfl]
   exact thenOk (a := (false, ifc.stack, out)) (thenOk sync rfl) rfl
@@ -150,7 +147,7 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
 /-- Chain the exact received final ACK to the native public pull and expose the
 pre-sweep sockets with the original leaving entry still present. -/
 theorem bare_ip_loopback_tcp_last_ack_pull
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
     (closed : LoopbackTcpRow) (flows : _)
@@ -165,7 +162,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) extra
         reports_owed := true
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
         udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
         ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
     let client := loopbackPureAckSentRow receiver
@@ -175,10 +172,10 @@ theorem bare_ip_loopback_tcp_last_ack_pull
       flows }
     let received := loopbackPeerFinReceivedSockets fourth.socketsAfter host
     let pulled := loopbackNormalReportPulledSockets received closed client extra
-    iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
+    iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
       udpSockMem fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
         ok (true, fourth.ifcAfter, ⟨[], none⟩, received) ∧
-    iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
+    iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
         ok (true, fourth.ifcAfter, pulled) ∧
     pulled.tcp.host.rows = loopbackTcpRowsOf (loopbackNormalReportDrainedRow closed) client extra ∧
     pulled.tcp.host.reports_owed = false ∧ pulled.tcp.reported = true ∧ pulled.tcp.touched = true ∧

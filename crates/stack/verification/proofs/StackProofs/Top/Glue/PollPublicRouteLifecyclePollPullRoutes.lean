@@ -18,6 +18,7 @@ Lifts `SameSettled` (`routes4`, `routes4_len`, `routes6`, `routes6_len`,
 `drain_link_up`, `pull_phase`, and `pollBeforeEgress` when `changed = false`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -36,23 +37,23 @@ local macro "pop2" h:ident : tactic =>
 
 section PollPullInstalledRoutes
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem sync_link_due_keeps_ip_routes {s s' : stackOn! lm R MB}
-    (h : Stack.sync_link_due lm.mem s = ok s') : s'.ip = s.ip := by
+theorem sync_link_due_keeps_ip_routes {s s' : stackOn! lm im}
+    (h : Stack.sync_link_due lm.mem im.mem s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> (cases Library.ok_inj h; rfl)
 
 theorem deliver_ip_packet_keeps_installed_routes {U : Type} (upperInst : Upper U)
-    {ip ip' : StackDriven.IpState R MB} {u u' : U} {now : U64}
+    {ip ip' : StackDriven.IpState im} {u u' : U} {now : U64}
     {packet : fictionet_interface_packets.ToIp (Slice U8)}
     {ref : Option fictionet_interface_packets.Taken}
-    (hDel : deliver_ip_packet upperInst ip u now packet = ok (ref, ip', u')) :
+    (hDel : deliver_ip_packet upperInst im.mem ip u now packet = ok (ref, ip', u')) :
     SameSettled ip ip' := by
-  have hErrorTaken : ∀ {ip0 ip1 : StackDriven.IpState R MB} {u0 u1 : U},
-      error_taken upperInst ip0 u0 now = ok (ip1, u1) → SameSettled ip0 ip1 := by
+  have hErrorTaken : ∀ {ip0 ip1 : StackDriven.IpState im} {u0 u1 : U},
+      error_taken upperInst im.mem ip0 u0 now = ok (ip1, u1) → SameSettled ip0 ip1 := by
     intro ip0 ip1 u0 u1 het
     unfold error_taken at het
     obtain ⟨⟨o, _⟩, -, het⟩ := Library.bind_ok_inv het
@@ -105,13 +106,13 @@ theorem deliver_ip_packet_keeps_installed_routes {U : Type} (upperInst : Upper U
     exact (h1.trans (SameSettled.of (IpLayerTop.release_reads StackDriven.ipMem_laws hrel))).trans (hErrorTaken het)
 
 private theorem finish_ip_packet_keeps_ip {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {l : lm.State} {i : StackDriven.IpState R MB} {u u' : U}
+    {st st' : stackOn! lm im} {l : lm.State} {i : StackDriven.IpState im} {u u' : U}
     {ref : Option fictionet_interface_packets.Taken}
     (hFin : (do
         let (st1, u1) ← match ref with
           | none => ok ({ st with link := l, ip := i }, u)
-          | some why => Stack.ip_refused lm.mem upperInst { st with link := l, ip := i } u st.last_now why
-        let st2 ← Stack.sync_link_due lm.mem st1
+          | some why => Stack.ip_refused lm.mem im.mem upperInst { st with link := l, ip := i } u st.last_now why
+        let st2 ← Stack.sync_link_due lm.mem im.mem st1
         ok (st2, u1)) = ok (st', u')) :
     st'.ip = i := by
   obtain ⟨⟨st1, _⟩, h1, hFin⟩ := Library.bind_ok_inv hFin
@@ -127,8 +128,8 @@ private theorem finish_ip_packet_keeps_ip {U : Type} (upperInst : Upper U)
     pop h1; pop h1; cases (Library.ok_pair_inj h1).1; rfl
 
 theorem deliver_frame_keeps_installed_routes {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame lm.mem upperInst st u frame = ok (st', u')) :
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame lm.mem im.mem upperInst st u frame = ok (st', u')) :
     SameSettled st.ip st'.ip := by
   unfold Stack.deliver_frame at hDel
   obtain ⟨⟨a, _⟩, -, hDel⟩ := Library.bind_ok_inv hDel
@@ -160,8 +161,8 @@ theorem deliver_frame_keeps_installed_routes {U : Type} (upperInst : Upper U)
       pop hstep; pop hstep; cases (Library.ok_pair_inj hstep).1; exact h1
 
 private theorem deliver_frame_eth_keeps_installed_routes {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_eth lm.mem upperInst st u frame = ok (st', u')) :
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame_eth lm.mem im.mem upperInst st u frame = ok (st', u')) :
     SameSettled st.ip st'.ip := by
   unfold Stack.deliver_frame_eth at hDel
   dsimp only at hDel
@@ -182,8 +183,8 @@ private theorem deliver_frame_eth_keeps_installed_routes {U : Type} (upperInst :
   · exact deliver_frame_keeps_installed_routes upperInst hDel
 
 private theorem deliver_frame_ip_keeps_installed_routes {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (hDel : Stack.deliver_frame_ip lm.mem upperInst st u frame = ok (st', u')) :
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (hDel : Stack.deliver_frame_ip lm.mem im.mem upperInst st u frame = ok (st', u')) :
     SameSettled st.ip st'.ip := by
   unfold Stack.deliver_frame_ip at hDel
   obtain ⟨empty, -, hDel⟩ := Library.bind_ok_inv hDel
@@ -204,14 +205,14 @@ private theorem deliver_frame_ip_keeps_installed_routes {U : Type} (upperInst : 
 theorem receive_frames_keeps_installed_routes (isIp acquiring : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {ss ss' : Socks} {received : Bool}
-    (hRx : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp s ts dev ss =
+    (hRx : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s ts dev ss =
       ok (received, s', dev', ss')) :
     SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
   have hRun := (receive_frames_loop_iff isIp acquiring driver tcp udp ts s dev ss false
     (received, s', dev', ss')).mp hRx
-  have hAux : ∀ {s0 : ifaceOn! lm R MB} {d0 ss0 rec0 res},
+  have hAux : ∀ {s0 : ifaceOn! lm im} {d0 ss0 rec0 res},
       ReceiveLoopRun isIp acquiring driver tcp udp ts s0 d0 ss0 rec0 res →
       SameSettled s0.stack.ip res.2.1.stack.ip ∧
         res.2.1.cx = s0.cx ∧ res.2.1.changed = s0.changed := by
@@ -231,8 +232,8 @@ theorem receive_frames_keeps_installed_routes (isIp acquiring : Bool)
   exact hAux hRun
 
 theorem drain_link_up_keeps_installed_routes {U : Type} (upperInst : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U}
-    (hDrain : Stack.drain_link_up lm.mem upperInst st u = ok (st', u')) :
+    {st st' : stackOn! lm im} {u u' : U}
+    (hDrain : Stack.drain_link_up lm.mem im.mem upperInst st u = ok (st', u')) :
     SameSettled st.ip st'.ip := by
   unfold Stack.drain_link_up at hDrain
   obtain ⟨⟨lFin, iFin, uFin⟩, hloop, hDrain⟩ := Library.bind_ok_inv hDrain
@@ -241,8 +242,8 @@ theorem drain_link_up_keeps_installed_routes {U : Type} (upperInst : Upper U)
   rw [sync_link_due_keeps_ip_routes hsync]
   have hRun := (StackEffect.drain_link_up_loop_iff upperInst st.link st.ip u st.last_now
     (lFin, iFin, uFin)).mp hloop
-  have hLoop : ∀ {l0 : lm.State} {i0 : StackDriven.IpState R MB} {u0 : U}
-      {res : lm.State × StackDriven.IpState R MB × U},
+  have hLoop : ∀ {l0 : lm.State} {i0 : StackDriven.IpState im} {u0 : U}
+      {res : lm.State × StackDriven.IpState im × U},
       StackEffect.DrainRun upperInst st.last_now l0 i0 u0 res →
       SameSettled i0 res.2.1 := by
     intro l0 i0 u0 res run
@@ -257,8 +258,8 @@ theorem drain_link_up_keeps_installed_routes {U : Type} (upperInst : Upper U)
 /-- The lower maintenance stages preserve the installed route table for any
 actual upper callback. -/
 theorem stack_poll_maintenance_now_keeps_installed_routes {U : Type} (upper : Upper U)
-    {before after : stackOn! lm R MB} {u u' : U} {changed : Bool}
-    (hMaint : Stack.poll_maintenance_now lm.mem upper before u = ok (changed, after, u')) :
+    {before after : stackOn! lm im} {u u' : U} {changed : Bool}
+    (hMaint : Stack.poll_maintenance_now lm.mem im.mem upper before u = ok (changed, after, u')) :
     SameSettled before.ip after.ip := by
   unfold Stack.poll_maintenance_now at hMaint
   obtain ⟨⟨_, lower, _⟩, pull, hMaint⟩ := Library.bind_ok_inv hMaint
@@ -284,8 +285,8 @@ theorem stack_poll_maintenance_now_keeps_installed_routes {U : Type} (upper : Up
 
 theorem pull_phase_keeps_installed_routes
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ss ss' : Socks} {udpEmpty : Bool}
-    (hPull : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (udpEmpty, s', ss')) :
+    {s s' : ifaceOn! lm im} {ss ss' : Socks} {udpEmpty : Bool}
+    (hPull : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (udpEmpty, s', ss')) :
     SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
   unfold iface.InterfaceOf.pull_phase at hPull
   obtain ⟨⟨chg, st1, ss1⟩, hMaint, hPull⟩ := Library.bind_ok_inv hPull
@@ -305,8 +306,8 @@ theorem pull_phase_keeps_installed_routes
       pop hPull; obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hPull)
       exact ⟨hM, rfl, rfl⟩
 
-theorem set_acquiring4_keeps_installed_routes {st st' : stackOn! lm R MB} {active : Bool}
-    (hset : Stack.set_acquiring4 lm.mem st active = ok st') :
+theorem set_acquiring4_keeps_installed_routes {st st' : stackOn! lm im} {active : Bool}
+    (hset : Stack.set_acquiring4 lm.mem im.mem st active = ok st') :
     SameSettled st.ip st'.ip := by
   unfold Stack.set_acquiring4 at hset
   cases hm : st.link.medium <;> (

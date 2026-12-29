@@ -20,7 +20,7 @@ variable {p : PublicProfile}
 
 /-- The model after Link and IP went on alone. -/
 def PublicModel.lowerWent (m : PublicModel p) (applied : iface.Addressing) (target : U64) (le : List LinkConfigEv)
-    (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv) (ihe : List IpEv) (owed : IpOwedPoint p.R p.MB) :
+    (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv) (ihe : List IpEv) (owed : IpOwedPoint p.ip) :
     PublicModel p :=
   { m with
     applied, linkTarget := target
@@ -34,7 +34,7 @@ def lowerSeen (p : PublicProfile) (le : List LinkConfigEv) (lhe : List PollLinkE
 
 theorem PublicModel.lowerWent_follows (m : PublicModel p) (applied : iface.Addressing) (target : U64)
     (le : List LinkConfigEv) (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv) (ihe : List IpEv)
-    {owed : IpOwedPoint p.R p.MB} :
+    {owed : IpOwedPoint p.ip} :
     m.Follows (lowerSeen p le lhe ie ihe) (m.lowerWent applied target le lhe ie ihe owed) := by
   constructor <;> simp [lowerSeen, PublicModel.lowerWent, PublicObservation.linkSteps, PublicObservation.links,
     PublicObservation.ipSteps, PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps,
@@ -68,7 +68,7 @@ theorem LowerAlone.unasked {m next : PublicModel p} {lhe : List PollLinkEv} {ihe
 
 theorem PublicCrossed.lowerWent {s : p.Iface} {m : PublicModel p} {applied : iface.Addressing} {target : U64}
     {le : List LinkConfigEv} {lhe : List PollLinkEv} {ie : List IpNativeRoutedEv} {ihe : List IpEv}
-    {owed : IpOwedPoint p.R p.MB} (crossed : PublicCrossed p m) (alone : LowerAlone lhe ihe)
+    {owed : IpOwedPoint p.ip} (crossed : PublicCrossed p m) (alone : LowerAlone lhe ihe)
     (at_ : PublicLowerReached p s (m.lowerWent applied target le lhe ie ihe owed)) :
     PublicCrossed p (m.lowerWent applied target le lhe ie ihe owed) := by
   obtain ⟨items, H, crossing, written, records, merge⟩ := crossed.upper
@@ -88,7 +88,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     {applied : iface.Addressing} {target : U64} {le : List LinkConfigEv} {lhe : List PollLinkEv}
     {ie : List IpNativeRoutedEv} {ihe : List IpEv} {writes : List (DeviceTransmitFrame p.D)}
     {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
-    {owed : IpOwedPoint p.R p.MB} (at_ : PublicPollAt p before m)
+    {owed : IpOwedPoint p.ip} (at_ : PublicPollAt p before m)
     (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
     (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = writes.map fun w => .transmitted w.operation.emitted.val)
     (bypass : ∀ op, .fromIp op ∈ writes → m.base.medium = .Ip)
@@ -147,7 +147,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
 theorem PublicPollRan.lower_alone {before : p.State} {next : p.Iface} {m : PublicModel p}
     {applied : iface.Addressing} {target : U64} {le : List LinkConfigEv} {lhe : List PollLinkEv}
     {ie : List IpNativeRoutedEv} {ihe : List IpEv} {extra : PublicModel p → Prop}
-    {owed : IpOwedPoint p.R p.MB} (at_ : PublicPollAt p before m)
+    {owed : IpOwedPoint p.ip} (at_ : PublicPollAt p before m)
     (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
     (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = [])
     (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)

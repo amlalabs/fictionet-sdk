@@ -14,6 +14,7 @@ theorems on `IpNativeRoutedInv`:
    `IpNativeRoutedInv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -27,7 +28,7 @@ namespace StackGlue.Poll
 
 section RoutedLiftWrap4
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-! ## Section 1: Exact IPv4 `Ip.wrap` on `IpNativeRoutedInv` -/
 
@@ -36,7 +37,7 @@ variable {R MB : Usize}
 theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {most4 : U32}
     {sg4 : Option U32} {hop : List UInt8}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
@@ -45,7 +46,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
     (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (hdst0 : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
-    (hmost4_cap : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most4)
+    (hmost4_cap : Host.payload_max4 (ipMem im) s.host (core.num.U32.from_be_bytes da) = ok most4)
     (hle_pay : rq.payload.val ≤ most4.val)
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val)
     (hfirst : FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq))
@@ -57,7 +58,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
       let fr : StackBoundary.Frame := ⟨hop, wire out'.val, rq.tos.val⟩
       let ev : Whole.Ev := .send4 host_new.now.val 0
         (sendOf rq (wire (out.val.drop 20))) (.sent hop [dg]) [fr] .sent
-      (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
+      (ipLayer im).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
       out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       q' = { q with sent4 := q.sent4 ++ [(host_new.now.val, cfg.mdl, dg)] } ∧
@@ -70,7 +71,7 @@ theorem ipNativeRoutedInv_wrap4_static_replay_rebuild
   set dst32 := core.num.U32.from_be_bytes da
   set cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq)
   obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, pmtuTimes⟩ := hinv.pmtu4
-  obtain ⟨most4', cap', most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView dst32
+  obtain ⟨most4', cap', most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem im) s.host entries pmtuView dst32
   have hmost4_eq : most4' = most4 := by simpa using cap'.symm.trans hmost4_cap
   subst hmost4_eq
   set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot

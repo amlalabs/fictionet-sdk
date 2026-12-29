@@ -14,6 +14,7 @@ The walk over the native step is that of `PollRankUdp`. There the table is at on
 configuration; here it only reads back, which every reached state gives, whatever was configured. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerTop UdpLayerSim
 
@@ -23,7 +24,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
 
 section Helpers
@@ -34,8 +35,8 @@ private theorem usize_add_val {a b c : Usize} (h : a + b = ok c) :
   rw [h] at added
   exact added.2.1
 
-private theorem sync_link_due_last_now {st st' : stackOn! lm R MB}
-    (h : Stack.sync_link_due lm.mem st = ok st') :
+private theorem sync_link_due_last_now {st st' : stackOn! lm im}
+    (h : Stack.sync_link_due lm.mem im.mem st = ok st') :
     st'.last_now = st.last_now := by
   rw [StackEffect.sync_link_due_eq] at h
   split at h <;> obtain rfl := Library.ok_inj h <;> rfl
@@ -85,7 +86,7 @@ private theorem emit_udp_ip_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.IpPlan} {buf out' : Slice U8}
     (live : TableReads mem n u)
@@ -94,7 +95,7 @@ private theorem emit_udp_ip_work_lt
     (hord : plan.hdr_len ≤ plan.total)
     (hlen : plan.total.val - plan.hdr_len.val = hd.len.val)
     (hbuf : plan.total ≤ Slice.len buf)
-    (hemit : tx.Stack.emit_udp_ip lm.mem mem st u₁ plan buf = ok (st', u₂, out')) :
+    (hemit : tx.Stack.emit_udp_ip lm.mem im.mem mem st u₁ plan buf = ok (st', u₂, out')) :
     TableReads mem n u₂ ∧
     pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
@@ -123,7 +124,7 @@ private theorem emit_udp_eth_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.EthPlan} {buf out' : Slice U8}
     (live : TableReads mem n u)
@@ -134,7 +135,7 @@ private theorem emit_udp_eth_work_lt
     (hframe : plan.total ≤ plan.frame_len)
     (hlen : plan.total.val - plan.hdr_len.val = hd.len.val)
     (hbuf : plan.frame_len ≤ Slice.len buf)
-    (hemit : tx.Stack.emit_udp_eth lm.mem mem st u₁ plan buf = ok (st', u₂, out')) :
+    (hemit : tx.Stack.emit_udp_eth lm.mem im.mem mem st u₁ plan buf = ok (st', u₂, out')) :
     TableReads mem n u₂ ∧
     pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
@@ -192,14 +193,14 @@ private theorem prepare_udp_unresolved_eth_work_le
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
     {n : Usize}
-    {st st' : stackOn! lm R MB}
+    {st st' : stackOn! lm im}
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {req : fictionet_interface_packets.Frame U32}
     (live : TableReads mem n u)
     (hnow : st.last_now.val < U64.max)
     (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
-    (hunres : tx.Stack.prepare_udp_unresolved_eth lm.mem mem st u₁ st.last_now req = ok (st', u₂)) :
+    (hunres : tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem st u₁ st.last_now req = ok (st', u₂)) :
     TableReads mem n u₂ ∧
     pullWork mem n st.last_now u₂ < pullWork mem n st.last_now u ∧
     st'.last_now = st.last_now := by
@@ -231,12 +232,12 @@ theorem udp_step_work_le
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     {n : Usize}
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
     (live : TableReads udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp)
     (hnow : s.stack.last_now.val < U64.max)
-    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     TableReads udp.fictionet_layer_udpmemoryMemoryInst n set'.udp.udp ∧
     pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤

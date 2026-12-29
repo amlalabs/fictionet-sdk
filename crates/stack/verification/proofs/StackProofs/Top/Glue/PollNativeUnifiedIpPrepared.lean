@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 /-! Native requested and prepared egress on the unified routed relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerPmtu IpLayerPathReport IpLayerV4 IpLayerV6 IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -20,17 +21,17 @@ namespace StackGlue.Poll
 
 section UnifiedIpCoreOps
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem ipNativeUnifiedRel_want_of_header_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
-    (header : ∃ o v, (ipTakes R MB).LayerInst.header s rq = ok (o, v)) :
+    (header : ∃ o v, (ipTakes im).LayerInst.header s rq = ok (o, v)) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+    ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨o, v, header⟩ := header
@@ -38,7 +39,7 @@ theorem ipNativeUnifiedRel_want_of_header_quiet
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
   obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨wake, wanted⟩ := want_of_header (ipMem R MB) now ⟨_, rawHeader⟩
+  obtain ⟨wake, wanted⟩ := want_of_header (ipMem im) now ⟨_, rawHeader⟩
   refine ⟨_, [], wanted, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
   rw [List.append_nil]
   exact ⟨⟨c, e4, e6, r4, r6, st,
@@ -47,12 +48,12 @@ theorem ipNativeUnifiedRel_want_of_header_quiet
 theorem ipNativeUnifiedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (header : ∃ o v, (ipTakes R MB).LayerInst.header s rq = ok (o, v)) :
+    (header : ∃ o v, (ipTakes im).LayerInst.header s rq = ok (o, v)) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+    ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨s', es, wanted, hrel, hAt, hOn⟩ :=
@@ -66,9 +67,9 @@ an IPv6 frame (holds unconditionally when `c₀.mtu ≤ 1280` or after `prepare`
 def IpNativeUnifiedPreparedFrameFits
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∀ {c e4 e6 r4 r6 st},
-    IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
+    IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     ∀ frame rest, st.q.owed = frame :: rest →
       decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
       frame.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀)).mtu6 ∧
@@ -79,14 +80,14 @@ def IpNativeUnifiedPreparedFrameFits
 theorem ipNativeUnifiedRel_prepared_emit_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd))
     (fits : IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h)
     (length : out.length = hd.len.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es, (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
+    ∃ s' out' es, (ipTakes im).LayerInst.emit s now out = ok (s', out') ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -127,14 +128,14 @@ by `.evolved (.normal (.age eff keep4 keep6))`. -/
 theorem ipNativeUnifiedRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd))
     (fits : IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h)
     (length : out.length = hd.len.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es, (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
+    ∃ s' out' es, (ipTakes im).LayerInst.emit s now out = ok (s', out') ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -146,12 +147,12 @@ theorem ipNativeUnifiedRel_prepared_emit
 theorem ipNativeUnifiedRel_prepared_unsent_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd)) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
+    ∃ s' es, (ipTakes im).LayerInst.unsent s now why = ok s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.down (.request hd.requested), .unsent why]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -176,12 +177,12 @@ request and refusal via `.evolved (.configuredOutUnsent ...)`. -/
 theorem ipNativeUnifiedRel_prepared_unsent
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd)) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
+    ∃ s' es, (ipTakes im).LayerInst.unsent s now why = ok s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.down (.request hd.requested), .unsent why]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by

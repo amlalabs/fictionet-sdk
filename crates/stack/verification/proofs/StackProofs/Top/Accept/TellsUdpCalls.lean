@@ -37,7 +37,7 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 accepted. -/
 theorem tellsCall_udp {call : PublicCall p before after} (on : onUdpRecord (shownBy call) = true)
     (tells : ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records}
-      {items : List UdpItem} {clock : Nat} (addressing : iface.Addressing), iface.InterfaceOf.addressing p.link.mem after.ifaceState = ok addressing →
+      {items : List UdpItem} {clock : Nat} (addressing : iface.Addressing), iface.InterfaceOf.addressing p.link.mem p.ip.mem after.ifaceState = ok addressing →
       StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
       PublicReached p after next → UdpItemsOf (PublicObservation.udps seen) items →
       ∃ told, TellsUdp s (r.and (recordsSeen seen items)) addressing clock [] (udpCalls (ordinaryIn items)) g told
@@ -208,7 +208,7 @@ theorem tellsCall_addUdp_given (handle : sockets.UdpHandle) (now : p.Sockets)
 
 theorem tellsCall_bindUdp_taken (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (now : p.Sockets)
-    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (.Ok (), now)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (.Ok (), now)) :
     TellsCall o s (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint (.Ok ()) now ran) := by
   refine tellsCall_udp rfl fun {n m next seen g r items _} addressing _ stands saw _ _ read => ?_
   obtain ⟨_, _, table, slot, _, port, ⟨selected, there, free⟩, place, ⟨_, bound⟩, calls⟩ := udpBind_calls saw read

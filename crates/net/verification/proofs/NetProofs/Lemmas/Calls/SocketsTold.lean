@@ -113,7 +113,7 @@ variable {p : PublicProfile} {s : p.Iface} {before after : p.Sockets}
 theorem SocketsTold.refl (ss : p.Sockets) : SocketsTold ss ss :=
   ⟨rfl, .refl (E := TcpTold) (fun _ => rfl) _, .refl UdpTold.refl _⟩
 
-theorem sockets_told (ran : iface.InterfaceOf.sync_sockets p.link.mem p.tcp p.udp s before = ok after) : SocketsTold before after := by
+theorem sockets_told (ran : iface.InterfaceOf.sync_sockets p.link.mem p.ip.mem p.tcp p.udp s before = ok after) : SocketsTold before after := by
   obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false => cases Library.ok_inj sync; exact .refl _

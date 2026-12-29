@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollClosingSweep
 /-! # A whole public poll keeps the TCP table ready -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 
 set_option autoImplicit false
@@ -18,18 +19,18 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-private theorem advance_time_bound {s timed : ifaceOn! lm R MB} {timestamp eff : time.Instant}
+private theorem advance_time_bound {s timed : ifaceOn! lm im} {timestamp eff : time.Instant}
     (bound : s.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clock : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now) (ss : Socks)
-    (run : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed)) :
+    (run : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed)) :
     timed.stack.last_now ≤ facade.MAX_INSTANT_MS ∧ timed.stack.link.medium = s.stack.link.medium := by
   obtain ⟨_, timed', ran, _, _, _, stack, _, _, kept, _⟩ :=
     advance_time_related s timestamp ss (control := ⟨.First, .Nothing, .Nothing⟩) rfl
@@ -37,8 +38,8 @@ private theorem advance_time_bound {s timed : ifaceOn! lm R MB} {timestamp eff :
   exact ⟨(kept bound clock).2.1, by rw [stack]⟩
 
 /-- The configuration a poll applies first leaves the stack's clock and medium. -/
-theorem routes_due_clock {timed cfg : ifaceOn! lm R MB}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg) :
+theorem routes_due_clock {timed cfg : ifaceOn! lm im}
+    (run : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
     cfg.stack.last_now = timed.stack.last_now ∧ cfg.stack.link.medium = timed.stack.link.medium := by
   split at run
   · unfold iface.InterfaceOf.routes_due at run
@@ -57,7 +58,7 @@ theorem poll_before_egress_tcp_polled
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {start : State} {timestamp : time.Instant} {input : PollEgressInput lm R MB D TM UM TE UE B G C O U P Rows Addr}
+    {start : State} {timestamp : time.Instant} {input : PollEgressInput lm im D TM UM TE UE B G C O U P Rows Addr}
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
@@ -99,7 +100,7 @@ theorem poll_before_egress_tcp_polled
       obtain ⟨_, _, refresh⟩ := Library.bind_ok_inv refresh
       obtain ⟨_, _, refresh⟩ := Library.bind_ok_inv refresh
       exact .of_eq (by rw [← (Library.ok_pair_inj refresh).2])
-    have acquiring {a b : stackOn! lm R MB} {active : Bool} (run : Stack.set_acquiring4 lm.mem a active = ok b) :
+    have acquiring {a b : stackOn! lm im} {active : Bool} (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) :
         b.last_now = a.last_now := by
       unfold Stack.set_acquiring4 at run
       split at run <;> (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; rfl)
@@ -206,7 +207,7 @@ theorem public_poll_tcp_table_polled
     {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     TcpTablePolled tcp udp out.ifaceState.stack.last_now
       (tableClocked start.sockets out.ifaceState.stack.last_now).tcp out.sockets := by
@@ -228,7 +229,7 @@ theorem public_poll_keeps_tcp_table
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst start.sockets.tcp.host)
     (ready : TcpTableReady tcp start.sockets.tcp)
-    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     TcpTableReady tcp out.sockets.tcp :=
   (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).from_start.ready tcpRows tcpEntries sound ready
@@ -242,7 +243,7 @@ theorem public_poll_sets_tcp_clock
     {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (returned : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     out.sockets.tcp.now = out.ifaceState.stack.last_now :=
   (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).clock tcpRows rfl

@@ -13,6 +13,7 @@ relation of IP's log and history then goes on with one more fact, that the owed 
 the log sends are the same as before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls IpLayerTop
@@ -40,12 +41,12 @@ theorem HeldOn.still {s : S} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64}
 end Still
 
 /-- IP with no packet of its own. -/
-abbrev ipStill (R MB : Usize) := stillTakes (StackDriven.Prepare.ipTakes R MB)
+abbrev ipStill (im : IpMemory) := stillTakes (StackDriven.Prepare.ipTakes im)
 
 /-- Link with that IP. -/
-abbrev networkStill (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
-  layer.Chain.Insts.Fictionet_coreLayerTakes (ipStill R MB) (ipStill R MB).LayerInst lm.takes
-    StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
+abbrev networkStill (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
+  layer.Chain.Insts.Fictionet_coreLayerTakes (ipStill im) (ipStill im).LayerInst lm.takes
+    StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns im)
 
 /-- What passed is one datagram from above and its packet, or has no packet handed down. -/
 def IpSendsOwn (more : List PollIpEv) : Prop :=
@@ -54,27 +55,27 @@ def IpSendsOwn (more : List PollIpEv) : Prop :=
 
 section Since
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-  {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List PollIpEv → Prop} {C : StackDriven.IpState R MB → Prop}
+variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+  {Rel : StackDriven.IpState im → List IpNativeRoutedEv → List PollIpEv → Prop} {C : StackDriven.IpState im → Prop}
   {out : List (Nat × StackBoundary.Frame)} {T : U64}
 
 local notation "IpRules" => ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
 
 /-- A relation of IP, and the owed messages its log sends. -/
-def IpOwedSent (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List PollIpEv → Prop)
-    (out : List (Nat × StackBoundary.Frame)) (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv)
+def IpOwedSent (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List PollIpEv → Prop)
+    (out : List (Nat × StackBoundary.Frame)) (s : StackDriven.IpState im) (l : List IpNativeRoutedEv)
     (h : List PollIpEv) : Prop := Rel s l h ∧ ipOwedOutputs l = out
 
 /-- IP went on from `l₀` and `h₀` by calls at `T`, and `C` holds of it. -/
-abbrev IpWith {B U W D : Type} (r : Rfc IpNativeRoutedEv B U W D) (T : U64) (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List PollIpEv → Prop)
-    (C : StackDriven.IpState R MB → Prop) (l₀ : List IpNativeRoutedEv) (h₀ : List PollIpEv)
-    (s : StackDriven.IpState R MB) (h : List PollIpEv) : Prop := LayerTimed Rel r T l₀ h₀ s h ∧ C s
+abbrev IpWith {B U W D : Type} (r : Rfc IpNativeRoutedEv B U W D) (T : U64) (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List PollIpEv → Prop)
+    (C : StackDriven.IpState im → Prop) (l₀ : List IpNativeRoutedEv) (h₀ : List PollIpEv)
+    (s : StackDriven.IpState im) (h : List PollIpEv) : Prop := LayerTimed Rel r T l₀ h₀ s h ∧ C s
 
 variable (kept : ∀ {s l h}, Rel s l h → Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
 
 include kept in
 /-- IP goes on from the point it has reached, and sends no owed message. -/
-theorem IpWith.owedSent {s s' : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h₀ h more : List PollIpEv}
+theorem IpWith.owedSent {s s' : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h₀ h more : List PollIpEv}
     (here : IpOwedSent Rel out s (l₀ ++ l) (h₀ ++ h)) (st : Stamped IpRules l₀ T (l₀ ++ l))
     (next : IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s' more)
     (own : IpSendsOwn more) : IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀ s' (h ++ more) := by
@@ -98,17 +99,17 @@ variable {bound : Nat} {back : fictionet_interface_packets.Taken → fictionet_i
   {backUp : PollIpRefusal → PollIpUp → Prop} {sized : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
   {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop} {okT : U64 → Prop}
 
-local notation "ipT" => StackDriven.Prepare.ipTakes R MB
+local notation "ipT" => StackDriven.Prepare.ipTakes im
 
 variable {arrivalOk : fictionet_interface_packets.ToIp (Slice U8) → Prop}
-  {ready : Option (StackDriven.IpState R MB → Prop)}
+  {ready : Option (StackDriven.IpState im → Prop)}
 
 include kept in
-private theorem heldOwed {s s' : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h₀ h more : List PollIpEv} {now : U64}
+private theorem heldOwed {s s' : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h₀ h more : List PollIpEv} {now : U64}
     (here : IpOwedSent Rel out s (l₀ ++ l) (h₀ ++ h)) (st : Stamped IpRules l₀ T (l₀ ++ l)) (own : ∀ below octets, (.down (.unit below octets) : PollIpEv) ∉ more)
     (held : HeldOn ipT backUp (IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h)) s' more now) :
-    HeldOn (ipStill R MB) backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) s' (h ++ more) now := by
-  have on {s'' : StackDriven.IpState R MB} {rest : List PollIpEv} (next : IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s'' (more ++ rest))
+    HeldOn (ipStill im) backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) s' (h ++ more) now := by
+  have on {s'' : StackDriven.IpState im} {rest : List PollIpEv} (next : IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s'' (more ++ rest))
       (quiet : ∀ below octets, (.down (.unit below octets) : PollIpEv) ∉ rest) :
       IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀ s'' (h ++ more ++ rest) := by
     rw [List.append_assoc]
@@ -132,13 +133,13 @@ private theorem answer_down {x : layer.Arrival PollIpUp fictionet_interface_pack
 include kept in
 /-- **IP's laws since any point of its history are the laws of the IP with no packet of its
 own**, and the owed messages the log sends stay the same. -/
-theorem lawful_still (laws : ∀ l₀ h₀, Lawful ipT (StackIpLessons.ipApi (StackEffect.Tx.ipMem R MB)) bound back backUp (IpWith IpRules T Rel C l₀ h₀) sized sizedDown okT (fun _ _ => False)
+theorem lawful_still (laws : ∀ l₀ h₀, Lawful ipT (StackIpLessons.ipApi (StackEffect.Tx.ipMem im)) bound back backUp (IpWith IpRules T Rel C l₀ h₀) sized sizedDown okT (fun _ _ => False)
       arrivalOk ready) (l₀ : List IpNativeRoutedEv) (h₀ : List PollIpEv) :
-    Lawful (ipStill R MB) (StackIpLessons.ipApi (StackEffect.Tx.ipMem R MB)) bound back backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) sized sizedDown okT
+    Lawful (ipStill im) (StackIpLessons.ipApi (StackEffect.Tx.ipMem im)) bound back backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) sized sizedDown okT
       (fun _ _ => False) arrivalOk ready := by
-  have start {s : StackDriven.IpState R MB} {l h} (rel : Rel s (l₀ ++ l) (h₀ ++ h)) (clock : C s) :
+  have start {s : StackDriven.IpState im} {l h} (rel : Rel s (l₀ ++ l) (h₀ ++ h)) (clock : C s) :
       IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s [] := ⟨.start rel, clock⟩
-  have silent {s s' : StackDriven.IpState R MB} {l h} (here : IpOwedSent Rel out s (l₀ ++ l) (h₀ ++ h))
+  have silent {s s' : StackDriven.IpState im} {l h} (here : IpOwedSent Rel out s (l₀ ++ l) (h₀ ++ h))
       (st : Stamped IpRules l₀ T (l₀ ++ l)) (next : IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s' []) : IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀ s' h := by
     simpa only [List.append_nil] using IpWith.owedSent kept here st next (.inl (by simp))
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -184,7 +185,7 @@ theorem lawful_still (laws : ∀ l₀ h₀, Lawful ipT (StackIpLessons.ipApi (St
 include kept in
 /-- The same for a record handed up and refused. -/
 theorem answers_still (laws : ∀ l₀ h₀, Answers ipT backUp (IpWith IpRules T Rel C l₀ h₀) okT arrivalOk) (l₀ : List IpNativeRoutedEv)
-    (h₀ : List PollIpEv) : Answers (ipStill R MB) backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) okT arrivalOk := by
+    (h₀ : List PollIpEv) : Answers (ipStill im) backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) okT arrivalOk := by
   refine ⟨?_, ?_⟩
   · rintro s h s' now time b x why ok ⟨⟨l, here, st⟩, clock⟩ ran holds
     obtain ⟨s'', ran', next⟩ := (laws (l₀ ++ l) (h₀ ++ h)).refused now time b x why ok (h := []) ⟨.start here.1, clock⟩ ran holds
@@ -194,7 +195,7 @@ theorem answers_still (laws : ∀ l₀ h₀, Answers ipT backUp (IpWith IpRules 
     exact ⟨s'', ran', IpWith.owedSent kept here st next (.inl (by simp))⟩
 
 /-- IP's calls of a join that cross nothing. -/
-theorem IpBoundaryWitness.still (w : IpBoundaryWitness R MB Rel) : IpBoundaryWitness R MB (IpOwedSent Rel out) where
+theorem IpBoundaryWitness.still (w : IpBoundaryWitness im Rel) : IpBoundaryWitness im (IpOwedSent Rel out) where
   deferredFor retry deferred rel := by
     obtain ⟨v, ran, next⟩ := w.deferredFor retry deferred rel.1
     exact ⟨v, ran, next, rel.2⟩

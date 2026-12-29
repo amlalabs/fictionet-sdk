@@ -17,7 +17,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat}
 /-- Read the native saved hop, the IPv4 wait, and the IPv6 source from the same
 message at the head of IP's queue. -/
 theorem message_wait4 (stood : Stood o s n state m g r) (rest : AtRest state (msOf from_)) :
-    ∃ wake, (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok wake ∧
+    ∃ wake, (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok wake ∧
       msOf from_ < wake.val ∧
       IpNow s r fun st => ∀ f more, st.q.owed = f :: more →
         (∀ u : U64, u.val < wake.val → PutOff state.ifaceState.stack.ip u f.nextHop) ∧

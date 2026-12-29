@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedCapNotices
 relation. More assigned addresses than the host holds are admitted. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerSix IpLayerDropTo IpLayerReconfig
@@ -16,18 +17,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem arrive_address
-    {s s1 s2 : StackDriven.IpState R MB} (now : U64) (r_ : fictionet_interface_packets.AddressReport)
-    (report : Ip.address6 (ipMem R MB) s (callNow now) r_ = ok s1)
-    (lower : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem R MB) s1 = ok s2) :
-    (ipTakes R MB).arrive s now (.Address r_) = ok (.Done, s2) := by
+    {s s1 s2 : StackDriven.IpState im} (now : U64) (r_ : fictionet_interface_packets.AddressReport)
+    (report : Ip.address6 (ipMem im) s (callNow now) r_ = ok s1)
+    (lower : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem im) s1 = ok s2) :
+    (ipTakes im).arrive s now (.Address r_) = ok (.Done, s2) := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
-  change (do let s1 ← Ip.address6 (ipMem R MB) s (callNow now) r_
-             let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem R MB) s1
+  change (do let s1 ← Ip.address6 (ipMem im) s (callNow now) r_
+             let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress (ipMem im) s1
              ok (fictionet_core.layer.Arrival.Done, s2)) = _
   rw [report, bind_tc_ok, lower, bind_tc_ok]
 
@@ -35,10 +36,10 @@ private theorem arrive_address
 private theorem IpNativeUnifiedAt.address_unchanged_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ c e4 e6 r4 r6 s l h st}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (refused : Array Bool 8#usize)
-    (report : Ip.address6 (ipMem R MB) s (callNow now) r_ =
+    (report : Ip.address6 (ipMem im) s (callNow now) r_ =
       ok { s with host := { s.host with six := { s.host.six with refused } } })
     (same : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = st.q.six.configured) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
@@ -68,15 +69,15 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
 private theorem IpNativeUnifiedAt.address_changed_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ c e4 e6 r4 r6 s l h st}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (h1280 : 1280 ≤ c₀.mtu.val) (six1 : Configured6)
     (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hgw : six1.gateway = s.host.six.gateway) (hrt : six1.router = s.host.six.router)
     (changed : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = configuredOf six1)
     (moved : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ st.q.six.configured)
-    (report : Ip.address6 (ipMem R MB) s (callNow now) r_ =
-      Ip.apply6 (ipMem R MB) { s with host := { s.host with six := six1 } } (callNow now)) :
+    (report : Ip.address6 (ipMem im) s (callNow now) r_ =
+      Ip.apply6 (ipMem im) { s with host := { s.host with six := six1 } } (callNow now)) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨s2, post⟩ := apply6_static_trunc_spec { s with host := { s.host with six := six1 } } (callNow now) r6
     atSt.inv.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
@@ -99,10 +100,10 @@ theorem ipNativeUnifiedRel_notice_address_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (h1280 : 1280 ≤ c₀.mtu.val)
-    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨six1, ch, done⟩ := address6_report (ipMem R MB) s (callNow now) r_ atSt.inv.sixLen
+  obtain ⟨six1, ch, done⟩ := address6_report (ipMem im) s (callNow now) r_ atSt.inv.sixLen
   have reads := done.reads st.q.six atSt.inv.six.configured
   cases ch with
   | true =>
@@ -120,7 +121,7 @@ theorem ipNativeUnifiedRel_notice_address
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (h1280 : 1280 ≤ c₀.mtu.val)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) :=
   (ipNativeUnifiedRel_notice_address_quiet (l₀ := l) now r_ h1280 ⟨rel, .refl⟩).imp (·.1)
 

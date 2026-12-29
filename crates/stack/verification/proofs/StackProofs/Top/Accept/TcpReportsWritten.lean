@@ -64,8 +64,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
     (same : Program.SameSockets { g with icmp := put g.icmp handle icmp', abandoned := put g.abandoned handle count } g'')
     (limit : g''.limit = before.ifaceState.stack.link.receive_limit)
     (anyIp : g''.anyIp = before.ifaceState.stack.ip.host.config.any_ip)
-    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem before.ifaceState = ok clock ∧ g''.now = clock.micros.val)
-    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem before.ifaceState = ok addressing ∧
+    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok clock ∧ g''.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem p.ip.mem before.ifaceState = ok addressing ∧
       g''.addrs = heldBy addressing)
     (given : GivenOf before.ifaceState g'')
     (tcpNow : g''.tcpNow = before.sockets.tcp.now.val)

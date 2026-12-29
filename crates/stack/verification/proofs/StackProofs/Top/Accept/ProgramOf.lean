@@ -47,6 +47,7 @@ and no clause compares it with an answer.
   records of its layer. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop
 open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -142,13 +143,13 @@ def permittedAt (slot : Usize) : List UdpEv → Bool → Bool
 
 /-- What the program gave the interface, as the interface answers it: the groups it joined, and the
 addresses and the routes it set last. -/
-structure GivenOf {R MB : Usize} (face : ifaceOn! lm R MB) (g : Program) : Prop where
+structure GivenOf {im : IpMemory} (face : ifaceOn! lm im) (g : Program) : Prop where
   groups4 : ∀ n, (false, n) ∈ g.groups ↔
-    ∃ group : U32, group.val = n ∧ Stack.has_group4 lm.mem face.stack group = ok true
+    ∃ group : U32, group.val = n ∧ Stack.has_group4 lm.mem im.mem face.stack group = ok true
   groups6 : ∀ n, (true, n) ∈ g.groups ↔
-    ∃ group : U128, group.val = n ∧ Stack.has_group6 lm.mem face.stack group = ok true
-  asked : ∃ list, iface.InterfaceOf.ip_addrs lm.mem face = ok list ∧ list.val = g.asked
-  routes : ∃ list, iface.InterfaceOf.routes lm.mem face = ok list ∧ list.val = g.routes
+    ∃ group : U128, group.val = n ∧ Stack.has_group6 lm.mem im.mem face.stack group = ok true
+  asked : ∃ list, iface.InterfaceOf.ip_addrs lm.mem im.mem face = ok list ∧ list.val = g.asked
+  routes : ∃ list, iface.InterfaceOf.routes lm.mem im.mem face = ok list ∧ list.val = g.routes
 
 /-- The TCP table has as many places as the settings say: TCP's own rows, and the entries. A handle
 can name each of them (`SocketSet::new` refuses more rows than a `u32` counts). -/
@@ -219,8 +220,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   drafted : ∀ h, g.drafted h ≤ r.ended.length
   limit : g.limit = state.ifaceState.stack.link.receive_limit
   anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip
-  now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem state.ifaceState = ok clock ∧ g.now = clock.micros.val
-  addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem state.ifaceState = ok addressing ∧ g.addrs = heldBy addressing
+  now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem state.ifaceState = ok clock ∧ g.now = clock.micros.val
+  addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem p.ip.mem state.ifaceState = ok addressing ∧ g.addrs = heldBy addressing
   given : GivenOf state.ifaceState g
   /-- The clock of the TCP table, in milliseconds. -/
   tcpNow : g.tcpNow = state.sockets.tcp.now.val

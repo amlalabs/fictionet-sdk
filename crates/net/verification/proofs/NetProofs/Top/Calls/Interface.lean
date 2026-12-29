@@ -10,28 +10,28 @@ part in it.
 What they make of the answer is in `NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackGlue.Poll
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
 namespace NetCalls
 
-variable {D : Type} {A : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D} {dev : D}
+variable {D : Type} {A : Type} {acquire : Bool} {driver : device.Device D} {dev : D}
   {caps : device.DeviceCapabilities} {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : IpMemory} {ipArenas : im.Arenas}
 
-/-- It gives an interface exactly when the link has room on its arenas, and the device, the hardware address and the IP
-arenas suit each other. -/
+/-- It gives an interface exactly when one can be made. -/
 theorem interface_succeeds (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
-    (∃ made, fictionet_net.net.builder.Builder.interface lm.mem driver b arenas dev now = ok (.Ok made, dev)) ↔
-      StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf b.hardware) := by
+    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) :
+    (∃ made, fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Ok made, dev)) ↔
+      Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes := by
   rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
 
-/-- `Device` means: they do not. -/
+/-- `Device` means: none can. -/
 theorem refused_device (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire R MB) (now : time.Instant) :
-    fictionet_net.net.builder.Builder.interface lm.mem driver b arenas dev now = ok (.Err .Device, dev) ↔
-      ¬ (StackEffect.LinkRoom arenas ∧ DeviceSuits R MB caps (macOf b.hardware)) := by
+    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) :
+    fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Err .Device, dev) ↔
+      ¬ Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes := by
   rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
 
 end NetCalls

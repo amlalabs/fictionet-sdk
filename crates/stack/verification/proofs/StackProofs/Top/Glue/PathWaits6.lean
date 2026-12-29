@@ -9,6 +9,7 @@ asks for one, or a lookup is put off until the rest of the output is out. It sta
 (`PathWaits4`). Link asks at the clock: a later call may find a place that has come free. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerTop
 open StackDriven.Prepare (ipTakes)
 open StackEffect.Tx (ipMem)
@@ -23,12 +24,12 @@ namespace StackGlue.Poll
 def Away6 (destination : U128) : Prop := destination.val ≠ 0 ∧ destination.val ≠ 1 ∧ destination.val / 2 ^ 120 ≠ 255
 
 /-- An address the host does not hold has no path here. Link looks a neighbor up on Ethernet only. -/
-def PathWaits6 {R MB : Usize} (s : stackOn! lm R MB) (t : U64) (source destination : U128) : Prop :=
-  ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds6 source = true →
+def PathWaits6 {im : IpMemory} (s : stackOn! lm im) (t : U64) (source destination : U128) : Prop :=
+  ∀ view hop, IpReads (ipMem im) s.ip view → view.holds6 source = true →
     view.nextHop6 t destination = some hop →
       Unresolved6 s.link hop ∧ (s.link.medium = .Ethernet ∧ StillAsks6 s.link hop s.last_now ∨ s.lookups = .PutOff)
 
-theorem PathWaits6.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U128}
+theorem PathWaits6.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U128}
     (waits : PathWaits6 a t source destination) (untold : Untold a b) : PathWaits6 b t source destination := by
   intro view hop reads held route
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
@@ -46,14 +47,14 @@ structure AsksPath6 (source destination : U128) (request : fictionet_interface_d
   destination : request.destination = .V6 (core.num.U128.to_be_bytes destination)
   protocol : request.protocol = 6#u8
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.R p.MB} {source destination : U128}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.ip} {source destination : U128}
   {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 /-- IP's answer to a transport is the hop of the path. -/
 private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath6 source destination request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
-    (reads : IpReads (ipMem p.R p.MB) i.stack.ip view) (held : view.holds6 source = true)
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
+    (reads : IpReads (ipMem p.ip) i.stack.ip view) (held : view.holds6 source = true)
     (carried : answer ≠ .Never .Arguments ∨ Away6 destination) :
     AnswersHop6 (view.nextHop6 i.stack.last_now destination) answer := by
   obtain ⟨_, carries⟩ := at_.ip_carries request
@@ -69,7 +70,7 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
 /-- **A path without a hop.** IP does not carry the segment, and not because it is too large. -/
 theorem PathWaits6.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath6 source destination request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip))
     (carried : answer ≠ .Never .Arguments ∨ Away6 destination) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits6 i.stack i.stack.last_now source destination := by
   intro view hop reads held route
@@ -88,7 +89,7 @@ asks Link for it, as a transport's step does, or puts the lookup off. -/
 theorem PathWaits6.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : AsksPath6 source destination request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
+    {ip} (ready : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked ∨
       asked = headed ∧ synced.lookups = .PutOff)

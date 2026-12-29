@@ -11,6 +11,7 @@ import IpLayer.Lemmas.Host.IsDirect4Loop
 /-! The original stable ID of the exact native IP owed-head callback. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_packets fictionet_interface_datagrams
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend
 open StackEffect.Tx (ipMem)
@@ -19,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 structure NativeOwedHead {Id : Type} [BEq Id]
     (pending : List (Id × StackBoundary.Frame)) (hd : layer.Header (Frame U32))
@@ -36,13 +37,13 @@ structure NativeOwedHead {Id : Type} [BEq Id]
 /-- The actual request from the ring selects its physical head. The remaining
 lookup uses the same stable IDs, even for byte-identical pending packets. -/
 theorem native_owed_front_id {Id : Type} [BEq Id] [LawfulBEq Id]
-    {s : StackEffect.StackIp R MB} {hd : layer.Header (Frame U32)}
+    {s : StackEffect.StackIp im} {hd : layer.Header (Frame U32)}
     (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) s.host.icmp (pending.map Prod.snd))
+    (owed : Owes (ipMem im) s.host.icmp (pending.map Prod.snd))
     (unique : (pending.map Prod.fst).Nodup)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd)) :
     ∃ id packet rest, NativeOwedHead pending hd id packet rest := by
-  obtain ⟨answer, ran, empty, selected⟩ := front_spec (ipMem R MB) s.host.icmp _ owed
+  obtain ⟨answer, ran, empty, selected⟩ := front_spec (ipMem im) s.host.icmp _ owed
   have same := Result.ok.injEq.mp (ran.symm.trans front)
   subst answer
   cases pending with
@@ -64,32 +65,32 @@ theorem native_owed_front_id {Id : Type} [BEq Id] [LawfulBEq Id]
 /-- A successful IP emit writes the selected head as currently stored and
 pops exactly that occurrence. A later device send is a separate crossing. -/
 theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
-    {s after : StackEffect.StackIp R MB} {hd : layer.Header (Frame U32)}
+    {s after : StackEffect.StackIp im} {hd : layer.Header (Frame U32)}
     {before written : Slice U8} {now : U64}
     (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) s.host.icmp (pending.map Prod.snd))
+    (owed : Owes (ipMem im) s.host.icmp (pending.map Prod.snd))
     (unique : (pending.map Prod.fst).Nodup)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd))
     (fits : before.length = hd.len.val)
     (emit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      (ipMem R MB) s now before = ok (after, written)) :
+      (ipMem im) s now before = ok (after, written)) :
     ∃ id packet rest,
       NativeOwedHead pending hd id packet rest ∧
-      Owes (ipMem R MB) after.host.icmp (rest.map Prod.snd) ∧
+      Owes (ipMem im) after.host.icmp (rest.map Prod.snd) ∧
       written.length = packet.bytes.length ∧ wire written.val = packet.bytes ∧
       after.host.now.val = max s.host.now.val (min now.val (U64.max - 1)) ∧
       after = { s with host := { s.host with
         now := after.host.now, icmp := after.host.icmp, ident4 := after.host.ident4 } } := by
   obtain ⟨id, packet, rest, head⟩ := native_owed_front_id pending owed unique front
-  have aligned : Owes (ipMem R MB) s.host.icmp (packet :: rest.map Prod.snd) := by
+  have aligned : Owes (ipMem im) s.host.icmp (packet :: rest.map Prod.snd) := by
     rw [head.selected] at owed
     exact owed
   obtain ⟨ring, out, popped⟩ :=
-    pop_into_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) before aligned (fits.trans head.bytes)
-  obtain ⟨clock, ticked, tick⟩ := host_tick_val (ipMem R MB) s.host now
+    pop_into_spec (ipMem im) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) before aligned (fits.trans head.bytes)
+  obtain ⟨clock, ticked, tick⟩ := host_tick_val (ipMem im) s.host now
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at emit
   rw [tick.run, bind_ok, tick.host_eq] at emit
-  obtain ⟨life, lifetime, -⟩ := identification_lifetime_spec (ipMem R MB) { s.host with now := clock }
+  obtain ⟨life, lifetime, -⟩ := identification_lifetime_spec (ipMem im) { s.host with now := clock }
   obtain ⟨_, hold, -⟩ := IpLayerId4.left_spec s.host.ident4 clock life
   simp only [Std.uncurry_apply_pair, lifetime, hold, popped.run, bind_ok] at emit
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok.injEq.mp emit).symm
@@ -98,25 +99,25 @@ theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
 /-- A successful native unsent callback removes the selected head without
 writing packet bytes. The remaining clock and state are as the call writes. -/
 theorem native_owed_unsent_id {Id : Type} [BEq Id] [LawfulBEq Id]
-    {s after : StackEffect.StackIp R MB} {hd : layer.Header (Frame U32)}
+    {s after : StackEffect.StackIp im} {hd : layer.Header (Frame U32)}
     {now : U64} {why : SendRefusal}
     (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) s.host.icmp (pending.map Prod.snd))
+    (owed : Owes (ipMem im) s.host.icmp (pending.map Prod.snd))
     (unique : (pending.map Prod.fst).Nodup)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd))
     (unsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-      (ipMem R MB) s now why = ok after) :
+      (ipMem im) s now why = ok after) :
     ∃ id packet rest,
       NativeOwedHead pending hd id packet rest ∧
-      Owes (ipMem R MB) after.host.icmp (rest.map Prod.snd) ∧
+      Owes (ipMem im) after.host.icmp (rest.map Prod.snd) ∧
       after = { s with host := { s.host with icmp := after.host.icmp } } := by
   obtain ⟨id, packet, rest, head⟩ := native_owed_front_id pending owed unique front
-  have aligned : Owes (ipMem R MB) s.host.icmp (packet :: rest.map Prod.snd) := by
+  have aligned : Owes (ipMem im) s.host.icmp (packet :: rest.map Prod.snd) := by
     rw [head.selected] at owed
     exact owed
-  obtain ⟨ring, popped⟩ := pop_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) aligned
+  obtain ⟨ring, popped⟩ := pop_spec (ipMem im) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) aligned
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
-  change (icmp.Icmp.pop (ipMem R MB) s.host.icmp >>= fun ring' =>
+  change (icmp.Icmp.pop (ipMem im) s.host.icmp >>= fun ring' =>
     ok { s with host := { s.host with icmp := ring' } }) = ok after at unsent
   rw [popped.run, bind_tc_ok] at unsent
   have written := (Result.ok.injEq.mp unsent).symm

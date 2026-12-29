@@ -11,6 +11,7 @@ IP proves what `Ip::expire` leaves (`expire_routed`). Here is what the stack rea
 run, and the table (`ReasmSweep`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_layer_ip
 open IpLayerHost IpLayerTop IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -21,8 +22,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s s1 : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s s1 : StackDriven.IpState im}
   {st st1 : IpEvolvedState} {clock : U64} {h : Hosted} {es : List IpNativeRoutedEv}
 
 /-- The event shows nothing at the layer boundaries and happens at `t`. -/
@@ -42,18 +43,18 @@ theorem IpNativeRoutedInv.at_ (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.
     (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (idKey : c.ipv4_id_key = c₀.ipv4_id_key) :
-    RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st :=
+    RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st :=
   { inv := inv.routed, stored, unfinished, host, anyIp, addresses4, routes4, routes6, idKey
     entries4 := noStale.resolve_left, entries6 := clean6 }
 
 /-- The text asks of each event what IP gives. -/
-theorem _root_.IpLayerTop.Readied.accounted (ready : Readied (ipMem R MB) c₀ h clock s st es s1 st1) :
+theorem _root_.IpLayerTop.Readied.accounted (ready : Readied (ipMem im) c₀ h clock s st es s1 st1) :
     AccountedRun c₀ st es st1 :=
   runs_step_mem ready.run.runs fun e inside _ _ one => accountedStep_of_reasoned one (ready.between e inside)
 
 section Ended
 
-variable (ended : Ended (ipMem R MB) c₀ h clock s st es s1 st1)
+variable (ended : Ended (ipMem im) c₀ h clock s st es s1 st1)
 include ended
 
 theorem _root_.IpLayerTop.Ended.native

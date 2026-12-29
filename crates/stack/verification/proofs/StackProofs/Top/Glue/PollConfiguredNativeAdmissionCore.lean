@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollEntryAddressedConfig
    (`linkStagedClockLaws_of_ethernetClock`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls Machines.Storage
 open UdpLayerTop (UdpPullHistoryItem)
@@ -29,28 +30,28 @@ namespace StackGlue.Poll
 
 section NativeBatchLaws
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {E₁ E₂ : Type}
 variable {Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop}
-variable {Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop}
+variable {Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop}
 
 /-! ## Section 1: Minimal native batch and staged admission interfaces -/
 
 /-- Whole-batch IP commit law for a successful native `Stack.configure`,
 eliminating any per-call `IpRoutesStep` premise. -/
-def IpConfigureCommitStep (Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop) : Prop :=
-  ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+def IpConfigureCommitStep (Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop) : Prop :=
+  ∀ {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {g₂ : List E₂} {h₂ : List PollIpEv},
     Rel₂ before.ip g₂ h₂ →
-    Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+    Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ es₂, Rel₂ out.ip (g₂ ++ es₂) h₂
 
 /-- Staged Link configuration and fused clock-recovery laws across native
 `Stack.configure`, `lm.takes.arrive`, `lm.takes.pull`, `lm.layer.prepare`,
 and `tx.Stack.prepare_lower`, eliminating any unrestricted `LinkRoutesStep` and
 any `clockAligned` premise. -/
-structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
+structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory)
     (Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop) where
   Stage : lm.State → U64 → List E₁ → List PollLinkEv → Prop
   atTarget : lm.State → U64 → lm.State
@@ -67,13 +68,13 @@ structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
     (atTarget link t).owed_up_len = link.owed_up_len ∧
     (atTarget link t).device_mtu = link.device_mtu
   atTarget_rows : ∀ {link t g h}, Stage link t g h → (atTarget link t).neighbours = link.neighbours
-  configure_batch : ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+  configure_batch : ∀ {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {t₀ : U64} {g : List E₁} {h : List PollLinkEv},
     Stage before.link t₀ g h →
     t₀.val ≤ before.last_now.val →
     before.link.now.val ≤ before.last_now.val →
-    Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+    Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
     ∃ t₁ es₁, t₁.val ≤ out.last_now.val ∧ Stage out.link t₁ (g ++ es₁) h
   arrive_bridge : ∀ {link : lm.State} {t now : U64} {g h}
     (below : fictionet_interface_frames.Wire (Slice U8)),
@@ -89,24 +90,24 @@ structure LinkStagedClockLaws (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize)
     Stage link t g h →
     t.val ≤ (Machines.callNow now).val →
     lm.layer.prepare link now = lm.layer.prepare (atTarget link t) now
-  prepare_lower_bridge : ∀ {stack : stackOn! lm R MB} {t : U64} {g h},
+  prepare_lower_bridge : ∀ {stack : stackOn! lm im} {t : U64} {g h},
     Stage stack.link t g h →
     t.val ≤ (Machines.callNow stack.last_now).val →
-    tx.Stack.prepare_lower lm.mem stack =
-      tx.Stack.prepare_lower lm.mem { stack with link := atTarget stack.link t }
+    tx.Stack.prepare_lower lm.mem im.mem stack =
+      tx.Stack.prepare_lower lm.mem im.mem { stack with link := atTarget stack.link t }
 
 /-- Direct (zero-lag) instance of `LinkStagedClockLaws` for any Link relation
 whose `Stack.configure` stays directly inside `Rel₁` (such as bare IP or
 disabled-IPv6 Ethernet). -/
-def linkStagedClockLaws_of_direct (R MB : Usize)
-    (configureDirect : ∀ {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+def linkStagedClockLaws_of_direct (im : IpMemory)
+    (configureDirect : ∀ {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
       {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
       {g : List E₁} {h : List PollLinkEv},
       Rel₁ before.link g h →
       before.link.now.val ≤ before.last_now.val →
-      Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
+      Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
       ∃ es₁, Rel₁ out.link (g ++ es₁) h) :
-    LinkStagedClockLaws lm R MB Rel₁ where
+    LinkStagedClockLaws lm im Rel₁ where
   Stage link t g h := Rel₁ link g h ∧ link.now = t
   atTarget link _ := link
   of_rel rel := ⟨rel, rfl⟩
@@ -129,8 +130,8 @@ def linkStagedClockLaws_of_direct (R MB : Usize)
 /-- Concrete IPv6-capable Ethernet instance of `LinkStagedClockLaws` for
 `LinkConfigRel c₀`, discharged directly from `LinkClockRel` and the native
 chronology and first-crossing recovery lemmas. -/
-def linkStagedClockLaws_of_ethernetClock (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (c₀ : _root_.Link.Calls.Config) :
-    LinkStagedClockLaws lm R MB (LinkConfigRel c₀) where
+def linkStagedClockLaws_of_ethernetClock (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (c₀ : _root_.Link.Calls.Config) :
+    LinkStagedClockLaws lm im (LinkConfigRel c₀) where
   Stage link t l h := LinkClockRel c₀ link t l h
   atTarget link t := { link with now := t }
   of_rel rel := .of_linkConfigRel rel

@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollEgressState
 `settle` runs the call that the loop returns with. What it does to the state is `EgressEnd.settle_ran`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -24,19 +25,19 @@ inductive EgressEnd where
   | again
   | quiet (asked : Bool)
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- The last call of the phase. It answers whether anything changed and whether there is another phase. -/
 def EgressEnd.settle (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : State) (marked : Bool) : EgressEnd → Result ((Bool × Bool) × State)
   | .full => do
-    let ended ← iface.egress.InterfaceOf.full lm.mem tcp udp s.ifaceState s.sockets marked
+    let ended ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s.ifaceState s.sockets marked
     ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
   | .again => ok ((true, true), s)
   | .quiet asked => do
-    let ended ← iface.egress.InterfaceOf.quiet lm.mem tcp udp s.ifaceState s.sockets asked marked
+    let ended ← iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s.ifaceState s.sockets asked marked
     ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -49,16 +50,16 @@ inductive LookupsTurn (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
       LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with lookups } } }
   | told (lookups : Lookups) {ip set}
       (heard : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-        (StackEffect.stackMem R MB) s.ifaceState.stack.ip = ok ip)
+        (StackEffect.stackMem im) s.ifaceState.stack.ip = ok ip)
       (above : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp s.sockets = ok set) :
       LookupsTurn tcp udp s
         { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip, lookups } }, sockets := set }
 
-variable {s out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
+variable {s out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 variable {marked : Bool} {answer : Bool × Bool} {ended : EgressEnd}
 
-private theorem LookupsTurn.of_took {lookups : Lookups} {stack : stackOn! lm R MB} {set}
-    (took : Stack.link_took lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
+private theorem LookupsTurn.of_took {lookups : Lookups} {stack : stackOn! lm im} {set}
+    (took : Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
       { s.ifaceState.stack with lookups } s.sockets = ok (stack, set)) :
     LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack }, sockets := set } := by
   obtain ⟨_, heard, above, rfl⟩ := StackEffect.link_took_ran took
@@ -151,12 +152,12 @@ theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, 
   obtain ⟨turn, -⟩ | ⟨-, _, _, _, turn, -, -, -, rfl⟩ := settle_ran run <;> cases turn <;> rfl
 
 /-- The interface after the turn of the lookups: IP may have been told that it may send. -/
-def LookupsTold (s s' : ifaceOn! lm R MB) : Prop :=
+def LookupsTold (s s' : ifaceOn! lm im) : Prop :=
   ∃ lookups ip, s' = { s with stack := { s.stack with ip, lookups } } ∧
     (ip = s.stack.ip ∨ fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-      (StackEffect.stackMem R MB) s.stack.ip = ok ip)
+      (StackEffect.stackMem im) s.stack.ip = ok ip)
 
-theorem LookupsTold.host {s s' : ifaceOn! lm R MB} (told : LookupsTold s s') :
+theorem LookupsTold.host {s s' : ifaceOn! lm im} (told : LookupsTold s s') :
     s'.stack.ip.host = s.stack.ip.host := by
   obtain ⟨_, _, rfl, rfl | heard⟩ := told
   · rfl

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryLog
 /-! # What a sync tells UDP, and the datagram a failed lookup takes out of a queue -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 
 set_option autoImplicit false
@@ -50,17 +51,17 @@ def PublicSourceLost.refusal (lost : PublicSourceLost)
 theorem PublicSourceLost.log_quiet (lost : PublicSourceLost) : lost.log.model = [] ∧ lost.log.sends = [] := by
   rcases lost with _ | ⟨_ | _ | _, _⟩ | _ <;> exact ⟨rfl, rfl⟩
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What UDP holds during the sync, at the sizes `z4` and `z6`: the new addresses, and the
 stack's sources as they are. Only the source check, last, fills a zero IPv4 source from the
 addresses. -/
-def udpSyncTold (st : stackOn! lm R MB) (z4 z6 : Usize) (slots : Nat) : UdpLiveCfg :=
+def udpSyncTold (st : stackOn! lm im) (z4 z6 : Usize) (slots : Nat) : UdpLiveCfg :=
   { s4 := st.sources.1, s6 := st.sources.2, addrs := addressListsOf st.addresses, z4 := z4, z6 := z6
     slotCount := slots }
 
 /-- The UDP configuration a sync from this stack leaves current. -/
-def udpSyncLive (st : stackOn! lm R MB) (slots : Nat) : UdpLiveCfg :=
+def udpSyncLive (st : stackOn! lm im) (slots : Nat) : UdpLiveCfg :=
   { s4 := UdpEffect.source4Of st.sources.1 (addressListsOf st.addresses), s6 := st.sources.2
     addrs := addressListsOf st.addresses, z4 := st.sizes.1, z6 := st.sizes.2, slotCount := slots }
 

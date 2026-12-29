@@ -8,6 +8,7 @@ import IpLayer.Top.Multicast.IgmpDecode
 event. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -20,13 +21,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The invariant after a call that changes the groups and the ring, and nothing else of
 IP: the new groups are reportable, and what the ring owes is on the wire as before. -/
 theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
-    {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame}
+    {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       groups4 := out.host.groups4, groups4_len := out.host.groups4_len
@@ -38,7 +39,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6
     (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
       g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
-    (owes : Owes (ipMem R MB) out.host.icmp owed)
+    (owes : Owes (ipMem im) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
@@ -57,7 +58,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6
 setting but the reassembly timeout, which IP answers. -/
 theorem IpEvolvedAt.kept_setting {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState R MB}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {s : StackDriven.IpState im}
     {l : List IpEvolvedEv} {h : List IpEv} {st st' : IpEvolvedState} {ev : IpSettingEv}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (step : IpSettingStep c₀ st ev st') (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
@@ -139,7 +140,7 @@ theorem _root_.IpLayerTop.MulticastCall.owedHeader4 (call : MulticastCall) (addr
 
 theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : MulticastReady s q.owed := by
   have floor := inv.cfgOk.mtu_ge
   have size := inv.icmpSizeMtu
@@ -158,7 +159,7 @@ theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : Address
 /-- The addresses a state's relation names are the live ones. -/
 theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddresses6 s = e6 := by
   obtain ⟨s4, read4, _, taken4⟩ := inv.addr4
   obtain ⟨s6, read6, _, taken6⟩ := inv.addr6
@@ -172,7 +173,7 @@ theorem IpEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 /-- A native group call is the one event `.group` of the relation, whatever it answers. -/
 theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm R MB}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm im}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {call : MulticastCall}
     {answer : Bool} (run : call.run before = ok (answer, out))
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
@@ -226,12 +227,12 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : A
 clause reads the setting. -/
 theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
+    {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
-    (owes : Owes (ipMem R MB) out.host.icmp owed)
+    (owes : Owes (ipMem im) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
@@ -261,9 +262,9 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6
 changes to the new value. -/
 theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm R MB}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {before out : stackOn! lm im}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState} {on : Bool}
-    (run : Stack.set_any_ip lm.mem before on = ok out)
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out)
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let reading := anyIpReadingOf before
     IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip

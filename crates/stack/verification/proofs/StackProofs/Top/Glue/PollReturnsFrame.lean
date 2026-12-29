@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollReturnsSteps
 Within the receive limit it goes the way of the joined layers. Past it, Link drops it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackDriven.Prepare (ipTakes)
 open LinkReceiveLimit (public_receive_fitting_of_run)
@@ -20,7 +21,7 @@ namespace StackGlue.Poll
 
 section Back
 
-variable {R MB : Usize} {U V : Type} {above : Upper U} {hosts : Upper V} {f : U → V} {now : U64}
+variable {im : IpMemory} {U V : Type} {above : Upper U} {hosts : Upper V} {f : U → V} {now : U64}
 
 /-- What returns below `f` returned above it. -/
 private structure UpperBack (above : Upper U) (hosts : Upper V) (f : U → V) (now : U64) : Prop where
@@ -30,8 +31,8 @@ private structure UpperBack (above : Upper U) (hosts : Upper V) (f : U → V) (n
   taken : ∀ {u v lesson}, hosts.too_big_taken (f u) = ok (lesson, v) →
     ∃ u', above.too_big_taken u = ok (lesson, u') ∧ f u' = v
 
-private theorem UpperBack.error_taken (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState R MB} {u : U} {v : V}
-    (run : error_taken hosts ip (f u) now = ok (ip', v)) : ∃ u', error_taken above ip u now = ok (ip', u') ∧ f u' = v := by
+private theorem UpperBack.error_taken (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState im} {u : U} {v : V}
+    (run : error_taken hosts im.mem ip (f u) now = ok (ip', v)) : ∃ u', error_taken above im.mem ip u now = ok (ip', u') ∧ f u' = v := by
   unfold fictionet_stack.error_taken at run ⊢
   obtain ⟨⟨lesson, _⟩, taken, run⟩ := Library.bind_ok_inv run
   obtain ⟨u', own, rfl⟩ := back.taken taken
@@ -43,9 +44,9 @@ private theorem UpperBack.error_taken (back : UpperBack above hosts f now) {ip i
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨u', by simp only [Std.uncurry_apply_pair, told, Std.bind_ok], rfl⟩
 
-private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState R MB} {u : U} {v : V}
-    (run : deliver_ip_held hosts ip (f u) now = ok (ip', v)) :
-    ∃ u', deliver_ip_held above ip u now = ok (ip', u') ∧ f u' = v := by
+private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState im} {u : U} {v : V}
+    (run : deliver_ip_held hosts im.mem ip (f u) now = ok (ip', v)) :
+    ∃ u', deliver_ip_held above im.mem ip u now = ok (ip', u') ∧ f u' = v := by
   unfold fictionet_stack.deliver_ip_held at run ⊢
   obtain ⟨held, heldRun, run⟩ := Library.bind_ok_inv run
   rw [heldRun, Std.bind_ok]
@@ -71,9 +72,9 @@ private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {
       obtain rfl := Library.ok_inj same_
       exact ⟨u', by simp only [own, given, Std.bind_ok, Std.uncurry_apply_pair, released, taught], same⟩
 
-private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState R MB} {u : U}
-    {v : V} {packet refusal} (run : deliver_ip_packet hosts ip (f u) now packet = ok (refusal, ip', v)) :
-    ∃ u', deliver_ip_packet above ip u now packet = ok (refusal, ip', u') ∧ f u' = v := by
+private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState im} {u : U}
+    {v : V} {packet refusal} (run : deliver_ip_packet hosts im.mem ip (f u) now packet = ok (refusal, ip', v)) :
+    ∃ u', deliver_ip_packet above im.mem ip u now packet = ok (refusal, ip', u') ∧ f u' = v := by
   unfold fictionet_stack.deliver_ip_packet at run ⊢
   obtain ⟨_, ⟨ends, read, told⟩, run⟩ := StackEffect.RouteTold.of_run run
   obtain ⟨u, first, rfl⟩ : ∃ next, StackEffect.RouteTold above ip now u next ∧ f next = _ := by
@@ -111,9 +112,9 @@ private theorem UpperBack.deliver_ip_packet (back : UpperBack above hosts f now)
       obtain ⟨u', taught, same⟩ := back.error_taken taught
       exact ⟨u', by simp only [kind, own, answered, ↓reduceIte, taught, Std.bind_ok, Std.uncurry_apply_pair], same⟩
 
-private theorem UpperBack.deliver_frame {s s' : stackOn! lm R MB} (back : UpperBack above hosts f s.last_now) {u : U} {v : V}
-    {frame : Slice U8} (run : Stack.deliver_frame lm.mem hosts s (f u) frame = ok (s', v)) :
-    ∃ u', Stack.deliver_frame lm.mem above s u frame = ok (s', u') := by
+private theorem UpperBack.deliver_frame {s s' : stackOn! lm im} (back : UpperBack above hosts f s.last_now) {u : U} {v : V}
+    {frame : Slice U8} (run : Stack.deliver_frame lm.mem im.mem hosts s (f u) frame = ok (s', v)) :
+    ∃ u', Stack.deliver_frame lm.mem im.mem above s u frame = ok (s', u') := by
   unfold Stack.deliver_frame at run ⊢
   obtain ⟨⟨answer, link⟩, arrived, run⟩ := Library.bind_ok_inv run
   rw [arrived, Std.bind_ok]
@@ -195,14 +196,14 @@ private theorem long_frame_dropped {link : p.link.State} {now : U64} {frame : Sl
     exact ⟨_, (LinkEffect.arrive_effect p.link.mem link now { bytes := frame } _).mpr
       (.overLimitEth time medium (LinkEffect.advance_eq ..) over)⟩
 
-private theorem due_again (s : stackOn! p.link p.R p.MB) : ∃ s', Stack.sync_link_due p.link.mem s = ok s' := by
+private theorem due_again (s : stackOn! p.link p.ip) : ∃ s', Stack.sync_link_due p.link.mem p.ip.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
 
 /-- A delivery without a limit is one within the limit. -/
-private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stackOn! p.link p.R p.MB} {u u' : U} {frame : Slice U8}
+private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stackOn! p.link p.ip} {u u' : U} {frame : Slice U8}
     (fits : frame.length ≤ s.link.receive_limit.val) (fitting : FittingArrivalReturns p)
-    (free : Stack.deliver_frame p.link.mem above (unlimitedStack s) u frame = ok (next, u')) :
-    ∃ out, Stack.deliver_frame p.link.mem above s u frame = ok (out, u') := by
+    (free : Stack.deliver_frame p.link.mem p.ip.mem above (unlimitedStack s) u frame = ok (next, u')) :
+    ∃ out, Stack.deliver_frame p.link.mem p.ip.mem above s u frame = ok (out, u') := by
   unfold Stack.deliver_frame at free ⊢
   obtain ⟨⟨answer, link⟩, arrived, free⟩ := Library.bind_ok_inv free
   obtain ⟨own, ownRan⟩ := fitting fits arrived
@@ -257,7 +258,7 @@ variable {before : p.State} {m : PublicModel p}
 /-- **A frame is delivered from every reached state inside a poll.** -/
 theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m) (synced : PublicSynced p before m)
     (fitting : FittingArrivalReturns p) (frame : Slice U8) : ∃ stack set,
-      Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) := by
+      Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) := by
   by_cases fits : frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   · obtain ⟨cap, _, callTime_⟩ := callTime_eq_val_of_le_max_instant reached.lower.maxTime
     have ceiling : PublicAtMost p before.ifaceState.stack.last_now before.ifaceState.stack.ip [] := by
@@ -284,7 +285,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
       p.udp.fictionet_layer_udpmemoryMemoryInst start.stack (socketTransports before.sockets) _ _ _ _ _ frame
       (first.read (socket_hosts_read p.storage.udpEntries start initControl).unblocked) native
     obtain ⟨set, whole⟩ := (sockets_back start initControl).deliver_frame hosts
-    have free : ∃ next, Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets
+    have free : ∃ next, Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) (unlimitedStack before.ifaceState.stack) before.sockets
         frame = ok (next, set) := by
       rcases from_ with rfl | ⟨target, staged, reach, rfl⟩
       · exact ⟨_, whole⟩
@@ -296,7 +297,7 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
   · obtain ⟨link, dropped⟩ := long_frame_dropped (now := before.ifaceState.stack.last_now) (Nat.lt_of_not_le fits)
     obtain ⟨set, told, _⟩ := reached.pollTables.unblocked
     obtain ⟨ip, ipRun⟩ :=
-      IpLayerTop.unblocked_returns (StackEffect.Tx.ipMem p.R p.MB) before.ifaceState.stack.ip
+      IpLayerTop.unblocked_returns (StackEffect.Tx.ipMem p.ip) before.ifaceState.stack.ip
     obtain ⟨stack, due⟩ := due_again { before.ifaceState.stack with link, ip }
     refine ⟨stack, set, ?_⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive

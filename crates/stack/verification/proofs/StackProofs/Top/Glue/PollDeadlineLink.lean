@@ -11,6 +11,7 @@ an IPv6 address being tested, Link's log can still meet its RFC, and no longer c
 `configure_tests`: a first IPv6 address given to an Ethernet interface is such an address. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls LinkLayerForm
 
 set_option autoImplicit false
@@ -57,7 +58,7 @@ theorem ConfigureInstalls.tests {c₀ : _root_.Link.Calls.Config} {v6 : Array fi
       exact absurd (show _ < (1#usize).val from more) (by rw [value]; decide)
 
 /-- An accepted configuration with one IPv6 address, of an Ethernet Link that holds none. -/
-theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Calls.Config} {before out : stackOn! lm R MB}
+theorem NativeStackConfigureStages.tests {im : IpMemory} {c₀ : _root_.Link.Calls.Config} {before out : stackOn! lm im}
     {v4 : Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize} {v6 : Array fictionet_layer_ip.Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} {l : List LinkConfigEv} {h : LinkCrossed}
     {cidr : fictionet_layer_ip.Cidr6} (stages : NativeStackConfigureStages before v4 n4 v6 1#usize routing out)

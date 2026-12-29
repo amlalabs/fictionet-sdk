@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollUpperRetry
 /-! Replay native retry operations in the joined scheduler. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls
 open StackDriven.Prepare (networkTakes transportsTakes ipLayer)
 open fictionet_interface_packets (Frame)
@@ -17,11 +18,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -29,7 +30,7 @@ private theorem scheduled_tcp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : TcpRetryNetworkOps tcp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    UpperRetry (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+    UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
       (joinedView (before.chooseTransport .First).ifaceState before.sockets control) before.ifaceState.stack.last_now
       (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases ops with
@@ -52,7 +53,7 @@ private theorem scheduled_udp_retry_of_network_operations
     {before after : State} (control : Control)
     (ops : UdpRetryNetworkOps udp before.ifaceState after.ifaceState before.sockets after.sockets
       control.networkPending) :
-    UpperRetry (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+    UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
       (joinedView (before.chooseTransport .Second).ifaceState before.sockets control) before.ifaceState.stack.last_now
       (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases ops with
@@ -83,14 +84,14 @@ states, preserves any network reservation, and leaves the device unchanged. -/
 theorem scheduled_upper_retry_of_native_step
     {isIp : Bool} {before after : State} {turn : layer.Turn} (control : Control)
     (step : (match turn with
-      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp before.ifaceState now before.dev before.sockets
-      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp before.ifaceState now before.dev before.sockets) =
+      | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp before.ifaceState now before.dev before.sockets
+      | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp before.ifaceState now before.dev before.sockets) =
         ok (.Retry, after.toTuple))
     (headerBound : isIp = false → ∀ req (header : layer.Header (Frame U32)),
-      (ipLayer R MB).header before.ifaceState.stack.ip req =
+      (ipLayer im).header before.ifaceState.stack.ip req =
         ok (.Now header, before.ifaceState.stack.ip) → header.len.val ≤ U32.max) :
     after.dev = before.dev ∧
-      UpperRetry (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      UpperRetry (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
         (joinedView (before.chooseTransport turn).ifaceState before.sockets control) before.ifaceState.stack.last_now
         (joinedView after.ifaceState after.sockets { control with transportPending := .Nothing }) := by
   cases turn with

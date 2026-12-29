@@ -54,7 +54,7 @@ its two settings that hand IP a time. -/
 structure IpCaller where
   setters : ∀ lm : _root_.Link.Calls.LinkMemory, Setters lm
   calls : ∀ {p : PublicProfile} (_begun : time.Instant) (_past : Past p) {before after : p.State},
-    PublicCall p before after → List (IpCallAt p.R p.MB) → Prop
+    PublicCall p before after → List (IpCallAt p.ip) → Prop
 
 /-- The stack that ships. `PublicCall.IpSteps` follows the native code, and has one list a call. -/
 def shippedCaller : IpCaller where

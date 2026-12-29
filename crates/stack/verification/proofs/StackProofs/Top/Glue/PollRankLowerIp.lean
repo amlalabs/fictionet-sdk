@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollPublicRun
 `lowerDrainRank` counts what IP has left and the frames Link can still send at the clock of the stack (`framesLeft`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open LinkLayerState LinkLayerTop
 
@@ -26,14 +27,14 @@ namespace StackGlue.Poll
 /-! ## Combined lower-drain rank -/
 
 /-- What IP has left to do: the reassemblies that can end and the owed messages. -/
-noncomputable abbrev ipLeft {R MB : Usize} (s : stackOn! lm R MB) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip
+noncomputable abbrev ipLeft {im : IpMemory} (s : stackOn! lm im) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) s.ip
 
 /-- What Link and IP have left to send at the clock of the stack. -/
-noncomputable def lowerDrainRank {R MB : Usize} (s : stackOn! lm R MB) : Nat := ipLeft s + framesLeft s.last_now s.link
+noncomputable def lowerDrainRank {im : IpMemory} (s : stackOn! lm im) : Nat := ipLeft s + framesLeft s.last_now s.link
 
 /-- IP and the rules agree, and IP's clock is not ahead of a call at `now`. -/
-def IpReached {R MB : Usize} (ip : StackDriven.IpState R MB) (now : U64) : Prop :=
-  (∃ c₀ hosted st, IpLayerTop.RoutedAt (StackEffect.Tx.ipMem R MB) c₀ hosted ip st) ∧
+def IpReached {im : IpMemory} (ip : StackDriven.IpState im) (now : U64) : Prop :=
+  (∃ c₀ hosted st, IpLayerTop.RoutedAt (StackEffect.Tx.ipMem im) c₀ hosted ip st) ∧
     ip.host.now.val ≤ (Machines.callNow now).val
 
 /-- No call of a lower step gives Link more frames to send. -/
@@ -47,29 +48,29 @@ theorem link_frames (n : Nat) : LinkDrains (lm := lm) fun now link => LinkCalled
 
 /-! ## Core IP burst lemmas -/
 
-theorem ip_deferred_for_burst_eq {R MB : Usize}
-    {ip ip' : StackDriven.IpState R MB} {now : U64} {retry : layer.Retry}
+theorem ip_deferred_for_burst_eq {im : IpMemory}
+    {ip ip' : StackDriven.IpState im} {now : U64} {retry : layer.Retry}
     (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-      (StackEffect.Tx.ipMem R MB) ip now retry = ok ip') :
-    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip' =
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
+      (StackEffect.Tx.ipMem im) ip now retry = ok ip') :
+    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip' =
+      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip := by
   rw [IpLayerTop.deferred_for_shape h]
   rfl
 
-theorem ip_lower_progress_burst_eq {R MB : Usize}
-    {ip ip' : StackDriven.IpState R MB}
+theorem ip_lower_progress_burst_eq {im : IpMemory}
+    {ip ip' : StackDriven.IpState im}
     (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      (StackEffect.Tx.ipMem R MB) ip = ok ip') :
-    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip' =
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  rw [IpLayerTop.lower_progress_shape (StackEffect.Tx.ipMem R MB) h]
+      (StackEffect.Tx.ipMem im) ip = ok ip') :
+    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip' =
+      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip := by
+  rw [IpLayerTop.lower_progress_shape (StackEffect.Tx.ipMem im) h]
   rfl
 
 /-! ## `tx.Stack` lower preparation and emission lifts -/
 
 /-- What `tx.Stack.prepare_lower` leaves when it has something to send. A frame of Link was prepared on a link `asked`
 that the calls of a lower step lead to. -/
-inductive LowerPrepared {R MB : Usize} (s mid : stackOn! lm R MB) : tx.LowerStep → Prop
+inductive LowerPrepared {im : IpMemory} (s mid : stackOn! lm im) : tx.LowerStep → Prop
   | link {plan : tx.LinkPlan} {asked : lm.State} {header : layer.Header fictionet_interface_frames.Device}
       (clock : mid.last_now = s.last_now)
       (kept : ∀ {Kept : U64 → lm.State → Prop}, LinkDrains Kept → Kept s.last_now s.link → Kept s.last_now asked)
@@ -80,13 +81,13 @@ inductive LowerPrepared {R MB : Usize} (s mid : stackOn! lm R MB) : tx.LowerStep
   | ip {plan : tx.IpOnlyPlan} {header : layer.Header (fictionet_interface_packets.Frame U32)}
       (clock : mid.last_now = s.last_now)
       (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        (StackEffect.Tx.ipMem R MB) s.ip s.last_now = ok (some header, mid.ip))
+        (StackEffect.Tx.ipMem im) s.ip s.last_now = ok (some header, mid.ip))
       (total : plan.link_len.val + header.len.val = plan.total.val)
       (fits : plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len) :
       LowerPrepared s mid (.Ip plan)
 
-theorem prepare_link_spec {R MB : Usize} {s mid : stackOn! lm R MB} {o : Option tx.LinkPlan}
-    (ran : tx.Stack.prepare_link lm.mem s = ok (o, mid)) :
+theorem prepare_link_spec {im : IpMemory} {s mid : stackOn! lm im} {o : Option tx.LinkPlan}
+    (ran : tx.Stack.prepare_link lm.mem im.mem s = ok (o, mid)) :
     mid.last_now = s.last_now ∧ mid.ip = s.ip ∧ ∃ offered, lm.layer.prepare s.link s.last_now = ok (offered, mid.link) ∧
       ∀ plan, o = some plan → ∃ header, offered = some header ∧ plan.len = header.len ∧ plan.len ≤ plan.frame_len := by
   unfold tx.Stack.prepare_link at ran
@@ -104,9 +105,9 @@ theorem prepare_link_spec {R MB : Usize} {s mid : stackOn! lm R MB} {o : Option 
     · exact ⟨header, rfl, rfl, le_of_lt ‹_›⟩
     · exact ⟨header, rfl, rfl, le_refl _⟩
 
-theorem prepare_lower_ip_spec {R MB : Usize}
-    {s mid : stackOn! lm R MB} {step : tx.LowerStep}
-    (h : tx.Stack.prepare_lower_ip lm.mem s = ok (some step, mid)) :
+theorem prepare_lower_ip_spec {im : IpMemory}
+    {s mid : stackOn! lm im} {step : tx.LowerStep}
+    (h : tx.Stack.prepare_lower_ip lm.mem im.mem s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower_ip at h
   obtain ⟨⟨o, s1⟩, hpip, h⟩ := Library.bind_ok_inv h
@@ -169,8 +170,8 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         | none => cases Library.ok_inj h
         | some plan =>
           have hs3Frame : s3.last_now = s2.last_now ∧ s3.link = s2.link ∧
-              IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s3.ip =
-                IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s2.ip := by
+              IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) s3.ip =
+                IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) s2.ip := by
             cases retry with
             | none =>
               cases Library.ok_inj hs3
@@ -210,9 +211,9 @@ theorem prepare_lower_ip_spec {R MB : Usize}
             (by simpa only [hs1N] using hlinkPrep)
             hplen hpbounds
 
-theorem prepare_lower_spec {R MB : Usize}
-    {s mid : stackOn! lm R MB} {step : tx.LowerStep}
-    (h : tx.Stack.prepare_lower lm.mem s = ok (some step, mid)) :
+theorem prepare_lower_spec {im : IpMemory}
+    {s mid : stackOn! lm im} {step : tx.LowerStep}
+    (h : tx.Stack.prepare_lower lm.mem im.mem s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower at h
   obtain ⟨b, -, h⟩ := Library.bind_ok_inv h

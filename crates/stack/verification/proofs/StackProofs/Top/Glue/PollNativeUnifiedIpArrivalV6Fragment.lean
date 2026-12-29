@@ -5,6 +5,7 @@ import IpLayer.Top.Fragment.Arrive6
 /-! Full native IPv6 arrival on the reached capacity-bearing state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -15,13 +16,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- **An IPv6 fragment arrives**: IP takes it, with the steps of its own theorem (`arrive_fragment6`) on the record, and
 may hold the packet put together. The quiet-event tail from `l₀` is kept. -/
 theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
@@ -64,7 +65,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
 the real IPv6 address capacity and both reached route tables. -/
 theorem IpNativeUnifiedAt.arrive_v6_fragment
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
@@ -76,7 +77,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
 theorem IpNativeUnifiedRel.arrive_v6_quiet
     {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h}
     (now : U64) (p : Slice U8) (mc : Bool)
-    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (admitted : s.host.now.val ≤ callTime now) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
   obtain ⟨⟨_, _, _, _, _, _, atSt⟩, htail⟩ := rel
@@ -86,7 +87,7 @@ theorem IpNativeUnifiedRel.arrive_v6_quiet
 theorem IpNativeUnifiedRel.arrive_v6
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (now : U64) (p : Slice U8) (mc : Bool)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (admitted : s.host.now.val ≤ callTime now) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
   (IpNativeUnifiedRel.arrive_v6_quiet now p mc ⟨rel, .refl⟩ admitted).imp (fun h => h.1)

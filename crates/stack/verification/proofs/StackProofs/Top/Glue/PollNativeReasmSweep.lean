@@ -4,6 +4,7 @@ import IpLayer.Top.Routed.At
 /-! What the ends of reassemblies at their deadline leave of the native IP state and the model. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_layer_ip
 open IpLayerTop
 open FictionetSpec.Ip.Host
@@ -24,8 +25,8 @@ abbrev NoSweep6 (q : Whole.State) (k : Key) (t : Nat) : Prop :=
 
 /-- The state after the reassemblies of `ends` ended at `eff`: each stood in the table past its
 deadline. Nothing else of the table's shape or of the model changed but what those ends owe. -/
-structure ReasmSweep {R MB : Usize} (eff : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
-    (s' : StackDriven.IpState R MB) (st' : IpEvolvedState) (ends : List (Nat × Key)) : Prop where
+structure ReasmSweep {im : IpMemory} (eff : Nat) (s : StackDriven.IpState im) (st : IpEvolvedState)
+    (s' : StackDriven.IpState im) (st' : IpEvolvedState) (ends : List (Nat × Key)) : Prop where
   count : s'.reasm.count = s.reasm.count
   data_max : s'.reasm.data_max = s.reasm.data_max
   holding : s'.reasm.holding = s.reasm.holding
@@ -39,7 +40,7 @@ structure ReasmSweep {R MB : Usize} (eff : Nat) (s : StackDriven.IpState R MB) (
   limit_last : (∀ x ∈ ends, ∀ source destination id, x ≠ (eff, .v6 source destination id)) →
     s'.host.limit.last = s.host.limit.last
 
-variable {R MB : Usize} {eff : Nat} {s s1 s2 : StackDriven.IpState R MB} {st st1 st2 : IpEvolvedState}
+variable {im : IpMemory} {eff : Nat} {s s1 s2 : StackDriven.IpState im} {st st1 st2 : IpEvolvedState}
 
 theorem ReasmSweep.refl : ReasmSweep eff s st s st [] :=
   ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun _ h _ => h, fun _ no => (nomatch no), fun _ => rfl⟩
@@ -78,9 +79,9 @@ theorem ReasmSweep.trans {ends ends' : List (Nat × Key)}
     (first.limit_last fun x h => only4 x (List.mem_append_left _ h))
 
 /-- Events at `t` that show no other layer anything (`quiet`), and the state after them. -/
-structure SilentRun {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
-    (quiet : Ev → Prop) (t : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List Ev) : Prop where
+structure SilentRun {im : IpMemory} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
+    (quiet : Ev → Prop) (t : Nat) (s : StackDriven.IpState im) (st : IpEvolvedState)
+    (s1 : StackDriven.IpState im) (q0 : Whole.State) (pre : List Ev) : Prop where
   runs : Machines.Rfc.Runs (· = st) step pre { st with q := q0 }
   quiet : ∀ ev ∈ pre, quiet ev
   none_ended : pre = [] → s1 = s ∧ q0 = st.q
@@ -89,9 +90,9 @@ structure SilentRun {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev →
 /-- What the expiry before a fragment of the datagram `k` does at `t`, event by event. `pre` ends
 reassemblies past their deadline: that of `k` alone when there is one, and otherwise all that are due.
 `named` is the reassembly an event ends. -/
-structure KeyEnds {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
+structure KeyEnds {im : IpMemory} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
     (quiet : Ev → Prop) (named : Ev → Option (Nat × Key)) (k : Key) (t : Nat)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState) (s1 : StackDriven.IpState R MB) (q0 : Whole.State)
+    (s : StackDriven.IpState im) (st : IpEvolvedState) (s1 : StackDriven.IpState im) (q0 : Whole.State)
     (pre : List Ev) : Prop extends SilentRun step quiet t s st s1 q0 pre where
   ended : ∀ x ∈ pre.filterMap named, ∃ k' r, x = (t, k') ∧ (k', r) ∈ st.q.reasm ∧ r.deadline ≤ t
   /-- Every other reassembly stays, unless `k` has none and that one is past its deadline. -/
@@ -104,9 +105,9 @@ structure KeyEnds {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev → I
 
 /-- What happens before a fragment is put into a reassembly: it is dropped first (`dropped`) and nothing
 ends, or the expiry runs. -/
-def FragmentEnds {R MB : Usize} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
+def FragmentEnds {im : IpMemory} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
     (quiet : Ev → Prop) (named : Ev → Option (Nat × Key)) (dropped : Prop) (k : Key) (t : Nat)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState) (s1 : StackDriven.IpState R MB) (q0 : Whole.State)
+    (s : StackDriven.IpState im) (st : IpEvolvedState) (s1 : StackDriven.IpState im) (q0 : Whole.State)
     (pre : List Ev) : Prop :=
   (dropped ∧ pre = [] ∧ s1 = s ∧ q0 = st.q) ∨ KeyEnds step quiet named k t s st s1 q0 pre
 

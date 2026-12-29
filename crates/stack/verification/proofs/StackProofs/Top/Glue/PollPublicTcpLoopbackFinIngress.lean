@@ -7,7 +7,6 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native row-zero TCP and public ingress for the exact emitted FIN -/
 
@@ -16,12 +15,10 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -226,7 +223,7 @@ theorem loopback_native_take_peer_fin_with_readback
 /-- The actual IP/bare device receives the one exact queued FIN with the
 native writeback established above. -/
 theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
@@ -243,7 +240,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     (count : first.socketsAfter.tcp.count ≠ 0#usize) :
     ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
       let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
           ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
             tcp := { first.socketsAfter.tcp with host := nativeHost, now := 0#u64, due_at := 0#u64, input := true, touched := true }

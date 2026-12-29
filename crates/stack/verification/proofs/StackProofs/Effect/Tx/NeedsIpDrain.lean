@@ -10,6 +10,7 @@ import StackProofs.Effect.Tx.PrepareIp
 open Aeneas Aeneas.Std Result
 open fictionet_stack
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,14 +18,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `needs_ip_drain` reads the reassembly wake, then compares the queue and the clocks. -/
-theorem needs_ip_drain_eq (self : stackOn! lm R MB) :
-    tx.Stack.needs_ip_drain lm.mem self = (do
+theorem needs_ip_drain_eq (self : stackOn! lm im) :
+    tx.Stack.needs_ip_drain lm.mem im.mem self = (do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+      (im.mem)
       self.ip.reasm
   let queued := (self.ip.host.icmp.len ||| self.ip.host.routes4_len) ||| self.ip.host.routes6_len
   ok ((queued != 0#usize || (i <= self.last_now)) || (self.ip.host.want_wake <= self.last_now))) := by
@@ -35,20 +36,20 @@ end StackEffect.Tx
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Whenever `Ip.wake s.ip ≤ s.last_now` (whether from queued ICMP replies,
     expired reassembly slots, or a send retry),
     `tx.Stack.needs_ip_drain s` returns `ok true`. With no queued ICMP
     or expiring reassembly or routes, preparation clears a due send retry
     and leaves no IP deadline. -/
-theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
+theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (im.mem)
         s.ip = ok w →
       w.val ≤ s.last_now.val →
-      tx.Stack.needs_ip_drain m.mem s = ok true) ∧
+      tx.Stack.needs_ip_drain m.mem im.mem s = ok true) ∧
     (0 < s.ip.host.want_wake.val →
       s.ip.host.want_wake.val ≤ s.last_now.val →
       s.ip.host.icmp.len = 0#usize →
@@ -56,15 +57,15 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
       s.ip.host.routes6_len = 0#usize →
       s.ip.reasm.earliest = core.num.U64.MAX →
       FictionetSpec.Ip.ipv6MinMtu ≤ s.ip.host.config.mtu.val →
-      ∃ s', tx.Stack.prepare_ip m.mem s = ok (none, s') ∧
+      ∃ s', tx.Stack.prepare_ip m.mem im.mem s = ok (none, s') ∧
         s'.ip.host.want_wake = core.num.U64.MAX ∧
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         ∃ deadline,
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+            (im.mem)
             s'.ip = ok deadline ∧
           deadline = core.num.U64.MAX) := by
-  let mem := StackEffect.stackMem R MB
+  let mem := StackEffect.stackMem im
   constructor
   · intro w hwake hdue
     rw [StackEffect.Tx.needs_ip_drain_eq]
@@ -123,7 +124,7 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
     let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
-    let memInst := (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+    let memInst := (im.mem)
     have hclk : ∃ h1, fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) = ok h1 ∧
         h1 = { h0 with now := h1.now } := by
       rw [IpLayerPmtu.path_mtu_clock_eq]
@@ -150,8 +151,8 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB) :
       rw [show { s.ip.host with want_wake := core.num.U64.MAX } = h0 from rfl]
       change (fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) >>= _) = _
       simp [hclk_run, hicmp1, ip1, fictionet_layer_ip.icmp.Icmp.front]
-    let s' : stackOn! m R MB := { s with ip := ip1 }
-    have hstack_prep : tx.Stack.prepare_ip m.mem s = ok (none, s') :=
+    let s' : stackOn! m im := { s with ip := ip1 }
+    have hstack_prep : tx.Stack.prepare_ip m.mem im.mem s = ok (none, s') :=
       StackEffect.Tx.prepare_ip_empty s ip1 hprep
     refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
       by change _ ≤ h1.config.mtu.val; rw [hclk_frame]; exact hmtu, ?_⟩

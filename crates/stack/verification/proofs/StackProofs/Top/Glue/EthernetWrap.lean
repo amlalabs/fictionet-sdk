@@ -9,6 +9,7 @@ import LinkLayer.Lemmas.StationSend.Lookup
 /-! # Reusing the prepared Ethernet destination when wrapping -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_layer_link fictionet_stack
 
 set_option autoImplicit false
@@ -21,33 +22,33 @@ open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTold networkTakes)
 
 /-- The joined wrapper writes the same IP slice and uses the prepared MAC
 when Link still resolves the request to that MAC without updating its state. -/
-theorem ethernet_network_wrap_eq {R MB : Usize} (s : stackOn! lm R MB)
+theorem ethernet_network_wrap_eq {im : IpMemory} (s : stackOn! lm im)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
     (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
     (mac : Std.Array U8 6#usize) (input packet wire : Slice U8) (ip : _)
     (put : Slice U8 → Slice U8)
     (medium : s.link.medium = .Ethernet)
-    (ipHeader : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip))
+    (ipHeader : (ipLayer im).header s.ip request = ok (.Now header, s.ip))
     (linkHeader : lm.takes.LayerInst.header s.link header.requested =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, s.link))
     (chosen : Link.destination_for_send lm.mem s.link header.requested.next_hop = ok (some mac, s.link))
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       input { start := HEADER } = ok (packet, put))
-    (ipWrap : (ipLayer R MB).wrap s.ip s.last_now request packet = ok (ip, wire)) :
-    (networkTakes lm R MB).LayerInst.wrap ⟨s.link, s.ip, pending⟩ s.last_now request input =
+    (ipWrap : (ipLayer im).wrap s.ip s.last_now request packet = ok (ip, wire)) :
+    (networkTakes lm im).LayerInst.wrap ⟨s.link, s.ip, pending⟩ s.last_now request input =
       (do
         let (link, bytes) ← Link.wrap_resolved lm.mem s.link s.last_now header.requested mac (put wire)
         ok (⟨link, ip, pending⟩, bytes)) := by
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes R MB) (ipLayer R MB)
-    lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ s.last_now request input = _
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes im) (ipLayer im)
+    lm.takes linkTold (ipLearns im) ⟨s.link, s.ip, pending⟩ s.last_now request input = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.wrap layer.wrap_through
   rw [ipHeader, bind_ok]
   simp only [uncurry_apply_pair]
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     lm.mem s.link header.requested = _ at linkHeader
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    (StackEffect.Tx.ipMem R MB) s.ip s.last_now request packet = _ at ipWrap
+    (StackEffect.Tx.ipMem im) s.ip s.last_now request packet = _ at ipWrap
   simp only [linkHeader, bind_ok, uncurry_apply_pair, part, ipWrap]
   rw [LinkEffect.wrap_to_destination lm.mem medium chosen]
   rw [Std.bind_assoc]

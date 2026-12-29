@@ -24,6 +24,7 @@ satisfies the existing `Machines.Calls.Lawful` and `Machines.Calls.Answers` at
 `okT := fun now => now = T`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons
@@ -36,7 +37,7 @@ namespace StackGlue.Poll
 
 section ClockCeilingHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem callTime_eq_val_of_lt_max {T : U64} (hCap : T.val < U64.max) :
     callTime T = T.val := by
@@ -60,28 +61,28 @@ theorem callTime_eq_val_of_le_max_instant {T : U64} (h : T ≤ facade.MAX_INSTAN
   have hCap : T.val < U64.max := lt_of_le_of_lt h max_instant_lt_u64_max
   exact ⟨hCap, callNow_eq_of_lt_max hCap, callTime_eq_val_of_lt_max hCap⟩
 
-theorem ip_deferred_keeps_now {s s' : StackDriven.IpState R MB} {now : U64}
-    (h : (ipTakes R MB).LayerInst.deferred s now = ok s') :
+theorem ip_deferred_keeps_now {s s' : StackDriven.IpState im} {now : U64}
+    (h : (ipTakes im).LayerInst.deferred s now = ok s') :
     s'.host.now = s.host.now := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (ipMem R MB) s now = ok s' at h
+    (ipMem im) s now = ok s' at h
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   split at h <;> (cases Library.ok_inj h; rfl)
 
-theorem ip_api_call_clock_le {s s' : StackDriven.IpState R MB} {now bound : U64}
+theorem ip_api_call_clock_le {s s' : StackDriven.IpState im} {now bound : U64}
     {q : RfcFormIpReading.IpCall} {x : RfcFormIpReading.IpAnswer}
-    (hcall : (ipApi (ipMem R MB)).call s now q = ok (x, s'))
+    (hcall : (ipApi (ipMem im)).call s now q = ok (x, s'))
     (hcur : s.host.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) :
     s'.host.now.val ≤ bound.val := by
   cases q with
   | maxSizes rq =>
-    change (do let sizes ← Ip.max_sizes4 (ipMem R MB) s now rq; ok (.sizes sizes, s)) = ok (x, s') at hcall
+    change (do let sizes ← Ip.max_sizes4 (ipMem im) s now rq; ok (.sizes sizes, s)) = ok (x, s') at hcall
     obtain ⟨_, _, hcall⟩ := Library.bind_ok_inv hcall
     cases (Library.ok_pair_inj hcall).2
     exact hcur
   | pathTooBig report =>
-    change (do let written ← Ip.path_too_big (ipMem R MB) s now report; ok (.taken, written)) = ok (x, s') at hcall
+    change (do let written ← Ip.path_too_big (ipMem im) s now report; ok (.taken, written)) = ok (x, s') at hcall
     obtain ⟨w, hptb, hcall⟩ := Library.bind_ok_inv hcall
     cases (Library.ok_pair_inj hcall).2
     exact ip_path_too_big_clock_le hptb hcur hnow
@@ -92,7 +93,7 @@ end ClockCeilingHelpers
 
 /-! ## Section 1: Admitted-clock IP contract and `IpEvolvedRel` constructor -/
 
-/-- Admitted-clock RFC specification for the native IP layer (`ipTakes R MB`).
+/-- Admitted-clock RFC specification for the native IP layer (`ipTakes im`).
 
 Keeps `kept`, `call`, `pull`, the clock-free `header` decision (`Now` length bounds,
 `headerRefusal`, `Later` busy/wake, `Never`), `want`, `unblocked`, and `wake`
@@ -100,11 +101,11 @@ unconditional for arbitrary `now`. Guards ONLY the three native `Host.set_now`
 operations (`arriveAt`, `prepareAt`, and the `wrap` execution arm inside `header`)
 by `s.host.now.val ≤ callTime now`. An arrival left waiting is control-only by the log after its
 own events: the last time there is the clock that the arrival had. -/
-structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
+structure IpAdmittedClockSpec (im : IpMemory) {E B U W D : Type}
     (r : Rfc E B U W D) (rd : PollIpReading B U W D) (bound : Nat)
     (back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop)
     (backUp : PollIpRefusal → PollIpUp → Prop)
-    (Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop)
+    (Rel : StackDriven.IpState im → List E → List PollIpEv → Prop)
     (sized : IpSend U32 Unit → Nat → Prop)
     (sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop)
     (allowLowerWait : Bool := true)
@@ -115,43 +116,43 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
   arriveAt : ∀ {s l h} (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)),
     Rel s l h → s.host.now.val ≤ callTime now →
     withArrivalEvidence arrivalEvidence b
-      (∃ a s', (ipTakes R MB).arrive s now b = ok (a, s') ∧ Hands back b a ∧
+      (∃ a s', (ipTakes im).arrive s now b = ok (a, s') ∧ Hands back b a ∧
         ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (a = .Held → HeldThen (ipTakes R MB) r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
-          ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
+          (a = .Held → HeldThen (ipTakes im) r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+          ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', (ipTakes im).refused s' now why = ok s'' ∧
             Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-         (a = .Done ∧ (OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now) ∧
+         (a = .Done ∧ (OwesPrepare (ipTakes im) s now ∨ HeldBack (ipTakes im) s now) ∧
           ∃ es, r.controlOnly (l ++ es) (rd.below (downs h) (.record b)) ∧
             Rel s' (l ++ es) (h ++ [.offered b]) ∧
             r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
   call : ∀ {s l h} (now : U64) (q : RfcFormIpReading.IpCall),
-    (ipApi (ipMem R MB)).admits s q → Rel s l h →
-    ∃ x s' es, (ipApi (ipMem R MB)).call s now q = ok (x, s') ∧
+    (ipApi (ipMem im)).admits s q → Rel s l h →
+    ∃ x s' es, (ipApi (ipMem im)).call s now q = ok (x, s') ∧
       Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   pull : ∀ {s l h} (now : U64), Rel s l h →
-    ∃ p s' es, (ipTakes R MB).pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
+    ∃ p s' es, (ipTakes im).pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, backUp why x → ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
+      ∀ x, p = .Up x → ∀ why, backUp why x → ∃ s'' es', (ipTakes im).refused s' now why = ok s'' ∧
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
   headerDecision : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h →
-    ∃ o prepared, (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧
-      Rel prepared l h ∧ (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
+    ∃ o prepared, (ipTakes im).LayerInst.header s rq = ok (o, prepared) ∧
+      Rel prepared l h ∧ (ipTakes im).LayerInst.header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound)
   /-- Clock-free `header` decision (`Now` length bounds, `headerRefusal`, `Later`, `Never`);
   ONLY the `wrap` execution arm requires `prepared.host.now.val ≤ callTime now`. -/
   header : ∀ {s l h} (rq : IpSend U32 Unit), Rel s l h → ∃ o prepared,
-    (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧
-    (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
+    (ipTakes im).LayerInst.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧
+    (ipTakes im).LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       (∀ (now : U64), prepared.host.now.val ≤ callTime now →
         ∀ (out : Slice U8), hd.len.val ≤ out.length → sized rq (out.length - hd.len.val) →
-        ∃ s' out' es, (ipTakes R MB).LayerInst.wrap prepared now rq out = ok (s', out') ∧
+        ∃ s' out' es, (ipTakes im).LayerInst.wrap prepared now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
@@ -159,60 +160,60 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
       ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool),
-        ∃ g, headerRefusal (ipTakes R MB).LayerInst prepared hd.len selected f = ok g ∧
+        ∃ g, headerRefusal (ipTakes im).LayerInst prepared hd.len selected f = ok g ∧
           ∀ now : U64, ∃ es,
             Rel prepared (l ++ es) (h ++ [.above (.request rq),
               .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = .Later → ∀ (now : U64) s', (ipTakes R MB).LayerInst.want prepared now rq = ok s' →
-      ((∃ s₀, (ipTakes R MB).LayerInst.prepare s₀ now = ok (none, s)) ∨
-        ∃ waiting, (ipTakes R MB).LayerInst.header s' rq = ok (.Later, waiting)) →
-      Busy (ipTakes R MB) s' now ∧ ∀ s'', (ipTakes R MB).LayerInst.prepare s' now = ok (none, s'') →
-        ∃ w, (ipTakes R MB).LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+    (o = .Later → ∀ (now : U64) s', (ipTakes im).LayerInst.want prepared now rq = ok s' →
+      ((∃ s₀, (ipTakes im).LayerInst.prepare s₀ now = ok (none, s)) ∨
+        ∃ waiting, (ipTakes im).LayerInst.header s' rq = ok (.Later, waiting)) →
+      Busy (ipTakes im) s' now ∧ ∀ s'', (ipTakes im).LayerInst.prepare s' now = ok (none, s'') →
+        ∃ w, (ipTakes im).LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
       Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   want : ∀ {s l h} (now : U64) (rq : IpSend U32 Unit), Rel s l h → ∃ s' es,
-    (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+    (ipTakes im).LayerInst.want s now rq = ok s' ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   prepareAt : ∀ {s l h} (now : U64), Rel s l h → s.host.now.val ≤ callTime now →
-    ∃ o s' es, (ipTakes R MB).LayerInst.prepare s now = ok (o, s') ∧
+    ∃ o s' es, (ipTakes im).LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
-          ∃ s'' out' es', (ipTakes R MB).LayerInst.emit s' now out = ok (s'', out') ∧
+          ∃ s'' out' es', (ipTakes im).LayerInst.emit s' now out = ok (s'', out') ∧
             out'.length = hd.len.val ∧
             Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
         (∀ f : fictionet_interface_datagrams.SendRefusal,
-          ∃ s'' es', (ipTakes R MB).LayerInst.unsent s' now f = ok s'' ∧
+          ∃ s'' es', (ipTakes im).LayerInst.unsent s' now f = ok s'' ∧
             Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (∃ s'' es', (ipTakes R MB).LayerInst.deferred s' now = ok s'' ∧
+        (∃ s'' es', (ipTakes im).LayerInst.deferred s' now = ok s'' ∧
           DeferredThen r rd Rel s'' (l ++ es) es' h hd.requested now ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
       (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-        ((∃ s'', (ipTakes R MB).pull s' now = ok (.Nothing, s'')) →
-          (∀ w : U64, (ipTakes R MB).LayerInst.wake s' = ok w → r.clock l now < w.val →
+        ((∃ s'', (ipTakes im).pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, (ipTakes im).LayerInst.wake s' = ok w → r.clock l now < w.val →
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
-          ∀ w : U64, (ipTakes R MB).LayerInst.wake s' = ok w → w.val = U64.max →
+          ∀ w : U64, (ipTakes im).LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
-              QuietEnd allowLowerWait (ipTakes R MB) s' (r.Finished (l ++ es))))
-  unblocked : ∀ {s l h}, Rel s l h → ∃ s', (ipTakes R MB).LayerInst.unblocked s = ok s' ∧ Rel s' l h
-  wake : ∀ {s l h}, Rel s l h → ∃ w : U64, (ipTakes R MB).LayerInst.wake s = ok w ∧
+              QuietEnd allowLowerWait (ipTakes im) s' (r.Finished (l ++ es))))
+  unblocked : ∀ {s l h}, Rel s l h → ∃ s', (ipTakes im).LayerInst.unblocked s = ok s' ∧ Rel s' l h
+  wake : ∀ {s l h}, Rel s l h → ∃ w : U64, (ipTakes im).LayerInst.wake s = ok w ∧
     (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
 
 section SpecProjections
 
-variable {R MB : Usize} {E B U W D : Type}
+variable {im : IpMemory} {E B U W D : Type}
 variable {r : Rfc E B U W D} {rd : PollIpReading B U W D} {bound : Nat}
 variable {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
 variable {backUp : PollIpRefusal → PollIpUp → Prop}
-variable {Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
+variable {Rel : StackDriven.IpState im → List E → List PollIpEv → Prop}
 variable {sized : IpSend U32 Unit → Nat → Prop}
 variable {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
@@ -220,24 +221,24 @@ variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) �
 /-- Explicit clock-free `header` decision projection: returns the decision,
 preserved state, idempotence, and `.Now` header bounds with no clock premise. -/
 theorem IpAdmittedClockSpec.header_decision
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     {s l h} (rq : IpSend U32 Unit) (rel : Rel s l h) :
-    ∃ o prepared, (ipTakes R MB).LayerInst.header s rq = ok (o, prepared) ∧
-      Rel prepared l h ∧ (ipTakes R MB).LayerInst.header prepared rq = ok (o, prepared) ∧
+    ∃ o prepared, (ipTakes im).LayerInst.header s rq = ok (o, prepared) ∧
+      Rel prepared l h ∧ (ipTakes im).LayerInst.header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound) :=
   spec.headerDecision rq rel
 
 /-- Explicit admitted-clock `wrap` projection: executes native `Ip.wrap` given a
 `.Now` header and `prepared.host.now.val ≤ callTime now`. -/
 theorem IpAdmittedClockSpec.wrap_at
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
-    {s prepared : StackDriven.IpState R MB} {l h} {rq : IpSend U32 Unit}
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
+    {s prepared : StackDriven.IpState im} {l h} {rq : IpSend U32 Unit}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     (rel : Rel s l h)
-    (hhdr : (ipTakes R MB).LayerInst.header s rq = ok (.Now hd, prepared))
+    (hhdr : (ipTakes im).LayerInst.header s rq = ok (.Now hd, prepared))
     (now : U64) (hclock : prepared.host.now.val ≤ callTime now)
     (out : Slice U8) (hfit : hd.len.val ≤ out.length) (hsz : sized rq (out.length - hd.len.val)) :
-    ∃ s' out' es, (ipTakes R MB).LayerInst.wrap prepared now rq out = ok (s', out') ∧
+    ∃ s' out' es, (ipTakes im).LayerInst.wrap prepared now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       sizedDown hd.requested (pad hd.least.val out'.val).length ∧
       Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
@@ -251,15 +252,15 @@ theorem IpAdmittedClockSpec.wrap_at
 
 /-- Ceiling-indexed IP relation for a fixed poll tick `T`: carries the existential
 RFC log together with `s.host.now.val ≤ callTime T`. -/
-def IpRelAtCeiling (Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop)
-    (T : U64) (s : StackDriven.IpState R MB) (h : List PollIpEv) : Prop :=
+def IpRelAtCeiling (Rel : StackDriven.IpState im → List E → List PollIpEv → Prop)
+    (T : U64) (s : StackDriven.IpState im) (h : List PollIpEv) : Prop :=
   (∃ l, Rel s l h) ∧ s.host.now.val ≤ callTime T
 
 private theorem heldThen_on_at_ceiling
-    {s : StackDriven.IpState R MB} {l : List E} {h : List PollIpEv} {T : U64}
+    {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv} {T : U64}
     (hCap : T.val < U64.max) (hclk : s.host.now.val ≤ callTime T)
-    (k : HeldThen (ipTakes R MB) r backUp Rel s l h T) :
-    HeldOn (ipTakes R MB) backUp (IpRelAtCeiling Rel T) s h T := by
+    (k : HeldThen (ipTakes im) r backUp Rel s l h T) :
+    HeldOn (ipTakes im) backUp (IpRelAtCeiling Rel T) s h T := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
   have hsT : s.host.now.val ≤ T.val := hT ▸ hclk
   refine ⟨?_, ?_⟩
@@ -275,9 +276,9 @@ private theorem heldThen_on_at_ceiling
 /-- Native IP prefix operations at the clock ceiling. The full header
 protocol is reserved for the reached egress state. -/
 theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (T : U64) (hCap : T.val < U64.max) :
-    Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpRelAtCeiling Rel T)
+    Lawful (ipTakes im) (ipApi (ipMem im)) bound back backUp (IpRelAtCeiling Rel T)
       sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) (some (fun _ => False)) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -295,7 +296,7 @@ theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
   · rintro s h now hnow ⟨⟨l, rel⟩, hclk⟩
     subst now
     obtain ⟨p, s', es, e, r', -⟩ := spec.pull T rel
-    have hps := IpLayerSend.pull_spec (ipMem R MB) s T
+    have hps := IpLayerSend.pull_spec (ipMem im) s T
     obtain ⟨_, hseq⟩ := Library.ok_pair_inj (hps.symm.trans e)
     exact ⟨p, s', e, ⟨_, r'⟩, hseq ▸ hclk⟩
   · rintro s h now hnow q adm ⟨⟨l, rel⟩, hclk⟩
@@ -329,12 +330,12 @@ theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
     obtain ⟨w, e, -⟩ := spec.wake rel
     exact ⟨w, e⟩
 
-/-- Instantiate standard `Machines.Calls.Lawful` on the literal native `ipTakes R MB`
+/-- Instantiate standard `Machines.Calls.Lawful` on the literal native `ipTakes im`
 at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
 theorem IpAdmittedClockSpec.lawfulAt
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (T : U64) (hCap : T.val < U64.max) :
-    Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpRelAtCeiling Rel T)
+    Lawful (ipTakes im) (ipApi (ipMem im)) bound back backUp (IpRelAtCeiling Rel T)
       sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) := by
   have ops := spec.lawfulAtWithoutHeader T hCap
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
@@ -357,12 +358,12 @@ theorem IpAdmittedClockSpec.lawfulAt
   · obtain ⟨es, r', -⟩ := kn f ho now
     exact ⟨⟨_, r'⟩, hclkP⟩
 
-/-- Instantiate standard `Machines.Calls.Answers` on the literal native `ipTakes R MB`
+/-- Instantiate standard `Machines.Calls.Answers` on the literal native `ipTakes im`
 at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
 theorem IpAdmittedClockSpec.answersAt
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (T : U64) (hCap : T.val < U64.max) :
-    Answers (ipTakes R MB) backUp (IpRelAtCeiling Rel T) (fun now => now = T) (evidenceOk ev) := by
+    Answers (ipTakes im) backUp (IpRelAtCeiling Rel T) (fun now => now = T) (evidenceOk ev) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
   refine ⟨?_, ?_⟩
   · rintro s h s' now hnow b x why okb ⟨⟨l, rel⟩, hclk⟩ ea hb
@@ -379,7 +380,7 @@ theorem IpAdmittedClockSpec.answersAt
     subst now
     obtain ⟨p, s₁, es, e, -, -, -, k⟩ := spec.pull T rel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ep.symm.trans e)
-    have hps := IpLayerSend.pull_spec (ipMem R MB) s T
+    have hps := IpLayerSend.pull_spec (ipMem im) s T
     obtain ⟨himp, _⟩ := Library.ok_pair_inj (hps.symm.trans e)
     cases himp
 

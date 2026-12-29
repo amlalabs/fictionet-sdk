@@ -9,6 +9,7 @@ IPv6 addresses kept, and the messages still owed are those `IpCommit` works out.
 with `any_ip` on or off. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend IpLayerQueue IpLayerSix
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `v4::on_arrival_net` is `onNetwork4` of the host's addresses. -/
 private theorem on_arrival_net_loop_run (len : Usize) (gw : U32) (s : Slice Cidr4)
@@ -78,19 +79,19 @@ private theorem on_arrival_net_loop_run (len : Usize) (gw : U32) (s : Slice Cidr
           rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
         simp [hlt, hnil, onNetwork4]
 
-private theorem on_arrival_net_run (host : StackDifftest.StackHost R MB) (fits : host.v4_len.val ≤ 4)
-    (gw : U32) : v4.on_arrival_net (ipMem R MB) host gw =
+private theorem on_arrival_net_run (host : StackDifftest.StackHost im) (fits : host.v4_len.val ≤ 4)
+    (gw : U32) : v4.on_arrival_net (ipMem im) host gw =
       ok (onNetwork4 (host.v4.val.take host.v4_len.val) gw) := by
   unfold v4.on_arrival_net
   obtain ⟨b, run, meaning⟩ := Library.ok_of_spec (on_arrival_net_loop_run host.v4_len gw host.v4.to_slice
     (by simpa [Array.to_slice, Slice.length] using fits) host.v4_len.val 0#usize false (by simp))
-  have read : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 =
+  have read : (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 =
     ok host.v4.to_slice := rfl
   rw [read, bind_ok, run, meaning]
   simp
 
 /-- The change one accepted native configuration makes. -/
-def commitOf (before out : stackOn! lm R MB) : IpCommit where
+def commitOf (before out : stackOn! lm im) : IpCommit where
   gateway4 := liveGateway4 out.ip
   gateway6 := liveGateway6 out.ip
   addrs4 := liveAddrs4 out.ip
@@ -107,15 +108,15 @@ def commitOf (before out : stackOn! lm R MB) : IpCommit where
 
 /-- What an accepted native configuration adds to IP's log: IP's clock reaches the time of the call, which ages the
 learned path MTUs, and then the change. -/
-def commitEvents (before out : stackOn! lm R MB) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool) : List IpEvolvedEv :=
+def commitEvents (before out : stackOn! lm im) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool) : List IpEvolvedEv :=
   [.normal (.age (clocked before).ip.host.now.val keep4 keep6), .commit (commitOf (clocked before) out)]
 
 /-- The IPv4 router and addresses an IP state has, and its routes in the order tried. -/
-def routing4Of (ip : StackDriven.IpState R MB) : IpRouting4 :=
+def routing4Of (ip : StackDriven.IpState im) : IpRouting4 :=
   ⟨liveGateway4 ip, liveAddrs4 ip, triedRoutes4 ip⟩
 
 /-- The routes just set are tried from the first default route on. -/
-theorem IpConfiguredPostCommit.tried {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+theorem IpConfiguredPostCommit.tried {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} (post : IpConfiguredPostCommit before addrs6 len6 routing out floor) :
     triedOrder (·.prefix_len) 0 (commitOf before out).routes4 = triedRoutes4 out.ip ∧
       triedOrder (·.prefix_len) 0 (commitOf before out).routes6 = triedRoutes6 out.ip := by
@@ -124,7 +125,7 @@ theorem IpConfiguredPostCommit.tried {before out : stackOn! lm R MB} {addrs6 : A
   exact ⟨rfl, rfl⟩
 
 /-- The host after the call reads as the change says. -/
-private theorem commitOf_view {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
+private theorem commitOf_view {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
     (config : before.ip.host.config = { base with
@@ -158,7 +159,7 @@ private theorem hop_remote {routing : IpRouting4} {base : Config} {view : IpAdmi
   exact IpAdmissionView.nextHop4_remote rfl far remote
 
 /-- The Redirect in force after the native call is the one the change works out. -/
-theorem commit_redirect_native {before out : stackOn! lm R MB}
+theorem commit_redirect_native {before out : stackOn! lm im}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base : Config}
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
@@ -175,7 +176,7 @@ theorem commit_redirect_native {before out : stackOn! lm R MB}
   rw [IpCommit.redirect, Option.filter_eq_some_iff, redirOf_some, stages.returned_redirect_of_original_iff]
   refine and_congr (redirOf_some _).symm Iff.rfl |>.trans (and_congr_right fun was => ?_)
   obtain ⟨set, rfl, rfl, rfl, rfl⟩ := (redirOf_some _).mp was
-  have reads := ipAdmissionView_reads ({ before.ip.host with redirect4_set := false } : StackDifftest.StackHost R MB)
+  have reads := ipAdmissionView_reads ({ before.ip.host with redirect4_set := false } : StackDifftest.StackHost im)
     bounds.v4Len bounds.v6Len
   have first := hop_remote (routing := routing4Of before.ip) (base := base) (view := ipAdmissionView before.ip.host)
     (now := before.last_now) (source := before.ip.host.redirect4_src) (destination := before.ip.host.redirect4_dst)
@@ -233,7 +234,7 @@ theorem sixFlags_reported {q : Whole.Six} {six : Configured6} (same : q.configur
 
 /-- The native change fits the state before it. `paths` and the two clauses on the IPv6
 table are those every configured state keeps. -/
-theorem commit_fits_native {before out : stackOn! lm R MB}
+theorem commit_fits_native {before out : stackOn! lm im}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} {floor : Nat}
     {c : Config} {q : Whole.State}
     (post : IpConfiguredPostCommit before addrs6 len6 routing out floor)
@@ -293,7 +294,7 @@ theorem commit_fits_native {before out : stackOn! lm R MB}
 
 /-- The whole native configuration: the Redirect, the fit, and the messages owed after it
 are the change's, read on the state `q` whose messages the ring held before. -/
-theorem commit_native {before out : stackOn! lm R MB}
+theorem commit_native {before out : stackOn! lm im}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} {floor : Nat} {base c : Config} {q : Whole.State}
     (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
@@ -303,7 +304,7 @@ theorem commit_native {before out : stackOn! lm R MB}
     (held : before.ip.host.redirect4_set = true →
       RoutedRedirect before.ip.host.config (liveAddrs4 before.ip) (triedRoutes4 before.ip) before.ip.host.redirect4_src
         before.ip.host.redirect4_dst before.ip.host.redirect4_gw before.ip.host.redirect4_router)
-    (owed : Owes (ipMem R MB) before.ip.host.icmp q.owed)
+    (owed : Owes (ipMem im) before.ip.host.icmp q.owed)
     (paths : RoutedPaths c (redirOf before.ip.host) before.ip.host.redirect4_router q.paths)
     (configured : q.six.configured = configuredOf before.ip.host.six)
     (router : q.six.router = routerOf before.ip.host.six.router)
@@ -313,7 +314,7 @@ theorem commit_native {before out : stackOn! lm R MB}
     change.Fits c.gateway4 q ∧
     redirOf out.ip.host = change.redirect base (routing4Of before.ip) ∧
     ipAdmissionView out.ip.host = change.view base (change.redirect base (routing4Of before.ip)) ∧
-    Owes (ipMem R MB) out.ip.host.icmp (change.state base (routing4Of before.ip) q).owed := by
+    Owes (ipMem im) out.ip.host.icmp (change.state base (routing4Of before.ip) q).owed := by
   intro change
   have post := (stack_configure_post_commit_native stages bounds owed).1
   have redirect := commit_redirect_native stages bounds post config held
@@ -325,7 +326,7 @@ theorem commit_native {before out : stackOn! lm R MB}
     bounds.icmpCountHalf stages
   refine ⟨post, commit_fits_native post paths configured router clock, redirect, view, ?_⟩
   rw [IpAdmissionView.survivors_frames, view, List.map_map] at left
-  show Owes (ipMem R MB) out.ip.host.icmp (q.owed.filterMap
+  show Owes (ipMem im) out.ip.host.icmp (q.owed.filterMap
     ((change.view base (change.redirect base (routing4Of before.ip))).recheckBoth
       (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
   simpa [Function.comp_def] using left

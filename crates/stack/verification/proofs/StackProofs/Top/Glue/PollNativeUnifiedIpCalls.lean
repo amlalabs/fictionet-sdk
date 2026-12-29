@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 /-! Native path calls recorded on the unified routed relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerPmtu IpLayerPathReport IpLayerV4 IpLayerV6 IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
   IpLayerSix IpLayerReassemble
@@ -21,16 +22,16 @@ namespace StackGlue.Poll
 
 section UnifiedIpCoreOps
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem ipNativeUnifiedRel_call_maxSizes_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (query : U32 × U32 × U8)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ ans es, Ip.max_sizes4 (ipMem R MB) s now query = ok ans ∧
+    ∃ ans es, Ip.max_sizes4 (ipMem im) s now query = ok ans ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -55,11 +56,11 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
 theorem ipNativeUnifiedRel_call_maxSizes
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (query : U32 × U32 × U8)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ ans es, Ip.max_sizes4 (ipMem R MB) s now query = ok ans ∧
+    ∃ ans es, Ip.max_sizes4 (ipMem im) s now query = ok ans ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -69,11 +70,11 @@ theorem ipNativeUnifiedRel_call_maxSizes
 theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (t : fictionet_interface_datagrams.TooBig)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, Ip.path_too_big (ipMem R MB) s now t = ok s' ∧
+    ∃ s' es, Ip.path_too_big (ipMem im) s now t = ok s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -81,7 +82,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, atSt.now_eq]
-  obtain ⟨eff, _, htickPost⟩ := host_tick_val (ipMem R MB) s.host now
+  obtain ⟨eff, _, htickPost⟩ := host_tick_val (ipMem im) s.host now
   have htick_ok := htickPost.run
   have heff_v : eff.val = max s.host.now.val (min now.val (U64.max - 1)) := htickPost.eff_val
   have htick_eq := htickPost.host_eq; subst htick_eq
@@ -92,17 +93,17 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
   have hnowT : min now.val (U64.max - 1) ≤ eff.val := by omega
   obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
     hinvT.age_step eff.val (by rw [atSt.aged]; exact heff_ge) (le_refl _)
-  have htickT : Host.tick (ipMem R MB) { s.host with now := eff } now =
+  have htickT : Host.tick (ipMem im) { s.host with now := eff } now =
       ok (eff, { s.host with now := eff }) := by
     rw [host_tick_spec]
     have hng : ¬ (callNow now > eff) := fun hgt => by
       have h1 : eff.val < (callNow now).val := hgt; rw [callNow_val] at h1; omega
     simp [hng]
-  have hsame : Ip.path_too_big (ipMem R MB) s now t =
-      Ip.path_too_big (ipMem R MB) { s with host := { s.host with now := eff } } now t := by
+  have hsame : Ip.path_too_big (ipMem im) s now t =
+      Ip.path_too_big (ipMem im) { s with host := { s.host with now := eff } } now t := by
     unfold Ip.path_too_big; rw [htick_ok, htickT]
   have hfam : ∃ s' q',
-      Ip.path_too_big (ipMem R MB) { s with host := { s.host with now := eff } } now t = ok s' ∧
+      Ip.path_too_big (ipMem im) { s with host := { s.host with now := eff } } now t = ok s' ∧
       s'.host.now = eff ∧ s'.host.ident4 = s.host.ident4 ∧
       Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
@@ -113,7 +114,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     | V4 d => exact ipNativeRoutedInv_path_report_v4 now t d hdest hInvA (by rw [hShapeA]) hnowT
     | V6 d => exact ipNativeRoutedInv_path_report_v6 now t d hdest hInvA (by rw [hShapeA]) hnowT
   obtain ⟨s', q', hrunT, hnow', hident', hStepP, hInv', hroutes', hreasm', haged', hRedir'⟩ := hfam
-  have hrun : Ip.path_too_big (ipMem R MB) s now t = ok s' := hsame.trans hrunT
+  have hrun : Ip.path_too_big (ipMem im) s now t = ok s' := hsame.trans hrunT
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
@@ -147,12 +148,12 @@ theorem ipNativeUnifiedRel_call_pathTooBig_quiet
 theorem ipNativeUnifiedRel_call_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (q : RfcFormIpReading.IpCall)
     (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
-    (adm : (StackIpLessons.ipApi (ipMem R MB)).admits s q) :
+    (adm : (StackIpLessons.ipApi (ipMem im)).admits s q) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ a s' es, (StackIpLessons.ipApi (ipMem R MB)).call s now q = ok (a, s') ∧
+    ∃ a s' es, (StackIpLessons.ipApi (ipMem im)).call s now q = ok (a, s') ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.call q), .up (.answer a)]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -170,12 +171,12 @@ theorem ipNativeUnifiedRel_call_spec_quiet
 theorem ipNativeUnifiedRel_call_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (q : RfcFormIpReading.IpCall)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (adm : (StackIpLessons.ipApi (ipMem R MB)).admits s q) :
+    (adm : (StackIpLessons.ipApi (ipMem im)).admits s q) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ a s' es, (StackIpLessons.ipApi (ipMem R MB)).call s now q = ok (a, s') ∧
+    ∃ a s' es, (StackIpLessons.ipApi (ipMem im)).call s now q = ok (a, s') ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.call q), .up (.answer a)]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by

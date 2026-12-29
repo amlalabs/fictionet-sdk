@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
 /-! Exact linked header decisions and their native continuations. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -15,19 +16,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Exact header specification clause on any relation `Rel` over `ipNativeRoutedRfc`. The events of a
 send, and those of a refusal, miss no deadline at the time of the call, nor at any time after it. -/
 def IpNativeUnifiedHeaderClauseOn
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix)
-    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
-  let m := ipTakes R MB
+  let m := ipTakes im
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o ∧
+  ∃ o, Host.header_for (ipMem im) s.host rq = ok o ∧
     (∀ hd, o = .Now hd →
       (∀ (now : U64), s.host.now.val ≤ callTime now →
         ∀ (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.payload.val →
@@ -54,25 +55,25 @@ def IpNativeUnifiedHeaderClauseOn
 abbrev IpNativeUnifiedHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀
-    (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) s l h rq
+    (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) s l h rq
 
 /-- Exact header specification clause keeping the quiet-event tail from `l₀`. -/
 abbrev IpNativeUnifiedHeaderClauseQuiet
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (l₀ : List IpNativeRoutedEv)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) : Prop :=
   IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀
-    (IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h rq
+    (IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h rq
 
 theorem IpNativeUnifiedHeaderClauseOn.imp
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {Rel₁ Rel₂ : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 Unit}
+    {Rel₁ Rel₂ : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 Unit}
     (hclause : IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀ Rel₁ s l h rq)
     (himp : ∀ {s' l' h'}, Rel₁ s' l' h' → Rel₂ s' l' h') :
     IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀ Rel₂ s l h rq := by
@@ -91,7 +92,7 @@ theorem IpNativeUnifiedHeaderClauseOn.imp
 finite retry or immediate refusal, keeping the quiet-event tail from `l₀`. -/
 theorem IpNativeUnifiedAt.header_v6_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (rq : IpSend U32 Unit) {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da) :
@@ -103,7 +104,7 @@ theorem IpNativeUnifiedAt.header_v6_quiet
     subst o
     refine ⟨?_, ?_⟩
     · intro now admitted out fits payload
-      obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) s rq hd header
+      obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
       obtain ⟨s', out', es, actual, _, same, _, reached, timed, onTime⟩ :=
         atSt.wrap_v6_quiet htail destination header now admitted out length
@@ -122,7 +123,7 @@ theorem IpNativeUnifiedAt.header_v6_quiet
 finite retry or immediate refusal as dictated by its actual decision. -/
 theorem IpNativeUnifiedAt.header_v6
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (rq : IpSend U32 Unit) {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=

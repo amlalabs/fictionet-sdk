@@ -10,6 +10,7 @@ stack writes itself. The frames written before a setter are in the device: no
 later call reaches them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 open LinkLayerForm
 
@@ -33,11 +34,11 @@ theorem LinkAddressAt.call {link after : lm.State} {written : List (Slice U8)} (
   rw [frameSourceRead, ran.source octets held, at_.1]
 
 /-- The stack's own writer of a TCP frame on Ethernet: the buffer as it was, or a frame with the address. -/
-theorem LinkAddressAt.emit_tcp_eth {R MB : Usize} {M B G C O : Type}
-    (memory : fictionet_layer_tcp.memory.Memory M B G C O) {before after : stackOn! lm R MB}
+theorem LinkAddressAt.emit_tcp_eth {im : IpMemory} {M B G C O : Type}
+    (memory : fictionet_layer_tcp.memory.Memory M B G C O) {before after : stackOn! lm im}
     {tcp tcp' : fictionet_layer_tcp.Tcp M B G C O} {plan : tx.EthPlan} {buffer octets : Slice U8}
     (at_ : LinkAddressAt c₀ l before.link) (ethernet : before.link.medium = .Ethernet)
-    (ran : tx.Stack.emit_tcp_eth lm.mem memory before tcp plan buffer = ok (after, tcp', octets)) :
+    (ran : tx.Stack.emit_tcp_eth lm.mem im.mem memory before tcp plan buffer = ok (after, tcp', octets)) :
     LinkAddressAt c₀ l after.link ∧
       (octets.val = buffer.val ∨ frameSourceRead octets = (linkAddress c₀ l).hw) := by
   obtain ⟨later, wrote⟩ := emit_tcp_eth_station memory ethernet ran

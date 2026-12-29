@@ -40,8 +40,8 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addr
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (opens : StackEffect.tcpConnectFrom state = true)
-    (chosen : sockets.tcp_calls.active_ends p.link.mem before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Ok (source, drawn)))
-    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem before.sockets.tcp handle before.ifaceState remote from_ =
+    (chosen : sockets.tcp_calls.active_ends p.link.mem p.ip.mem before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Ok (source, drawn)))
+    (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp p.link.mem p.ip.mem before.sockets.tcp handle before.ifaceState remote from_ =
       ok (.Err e, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) := by
   rw [StackEffect.tcp_view_connect] at ran

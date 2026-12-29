@@ -19,6 +19,7 @@ open StackEffect.StorageSliceVec TcpLayerTopInv
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+  {im : _root_.Ip.Calls.IpMemory} {ipArenas : im.Arenas}
 
 namespace StackGlue.Poll
 
@@ -552,7 +553,7 @@ theorem loopback_native_syn_tx_row_after_fields
 theorem loopback_syn_tx_row_after_fields_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened) :
@@ -576,7 +577,7 @@ theorem loopback_syn_tx_row_after_fields_and_mask
 theorem loopback_syn_tx_row_after_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids stamp id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened) :
@@ -588,7 +589,7 @@ theorem loopback_syn_tx_row_after_fields
 theorem loopback_three_syn_tx_row_after_fields_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) :
     LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
@@ -613,7 +614,7 @@ theorem loopback_three_syn_tx_row_after_fields_and_mask
 theorem loopback_three_syn_tx_row_after_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpThreeFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) :
     LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort

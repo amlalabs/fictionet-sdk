@@ -10,7 +10,6 @@ import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import StackProofs.Top.Glue.PollStandardOwnedPublicBind
 import StackProofs.Top.Glue.ClockedSocketsSelf
-import StackProofs.Lemmas.StandardMessages
 
 /-! # A public trace over owned storage: one datagram from socket to socket
 
@@ -33,7 +32,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Owned storage over the bare-IP loopback. -/
-abbrev OwnedLoopbackNet : PublicProfile := .owned 7172#usize standardMessages bareIpLoopbackDevice .Off
+abbrev OwnedLoopbackNet : PublicProfile := .owned .owned bareIpLoopbackDevice .Off
 
 private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev metaRead := (vecUdpMemory .Off).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -73,20 +72,20 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss = ok (.Ok handleA, added₁)
   addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
   /-- The interface has no address yet. -/
-  bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
-  bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
-  setIpAddrs : iface.InterfaceOf.set_ip_addrs OwnedLoopbackNet.link.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
+  bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
+  bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
+  setIpAddrs : iface.InterfaceOf.set_ip_addrs OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bareIpLoopbackCidrs bound₂ =
     ok (true, iface1, told)
-  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp OwnedLoopbackNet.link.mem told.udp iface1 handleA data
+  send : sockets.udp_calls.UdpSockets.send_slice OwnedLoopbackNet.udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem told.udp iface1 handleA data
     ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleA out =
     ok (.Err .WouldBlock, queued, out)
   earlyB : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp queued handleB out =
     ok (.Err .WouldBlock, queued, out)
-  firstPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface1
+  firstPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface1
     iface1.now ⟨[], none⟩ { told with udp := queued } = ok (.SocketStateChanged, iface2, ⟨[pkt], none⟩, emitted)
-  secondPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface2
+  secondPoll : iface.InterfaceOf.poll OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.driver OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface2
     iface2.now ⟨[pkt], none⟩ emitted = ok (.SocketStateChanged, iface3, ⟨[], none⟩, delivered)
   /-- The sender does not read its own datagram. -/
   lateA : sockets.udp_calls.UdpSockets.recv_slice OwnedLoopbackNet.udp delivered.udp handleA out =
@@ -187,7 +186,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩ d.payload := by
   obtain ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, _, _, sender, receiver, _, m, _, met,
     _, pay, frame, packet, make, gives, addresses, picked, reaches, short, ready, ready', start, pair, bindA, bindB, sent, first,
-    wire, _, second, got⟩ := bare_ip_loopback_owned_exchange StackEffect.sampleOwned_room sources ports ipv4Ids stamp id tcpKey udpKey portA portB
+    wire, _, second, got⟩ := bare_ip_loopback_owned_exchange StackEffect.sampleOwned_room StackEffect.sampleIp_room sources ports ipv4Ids stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB distinctPorts data fits 0#u32
   obtain ⟨total, _, filled, read, counted, octets, again⟩ := read_once delivered b 1#usize receiver m met pay out
     ((got.lookup b).trans sent.lookupB) (by rw [got.rows]; rfl) got.view got.entry (by rw [got.octets]; exact outFits)
@@ -199,12 +198,12 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ s addresses picked reaches short)
+  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ s addresses picked reaches short)
   obtain ⟨taken, recvB, rfl⟩ := recv_run read
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp
-      linkArenas := _, fresh
-      receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
+      linkArenas := _, ipArenas := _, packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting
+      fresh, receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
       caps := _, ifaceNew := make, limited := interface_set_receive_limit _ _, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },

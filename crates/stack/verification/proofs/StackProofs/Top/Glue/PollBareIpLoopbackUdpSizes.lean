@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.TwoUdpRows
 import UdpLayer.Lemmas.Send
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -71,7 +72,7 @@ theorem owned_two_rows {rows : alloc.vec.Vec Row} {a b : Row} :
       (owned_udp_layer_row rows _).trans (by rw [items]; rfl)⟩
 
 /-- The loopback's IP sizes send any datagram of up to 1452 octets whole. -/
-theorem loopback_send_fits {R MB : Usize} {st : stackOn! lm R MB} (sizes : st.sizes = (1480#usize, 1460#usize))
+theorem loopback_send_fits {im : IpMemory} {st : stackOn! lm im} (sizes : st.sizes = (1480#usize, 1460#usize))
     {length : Nat} (fits : length ≤ 1452) : length ≤ (udpLimits st).1.val := by
   have most : LENGTH4_MAX.val = 65515 := UdpLayerTop.length4_max_val
   rw [udpLimits, payloadMax_val, sizes, most]

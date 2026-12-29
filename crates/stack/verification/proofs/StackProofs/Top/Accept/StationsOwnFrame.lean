@@ -19,6 +19,7 @@ A lower step writes a frame of Link's own, of ARP or of Neighbor Discovery, or o
 second goes to the station of the hop that the message has (`LowerProduced.station`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerHost IpLayerWire
 open LinkLayerTop LinkEffect
 open RfcFormIpReading (ipWire)
@@ -45,11 +46,11 @@ structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoun
       _root_.Link.Eth.carried (came.2.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
       IpLayerTop.Answers4 packet f.bytes ∧ came.1 ≤ made ∧ made ≤ step.now
 
-variable {R MB : Usize} {s : stackOn! lm R MB}
+variable {im : IpMemory} {s : stackOn! lm im}
 
 /-- What Link has when IP is asked for its message, after Link had no frame of its own or only its clock went on. -/
-private theorem entry_link {entry : stackOn! lm R MB} (called : LinkCalled .DEFAULT False s.link)
-    (entered : tx.Stack.prepare_link lm.mem s = ok (none, entry) ∨
+private theorem entry_link {entry : stackOn! lm im} (called : LinkCalled .DEFAULT False s.link)
+    (entered : tx.Stack.prepare_link lm.mem im.mem s = ok (none, entry) ∨
       ∃ link, fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok link ∧
         entry = { s with link := link }) :
     LinkCalled .DEFAULT False entry.link ∧ entry.link.medium = s.link.medium ∧
@@ -71,15 +72,15 @@ def HopRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Fr
 
 /-- **An IPv4 frame of a lower step goes to the right station.** `owes`: the message that IP writes next has the hop
 the routes gave (`HopRight`). `single`: no router is a group; `set_routes` refuses such a route. -/
-theorem LowerProduced.station {D : Type} {s' : stackOn! lm R MB} {now at_ : time.Instant} {calls : List (IpCallAt R MB)}
+theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])
     (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
     (settings : HasSettings s (heldBy step.addressing false) g.routes)
     (heard : ∀ row ∈ LinkLearn.rows s.link, LinkLearn.Live row (advancedNow s.link.now s.last_now) →
       (row.address.val, row.link.val) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims)
-    (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem s = ok (some (.Ip plan), ready) →
-      IpLayerTop.NextOwed (ipMem R MB) ready.ip (HopRight g step (liveAddrs4 s.ip)))
+    (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Ip plan), ready) →
+      IpLayerTop.NextOwed (ipMem im) ready.ip (HopRight g step (liveAddrs4 s.ip)))
     (ipv4 : word write.operation.emitted.val 12 = 0x0800)
     (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst)
     (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :

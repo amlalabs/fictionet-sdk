@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollUdpSourceCacheTransportEgress
 No call of an egress step writes what Link reported of the IPv6 addresses, nor the version of the copy. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -16,12 +17,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {isIp : Bool} {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 private theorem six_kept (six : fictionet_layer_ip.Configured6) :
-    IpSendKeeper fun ip : StackEffect.StackIp R MB => ip.host.six = six where
+    IpSendKeeper fun ip : StackEffect.StackIp im => ip.host.six = six where
   lower_progress ran held := (congrArg (·.six) (IpLayerTop.lower_progress_host ran)).trans held
   emit ran held := (IpLayerTop.emit_keeps_routing ran).six.trans held
   unsent {_ _ now why} ran held := (IpLayerTop.unsent_keeps_routing (now := now) (why := why) ran).six.trans held
@@ -31,8 +32,8 @@ private theorem six_kept (six : fictionet_layer_ip.Configured6) :
   wrap ran held := (IpLayerTop.wrap_keeps_routing ran).six.trans held
 
 theorem egress_steps_keep_copy :
-    EgressLoopKeep (fun (s : ifaceOn! lm R MB) _ => CopyCurrent s.stack) isIp driver now tcp udp := by
-  have current {a b : stackOn! lm R MB} (six : b.ip.host.six = a.ip.host.six) (cache : UdpSourceCacheEq a b)
+    EgressLoopKeep (fun (s : ifaceOn! lm im) _ => CopyCurrent s.stack) isIp driver now tcp udp := by
+  have current {a b : stackOn! lm im} (six : b.ip.host.six = a.ip.host.six) (cache : UdpSourceCacheEq a b)
       (held : CopyCurrent a) : CopyCurrent b := by
     unfold CopyCurrent at held ⊢
     rw [six, held, cache.2.2.2]

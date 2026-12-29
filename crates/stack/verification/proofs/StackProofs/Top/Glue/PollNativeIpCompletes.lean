@@ -5,6 +5,7 @@ import StackProofs.Effect.Tx.LinkIpChain
 reads, and the slots whose time is over. Every value is the one the code computed. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open StackEffect.Tx (ipMem)
 
@@ -12,27 +13,27 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The stack's reassembly memory. -/
-abbrev StackReasm (R MB : Usize) :=
-  reasm.Reassembly (fictionet_stack.IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
+abbrev StackReasm (im : IpMemory) :=
+  reasm.Reassembly im.M (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
     (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize) (Std.Array reasm.Slot 4#usize)
-    (Std.Array U8 R) (Std.Array icmp.Message 16#usize) (Std.Array U8 MB) (Std.Array PathMtu4 61#usize)
+    im.Reassembly im.Messages im.MessageBytes (Std.Array PathMtu4 61#usize)
     (Std.Array Pmtu6 61#usize)
 
 /-- What `v4::fragment` does with the headers of a first fragment: the slot keeps them, once. -/
-def keepHeaders4 (gathered : StackReasm R MB) (slot start : Usize) (packet data : Slice U8)
+def keepHeaders4 (gathered : StackReasm im) (slot start : Usize) (packet data : Slice U8)
     (link : fictionet_interface_packets.LinkCast) (header : fictionet_proto_ip.ipv4.Header) :
-    Result (StackReasm R MB) := do
+    Result (StackReasm im) := do
   if start = 0#usize then
-    let slots ← (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref gathered.slots
+    let slots ← (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref gathered.slots
     let found ← Slice.index_usize slots slot
     if found.head = 0#usize then
       let headers ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) packet
         { «end» := header.header_len }
-      let kept ← reasm.Reassembly.keep_headers (ipMem R MB) gathered slot headers
-      let (slots, back) ← (ipMem R MB).coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut kept.slots
+      let kept ← reasm.Reassembly.keep_headers (ipMem im) gathered slot headers
+      let (slots, back) ← (ipMem im).coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut kept.slots
       let (old, put) ← Slice.index_mut_usize slots slot
       let quoted ← if Slice.len data < 8#usize then ok (Slice.len data) else ok 8#usize
       let (quote, unquote) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -56,10 +57,10 @@ def key6 (header : fictionet_proto_ip.ipv6.Packet) (fragment : fictionet_proto_i
 
 /-- The IPv4 fragment `packet` completes a datagram, and `middle` is the IP layer that
 `v4::reassembled` is then called with, for `slot`. -/
-structure Completes4 (ip middle : StackEffect.StackIp R MB) (now : U64)
+structure Completes4 (ip middle : StackEffect.StackIp im) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (packet : Slice U8) (slot : Usize) : Prop where
-  path : ∃ (header : fictionet_proto_ip.ipv4.Header) (expired : StackEffect.StackIp R MB)
-      (opened ended marked placed kept : StackReasm R MB) (clock : U64) (start stop : Usize) (data : Slice U8),
+  path : ∃ (header : fictionet_proto_ip.ipv4.Header) (expired : StackEffect.StackIp im)
+      (opened ended marked placed kept : StackReasm im) (clock : U64) (start stop : Usize) (data : Slice U8),
     v4.taken_ingress packet = ok (some header) ∧
     UScalar.cast .Usize header.fragment_offset * 8#usize = ok start ∧
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
@@ -69,23 +70,23 @@ structure Completes4 (ip middle : StackEffect.StackIp R MB) (now : U64)
     start.val + data.length ≤ ip.reasm.data_max.val ∧
     start + Slice.len data = ok stop ∧
     (if now > ip.host.now then ok now else ok ip.host.now) = ok clock ∧
-    Ip.expire_key (ipMem R MB) ip (key4 header) clock = ok expired ∧
-    v4.slot_for (ipMem R MB) expired.reasm (key4 header) clock expired.host.config.reassembly_timeout_ms =
+    Ip.expire_key (ipMem im) ip (key4 header) clock = ok expired ∧
+    v4.slot_for (ipMem im) expired.reasm (key4 header) clock expired.host.config.reassembly_timeout_ms =
       ok (slot, opened) ∧
     slot ≠ opened.count ∧
-    reasm.Reassembly.ends (ipMem R MB) opened slot stop header.more_fragments = ok (true, ended) ∧
-    reasm.Reassembly.mark_ecn (ipMem R MB) ended slot (header.tos &&& 3#u8) = ok (true, marked) ∧
-    reasm.Reassembly.place_ipv4 (ipMem R MB) marked slot start stop data = ok (.In, placed) ∧
+    reasm.Reassembly.ends (ipMem im) opened slot stop header.more_fragments = ok (true, ended) ∧
+    reasm.Reassembly.mark_ecn (ipMem im) ended slot (header.tos &&& 3#u8) = ok (true, marked) ∧
+    reasm.Reassembly.place_ipv4 (ipMem im) marked slot start stop data = ok (.In, placed) ∧
     keepHeaders4 placed slot start packet data link header = ok kept ∧
-    reasm.Reassembly.complete (ipMem R MB) kept slot = ok true ∧
+    reasm.Reassembly.complete (ipMem im) kept slot = ok true ∧
     middle = { expired with host := { expired.host with now := clock }, reasm := kept }
 
 /-- The IPv4 datagram that slot `slot` holds, as `v4::reassembled` reads it. -/
-def Unit4 (gathered : StackReasm R MB) (slot : Usize) (whole : Slice U8) : Prop :=
-  ∃ found unit back octet code joined, reasm.Reassembly.slot (ipMem R MB) gathered slot = ok found ∧
-    reasm.Reassembly.unit_mut (ipMem R MB) gathered slot = ok (unit, back) ∧
+def Unit4 (gathered : StackReasm im) (slot : Usize) (whole : Slice U8) : Prop :=
+  ∃ found unit back octet code joined, reasm.Reassembly.slot (ipMem im) gathered slot = ok found ∧
+    reasm.Reassembly.unit_mut (ipMem im) gathered slot = ok (unit, back) ∧
     Slice.index_usize unit 1#usize = ok octet ∧ reasm.ecn_of found.ecn octet = ok code ∧
     fictionet_proto_ip.ipv4.rejoin unit found.head code = ok (true, joined) ∧
-    reasm.Reassembly.unit (ipMem R MB) (back joined) slot = ok whole
+    reasm.Reassembly.unit (ipMem im) (back joined) slot = ok whole
 
 end StackGlue.Poll

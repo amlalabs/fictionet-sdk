@@ -5,6 +5,7 @@ import IpLayer.Top.Join.OwedSameLimit4
 /-! Native timeout writers and the complete IP host configuration. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
 open IpLayerTop (withOwedSameLimit4)
@@ -43,23 +44,23 @@ theorem native_v6_timed_out_keeps_config
 
 end TimeoutWriters
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-private theorem NativeOwedEndSlot.keeps_config {before after : StackIp R MB} {at_ : Usize} {now : U64}
+private theorem NativeOwedEndSlot.keeps_config {before after : StackIp im} {at_ : Usize} {now : U64}
     (receipt : NativeOwedEndSlot before after at_ now) : after.host.config = before.host.config := by
   obtain ⟨clock, moved, _, _, _, _, writer, _, _⟩ := receipt
   cases writer with
   | none _ sameHost => rw [sameHost]
   | v4 _ _ _ run =>
-    have kept := native_v4_timed_out_keeps_config (mem := ipMem R MB)
+    have kept := native_v4_timed_out_keeps_config (mem := ipMem im)
       (before := { before.host with now := moved }) (after := after.host) run
     exact kept
   | v6 _ _ _ run =>
-    have kept := native_v6_timed_out_keeps_config (mem := ipMem R MB)
+    have kept := native_v6_timed_out_keeps_config (mem := ipMem im)
       (before := { before.host with now := moved }) (after := after.host) run
     exact kept
 
-theorem NativeOwedExpireSlots.keeps_config {before after : StackIp R MB} {at_ : Usize} {clock : U64}
+theorem NativeOwedExpireSlots.keeps_config {before after : StackIp im} {at_ : Usize} {clock : U64}
     (scan : NativeOwedExpireSlots clock at_ before after) : after.host.config = before.host.config := by
   induction scan with
   | done => rfl
@@ -68,8 +69,8 @@ theorem NativeOwedExpireSlots.keeps_config {before after : StackIp R MB} {at_ : 
 
 /-- Expiring reassembly changes neither family's settings, even when a slot
 queues an ICMP timeout message. -/
-theorem native_ip_expire_keeps_config {before after : StackIp R MB} {now : U64}
-    (run : Ip.expire (ipMem R MB) before now = ok after) : after.host.config = before.host.config := by
+theorem native_ip_expire_keeps_config {before after : StackIp im} {now : U64}
+    (run : Ip.expire (ipMem im) before now = ok after) : after.host.config = before.host.config := by
   obtain ⟨_, _, scan⟩ := native_ip_expire_slots run
   exact scan.keeps_config
 

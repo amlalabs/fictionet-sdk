@@ -10,6 +10,7 @@ holds. It ends since each pull leaves Link fewer. Whoever sits above IP is told 
 what it needs for that and keeps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls StackEffect
 open StackDriven.Prepare (ipTakes)
 
@@ -19,12 +20,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP answers every notice with `Done`. -/
-theorem ip_notice_done {ip ip' : StackDriven.IpState R MB} {now : U64}
+theorem ip_notice_done {ip ip' : StackDriven.IpState im} {now : U64}
     {x : fictionet_interface_packets.ToIp (Slice U8)} {a} (notice : LinkEffect.UpNotice x)
-    (run : (ipTakes R MB).arrive ip now x = ok (a, ip')) : a = .Done := by
+    (run : (ipTakes im).arrive ip now x = ok (a, ip')) : a = .Done := by
   dsimp only [ipTakes] at run
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -57,11 +58,11 @@ variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} 
 variable {six : IpLayerTop.StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- IP takes a notice and gives out the failed lookup it may hold. -/
-private theorem ip_takes_notice {ip : StackDriven.IpState R MB} {mtu : U32} {now : U64}
+private theorem ip_takes_notice {ip : StackDriven.IpState im} {mtu : U32} {now : U64}
     {x : fictionet_interface_packets.ToIp (Slice U8)} {l h}
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip l h) (ipMtu : cfg.mtu.val = mtu.val)
     (clock : ip.host.now.val ≤ callTime now) (notice : LinkEffect.UpNotice x) (fits : linkSixNoticeMtuOk mtu x) :
-    ∃ taken failure read l' h', deliver_link_up_notice ip now x = ok (true, taken) ∧
+    ∃ taken failure read l' h', deliver_link_up_notice im.mem ip now x = ok (true, taken) ∧
       takeResolutionFailure taken = ok (failure, read) ∧ (∀ hop, failure = some hop → hop ≠ 0#u128) ∧
       IpNativeUnifiedRel cfg e4 g4 g6 six ctor read l' h' ∧
       read.host.now.val ≤ callTime now := by
@@ -72,7 +73,7 @@ private theorem ip_takes_notice {ip : StackDriven.IpState R MB} {mtu : U32} {now
     rcases branches with ⟨es, related, _⟩ | ⟨_, _, es, _, related, _⟩
     · exact ⟨_, _, related (by exact nofun)⟩
     · exact ⟨_, _, related⟩
-  refine ⟨taken, _, _, l', h', ?_, IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) taken, ?_, ?_,
+  refine ⟨taken, _, _, l', h', ?_, IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem im) taken, ?_, ?_,
     Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt reached.now_below_max⟩⟩
   · unfold deliver_link_up_notice
     rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -92,7 +93,7 @@ theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : Upp
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h) (evidenceOk (some (linkSixNoticeMtuOk mtu))))
     (ipMtu : cfg.mtu.val = mtu.val) {now : U64} (left : lm.State → Nat)
     (lowers : ∀ {s s' l h x}, pack.Rel₁ s l h → lm.takes.pull s now = ok (.Up x, s') → left s' < left s)
-    {link : lm.State} {ip : StackDriven.IpState R MB} {u : U} {ll lh il ih}
+    {link : lm.State} {ip : StackDriven.IpState im} {u : U} {ll lh il ih}
     (linkLive : pack.Rel₁ link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip il ih)
     (clock : ip.host.now.val ≤ callTime now) (told : K u) :
     ∃ last final u', DrainRun upper now link ip u (last, final, u') ∧ K u' ∧ (∃ l h, pack.Rel₁ last l h) ∧

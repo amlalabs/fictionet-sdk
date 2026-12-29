@@ -7,6 +7,7 @@ route-cache invariant (`IpConfiguredRouteCache`) shared across ingress, egress,
 ordinary calls, and repeated `Stack.configure` commits. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -18,7 +19,7 @@ namespace StackGlue.Poll
 
 section EvolvedInvariant
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Live route-cache invariant for configured IP states with arbitrary static routes:
 - when `r4 ≠ []`, IPv4 single-entry cache `last4` is empty (`cache_hop4` never caches
@@ -31,7 +32,7 @@ variable {R MB : Usize}
   preserve `IpConfiguredRouteCache` unconditionally without clearing `last6`. -/
 structure IpConfiguredRouteCache
     (c : Config) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) : Prop where
+    (s : StackDriven.IpState im) : Prop where
   last4_empty : r4 ≠ [] → s.host.last4.2 = none
   last6_valid : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.held.any (fun e => decide (e.address = src)) = true ∧
@@ -42,12 +43,12 @@ structure IpConfiguredRouteCache
 
 /-- Freshness of `last6` at the current host clock when `r6 ≠ []` (established by
 `Host.set_now`, `Ip.prepare`, IPv6 `Ip.wrap`, and `Stack.configure`). -/
-def Last6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState R MB) : Prop :=
+def Last6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState im) : Prop :=
   r6 ≠ [] → s.host.last6.2.2 ≠ none → s.host.now.val < s.host.last6_until.val
 
 theorem IpConfiguredRouteCache.of_cleared
     {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB}
+    {s : StackDriven.IpState im}
     (h4 : s.host.last4 = (0#u32, none)) (h6 : s.host.last6 = (0#u128, 0#u128, none)) :
     IpConfiguredRouteCache c e6 r4 r6 s where
   last4_empty _ := by rw [h4]
@@ -55,7 +56,7 @@ theorem IpConfiguredRouteCache.of_cleared
 
 theorem IpConfiguredRouteCache.advance_now
     {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB}
+    {s : StackDriven.IpState im}
     (h : IpConfiguredRouteCache c e6 r4 r6 s) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) :
     IpConfiguredRouteCache c e6 r4 r6 { s with host := { s.host with now := now' } } where
@@ -72,8 +73,8 @@ structure IpEvolvedInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  memLaws : MemLaws (StackEffect.Tx.ipMem R MB)
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop where
+  memLaws : MemLaws (StackEffect.Tx.ipMem im)
   /-- `c` is the configuration after the setter calls: the timeout stored is `c`'s. -/
   cfgEq : s.host.config = c
   /-- The RFC state's loopback setting is the configuration's. -/
@@ -87,9 +88,9 @@ structure IpEvolvedInv
   timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
+  addr4 : ∃ s4, (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
+  addr6 : ∃ s6, (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
     s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
@@ -104,8 +105,8 @@ structure IpEvolvedInv
     RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   routeCache : IpConfiguredRouteCache c e6 r4 r6 s
   /-- The native slots are the open reassemblies, each with its own deadline and timeout. -/
-  reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
-  owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
+  reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem im) cfg s.reasm q.reasm
+  owed : Owes (StackEffect.Tx.ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
@@ -131,8 +132,8 @@ structure IpEvolvedInv
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
-  pmtu : Pmtu6Related (StackEffect.Tx.ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
-  pmtu4 : Pmtu4Related (StackEffect.Tx.ipMem R MB) s.host q.aged q.pmtu4
+  pmtu : Pmtu6Related (StackEffect.Tx.ipMem im) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
+  pmtu4 : Pmtu4Related (StackEffect.Tx.ipMem im) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
   six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
@@ -141,28 +142,28 @@ structure IpEvolvedInv
   holdNone : s.reasm.holding = s.reasm.count
 
 theorem IpEvolvedInv.mtuEq {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.mtu = c.mtu := by rw [h.cfgEq]
 
 /-- A ring slot holds a frame of the link MTU. -/
 theorem IpEvolvedInv.icmpSizeMtu {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
+    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
   IpLayerSend.mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
 
 /-- The owed messages fit the MTU, and ask no type of service. -/
 theorem IpEvolvedInv.owedFits {c c₀ : Config} {e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
+    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
     ∀ f ∈ q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
   fun f member => mtu ▸ ⟨(h.owedWire f member).1, (h.owedWire f member).2.1⟩
 
 theorem IpEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.cfgEq]
 
 theorem IpEvolvedInv.bounds
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : IpLiveBounds s := by
   have hv4 : s.host.v4_len.val ≤ 4 := by
     obtain ⟨s4, hs4, hle, _⟩ := h.addr4
@@ -185,7 +186,7 @@ theorem IpEvolvedInv.bounds
 theorem IpEvolvedInv.with_deferred
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (d : U64) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
@@ -194,7 +195,7 @@ theorem IpEvolvedInv.with_deferred
 theorem IpEvolvedInv.with_retry
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d, retry := retry } q :=
@@ -204,7 +205,7 @@ theorem IpEvolvedInv.with_retry
 theorem IpEvolvedInv.with_failed_v6
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (tok : U128) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
@@ -213,7 +214,7 @@ theorem IpEvolvedInv.with_failed_v6
 theorem IpEvolvedInv.with_now
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
@@ -227,12 +228,12 @@ theorem IpEvolvedInv.with_now
 theorem IpEvolvedInv.lower_progress
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.Tx.ipMem R MB) s = ok s' ∧
+        (StackEffect.Tx.ipMem im) s = ok s' ∧
       s'.host = s.host ∧ IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) s with kept | cleared
+  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem im) s with kept | cleared
   · exact ⟨s, kept, rfl, h⟩
   · exact ⟨_, cleared, rfl, h.with_retry _ _⟩
 
@@ -240,7 +241,7 @@ theorem IpEvolvedInv.lower_progress
 theorem IpEvolvedInv.age_step
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,

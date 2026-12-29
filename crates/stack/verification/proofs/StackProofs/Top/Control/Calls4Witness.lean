@@ -8,7 +8,6 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The calls from above on a new interface, and records no such call leaves
 
@@ -17,6 +16,7 @@ a host that takes a timeout of zero, says that it joined a group and has none, o
 or `any_ip` by a clock that is not its own. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
@@ -30,20 +30,18 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- Every event of the record is explained, from the state the constructor made. -/
 private def Explains (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpNativeRoutedEv) : Prop :=
   ∃ st, ControlRun c₀ (ipEvolvedStart c₀ [] [] [] publicInitialSix ctor) l st
 
 /-- The stack of a new interface, on a link that takes the requests of a configuration. -/
-private theorem new_stack : ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop),
+private theorem new_stack : ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop),
     (∃ Takes, LinkRequestsRun s.last_now Takes ∧ Takes s.link) ∧
     IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.ip [] [] := by
   let sources : fictionet_layer_link.Sources :=
     { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
-  obtain ⟨driver, s, capable, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room sources
+  obtain ⟨driver, s, capable, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room StackEffect.sampleIp_room sources
     { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
@@ -55,8 +53,8 @@ private theorem new_stack : ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned
   exact ⟨s.stack, _, _, ⟨_, linkRequestsRun_bareIp cfg _, _, _, link.1⟩, rel⟩
 
 /-- A timeout of one second is taken. -/
-theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop) (ms : U64),
-    Stack.set_reassembly_timeout _root_.Link.Calls.LinkMemory.owned.mem s ⟨1000000#u64⟩ = ok (true, out) ∧
+theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop) (ms : U64),
+    Stack.set_reassembly_timeout _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s ⟨1000000#u64⟩ = ok (true, out) ∧
       Explains c₀ ctor [.evolved (.setting (.timeout ms true))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
   obtain ⟨answer, out, run⟩ := StackEffect.set_reassembly_timeout_returns s ⟨1000000#u64⟩
@@ -68,7 +66,7 @@ theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemor
     scalar_tac
 
 /-- A group call returns. -/
-theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config)
+theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config)
     (ctor : Whole.State → Prop) (answer : Bool), call.run s = ok (answer, out) ∧
       Explains c₀ ctor [.evolved (.setting (.group (groupCallOf call s out answer)))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
@@ -78,8 +76,8 @@ theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_
   exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
 
 /-- `any_ip` is set. -/
-theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop),
-    Stack.set_any_ip _root_.Link.Calls.LinkMemory.owned.mem s on = ok out ∧
+theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop),
+    Stack.set_any_ip _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s on = ok out ∧
       Explains c₀ ctor [.evolved (.setting (.anyIp on (anyIpReadingOf s)))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
@@ -88,8 +86,8 @@ theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Call
   exact ⟨s, out, c₀, ctor, run, _, (next.control (covered_without6 next.kept rfl)).control⟩
 
 /-- The configuration with 10.0.0.1/24 alone is taken. -/
-theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop)
-    (addrs6 : Std.Array Cidr6 8#usize), Stack.configure _root_.Link.Calls.LinkMemory.owned.mem s orderWitnessAddrs4 1#usize addrs6 0#usize
+theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop)
+    (addrs6 : Std.Array Cidr6 8#usize), Stack.configure _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s orderWitnessAddrs4 1#usize addrs6 0#usize
         fictionet_layer_ip.given.Routing.NONE = ok (true, out) ∧
       ∃ keep4 keep6, Explains c₀ ctor ((commitEvents s out keep4 keep6).map .evolved) := by
   obtain ⟨s, c₀, ctor, ⟨_, runs, takes⟩, rel⟩ := new_stack
@@ -104,13 +102,13 @@ theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMe
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
 theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)
     (a : Std.Array U8 16#usize) (destination : rq.destination = .V4 d) (source : rq.source = .V6 a) :
-    ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpNativeRoutedEv),
-      Host.header_for (ipMem R0 MB0) s.ip.host rq = ok (.Never .Arguments) ∧
+    ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpNativeRoutedEv),
+      Host.header_for (ipMem IpMemory.owned) s.ip.host rq = ok (.Never .Arguments) ∧
       Kept (ipNativeRoutedRfc c₀ [] [] [] publicInitialSix) RfcFormIpReading.ipReading l
         [.above (.request rq), .up (.never .Arguments)] ∧
       Explains c₀ ctor l := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
-  have refused := (IpEffect.header_for_effect (ipMem R0 MB0) s.ip.host rq _).mpr (.mixed destination source)
+  have refused := (IpEffect.header_for_effect (ipMem IpMemory.owned) s.ip.host rq _).mpr (.mixed destination source)
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨l, next, -⟩ := atSt.header_never_v4 destination refused now
   exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩

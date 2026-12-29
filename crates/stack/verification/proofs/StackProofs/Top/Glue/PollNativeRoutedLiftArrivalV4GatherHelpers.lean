@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollReassemblyDrop
 fragment in its slot, freeing the slot, and running completion. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerFrontFitting
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
@@ -20,19 +21,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Replace `s.reasm` with `r_cur` and `q.reasm` with `qr1` in `IpNativeRoutedInv`. -/
 theorem ipNativeRoutedInv_with_reasm_update
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     {reasmCfg : HostConfig}
-    {r_cur : IpReasmF4 R MB} {qr1 : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    {r_cur : IpReasmF4 im} {qr1 : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {k : FictionetSpec.Ip.Host.Key} {r_new : FictionetSpec.Ip.Host.Reassembly}
     (hqr1_other : ∀ e ∈ qr1, e ∈ q.reasm ∨ e = (k, r_new))
-    (hr_cur : ReasmInv (ipMem R MB) reasmCfg r_cur qr1)
+    (hr_cur : ReasmInv (ipMem im) reasmCfg r_cur qr1)
     (hcnt : r_cur.count = s.reasm.count) (hdm : r_cur.data_max = s.reasm.data_max)
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
@@ -53,40 +54,40 @@ other than `atIdx` match `r0`) restores `IpNativeRoutedInv` on `qrRest`. -/
 theorem reasm_free_drop_routed
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     {cfg : HostConfig}
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
-    (atIdx : Usize) (r0 r_x : IpReasmF4 R MB)
+    (atIdx : Usize) (r0 r_x : IpReasmF4 im)
     (qr0 qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (k : FictionetSpec.Ip.Host.Key)
     (ss0 : Slice reasm.Slot) (bs0 : Slice U8)
     (hat_lt0 : atIdx.val < r0.count.val)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max)
     (hhold0 : r0.holding = s.reasm.holding)
-    (hrinv0 : ReasmInv (ipMem R MB) cfg r0 qr0)
-    (hss0 : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
-    (hbs0 : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
+    (hrinv0 : ReasmInv (ipMem im) cfg r0 qr0)
+    (hss0 : (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
+    (hbs0 : (ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key) (hkey_eq : keyOf key = k)
     (hrest_sub : ∀ e ∈ qrRest, e ∈ q.reasm) (hrest_ne : ∀ e ∈ qrRest, e.1 ≠ k)
     (hmem_rest_iff : ∀ k0 q0, k0 ≠ k → ((k0, q0) ∈ qr0 ↔ (k0, q0) ∈ qrRest))
     (hpw_rest : qrRest.Pairwise (fun a b => a.1 ≠ b.1))
-    (hwf_x : ReasmWf (ipMem R MB) r_x)
+    (hwf_x : ReasmWf (ipMem im) r_x)
     (hcnt_x : r_x.count = r0.count) (hdm_x : r_x.data_max = r0.data_max)
     (hhold_x : r_x.holding = r0.holding) (hmem_x : r_x.memory = r0.memory)
-    (hother_x : ∀ ssx, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
+    (hother_x : ∀ ssx, (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ssx →
       ∃ (hl : ssx.length = ss0.length),
         (∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
           ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hl; omega)) ∧
         (∀ (h : atIdx.val < ssx.val.length),
           (ssx.val[atIdx.val]'h).key = (ss0.val[atIdx.val]'hvl0).key))
     (hqr_rest : qrRest = qr0.filter (fun e => decide (e.1 ≠ k))) :
-    ∃ r_f, reasm.Reassembly.free (ipMem R MB) r_x atIdx = ok r_f ∧
+    ∃ r_f, reasm.Reassembly.free (ipMem im) r_x atIdx = ok r_f ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r_f }
         { q with reasm := qrRest } := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   obtain ⟨ss0', bs0', hsl0⟩ := hrinv0.wf.memSlices
   have hs0' := hsl0.slots_ref; rw [hss0, Result.ok.injEq] at hs0'; subst ss0'
   have hb0' := hsl0.memory_ref; rw [hbs0, Result.ok.injEq] at hb0'; subst bs0'
@@ -152,7 +153,7 @@ clock of its arrival. What it completes is judged again, at the call's clock `t`
 def V4FragBodyRouted
     (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
+    (s s' : StackDriven.IpState im) (q : Whole.State) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -186,7 +187,7 @@ def V4FragBodyRouted
 theorem v4_frag_finish_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
@@ -194,16 +195,16 @@ theorem v4_frag_finish_routed
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (key : reasm.Key) (hkv4 : key.version = .V4) (k : Key) (hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i)
-    (r_new : Reassembly) (atIdx : Usize) (r_cur : IpReasmF4 R MB)
+    (r_new : Reassembly) (atIdx : Usize) (r_cur : IpReasmF4 im)
     (hat_lt : atIdx.val < r_cur.count.val)
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
     (qr1 : List (Key × Reassembly)) (hmem_qr1 : (k, r_new) ∈ qr1)
     (hqr1_other : ∀ e ∈ qr1, e ∈ q.reasm ∨ e = (k, r_new))
-    (hrinv_c : ReasmInv (ipMem R MB) cfg r_cur qr1)
+    (hrinv_c : ReasmInv (ipMem im) cfg r_cur qr1)
     (hslot_c : ∀ ssc bsc,
-      (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
-      (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc →
+      (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
+      (ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc →
       ∃ (hvlc : atIdx.val < ssc.val.length),
         (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧ (ssc.val[atIdx.val]'hvlc).key = key ∧
         SlotMatches cfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new)
@@ -214,12 +215,12 @@ theorem v4_frag_finish_routed
     let host_eff := { s.host with now := eff }
     ∃ a s',
       (do
-        let b3 ← reasm.Reassembly.complete (ipMem R MB) r_cur atIdx
-        if b3 then v4.reassembled (ipMem R MB) { s with host := host_eff, reasm := r_cur } eff atIdx
+        let b3 ← reasm.Reassembly.complete (ipMem im) r_cur atIdx
+        if b3 then v4.reassembled (ipMem im) { s with host := host_eff, reasm := r_cur } eff atIdx
         else ok (fictionet_core.layer.Arrival.Done, { s with host := host_eff, reasm := r_cur })) = ok (a, s') ∧
       s'.host.limit.last = s.host.limit.last ∧
       V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s s' q t link p a := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   intro host_eff
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hslc.slots_ref hslc.memory_ref
@@ -290,20 +291,20 @@ slot is freed and the reassembly is dropped via `.discardOverlap4` or
 theorem v4_frag_past_last_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     {cfg : HostConfig}
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
-    (endU : Usize) (atIdx : Usize) (r0 r1 : IpReasmF4 R MB)
+    (endU : Usize) (atIdx : Usize) (r0 r1 : IpReasmF4 im)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max) (hhold0 : r0.holding = s.reasm.holding)
     (hat_lt0 : atIdx.val < r0.count.val)
     (qr0 qrRest : List (Key × Reassembly)) (key : reasm.Key)
-    (hrinv0 : ReasmInv (ipMem R MB) cfg r0 qr0)
+    (hrinv0 : ReasmInv (ipMem im) cfg r0 qr0)
     (ss0 ss1 : Slice reasm.Slot) (bs0 : Slice U8)
-    (hss0 : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
-    (hbs0 : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
+    (hss0 : (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
+    (hbs0 : (ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length) (q_base : Reassembly)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering) (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
     (hkey_eq : keyOf key = Host.key4 (wire p.val))
@@ -320,10 +321,10 @@ theorem v4_frag_past_last_routed
         zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) (piece4 (wire p.val)) }) ∈ qr1)
     (hqr1_filter : qr1.filter (fun e => decide (e.1 ≠ Host.key4 (wire p.val))) = qrRest)
     (hg_finish : (piece4 (wire p.val)).finish = endU.val) (hg_more : (piece4 (wire p.val)).more = h.more_fragments)
-    (hwf1 : ReasmWf (ipMem R MB) r1)
+    (hwf1 : ReasmWf (ipMem im) r1)
     (hcnt1 : r1.count = r0.count) (hdm1 : r1.data_max = r0.data_max)
     (hhold1 : r1.holding = r0.holding) (hmem1 : r1.memory = r0.memory)
-    (hss1 : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1)
+    (hss1 : (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1)
     (hss1_len : ss1.length = ss0.length)
     (hm1_iff : h.more_fragments = true →
       (false = true ↔ (ss0.val[atIdx.val]'hvl0).total = reasm.UNKNOWN ∨ endU.val ≤ (ss0.val[atIdx.val]'hvl0).total.val) ∧
@@ -343,7 +344,7 @@ theorem v4_frag_past_last_routed
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 (Host.key4 (wire p.val))) q')
     (discard_overlap : (piece4 (wire p.val)).PartialOverlap q_base.fragments →
       Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) :
-    ∃ r2, reasm.Reassembly.free (ipMem R MB) r1 atIdx = ok r2 ∧
+    ∃ r2, reasm.Reassembly.free (ipMem im) r1 atIdx = ok r2 ∧
       V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s { s with host := { s.host with now := eff }, reasm := r2 } q t link p .Done := by
   let k := Host.key4 (wire p.val)
   let g := piece4 (wire p.val)
@@ -355,7 +356,7 @@ theorem v4_frag_past_last_routed
       zero := match q_base.zero with | some z' => some z' | none => z0 }
   let q1 : Whole.State := { q with reasm := qr1 }
   have hG0 := hmatch0.gathering hgath0
-  have hss1_ne : ∀ ssx, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ssx →
+  have hss1_ne : ∀ ssx, (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ssx →
       ∃ (hl : ssx.length = ss0.length),
         (∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
           ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hl; omega)) ∧

@@ -11,6 +11,7 @@ history for each step and each finite drain.
 -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
 
@@ -20,10 +21,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
 
 private theorem ColdWildcardLowerPrepared.no_device_frames
-    {s out : stackOn! lm R MB} {plan : Option tx.LowerStep}
+    {s out : stackOn! lm im} {plan : Option tx.LowerStep}
     {lh : List PollLinkEv} {ih : List IpEv}
     (prepared : ColdWildcardLowerPrepared s out plan lh ih) :
     linkDeviceFrames lh = [] := by
@@ -51,7 +52,7 @@ private theorem lower_sent_device_trace
 /-- The native lower-step crossing and the device trace describe the same
 successful writes. A denied loan is retained on the device trace alone. -/
 theorem ColdWildcardLowerCrossed.link_device_transmit
-    {s out : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+    {s out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {lh : List PollLinkEv} {ih : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lh ih frames) :
     ∃ ops, LinkDeviceTransmitTrace driver now dev dev' lh ops ∧
@@ -90,7 +91,7 @@ theorem ColdWildcardLowerCrossed.link_device_transmit
 /-- The actual native lower-step sequence keeps the wire projections in the
 same order as the grants, sends, and chronological Link crossings. -/
 theorem ColdWildcardLowerSteps.link_device_transmit
-    {s out : stackOn! lm R MB} {dev dev' : D} {continues : Bool}
+    {s out : stackOn! lm im} {dev dev' : D} {continues : Bool}
     {lh : List PollLinkEv} {ih : List IpEv} {frames : List (List U8)}
     (steps : ColdWildcardLowerSteps driver now s dev out dev' continues lh ih frames) :
     ∃ ops, LinkDeviceTransmitTrace driver now dev dev' lh ops ∧
@@ -106,11 +107,11 @@ variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack lin
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
-theorem coldWildcardMany_lower_step_device_transmit {before after : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem coldWildcardMany_lower_step_device_transmit {before after : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor before ll lh il ih)
     (ready : LowerStackReady before)
-    (run : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (went, after, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, after, dev')) :
     ∃ le lhe ie ihe frames ops,
       ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames ∧
       ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe ∧
@@ -120,12 +121,12 @@ theorem coldWildcardMany_lower_step_device_transmit {before after : stackOn! lm 
   obtain ⟨ops, trace, exactFrames⟩ := crossed.link_device_transmit
   exact ⟨le, lhe, ie, ihe, frames, ops, crossed, reached, trace, exactFrames⟩
 
-theorem coldWildcardStaged_lower_step_device_transmit {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
-    {before after : stackOn! lm R MB} {dev dev' : D} {went : iface.Went} {target : U64}
+theorem coldWildcardStaged_lower_step_device_transmit {laws : LinkStagedClockLaws lm im pack.Rel₁}
+    {before after : stackOn! lm im} {dev dev' : D} {went : iface.Went} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
     (ready : LowerStackReady before)
-    (run : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (went, after, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, after, dev')) :
     ∃ le lhe ie ihe frames ops,
       ColdWildcardLowerCrossed driver now before after dev dev' went lhe ihe frames ∧
       ColdWildcardLowerReturn pack cfg e4 g4 g6 six ctor before after ll lh il ih le lhe ie ihe ∧
@@ -135,7 +136,7 @@ theorem coldWildcardStaged_lower_step_device_transmit {laws : LinkStagedClockLaw
   obtain ⟨ops, trace, exactFrames⟩ := crossed.link_device_transmit
   exact ⟨le, lhe, ie, ihe, frames, ops, crossed, reached, trace, exactFrames⟩
 
-theorem coldWildcardMany_lower_drain_device_transmit {before after : stackOn! lm R MB} {dev dev' : D}
+theorem coldWildcardMany_lower_drain_device_transmit {before after : stackOn! lm im} {dev dev' : D}
     {changed continues marked : Bool}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor before ll lh il ih)
@@ -153,8 +154,8 @@ theorem coldWildcardMany_lower_drain_device_transmit {before after : stackOn! lm
   obtain ⟨ops, trace, exactFrames⟩ := steps.link_device_transmit
   exact ⟨le, lhe, ie, ihe, frames, ops, steps, reached, flag, fresh, trace, exactFrames⟩
 
-theorem coldWildcardStaged_lower_drain_device_transmit {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
-    {before after : stackOn! lm R MB} {dev dev' : D} {changed continues marked : Bool} {target : U64}
+theorem coldWildcardStaged_lower_drain_device_transmit {laws : LinkStagedClockLaws lm im pack.Rel₁}
+    {before after : stackOn! lm im} {dev dev' : D} {changed continues marked : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (staged : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor before target ll lh il ih)
     (ready : LowerStackReady before)

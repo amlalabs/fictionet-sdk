@@ -12,6 +12,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
+/-- `Room` is what is known of the reassembly octets, such as how many they are; ending a slot must keep it. -/
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare_actual_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -24,10 +25,14 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) (N : Nat)
-    (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
+    (Room : Clause0_Reassembly → Prop)
+    (hRead : ∀ a, Room a → ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
-    (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
+    (hMut : ∀ a, Room a → ∀ bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N)
+    (kept : ∀ st i t out cost, Room st.reasm.memory →
+      (Ip.end_slot memoryMemoryInst st i t).run = ok (out, cost) → Room out.reasm.memory)
+    (starts : Room self.reasm.memory)
     (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare memoryMemoryInst self now)
       (1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
@@ -119,7 +124,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
                   (Ip.expire memoryMemoryInst { self with host := settled } t) E := by
                 intro t
                 have hw := Ip.expire_actual_work memoryMemoryInst
-                  { self with host := settled } t N hRead hMut settledFits
+                  { self with host := settled } t N Room hRead hMut kept starts settledFits
                 dsimp only at hw
                 rw [hs'', hs', hs, hv4'', hv4', hv4, hr4'', hr4', hr4,
                   hg4'', hg4', hg4, hv6'', hv6', hv6, hr6'', hr6', hr6, capacity.1, clockCount] at hw

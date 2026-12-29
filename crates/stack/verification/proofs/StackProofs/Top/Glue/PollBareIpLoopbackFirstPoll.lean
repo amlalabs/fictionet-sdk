@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -22,9 +23,9 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem empty_loopback_receive_frames {R MB : Usize} (s : ifaceOn! lm R MB)
+private theorem empty_loopback_receive_frames {im : IpMemory} (s : ifaceOn! lm im)
     (ss : AppVecSockets) (stamp : time.Instant) :
-    iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory
+    iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
       udpMemory s stamp ⟨[], none⟩ ss = ok (false, s, ⟨[], none⟩, ss) := by
   unfold iface.ingress.InterfaceOf.receive_frames
   exact (receive_frames_loop_iff true false bareIpLoopbackDevice vecTcpSocketsMemory
@@ -32,16 +33,16 @@ private theorem empty_loopback_receive_frames {R MB : Usize} (s : ifaceOn! lm R 
 
 /-- At the constructor clock, a poll of sockets that know the interface's addresses finds nothing to receive.
 It runs maintenance twice and finishes the frame cycle. -/
-theorem bare_ip_loopback_told_poll {R MB : Usize} (s : ifaceOn! lm R MB)
+theorem bare_ip_loopback_told_poll {im : IpMemory} (s : ifaceOn! lm im)
     (told : AppVecSockets) (stamp : time.Instant)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (current : told.config_gen = s.stack.config_gen) :
-    iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ told =
+    iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ told =
       (do
-        let (_, mid, midSocks) ← iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpMemory s
+        let (_, mid, midSocks) ← iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpMemory s
           (clockedSockets told s.stack.last_now s.clockMicros)
-        let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpMemory mid midSocks
-        iface.InterfaceOf.finish_frame_cycle true lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+        let (udpQuiet, next, sockets) ← iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpMemory mid midSocks
+        iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets false udpQuiet) := by
   rw [poll_dispatch, medium]
   rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory

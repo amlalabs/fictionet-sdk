@@ -8,6 +8,7 @@ reads as the same datagrams with the same octets, and nothing else of the table 
 but the socket's own reservation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpQueue Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -24,7 +25,7 @@ local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryI
 theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (call : UdpSendRoomCall udp before st handle len to_ written answer after)
+    {im : IpMemory} {st : stackOn! lm im} (call : UdpSendRoomCall udp before st handle len to_ written answer after)
     (length : ∀ first, answer = .Ok first → written.length = first.length) :
     UdpFilled (memOf udp) before.udp after.udp := by
   have same_ : ∀ q : Queue U P, UdpTxFilled (memOf udp) q q := fun q =>

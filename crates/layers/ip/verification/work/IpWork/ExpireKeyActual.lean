@@ -44,8 +44,9 @@ theorem Ip.expire_key_actual_work
         expiryBound N self.reasm.count.val self.host.icmp.size.val self.host.v4_len.val
           self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val self.host.icmp.count.val) := by
-  have hEnd := fun j => Ip.end_slot_actual_work memoryMemoryInst self j now N hRead hMut fits
-  have hAll := Ip.expire_actual_work memoryMemoryInst self now N hRead hMut fits
+  have hEnd := fun j => Ip.end_slot_actual_work memoryMemoryInst self j now N (hRead _) (hMut _) fits
+  have hAll := Ip.expire_actual_work memoryMemoryInst self now N (fun _ => True) (fun a _ => hRead a)
+    (fun a _ => hMut a) (fun _ _ _ _ _ _ _ => trivial) trivial fits
   unfold expiryBound
   simp only [Nat.mul_add, Nat.add_mul, Nat.one_mul] at hEnd hAll ⊢
   unfold Ip.expire_key

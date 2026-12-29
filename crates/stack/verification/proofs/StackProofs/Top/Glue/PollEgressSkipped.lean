@@ -7,6 +7,7 @@ import StackProofs.Effect.Stack.LastNow
 /-! Native scheduler framing for a transport excluded by the queue choice. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,19 +15,19 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp : Bool}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- With TCP ineligible, both turn orders call only UDP, with no TCP
 fallback and no forced UDP yield. -/
 theorem turn_tcp_skipped_eq (state : State) (waits changed : Bool) :
-    iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp state.ifaceState now state.dev
+    iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state.ifaceState now state.dev
       state.sockets (false, waits) changed =
-      if waits then iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp state.ifaceState
+      if waits then iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp state.ifaceState
         now state.dev state.sockets false changed
       else ok (.Nothing, state.ifaceState, state.dev, state.sockets, changed) := by
   cases first : state.ifaceState.stack.turn with
@@ -48,9 +49,9 @@ theorem turn_tcp_skipped_eq (state : State) (waits changed : Bool) :
 /-- With UDP ineligible, both turn orders call only TCP, with no UDP
 fallback and no forced TCP yield. -/
 theorem turn_udp_skipped_eq (state : State) (due changed : Bool) :
-    iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp state.ifaceState now state.dev
+    iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state.ifaceState now state.dev
       state.sockets (due, false) changed =
-      if due then iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp state.ifaceState
+      if due then iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp state.ifaceState
         now state.dev state.sockets false changed
       else ok (.Nothing, state.ifaceState, state.dev, state.sockets, changed) := by
   cases first : state.ifaceState.stack.turn with

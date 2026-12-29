@@ -24,9 +24,9 @@ theorem stack_time_half {t : U64} (early : t ≤ facade.MAX_INSTANT_MS) : t.val 
 theorem PublicLowerReached.unlimited_ready (reached : PublicLowerReached p i m) : LowerStackReady (unlimitedStack i.stack) :=
   ⟨reached.ready.linkDue, reached.ready.linkClock, reached.ready.ipClock⟩
 
-theorem lower_step_crossed {stack : stackOn! p.link p.R p.MB} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
+theorem lower_step_crossed {stack : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
     (reached : PublicLowerReached p i m)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     ∃ link ip frames, ColdWildcardLowerCrossed p.driver now (unlimitedStack i.stack) (unlimitedStack stack) dev dev' went
       link ip frames := by
   obtain ⟨_, staged⟩ := reached.lower.staged reached.unlimited_ready reached.maxTime

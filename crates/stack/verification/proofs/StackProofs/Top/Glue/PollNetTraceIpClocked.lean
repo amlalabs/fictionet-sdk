@@ -9,6 +9,7 @@ Every call of IP that a step lists is given the stack's clock, as it was when th
 for the lists of one step: a frame, a pull, a lower step, and a step of a transport. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -19,49 +20,49 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Every call of the list is given the time `tick`. -/
-def IpCallsAt (tick : U64) (calls : List (IpCallAt R MB)) : Prop := ∀ call ∈ calls, call.now = tick
+def IpCallsAt (tick : U64) (calls : List (IpCallAt im)) : Prop := ∀ call ∈ calls, call.now = tick
 
-theorem IpCallsAt.none (tick : U64) : IpCallsAt (R := R) (MB := MB) tick [] := fun _ here => by cases here
+theorem IpCallsAt.none (tick : U64) : IpCallsAt (im := im) tick [] := fun _ here => by cases here
 
-theorem IpCallsAt.cons {tick : U64} {call : IpCallAt R MB} {rest : List (IpCallAt R MB)} (first : call.now = tick)
+theorem IpCallsAt.cons {tick : U64} {call : IpCallAt im} {rest : List (IpCallAt im)} (first : call.now = tick)
     (then_ : IpCallsAt tick rest) : IpCallsAt tick (call :: rest) := by
   intro one here
   rcases List.mem_cons.mp here with rfl | here
   · exact first
   · exact then_ one here
 
-theorem IpCallsAt.append {tick : U64} {a b : List (IpCallAt R MB)} (x : IpCallsAt tick a) (y : IpCallsAt tick b) :
+theorem IpCallsAt.append {tick : U64} {a b : List (IpCallAt im)} (x : IpCallsAt tick a) (y : IpCallsAt tick b) :
     IpCallsAt tick (a ++ b) := fun call here => (List.mem_append.mp here).elim (x call) (y call)
 
 /-- What a transport asks, it asks at the clock. -/
-theorem IpCallsAt.of_asks {tick : U64} {calls : List (IpCallAt R MB)} (asks : ∀ call ∈ calls, call.Asks tick) :
+theorem IpCallsAt.of_asks {tick : U64} {calls : List (IpCallAt im)} (asks : ∀ call ∈ calls, call.Asks tick) :
     IpCallsAt tick calls := fun call here => (asks call here).1
 
 section Steps
 
 variable {T : Type} {tick : U64}
 
-theorem IpCallsAt.noSteps : IpCallsAt tick (ipCallsOf ([] : List (IpStepMade R MB T))) := fun _ here => by
+theorem IpCallsAt.noSteps : IpCallsAt tick (ipCallsOf ([] : List (IpStepMade im T))) := fun _ here => by
   simp [ipCallsOf] at here
 
-theorem IpCallsAt.step {kind : IpStepKind T} {calls : List (IpCallAt R MB)} {rest : List (IpStepMade R MB T)}
+theorem IpCallsAt.step {kind : IpStepKind T} {calls : List (IpCallAt im)} {rest : List (IpStepMade im T)}
     (first : IpCallsAt tick calls) (then_ : IpCallsAt tick (ipCallsOf rest)) :
     IpCallsAt tick (ipCallsOf (⟨kind, calls⟩ :: rest)) := by
   unfold ipCallsOf
   rw [List.flatMap_cons]
   exact first.append then_
 
-theorem IpCallsAt.steps {a b : List (IpStepMade R MB T)} (x : IpCallsAt tick (ipCallsOf a))
+theorem IpCallsAt.steps {a b : List (IpStepMade im T)} (x : IpCallsAt tick (ipCallsOf a))
     (y : IpCallsAt tick (ipCallsOf b)) : IpCallsAt tick (ipCallsOf (a ++ b)) := by
   unfold ipCallsOf
   rw [List.flatMap_append]
   exact x.append y
 
 /-- Steps made only when asked: their calls are at the clock when those of the steps made are. -/
-theorem StepsWhen.clocked {asked : Prop} {made : List (IpStepMade R MB T) → Prop} {steps : List (IpStepMade R MB T)}
+theorem StepsWhen.clocked {asked : Prop} {made : List (IpStepMade im T) → Prop} {steps : List (IpStepMade im T)}
     (when : StepsWhen asked made steps) (so : made steps → IpCallsAt tick (ipCallsOf steps)) :
     IpCallsAt tick (ipCallsOf steps) := by
   by_cases yes : asked
@@ -72,7 +73,7 @@ end Steps
 
 section Receive
 
-variable {U : Type} {up : Upper U} {ip : StackEffect.StackIp R MB} {u : U} {now : U64} {calls : List (IpCallAt R MB)}
+variable {U : Type} {up : Upper U} {ip : StackEffect.StackIp im} {u : U} {now : U64} {calls : List (IpCallAt im)}
 
 theorem errorTakenCalls_clocked (made : errorTakenCalls up ip u now = ok calls) : IpCallsAt now calls := by
   unfold errorTakenCalls at made
@@ -123,7 +124,7 @@ theorem packetCalls_clocked {packet : fictionet_interface_packets.ToIp (Slice U8
     | some => exact .cons rfl (.none _)
 
 /-- The calls of a frame are given the stack's clock. -/
-theorem frameCalls_clocked {s : stackOn! lm R MB} {frame : Slice U8} (made : frameCalls up s u frame = ok calls) :
+theorem frameCalls_clocked {s : stackOn! lm im} {frame : Slice U8} (made : frameCalls up s u frame = ok calls) :
     IpCallsAt s.last_now calls := by
   unfold frameCalls at made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -143,7 +144,7 @@ theorem DrainCalls.clocked {link : lm.State} (made : DrainCalls up now link ip u
   | notice _ _ _ _ _ _ ih => exact .cons rfl (.cons rfl ih)
 
 /-- The calls of a pull are given the stack's clock. -/
-theorem PullCalls.clocked {s : stackOn! lm R MB} (made : PullCalls up s u calls) : IpCallsAt s.last_now calls := by
+theorem PullCalls.clocked {s : stackOn! lm im} (made : PullCalls up s u calls) : IpCallsAt s.last_now calls := by
   unfold PullCalls at made
   split at made
   · exact DrainCalls.clocked made
@@ -154,8 +155,8 @@ end Receive
 section Lower
 
 /-- `prepare_ip` leaves the stack's clock. -/
-theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm R MB} {step : Option tx.IpStep}
-    (run : tx.Stack.prepare_ip lm.mem a = ok (step, b)) : b.last_now = a.last_now := by
+theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm im} {step : Option tx.IpStep}
+    (run : tx.Stack.prepare_ip lm.mem im.mem a = ok (step, b)) : b.last_now = a.last_now := by
   rw [StackEffect.Tx.prepare_ip_eq] at run
   obtain ⟨⟨offered, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -184,9 +185,9 @@ theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm R MB} {step : Option tx.
     exact (stack_sync_link_due_keeps sync).2.trans kept
 
 /-- **Every call of a lower step is given the stack's clock.** -/
-theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm R MB} {dev : D}
-    {calls : List (IpCallAt R MB)} (made : lowerStepCalls driver now s dev = ok calls) : IpCallsAt s.last_now calls := by
-  have ipTurn {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerIpCalls s = ok calls) :
+theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : IpCallsAt s.last_now calls := by
+  have ipTurn {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
       IpCallsAt s.last_now calls := by
     unfold lowerIpCalls at made
     obtain ⟨⟨offered, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -213,7 +214,7 @@ theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time
           exact .cons rfl (.cons ((stack_prepare_link_keeps linked).2.trans (stack_prepare_ip_keeps_clock asked))
             (.none _))
         · obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-  have rest {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerRestCalls s = ok calls) :
+  have rest {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerRestCalls s = ok calls) :
       IpCallsAt s.last_now calls := by
     unfold lowerRestCalls at made
     obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -221,7 +222,7 @@ theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time
     · exact ipTurn made
     · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-  have prepare {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerPrepareCalls s = ok calls) :
+  have prepare {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerPrepareCalls s = ok calls) :
       IpCallsAt s.last_now calls := by
     unfold lowerPrepareCalls at made
     obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -234,7 +235,7 @@ theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time
     · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
       have at_ := rest made
       exact at_
-  have emit {s : stackOn! lm R MB} {step : tx.LowerStep} {out : Slice U8} {calls : List (IpCallAt R MB)}
+  have emit {s : stackOn! lm im} {step : tx.LowerStep} {out : Slice U8} {calls : List (IpCallAt im)}
       (made : lowerEmitCalls s step out = ok calls) : IpCallsAt s.last_now calls := by
     unfold lowerEmitCalls at made
     cases step <;> dsimp only at made <;> split at made

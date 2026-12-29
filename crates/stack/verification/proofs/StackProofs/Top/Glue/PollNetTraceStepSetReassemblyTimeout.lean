@@ -14,7 +14,7 @@ IP heard from above; and its refusal when the answer is no. -/
 theorem PublicCall.setReassemblyTimeout_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timeout : time.Duration} {answer : Bool} {next : p.Iface}
-      (ran : iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem before.ifaceState timeout = ok (answer, next)) :
+      (ran : iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState timeout = ok (answer, next)) :
     (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran : PublicCall p before
         (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran

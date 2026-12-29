@@ -12,6 +12,7 @@ import IpLayer.Top.SetNow
    live static routes `r4`/`r6`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -25,7 +26,7 @@ namespace StackGlue.Poll
 
 section NativeHeaderBase
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IPv4 datagram construction over `RoutedConfigOk` across the full native
 `68..65535` link MTU range (`Ipv4Built` does not depend on `c.mtu`). -/
@@ -100,7 +101,7 @@ theorem ipv4_built_of_write_ge_68
 theorem IpNativeEvolvedInv.routes4_empty_iff
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes4_len = 0#usize ↔ r4 = [] :=
   h.routes4Take ▸ triedRoutes4_empty
@@ -108,7 +109,7 @@ theorem IpNativeEvolvedInv.routes4_empty_iff
 theorem IpNativeEvolvedInv.routes6_empty_iff
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes6_len = 0#usize ↔ r6 = [] :=
   h.routes6Take ▸ triedRoutes6_empty
@@ -117,16 +118,16 @@ theorem IpNativeEvolvedInv.routes6_empty_iff
 theorem IpNativeEvolvedInv.next_hop4_lookup
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64)
-    (own : OwnSource4 (ipMem R MB) s.host src) :
+    (own : OwnSource4 (ipMem im) s.host src) :
     ∃ hopOpt : Option U32,
       ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hopOpt ∧
-      Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hopOpt := by
+      Host.next_hop4_for_at (ipMem im) s.host src dst tos now = ok hopOpt := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := h.addr4
   obtain ⟨sg, hlpm, hspec⟩ :=
-    next_hop4_for_at_static_spec (ipMem R MB) s.host s4 s.host.routes4.to_slice
+    next_hop4_for_at_static_spec (ipMem im) s.host s4 s.host.routes4.to_slice
       hs4 hs4le rfl src dst tos now own
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs4eq] at hres
@@ -139,16 +140,16 @@ theorem IpNativeEvolvedInv.next_hop4_lookup
 theorem IpNativeEvolvedInv.next_hop6_lookup
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (dst : U128) (now : U64) :
     ∃ hopOpt : Option U128,
       ConfiguredHop6 c e6 r6 now dst hopOpt ∧
-      Host.next_hop6_at (ipMem R MB) s.host dst now =
+      Host.next_hop6_at (ipMem im) s.host dst now =
         ok (hopOpt.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := h.addr6
   obtain ⟨sg, hlpm, hspec⟩ :=
-    next_hop6_at_static_spec (ipMem R MB) s.host s6 s.host.routes6.to_slice
+    next_hop6_at_static_spec (ipMem im) s.host s6 s.host.routes6.to_slice
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
@@ -162,11 +163,11 @@ theorem IpNativeEvolvedInv.next_hop6_lookup
 theorem IpNativeEvolvedInv.payload_max6_at
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
-    ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
+    ∃ r : U32, Host.payload_max6 (ipMem im) { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
   ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 h.cfgOk).1 h.pmax h.pmtu T aged d src tos
@@ -175,7 +176,7 @@ theorem IpNativeEvolvedInv.payload_max6_at
 `ConfiguredHop6` at `s.host.now`. -/
 theorem IpConfiguredRouteCache.last6_hop_at_now
     {c : Config} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB}
+    {s : StackDriven.IpState im}
     (hc : IpConfiguredRouteCache c e6 r4 r6 s)
     (hRoutes6 : triedRoutes6 s = r6)
     (hFresh : Last6Fresh r6 s)
@@ -201,11 +202,11 @@ theorem IpConfiguredRouteCache.last6_hop_at_now
 theorem IpNativeEvolvedInv.set_now_monotone
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
     ∃ h',
-      Host.set_now (ipMem R MB) s.host (callNow now) = ok h' ∧
+      Host.set_now (ipMem im) s.host (callNow now) = ok h' ∧
       h'.now = callNow now ∧
       h'.now.val = Machines.callTime now ∧
       Last6Fresh r6 { s with host := h' } ∧
@@ -224,8 +225,8 @@ theorem IpNativeEvolvedInv.set_now_monotone
     last4_until := if s.host.last4_until ≤ callNow now then core.num.U64.MAX else s.host.last4_until
     last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
     last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
-  have hset : Host.set_now (ipMem R MB) s.host (callNow now) = ok h' := by
-    rw [set_now_route_cache_eq_of_le (ipMem R MB) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
+  have hset : Host.set_now (ipMem im) s.host (callNow now) = ok h' := by
+    rw [set_now_route_cache_eq_of_le (ipMem im) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
   have hfresh : Last6Fresh r6 { s with host := h' } := by
     intro _ hne
     by_cases hdue : s.host.last6_until ≤ callNow now
@@ -266,21 +267,21 @@ arbitrary live static routes `r4`/`r6`. -/
 theorem ipNativeEvolvedInv_header_later_clause
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hLater : Host.header_for (ipMem R MB) s.host rq = ok .Later) :
-    let m := ipTakes R MB
+    (hLater : Host.header_for (ipMem im) s.host rq = ok .Later) :
+    let m := ipTakes im
     ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
       ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
         ∃ waiting, m.LayerInst.header s'' rq = ok (.Later, waiting)) →
       Busy m s'' now ∧ ∀ s3, m.LayerInst.prepare s'' now = ok (none, s3) →
         ∃ w, m.LayerInst.wake s3 = ok w ∧ w.val ≠ U64.max := by
   intro m now s'' hWant _
-  have hWantLayer : (ipLayer R MB).want s now rq = ok s'' := hWant
+  have hWantLayer : (ipLayer im).want s now rq = ok s'' := hWant
   obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
-    header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
+    header_spec_later (ipMem im) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
   have hNowEq : s''.host.now = s.host.now := by
-    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem R MB) hWantLayer
+    obtain ⟨_, rfl⟩ := IpEffect.want_only_updates_wake (ipMem im) hWantLayer
     rfl
   refine ⟨Or.inl ⟨w0, hWake0, hw0Ne⟩, fun s3 hPrep => ?_⟩
   exact IpLayerMoves.prepare_wake_of_armed StackDriven.ipMem_laws (.inr ⟨⟨_, rfl⟩, _, rfl⟩)

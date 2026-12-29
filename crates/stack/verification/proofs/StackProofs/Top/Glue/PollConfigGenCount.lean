@@ -11,6 +11,7 @@ and a count is never `0` and never has `AUX_GEN_BIT`, so a socket set that has
 taken no copy always takes one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A count `Stack::copied` writes: not the `0` of a new socket set, and without
 the bit a socket set keeps for itself. -/
@@ -54,7 +55,7 @@ theorem next_config_gen_spec (g : U64) :
     exact ⟨_, rfl, ⟨nonzero, has_aux_flag_mask_aux _⟩, add_one_masked_ne g⟩
 
 /-- A copy counts once. -/
-theorem stack_copied_counts {st st' : stackOn! lm R MB} (hCopied : Stack.copied lm.mem st = ok st') :
+theorem stack_copied_counts {st st' : stackOn! lm im} (hCopied : Stack.copied lm.mem im.mem st = ok st') :
     next_config_gen st.config_gen = ok st'.config_gen := by
   unfold Stack.copied at hCopied
   iterate 7 obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
@@ -62,14 +63,14 @@ theorem stack_copied_counts {st st' : stackOn! lm R MB} (hCopied : Stack.copied 
   rw [counted, ← Library.ok_inj hCopied]
 
 /-- Every copy changes `config_gen`. -/
-theorem stack_copied_config_gen_changes {u u' : stackOn! lm R MB} (copied : Stack.copied lm.mem u = ok u') :
+theorem stack_copied_config_gen_changes {u u' : stackOn! lm im} (copied : Stack.copied lm.mem im.mem u = ok u') :
     u'.config_gen ≠ u.config_gen := by
   obtain ⟨_, run, _, changed⟩ := next_config_gen_spec u.config_gen
   rwa [← Library.ok_inj (run.symm.trans (stack_copied_counts copied))]
 
 /-- `Stack.copied` leaves a marked count. -/
-theorem stack_copied_config_gen_marked {st st' : stackOn! lm R MB}
-    (hCopied : Stack.copied lm.mem st = ok st') : StackConfigGenMarked st'.config_gen := by
+theorem stack_copied_config_gen_marked {st st' : stackOn! lm im}
+    (hCopied : Stack.copied lm.mem im.mem st = ok st') : StackConfigGenMarked st'.config_gen := by
   obtain ⟨_, run, marked, _⟩ := next_config_gen_spec st.config_gen
   rwa [← Library.ok_inj (run.symm.trans (stack_copied_counts hCopied))]
 

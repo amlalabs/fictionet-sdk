@@ -17,17 +17,17 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
+local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
 private abbrev stateAt : EgressAdvance p.State → p.State
   | .next state _ | .stop state _ _ => state
 
 private theorem lower_drain_call_walked {state state' : p.Iface} {set : p.Sockets} {dev dev' : p.D} {before continues changed : Bool}
     {steps : Steps}
-    (returned : iface.egress.InterfaceOf.lower_drain p.link.mem p.driver state now dev before =
+    (returned : iface.egress.InterfaceOf.lower_drain p.link.mem p.ip.mem p.driver state now dev before =
       ok (continues, state', dev', changed)) (made : LowerSteps p now ⟨state, dev, set⟩ steps) :
     ProducedRun p now steps dev dev' (fun a b =>
-      iface.egress.InterfaceOf.lower_drain p.link.mem (recordingDevice p.driver) state now (dev, a) before =
+      iface.egress.InterfaceOf.lower_drain p.link.mem p.ip.mem (recordingDevice p.driver) state now (dev, a) before =
         ok (continues, state', (dev', b), changed)) ∧ state'.stack.link.medium = state.stack.link.medium := by
   have run := lower_drain_to_run returned
   have frame : { state with stack := state'.stack } = state' := by
@@ -37,11 +37,11 @@ private theorem lower_drain_call_walked {state state' : p.Iface} {set : p.Socket
     lower_drain_keeps_medium run⟩
 
 /-- What a round waits for after a retry: the lower step, and the drain if it sent. -/
-private theorem lower_steps_first {s : p.State} {after : stackOn! p.link p.R p.MB} {dev' : p.D} {went : iface.Went} {steps : Steps}
-    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
+private theorem lower_steps_first {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {steps : Steps}
+    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
     (made : LowerSteps p now s steps) :
     ∃ one rest, steps = one ++ rest ∧ ProducedRun p now one s.dev dev' (fun a b =>
-        iface.egress.InterfaceOf.lower_step p.link.mem (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
+        iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem (recordingDevice p.driver) s.ifaceState.stack now (s.dev, a) =
           ok (went, after, dev', b)) ∧
       (went ≠ .Sent → rest = []) ∧
       (went = .Sent → LowerSteps p now ⟨{ s.ifaceState with stack := after }, dev', s.sockets⟩ rest) := by
@@ -210,7 +210,7 @@ theorem resume_walked {start out : p.State} (run : ResumeRun p.driver now p.tcp 
       ResumeRun (recordingDevice p.driver) now p.tcp p.udp isIp (start.recorded a) (out.recorded b)) ∧
       isIp = isIpMediumBool out.ifaceState.stack.link.medium := by
   have kept {s : p.State} {quiet : Bool} {face : p.Iface} {set : p.Sockets}
-      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
+      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
       (medium : isIp = isIpMediumBool s.ifaceState.stack.link.medium) : isIp = isIpMediumBool face.stack.link.medium := by
     rw [pull_phase_keeps_medium p.tcp p.udp pulled]; exact medium
   induction run generalizing steps with

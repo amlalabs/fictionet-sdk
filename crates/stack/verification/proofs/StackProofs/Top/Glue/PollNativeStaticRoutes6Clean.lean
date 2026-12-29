@@ -74,6 +74,7 @@ active Redirect witness and the native refusal and no-send facts), and the
 exact `Last6Fresh` clock boundary (including its first failing transition). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -87,7 +88,7 @@ namespace StackGlue.Poll
 
 section NativeStaticRoutes6Clean
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- When live IPv6 static routes are installed, the persistent path cache holds
 no IPv6 route entries (only IPv4 entries, such as an active IPv4 Redirect). -/
@@ -534,7 +535,7 @@ immediately after `wrap`. -/
 theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
     {src6 dst6 nh6 : U128}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -542,7 +543,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
     (cached6 : s.host.last6 = (src6, dst6, some nh6))
     (freshBefore : s.host.now.val < s.host.last6_until.val)
     (pastDeadline : s.host.last6_until.val ≤ callTime now)
-    (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem R MB) s.host entries)
+    (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem im) s.host entries)
     (floorHeld : Bool)
     (hfloor : floorHeld = IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
       (core.num.U32.from_be_bytes da) (if callNow now > s.host.now then callNow now else s.host.now)
@@ -555,7 +556,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
       else ∃ lifetime : U64,
-        Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
+        Host.identification_lifetime (ipMem im) s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
@@ -565,7 +566,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
           destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
     Last6Fresh r6 s ∧
-      ∃ s', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧ ¬ Last6Fresh r6 s' := by
+      ∃ s', (ipLayer im).wrap s now rq out = ok (s', out') ∧ ¬ Last6Fresh r6 s' := by
   have hBefore : Last6Fresh r6 s := fun _ _ => freshBefore
   obtain ⟨_, _, hwrap, _⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries cache floorHeld hfloor hsrc_eq hdst_eq hsrc_ok

@@ -11,6 +11,7 @@ native run that returned on `driver` is the same run on `answering driver`, and 
 the runs of a device that answers holds of it. Here: the steps, the drain and the turns. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 open Classical in
@@ -68,9 +69,9 @@ local macro "written_the_same" returned:ident given:rcasesPat : tactic => `(tact
     rw [send_answering sent, Std.bind_ok]
     exact $returned))
 
-theorem lower_step_answering {s : stackOn! lm R MB} {dev : D} {r}
-    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok r) :
-    iface.egress.InterfaceOf.lower_step lm.mem (answering driver) s now dev = ok r := by
+theorem lower_step_answering {s : stackOn! lm im} {dev : D} {r}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok r) :
+    iface.egress.InterfaceOf.lower_step lm.mem im.mem (answering driver) s now dev = ok r := by
   unfold iface.egress.InterfaceOf.lower_step at returned ⊢
   obtain ⟨⟨plan, _⟩, prepared, returned⟩ := Library.bind_ok_inv returned
   simp only [prepared, Std.bind_ok, uncurry_apply_pair] at returned ⊢
@@ -82,7 +83,7 @@ theorem lower_step_answering {s : stackOn! lm R MB} {dev : D} {r}
     rw [length, Std.bind_ok]
     written_the_same returned ⟨_, _⟩
 
-theorem lower_drain_answering {s s' : stackOn! lm R MB} {dev dev' : D} {before continues changed : Bool}
+theorem lower_drain_answering {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues changed) :
     LowerDrain (answering driver) now s dev before s' dev' continues changed := by
   induction run with
@@ -97,33 +98,33 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem send_tcp_eth_answering {s : stackOn! lm R MB} {set : Sockets} {plan : tx.EthPlan} {dev : D} {r}
-    (returned : iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s set plan now dev = ok r) :
-    iface.egress.InterfaceOf.send_tcp_eth lm.mem (answering driver) tcp udp s set plan now dev = ok r := by
+private theorem send_tcp_eth_answering {s : stackOn! lm im} {set : Sockets} {plan : tx.EthPlan} {dev : D} {r}
+    (returned : iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp s set plan now dev = ok r) :
+    iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem (answering driver) tcp udp s set plan now dev = ok r := by
   unfold iface.egress.InterfaceOf.send_tcp_eth at returned ⊢
   written_the_same returned ⟨_, _, _⟩
 
-private theorem send_tcp_ip_answering {s : stackOn! lm R MB} {set : Sockets} {plan : tx.IpPlan} {dev : D} {r}
-    (returned : iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s set plan now dev = ok r) :
-    iface.egress.InterfaceOf.send_tcp_ip lm.mem (answering driver) tcp udp s set plan now dev = ok r := by
+private theorem send_tcp_ip_answering {s : stackOn! lm im} {set : Sockets} {plan : tx.IpPlan} {dev : D} {r}
+    (returned : iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev = ok r) :
+    iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem (answering driver) tcp udp s set plan now dev = ok r := by
   unfold iface.egress.InterfaceOf.send_tcp_ip at returned ⊢
   written_the_same returned ⟨_, _, _⟩
 
-private theorem send_udp_eth_answering {s : stackOn! lm R MB} {set : Sockets} {plan : tx.EthPlan} {dev : D} {r}
-    (returned : iface.egress.InterfaceOf.send_udp_eth lm.mem driver tcp udp s set plan now dev = ok r) :
-    iface.egress.InterfaceOf.send_udp_eth lm.mem (answering driver) tcp udp s set plan now dev = ok r := by
+private theorem send_udp_eth_answering {s : stackOn! lm im} {set : Sockets} {plan : tx.EthPlan} {dev : D} {r}
+    (returned : iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp s set plan now dev = ok r) :
+    iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem (answering driver) tcp udp s set plan now dev = ok r := by
   unfold iface.egress.InterfaceOf.send_udp_eth at returned ⊢
   written_the_same returned ⟨_, _, _⟩
 
-private theorem send_udp_ip_answering {s : stackOn! lm R MB} {set : Sockets} {plan : tx.IpPlan} {dev : D} {r}
-    (returned : iface.egress.InterfaceOf.send_udp_ip lm.mem driver tcp udp s set plan now dev = ok r) :
-    iface.egress.InterfaceOf.send_udp_ip lm.mem (answering driver) tcp udp s set plan now dev = ok r := by
+private theorem send_udp_ip_answering {s : stackOn! lm im} {set : Sockets} {plan : tx.IpPlan} {dev : D} {r}
+    (returned : iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s set plan now dev = ok r) :
+    iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem (answering driver) tcp udp s set plan now dev = ok r := by
   unfold iface.egress.InterfaceOf.send_udp_ip at returned ⊢
   written_the_same returned ⟨_, _, _⟩
 
-theorem tcp_step_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} {r}
-    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp state now dev set = ok r) :
-    iface.egress.InterfaceOf.tcp_step isIp lm.mem (answering driver) tcp udp state now dev set = ok r := by
+theorem tcp_step_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {r}
+    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok r) :
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (answering driver) tcp udp state now dev set = ok r := by
   unfold iface.egress.InterfaceOf.tcp_step at returned ⊢
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at returned ⊢ <;>
     (obtain ⟨⟨plan, _, _⟩, prepared, returned⟩ := Library.bind_ok_inv returned
@@ -138,9 +139,9 @@ theorem tcp_step_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} 
          | rw [send_tcp_ip_answering sent, Std.bind_ok]
        exact returned)
 
-theorem udp_step_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} {r}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp state now dev set = ok r) :
-    iface.egress.InterfaceOf.udp_step isIp lm.mem (answering driver) tcp udp state now dev set = ok r := by
+theorem udp_step_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {r}
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok r) :
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (answering driver) tcp udp state now dev set = ok r := by
   unfold iface.egress.InterfaceOf.udp_step at returned ⊢
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at returned ⊢ <;>
     (obtain ⟨⟨plan, _, _⟩, prepared, returned⟩ := Library.bind_ok_inv returned
@@ -155,7 +156,7 @@ theorem udp_step_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} 
          | rw [send_udp_ip_answering sent, Std.bind_ok]
        exact returned)
 
-theorem tcp_turn_run_answering {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
+theorem tcp_turn_run_answering {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {udpMay before after : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp now udpMay state dev set before state' dev' set' after went) :
     TcpTurnRun isIp (answering driver) tcp udp now udpMay state dev set before state' dev' set' after went := by
@@ -167,7 +168,7 @@ theorem tcp_turn_run_answering {state state' : ifaceOn! lm R MB} {dev dev' : D} 
   | sentMoreWake step idle nz due noYield _ ih => exact .sentMoreWake (tcp_step_answering step) idle nz due noYield ih
   | sentMore step idle noYield _ ih => exact .sentMore (tcp_step_answering step) idle noYield ih
 
-theorem udp_turn_run_answering {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
+theorem udp_turn_run_answering {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {tcpDue before after : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp now tcpDue state dev set before state' dev' set' after went) :
     UdpTurnRun isIp (answering driver) tcp udp now tcpDue state dev set before state' dev' set' after went := by
@@ -176,10 +177,10 @@ theorem udp_turn_run_answering {state state' : ifaceOn! lm R MB} {dev dev' : D} 
   | sentYield step yield => exact .sentYield (udp_step_answering step) yield
   | sentMore step noYield _ ih => exact .sentMore (udp_step_answering step) noYield ih
 
-private theorem tcp_leg_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} {eligible udpMay before : Bool}
-    {r} (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp state now dev set udpMay before
+private theorem tcp_leg_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {eligible udpMay before : Bool}
+    {r} (returned : (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp state now dev set udpMay before
       else ok (.Nothing, state, dev, set, before)) = ok r) :
-    (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem (answering driver) tcp udp state now dev set udpMay before
+    (if eligible then iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem (answering driver) tcp udp state now dev set udpMay before
       else ok (.Nothing, state, dev, set, before)) = ok r := by
   cases eligible with
   | false => rw [ite_eq_right Bool.false_ne_true] at returned ⊢; exact returned
@@ -189,10 +190,10 @@ private theorem tcp_leg_answering {state : ifaceOn! lm R MB} {dev : D} {set : So
     obtain ⟨_, _, _, run, done, rfl, rfl⟩ := tcp_turn_to_run returned
     exact tcp_turn_of_run (tcp_turn_run_answering run) done
 
-private theorem udp_leg_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} {eligible tcpDue before : Bool}
-    {r} (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp state now dev set tcpDue before
+private theorem udp_leg_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {eligible tcpDue before : Bool}
+    {r} (returned : (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp state now dev set tcpDue before
       else ok (.Nothing, state, dev, set, before)) = ok r) :
-    (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem (answering driver) tcp udp state now dev set tcpDue before
+    (if eligible then iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem (answering driver) tcp udp state now dev set tcpDue before
       else ok (.Nothing, state, dev, set, before)) = ok r := by
   cases eligible with
   | false => rw [ite_eq_right Bool.false_ne_true] at returned ⊢; exact returned
@@ -203,9 +204,9 @@ private theorem udp_leg_answering {state : ifaceOn! lm R MB} {dev : D} {set : So
     exact udp_turn_of_run (udp_turn_run_answering run)
 
 /-- One native transport turn, with any number of steps of both transports. -/
-theorem turn_answering {state : ifaceOn! lm R MB} {dev : D} {set : Sockets} {tcpDue udpMay before : Bool} {r}
-    (returned : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp state now dev set (tcpDue, udpMay) before = ok r) :
-    iface.egress.InterfaceOf.turn isIp lm.mem (answering driver) tcp udp state now dev set (tcpDue, udpMay) before = ok r := by
+theorem turn_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {tcpDue udpMay before : Bool} {r}
+    (returned : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp state now dev set (tcpDue, udpMay) before = ok r) :
+    iface.egress.InterfaceOf.turn isIp lm.mem im.mem (answering driver) tcp udp state now dev set (tcpDue, udpMay) before = ok r := by
   cases turn : state.stack.turn with
   | First =>
     rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ turn] at returned ⊢

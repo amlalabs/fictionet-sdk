@@ -42,7 +42,7 @@ theorem unblocked {t' : Nat} {Q' : Option fictionet_layer_tcp.Owed → fictionet
 
 /-- The sockets take the interface's latest configuration. -/
 theorem sync {t' : Nat} {Q' : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s : p.Iface}
-    (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok after) : SegmentsPutOff p t' Q' after := by
+    (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok after) : SegmentsPutOff p t' Q' after := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   refine unblocked (t := t) (Q := Q) ?_ sync.unblocked
   exact TcpTop.PutOffOnly.at_mtu.mpr put

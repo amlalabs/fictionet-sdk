@@ -12,7 +12,7 @@ namespace StackGlue.Poll
 theorem PublicCall.pollDelay_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : Option time.Duration} {next : p.Iface}
-      (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok
+      (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok
       (answer, next)) :
     (PublicCall.pollDelay (p := p) (before := before) timestamp answer next ran : PublicCall p before
     (before.withIface next)).StepsSaw model := by

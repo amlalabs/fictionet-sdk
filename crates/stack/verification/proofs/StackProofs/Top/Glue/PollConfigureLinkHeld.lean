@@ -9,6 +9,7 @@ its test and its deadline. The addresses left out go. A new row comes after
 the kept ones. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
@@ -213,7 +214,7 @@ theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U
     · obtain ⟨wanted, absent⟩ := new address mem
       exact ⟨wanted, fun held => absent ((made.before.map _).subset held)⟩
 
-variable {R MB : Usize} {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+variable {im : IpMemory} {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
   {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
 

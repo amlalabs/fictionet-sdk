@@ -13,6 +13,7 @@ which a fragment is missing, IP's log can still meet its RFC, and no longer can 
 `IpNativeUnifiedRel.takes_fragment`: an idle IP the calls reach takes a fragment, and waits. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerTop Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
@@ -20,8 +21,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-  {ctor : Whole.State → Prop} {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+  {ctor : Whole.State → Prop} {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
 
 /-- At time 0 nothing is late, and past some time the datagram that waits is. -/
 theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
@@ -53,7 +54,7 @@ theorem IpNativeUnifiedRel.takes_fragment (rel : IpNativeUnifiedRel c₀ e4₀ g
     (idle : IpLayerTop.Idle s) (free : 0 < s.reasm.count.val) {p data : Slice U8} {header : fictionet_proto_ip.ipv4.Header}
     {start : Usize} (fragment : IpLayerTop.MiddleFragment p header start data) (fits : start.val + data.length ≤ 556)
     (now : U64) (link : fictionet_interface_packets.LinkCast) :
-    ∃ r, v4.fragment (ipMem R MB) s now link p =
+    ∃ r, v4.fragment (ipMem im) s now link p =
         ok (.Done, { s with host := { s.host with now := if now > s.host.now then now else s.host.now }, reasm := r }) ∧
       r.earliest ≠ core.num.U64.MAX := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel

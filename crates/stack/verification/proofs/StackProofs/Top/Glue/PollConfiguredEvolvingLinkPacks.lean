@@ -11,6 +11,7 @@ import LinkLayer.Top.Settings
 /-! Constructor and silent initialization receipts for the evolving Link media. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackHeadlineJoin StackEffect.StorageSliceVec
 
@@ -201,11 +202,11 @@ def LinkMadeWith {D : Type} (driver : device.Device D) (arenas : lm.Arenas) (add
 /-- The evolving Link bundle of the interface `InterfaceOf::new` made, for its medium and on the configuration it was
 made with, and Link's silent advance to the start time. -/
 theorem made_link_log_pack_of_iface_new_ticks
-    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -259,11 +260,11 @@ theorem made_link_log_pack_of_iface_new_ticks
         exact advance s.stack.last_now
 
 theorem made_link_log_pack_of_iface_new
-    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) (ahead : Prop := False) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -283,11 +284,11 @@ private theorem configuredLinkLogRelForMedium_exact (cfg : _root_.Link.Calls.Con
   cases medium <;> rfl
 
 theorem made_link_pack_of_iface_new
-    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       LinkMadeWith driver arenas address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
@@ -302,11 +303,11 @@ theorem made_link_pack_of_iface_new
 /-- Read the actual Link constructor and initial clock advance from
 `InterfaceOf.new` and supply the evolving bundle for its native medium. -/
 theorem configuredLinkBundlePack_of_iface_new
-    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (constructed : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧

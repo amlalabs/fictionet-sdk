@@ -31,16 +31,16 @@ variable {p : PublicProfile} (m : PublicModel p) {host : fictionet_layer_tcp.Tcp
 /-! The four layers at a model. -/
 
 /-- IP's clock is at most the time of the calls, and no transport gave IP a unit. -/
-abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
+abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.ip) (h : List PollIpEv) : Prop :=
   ip.host.now.val ≤ callTime T ∧ NoUnitAbove h
 
 /-- IP, with its clock at most `T`, and nothing to send. -/
-abbrev PublicIpSince (s : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
+abbrev PublicIpSince (s : StackDriven.IpState p.ip) (h : List PollIpEv) : Prop :=
   LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents s h ∧ PublicAtMost p T s h
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation:max "NetInv" takes:max => ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T takes) (PublicIpSince m T)
+local notation:max "NetInv" takes:max => ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T takes) (PublicIpSince m T)
 local notation "PairSince" => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m)
 
 variable {m T} {takes : Prop}
@@ -64,12 +64,12 @@ theorem publicLink_resolving {s : p.link.State} {h : List PollLinkEv}
 
 /-! Link with IP -/
 
-theorem publicInner_lessons : JoinLessons (receiving p.link.takes) (ipStill p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB))
+theorem publicInner_lessons : JoinLessons (receiving p.link.takes) (ipStill p.ip) linkTold (ipLearns (ipMem p.ip))
     (PublicLinkSince m T takes) (PublicIpSince m T) RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack)
     (fun now => now = T) (fun _ => False) :=
-  JoinLessons.of_stutter (ipLearns_stutter (ipMem p.R p.MB))
+  JoinLessons.of_stutter (ipLearns_stutter (ipMem p.ip))
 
-theorem publicInner_lookups : JoinResolution (receiving p.link.takes) (ipStill p.R p.MB) (PublicLinkSince m T takes) (PublicIpSince m T)
+theorem publicInner_lookups : JoinResolution (receiving p.link.takes) (ipStill p.ip) (PublicLinkSince m T takes) (PublicIpSince m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel, st⟩, clock⟩ =>
@@ -90,7 +90,7 @@ section Ip
 variable (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val) (cap : T.val < U64.max)
 
 /-- A reached IP has an MTU that IP can have. -/
-theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
+theorem publicIp_mtu {s : StackDriven.IpState p.ip} {h : List PollIpEv}
     (at_ : LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
   obtain ⟨l, ⟨⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩, _⟩ := at_
@@ -100,7 +100,7 @@ theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
   exact small
 
 include spec cap in
-theorem publicIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) RfcFormIpReading.ipMaxPacketLen
+theorem publicIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpReading.ipMaxPacketLen
     RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpSince m T)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) (some (fun _ => False)) := by
@@ -108,20 +108,20 @@ theorem publicIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) Rfc
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in
-theorem publicIp_answers : Answers (ipStill p.R p.MB) (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpSince m T)
+theorem publicIp_answers : Answers (ipStill p.ip) (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpSince m T)
     (fun now => now = T) (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
   have laws := answers_no_unit <| answers_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).answers_since cap) m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in
 /-- A path report told to IP is a call in its history. -/
-theorem publicIp_told {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv}
+theorem publicIp_told {s : StackDriven.IpState p.ip} {h : List PollIpEv}
     (report : fictionet_interface_datagrams.TooBig) (at_ : PublicIpSince m T s h) :
-    ∃ s' q a, (ipTold (ipMem p.R p.MB)).told s T report = ok s' ∧
+    ∃ s' q a, (ipTold (ipMem p.ip)).told s T report = ok s' ∧
       PublicIpSince m T s' (h ++ [.above (.call q), .up (.answer a)]) ∧ ipLessonCall q = true ∧
       ipLessonAnswer a = true := by
   obtain ⟨x, s', called, kept⟩ := (publicIp_lawful spec cap).call T rfl (.pathTooBig report) trivial at_
-  change (do let written ← fictionet_layer_ip.Ip.path_too_big (ipMem p.R p.MB) s T report; ok (.taken, written)) =
+  change (do let written ← fictionet_layer_ip.Ip.path_too_big (ipMem p.ip) s T report; ok (.taken, written)) =
     ok (x, s') at called
   obtain ⟨w, told, same⟩ := Library.bind_ok_inv called
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
@@ -138,7 +138,7 @@ theorem publicLink_hands : HandsOff (PublicLinkSince m T takes) (evidenceOk (som
 
 include spec linkMtu cap in
 /-- Link with IP, in a step that only receives. -/
-theorem publicNet_lawful : Lawful (receiving (networkStill p.link p.R p.MB)) (chainApi (ipApi (ipMem p.R p.MB))).noCalls
+theorem publicNet_lawful : Lawful (receiving (networkStill p.link p.ip)) (chainApi (ipApi (ipMem p.ip))).noCalls
     (_root_.Link.Calls.linkMaxFrameFor m.base.mtu + RfcFormIpReading.ipMaxPacketLen) (fun _ _ => True)
     (pairBack TcpProtoSpec.HostCalls.tcpBack) (NetInv takes) (fun rq n => n = rq.payload.val)
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T) (fun _ _ => False) (fun _ => True)
@@ -155,18 +155,18 @@ theorem publicNet_lawful : Lawful (receiving (networkStill p.link p.R p.MB)) (ch
   · exact ⟨a, next, ran, hands, .inr offered⟩
 
 include spec linkMtu cap in
-theorem publicNet_answers : Answers (receiving (networkStill p.link p.R p.MB)) (pairBack TcpProtoSpec.HostCalls.tcpBack)
+theorem publicNet_answers : Answers (receiving (networkStill p.link p.ip)) (pairBack TcpProtoSpec.HostCalls.tcpBack)
     (NetInv takes) (fun now => now = T) :=
   receiving_answers <| by
-    have whole := chain_answers (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB)) publicInner_lessons
+    have whole := chain_answers (tells := linkTold) (learns := ipLearns (ipMem p.ip)) publicInner_lessons
       publicInner_lookups publicLink_receiving (receiving_answers (publicLink_answers (m := m) (T := T) (takes := takes)))
       (publicIp_lawful spec cap) (publicIp_answers spec cap) (publicLink_hands linkMtu)
     exact ⟨whole.refused, whole.pulled⟩
 
-theorem publicNet_take_failed {s : Network p.link p.R p.MB} {H} (related : NetInv takes s H) :
-    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.take_failed_v6 s = ok (token, next) ∧
+theorem publicNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv takes s H) :
+    ∃ token next, (networkStill p.link p.ip).LayerInst.take_failed_v6 s = ok (token, next) ∧
       NetInv takes next (H ++ token.toList.map fun t => Ev.failedUp t.val) :=
-  chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
+  chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.ip))
     (fun ⟨⟨l, rel, st⟩, clock⟩ => by
       obtain ⟨token, next, took, kept⟩ := (publicIpBoundary m).still.takeFailedV6 rel
       have same : next.host.now = _ := congrArg (·.now) (ip_take_failed_v6_keeps_now took)
@@ -175,13 +175,13 @@ theorem publicNet_take_failed {s : Network p.link p.R p.MB} {H} (related : NetIn
     related
 
 include spec in
-theorem publicNet_resolving {s : Network p.link p.R p.MB} {H} (rq : IpSend U32 Unit) (related : NetInv takes s H) :
-    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
+theorem publicNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (related : NetInv takes s H) :
+    ∃ token next, (networkStill p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv takes next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
   obtain ⟨so, ehd⟩ := (spec m).header_since rq r₂.1.choose_spec.1.1
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem p.R p.MB) s.upper rq = ok (so, s.upper) at ehd
+    (ipMem p.ip) s.upper rq = ok (so, s.upper) at ehd
   cases so with
   | Now inner =>
     obtain ⟨o, er, after⟩ := publicLink_resolving inner.requested r₁
@@ -218,16 +218,16 @@ local notation "TransportInv" => fun pair h => PairSince pair h ∧ FromBelow (T
 variable (udpLaws : PublicUdpLawfulSince p)
 
 include spec cap udpLaws in
-theorem publicOuter_lessons : JoinLessons (receiving (networkStill p.link p.R p.MB)) (transportsTakes PTcp PUdp)
-    (networkTold p.link p.R p.MB) (transportsLearns PTcp PUdp) (Unlessoned ipLessonCall ipLessonAnswer (NetInv takes)) TransportInv
+theorem publicOuter_lessons : JoinLessons (receiving (networkStill p.link p.ip)) (transportsTakes PTcp PUdp)
+    (networkTold p.link p.ip) (transportsLearns PTcp PUdp) (Unlessoned ipLessonCall ipLessonAnswer (NetInv takes)) TransportInv
     (pairBack TcpProtoSpec.HostCalls.tcpBack) (pairBackUp (fun _ _ => True) (fun _ _ => True))
     (fun now => now = T) (fun _ => True) := by
-  have whole : JoinLessons (StackDriven.Prepare.networkTakes p.link p.R p.MB) (transportsTakes PTcp PUdp)
-      (networkTold p.link p.R p.MB) (transportsLearns PTcp PUdp) (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv p.link.takes (StackDriven.Prepare.ipTakes p.R p.MB) (PublicLinkSince m T takes) (PublicIpSince m T))) PairSince
+  have whole : JoinLessons (StackDriven.Prepare.networkTakes p.link p.ip) (transportsTakes PTcp PUdp)
+      (networkTold p.link p.ip) (transportsLearns PTcp PUdp) (Unlessoned ipLessonCall ipLessonAnswer
+        (ChainInv p.link.takes (StackDriven.Prepare.ipTakes p.ip) (PublicLinkSince m T takes) (PublicIpSince m T))) PairSince
       (pairBack TcpProtoSpec.HostCalls.tcpBack) (pairBackUp (fun _ _ => True) (fun _ _ => True))
       (fun now => now = T) (fun _ => True) :=
-    link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
+    link_ip_lessons_below (ipMem p.ip) (valid := fun _ => True)
       (LearnsQuiet.pair
         (tcp_learns_quiet_of (fun ⟨⟨l, rel, stamped⟩, none_⟩ =>
           ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2⟩, rel.2.trans rel.1.1 (.of_call (fun _ => id) fun _ _ from_ => from_)⟩,
@@ -237,7 +237,7 @@ theorem publicOuter_lessons : JoinLessons (receiving (networkStill p.link p.R p.
   exact JoinLessons.upperFromBelow { whole with }
 
 include spec udpLaws in
-theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.link p.R p.MB)) (transportsTakes PTcp PUdp) (NetInv takes) TransportInv
+theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.link p.ip)) (transportsTakes PTcp PUdp) (NetInv takes) TransportInv
     (fun now => now = T) := by
   apply JoinResolution.upperFromBelow
   apply JoinResolution.pairUpperResolving
@@ -246,20 +246,20 @@ theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.link p.R
   · rintro _ _ _ _ _ now token _ took time ⟨⟨l, rel, stamped⟩, none_⟩
     obtain rfl : now = T := time
     obtain ⟨next, es, run, kept, timed, onTime⟩ := tcp_lookup_failed_grows now token
-      (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
+      (link_ip_failed_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) took).2 rel
     exact ⟨next, run, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
   · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨⟨_, before, _⟩, _⟩ prepared ⟨⟨l, ready, stamped⟩, none_⟩ _
     obtain rfl : now = T := time
     obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ := tcp_lookup_waiting_grows token
-      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
+      (link_ip_resolution_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) hd.requested receipt).1
       before prepared ready
     exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime,
       none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
-      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready
+      (link_ip_resolution_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) hd.requested receipt).2 ready
 
 include udpLaws in
 theorem publicTransports_lawful : Lawful (transportsTakes PTcp PUdp)
@@ -288,7 +288,7 @@ theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
     subst ee
     exact he
   have whole : Ev.up (.record x) ∈ m.ipEvents ++ h₂ := List.mem_append_right _ inner
-  have udpOk := ip_hands_udp_evidence_of_kept (Rel₂ := IpNativeUnifiedRel (R := p.R) (MB := p.MB) m.base.ipCfg [] [] []
+  have udpOk := ip_hands_udp_evidence_of_kept (Rel₂ := IpNativeUnifiedRel (im := p.ip) m.base.ipCfg [] [] []
     publicInitialSix m.base.ipStart) (fun rel => rel.kept) _ _ x ⟨_, ip.1⟩ whole
   refine ⟨?_, udpOk⟩
   cases x with

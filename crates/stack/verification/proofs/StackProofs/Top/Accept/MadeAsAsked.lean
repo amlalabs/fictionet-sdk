@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Top.Accept.RunSettings
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollInitialIface
-import StackProofs.Lemmas.IpLayerAnswers
+import StackProofs.Lemmas.HeldMtu
 import IpLayer.Top.PathMtuExpiry
 import LinkLayer.Top.Settings
 import TcpLayer.Top.Calls.NewCount
@@ -97,12 +97,12 @@ private theorem link_picks_medium (caps : device.DeviceCapabilities) (address : 
 /-- The device, the MTU, IP's settings and the ten minutes of a fresh network (`device` and `expiry`). -/
 theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p}
     (initial : p.InitialModel start m) (tcpPlaces udpPlaces : Nat) :
-    (∃ caps most, p.driver.capabilities start.device = ok caps ∧
+    (∃ caps, p.driver.capabilities start.device = ok caps ∧
       (startSettings start m tcpPlaces udpPlaces).medium =
         (match caps.medium, start.address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
-      arena_mtu p.R p.MB = ok most ∧
       (startSettings start m tcpPlaces udpPlaces).mtu.val = min (caps.max_transmission_unit.val -
-        match (startSettings start m tcpPlaces udpPlaces).medium with | .Ethernet => 14 | .Ip => 0) most.val ∧
+        match (startSettings start m tcpPlaces udpPlaces).medium with | .Ethernet => 14 | .Ip => 0)
+        (min start.packetBytes.val 65535) ∧
       (startSettings start m tcpPlaces udpPlaces).ip = {
         gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8
         mtu := (startSettings start m tcpPlaces udpPlaces).ip.mtu
@@ -115,13 +115,12 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
   cases Library.ok_inj (capable.symm.trans capable')
   obtain ⟨caps', mtu, capable', _, ip⟩ := initial.ipCfg
   cases Library.ok_inj (capable.symm.trans capable')
-  obtain ⟨most, arena, mostVal⟩ := StackDifftest.arena_mtu_val p.R p.MB
   have expiry : fictionet_layer_ip.PATH_MTU_EXPIRY_MS = 600000#u64 :=
     UScalar.eq_of_val_eq IpLayerTop.path_mtu_expiry_ms_val
-  refine ⟨⟨caps, most, capable, medium, arena, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨caps, capable, medium, ?_, ?_⟩, ?_⟩
   · change m.base.mtu.val = min (_ - match m.base.medium with | .Ethernet => 14 | .Ip => 0) _
-    rw [used, mostVal, medium]
-    unfold usedMtu StackGlue.Poll.deviceMtu
+    rw [used, medium]
+    unfold usedMtu StackDifftest.heldMtu StackGlue.Poll.deviceMtu
     have addressed := link_of_addressed linked
     generalize caps.medium = cm, start.address = given at addressed ⊢
     cases cm <;> cases given <;> first | rfl | cases addressed rfl

@@ -10,6 +10,7 @@ Native code accepts the datagram at its stored clock, drops the owed messages th
 fit their paths, moves the clock, and reads the path quoted at the new clock. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerV4 IpLayerFrontFitting IpLayerReassemble IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -19,9 +20,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState}
+  {s : StackDriven.IpState im} {q : Whole.State} {st : IpEvolvedState}
 
 /-- What `v4.handle_redirect` did is the answer and the rerouting of the Redirect's event at
 the host's stored clock, in every state with the host's addresses and routes. -/
@@ -29,9 +30,9 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     {asked : TakenAddress} {arrived : U64}
     (did : RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q s.host.now.val w link sender msg arrived asked)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
+    ∃ (h' : StackHost im) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame)
       (sg : Option U32) (taken : RedirectTaking),
-      v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
+      v4.handle_redirect (ipMem im) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
       h'.limit.last = s.host.limit.last ∧ h'.ident4 = s.host.ident4 ∧ taken.arrived = arrived ∧ taken.asked = asked ∧
       (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst s.host.now.val (some gw.bv)) ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := paths, owed := owed } ∧
@@ -85,9 +86,9 @@ theorem native_v4_deliver_redirect_taking
     (h8 : 8 ≤ (payload4 (wire p.val)).length) (hcv : ChecksumVerifies (payload4 (wire p.val)))
     (ht5 : byteAt (payload4 (wire p.val)) 0 = 5) (cast : v4.Cast4) :
     let t := max now.val s.host.now.val
-    ∃ (host' : StackHost R MB) (sg : Option U32) (action : Icmp4Action) (paths : HostPaths)
+    ∃ (host' : StackHost im) (sg : Option U32) (action : Icmp4Action) (paths : HostPaths)
         (owed : List StackBoundary.Frame) (taking : RedirectTaking),
-      v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
+      v4.deliver (ipMem im) s.host now h { cast := cast, link := link } p = ok (.Done, host') ∧
       taking.arrived = s.host.now ∧ taking.asked = takenFor4 s.host (wire p.val) ∧
       host'.now.val = t ∧ host'.ident4 = s.host.ident4 ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { q with paths := paths, owed := owed } ∧
@@ -95,7 +96,7 @@ theorem native_v4_deliver_redirect_taking
       IpNativeRoutedStep c₀ { st with q := q }
         (.routedRedirect4 t none (wire p.val) (castOf link) action sg taking)
         { st with q := { q with paths := paths, owed := owed } } := by
-  let mem := ipMem R MB; let t := max now.val s.host.now.val
+  let mem := ipMem im; let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
   have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, icmp]; rfl
   have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.fields.header_le_total

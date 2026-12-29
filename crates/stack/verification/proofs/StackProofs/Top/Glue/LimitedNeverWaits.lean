@@ -17,7 +17,7 @@ variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {request : fictio
 
 /-- What IP takes, and what then waits for IP or for Link, does not go to 255.255.255.255. -/
 theorem waits_not_limited (at_ : LowerAt m (unlimitedStack i.stack)) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) (takes : ∀ why, answer ≠ .Never why)
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip)) (takes : ∀ why, answer ≠ .Never why)
     (waits : ∀ ready, answer = .Now ready →
       ∃ headed, p.link.takes.LayerInst.header i.stack.link ready.requested = ok (.Later, headed)) :
     request.destination ≠ .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by

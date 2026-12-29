@@ -25,7 +25,7 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
 theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
     (was : PublicSynced p before m)
-    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard takes : Prop}
+    {clock : StackDriven.IpState p.ip → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard takes : Prop}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     (joined : PublicJoinedSince m host T clock heard takes (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by

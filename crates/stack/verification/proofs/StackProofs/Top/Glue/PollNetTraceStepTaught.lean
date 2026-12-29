@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 Only `learnNeighbour4` teaches a pair. It moves Link's clock to the stack's first, which logs a tick. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm
 
 set_option autoImplicit false
@@ -19,7 +20,7 @@ theorem TaughtLate.of_quiet {cfg : _root_.Link.Calls.Config} {log : List LinkCon
     (quiet : ∀ e ∈ log, LinkEvQuiet e) : TaughtLate cfg log :=
   .of_none fun _ _ _ there => (quiet _ there).2.1 _ _ _ rfl
 
-theorem LearnShownWithForget.taughtLate {R MB : Usize} {s s' : stackOn! lm R MB}
+theorem LearnShownWithForget.taughtLate {im : IpMemory} {s s' : stackOn! lm im}
     {medium : fictionet_layer_link.Medium} {address : U32} {mac : Std.Array U8 6#usize} {events : List LinkConfigEv}
     (shown : LearnShownWithForget medium s s' address mac events)
     (cfg : _root_.Link.Calls.Config) : TaughtLate cfg events := by

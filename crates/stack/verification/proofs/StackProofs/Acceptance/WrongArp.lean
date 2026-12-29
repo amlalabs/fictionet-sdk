@@ -46,10 +46,10 @@ theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : 
   obtain ⟨i, ss, old, _, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from whoHas (by simp [whoHas]; scalar_tac)], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   obtain ⟨said, next, ran⟩ := peer_poll_returns start (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
@@ -58,7 +58,7 @@ theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : 
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   have ethernet_ : s.medium = .Ethernet := by
-    obtain ⟨caps, _, run, medium, _⟩ := asked.device
+    obtain ⟨caps, run, medium, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok ethernet = ok caps from run)
     exact medium
   obtain ⟨called, read, _, _⟩ := peer_poll isB

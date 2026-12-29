@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollAnyIpV4Held
 native IP invariant with arbitrary static routes and Redirect state. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -19,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpNativeRoutedInv` across all `68..65535` device MTUs. `judged` names the host that accepted
@@ -27,7 +28,7 @@ it: the configured one, or the one that holds the address the stack takes in. -/
 structure V4HeldRouted
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) where
+    (s : StackDriven.IpState im) (q : Whole.State) where
   rCfg : HostConfig
   idx : Usize
   k : Key
@@ -41,14 +42,14 @@ structure V4HeldRouted
   u : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))
-  heldInv : ReasmHeldInv (ipMem R MB) rCfg s.reasm
+  heldInv : ReasmHeldInv (ipMem im) rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ k))) idx k
   idxLt : idx.val < s.reasm.count.val
   holdingEq : s.reasm.holding = idx
-  slotV4 : ∀ ss, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss →
+  slotV4 : ∀ ss, (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss →
     ∃ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).key.version = .V4 ∧ (ss.val[idx.val]'h).cast = cast
-  unitOk : reasm.Reassembly.unit (ipMem R MB) s.reasm idx = ok unit
-  heldOk : v4.held (ipMem R MB) s.host cast unit = ok (some u)
+  unitOk : reasm.Reassembly.unit (ipMem im) s.reasm idx = ok unit
+  heldOk : v4.held (ipMem im) s.host cast unit = ok (some u)
   cM : Config
   e4M : List Cidr4
   judged : AcceptedAs4 c e4 s.host (wire unit.val) cM e4M
@@ -75,7 +76,7 @@ structure V4HeldRouted
   transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   invAfterRelease : ∀ r',
-    ReasmInv (ipMem R MB) rCfg r' (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
+    ReasmInv (ipMem im) rCfg r' (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
     r'.count = s.reasm.count → r'.data_max = s.reasm.data_max → r'.holding = r'.count →
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
@@ -84,10 +85,10 @@ structure V4HeldRouted
 theorem v4_held_routed_held
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q) :
-    (ipTakes R MB).held s = ok (some hd.u) := by
-  let mem := ipMem R MB
+    (ipTakes im).held s = ok (some hd.u) := by
+  let mem := ipMem im
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
   obtain ⟨hvl, hv4, hcast⟩ := hd.slotV4 ss hsl.slots_ref
   have hge_f : ¬ (hd.idx ≥ s.reasm.count) := by have := hd.idxLt; scalar_tac
@@ -105,12 +106,12 @@ the held datagram when the transport layer hands it back. -/
 theorem v4_held_routed_release
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hd : V4HeldRouted c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (refused : Option (Option Refused)) :
     let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
     ∃ s' owe left drops,
-      (ipTakes R MB).HoldsInst.release s now refused = ok s' ∧
+      (ipTakes im).HoldsInst.release s now refused = ok s' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { left with owed := left.owed ++ owe } ∧
       left = { qRel with owed := left.owed } ∧
       IpLayerFrontFitting.RoomMade (hostOf c e4 e6 g4 g6) s'.host.now.val c.path_mtu_expiry_ms.2
@@ -128,7 +129,7 @@ theorem v4_held_routed_release
           RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 left
             s'.host.now.val (wire hd.unit.val) (castOf hd.cast) s.host.limit4 s'.host.limit4 owe)) := by
   intro qRel
-  let mem := ipMem R MB
+  let mem := ipMem im
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
   obtain ⟨hvl, hv4, hcast⟩ := hd.slotV4 ss hsl.slots_ref
   obtain ⟨hvl_s, hslot_ok⟩ := reasm_slot_spec mem s.reasm hd.idx hd.heldInv.wf hd.idxLt ss hsl.slots_ref
@@ -138,7 +139,7 @@ theorem v4_held_routed_release
     (q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
   have hinv_rel : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r' } qRel :=
     hd.invAfterRelease r' hrel_post.inv hrel_post.count_eq hrel_post.data_max_eq hrel_post.holding_count
-  have hrel_run : ∀ (h_out : StackHost R MB),
+  have hrel_run : ∀ (h_out : StackHost im),
       (match refused with
        | none => ok s.host
        | some o => match o with
@@ -146,7 +147,7 @@ theorem v4_held_routed_release
          | some which => do
              let (now1, h1) ← Host.tick mem s.host now
              v4.refused mem h1 now1 hd.cast hd.unit which) = ok h_out →
-      (ipTakes R MB).HoldsInst.release s now refused = ok { s with host := h_out, reasm := r' } := by
+      (ipTakes im).HoldsInst.release s now refused = ok { s with host := h_out, reasm := r' } := by
     intro h_out hmatch
     change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now refused = _
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release

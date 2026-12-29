@@ -15,6 +15,7 @@ exact `Whole.Step (hostConfigWithStatic ... none sg6)` witnesses for
 reassemblies and owed frames. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -24,26 +25,26 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private abbrev IpReasmV6X (R MB : Usize) :=
-  reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+private abbrev IpReasmV6X (im : IpMemory) :=
+  reasm.Reassembly im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 section V6ExpireEvolved
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Update `s.reasm` and `q.reasm` inside `IpEvolvedInv` when `count`, `data_max`,
 and `holding` are preserved and every surviving entry keeps `sound` and `v4Live`. -/
 theorem IpEvolvedInv.with_reasm_eq
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {rCfg : HostConfig}
-    (r1 : IpReasmV6X R MB) (qr1 : List (Key × Reassembly))
-    (hrinv : ReasmInv (StackEffect.Tx.ipMem R MB) rCfg r1 qr1)
+    (r1 : IpReasmV6X im) (qr1 : List (Key × Reassembly))
+    (hrinv : ReasmInv (StackEffect.Tx.ipMem im) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)

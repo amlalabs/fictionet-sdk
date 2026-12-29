@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptFull
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoExchangeReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
 import StackProofs.Top.Glue.PollPublicTcpLoopbackRearmedListenerReports
-import StackProofs.Lemmas.StandardMessages
 
 /-! Both concrete native fixtures, through whole echo and full close with slot reuse. -/
 
@@ -12,6 +11,7 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 variable {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+  {ipArenas : _root_.Ip.Calls.IpMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
@@ -25,7 +25,7 @@ variable {serverPort clientPort : U16}
 theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -82,11 +82,11 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
 #print axioms bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse
 
 theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse
-    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
     (out : Slice U8) (outFits : 6 ≤ out.length) :
-    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

@@ -5,6 +5,7 @@ import IpLayer.Lemmas.Reconfig.Inv
 (`IpConfiguredControlAt`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -17,13 +18,13 @@ namespace StackGlue.Poll
 
 section EvolvedInvariant
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The three `SixFit` bounds not enforced by `Stack.configure` itself (which
 clips `addrs6_len` to `IFACE_MAX_ADDR_COUNT = 8`, whereas `Host.v6` has 4 slots
 and IPv6 activation requires `mtu ≥ 1280`). `SixFit.valid` holds unconditionally
 from `Stack.configure`'s `Ip.addrs_valid` check. -/
-structure SixFitBounds (ip : StackDriven.IpState R MB) : Prop where
+structure SixFitBounds (ip : StackDriven.IpState im) : Prop where
   limit : ip.host.six.len.val ≤ ip.host.address_limits.2.val
   arena : ip.host.six.len.val ≤ 4
   mtu : ip.host.six.len.val ≠ 0 → 1280 ≤ ip.host.config.mtu.val
@@ -72,8 +73,8 @@ structure IpConfiguredInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  memLaws : MemLaws (StackEffect.Tx.ipMem R MB)
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop where
+  memLaws : MemLaws (StackEffect.Tx.ipMem im)
   cfgEq : s.host.config = c
   /-- The RFC state's loopback setting is the configuration's. -/
   loopback : q.loopback = c.loopback
@@ -86,9 +87,9 @@ structure IpConfiguredInv
   timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
+  addr4 : ∃ s4, (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
+  addr6 : ∃ s6, (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
     s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
@@ -106,8 +107,8 @@ structure IpConfiguredInv
   /-- The native slots are the open reassemblies, each with its own deadline and timeout. The
   host they are read under may be an earlier one: an IPv4 reassembly stays open when its
   destination is no longer an address of the host. -/
-  reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem R MB) cfg s.reasm q.reasm
-  owed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp q.owed
+  reasm : ∃ cfg : HostConfig, ReasmInv (StackEffect.Tx.ipMem im) cfg s.reasm q.reasm
+  owed : Owes (StackEffect.Tx.ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
@@ -135,8 +136,8 @@ structure IpConfiguredInv
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
-  pmtu : Pmtu6Related (StackEffect.Tx.ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
-  pmtu4 : Pmtu4Related (StackEffect.Tx.ipMem R MB) s.host q.aged q.pmtu4
+  pmtu : Pmtu6Related (StackEffect.Tx.ipMem im) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
+  pmtu4 : Pmtu4Related (StackEffect.Tx.ipMem im) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
   six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
@@ -147,8 +148,8 @@ structure IpConfiguredInv
 /-- Every frozen `IpInv` embeds directly into `IpConfiguredInv` with empty static routes. -/
 theorem IpConfiguredInv.of_ipInv
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q)
+    {s : StackDriven.IpState im} {q : Whole.State}
+    (h : IpInv (StackEffect.Tx.ipMem im) c e4 e6 g4 g6 s q)
     (off : c.any_ip = false) :
     IpConfiguredInv c e4 e6 [] [] g4 g6 s q :=
   have routed := RoutedInv.of_ipInv h
@@ -171,7 +172,7 @@ theorem IpConfiguredInv.of_ipInv
 theorem IpConfiguredInv.bounds
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) : IpLiveBounds s := by
   have hv4 : s.host.v4_len.val ≤ 4 := by
     obtain ⟨s4, hs4, hle, _⟩ := h.addr4
@@ -198,7 +199,7 @@ structure IpConfiguredControlAt (hosts : Whole.Hosts) (ctor : Whole.State → Pr
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (ip : StackDriven.IpState R MB) (g₂ : List IpConfigEv) (h₂ : List IpControlEv)
+    (ip : StackDriven.IpState im) (g₂ : List IpConfigEv) (h₂ : List IpControlEv)
     (q : Whole.State) : Prop where
   rel : IpConfigRel hosts ctor ip g₂ h₂
   inv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 ip q
@@ -208,7 +209,7 @@ structure IpConfiguredControlAt (hosts : Whole.Hosts) (ctor : Whole.State → Pr
 
 end EvolvedInvariant
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 #print axioms IpConfiguredInv.of_ipInv
 #print axioms IpConfiguredInv.bounds

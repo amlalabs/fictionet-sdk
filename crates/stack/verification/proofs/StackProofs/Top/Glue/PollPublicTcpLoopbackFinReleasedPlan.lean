@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleaseReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReady
-import StackProofs.Lemmas.StandardMessages
 
 /-! Original socket entries and reverse FIN planning on the released server. -/
 
@@ -8,17 +7,15 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The received CloseWait row supplies the reverse FIN plan. The actual
 accepted release table still contains the original client and optional listener. -/
 structure LoopbackTcpReleasedFinPlan
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
@@ -40,7 +37,7 @@ structure LoopbackTcpReleasedFinPlan
 /-- Transport the native slot-one room update and slot-zero Leaving update
 through the same actual echo/FIN/release states. -/
 theorem LoopbackTcpEchoAcceptedRelease.reversePlan
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
@@ -84,7 +81,7 @@ theorem LoopbackTcpEchoAcceptedRelease.reversePlan
 /-- The original native arena supplies the accepted handle's allocation
 generation and the exact live count after releasing it. -/
 structure LoopbackTcpReleasedFixturePlan
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
@@ -100,7 +97,7 @@ structure LoopbackTcpReleasedFixturePlan
 /-- Combine the native original option-table identities with the exact
 received and released sockets. -/
 theorem LoopbackTcpEchoAcceptedRelease.fixturePlan
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
     {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}

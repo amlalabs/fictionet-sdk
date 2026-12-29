@@ -1,30 +1,20 @@
-import FictionetStack
-import IpLayer.Effect.ArenasFit
-import IpLayer.Effect.HostNew
-import IpLayer.Effect.New
-import IpLayer.Lemmas.LimitsValid
-import IpLayer.Lemmas.Host.IsDirect4Loop
-import IpLayer.Top.ArenaParts
-import IpLayer.Top.Layout
+import FictionetStack.Groups.ip_layer
+import IpLayer.Top.ArenasFit
 import IpLayer.Top.New
-import StackProofs.Lemmas.EffectSupport
-import StackProofs.Lemmas.Driven.IpMemory
-import StackProofs.Effect.Stack.New
+import IpLayer.Top.NewMakes
 import StackProofs.Lemmas.ArenaData
+import StackProofs.Lemmas.Driven.IpMemory
+import StackProofs.Lemmas.EffectSupport
 
-/-! # `ip_layer` on a configuration its limits suit
+/-! # When `ip_layer` makes the IP layer
 
-`ip_layer R MB mtu` computes its limits from the two arena sizes of the
-stack's configuration (`ip_limits R MB`) and calls `Ip::new`, which checks
-the settings with `config_valid` and the limits with `limits_valid`. When `mtu`
-is at least 68 and `limits_valid` accepts them at `mtu`, the
-arenas fit the layout they ask for (`arenaData_fits`), so `Ip::new` makes
-the layer, and the host's payload limits are `payload_limits mtu`
-(`ip_layer_some_of_limits_valid`). When `limits_valid` refuses them, `ip_layer` answers
-`none` (`ip_layer_none_of_limits_invalid`). -/
+`ip_layer` asks IP for what the arenas hold. It makes the layer exactly at an MTU of 68 octets or more that the arenas
+suit (`ArenasSuit`), and the host's payload limits are then `payload_limits mtu`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_stack
+open _root_.Ip.Calls (IpMemory)
+open _root_.Link.Calls (placesOf)
+open fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
@@ -37,20 +27,6 @@ private theorem usize_sat_sub_val (a b : Usize) :
   have := a.hmax
   have := Nat.two_pow_pos UScalarTy.Usize.numBits
   scalar_tac
-
-private theorem slice_fill_ok {α : Type} (inst : core.clone.Clone α)
-    (hclone : ∀ v : α, inst.clone v = ok v) (s : Slice α) (v : α) :
-    ∃ s', core.slice.Slice.fill inst s v = ok s' ∧ s'.length = s.length := by
-  obtain ⟨s', hs', hl, _⟩ := ok_of_spec
-    (core.slice.Slice.fill.spec inst s v (by rw [hclone v, WP.spec_ok]))
-  exact ⟨s', hs', hl⟩
-
-private theorem usize_add_ok_val {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
-  change UScalar.add x y = ok z at h
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split_ifs at h
-  · simp [Result.ofOption] at h; rw [← h]; simp
-  · simp [Result.ofOption] at h
 
 /-- `payload_limits mtu` for an MTU a datagram's 16-bit Total Length can
 carry: the link's MTU less the IPv4 header and less the IPv6 header. -/
@@ -109,12 +85,7 @@ theorem payload_limits_bounds (mtu : Usize) (hmax : mtu.val ≤ 65535) :
   · rw [UScalar.cast_val_eq, hsub6]
     exact Nat.mod_eq_of_lt (by omega)
 
-private theorem len_repeat {α : Type} (n : Usize) (x : α) :
-    Slice.len (Std.Array.repeat n x).to_slice = n := by
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Std.Array.to_slice]
-
-/-- The settings `ip_layer R MB mtu ipv4Key` gives IP pass `config_valid` exactly when
+/-- The settings `ip_layer` gives IP pass `config_valid` exactly when
 `mtu` is at least `LINK_MTU_MIN`. -/
 private theorem configValid_eq (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
     fictionet_layer_ip.config_valid
@@ -135,241 +106,96 @@ private theorem configValid_eq (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
   simp
   exact fun _ => big
 
-/-- `ip_layer R MB mtu` answers `none` when `limits_valid` refuses the limits
-it computes from the configuration's arenas at `mtu`. -/
-theorem ip_layer_none_of_limits_invalid (R MB mtu : Usize)
-    (limits : fictionet_layer_ip.memory.Limits)
-    (hlimits : ip_limits R MB = ok limits)
-    (hinvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok false)
-    (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
-  unfold ip_layer
-  rw [hlimits, Std.bind_ok]
-  unfold fictionet_layer_ip.Config.new
-  simp only [Std.bind_ok]
-  unfold fictionet_layer_ip.Ip.new
-  rw [configValid_eq]
-  simp [hinvalid]
+/-- Four slots of the data that a memory's octets hold are in those octets, if there is any data. -/
+private theorem slots_held {arena : Nat} (any : IpEffect.dataIn arena ≠ 0) :
+    4 * (128 + IpEffect.dataIn arena + (IpEffect.dataIn arena + 7) / 8) ≤ arena := by
+  unfold IpEffect.dataIn at *
+  omega
 
-/-- `ip_layer R MB mtu` answers `none` below 68 octets, the least MTU of a link (RFC 791 3.2). -/
-theorem ip_layer_none_below (R MB mtu : Usize) (limits : fictionet_layer_ip.memory.Limits)
-    (hlimits : ip_limits R MB = ok limits) (low : mtu.val < 68)
-    (ipv4Key : Std.Array U8 32#usize) : ip_layer R MB mtu ipv4Key = ok none := by
-  obtain ⟨config, configured, given⟩ := IpLayerTop.config_new_mtu mtu
-  unfold ip_layer
-  rw [hlimits, Std.bind_ok, configured, Std.bind_ok]
-  exact IpLayerTop.new_none_below _ (by show config.mtu.val < 68; rw [given]; exact low) _ _
+/-- The checks `Ip::new` makes of what `ip_layer` gives it: each answers, and all pass exactly when the arenas suit
+the MTU. -/
+private theorem ip_checks {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) :
+    ∃ octets places limits layout valid fits, im.reassemblyRef.as_ref arenas.reassembly = ok octets ∧
+      im.messagesRef.as_ref arenas.messages = ok places ∧
+      ip_limits (Slice.len octets) (Slice.len places) = ok limits ∧ memory.layout limits = ok layout ∧
+      memory.limits_valid limits mtu = ok valid ∧ memory.Arenas.fit im.mem arenas layout = ok fits ∧
+      (valid = true ∧ fits = true ↔ ArenasSuit arenas mtu.val) := by
+  obtain ⟨octets, _, reassembly, _⟩ := im.reassemblyLaw arenas.reassembly
+  obtain ⟨places, _, messages, _⟩ := im.messagesLaw arenas.messages
+  obtain ⟨bytes, _, messageBytes, _⟩ := im.messageBytesLaw arenas.message_bytes
+  obtain ⟨limits, limitsRun, asked⟩ := ip_limits_val arenas reassembly messages
+  obtain ⟨valid, validRun, validIff⟩ := IpLayerLimitsValid.limits_valid_iff_suits mtu asked.slots
+    (asked.data ▸ IpEffect.dataIn_whole _) (asked.data ▸ IpEffect.dataIn_le _)
+  obtain ⟨layout, laid, sizes⟩ := IpLayerTop.layout_answers limits
+  obtain ⟨fits, fitRun, fitIff⟩ := IpLayerTop.arenas_fit_answers (mem := im.mem) (arenas := arenas) layout
+    rfl rfl rfl rfl rfl reassembly messages messageBytes rfl rfl
+  refine ⟨octets, places, limits, layout, valid, fits, reassembly, messages, limitsRun, laid, validRun, fitRun, ?_⟩
+  have held : (placesOf im.reassemblyRef arenas.reassembly).length = octets.length := by simp [placesOf, reassembly]
+  have waiting : (placesOf im.messagesRef arenas.messages).length = places.length := by simp [placesOf, messages]
+  have replies : (placesOf im.messageBytesRef arenas.message_bytes).length = bytes.length := by
+    simp [placesOf, messageBytes]
+  have fit (room : IpLayerLimitsValid.RoomSuits (arenaData arenas) mtu.val) :
+      fits = true ↔ arenaMessages arenas * (arenaData arenas + 40) ≤ bytes.length := by
+    have whole : arenaData arenas % 8 = 0 := IpEffect.dataIn_whole _
+    have small : arenaData arenas ≤ 65536 := IpEffect.dataIn_le _
+    have data : layout.data_max.val = arenaData arenas := by rw [sizes.data_max, asked.data]; omega
+    have slots : 4 * (128 + arenaData arenas + (arenaData arenas + 7) / 8) ≤ octets.length :=
+      (slots_held (by have := room.reassembled; unfold arenaData at this; omega)).trans_eq held
+    have whole : (arenaMessages arenas * (arenaData arenas + 40)) % 8 = 0 := by
+      rw [Nat.mul_mod, show (arenaData arenas + 40) % 8 = 0 by omega, Nat.mul_zero, Nat.zero_mod]
+    have most : octets.length ≤ Usize.max := octets.property
+    have most' : bytes.length ≤ Usize.max := bytes.property
+    rw [fitIff, sizes.addresses4, sizes.addresses6, sizes.routes4, sizes.routes6, sizes.slots, sizes.path_mtu_entries,
+      sizes.reassembly_bytes, sizes.messages, sizes.messages_bytes, sizes.message_bytes, data, asked.addresses4,
+      asked.addresses6, asked.routes4, asked.routes6, asked.slots, asked.paths, asked.messages]
+    generalize arenaMessages arenas * (arenaData arenas + 40) = needed at *
+    have odd : Usize.max % 8 = 7 := by
+      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
+    rw [show arenaMessages arenas = places.length from waiting, show (4#usize : Usize).val = 4 from rfl]
+    exact ⟨fun ⟨_, _, _, _, here⟩ => by omega,
+      fun here => ⟨by simp, ⟨by omega, by omega⟩, Nat.le_refl _, by omega, by omega⟩⟩
+  rw [validIff, asked.data, asked.messages]
+  exact ⟨fun ⟨⟨⟨one, few⟩, room⟩, fitted⟩ => ⟨room, one, few, replies ▸ (fit room).mp fitted⟩,
+    fun suits => ⟨⟨⟨suits.one, suits.few⟩, suits.room⟩, (fit suits.room).mpr (replies ▸ suits.octets)⟩⟩
 
-/-- `ip_layer R MB mtu` makes the layer when `mtu` is at least 68 and
-`limits_valid` accepts the limits it computes from the configuration's arenas
-at `mtu`; the host's payload limits are `payload_limits mtu`. -/
-theorem ip_layer_some_of_limits_valid (R MB mtu : Usize)
-    (limits : fictionet_layer_ip.memory.Limits)
-    (hlimits : ip_limits R MB = ok limits)
-    (hvalid : fictionet_layer_ip.memory.limits_valid limits mtu = ok true)
-    (hmtu : 68 ≤ mtu.val) (ipv4Key : Std.Array U8 32#usize) :
-    ∃ (ip : StackEffect.StackIp R MB) (p : U32 × U32),
-      ip_layer R MB mtu ipv4Key = ok (some ip) ∧
-      fictionet_layer_ip.payload_limits mtu = ok p ∧ ip.host.payload_max = p := by
-  obtain ⟨half, need, dph, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp hvalid
-  have laid := IpLayerTop.layout_of lok.layoutCall
-  have asked := arenaLimits_of hlimits
-  have d8 := arenaData_whole R MB
-  have dle := arenaData_le R MB
-  have few := (arenaMessages_bounds R MB).2
-  have hlimSl : limits.slots = 4#usize := asked.slots
-  have hdmv : need.data_max.val = arenaData R MB := by
-    rw [laid.data_max, asked.data]; omega
-  have hhdr : fictionet_layer_ip.v4.HEADER = 20#usize := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hdphv : dph.val = need.data_max.val + 20 := by
-    have := usize_add_ok_val lok.dataPlusHdrCall
-    rw [hhdr] at this; exact this
-  obtain ⟨hfitR, hfitMB⟩ := arenaData_fits (R := R) (MB := MB) (by have := lok.dataFits; omega)
-  have hrbv : need.reassembly_bytes.val = 4 * IpLayerReassemble.slotBytesNat (arenaData R MB) := by
-    rw [laid.reassembly_bytes, hlimSl, hdmv]
-    exact Nat.min_eq_left (hfitR.trans (by scalar_tac))
-  have hmbv : need.messages_bytes.val = arenaMessages R MB * (arenaData R MB + 40) := by
-    rw [laid.messages_bytes, asked.messages, laid.message_bytes, hdmv]
-    exact Nat.min_eq_left (hfitMB.trans (by scalar_tac))
-  have hmtu_hi : mtu.val ≤ 65535 := by
-    have := lok.mtuHi
-    have hL : fictionet_layer_ip.LENGTH_MAX = 65535#usize := by
-      unfold fictionet_layer_ip.LENGTH_MAX; rfl
-    rw [hL] at this; scalar_tac
-  obtain ⟨p4, p6, hp, _, _⟩ := payload_limits_bounds mtu hmtu_hi
-  -- the arenas fit the layout
-  let mem := StackEffect.stackMem R MB
-  let arenas := StackEffect.stackIpArenas R MB
-  have notMax : ∀ {size : Usize}, size = core.num.Usize.MAX → 4294967295 ≤ size.val := by
-    rintro _ rfl
-    scalar_tac
-  have hfit : fictionet_layer_ip.memory.Arenas.fit mem arenas need = ok true := by
-    rw [IpEffect.arenas_fit_effect]
-    refine .fits (s4 := arenas.addresses4.to_slice) (s6 := arenas.addresses6.to_slice)
-      (r4 := arenas.routes4.to_slice) (r6 := arenas.routes6.to_slice)
-      (sl := arenas.slots.to_slice) (re := arenas.reassembly.to_slice)
-      (ms := arenas.messages.to_slice) (mb := arenas.message_bytes.to_slice)
-      (p4 := arenas.path_mtu4.to_slice) (p6 := arenas.path_mtu6.to_slice)
-      rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.addresses4, asked.addresses4]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.addresses6, asked.addresses6]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.routes4, asked.routes4]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.routes6, asked.routes6]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.slots, hlimSl]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat]
-      rintro (full | short)
-      · have := notMax full
-        unfold IpLayerReassemble.slotBytesNat IpLayerReassemble.ceilDiv8 at hrbv
-        omega
-      · have : R.val < need.reassembly_bytes.val := short
-        omega
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.messages]
-      show ¬ 16 < limits.messages.val
-      rw [asked.messages]
-      omega
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat]
-      rintro (full | short)
-      · have := notMax full
-        have := Nat.mul_le_mul few (Nat.add_le_add_right dle 40)
-        omega
-      · have : MB.val < need.messages_bytes.val := short
-        omega
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.path_mtu_entries, asked.paths]
-      decide
-    · simp only [arenas, StackEffect.stackIpArenas, len_repeat, laid.path_mtu_entries, asked.paths]
-      decide
-  -- the ICMP ring
-  obtain ⟨ms1, hfill_ms, _⟩ := slice_fill_ok fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.messages.to_slice fictionet_layer_ip.icmp.NO_MESSAGE
-  obtain ⟨a4_1, hfill_a4, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr4.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.addresses4.to_slice fictionet_layer_ip.NO_CIDR4
-  obtain ⟨a6_1, hfill_a6, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr6.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.addresses6.to_slice fictionet_layer_ip.NO_CIDR6
-  obtain ⟨r4_1, hfill_r4, _⟩ := slice_fill_ok fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.routes4.to_slice fictionet_layer_ip.routes.NO_ROUTE4
-  obtain ⟨r6_1, hfill_r6, _⟩ := slice_fill_ok fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.routes6.to_slice fictionet_layer_ip.routes.NO_ROUTE6
-  obtain ⟨pm4_1, hfill_pm4, _⟩ := slice_fill_ok fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.path_mtu4.to_slice fictionet_layer_ip.NO_PMTU4
-  obtain ⟨pm6_1, hfill_pm6, _⟩ := slice_fill_ok fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone
-    (fun _ => rfl) arenas.path_mtu6.to_slice fictionet_layer_ip.NO_PMTU6
-  have hlim_new : fictionet_layer_ip.icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } := by
-    unfold fictionet_layer_ip.icmp.Limit.new fictionet_layer_ip.icmp.BURST; rfl
-  let owed : fictionet_layer_ip.icmp.Icmp (IpArena R MB)
-      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 16#usize) (Std.Array U8 MB)
-      (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
-    { queue := Std.Array.from_slice arenas.messages ms1, bytes := arenas.message_bytes,
-      count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
-  have howed_eq : fictionet_layer_ip.icmp.Icmp.new mem
-      arenas.messages arenas.message_bytes need = ok owed := by
-    unfold fictionet_layer_ip.icmp.Icmp.new
-    change (do
-      let (s, back) ← ok (arenas.messages.to_slice, fun s => Std.Array.from_slice arenas.messages s)
-      let s1 ← core.slice.Slice.fill fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone s fictionet_layer_ip.icmp.NO_MESSAGE
-      ok { queue := back s1, bytes := arenas.message_bytes, count := need.messages,
-           size := need.message_bytes, start := 0#usize, len := 0#usize }) = ok owed
-    rw [bind_pair_ok rfl, hfill_ms, Std.bind_ok]
-  -- the host
-  let cfg : fictionet_layer_ip.Config :=
-    { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
-      path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS),
-      reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := false, ipv4_id_key := ipv4Key }
-  have settings : fictionet_layer_ip.config_valid cfg = ok true := by
-    rw [configValid_eq, ok.injEq, decide_eq_true_eq]
-    show (fictionet_layer_ip.LINK_MTU_MIN).val ≤ mtu.val
-    unfold fictionet_layer_ip.LINK_MTU_MIN
-    exact hmtu
-  let h0 : fictionet_layer_ip.Host (IpArena R MB)
-      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
-      (Std.Array fictionet_layer_ip.icmp.Message 16#usize) (Std.Array U8 MB)
-      (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
-    IpEffect.hostNewState cfg owed
-      { limit := { tokens := 10#u64, last := 0#u64 }, payloadMax := (p4, p6)
-        v4Slice := arenas.addresses4.to_slice, v4Filled := a4_1
-        v4Back := fun s => Std.Array.from_slice arenas.addresses4 s
-        v6Slice := arenas.addresses6.to_slice, v6Filled := a6_1
-        v6Back := fun s => Std.Array.from_slice arenas.addresses6 s
-        rt4Slice := arenas.routes4.to_slice, rt4Filled := r4_1
-        rt4Back := fun s => Std.Array.from_slice arenas.routes4 s
-        rt6Slice := arenas.routes6.to_slice, rt6Filled := r6_1
-        rt6Back := fun s => Std.Array.from_slice arenas.routes6 s
-        pmtu4Read := arenas.path_mtu4.to_slice, pmtu6Read := arenas.path_mtu6.to_slice
-        pmtu4Slice := arenas.path_mtu4.to_slice, pmtu4Filled := pm4_1
-        pmtu4Back := fun s => Std.Array.from_slice arenas.path_mtu4 s
-        pmtu6Slice := arenas.path_mtu6.to_slice, pmtu6Filled := pm6_1
-        pmtu6Back := fun s => Std.Array.from_slice arenas.path_mtu6 s }
-  have hhost_eq : fictionet_layer_ip.Host.new mem
-      cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
-        (arenas.path_mtu4, arenas.path_mtu6) = ok h0 := by
-    rw [IpEffect.host_new_eq]
-    simp only [hlim_new, Std.bind_ok, cfg, hp]
-    change (do
-      let pmtu4Read ← ok arenas.path_mtu4.to_slice
-      let pmtu6Read ← ok arenas.path_mtu6.to_slice
-      let (s, b0) ← ok (arenas.addresses4.to_slice, fun s => Std.Array.from_slice arenas.addresses4 s)
-      let s1 ← core.slice.Slice.fill fictionet_layer_ip.Cidr4.Insts.CoreCloneClone s fictionet_layer_ip.NO_CIDR4
-      let (s2, b1) ← ok (arenas.addresses6.to_slice, fun s => Std.Array.from_slice arenas.addresses6 s)
-      let s3 ← core.slice.Slice.fill fictionet_layer_ip.Cidr6.Insts.CoreCloneClone s2 fictionet_layer_ip.NO_CIDR6
-      let (s4, b2) ← ok (arenas.routes4.to_slice, fun s => Std.Array.from_slice arenas.routes4 s)
-      let s5 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone s4 fictionet_layer_ip.routes.NO_ROUTE4
-      let (s6, b3) ← ok (arenas.routes6.to_slice, fun s => Std.Array.from_slice arenas.routes6 s)
-      let s7 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone s6 fictionet_layer_ip.routes.NO_ROUTE6
-      let (q4, b4) ← ok (arenas.path_mtu4.to_slice, fun s => Std.Array.from_slice arenas.path_mtu4 s)
-      let filled4 ← core.slice.Slice.fill fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone q4 fictionet_layer_ip.NO_PMTU4
-      let (q6, b5) ← ok (arenas.path_mtu6.to_slice, fun s => Std.Array.from_slice arenas.path_mtu6 s)
-      let filled6 ← core.slice.Slice.fill fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone q6 fictionet_layer_ip.NO_PMTU6
-      ok (IpEffect.hostNewState cfg owed
-        { limit := { tokens := 10#u64, last := 0#u64 }, payloadMax := (p4, p6)
-          v4Slice := s, v4Filled := s1, v4Back := b0
-          v6Slice := s2, v6Filled := s3, v6Back := b1
-          rt4Slice := s4, rt4Filled := s5, rt4Back := b2
-          rt6Slice := s6, rt6Filled := s7, rt6Back := b3
-          pmtu4Read, pmtu6Read
-          pmtu4Slice := q4, pmtu4Filled := filled4, pmtu4Back := b4
-          pmtu6Slice := q6, pmtu6Filled := filled6, pmtu6Back := b5 })) = ok h0
-    rw [Std.bind_ok, Std.bind_ok, bind_pair_ok rfl, hfill_a4, Std.bind_ok, bind_pair_ok rfl, hfill_a6, Std.bind_ok,
-      bind_pair_ok rfl, hfill_r4, Std.bind_ok, bind_pair_ok rfl, hfill_r6, Std.bind_ok,
-      bind_pair_ok rfl, hfill_pm4, Std.bind_ok, bind_pair_ok rfl, hfill_pm6, Std.bind_ok]
-  -- the reassembly table
-  have hlaws := (StackDriven.ipMem_laws (R := R) (MB := MB))
-  obtain ⟨r0, hr0⟩ := IpLayerReassemble.reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩
-    arenas.reassembly arenas.slots need (by omega) (by omega) (by rw [laid.slots, hlimSl]; decide)
-    ⟨arenas.slots.to_slice, rfl, by
-      simp only [arenas, StackEffect.stackIpArenas, laid.slots, hlimSl]
-      simp [Slice.length, Std.Array.to_slice]⟩
-    ⟨arenas.reassembly.to_slice, rfl, by
-      simp only [arenas, StackEffect.stackIpArenas, laid.slots, hlimSl]
-      have : (Std.Array.repeat R (0#u8 : U8)).to_slice.length = R.val := by
-        simp [Slice.length, Std.Array.to_slice]
-      rw [this, hdmv]
-      exact hfitR⟩
-    (IpLayerHost.hostOf cfg [] ⟨[], []⟩ [] [])
-  let ip0 : StackEffect.StackIp R MB :=
-    { host := { h0 with
-        path_mtu_entries := need.path_mtu_entries
-        address_limits := (need.addresses4, need.addresses6)
-        route_limits := (need.routes4, need.routes6) }
-      reasm := r0
-      deferred_at := core.num.U64.MAX
-      retry := none
-      failed_v6 := 0#u128 }
-  refine ⟨ip0, (p4, p6), ?_, hp, rfl⟩
+/-- The checks that `Ip::new` makes of the limits `ip_layer` asks for and of the arenas pass exactly when the arenas suit
+the MTU. -/
+theorem ip_checks_pass_iff {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) :
+    (do
+      let octets ← im.reassemblyRef.as_ref arenas.reassembly
+      let places ← im.messagesRef.as_ref arenas.messages
+      let limits ← ip_limits (Slice.len octets) (Slice.len places)
+      let valid ← memory.limits_valid limits mtu
+      let layout ← memory.layout limits
+      let fits ← memory.Arenas.fit im.mem arenas layout
+      ok (valid && fits)) = ok true ↔ ArenasSuit arenas mtu.val := by
+  obtain ⟨_, _, _, _, _, _, octets, places, limits, laid, valid, fits, suits⟩ := ip_checks arenas mtu
+  simp only [octets, places, limits, valid, laid, fits, Std.bind_ok, ok.injEq, Bool.and_eq_true, suits]
+
+/-- `ip_layer` always answers, and makes the layer exactly at an MTU of 68 octets or more that the arenas suit. -/
+theorem ip_layer_answers {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
+    ∃ made, ip_layer im.mem arenas mtu ipv4Key = ok made ∧ (made.isSome ↔ 68 ≤ mtu.val ∧ ArenasSuit arenas mtu.val) ∧
+      ∀ ip, made = some ip → payload_limits mtu = ok ip.host.payload_max := by
+  obtain ⟨_, _, _, _, valid, fits, octets, places, limits, laid, validRun, fitRun, suits⟩ := ip_checks arenas mtu
   unfold ip_layer
-  rw [hlimits, Std.bind_ok]
-  unfold fictionet_layer_ip.Config.new
-  simp only [Std.bind_ok]
-  change fictionet_layer_ip.Ip.new mem cfg limits arenas = ok (some ip0)
-  exact IpEffect.ip_new_of_run _ _ _ _ _
-    (.created hvalid lok.layoutCall hfit howed_eq hhost_eq hr0.ok_eq rfl rfl rfl rfl rfl settings)
+  simp only [octets, places, limits, Config.new, Std.bind_ok]
+  rw [← suits]
+  by_cases low : 68 ≤ mtu.val
+  swap
+  · exact ⟨none, IpLayerTop.new_none_below im.mem (Nat.lt_of_not_le low) _ _, by simp [low], fun _ no => nomatch no⟩
+  have settings := (configValid_eq mtu ipv4Key).trans
+    (congrArg ok (decide_eq_true (by unfold LINK_MTU_MIN; exact low)))
+  cases valid with
+  | false => exact ⟨none, IpLayerTop.new_none_invalid settings validRun, by simp, fun _ no => nomatch no⟩
+  | true =>
+  cases fits with
+  | false => exact ⟨none, IpLayerTop.new_none_unfit settings validRun laid fitRun, by simp, fun _ no => nomatch no⟩
+  | true =>
+    obtain ⟨_, _, payloads, _⟩ := payload_limits_bounds mtu (suits.mp ⟨rfl, rfl⟩).room.longest
+    obtain ⟨ip, new, payload⟩ := IpLayerTop.new_makes StackDriven.ipMem_laws settings validRun laid fitRun payloads
+    refine ⟨some ip, new, by simp [low], ?_⟩
+    rintro _ ⟨⟩
+    rw [payload]
+    exact payloads
 
 end StackDifftest

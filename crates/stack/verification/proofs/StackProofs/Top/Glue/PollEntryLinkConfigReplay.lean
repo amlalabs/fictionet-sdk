@@ -8,6 +8,7 @@ Lifts a direct Link command (`PollEntryLinkConfigDirect`) and the Link half of
 invariant, with the combinators of `PollEntryRoutesSpec`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_link fictionet_layer_ip
 open Machines Machines.Calls
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkLayerForm LinkDriven LinkEffect
@@ -111,12 +112,12 @@ theorem chain_outer_directLinkConfig_step {c₀ : _root_.Link.Calls.Config}
 /-- Lift the full 5-stage Link half of native `Stack.configure` across the nested four-layer
 `ChainInv` under its exact weakest clock premise (`addrs6Len = 0#usize ∨ self.last_now = self.link.now`),
 leaving `H_outer` unchanged. -/
-theorem chain_outer_stack_configure_link_step {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
+theorem chain_outer_stack_configure_link_step {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
     {state : layer.Chain
       (layer.Chain lm.State L₂ Rq₂ (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal)
       U Rq₃ Rq₂ fictionet_interface_datagrams.SendRefusal}
-    {self out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {H_outer : List (Ev (fictionet_interface_frames.Wire (Slice U8)) Ab'' Rq₃ Ur₃
       fictionet_interface_frames.Device fictionet_interface_frames.Device Q₃ A₃
@@ -126,7 +127,7 @@ theorem chain_outer_stack_configure_link_step {R MB : Usize} {c₀ : _root_.Link
       (Unlessoned ci ai (ChainInv lm.takes up
         (fun s h => ∃ g, LinkConfigRel c₀ s g h) I₂))
       upperInv state H_outer)
-    (hcfg : Stack.configure lm.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
     (hClock : addrs6Len = 0#usize ∨ self.last_now = self.link.now) :
     ChainInv netTakes transTakes
       (Unlessoned ci ai (ChainInv lm.takes up

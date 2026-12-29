@@ -76,7 +76,7 @@ inductive AskedFor (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) 
     (len : Nat) : Prop where
   | short (most : len ≤ 310)
   | ip {s m unit after} (point : LoopPoint p start m₀ read s m)
-      (ready : (ipTakes p.R p.MB).LayerInst.prepare s.ifaceState.stack.ip s.ifaceState.stack.last_now =
+      (ready : (ipTakes p.ip).LayerInst.prepare s.ifaceState.stack.ip s.ifaceState.stack.last_now =
         ok (some unit, after)) (long : 296 < unit.len.val)
   | tcp {s m unit after} (point : LoopPoint p start m₀ read s m)
       (ready : (StackHeadlineJoin.tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare
@@ -134,17 +134,17 @@ variable {p : PublicProfile} {start before : p.recording.State} {m₀ m : Public
   {now : time.Instant} {went : iface.Went}
 
 /-- An IP header has at most 40 octets. -/
-private theorem ip_header_short {s : stackOn! p.link p.R p.MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem ip_header_short {s : stackOn! p.link p.ip} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    (ran : tx.Stack.tx_ip_header p.link.mem s request = ok (.Now header)) : header.len.val ≤ 40 := by
+    (ran : tx.Stack.tx_ip_header p.link.mem p.ip.mem s request = ok (.Now header)) : header.len.val ≤ 40 := by
   obtain ⟨_, headed⟩ := StackGlue.tx_ip_header_now_inv ran
   obtain ⟨_, ready, same⟩ := Library.bind_ok_inv headed
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj same
   exact (IpLayerPads.header_shape _ s.ip request header ready).1
 
-private theorem lower_step_asked {stack : stackOn! p.link p.R p.MB} {dev : p.recording.D}
+private theorem lower_step_asked {stack : stackOn! p.link p.ip} {dev : p.recording.D}
     (at_ : ∃ m, LoopPoint p.recording start m₀ read before m ∧ AllAskedFor p.recording start m₀ read before.dev.2)
-    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.recording.driver before.ifaceState.stack now before.dev =
+    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.recording.driver before.ifaceState.stack now before.dev =
       ok (went, stack, dev)) :
     ∃ m, LoopPoint p.recording start m₀ read ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m ∧
       AllAskedFor p.recording start m₀ read dev.2 := by
@@ -221,7 +221,7 @@ private abbrev AtTurn (start : p.recording.State) (m₀ : PublicModel p.recordin
 
 private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
+    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran
@@ -271,7 +271,7 @@ private theorem tcp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : 
 
 private theorem udp_step_asked {isIp : Bool} {after : p.recording.State} (at_ : AtTurn start m₀ read before)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
+    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.recording.driver p.tcp p.udp before.ifaceState now before.dev
       before.sockets = ok (went, after.toTuple)) : AtTurn start m₀ read after := by
   obtain ⟨m, cur, ready, asks⟩ := at_
   obtain ⟨next, cur', ⟨-, ready'⟩, -⟩ := cur.ran

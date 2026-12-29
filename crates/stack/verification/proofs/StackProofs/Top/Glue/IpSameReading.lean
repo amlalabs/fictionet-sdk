@@ -13,6 +13,7 @@ gives one of them through its statement in `IpLayer/Top/HostView.lean` (`SameSet
 `SameFitted.of`). The lemmas at the end say what the agreement is for the stack's own tables. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open StackEffect.Tx (ipMem)
 
@@ -22,54 +23,54 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What the stack's IP reads as: its four tables are arrays. -/
-def ipHostView (host : StackIpHost R MB) : IpHostView :=
+def ipHostView (host : StackIpHost im) : IpHostView :=
   tablesView host host.v4.to_slice host.v6.to_slice host.routes4.to_slice host.routes6.to_slice
 
-theorem ip_reads (ip : StackDriven.IpState R MB) : IpReads (ipMem R MB) ip (ipHostView ip.host) :=
+theorem ip_reads (ip : StackDriven.IpState im) : IpReads (ipMem im) ip (ipHostView ip.host) :=
   IpReads.of_tables rfl rfl rfl rfl
 
 /-- `next` reads as `ip` in all that only a configuration and the setters decide. -/
-def SameSettled (ip next : StackDriven.IpState R MB) : Prop := (ipHostView ip.host).Settled (ipHostView next.host)
+def SameSettled (ip next : StackDriven.IpState im) : Prop := (ipHostView ip.host).Settled (ipHostView next.host)
 
 /-- `SameSettled`, and the same left of the rate limit of IPv4 error messages. -/
-def SameFitted (ip next : StackDriven.IpState R MB) : Prop := (ipHostView ip.host).Fitted (ipHostView next.host)
+def SameFitted (ip next : StackDriven.IpState im) : Prop := (ipHostView ip.host).Fitted (ipHostView next.host)
 
-theorem SameSettled.refl (ip : StackDriven.IpState R MB) : SameSettled ip ip := IpHostView.Settled.refl _
+theorem SameSettled.refl (ip : StackDriven.IpState im) : SameSettled ip ip := IpHostView.Settled.refl _
 
-theorem SameSettled.trans {a b c : StackDriven.IpState R MB} (first : SameSettled a b) (second : SameSettled b c) :
+theorem SameSettled.trans {a b c : StackDriven.IpState im} (first : SameSettled a b) (second : SameSettled b c) :
     SameSettled a c := IpHostView.Settled.trans first second
 
-theorem SameFitted.refl (ip : StackDriven.IpState R MB) : SameFitted ip ip := IpHostView.Fitted.refl _
+theorem SameFitted.refl (ip : StackDriven.IpState im) : SameFitted ip ip := IpHostView.Fitted.refl _
 
-theorem SameFitted.trans {a b c : StackDriven.IpState R MB} (first : SameFitted a b) (second : SameFitted b c) :
+theorem SameFitted.trans {a b c : StackDriven.IpState im} (first : SameFitted a b) (second : SameFitted b c) :
     SameFitted a c := IpHostView.Fitted.trans first second
 
-theorem SameFitted.settled {ip next : StackDriven.IpState R MB} (same : SameFitted ip next) : SameSettled ip next :=
+theorem SameFitted.settled {ip next : StackDriven.IpState im} (same : SameFitted ip next) : SameSettled ip next :=
   IpHostView.Fitted.settled same
 
 /-- What a call of IP keeps of its reading holds between the readings of the stack's two IP values. -/
-theorem kept_of {kept : IpHostView → IpHostView → Prop} {ip next : StackDriven.IpState R MB}
-    (keeps : Keeps kept (ipMem R MB) ip next) : kept (ipHostView ip.host) (ipHostView next.host) := by
+theorem kept_of {kept : IpHostView → IpHostView → Prop} {ip next : StackDriven.IpState im}
+    (keeps : Keeps kept (ipMem im) ip next) : kept (ipHostView ip.host) (ipHostView next.host) := by
   obtain ⟨after, read, held⟩ := keeps _ (ip_reads ip)
   cases read.unique (ip_reads next)
   exact held
 
-theorem SameSettled.of {ip next : StackDriven.IpState R MB} (keeps : Keeps IpHostView.Settled (ipMem R MB) ip next) :
+theorem SameSettled.of {ip next : StackDriven.IpState im} (keeps : Keeps IpHostView.Settled (ipMem im) ip next) :
     SameSettled ip next := kept_of keeps
 
-theorem SameFitted.of {ip next : StackDriven.IpState R MB} (keeps : Keeps IpHostView.Fitted (ipMem R MB) ip next) :
+theorem SameFitted.of {ip next : StackDriven.IpState im} (keeps : Keeps IpHostView.Fitted (ipMem im) ip next) :
     SameFitted ip next := kept_of keeps
 
 /-- A step that leaves every reading. -/
-theorem SameFitted.of_reads {ip next : StackDriven.IpState R MB}
-    (reads : ∀ view, IpReads (ipMem R MB) ip view → IpReads (ipMem R MB) next view) : SameFitted ip next :=
+theorem SameFitted.of_reads {ip next : StackDriven.IpState im}
+    (reads : ∀ view, IpReads (ipMem im) ip view → IpReads (ipMem im) next view) : SameFitted ip next :=
   .of (Keeps.of_reads IpHostView.Fitted.refl reads)
 
 /-- Two IP values with one host read the same. -/
-theorem SameFitted.of_host {ip next : StackDriven.IpState R MB} (same : next.host = ip.host) : SameFitted ip next := by
+theorem SameFitted.of_host {ip next : StackDriven.IpState im} (same : next.host = ip.host) : SameFitted ip next := by
   unfold SameFitted
   rw [same]
   exact .refl _
@@ -77,58 +78,58 @@ theorem SameFitted.of_host {ip next : StackDriven.IpState R MB} (same : next.hos
 /-! ## What the agreement is for the stack's tables -/
 
 /-- How many addresses and how many routes of each family IP has places for. -/
-def tableLimits (host : StackIpHost R MB) := (host.address_limits, host.route_limits)
+def tableLimits (host : StackIpHost im) := (host.address_limits, host.route_limits)
 
-theorem address_limits_eq {host after : StackIpHost R MB} (same : tableLimits after = tableLimits host) :
+theorem address_limits_eq {host after : StackIpHost im} (same : tableLimits after = tableLimits host) :
     after.address_limits = host.address_limits :=
   congrArg Prod.fst same
 
 /-- What the program set of IP and no protocol event writes: the groups joined, how many they are, and
 `any_ip`. -/
-def programSet (host : StackIpHost R MB) :=
+def programSet (host : StackIpHost im) :=
   ((ipHostView host).groups4, (ipHostView host).groups6, (ipHostView host).groupCount, host.config.any_ip)
 
-theorem SameSettled.routeLens {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.routeLens {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     next.host.routes4_len = ip.host.routes4_len ∧ next.host.routes6_len = ip.host.routes6_len := by
   have count := Prod.mk.inj same.routeCount
   exact ⟨UScalar.eq_of_val_eq count.1, UScalar.eq_of_val_eq count.2⟩
 
-theorem SameSettled.liveRoutes4_eq {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.liveRoutes4_eq {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     liveRoutes4 next = liveRoutes4 ip := by
   simpa [ipHostView, tablesView, liveRoutes4] using IpHostView.Settled.routes4 same
 
-theorem SameSettled.liveRoutes6_eq {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.liveRoutes6_eq {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     liveRoutes6 next = liveRoutes6 ip := by
   simpa [ipHostView, tablesView, liveRoutes6] using IpHostView.Settled.routes6 same
 
-theorem SameSettled.liveTables_eq {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.liveTables_eq {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     liveTables next = liveTables ip :=
   Prod.ext same.liveRoutes4_eq same.liveRoutes6_eq
 
-theorem SameSettled.anyIp {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.anyIp {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     next.host.config.any_ip = ip.host.config.any_ip := IpHostView.Settled.anyIp same
 
-theorem SameSettled.mtu {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.mtu {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     next.host.config.mtu = ip.host.config.mtu := IpHostView.Settled.mtu same
 
-theorem SameSettled.six {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.six {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     next.host.six.len = ip.host.six.len := UScalar.eq_of_val_eq same.configured6
 
-theorem SameSettled.limits {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.limits {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     tableLimits next.host = tableLimits ip.host := by
   have routes := Prod.mk.inj same.routeRoom
   have addresses := Prod.mk.inj same.addressRoom
   exact Prod.ext (Prod.ext (UScalar.eq_of_val_eq addresses.1) (UScalar.eq_of_val_eq addresses.2))
     (Prod.ext (UScalar.eq_of_val_eq routes.1) (UScalar.eq_of_val_eq routes.2))
 
-theorem SameSettled.routeLimits {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.routeLimits {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     next.host.route_limits = ip.host.route_limits := congrArg Prod.snd same.limits
 
-theorem SameSettled.programSet_eq {ip next : StackDriven.IpState R MB} (same : SameSettled ip next) :
+theorem SameSettled.programSet_eq {ip next : StackDriven.IpState im} (same : SameSettled ip next) :
     programSet next.host = programSet ip.host :=
   Prod.ext same.groups4 (Prod.ext same.groups6 (Prod.ext same.groupCount (IpHostView.Settled.anyIp same)))
 
-theorem SameFitted.limit4_eq {ip next : StackDriven.IpState R MB} (same : SameFitted ip next) :
+theorem SameFitted.limit4_eq {ip next : StackDriven.IpState im} (same : SameFitted ip next) :
     next.host.limit4 = ip.host.limit4 := by
   have left : next.host.limit4.tokens.val = ip.host.limit4.tokens.val ∧
       next.host.limit4.last.val = ip.host.limit4.last.val := Prod.mk.inj same.errors4
@@ -141,7 +142,7 @@ theorem SameFitted.limit4_eq {ip next : StackDriven.IpState R MB} (same : SameFi
   rfl
 
 /-- The installed routes are those of the applied addressing after a step that keeps the reading. -/
-theorem InstalledRoutesFrom.of_same {before after : ifaceOn! lm R MB} {applied : iface.Addressing}
+theorem InstalledRoutesFrom.of_same {before after : ifaceOn! lm im} {applied : iface.Addressing}
     (installed : InstalledRoutesFrom before applied) (keep : SameSettled before.stack.ip after.stack.ip) :
     InstalledRoutesFrom after applied := by
   obtain ⟨count4, count6⟩ := keep.routeLens

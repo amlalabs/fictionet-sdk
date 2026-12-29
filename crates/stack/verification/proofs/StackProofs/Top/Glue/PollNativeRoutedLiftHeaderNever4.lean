@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftHeader4Selected
 refused native event on the same state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -15,14 +16,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- An IPv4 header refused for its route or its size is one routed refusal under
 the row the host selected, at any event clock. -/
 theorem ipNativeRoutedInv_header_never4_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
@@ -30,7 +31,7 @@ theorem ipNativeRoutedInv_header_never4_selected
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) (t : Nat) :
     ∃ selected, NativeNever4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq s.host.now why selected ∧
       IpEvolvedStep c₀ st (sendEv
@@ -84,7 +85,7 @@ event on the same state: the request from above and the native refusal up. Only
 theorem ipNativeRoutedInv_header_never4_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
@@ -92,7 +93,7 @@ theorem ipNativeRoutedInv_header_never4_event
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) :
     ∃ e : IpEvolvedEv, IpEvolvedStep c₀ st e st ∧ (∀ i, RoutedIds c₀ st i (.evolved e) st i) ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧

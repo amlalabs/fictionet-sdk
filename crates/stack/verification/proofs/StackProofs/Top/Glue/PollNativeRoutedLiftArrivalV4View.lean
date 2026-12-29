@@ -18,6 +18,7 @@ that step at a local routed state and puts its event in front of the arrival's o
 -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -30,11 +31,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A delivery of `host` the upper layer can hand back to IPv4 in the call at `now`. -/
 def V4Returnable (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (host : StackDifftest.StackHost R MB) (now : U64) (u : V4Up) : Prop :=
+    (host : StackDifftest.StackHost im) (now : U64) (u : V4Up) : Prop :=
   (∃ pr err, u = .Upward (.Error pr err)) ∨
   ∃ pr dg, u = .Upward (.Transport pr dg) ∧ 0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4 ∧
     HandedUp4 c e4 e6 g4 g6 host now (wire dg.packet.val)
@@ -56,9 +57,9 @@ theorem SentBy4.of_whole {p : List UInt8} {pr : U8} {dg : fictionet_interface_da
 /-- The exact result of one native IPv4 arrival at a local routed state. -/
 inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState) (t : Nat) (now : U64)
+    (s : StackDriven.IpState im) (st : IpEvolvedState) (t : Nat) (now : U64)
     (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
-    layer.Arrival V4Up fictionet_interface_packets.Taken → StackDriven.IpState R MB → Prop
+    layer.Arrival V4Up fictionet_interface_packets.Taken → StackDriven.IpState im → Prop
   | done {s' es q} (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
       (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
@@ -70,7 +71,7 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link (.Up u) s'
   | waiting {s' es q}
       (control : st.ControlOnlyAt c₀ s'.host.now.val (.input (.ipv4 (wire p.val) (castOf link))))
-      (left : LeftOwed (ipMem R MB) s.host (callNow now))
+      (left : LeftOwed (ipMem im) s.host (callNow now))
       (full : s'.host.icmp.count.val ≤ s'.host.icmp.len.val)
       (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t es (hostIds s'.host) q)
       (obs : RoutedV4Obs c₀ es [] [] []) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q) :
@@ -83,10 +84,10 @@ inductive RoutedV4Arrival (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 
 /-- What an arrival at `now` does, over any state relation. -/
 def V4ArrivesOn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
-    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
-  let m := ipTakes R MB
+  let m := ipTakes im
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
     ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
@@ -111,12 +112,12 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : Addresses
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) (counts : Prop)
     (l₀ : List IpNativeRoutedEv)
-    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
-    (Reads : StackDriven.IpState R MB → Prop) : Prop where
+    (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop)
+    (Reads : StackDriven.IpState im → Prop) : Prop where
   arrive : ∀ {a now p link a' b}, Reads a →
-    (ipTakes R MB).arrive a now (.Packet (.Ipv4 p link)) = ok (a', b) → Reads b
-  refused : ∀ {a now why b}, Reads a → (ipTakes R MB).refused a now why = ok b → Reads b
-  release : ∀ {a now o b}, Reads a → (ipTakes R MB).HoldsInst.release a now o = ok b → Reads b
+    (ipTakes im).arrive a now (.Packet (.Ipv4 p link)) = ok (a', b) → Reads b
+  refused : ∀ {a now why b}, Reads a → (ipTakes im).refused a now why = ok b → Reads b
+  release : ∀ {a now o b}, Reads a → (ipTakes im).HoldsInst.release a now o = ok b → Reads b
   close : ∀ {a q l h}, Reads a →
     RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q →
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (hostIds a.host) l { st with q := q } →
@@ -148,8 +149,8 @@ section
 variable {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {st : IpEvolvedState} {counts : Prop}
-  {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
-  {Reads : StackDriven.IpState R MB → Prop}
+  {Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop}
+  {Reads : StackDriven.IpState im → Prop}
   {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {i i' : Whole.Ids4} {t : Nat} {q q' : Whole.State}
   {limit limit' : icmp.Limit} {redirect redirect' : Option (U32 × U32 × U8 × U32)}
   {below : List Whole.Below} {above : List Whole.FromTransport} {up : List Whole.Up}
@@ -250,13 +251,13 @@ theorem routed_onTime_of_own {evD : IpNativeRoutedEv}
   · simpa [List.append_assoc] using finished
 
 /-- A returned call only reads the base of its state. -/
-theorem RoutedV4Returned.rebase {b : StackDriven.IpState R MB} {q0 : Whole.State}
+theorem RoutedV4Returned.rebase {b : StackDriven.IpState im} {q0 : Whole.State}
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 { st with q := q0 } limit i t q above up b es q') :
     RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st limit i t q above up b es q' :=
   ⟨returned.suffix, returned.obs, returned.ready, returned.counted, returned.answered⟩
 
 /-- Read one returned call back on the relation, on time. -/
-theorem RoutedV4Returned.reached {b : StackDriven.IpState R MB}
+theorem RoutedV4Returned.reached {b : StackDriven.IpState im}
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st counts l₀ Rel Reads)
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h limit redirect i q) (le : i.now ≤ t)
@@ -280,16 +281,16 @@ theorem RoutedV4Returned.reached {b : StackDriven.IpState R MB}
       returned.suffix.at_call⟩
 
 /-- A local native arrival is the full arrival clause on the relation. -/
-theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
+theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState im}
     {now : U64} {p : Slice U8} {link : fictionet_interface_packets.LinkCast}
     {a : layer.Arrival V4Up fictionet_interface_packets.Taken}
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st counts l₀ Rel Reads)
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (before : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q)
     (reads : Reads s)
     (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st counts l₀ l h s.host.limit4 (redirOf s.host) (hostIds s.host) q)
-    (waits : LeftOwed (ipMem R MB) s.host (callNow now) →
-      OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
-    (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s'))
+    (waits : LeftOwed (ipMem im) s.host (callNow now) →
+      OwesPrepare (ipTakes im) s now ∨ HeldBack (ipTakes im) s now)
+    (run : (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s'))
     (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s { st with q := q }
       (max (callTime now) s.host.now.val) now p link a s') :
     V4ArrivesOn c₀ e4₀ g4 g6 six₀ Rel s l h now (.Packet (.Ipv4 p link)) := by
@@ -317,7 +318,7 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
       (hops : DefaultHops4 c₀ l { st with q := q }) :=
     And.intro (before.no_redirect hops.stored suffix.runs (obs.sends_nothing (by simp) suffix.keepsSix) plain ready rfl unset)
       (suffix.answered.hops4 obs.none_back plain (suffix.fits small) hops)
-  have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State}
+  have owedWire {b : StackDriven.IpState im} {q' : Whole.State}
       (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
       ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
     ready.inv.owedFits base.mtu
@@ -375,11 +376,11 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
     rw [clock']
     have atCall : max (callTime now) s'.host.now.val = t :=
       clockAfter next.latest (suffix.after_le le) (Nat.le_max_left _ _) (suffix.clock.imp (·.1) (·.1))
-    have finish {b' es' q'' above} (call : (ipTakes R MB).refused s' now why = ok b')
+    have finish {b' es' q'' above} (call : (ipTakes im).refused s' now why = ok b')
         (readWhy : V4RefusalRead why above)
         (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s'.host.limit4 (hostIds s'.host) t q1 above
           [] b' es' q'') :
-        ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
+        ∃ s'' es', (ipTakes im).refused s' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below (.Packet (.Ipv4 p link)) :: answer (.Up u) ++ [.above (.refusal why)]) ∧
           r.At t es' ∧ OnTime r (l ++ es) es' t t := by
       exact ⟨b', es', call, returned.reached view base next (suffix.after_le le) small (view.refused reads' call)
@@ -468,8 +469,8 @@ theorem RoutedV4Arrival.arrives {s s' : StackDriven.IpState R MB}
 end
 
 /-- `Host.set_now` changes only the clock and the two route caches. -/
-theorem set_now_clock_and_caches {h h' : StackDifftest.StackHost R MB} {now : U64}
-    (hs : Host.set_now (ipMem R MB) h now = ok h') :
+theorem set_now_clock_and_caches {h h' : StackDifftest.StackHost im} {now : U64}
+    (hs : Host.set_now (ipMem im) h now = ok h') :
     h' = { h with
       now := h'.now
       last4 := h'.last4
@@ -480,13 +481,13 @@ theorem set_now_clock_and_caches {h h' : StackDifftest.StackHost R MB} {now : U6
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; rfl)
 
 /-- The native IPv4 arrival: with IPv4 routes it first sets the clock, then reads the packet. -/
-theorem routed_v4_call {s : StackDriven.IpState R MB} {hE : StackDifftest.StackHost R MB} {now : U64}
+theorem routed_v4_call {s : StackDriven.IpState im} {hE : StackDifftest.StackHost im} {now : U64}
     {p : Slice U8} {link : fictionet_interface_packets.LinkCast}
-    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
-    (entered : (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState im}
+    (entered : (if s.host.routes4_len != 0#usize then Host.set_now (ipMem im) s.host (callNow now)
       else ok s.host) = ok hE)
-    (run : v4.arrive (ipMem R MB) { s with host := hE } (callNow now) link p = ok (a, s')) :
-    (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
+    (run : v4.arrive (ipMem im) { s with host := hE } (callNow now) link p = ok (a, s')) :
+    (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
@@ -500,18 +501,18 @@ spec runs as one `.age` event at that clock. -/
 theorem routed_v4_enter
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) (now : U64) :
-    ∃ (hE : StackDifftest.StackHost R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
-      (if s.host.routes4_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now)
+    ∃ (hE : StackDifftest.StackHost im) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
+      (if s.host.routes4_len != 0#usize then Host.set_now (ipMem im) s.host (callNow now)
         else ok s.host) = ok hE ∧
       RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := hE } q1 ∧
       q1.reasm = st.q.reasm ∧
       RoutedV4Suffix c₀ st (hostIds s.host) (max (callTime now) s.host.now.val) pre (hostIds hE) q1 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧
       max (callTime now) hE.now.val = max (callTime now) s.host.now.val ∧
-      (LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)) ∧
+      (LeftOwed (ipMem im) hE (callNow now) → LeftOwed (ipMem im) s.host (callNow now)) ∧
       (r4 = [] ∨ (callNow now).val ≤ hE.now.val) := by
   by_cases empty : s.host.routes4_len = 0#usize
   · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id,
@@ -527,7 +528,7 @@ theorem routed_v4_enter
     obtain ⟨k4, k6, q1, step, inv1, shape⟩ :=
       inv0.age_step (max (callTime now) s.host.now.val) (by rw [ready.aged]; exact Nat.le_max_right _ _)
         (by show _ ≤ h0.now.val; rw [clock])
-    have redirect : redirOf ({ s with host := h0 } : StackDriven.IpState R MB).host = redirOf s.host := redirect0
+    have redirect : redirOf ({ s with host := h0 } : StackDriven.IpState im).host = redirOf s.host := redirect0
     have ready1 : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := h0 } q1 :=
       { inv := inv1
         v6_entries := by rw [shape]; exact ready.v6_entries
@@ -552,7 +553,7 @@ theorem routed_v4_enter
 theorem RoutedV4HeldRead.any_q
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q q' : Whole.State} {t : Nat} {now : U64}
+    {s : StackDriven.IpState im} {st : IpEvolvedState} {q q' : Whole.State} {t : Nat} {now : U64}
     {u : V4Up} {up : Whole.Up}
     (read : RoutedV4HeldRead c₀ c e4 e6 r4 r6 g4 g6 s { st with q := q' } q t now u up) :
     RoutedV4HeldRead c₀ c e4 e6 r4 r6 g4 g6 s st q t now u up where
@@ -575,13 +576,13 @@ events in front. -/
 theorem RoutedV4Arrival.entered
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState} {hE : StackDifftest.StackHost R MB}
+    {s : StackDriven.IpState im} {st : IpEvolvedState} {hE : StackDifftest.StackHost im}
     {q1 : Whole.State} {pre : List IpNativeRoutedEv} {t : Nat} {now : U64} {p : Slice U8}
     {link : fictionet_interface_packets.LinkCast}
-    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState R MB}
+    {a : layer.Arrival V4Up fictionet_interface_packets.Taken} {s' : StackDriven.IpState im}
     (suffix : RoutedV4Suffix c₀ st (hostIds s.host) t pre (hostIds hE) q1)
     (obs : RoutedV4Obs c₀ pre [] [] [])
-    (left : LeftOwed (ipMem R MB) hE (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now))
+    (left : LeftOwed (ipMem im) hE (callNow now) → LeftOwed (ipMem im) s.host (callNow now))
     (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 { s with host := hE } { st with q := q1 } t now p link a s') :
     RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link a s' := by
   cases arrival with

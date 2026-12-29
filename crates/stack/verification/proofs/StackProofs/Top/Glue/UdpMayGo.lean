@@ -12,6 +12,7 @@ import UdpLayer.Top.BootstrapSend
 remote (`udpWay`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -20,27 +21,27 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- Whether the stack has a way from `source` to `remote`: the last datagram went there, or `reaches` finds one. -/
-def udpWay {R MB : Usize} (st : stackOn! lm R MB) (source remote : addresses.Address) : Result Bool := do
-  let went ← Stack.went lm.mem st remote
-  if went then ok true else Stack.reaches lm.mem st source remote
+def udpWay {im : IpMemory} (st : stackOn! lm im) (source remote : addresses.Address) : Result Bool := do
+  let went ← Stack.went lm.mem im.mem st remote
+  if went then ok true else Stack.reaches lm.mem im.mem st source remote
 
 /-- Whether a datagram to `remote` with the source and the check `ends` may go, from a socket with the permission
 `bootstrap`. -/
-def udpMayGo {R MB : Usize} (st : stackOn! lm R MB) (bootstrap : Bootstrap)
+def udpMayGo {im : IpMemory} (st : stackOn! lm im) (bootstrap : Bootstrap)
     (remote : addresses.Address) (ends : addresses.Address × SourceCheck) : Result Bool :=
   match ends.2 with
   | .Unspecified => bootstrap_send bootstrap ends.1 remote
   | _ => do
-    let unheld ← sockets.udp_calls.unheld lm.mem st ends.1
+    let unheld ← sockets.udp_calls.unheld lm.mem im.mem st ends.1
     if unheld then ok false else udpWay st ends.1 remote
 
-variable {R MB : Usize} {st : stackOn! lm R MB} {bootstrap : Bootstrap}
+variable {im : IpMemory} {st : stackOn! lm im} {bootstrap : Bootstrap}
   {remote : addresses.Address} {ends : addresses.Address × SourceCheck}
 
 /-- `went` returns: there is a way when the last datagram went there, and `reaches` judges the rest. -/
 private theorem udpWay_cases (source : addresses.Address) :
-    udpWay st source remote = ok true ∨ udpWay st source remote = Stack.reaches lm.mem st source remote := by
-  have ⟨went, run⟩ : ∃ went, Stack.went lm.mem st remote = ok went := by
+    udpWay st source remote = ok true ∨ udpWay st source remote = Stack.reaches lm.mem im.mem st source remote := by
+  have ⟨went, run⟩ : ∃ went, Stack.went lm.mem im.mem st remote = ok went := by
     unfold Stack.went
     cases remote <;> simp only [lift, Std.bind_ok]
     exacts [IpLayerTop.went4_returns .., IpLayerTop.went6_returns ..]
@@ -53,7 +54,7 @@ private theorem udpMayGo_zero (zero : ends.2 = .Unspecified) :
 
 /-- Any other source is judged by the stack's addresses, and then by the ways it has. -/
 private theorem udpMayGo_named (named : ends.2 ≠ .Unspecified) : udpMayGo st bootstrap remote ends = (do
-    let unheld ← sockets.udp_calls.unheld lm.mem st ends.1
+    let unheld ← sockets.udp_calls.unheld lm.mem im.mem st ends.1
     if unheld then ok false else udpWay st ends.1 remote) := by
   unfold udpMayGo
   split
@@ -61,7 +62,7 @@ private theorem udpMayGo_named (named : ends.2 ≠ .Unspecified) : udpMayGo st b
   · rfl
 
 theorem udpMayGo_of_reaches (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true)
-    (reaches : Stack.reaches lm.mem st ends.1 remote = ok true) : udpMayGo st bootstrap remote ends = ok true := by
+    (reaches : Stack.reaches lm.mem im.mem st ends.1 remote = ok true) : udpMayGo st bootstrap remote ends = ok true := by
   rw [udpMayGo_named named, unheld_of_udpStackHolds holds, Std.bind_ok]
   exact (udpWay_cases ends.1).elim id (·.trans reaches)
 
@@ -88,7 +89,7 @@ theorem udpMayGo_boots (goes : udpMayGo st bootstrap remote ends = ok true) (zer
 and has no way from. -/
 theorem udpMayGo_refused (refused : udpMayGo st bootstrap remote ends = ok false) :
     ends.2 = .Unspecified ∨ UdpSourceUnheld st ends.1 ∨
-      udpStackHolds st ends.1 = true ∧ Stack.reaches lm.mem st ends.1 remote = ok false := by
+      udpStackHolds st ends.1 = true ∧ Stack.reaches lm.mem im.mem st ends.1 remote = ok false := by
   by_cases zero : ends.2 = .Unspecified
   · exact .inl zero
   rw [udpMayGo_named zero] at refused
@@ -99,8 +100,8 @@ theorem udpMayGo_refused (refused : udpMayGo st bootstrap remote ends = ok false
     refine .inr (.inr ⟨udpStackHolds_of_unheld judged, ?_⟩)
     exact (udpWay_cases ends.1).elim (fun way => nomatch Library.ok_inj (way.symm.trans refused)) (·.symm.trans refused)
 
-theorem udpMayGo_returns (source : ∃ u, sockets.udp_calls.unheld lm.mem st ends.1 = ok u)
-    (way : ∃ reaches, Stack.reaches lm.mem st ends.1 remote = ok reaches) :
+theorem udpMayGo_returns (source : ∃ u, sockets.udp_calls.unheld lm.mem im.mem st ends.1 = ok u)
+    (way : ∃ reaches, Stack.reaches lm.mem im.mem st ends.1 remote = ok reaches) :
     ∃ goes, udpMayGo st bootstrap remote ends = ok goes := by
   by_cases zero : ends.2 = .Unspecified
   · exact ⟨_, udpMayGo_zero zero⟩

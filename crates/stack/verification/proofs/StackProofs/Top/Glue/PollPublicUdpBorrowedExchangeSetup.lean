@@ -8,13 +8,11 @@ import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollOwnedUdpNativeAdd
 import StackProofs.Effect.AddUdpRow
 import StackProofs.Effect.Stack.SocketSetNew
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Borrowed-storage UDP standard-arena pair setup and omitted-poll check
 
 Constructs the 2-row borrowed-slice `SocketSet` (`borrowTcpSocketsMemory`,
-`borrowUdpSocketsMemory .Off`) at the standard 1500-byte MTU arenas
-(`R = 7172#usize, MB = standardMessages`), executes actual `add_udp` x 2,
+`borrowUdpSocketsMemory .Off`) at an MTU of 1500 octets, executes actual `add_udp` x 2,
 `UdpSockets.bind` x 2, and `UdpSockets.send_slice` with any nonempty payload
 (`0 < data.length ≤ 1452`), and proves `WouldBlock` on both handles when
 `InterfaceOf.poll` is omitted. -/

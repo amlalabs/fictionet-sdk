@@ -4,6 +4,7 @@ import UdpLayer.Top.Form.Configured
 /-! The settings one sync gives UDP: the stack's sources, addresses and sizes. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop
 
 set_option autoImplicit false
@@ -14,7 +15,7 @@ namespace StackGlue.Poll
 
 /-- Source and address fields that the native synchronization installs.
 The receive capacity and other fixed UDP settings come from the live relation. -/
-def nativeUdpSourceTarget {R MB : Usize} (st : stackOn! lm R MB) (live : Cfg) : Cfg :=
+def nativeUdpSourceTarget {im : IpMemory} (st : stackOn! lm im) (live : Cfg) : Cfg :=
   let addresses := addressListsOf st.addresses
   { live with
     s4 := UdpEffect.source4Of st.sources.1 addresses
@@ -24,7 +25,7 @@ def nativeUdpSourceTarget {R MB : Usize} (st : stackOn! lm R MB) (live : Cfg) : 
 /-- The native writeback supplies the new address validity, and the old relation
 supplies the unchanged receive capacity. -/
 theorem StackUdpSourcesValid.targetCfgOk
-    {R MB : Usize} {st : stackOn! lm R MB} (valid : StackUdpSourcesValid st)
+    {im : IpMemory} {st : stackOn! lm im} (valid : StackUdpSourcesValid st)
     {live : Cfg} (capacity : Udp.Host.minReceiveBuffer false ≤ live.cap) :
     CfgOk (nativeUdpSourceTarget st live) := by
   have primary := (valid.toCfgOk live.cap live.slotCount live.ephemeralKey live.boot capacity).1

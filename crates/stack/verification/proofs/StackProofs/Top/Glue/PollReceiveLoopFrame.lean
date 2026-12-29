@@ -11,6 +11,7 @@ import StackProofs.Effect.Stack.SyncLinkDue
 /-! # The socket set as the upper layer of a delivery, and what a delivery keeps -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -19,7 +20,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-- The translated `Upper` instance on the typed `SocketSet`. -/
@@ -39,8 +40,8 @@ abbrev socketTransports
 
 /-- `Stack.deliver_frame` keeps `last_now`, `turn`, and `link.medium` for any `Upper`. -/
 theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
-    {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem upper st u frame = ok (st', u')) :
+    {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem upper st u frame = ok (st', u')) :
     st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.link.medium = st.link.medium := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, l⟩, hlink, run⟩ := Library.bind_ok_inv run

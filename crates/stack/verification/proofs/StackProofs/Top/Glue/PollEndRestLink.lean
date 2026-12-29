@@ -20,6 +20,7 @@ Neighbor Discovery is due at the clock of the stack in the state the loop left (
 wake is after that clock (`egress_loop_link_later`). The loop stops only when Link has no notice for IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack LinkLayerForm
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link (Link.send_to Link.wrap_resolved)
 
 set_option autoImplicit false
@@ -43,7 +44,7 @@ private theorem LeftByPrepare.same {answer} {after last : p.link.State} {idle : 
   · rw [LinkEffect.header_frame p.link.mem header]; exact ⟨rfl, rfl⟩
 
 /-- The last `prepare` of Link that a preparation of the lower layers made. -/
-private theorem last_link_prepare {R MB : Usize} {s mid : stackOn! p.link R MB} {plan : Option tx.LowerStep}
+private theorem last_link_prepare {im : IpMemory} {s mid : stackOn! p.link im} {plan : Option tx.LowerStep}
     {lh : List PollLinkEv} {ih : List IpLayerTop.IpEv}
     {c : _root_.Link.Calls.Config} {Rel : p.link.State → List LinkConfigEv → LinkCrossed → Prop}
     {l : List LinkConfigEv} {h : LinkCrossed} (logs : LogsOwn c _root_.Link.Calls.linkReading Rel)
@@ -83,8 +84,8 @@ def LinkPreparedAt (answer : Option (layer.Header fictionet_interface_frames.Dev
 
 /-- A step below the transports that sent nothing: it had nothing to send, or the device took no frame. -/
 theorem PublicLoopState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D}
-    {set : p.Sockets} {stack : stackOn! p.link p.R p.MB} {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev')) (unsent : went ≠ .Sent) :
+    {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev')) (unsent : went ≠ .Sent) :
     (∃ answer after, LinkPreparedAt answer after stack.last_now ∧
       LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ stack.link.deferred = .Never ∧
       stack.link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by

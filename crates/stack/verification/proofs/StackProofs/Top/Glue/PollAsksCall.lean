@@ -19,7 +19,7 @@ variable {p : PublicProfile}
 from the device of the caller to the one the egress loop starts from. Then the calls of the
 loop up to the device returned: each is an ask for room at the time of the poll. -/
 theorem PublicCall.poll_asks {before next : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) (limit : Usize) :
     ∃ input frames rxEntries loopEntries loopCalls,
       pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input ∧
@@ -36,7 +36,7 @@ theorem PublicCall.poll_asks {before next : p.State} {timestamp : time.Instant} 
 
 /-- A standalone egress poll: every call is an ask for room at the time of the poll. -/
 theorem PublicCall.pollEgress_asks {before next : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept entries calls,
       StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry mid changed swept
@@ -52,7 +52,7 @@ theorem PublicCall.pollEgress_asks {before next : p.State} {timestamp : time.Ins
 `IngressSingleRun`, which was released, or none. The call asks for no room. -/
 theorem PublicCall.pollIngressSingle_asks {before next : p.State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) (limit : Usize) :
     ∃ eff timed cfg acquiring active ready frame entries,
       IngressSingleRun p.driver p.tcp p.udp timestamp before eff timed cfg acquiring active ready frame answer next ∧

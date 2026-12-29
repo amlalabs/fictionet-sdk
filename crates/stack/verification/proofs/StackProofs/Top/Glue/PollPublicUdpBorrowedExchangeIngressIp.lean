@@ -8,6 +8,7 @@ Proves `v4.taken_ingress`, `v4.Host.addressed4`, and `Ip.arrive` for the
 emitted by Poll 1. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -142,10 +143,10 @@ theorem borrow_v4_taken_ingress_loopback (pkt : Slice U8) (d : FictionetSpec.Ip.
   · cases hMean
 
 /-- `v4.Host.addressed4` classifies `192.0.2.1 -> 192.0.2.1` on the loopback host as `.Ours`. -/
-theorem borrow_v4_addressed4_loopback {R MB : Usize} (host : StackHost R MB)
+theorem borrow_v4_addressed4_loopback {im : IpMemory} (host : StackHost im)
     (hLoop : host.config.loopback = true)
     (hLen : host.v4_len = 1#usize) (hHead : host.v4.val[0]? = some bareIpLoopbackCidr) :
-    fictionet_layer_ip.v4.Host.addressed4 (ipMem R MB) host
+    fictionet_layer_ip.v4.Host.addressed4 (ipMem im) host
       bareIpLoopbackCidr.address bareIpLoopbackCidr.address .Unicast =
     ok .Ours := by
   have hSr28 : bareIpLoopbackCidr.address >>> 28#i32 = ok 12#u32 := by
@@ -211,7 +212,7 @@ theorem borrow_v4_addressed4_loopback {R MB : Usize} (host : StackHost R MB)
 
 /-- Exact `Ip.arrive` on the emitted loopback IPv4+UDP frame, producing an upward
 `.Transport 17 dg` without changing `ip`. -/
-theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB) (now : U64)
+theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) (now : U64)
     (pkt : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram)
     (hLoop : ip.host.config.loopback = true)
     (hLen : ip.host.v4_len = 1#usize) (hHead : ip.host.v4.val[0]? = some bareIpLoopbackCidr)
@@ -226,7 +227,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
     (hDst : d.header.dst.toNat = bareIpLoopbackCidr.address.val) :
     ∃ dg : fictionet_interface_datagrams.Datagram (Slice U8),
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-        (ipMem R MB) ip now (.Packet (.Ipv4 pkt .Unicast)) =
+        (ipMem im) ip now (.Packet (.Ipv4 pkt .Unicast)) =
         ok (.Up (.Upward (.Transport PROTOCOL dg)), ip) ∧
       dg.packet = pkt ∧
       dg.endpoints = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address ∧
@@ -237,7 +238,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
       dg.from_outside = true := by
   obtain ⟨h, hTaken, hHL, hTL, hMF, hFO, hPr, hS, hD, _⟩ :=
     borrow_v4_taken_ingress_loopback pkt d hEnc hIhl hTot hMf hFrag hProto hSrc hDst
-  have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem R MB) ip.host
+  have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem im) ip.host
       h.source h.destination .Unicast = ok .Ours := by
     rw [hS, hD]; exact borrow_v4_addressed4_loopback ip.host hLoop hLen hHead
   have hNotFrag : fictionet_layer_ip.v4.is_fragment h = ok false := by
@@ -271,7 +272,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
       source_directed_broadcast := false,
       from_outside := true,
       source_anycast := false }
-  have hDatagram : fictionet_layer_ip.v4.datagram (ipMem R MB) ip.host h .Ours .Unicast pkt =
+  have hDatagram : fictionet_layer_ip.v4.datagram (ipMem im) ip.host h .Ours .Unicast pkt =
       ok dg := by
     unfold fictionet_layer_ip.v4.datagram fictionet_layer_ip.v4.specific
       fictionet_layer_ip.v4.may_report4
@@ -297,7 +298,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
       apply thenOk bare_ip_loopback_addr4_top_nibble
       exact congrArg ok (by decide))
     rfl
-  have hDeliver : fictionet_layer_ip.v4.deliver (ipMem R MB) ip.host (Machines.callNow now) h
+  have hDeliver : fictionet_layer_ip.v4.deliver (ipMem im) ip.host (Machines.callNow now) h
       { cast := .Ours, link := .Unicast } pkt =
       ok (.Up (.Upward (.Transport PROTOCOL dg)), ip.host) := by
     unfold fictionet_layer_ip.v4.deliver

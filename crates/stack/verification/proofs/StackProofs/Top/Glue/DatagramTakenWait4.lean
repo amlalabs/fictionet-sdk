@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PathWaits4
 /-! # How a datagram from an IPv4 source taken by any-IP waits -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerTop
 open StackDriven.Prepare (ipTakes)
 open StackEffect.Tx (ipMem)
@@ -14,14 +15,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- IP admitted the unheld source and the hop it chose still waits. -/
-def DatagramTakenWait4 {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
-  ∀ view, IpReads (ipMem R MB) a.ip view → view.holds4 source = false →
+def DatagramTakenWait4 {im : IpMemory} (a : stackOn! lm im) (t : U64) (source destination : U32) (tos : U8) : Prop :=
+  ∀ view, IpReads (ipMem im) a.ip view → view.holds4 source = false →
     let at_ := { view.toIpAdmissionView with stored := t }
     at_.takes4 source = true ∧
       ∃ hop, at_.nextHop4 t source destination tos = some hop ∧
         (StillAsks a.link hop t ∨ a.lookups = .PutOff)
 
-theorem DatagramTakenWait4.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U32} {tos : U8}
+theorem DatagramTakenWait4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U32} {tos : U8}
     (waits : DatagramTakenWait4 a t source destination tos) (untold : Untold a b) :
     DatagramTakenWait4 b t source destination tos := by
   intro view reads unheld
@@ -36,13 +37,13 @@ theorem DatagramTakenWait4.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U
   rw [same]
   exact ⟨takes, hop, goes, kept⟩
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.R p.MB}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.ip}
   {source destination : U32} {tos : U8} {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 private theorem answered (at_ : LowerAt m (unlimitedStack i.stack)) (asks : AsksPath4 source destination tos request)
     (named : source ≠ 0#u32) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
-    (takes : ∀ why, answer ≠ .Never why) {view} (reads : IpReads (ipMem p.R p.MB) i.stack.ip view)
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip))
+    (takes : ∀ why, answer ≠ .Never why) {view} (reads : IpReads (ipMem p.ip) i.stack.ip view)
     (unheld : view.holds4 source = false) :
     view.takes4 source = true ∧ AnswersHop4 (view.nextHop4 i.stack.ip.host.now source destination tos) answer := by
   obtain ⟨_, carries⟩ := at_.ip_carries request
@@ -54,14 +55,14 @@ private theorem answered (at_ : LowerAt m (unlimitedStack i.stack)) (asks : Asks
 
 theorem DatagramTakenWait4.of_ip_later (at_ : LowerAt m (unlimitedStack i.stack))
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Later, ip)) :
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Later, ip)) :
     DatagramTakenWait4 i.stack i.stack.last_now source destination tos :=
   fun _ reads unheld => (answered at_ asks named ran nofun reads unheld).2.elim
 
 private theorem next_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip))
-    {view} (reads : IpReads (ipMem p.R p.MB) i.stack.ip view) (unheld : view.holds4 source = false) :
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip))
+    {view} (reads : IpReads (ipMem p.ip) i.stack.ip view) (unheld : view.holds4 source = false) :
     let clock := i.stack.last_now
     let atClock := { view.toIpAdmissionView with stored := clock }
     atClock.takes4 source = true ∧ ∃ hop, atClock.nextHop4 clock source destination tos = some hop ∧
@@ -77,7 +78,7 @@ private theorem next_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : Ip
 theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
     (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))
@@ -92,7 +93,7 @@ theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_
 
 theorem DatagramTakenWait4.of_lookup_put_off (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) (named : source ≠ 0#u32) {header}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, i.stack.ip))
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, i.stack.ip))
     (same : next.ip = i.stack.ip) (put : next.lookups = .PutOff) :
     DatagramTakenWait4 next i.stack.last_now source destination tos := by
   intro view reads unheld

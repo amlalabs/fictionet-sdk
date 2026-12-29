@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducerWrap
 /-! # The producer of a transport step's write -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipTakes)
 open StackHeadlineJoin (tcpTakes udpTakes)
 open fictionet_layer_link (HEADER MIN_FRAME)
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O P Q Rows Addr : Type}
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE P Q Rows Addr}
@@ -27,7 +28,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 
 /-! ## Asking IP for a header writes nothing -/
 
-private theorem want_quiet {at_ : U64} {ip : StackEffect.StackIp R MB} {request answer} {calls : List (IpCallAt R MB)}
+private theorem want_quiet {at_ : U64} {ip : StackEffect.StackIp im} {request answer} {calls : List (IpCallAt im)}
     (made : wantCalls at_ ip request answer = ok calls) : ipCallsWriting calls = [] := by
   unfold wantCalls at made
   cases answer with
@@ -36,7 +37,7 @@ private theorem want_quiet {at_ : U64} {ip : StackEffect.StackIp R MB} {request 
     cases Library.ok_inj made; rfl
   | _ => cases Library.ok_inj made; rfl
 
-private theorem read_ask_quiet {s : stackOn! lm R MB} {found} {calls : List (IpCallAt R MB)}
+private theorem read_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
     (made : readAskCalls s found = ok calls) : ipCallsWriting calls = [] := by
   unfold readAskCalls at made
   cases found with
@@ -45,7 +46,7 @@ private theorem read_ask_quiet {s : stackOn! lm R MB} {found} {calls : List (IpC
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     exact want_quiet made
 
-private theorem header_ask_quiet {s : stackOn! lm R MB} {found} {calls : List (IpCallAt R MB)}
+private theorem header_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
     (made : headerAskCalls s found = ok calls) : ipCallsWriting calls = [] := by
   unfold headerAskCalls at made
   cases found with
@@ -61,9 +62,9 @@ private theorem header_ask_quiet {s : stackOn! lm R MB} {found} {calls : List (I
 /-! ## The device call of a transport's send, with the room it wrote -/
 
 private theorem shape_recorded {A : Type} {bareTransport : Bool} {dev dev' : D} {len : Usize}
-    {s s' : stackOn! lm R MB} {set set' : Sockets} {sent : Bool} {emit : Slice U8 → Result (stackOn! lm R MB × A × Slice U8)}
+    {s s' : stackOn! lm im} {set set' : Sockets} {sent : Bool} {emit : Slice U8 → Result (stackOn! lm im × A × Slice U8)}
     {write : A → Sockets}
-    (prefixLocal : ∀ {buffer : Slice U8} {s₁ : stackOn! lm R MB} {a : A} {bytes : Slice U8} (h : len ≤ buffer.len),
+    (prefixLocal : ∀ {buffer : Slice U8} {s₁ : stackOn! lm im} {a : A} {bytes : Slice U8} (h : len ≤ buffer.len),
       emit buffer = ok (s₁, a, bytes) → ∃ emitted, emitted.len = len ∧
         emit (grantUsedPrefix buffer len h) = ok (s₁, a, emitted) ∧ bytes = grantWriteback buffer emitted)
     (returned : transportWriteShape driver now dev len s set emit write = ok (sent, s', set', dev')) :
@@ -137,12 +138,12 @@ private theorem prefix_room {size : Usize} {out : Slice U8} {room : Option (Slic
   cases Library.ok_inj run
   exact ⟨part, rfl, by rw [partVal, List.slice, List.drop_zero, Nat.sub_zero]⟩
 
-theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
-    {went : iface.Went} {calls : List (IpCallAt R MB)} (medium : isIp = isIpMediumBool state.stack.link.medium)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
+theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
+    {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
     (made : tcpStepCalls driver tcp isIp now state.stack dev set.tcp.host = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
-      (∀ l, iface.egress.InterfaceOf.tcp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, l) set =
+      (∀ l, iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set')) ∧
       ∃ host, TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare set.tcp.host
@@ -176,10 +177,10 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := false)
-        (emit := tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready host plan)
+        (emit := tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready host plan)
         (write := fun host' => { set with tcp := { set.tcp with host := host' } })
         (fun h e => emit_tcp_eth_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_eth lm.mem (recordingDevice driver) tcp udp ready
+      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem (recordingDevice driver) tcp udp ready
           { set with tcp := { set.tcp with host := host } } plan now (dev, l) =
           ok (went_, _, _, (_, l ++ entries)) := over
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made
@@ -253,10 +254,10 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := true)
-        (emit := tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready host plan)
+        (emit := tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready host plan)
         (write := fun host' => { set with tcp := { set.tcp with host := host' } })
         (fun h e => emit_tcp_ip_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_ip lm.mem (recordingDevice driver) tcp udp ready
+      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem (recordingDevice driver) tcp udp ready
           { set with tcp := { set.tcp with host := host } } plan now (dev, l) =
           ok (went_, _, _, (_, l ++ entries)) := over
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made
@@ -296,12 +297,12 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
         exact planned.produced asked enough used wroteBody innerIs (by rw [both]; rfl) wrapped writtenLen
           (front_of size enough filled whole writtenLen)
 
-theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
-    {went : iface.Went} {calls : List (IpCallAt R MB)} (medium : isIp = isIpMediumBool state.stack.link.medium)
-    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
+theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
+    {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
+    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
     (made : udpStepCalls driver udp isIp now state.stack dev set.udp.udp = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
-      (∀ l, iface.egress.InterfaceOf.udp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, l) set =
+      (∀ l, iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set')) ∧
       ∃ host, TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare set.udp.udp
@@ -335,10 +336,10 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := false)
-        (emit := tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst ready host plan)
+        (emit := tx.Stack.emit_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready host plan)
         (write := fun host' => { set with udp := { set.udp with udp := host' } })
         (fun h e => emit_udp_eth_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_eth lm.mem (recordingDevice driver) tcp udp ready
+      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem (recordingDevice driver) tcp udp ready
           { set with udp := { set.udp with udp := host } } plan now (dev, l) =
           ok (went_, _, _, (_, l ++ entries)) := over
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made
@@ -408,10 +409,10 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := true)
-        (emit := tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst ready host plan)
+        (emit := tx.Stack.emit_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready host plan)
         (write := fun host' => { set with udp := { set.udp with udp := host' } })
         (fun h e => emit_udp_ip_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_ip lm.mem (recordingDevice driver) tcp udp ready
+      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem (recordingDevice driver) tcp udp ready
           { set with udp := { set.udp with udp := host } } plan now (dev, l) =
           ok (went_, _, _, (_, l ++ entries)) := over
       simp only [lent, Std.bind_ok, uncurry_apply_pair] at made

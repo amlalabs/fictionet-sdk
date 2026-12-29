@@ -13,6 +13,7 @@ withdrawals and installs of IPv4 addresses, and those of IPv6 addresses by the l
 of `ConfigureWithdrawals` and `ConfigureInstalls`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request)
 
@@ -26,18 +27,18 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- `configure_loop0` as the tuple it returns. -/
-theorem loop0_row {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+theorem loop0_row {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) :
-    Stack.configure_loop0 lm.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
+    Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t →
-      Stack.configure_loop0 lm.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     (Loop.answers_admissible2 fun (link : lm.State) at_ t =>
-      Stack.configure_loop0 lm.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
+      Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
     ?_ link at_ t
   intro rec ih link at_ t h
@@ -109,23 +110,23 @@ theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} 
     subst h
     exact ⟨rfl, rfl⟩
 
-theorem configure_loop0_unbounded {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) :
-    (∃ u, Stack.configure_loop0 lm.mem addrs4 len4 (unboundedReceive link) at_ = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
+    (∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   obtain ⟨same, kept⟩ := loop0_row run
   exact ⟨⟨_, same, rfl⟩, kept⟩
 
-theorem configure_loop0_course {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+theorem configure_loop0_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _} (now : U64)
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) :
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
     ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
       steps.map Prod.fst = (gone.map fun address => .address4 (.Withdraw address)) ∧
       (∀ address ∈ gone, address ∉ asked4 addrs4 len4 0#usize) ∧
       ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → gone = []) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t →
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
         steps.map Prod.fst = (gone.map fun address => .address4 (.Withdraw address)) ∧
@@ -164,11 +165,11 @@ theorem configure_loop0_course {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     subst h
     exact ⟨[], [], .done link, rfl, by simp, fun _ => rfl⟩
 
-theorem configure_loop1_unbounded {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State}
+theorem configure_loop1_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
+    {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
-    Stack.configure_loop1 lm.mem addrs4 len4 host (unboundedReceive link) kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host (unboundedReceive link) kept bcasts cnt i =
         ok (host', unboundedReceive link', bcasts', cnt') ∧
       link'.receive_limit = link.receive_limit := by
   rw [StackEffect.configure_loop1_rounds] at run ⊢
@@ -202,10 +203,10 @@ private theorem install_behind {link next : lm.State} {address : U32} {n : Nat}
     · conv_lhs => rw [← List.take_append_drop n (held4 link), List.append_assoc, ahead]
 
 /-- Link is asked to install the addresses given but the `kept` it has in front, in the order given. -/
-theorem configure_loop1_course {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State}
+theorem configure_loop1_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
+    {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize} (now : U64)
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
     ∃ steps, ∃ added : List U32, ConfigureLinkCourse now link steps link' ∧
       steps.map Prod.fst = (added.map fun address => .address4 (.Install address)) ∧
       (link.addresses_len.val ≤ 4 → kept.val ≤ link.addresses_len.val →

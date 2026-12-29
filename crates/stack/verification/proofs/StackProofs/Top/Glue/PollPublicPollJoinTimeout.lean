@@ -19,8 +19,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
-    {out : stackOn! p.link p.R p.MB} {timeout : time.Duration} {answer : Bool}
-    (run : Stack.set_reassembly_timeout p.link.mem before.stack timeout = ok (answer, out)) :
+    {out : stackOn! p.link p.ip} {timeout : time.Duration} {answer : Bool}
+    (run : Stack.set_reassembly_timeout p.link.mem p.ip.mem before.stack timeout = ok (answer, out)) :
     ∃ owed, IpCallsRan [⟨.setReassembly (StackEffect.millis timeout) answer, before.stack.last_now, before.stack.ip,
         out.ip⟩] m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out }
@@ -52,8 +52,8 @@ theorem timeoutCalls_alone (ms : U64) (answer : Bool) : LowerAlone [] (timeoutCa
 
 /-- The call shows one setting of IP, the call from above, and IP's refusal when it refuses. -/
 theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : stackOn! p.link p.R p.MB} {timeout : time.Duration} {answer : Bool}
-    (run : Stack.set_reassembly_timeout p.link.mem before.ifaceState.stack timeout = ok (answer, out))
+    {out : stackOn! p.link p.ip} {timeout : time.Duration} {answer : Bool}
+    (run : Stack.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState.stack timeout = ok (answer, out))
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps
       [⟨.own, [stackCall (.setReassembly (StackEffect.millis timeout) answer) before.ifaceState.stack out]⟩]) :

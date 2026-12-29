@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 and IP. Nothing is set at Link. -/
 theorem PublicReached.routes_configured {p : PublicProfile} {before : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) (pending : before.ifaceState.changed = true) {next : p.Iface}
-    (ran : iface.InterfaceOf.routes_due p.link.mem before.ifaceState = ok next) :
+    (ran : iface.InterfaceOf.routes_due p.link.mem p.ip.mem before.ifaceState = ok next) :
     let a := before.ifaceState.cx.addressing
     ∃ link ip, NativeInterfaceConfigureRun before.ifaceState next a true true ∧
       IpCallsRan [⟨.configure a.v4 a.n4 a.v6 a.n6 a.routing true, before.ifaceState.stack.last_now,

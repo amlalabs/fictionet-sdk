@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollReceivePrep
 `set_any_ip` and `configure` call IP's own functions, each that takes a time at `last_now`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackGlue.Poll
 open StackEffect.Tx (ipMem)
 
@@ -21,12 +22,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The loop of `configure` over the IPv4 addresses gives them to the host one by one. -/
-private theorem loop_adds {v4 : Array Cidr4 8#usize} {len kept count count' i : Usize} {host host' : IpHost R MB}
+private theorem loop_adds {v4 : Array Cidr4 8#usize} {len kept count count' i : Usize} {host host' : IpHost im}
     {link link' : lm.State} {casts casts' : Array U32 4#usize}
-    (run : Stack.configure_loop1 lm.mem v4 len host link kept casts count i = ok (host', link', casts', count')) :
+    (run : Stack.configure_loop1 lm.mem im.mem v4 len host link kept casts count i = ok (host', link', casts', count')) :
     addEach4 ((v4.val.take len.val).drop i.val) host = ok host' := by
   replace run := StackEffect.configure_loop1_rounds.mp run
   induction run with
@@ -65,14 +66,14 @@ private theorem part_value {v4 : Array Cidr4 8#usize} {limit : Usize} {part : Sl
 /-- **The settings that ship hand IP the stack's clock.** -/
 theorem shipped_passes : PassesClock (shippedSetters lm) where
   anyIp := by
-    intro R MB before after on run
-    have run : Stack.set_any_ip lm.mem before on = ok after := run
+    intro im before after on run
+    have run : Stack.set_any_ip lm.mem im.mem before on = ok after := run
     rw [StackEffect.set_any_ip_eq] at run
     obtain ⟨ip, handed, copied⟩ := Library.bind_ok_inv run
     rw [handed, (copied_preserves_layers copied).2.1]
   configure := by
-    intro R MB before after v4 n4 v6 n6 routing accepted run
-    have run : Stack.configure lm.mem before v4 n4 v6 n6 routing = ok (accepted, after) := run
+    intro im before after v4 n4 v6 n6 routing accepted run
+    have run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (accepted, after) := run
     cases accepted with
     | true =>
       obtain ⟨stages⟩ := Stack_configure_native_stages run

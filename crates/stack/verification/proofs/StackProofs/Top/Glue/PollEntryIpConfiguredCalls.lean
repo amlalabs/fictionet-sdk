@@ -20,6 +20,7 @@ across arbitrary post-commit `Stack.configure` states with live static routes, l
 IPv4/IPv6 owed ICMP, and live IPv4/IPv6 reassemblies. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -33,23 +34,23 @@ namespace StackGlue.Poll
 
 section EvolvedOrdinaryLaws
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `deferred_for` preserves `IpEvolvedRel` verbatim (no frozen `IpInv` needed). -/
 theorem ipEvolvedRel_deferred_for
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {u u' : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {now : U64}
-    (d : (StackDriven.Prepare.ipTakes R MB).LayerInst.deferred u now = ok u')
+    {u u' : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv} {now : U64}
+    (d : (StackDriven.Prepare.ipTakes im).LayerInst.deferred u now = ok u')
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor u' l h) (retry : layer.Retry) :
-    ∃ v, (StackDriven.Prepare.ipTakes R MB).LayerInst.deferred_for u now retry = ok v ∧
+    ∃ v, (StackDriven.Prepare.ipTakes im).LayerInst.deferred_for u now retry = ok v ∧
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor v l h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨o, ho, -, -⟩ := front_spec (StackEffect.Tx.ipMem R MB) u'.host.icmp st.q.owed atSt.inv.owed
+  obtain ⟨o, ho, -, -⟩ := front_spec (StackEffect.Tx.ipMem im) u'.host.icmp st.q.owed atSt.inv.owed
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
-    (StackEffect.Tx.ipMem R MB) u now = ok u' at d
+    (StackEffect.Tx.ipMem im) u now = ok u' at d
   change ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
-    (StackEffect.Tx.ipMem R MB) u now retry = ok v ∧ _
+    (StackEffect.Tx.ipMem im) u now retry = ok v ∧ _
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
   rw [d, bind_ok, ho, bind_ok]
   cases o with
@@ -62,11 +63,11 @@ theorem ipEvolvedRel_deferred_for
 theorem ipEvolvedRel_lower_progress
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    ∃ s', (StackDriven.Prepare.ipTakes R MB).LayerInst.lower_progress s = ok s' ∧
+    ∃ s', (StackDriven.Prepare.ipTakes im).LayerInst.lower_progress s = ok s' ∧
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) s with kept | cleared
+  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem im) s with kept | cleared
   · exact ⟨s, kept, rel⟩
   · exact ⟨_, cleared, rel.with_retry _ _⟩
 
@@ -74,9 +75,9 @@ theorem ipEvolvedRel_lower_progress
 theorem ipEvolvedRel_pads_nothing
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) :
-    Machines.Calls.PadsNothing (StackDriven.Prepare.ipTakes R MB)
+    Machines.Calls.PadsNothing (StackDriven.Prepare.ipTakes im)
       (fun t => ∃ l h, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor t l h) := fun _ _ _ _ _ h =>
-  IpLayerPads.pads_nothing (StackEffect.Tx.ipMem R MB) _ _ _ _ trivial h
+  IpLayerPads.pads_nothing (StackEffect.Tx.ipMem im) _ _ _ _ trivial h
 
 /-- `JoinCalls` holds unconditionally for `IpEvolvedRel` over any lower layer whose
 `want_retry` makes `want`'s change. -/
@@ -87,7 +88,7 @@ theorem ipEvolvedRel_joinCalls {L Rd : Type}
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (want : ∀ {l l' : L} {now : U64} {q : fictionet_interface_packets.Frame U32} {w : U64},
       lower.want l now q = ok l' → lower.wake l' = ok w → ∃ r, lower.want_retry l now q = ok (r, l')) :
-    Machines.Calls.JoinCalls lower (StackDriven.Prepare.ipTakes R MB).LayerInst
+    Machines.Calls.JoinCalls lower (StackDriven.Prepare.ipTakes im).LayerInst
       (fun u h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor u l h) where
   want := want
   defer := fun d ⟨l, r⟩ retry =>
@@ -99,12 +100,12 @@ end EvolvedOrdinaryLaws
 
 section ResolutionAndPackager
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem ipEvolvedRel_record_waiting_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {t : Nat}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv} {t : Nat}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l (h ++ [.deferred t])) (token : Nat) :
     IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l (h ++ [.waiting token, .deferred t]) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
@@ -130,7 +131,7 @@ theorem ipEvolvedRel_link_ip_resolution
         linkRel next l (h ++ token.toList.map fun t => Ev.resolving t.val))
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (okTime : U64 → Prop) :
-    JoinResolution lm.takes (StackDriven.Prepare.ipTakes R MB)
+    JoinResolution lm.takes (StackDriven.Prepare.ipTakes im)
       (fun s h => ∃ l, linkRel s l h)
       (fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) okTime where
   takeFailed := by
@@ -159,13 +160,13 @@ theorem ipEvolvedRel_link_ip_take_failed
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (tells : layer.Told lm.State Lesson)
-    (learns : layer.Learns (StackDriven.IpState R MB) Lesson) :
+    (learns : layer.Learns (StackDriven.IpState im) Lesson) :
     let ipRel := fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h
-    ∀ {s h}, ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
+    ∀ {s h}, ChainInv lm.takes (StackDriven.Prepare.ipTakes im) linkRel ipRel s h →
       ∃ token next,
-        (chainT (StackDriven.Prepare.ipTakes R MB) lm.takes tells learns).LayerInst.take_failed_v6 s =
+        (chainT (StackDriven.Prepare.ipTakes im) lm.takes tells learns).LayerInst.take_failed_v6 s =
           ok (token, next) ∧
-        ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
+        ChainInv lm.takes (StackDriven.Prepare.ipTakes im) linkRel ipRel next
           (h ++ token.toList.map fun t => Ev.failedUp t.val) :=
   fun related => chain_take_failed (tells := tells) (learns := learns)
     (fun ⟨l, ipRel⟩ => let ⟨tok, next, took, adv⟩ := ipRel.take_failed_v6; ⟨tok, next, took, l, adv⟩)
@@ -182,17 +183,17 @@ theorem ipEvolvedRel_link_ip_outer_resolving
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (tells : layer.Told lm.State Lesson)
-    (learns : layer.Learns (StackDriven.IpState R MB) Lesson) :
+    (learns : layer.Learns (StackDriven.IpState im) Lesson) :
     let ipRel := fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h
     ∀ {api bound backM backU sizeAbove sizeBelow okTime due accepts}
-      (_ipLawful : Lawful (StackDriven.Prepare.ipTakes R MB) api bound backM backU ipRel sizeAbove sizeBelow okTime due accepts)
-      (_inside : JoinResolution lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel okTime)
+      (_ipLawful : Lawful (StackDriven.Prepare.ipTakes im) api bound backM backU ipRel sizeAbove sizeBelow okTime due accepts)
+      (_inside : JoinResolution lm.takes (StackDriven.Prepare.ipTakes im) linkRel ipRel okTime)
       {s h} (request : fictionet_interface_datagrams.IpSend U32 Unit),
-      ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel s h →
+      ChainInv lm.takes (StackDriven.Prepare.ipTakes im) linkRel ipRel s h →
       ∃ token next,
-        (chainT (StackDriven.Prepare.ipTakes R MB) lm.takes tells learns).LayerInst.resolving_v6 s request =
+        (chainT (StackDriven.Prepare.ipTakes im) lm.takes tells learns).LayerInst.resolving_v6 s request =
           ok (token, next) ∧
-        ChainInv lm.takes (StackDriven.Prepare.ipTakes R MB) linkRel ipRel next
+        ChainInv lm.takes (StackDriven.Prepare.ipTakes im) linkRel ipRel next
           (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   intro ipRel api bound backM backU sizeAbove sizeBelow okTime due accepts ipLawful inside s h request related
   exact chain_resolving (tells := tells) (learns := learns) ipLawful inside.resolving
@@ -202,12 +203,12 @@ theorem ipEvolvedRel_link_ip_outer_resolving
 theorem ipEvolvedRel_answers
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (meets : MeetsRfc (StackDriven.Prepare.ipTakes R MB) (StackIpLessons.ipApi (StackEffect.Tx.ipMem R MB))
+    (meets : MeetsRfc (StackDriven.Prepare.ipTakes im) (StackIpLessons.ipApi (StackEffect.Tx.ipMem im))
       (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true) :
-    Machines.Calls.Answers (StackDriven.Prepare.ipTakes R MB) RfcFormIpReading.ipBackUp
+    Machines.Calls.Answers (StackDriven.Prepare.ipTakes im) RfcFormIpReading.ipBackUp
       (fun s h => ∃ l, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (fun _ => True) (evidenceOk none) :=
   meets.answers
 

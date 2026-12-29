@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplication
 event, with the history as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -20,13 +21,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The native invariant after a call that changes the groups and the ring, and nothing else
 of IP: the new groups are reportable, and what the ring owes fits on the wire. -/
 theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
-    {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame}
+    {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       groups4 := out.host.groups4, groups4_len := out.host.groups4_len
@@ -38,7 +39,7 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addr
     (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
       g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
-    (owes : Owes (ipMem R MB) out.host.icmp owed)
+    (owes : Owes (ipMem im) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
@@ -58,7 +59,7 @@ setting but the reassembly timeout, which IP answers. -/
 theorem IpNativeUnifiedAt.kept_setting
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ev : IpSettingEv}
     {i : Whole.Ids4}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (step : IpSettingStep c₀ st ev st') (ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.evolved (.setting ev)) st' i)
     (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting ev)]) st' ∧
@@ -84,7 +85,7 @@ theorem IpNativeUnifiedAt.kept_setting
 /-- The addresses the relation names are the live ones. -/
 theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : liveAddrs4 s = e4 ∧ liveAddresses6 s = e6 := by
   obtain ⟨s4, read4, _, taken4⟩ := inv.addr4
   obtain ⟨s6, read6, _, taken6⟩ := inv.addr6
@@ -98,9 +99,9 @@ theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 /-- A native group call is the one event `.group`, whatever it answers, over the whole range
 of link MTUs. -/
 theorem IpNativeUnifiedAt.group_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB} {call : MulticastCall}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm im} {call : MulticastCall}
     {answer : Bool} (run : call.run before = ok (answer, out))
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let change := groupCallOf call before out answer
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 out.ip
       (l ++ [.evolved (.setting (.group change))]) h (change.state st) := by
@@ -158,9 +159,9 @@ theorem IpNativeUnifiedAt.group_step
 
 /-- The four group calls on the relation the final trace reads: one event each, and the
 history stays. -/
-theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm R MB}
+theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im}
     {call : MulticastCall} {answer : Bool}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : call.run before = ok (answer, out)) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
       (l ++ [.evolved (.setting (.group (groupCallOf call before out answer)))]) h := by

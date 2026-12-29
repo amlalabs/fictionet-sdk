@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoThirdPoll
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The client acknowledges the actual public echo reply in the fourth poll -/
 
@@ -8,17 +7,15 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The actual echoed data and exact native receipt into client row 1 drive the
 fourth public poll. It returns the reached echoed row and its wire ACK. -/
 theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {previousRx : AppVecTcpHost} {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {serverPort clientPort : U16} {serverSeq clientSeq : U64}
     (third : LoopbackTcpEchoThirdPoll ifc ss pkt previousRx server client extra serverPort clientPort serverSeq clientSeq)

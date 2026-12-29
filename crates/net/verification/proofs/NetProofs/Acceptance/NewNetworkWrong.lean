@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 /-- `native`, whose `build` runs on other settings and at another time. -/
-def over (settings : ∀ {A acquire R MB}, Builder A acquire R MB → Builder A acquire R MB)
+def over (settings : ∀ {A acquire}, Builder A acquire → Builder A acquire)
     (clock : time.Instant → time.Instant) : Makers.{1} :=
   { calls with build := fun driver heap later b h g device now =>
     native.build driver heap later (settings b) h g device (clock now) }
@@ -41,14 +41,14 @@ def swapsSecrets := over (fun b => { b with secrets := { b.secrets with
 
 theorem atZero_refuted : ¬ NewNetworkMeets atZero := by
   intro meets
-  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false) (two := plain false)
+  obtain ⟨_, _, _, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false) (two := plain false)
     (then_ := ⟨0#i64⟩) (after := ⟨1#i64⟩) serves_bare few_good rfl
   have := (one.now.symm.trans (now_shown a).symm).trans ((now_shown b).trans two.now)
   exact absurd (congrArg (·.micros) this) (by decide)
 
 theorem fixedLimit_refuted : ¬ NewNetworkMeets fixedLimit := by
   intro meets
-  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with receive_limit := 9000#usize })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (one.receiveLimit.symm.trans (limit_shown a).symm).trans ((limit_shown b).trans two.receiveLimit)
@@ -82,7 +82,7 @@ theorem anyStation_refuted : ¬ NewNetworkMeets anyStation := by
 
 theorem dropsCookies_refuted : ¬ NewNetworkMeets dropsCookies := by
   intro meets
-  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with cookie_key := some ⟨key 1#u8⟩ })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (cookie_shown a).symm.trans (cookie_shown b)
@@ -91,7 +91,7 @@ theorem dropsCookies_refuted : ¬ NewNetworkMeets dropsCookies := by
 
 theorem sharesSecret_refuted : ¬ NewNetworkMeets sharesSecret := by
   intro meets
-  obtain ⟨_, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
+  obtain ⟨_, _, _, _, _, _, _, a, b, one, two⟩ := twice meets (one := plain false)
     (two := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } })
     (then_ := ⟨0#i64⟩) (after := ⟨0#i64⟩) serves_bare few_good rfl
   have := (udp_key_shown a).symm.trans (udp_key_shown b)
@@ -100,12 +100,12 @@ theorem sharesSecret_refuted : ¬ NewNetworkMeets sharesSecret := by
 
 theorem swapsSecrets_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMeets swapsSecrets := by
   intro meets
-  let given : Builder Unit false R0 M0 := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } }
-  let swapped : Builder Unit false R0 M0 := { plain false with secrets := { zeroSecrets with tcp_sequence_numbers := key 1#u8 } }
+  let given : Builder Unit false := { plain false with secrets := { zeroSecrets with udp_ports := key 1#u8 } }
+  let swapped : Builder Unit false := { plain false with secrets := { zeroSecrets with tcp_sequence_numbers := key 1#u8 } }
   obtain ⟨net, _, built⟩ := network meets (caps := bareCaps 1500#usize) (b := given) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨_, _, -, -, a, one⟩ := started meets built
+  obtain ⟨_, _, _, -, -, -, a, one⟩ := started meets built
   have ran : native.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) swapped nothing () false ⟨0#i64⟩ = ok (.Ok net, _, false) := built
-  obtain ⟨_, _, -, -, b, two⟩ := started right ran
+  obtain ⟨_, _, _, -, -, -, b, two⟩ := started right ran
   exact keys_differ ((one.isnKey.symm.trans (isn_shown a).symm).trans ((isn_shown b).trans two.isnKey))
 
 /-! ## Another device -/
@@ -133,7 +133,7 @@ theorem anyMtu_refuted : ¬ NewNetworkMeets anyMtu := by
   obtain ⟨answer', h', _, run', -, right', -⟩ := on_generous meets (bareCaps 1500#usize) (plain false) ⟨0#i64⟩
   have same := congrArg
     (fun (driver : device.Device Bool) =>
-      show Result (Answer Unit _ R0 M0 × Grants × Bool) from
+      show Result (Answer Unit _ × Grants × Bool) from
         native.build driver generous (noHeap Unit) (plain false) nothing () false ⟨0#i64⟩)
     ((boasts_quiet 60#usize).trans (boasts_quiet 1500#usize).symm)
   have ran : anyMtu.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing () false ⟨0#i64⟩ =
@@ -172,7 +172,7 @@ def refusesDevice := after refuses
 
 /-- Such a builder's answer is what `next` made of one. -/
 private theorem after_ran (next : Next) {acquire : Bool} {caps : device.DeviceCapabilities}
-    {b : Builder Unit acquire R0 M0} {now : time.Instant} {told h dev}
+    {b : Builder Unit acquire} {now : time.Instant} {told h dev}
     (ran : (after next).build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (told, h, dev)) :
     ∃ answer was, next Bool _ (quiet caps) answer was = ok (told, dev) := by
   obtain ⟨⟨answer, _, was⟩, -, ran⟩ := Library.bind_ok_inv ran
@@ -228,7 +228,7 @@ theorem asksFirst_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMe
   subst wrong
   obtain ⟨⟨_, first⟩, asked, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj asked
-  obtain ⟨_, h', _, ran, logged', -⟩ := right.build R0 M0 (quiet (bareCaps 60#usize)) generous _ generous_keeps _
+  obtain ⟨_, h', _, ran, logged', -⟩ := right.build (quiet (bareCaps 60#usize)) generous _ generous_keeps _
     (noHeap_grows Unit) (plain false) _ () false _ rfl ⟨0#i64⟩
   obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).2).1
   rw [logged, told.2] at logged'

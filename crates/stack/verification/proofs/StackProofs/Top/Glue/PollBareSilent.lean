@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollReceiveLoopFrame
 A received frame leaves such a Link as it was, and a pull phase does not reach IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm
 
 set_option autoImplicit false
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : stackOn! lm R MB} {u u' : U} {frame : Slice U8}
-    (bare : st.link.medium = .Ip) (ran : Stack.deliver_frame lm.mem upper st u frame = ok (st', u')) : st'.link = st.link := by
+theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : stackOn! lm im} {u u' : U} {frame : Slice U8}
+    (bare : st.link.medium = .Ip) (ran : Stack.deliver_frame lm.mem im.mem upper st u frame = ok (st', u')) : st'.link = st.link := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨a, _⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans (LinkLayerTop.bare_arrive_eq _ bare _ _))
@@ -49,10 +50,10 @@ theorem deliver_frame_bare_link {U : Type} (upper : Upper U) {st st' : stackOn! 
   | Refused => cases Library.ok_inj taken; rfl
 
 theorem pull_phase_silent {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start final : ifaceOn! lm R MB}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start final : ifaceOn! lm im}
     {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {idle : Bool} (quiet : BareQuiet start.stack.link)
     (none_ : start.stack.link.owed_up_len = 0#usize)
-    (ran : iface.InterfaceOf.pull_phase lm.mem tcp udp start before = ok (idle, final, after)) :
+    (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp start before = ok (idle, final, after)) :
     final.stack.ip = start.stack.ip ∧ final.stack.last_now = start.stack.last_now ∧
       BareQuiet final.stack.link ∧ final.stack.link.owed_up_len = 0#usize := by
   obtain ⟨drained, copied, _, _, _, calls⟩ := pull_phase_calls ran

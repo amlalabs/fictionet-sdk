@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNativeRoute4WrapStep
 /-! The actual IPv4 wrap after an accepted header, as one routed native send. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -17,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The actual IPv4 wrap after an accepted header gives one typed selected-route
 event. The route is the one the header chose at its own clock, the Redirect and the
@@ -25,7 +26,7 @@ route table stay, and every other native field is read back. -/
 theorem ipNativeRoutedInv_wrap4_of_header
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
@@ -34,9 +35,9 @@ theorem ipNativeRoutedInv_wrap4_of_header
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.tried4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8) (outSize : out.length = hd.requested.bytes.val) :
-    ∃ (selected : Option U32) (s' : StackDriven.IpState R MB) (out' : Slice U8)
+    ∃ (selected : Option U32) (s' : StackDriven.IpState im) (out' : Slice U8)
       (dg : Ipv4Datagram),
       let req := sendOf rq (wire (out.val.drop hd.len.val))
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -44,7 +45,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       let ev : IpNativeRoutedEv := .evolved (.routedWrap4
         (.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent)
         st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host))
-      (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+      (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧

@@ -8,6 +8,7 @@ A call that names another row keeps the room's entry, its marks and its row. Two
 may pull reports, which go to their own entries and change no room. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -285,10 +286,10 @@ theorem tcpSockets_listen_other (laws : TcpStorageLaws TcpMem) (law : SliceLawfu
           exact kept.trans second
 
 theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm R MB}
+    {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm im}
     {remote} {endpoint} {answer}
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
-    (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem table handle i remote endpoint = ok (answer, after, i')) :
+    (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem table handle i remote endpoint = ok (answer, after, i')) :
     TcpSlotFrame tcp slot table after (tcpCallTaken answer) := by
   cases StackEffect.tcpSockets_connect_ran ran with
   | stale | busy | ends => exact .refl slot _

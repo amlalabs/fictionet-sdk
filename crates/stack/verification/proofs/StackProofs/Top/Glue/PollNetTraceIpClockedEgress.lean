@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
+local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
 theorem LowerSteps.clocked {s : p.State} {steps : Steps} (made : LowerSteps p now s steps)
     (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
@@ -118,7 +118,7 @@ theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
   · exact .none _
   · exact .cons (until_blocked_run_keeps_ready run ready).2.2 (.none _)
 
-theorem PullSteps.clocked {s : stackOn! p.link p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
+theorem PullSteps.clocked {s : stackOn! p.link p.ip} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
     IpCallsAt s.last_now (ipCallsOf steps) := by
   obtain ⟨_, calls, rfl⟩ := made
   exact .step calls.clocked .noSteps

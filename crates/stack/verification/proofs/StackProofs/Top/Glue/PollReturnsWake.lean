@@ -26,7 +26,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 theorem PublicReached.lower_wake_returns (reached : PublicReached p before m) :
-    ∃ wake, Stack.lower_wake p.link.mem before.ifaceState.stack = ok wake := by
+    ∃ wake, Stack.lower_wake p.link.mem p.ip.mem before.ifaceState.stack = ok wake := by
   obtain ⟨link, linkRun⟩ := LinkLayerTop.wake_runs before.ifaceState.stack.link
   have ip : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       before.ifaceState.stack.ip l h := by
@@ -36,7 +36,7 @@ theorem PublicReached.lower_wake_returns (reached : PublicReached p before m) :
   obtain ⟨_, _, ip⟩ := ip
   obtain ⟨wake, ipRun, _⟩ := ipNativeUnifiedRel_wake_spec ip
   rw [StackEffect.lower_wake_eq, linkRun, Std.bind_ok]
-  change ∃ w, (do let b ← (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake before.ifaceState.stack.ip; _) = ok w
+  change ∃ w, (do let b ← (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake before.ifaceState.stack.ip; _) = ok w
   rw [ipRun, Std.bind_ok]
   split <;> exact ⟨_, rfl⟩
 
@@ -68,7 +68,7 @@ theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (times
   obtain ⟨raw, rawRun, _⟩ := micros_to_ms_spec timestamp.micros
   obtain ⟨wake, wakeRun⟩ := reached.sockets_wake_returns
   obtain ⟨lower, lowerRun⟩ := reached.lower_wake_returns
-  have next : ∃ o, Stack.next_poll_ms p.link.mem before.ifaceState.stack raw wake = ok o := by
+  have next : ∃ o, Stack.next_poll_ms p.link.mem p.ip.mem before.ifaceState.stack raw wake = ok o := by
     unfold Stack.next_poll_ms
     simp only [StackEffect.clamped_now_eq, StackEffect.clampedNow]
     rw [lowerRun]
@@ -76,7 +76,7 @@ theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (times
     all_goals exact ⟨_, rfl⟩
   obtain ⟨next, nextRun⟩ := next
   obtain ⟨at_, atRun, _⟩ := poll_at_micros_spec base next
-  change ∃ answer next, iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
+  change ∃ answer next, iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
   unfold iface.InterfaceOf.poll_at
   simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   have rawRun' : iface.instant_to_ms timestamp = ok raw := by
@@ -91,7 +91,7 @@ theorem PublicReached.pollDelay_returns (reached : PublicReached p before m) (ti
     (PublicAsk.pollDelay timestamp : PublicAsk p).Returns before := by
   obtain ⟨base, baseRun, _⟩ := effective_micros_spec before.ifaceState.stack.last_now timestamp.micros
   obtain ⟨at_, next, atRun⟩ := reached.pollAt_returns timestamp
-  change ∃ answer next, iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
+  change ∃ answer next, iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
   unfold iface.InterfaceOf.poll_delay
   simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
   simp only [Std.bind_ok, baseRun, atRun]

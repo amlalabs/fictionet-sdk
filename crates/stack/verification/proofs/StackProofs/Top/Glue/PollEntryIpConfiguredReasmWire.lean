@@ -10,6 +10,7 @@ import IpLayer.Top.LaterClock
 `with_now`, `with_limit4`, `with_retry`, and `lower_progress`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4
@@ -22,7 +23,7 @@ namespace StackGlue.Poll
 
 section RouteSemantics
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Live IPv6 next-hop predicate matching native `Host.next_hop6_at` against
 the installed static route list `r6` at time `now` (using the shared
@@ -59,7 +60,7 @@ theorem firstHop6Static_nil_iff {c : Config} {e6 : Addresses6}
 theorem ipConfiguredInv_liveAddresses6
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
     liveAddresses6 s = e6 := by
   obtain ⟨s6, hs6, _, ht6⟩ := hinv.addr6
@@ -71,14 +72,14 @@ theorem ipConfiguredInv_liveAddresses6
 theorem ipConfiguredInv_next_hop6_at
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (dst : U128) (now : U64) :
     ∃ sg : Option U128,
       LongestPrefixRoute6
         (r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (sg.map UScalar.bv) ∧
-      Host.next_hop6_at (StackEffect.Tx.ipMem R MB) s.host dst now =
+      Host.next_hop6_at (StackEffect.Tx.ipMem im) s.host dst now =
         ok ((hop6Of (sg.getD c.gateway6) e6 dst).map
           fun nh => .V6 (core.num.U128.to_be_bytes nh)) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup hinv.bounds dst now
@@ -92,13 +93,13 @@ theorem ipConfiguredInv_next_hop6_at
 theorem ipConfiguredInv_next_hop6
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) (dst : U128) :
     ∃ sg : Option U128,
       LongestPrefixRoute6
         (r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv s.host.now.val (sg.map UScalar.bv) ∧
-      Host.next_hop6 (StackEffect.Tx.ipMem R MB) s.host dst =
+      Host.next_hop6 (StackEffect.Tx.ipMem im) s.host dst =
         ok ((hop6Of (sg.getD c.gateway6) e6 dst).map
           fun nh => .V6 (core.num.U128.to_be_bytes nh)) := by
   obtain ⟨sg, hlpm, hrun⟩ := ipConfiguredInv_next_hop6_at hinv dst s.host.now
@@ -108,7 +109,7 @@ end RouteSemantics
 
 section ReasmCoexistence
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Union of a retained reassembly host config `rCfg` with the current effective
 host config `curCfg`: preserves exact timeout alignment while accepting both
@@ -187,14 +188,14 @@ theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig}
 
 /-- Weakening `cfg` across an entire `ReasmInv` table preserves all legacy and live slots. -/
 theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
-    {r : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+    {r : reasm.Reassembly im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {qr : List (Key × FictionetSpec.Ip.Host.Reassembly)}
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
-    (h : ReasmInv (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
-    ReasmInv (StackEffect.Tx.ipMem R MB) cfg₂ r qr where
+    (h : ReasmInv (StackEffect.Tx.ipMem im) cfg₁ r qr) :
+    ReasmInv (StackEffect.Tx.ipMem im) cfg₂ r qr where
   wf := h.wf
   pairwise := h.pairwise
   matchSlices := fun ss bs hss hbs => by
@@ -210,13 +211,13 @@ end ReasmCoexistence
 
 section FrameHelpers
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 namespace IpConfiguredInv
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState R MB} {q : Whole.State}
+  {s : StackDriven.IpState im} {q : Whole.State}
 
 /-- Monotonically advance `s.host.now` to `eff < U64.max`. -/
 theorem with_now (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
@@ -240,10 +241,10 @@ theorem with_retry (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
 /-- Native `lower_progress` preserves `IpConfiguredInv` and `host`. -/
 theorem lower_progress (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-        (StackEffect.Tx.ipMem R MB) s = ok s' ∧
+        (StackEffect.Tx.ipMem im) s = ok s' ∧
       s'.host = s.host ∧
       IpConfiguredInv c e4 e6 r4 r6 g4 g6 s' q := by
-  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem R MB) s with h | h
+  rcases IpEffect.ip_lower_progress_effect (StackEffect.Tx.ipMem im) s with h | h
   · exact ⟨s, h, rfl, hinv⟩
   · exact ⟨_, h, rfl, hinv.with_retry core.num.U64.MAX none⟩
 

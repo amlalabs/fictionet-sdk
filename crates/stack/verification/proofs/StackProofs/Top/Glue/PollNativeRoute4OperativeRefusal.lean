@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollStaticRouteUnsentReplay
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host Machines Machines.Calls
@@ -15,12 +16,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- When a native IPv4 static table is installed and the path invariant
 holds, its provisional IPv4 projection keeps every cached row. -/
 theorem IpNativeStaticRoutes4Clean.pathView_eq
-    {e4 : List Cidr4} {r4 : List routes.Route4} {s : StackDriven.IpState R MB} {paths : HostPaths}
+    {e4 : List Cidr4} {r4 : List routes.Route4} {s : StackDriven.IpState im} {paths : HostPaths}
     (clean : IpNativeStaticRoutes4Clean e4 r4 s paths) (installed : r4 ≠ []) :
     staticRoutePathView paths (redirOf s.host) false = paths := by
   unfold staticRoutePathView

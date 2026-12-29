@@ -12,6 +12,7 @@ connection its entry keeps. Either way the entry is in use after the call and ke
 (`SetsKept`), and its row is numbered for it, so TCP's log names it. It is of an option. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
@@ -23,7 +24,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 local notation "HostCalls" => List (TcpSettleCall × TcpSettleAnswer)
 
@@ -156,9 +157,9 @@ theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle
       (before c mem).imp_right (.imp_left fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩))
       later (gave e here) read' (wrote e here) inUse rfl
 
-theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {i i' : ifaceOn! lm R MB}
+theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {i i' : ifaceOn! lm im}
     {remote endpoint answer}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem one handle i remote endpoint = ok (answer, two, i'))
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem one handle i remote endpoint = ok (answer, two, i'))
     (named : tcpConnectCalls tcp one handle i.cx i.stack remote endpoint = ok calls) : SetsKept tcp calls two := by
   cases answer with
   | Err _ =>

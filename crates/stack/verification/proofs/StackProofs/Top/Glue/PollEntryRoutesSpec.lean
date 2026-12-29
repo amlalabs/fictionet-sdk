@@ -16,6 +16,7 @@ network history, Link, TCP, UDP, merged transport history `H`, and outer chain
 history unchanged. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open Machines Machines.Calls
 
@@ -58,34 +59,34 @@ def applyLinkRoutesCall (link : lm.State) :
   | .request6 now rq => discovery.Link.request lm.mem link now rq
 
 /-- IP's clock has reached the time at which a call installs routes, so the call leaves the clock alone. -/
-def IpRoutesCall.Reached {R MB : Usize} (ip : StackDriven.IpState R MB) : IpRoutesCall → Prop
+def IpRoutesCall.Reached {im : IpMemory} (ip : StackDriven.IpState im) : IpRoutesCall → Prop
   | .installRoutes now _ => (Machines.callNow now).val ≤ ip.host.now.val
   | _ => True
 
 /-- Execute one atomic IP-layer configuration command. -/
-def applyIpRoutesCall {R MB : Usize} (ip : StackDriven.IpState R MB) :
-    IpRoutesCall → Result (StackDriven.IpState R MB)
+def applyIpRoutesCall {im : IpMemory} (ip : StackDriven.IpState im) :
+    IpRoutesCall → Result (StackDriven.IpState im)
   | .takeRedirect4 now => do
-    let (_, host') ← Host.take_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now
+    let (_, host') ← Host.take_redirect4 (StackEffect.Tx.ipMem im) ip.host now
     ok { ip with host := host' }
   | .clearAddrs4 => ok { ip with host := { ip.host with v4_len := 0#usize } }
   | .add4 cidr => do
-    let (_, h') ← Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr
+    let (_, h') ← Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr
     ok { ip with host := h' }
   | .setRouter4 router4 =>
     ok { ip with host := { ip.host with config := { ip.host.config with gateway4 := router4 } } }
   | .installRoutes now routing => do
-    let h' ← install_routes ip.host now routing
+    let h' ← install_routes im.mem ip.host now routing
     ok { ip with host := h' }
-  | .configured => Ip.configured (StackEffect.Tx.ipMem R MB) ip
+  | .configured => Ip.configured (StackEffect.Tx.ipMem im) ip
   | .keepRedirect4 now learned => do
-    let host' ← Host.keep_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now learned
+    let host' ← Host.keep_redirect4 (StackEffect.Tx.ipMem im) ip.host now learned
     ok { ip with host := host' }
   | .recheckOwedV4 now => do
-    let host' ← Host.revalidate_owed (StackEffect.Tx.ipMem R MB) ip.host now .V4
+    let host' ← Host.revalidate_owed (StackEffect.Tx.ipMem im) ip.host now .V4
     ok { ip with host := host' }
   | .configure6 now addrs6 router6 =>
-    Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6
+    Ip.configure6 (StackEffect.Tx.ipMem im) ip now addrs6 router6
 
 /-- Extend a nested four-layer chain API with outer Link/IP configuration calls,
 updating only `state.lower.lower` (Link) or `state.lower.upper` (IP). -/
@@ -133,15 +134,15 @@ theorem chainRoutesApiOf.call_ip
 
 section StackApi
 
-variable {R MB : Usize} {TM UM B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM B G C O U P Rows Addr : Type}
 
-local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 
 /-- Wrap any joined-stack API with the native Link/IP route & address
 configuration commands. -/
 abbrev chainRoutesApi {Q A : Type} (api : Api Layers Q A) :
     Api Layers (Sum Q (Sum LinkRoutesCall IpRoutesCall)) (Sum A Unit) :=
-  chainRoutesApiOf applyLinkRoutesCall (applyIpRoutesCall (R := R) (MB := MB)) api
+  chainRoutesApiOf applyLinkRoutesCall (applyIpRoutesCall (im := im)) api
 
 theorem chainRoutesApi.call_link
     {Q A : Type} {api : Api Layers Q A} {state : Layers}
@@ -153,7 +154,7 @@ theorem chainRoutesApi.call_link
 
 theorem chainRoutesApi.call_ip
     {Q A : Type} {api : Api Layers Q A} {state : Layers}
-    {ip' : StackDriven.IpState R MB} {now : U64} {ic : IpRoutesCall}
+    {ip' : StackDriven.IpState im} {now : U64} {ic : IpRoutesCall}
     (write : applyIpRoutesCall state.lower.upper ic = ok ip') :
     (chainRoutesApi api).call state now (.inr (.inr ic)) =
       ok (.inr (), { state with lower := { state.lower with upper := ip' } }) :=
@@ -200,14 +201,14 @@ theorem Reach.withRoutesCallsOf
 
 /-- Lift any joined-stack `Reach` / `PollReach` trace into `chainRoutesApi`. -/
 theorem Reach.withRoutesCalls
-    {R MB : Usize} {TM UM B G C O U P Rows Addr Bl Ab' Rd Rf Ur' Q A K : Type}
-    {chain : layer.Takes (StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr)
+    {im : IpMemory} {TM UM B G C O U P Rows Addr Bl Ab' Rd Rf Ur' Q A K : Type}
+    {chain : layer.Takes (StackGlue.Poll.Joined lm im TM UM B G C O U P Rows Addr)
       Bl Ab' Rf Ur' (layer.Either layer.NoUnit layer.NoUnit) Rd
       fictionet_interface_datagrams.SendRefusal K}
-    {api : Api (StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr) Q A}
+    {api : Api (StackGlue.Poll.Joined lm im TM UM B G C O U P Rows Addr) Q A}
     {backUp : Ur' → Ab' → Prop}
     {sized : layer.Either layer.NoUnit layer.NoUnit → Nat → Prop}
-    {initial final : StackGlue.Poll.Joined lm R MB TM UM B G C O U P Rows Addr}
+    {initial final : StackGlue.Poll.Joined lm im TM UM B G C O U P Rows Addr}
     (run : Reach chain api backUp initial sized final) :
     Reach chain (StackGlue.Poll.chainRoutesApi api) backUp initial sized final :=
   run.withRoutesCallsOf

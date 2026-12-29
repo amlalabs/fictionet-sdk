@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollTcpFallbackPrep
 /-! Replay the addressed UDP step when the native scheduler skips TCP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend)
 open fictionet_interface_packets (Frame)
 open Machines.Calls Machines.Storage
@@ -16,13 +17,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 local notation "TransportOps" => StackDriven.Prepare.transportsTakes
   tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
@@ -33,18 +34,18 @@ theorem udp_step_with_preferred_turn (isIp : Bool) {ready : State}
     {offer : layer.Header (IpSend U32 Unit)} {next : fictionet_layer_udp.Udp UM U P Rows Addr}
     (prepared : (udpLayer Udp).prepare ready.sockets.udp.udp ready.ifaceState.stack.last_now =
       ok (some offer, next)) :
-    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp
       (ready.chooseTransport .Second).ifaceState now ready.dev ready.sockets =
-    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets := by
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets := by
   have read : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       Udp ready.sockets.udp.udp ready.ifaceState.stack.last_now = ok (some offer, next) := prepared
-  have ip : tx.Stack.prepare_udp_ip lm.mem Udp { ready.ifaceState.stack with turn := .Second } ready.sockets.udp.udp =
-      tx.Stack.prepare_udp_ip lm.mem Udp ready.ifaceState.stack ready.sockets.udp.udp := by
+  have ip : tx.Stack.prepare_udp_ip lm.mem im.mem Udp { ready.ifaceState.stack with turn := .Second } ready.sockets.udp.udp =
+      tx.Stack.prepare_udp_ip lm.mem im.mem Udp ready.ifaceState.stack ready.sockets.udp.udp := by
     unfold tx.Stack.prepare_udp_ip
     dsimp only
     simp only [read, bind_ok, uncurry_apply_pair]
-  have eth : tx.Stack.prepare_udp_eth lm.mem Udp { ready.ifaceState.stack with turn := .Second } ready.sockets.udp.udp =
-      tx.Stack.prepare_udp_eth lm.mem Udp ready.ifaceState.stack ready.sockets.udp.udp := by
+  have eth : tx.Stack.prepare_udp_eth lm.mem im.mem Udp { ready.ifaceState.stack with turn := .Second } ready.sockets.udp.udp =
+      tx.Stack.prepare_udp_eth lm.mem im.mem Udp ready.ifaceState.stack ready.sockets.udp.udp := by
     unfold tx.Stack.prepare_udp_eth
     dsimp only
     simp only [read, bind_ok, uncurry_apply_pair]

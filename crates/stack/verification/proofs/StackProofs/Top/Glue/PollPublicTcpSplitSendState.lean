@@ -10,6 +10,7 @@ ends, and is not sent. `send_written` then says how many of the octets there are
 to be sent. Any other call may come between them, and the second may never come. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -143,8 +144,8 @@ end TcpSplitSend
 
 section PublicState
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 /-- One public `send_room` or one public `send_written`, with its arguments, its

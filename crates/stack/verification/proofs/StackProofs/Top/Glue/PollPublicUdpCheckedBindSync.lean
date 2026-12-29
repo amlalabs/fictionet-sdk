@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardManySyncReturn
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -23,17 +24,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The clock and interface are prior native values. The generation check
 either keeps the exact socket set or runs the real slow configuration sync. -/
 theorem public_sync_sockets_of_run
-    {ifaceState : ifaceOn! lm R MB} {before synced : Socks}
-    (native : iface.InterfaceOf.sync_sockets lm.mem tcp udp ifaceState before = ok synced) :
+    {ifaceState : ifaceOn! lm im} {before synced : Socks}
+    (native : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp ifaceState before = ok synced) :
     ∃ needs, facade.needs_config_sync before.config_gen ifaceState.stack.config_gen = ok needs ∧
-      (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp ifaceState before else ok before) = ok synced := by
+      (if needs then iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp ifaceState before else ok before) = ok synced := by
   unfold iface.InterfaceOf.sync_sockets at native
   rw [StackEffect.config_gen_eq, Std.bind_ok] at native
   obtain ⟨needs, tested, done⟩ := Library.bind_ok_inv native

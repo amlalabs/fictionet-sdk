@@ -17,20 +17,20 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
 
 /-- What a layer's proof gives for `EgressLoopAnswered.rests`. -/
-structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest : stackOn! p.link p.R p.MB → Prop) : Prop where
-  lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB},
+structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest : stackOn! p.link p.ip → Prop) : Prop where
+  lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip},
     PublicLoopState p isIp ⟨s, dev, set⟩ →
-    iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (.Nothing, stack, dev') → Rest stack
+    iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Nothing, stack, dev') → Rest stack
   tcp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}, Rest a.stack →
     went = .Sent ∨ went = .Full →
-    iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
+    iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
   udp : ∀ {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}, Rest a.stack →
     went = .Sent ∨ went = .Full →
-    iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
+    iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set') → Rest b.stack
   /-- The turn of the lookups may change. -/
-  lookups : ∀ {s : stackOn! p.link p.R p.MB} {lookups : Lookups}, Rest s → Rest { s with lookups }
+  lookups : ∀ {s : stackOn! p.link p.ip} {lookups : Lookups}, Rest s → Rest { s with lookups }
 
-variable {Rest : stackOn! p.link p.R p.MB → Prop} (kept : RestKept p isIp now Rest)
+variable {Rest : stackOn! p.link p.ip → Prop} (kept : RestKept p isIp now Rest)
 
 include kept
 
@@ -39,7 +39,7 @@ section transports
 variable {a b : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {went : iface.Went}
 
 theorem tcp_step_rests (rests : Rest a.stack)
-    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
+    (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
     (on : went ≠ .Retry) :
     Rest b.stack := by
   cases went with
@@ -49,7 +49,7 @@ theorem tcp_step_rests (rests : Rest a.stack)
   | Retry => exact (on rfl).elim
 
 theorem udp_step_rests (rests : Rest a.stack)
-    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
+    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set = ok (went, b, dev', set'))
     (on : went ≠ .Retry) :
     Rest b.stack := by
   cases went with
@@ -59,7 +59,7 @@ theorem udp_step_rests (rests : Rest a.stack)
   | Retry => exact (on rfl).elim
 
 private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack)
-    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp a now dev set may x =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set may x =
       ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   obtain ⟨_, _, _, steps, -⟩ := tcp_turn_to_run run
   clear run
@@ -70,7 +70,7 @@ private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack)
   | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (tcp_step_rests kept rests step nofun) on
 
 private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack)
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp a now dev set due x =
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set due x =
       ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   obtain ⟨_, steps, -⟩ := udp_turn_to_run run
   clear run
@@ -82,7 +82,7 @@ private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack)
 
 /-- A turn that sent, had nothing to send, or met a full device. -/
 theorem turn_rests {due may x y : Bool} (rests : Rest a.stack)
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp a now dev set (due, may) x =
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set (due, may) x =
       ok (went, b, dev', set', y)) (on : went ≠ .Retry) : Rest b.stack := by
   cases due with
   | false =>
@@ -120,7 +120,7 @@ variable (laws : PublicPollStepLaws p)
 include laws
 
 /-- `Rest` holds after a drain that goes on. -/
-theorem drained_rests {s : p.Iface} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+theorem drained_rests {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     (on : continues = true) (here : PublicLoopState p isIp ⟨{ s with stack }, dev, set⟩) : Rest stack' := by
   induction run with

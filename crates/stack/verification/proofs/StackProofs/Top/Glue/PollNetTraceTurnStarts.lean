@@ -14,14 +14,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
-  {steps a b : List (IpStepMade p.R p.MB p.TransportTurn)}
+  {steps a b : List (IpStepMade p.ip p.TransportTurn)}
 
 /-- No step took a frame, and each step with native states started with the settings and the clock of `s`. -/
-def TurnsAlong (s : p.Iface) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop :=
+def TurnsAlong (s : p.Iface) (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop :=
   ∀ step ∈ steps, (∀ octets, step.kind ≠ .frame octets) ∧ ∀ turn, step.kind.states = some turn → apart turn.iface = apart s
 
 /-- No step has native states. -/
-def NoTurns (steps : List (IpStepMade p.R p.MB p.TransportTurn)) : Prop := ∀ step ∈ steps, step.kind.states = none
+def NoTurns (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop := ∀ step ∈ steps, step.kind.states = none
 
 namespace TurnsAlong
 
@@ -33,7 +33,7 @@ theorem append (first : TurnsAlong s a) (second : TurnsAlong s b) : TurnsAlong s
 theorem after {start : p.Iface} (kept : TurnsAlong s steps) (before : apart s = apart start) : TurnsAlong start steps :=
   fun step mem => (kept step mem).imp_right fun same turn is => (same turn is).trans before
 
-theorem when {asked : Prop} {made : List (IpStepMade p.R p.MB p.TransportTurn) → Prop}
+theorem when {asked : Prop} {made : List (IpStepMade p.ip p.TransportTurn) → Prop}
     (steps_ : StepsWhen asked made steps) (one : asked → made steps → TurnsAlong s steps) : TurnsAlong s steps := by
   by_cases yes : asked
   · exact one yes (steps_.1 yes)
@@ -46,7 +46,7 @@ end TurnsAlong
 theorem NoTurns.append (first : NoTurns a) (second : NoTurns b) : NoTurns (a ++ b) :=
   List.forall_mem_append.mpr ⟨first, second⟩
 
-theorem PullSteps.no_turns {s : stackOn! p.link p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) :
+theorem PullSteps.no_turns {s : stackOn! p.link p.ip} {set : p.Sockets} (made : PullSteps p s set steps) :
     NoTurns steps := by
   obtain ⟨_, -, rfl⟩ := made
   simp [NoTurns]
@@ -82,7 +82,7 @@ private theorem SingleFrameSteps.no_turns {acquiring active : Bool} {ready : p.S
 
 /-! ## The egress loop -/
 
-private theorem PullSteps.along {s : stackOn! p.link p.R p.MB} {set : p.Sockets} (made : PullSteps p s set steps) (face : p.Iface) :
+private theorem PullSteps.along {s : stackOn! p.link p.ip} {set : p.Sockets} (made : PullSteps p s set steps) (face : p.Iface) :
     TurnsAlong face steps := by
   obtain ⟨_, -, rfl⟩ := made
   simp [TurnsAlong]
@@ -184,7 +184,7 @@ structure TurnStarts (after : p.Iface) (turn : p.TransportTurn) : Prop where
   settled : after.changed = false
 
 private theorem PollSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by
   obtain ⟨_, _, _, _, _, input, _, _, _, -, -, -, entered, routes, receive, egress, rfl⟩ := made
@@ -198,7 +198,7 @@ private theorem PollSteps.starts {before after : p.State} {timestamp : time.Inst
     (public_poll_settles ran).2⟩
 
 private theorem PollEgressSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollEgressSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by
   obtain ⟨_, _, cfg, _, _, ⟨entry, _, _⟩, _, _, _, _, out, _, _, _, _, _, run, -, routes, pull, egress, rfl⟩ := made
@@ -221,7 +221,7 @@ private theorem PollEgressSteps.starts {before after : p.State} {timestamp : tim
 /-- **Each step of a public call that can write has the settings and the clock of the interface after the call**, and
 none of the settings is left to apply. -/
 theorem PublicCall.IpSteps.turn_starts {before after : p.State} {call : PublicCall p before after}
-    (listed : call.IpSteps steps) {step : IpStepMade p.R p.MB p.TransportTurn} (mem : step ∈ steps) {turn : p.TransportTurn}
+    (listed : call.IpSteps steps) {step : IpStepMade p.ip p.TransportTurn} (mem : step ∈ steps) {turn : p.TransportTurn}
     (is : step.kind.states = some turn) : TurnStarts after.ifaceState turn := by
   have never (no : NoTurns steps) : False := nomatch (no step mem).symm.trans is
   cases call with

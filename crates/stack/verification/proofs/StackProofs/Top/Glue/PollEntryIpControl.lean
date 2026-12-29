@@ -8,6 +8,7 @@ import LayerJoin.ReachRecorded
 emits no answer for this input. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack IpLayerHost IpLayerSend Machines.Calls
 open FictionetSpec.Ip.Host RfcFormIpReading
 open StackDriven (ToIp IpUp IpReq Unreachable LinkReq Refusal)
@@ -101,18 +102,18 @@ theorem ip_acquisition_projection (calls : List IpControlEv) (b : Bool) :
 /-- Advance the actual IP state and its host log together. The only new
 boundary item is the command, including on reset and on bare IP. -/
 theorem set_acquiring4_kept
-    {R MB : Usize} {s after : stackOn! lm R MB} {active : Bool}
+    {im : IpMemory} {s after : stackOn! lm im} {active : Bool}
     {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
     {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {hosts : Whole.Hosts} {log : List Whole.Ev} {q : Whole.State} {calls : List IpControlEv}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
-    (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
+    (inv : IpInv (StackEffect.stackMem im) cfg v4 v6 g4 g6 s.ip q)
     (kept : Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log calls)
-    (set : Stack.set_acquiring4 lm.mem s active = ok after) :
+    (set : Stack.set_acquiring4 lm.mem im.mem s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     let log' := log ++ [.setAcquiring4 enabled]
     ∃ q', IpLayerRuns.Runs hosts ipChoices log' q' ∧
-      SetAcquiring4Post (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
+      SetAcquiring4Post (StackEffect.stackMem im) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
       Kept (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading log'
         (calls ++ [.above (.call (.acquiring enabled))]) := by
   intro enabled log'
@@ -208,23 +209,23 @@ theorem ip_control_of_joined
 /-- A native setting preserves both joins, with unchanged Link, TCP and
 UDP logs and the same merged transport history. -/
 theorem set_acquiring4_joined
-    {R MB : Usize} {s after : stackOn! lm R MB} {active : Bool}
+    {im : IpMemory} {s after : stackOn! lm im} {active : Bool}
     {cfg : fictionet_layer_ip.Config} {v4 : List fictionet_layer_ip.Cidr4}
     {v6 : IpLayerHost.Addresses6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {calls : List IpControlEv} {read₁ read₃ read₄ routed n₃ n₄ merged}
     (run : IpLayerRuns.Runs hosts ipChoices log q)
-    (inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q)
+    (inv : IpInv (StackEffect.stackMem im) cfg v4 v6 g4 g6 s.ip q)
     (lower : Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
       l₁ h₁ log calls)
     (upper : JoinedPairRecorded ipControlOnly StackIpTold.ipLessonAnswer
       (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading tcp read₃ udp read₄ routed n₃ n₄
       log calls l₃ h₃ l₄ h₄ merged)
-    (set : Stack.set_acquiring4 lm.mem s active = ok after) :
+    (set : Stack.set_acquiring4 lm.mem im.mem s active = ok after) :
     let enabled := match s.link.medium with | .Ethernet => active | .Ip => false
     let log' := log ++ [.setAcquiring4 enabled]
     let calls' := calls ++ [.above (.call (.acquiring enabled))]
     ∃ q', IpLayerRuns.Runs hosts ipChoices log' q' ∧
-      SetAcquiring4Post (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
+      SetAcquiring4Post (StackEffect.stackMem im) cfg v4 v6 g4 g6 s.ip q enabled after.ip q' ∧
       Machines.Calls.Joined link read₁ (Whole.wholeAnyIds4 hosts ipChoices) ipControlReading
         l₁ h₁ log' calls' ∧
       JoinedPairRecorded ipControlOnly StackIpTold.ipLessonAnswer

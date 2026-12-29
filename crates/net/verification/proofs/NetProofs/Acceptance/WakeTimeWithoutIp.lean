@@ -27,7 +27,7 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
       linkWake Lo n = ok core.num.U64.MAX ∧ tcpWake Lo n = ok core.num.U64.MAX ∧
       udpWake Lo n = ok core.num.U64.MAX := by
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
-  obtain ⟨fresh, next, told, make, configured, polls⟩ := looped_fragment_poll StackEffect.sampleOwned_room keys ports ipv4Ids set
+  obtain ⟨fresh, next, told, make, configured, polls⟩ := looped_fragment_poll StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids set
   obtain ⟨start⟩ := startOf make set
   have addressed : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨next, loopedDevice, told⟩ :=
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact configured)) (.nil _)

@@ -1,25 +1,24 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplicationReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckReached
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
+  {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+  {ipArenas : _root_.Ip.Calls.IpMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- The actual advancing client ACK and the public poll emitting the reply. -/
 private theorem loopback_echo_third_poll_from_reached_application_with_reply_fields_core
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {row client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient { row with settings.ack_delay_ms := 0#u64 }
@@ -97,7 +96,7 @@ private theorem loopback_echo_third_poll_from_reached_application_with_reply_fie
   exact ⟨hostRx, clientAcked, ready, hostCookie, third, clientControl⟩
 
 theorem loopback_echo_third_poll_from_reached_application_with_reply_fields
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {row client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {clientPort serverPort : U16}
     {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient { row with settings.ack_delay_ms := 0#u64 }
@@ -146,7 +145,7 @@ theorem loopback_echo_third_poll_from_reached_application_with_reply_fields
 theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -216,10 +215,10 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 
 /-- Actual third public data exchange on the live rearmed listener table. -/
 theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
-    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
-    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

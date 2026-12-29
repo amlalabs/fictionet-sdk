@@ -14,6 +14,7 @@ Proves `ExactTxGrant (trimmedDriver driver) ts`, exact native simulation across
 `TxGrantTrace driver`. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -23,7 +24,7 @@ namespace StackGlue.Poll
 
 section TrimmedDriver
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- Proof-level wrapper around any `driver : device.Device D`: keeps
@@ -73,8 +74,8 @@ theorem iface_new_trimmed (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev : D) (now : time.Instant) :
-    iface.InterfaceOf.new R MB lm.mem (trimmedDriver driver) arenas address linkSources ports ipv4Ids dev now =
-      iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now := by
+    iface.InterfaceOf.new lm.mem im.mem (trimmedDriver driver) arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now =
+      iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now := by
   unfold iface.InterfaceOf.new
   rfl
 
@@ -120,10 +121,10 @@ private theorem lent_trimmed_granted {driver : device.Device D} {dev : D} {now :
 
 private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : stackOn! lm R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
-    iface.egress.InterfaceOf.send_tcp_eth lm.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
+    (h : iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
+    iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
   cases StackEffect.Tx.SendTcpEth.of_run h with
   | refused lent =>
     cases transmit_receipt_of_lent lent with
@@ -136,10 +137,10 @@ private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : time.Inst
 
 private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : stackOn! lm R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
-    iface.egress.InterfaceOf.send_tcp_ip lm.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
+    (h : iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
+    iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
   cases StackEffect.Tx.SendTcpIp.of_run h with
   | refused lent =>
     cases transmit_receipt_of_lent lent with
@@ -152,10 +153,10 @@ private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Insta
 
 private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : stackOn! lm R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_udp_eth lm.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
-    iface.egress.InterfaceOf.send_udp_eth lm.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
+    (h : iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
+    iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
   cases StackEffect.Tx.SendUdpEth.of_run h with
   | refused lent =>
     cases transmit_receipt_of_lent lent with
@@ -168,10 +169,10 @@ private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Inst
 
 private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : stackOn! lm R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
-    (h : iface.egress.InterfaceOf.send_udp_ip lm.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
-    iface.egress.InterfaceOf.send_udp_ip lm.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
+    (h : iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s ss plan now dev = ok (sent, s', ss', dev')) :
+    iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem (trimmedDriver driver) tcp udp s ss plan now dev = ok (sent, s', ss', dev') := by
   cases StackEffect.Tx.SendUdpIp.of_run h with
   | refused lent =>
     cases transmit_receipt_of_lent lent with
@@ -186,11 +187,11 @@ private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Insta
 `trimmedDriver driver`. -/
 theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev ss =
+    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev ss =
       ok (went, s', dev', ss')) :
-    iface.egress.InterfaceOf.tcp_step isIp lm.mem (trimmedDriver driver) tcp udp s now dev ss =
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (trimmedDriver driver) tcp udp s now dev ss =
       ok (went, s', dev', ss') := by
   unfold iface.egress.InterfaceOf.tcp_step at returned ⊢
   cases isIp with
@@ -219,11 +220,11 @@ theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
 `trimmedDriver driver`. -/
 theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm R MB} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev ss =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev ss =
       ok (went, s', dev', ss')) :
-    iface.egress.InterfaceOf.udp_step isIp lm.mem (trimmedDriver driver) tcp udp s now dev ss =
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (trimmedDriver driver) tcp udp s now dev ss =
       ok (went, s', dev', ss') := by
   unfold iface.egress.InterfaceOf.udp_step at returned ⊢
   cases isIp with

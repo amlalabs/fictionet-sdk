@@ -19,7 +19,8 @@ theorem settings_kept : SettingsKept native where
     have : runs = 62#usize := by scalar_tac
     subst this
     unfold native fictionet_net.net.limits.Limits.new
-    exact thenOk counted (by simp only [fictionet_layer_tcp.memory.EARLY_RUNS, fictionet_layer_tcp.RESETS])
+    exact thenOk counted (by simp only [fictionet_layer_tcp.memory.EARLY_RUNS, fictionet_layer_tcp.RESETS,
+      fictionet_layer_ip.icmp.QUEUE])
   tcpSockets _ _ := by
     unfold native fictionet_net.net.limits.Limits.tcp_sockets
     rfl
@@ -49,10 +50,16 @@ theorem settings_kept : SettingsKept native where
   neighbors _ _ := by
     unfold native fictionet_net.net.limits.Limits.impl.neighbors
     rfl
+  packetBytes _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.packet_bytes
+    rfl
+  icmpMessages _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.icmp_messages
+    rfl
   builder _ _ _ := by
     unfold native
-      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed717224320.builder
-      fictionet_net.net.builder.BuilderGlobalFalse717224320.new
+      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowedArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedArrayPathMtu461ArrayPmtu661.builder
+      fictionet_net.net.builder.BuilderGlobalFalse.new
     exact thenOk (a := .mk) rfl rfl
   synCookies _ _ := by
     unfold native fictionet_net.net.builder.Builder.syn_cookies entropy.CookieKey.new
@@ -65,9 +72,6 @@ theorem settings_kept : SettingsKept native where
     rfl
   acquiring _ := by
     unfold native fictionet_net.net.builder.Builder.acquiring fictionet_net.net.builder.Builder.with_types
-    rfl
-  ipArenas _ _ _ := by
-    unfold native fictionet_net.net.builder.Builder.ip_arenas fictionet_net.net.builder.Builder.with_types
     rfl
 
 end NetAccept

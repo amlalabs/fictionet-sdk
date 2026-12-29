@@ -48,7 +48,7 @@ private theorem given_of_shown {cx : iface.context.Context} (held : AddressesHel
 station's address, or it is in the network of an address or of a route that was given. -/
 theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceState.changed = false)
     {source remote : Std.Array U8 4#usize}
-    (way : Stack.reaches p.link.mem state.ifaceState.stack (.V4 source) (.V4 remote) = ok true) :
+    (way : Stack.reaches p.link.mem p.ip.mem state.ifaceState.stack (.V4 source) (.V4 remote) = ok true) :
     let src := (core.num.U32.from_be_bytes source).val
     let dst := (core.num.U32.from_be_bytes remote).val
     (src / 2 ^ 16 = 0xa9fe ∨ dst / 2 ^ 16 = 0xa9fe) ∨ (dst = 0 ∨ dst = 2 ^ 32 - 1 ∨ dst / 2 ^ 28 = 14) ∨

@@ -8,6 +8,7 @@ or an error back, or take, drop or refuse a held datagram. Each call is read
 as a suffix of routed events. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -20,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 abbrev V4Up := fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
   (fictionet_interface_datagrams.Errored (Slice U8))
@@ -53,7 +54,7 @@ section
 
 variable {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State}
+  {s : StackDriven.IpState im} {st : IpEvolvedState} {q : Whole.State}
 
 /-- A call that returns an upper delivery to IP, read as a routed suffix. `limit` is the limit on the
 rate of IPv4 errors before the call. -/
@@ -61,7 +62,7 @@ structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (st : IpEvolvedState) (limit : icmp.Limit) (before : Whole.Ids4) (t : Nat) (q : Whole.State)
     (above : List Whole.FromTransport) (up : List Whole.Up)
-    (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
+    (s' : StackDriven.IpState im) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
   suffix : RoutedV4Suffix c₀ { st with q := q } before t es (hostIds s'.host) q'
   obs : RoutedV4Obs c₀ es [] above up
   ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
@@ -76,11 +77,11 @@ theorem routed_v4_refused_datagram
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 4)
     (reads : refusal_of why = ok (some (dg, which)))
     (handed : HandedUp4 c e4 e6 st.groups4 st.groups6 s.host now (wire dg.packet.val)) :
-    ∃ s' es q', (ipTakes R MB).refused s now why = ok s' ∧
+    ∃ s' es q', (ipTakes im).refused s now why = ok s' ∧
       RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) (max (callTime now) s.host.now.val)
         q [.handBack (wire dg.packet.val) (castOf dg.link)
           (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
-  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem im) s.host now
   have tickRun := tick.run
   have effVal := tick.eff_val
   have tickHost := tick.host_eq; subst tickHost
@@ -93,7 +94,7 @@ theorem routed_v4_refused_datagram
   have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
   let s' := { s with host := host' }
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
-  let ticked := ({ s.host with now := eff } : StackDifftest.StackHost R MB)
+  let ticked := ({ s.host with now := eff } : StackDifftest.StackHost im)
   have step : Whole.Step (hostTaking4 c e4 e6 st.groups4 st.groups6 ticked (wire dg.packet.val)) ipChoices left
       (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { left with owed := left.owed ++ owe } := by
     cases which <;> exact refused.step
@@ -165,7 +166,7 @@ theorem routed_v4_refused_datagram
 theorem routed_v4_refused_error
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
     (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
-    (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
+    (ipTakes im).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
       RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) t q
         [.errorBack pr.val (RfcFormIpReading.ipErrorOf err)] [] s
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by

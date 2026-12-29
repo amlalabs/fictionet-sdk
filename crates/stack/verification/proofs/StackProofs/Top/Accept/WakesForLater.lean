@@ -52,7 +52,7 @@ variable {p : PublicProfile} {before : p.State}
 theorem wakeAt_later {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r)
     {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
     {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
     ∀ polled, g.settledAt = some polled → msOf polled = msOf (countsFrom step.now asked.micros.val) →
       msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 63 - 1) →
@@ -72,7 +72,7 @@ theorem wakeAt_later {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : R
 theorem wakeIn_later {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r)
     {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
     {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
     ∀ polled, g.settledAt = some polled → msOf polled = msOf (countsFrom step.now asked.micros.val) →
       msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 63 - 1) →

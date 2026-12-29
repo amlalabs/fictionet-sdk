@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
 `lowerStepCalls` lists the calls of IP along the same functions. Only `emit` sends one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 open StackEffect.Tx (ipMem)
 
@@ -16,12 +17,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 
-theorem ipCallsSent_append (a b : List (IpCallAt R MB)) : ipCallsSent (a ++ b) = ipCallsSent a ++ ipCallsSent b :=
+theorem ipCallsSent_append (a b : List (IpCallAt im)) : ipCallsSent (a ++ b) = ipCallsSent a ++ ipCallsSent b :=
   List.filterMap_append
 
-private theorem lowerIpCalls_silent {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)} (made : lowerIpCalls s = ok calls) :
+private theorem lowerIpCalls_silent {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
     ipCallsSent calls = [] := by
   unfold lowerIpCalls at made
   obtain ⟨⟨offered, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -45,7 +46,7 @@ private theorem lowerIpCalls_silent {s : stackOn! lm R MB} {calls : List (IpCall
         obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
         cases Library.ok_inj made; rfl
 
-private theorem lowerRestCalls_silent {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)}
+private theorem lowerRestCalls_silent {s : stackOn! lm im} {calls : List (IpCallAt im)}
     (made : lowerRestCalls s = ok calls) : ipCallsSent calls = [] := by
   unfold lowerRestCalls at made
   obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -55,7 +56,7 @@ private theorem lowerRestCalls_silent {s : stackOn! lm R MB} {calls : List (IpCa
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     cases Library.ok_inj made; rfl
 
-private theorem lowerPrepareCalls_silent {s : stackOn! lm R MB} {calls : List (IpCallAt R MB)}
+private theorem lowerPrepareCalls_silent {s : stackOn! lm im} {calls : List (IpCallAt im)}
     (made : lowerPrepareCalls s = ok calls) : ipCallsSent calls = [] := by
   unfold lowerPrepareCalls at made
   obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
@@ -69,8 +70,8 @@ private theorem lowerPrepareCalls_silent {s : stackOn! lm R MB} {calls : List (I
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     exact lowerRestCalls_silent made
 
-private theorem lowerEmitCalls_link {s : stackOn! lm R MB} {plan : tx.LinkPlan} {out : Slice U8}
-    {calls : List (IpCallAt R MB)} (made : lowerEmitCalls s (.Link plan) out = ok calls) : ipCallsSent calls = [] := by
+private theorem lowerEmitCalls_link {s : stackOn! lm im} {plan : tx.LinkPlan} {out : Slice U8}
+    {calls : List (IpCallAt im)} (made : lowerEmitCalls s (.Link plan) out = ok calls) : ipCallsSent calls = [] := by
   unfold lowerEmitCalls at made
   dsimp only at made
   split at made
@@ -78,8 +79,8 @@ private theorem lowerEmitCalls_link {s : stackOn! lm R MB} {plan : tx.LinkPlan} 
     cases Library.ok_inj made; rfl
   · cases Library.ok_inj made; rfl
 
-private theorem lowerEmitCalls_ip {s : stackOn! lm R MB} {plan : tx.IpOnlyPlan} {out : Slice U8}
-    {calls : List (IpCallAt R MB)} (made : lowerEmitCalls s (.Ip plan) out = ok calls) :
+private theorem lowerEmitCalls_ip {s : stackOn! lm im} {plan : tx.IpOnlyPlan} {out : Slice U8}
+    {calls : List (IpCallAt im)} (made : lowerEmitCalls s (.Ip plan) out = ok calls) :
     lowerEmitSent s plan out = ok (ipCallsSent calls) := by
   unfold lowerEmitCalls at made
   unfold lowerEmitSent
@@ -95,15 +96,15 @@ private theorem lowerEmitCalls_ip {s : stackOn! lm R MB} {plan : tx.IpOnlyPlan} 
     rw [wrote]
     simp only [bind_ok, uncurry_apply_pair]
     simp only [ipCallsSent, List.filterMap]
-    generalize (icmp.Icmp.front (ipMem R MB) s.ip.host.icmp).match = front
+    generalize (icmp.Icmp.front (ipMem im) s.ip.host.icmp).match = front
     rcases front with (_ | _) | _ | _ <;> rfl
   · rename_i room
     rw [ite_eq_right room]
     cases Library.ok_inj made; rfl
 
 /-- **The calls listed for a lower step send exactly `lowerStepSent`.** -/
-theorem lowerStepCalls_sent {driver : device.Device D} {now : time.Instant} {s : stackOn! lm R MB} {dev : D}
-    {calls : List (IpCallAt R MB)} (made : lowerStepCalls driver now s dev = ok calls) :
+theorem lowerStepCalls_sent {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) :
     lowerStepSent driver now s dev = ok (ipCallsSent calls) := by
   unfold lowerStepCalls at made
   unfold lowerStepSent

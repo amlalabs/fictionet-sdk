@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicMulticastApplicationState
 /-! The source a group call writes is read from the addresses IP holds. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip
 open FictionetSpec.Ip IpLayerWire
 open StackEffect.Tx (ipMem)
@@ -12,11 +13,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem multicastSource4_run (ip : StackDriven.IpState R MB) (fits : ip.host.v4_len.val ≤ 4) :
+theorem multicastSource4_run (ip : StackDriven.IpState im) (fits : ip.host.v4_len.val ≤ 4) :
     (if ip.host.v4_len > 0#usize then do
-      let s ← (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4
+      let s ← (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4
       let c ← Slice.index_usize s 0#usize
       ok c.address
     else ok 0#u32) = ok (multicastSource4 ip) := by
@@ -93,11 +94,11 @@ private theorem source6_loop (addresses : Slice Cidr6) (len : Usize)
       rw [List.drop_eq_nil_of_le (by rw [List.length_take]; omega)]
       simp [more, linkLocalSource6]
 
-theorem multicastSource6_run (ip : StackDriven.IpState R MB) (fits : ip.host.v6_len.val ≤ 4) :
-    Host.mld_report_source (ipMem R MB) ip.host = ok (multicastSource6 ip) := by
+theorem multicastSource6_run (ip : StackDriven.IpState im) (fits : ip.host.v6_len.val ≤ 4) :
+    Host.mld_report_source (ipMem im) ip.host = ok (multicastSource6 ip) := by
   have len : ip.host.v6.val.length = 4 := by simp
   unfold Host.mld_report_source
-  have ref : (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip.host.v6 =
+  have ref : (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip.host.v6 =
     ok ip.host.v6.to_slice := rfl
   have loop := source6_loop ip.host.v6.to_slice ip.host.v6_len
     (by rw [Array.val_to_slice]; omega) _ 0#usize (Nat.le_refl _)
@@ -130,7 +131,7 @@ theorem linkLocalSource6_cases : ∀ held : List Cidr6,
           · exact no
           · exact all x hx⟩
 
-theorem multicastSource6_valid (ip : StackDriven.IpState R MB) :
+theorem multicastSource6_valid (ip : StackDriven.IpState im) :
     mldValidReportSource (multicastSource6 ip).bv := by
   rcases linkLocalSource6_cases (liveAddrs6 ip) with ⟨none, -⟩ | ⟨_, _, _, -, eq, yes, -⟩
   · exact .inr (by unfold multicastSource6; rw [none]; rfl)

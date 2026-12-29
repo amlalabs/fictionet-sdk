@@ -20,6 +20,7 @@ time that it has not seen pass: so it is once TCP was asked for its reports at t
 `PathsWait.tcp_step` is TCP's step: a segment that the layers below do not take is put off, and its path waits from then on. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_tcp (Owed)
 open StackDriven.Prepare (ipTakes)
 
@@ -31,7 +32,7 @@ namespace StackGlue.Poll
 
 /-- A segment between the addresses `network` waits for the hop it had at `t`: the reset `who`, or a connection's, which has to
 be for an address that IP carries to. -/
-def SegmentWaits {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def SegmentWaits {im : IpMemory} (a : stackOn! lm im) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop :=
   match network with
   | .V4 source destination => (who = none → Away4 destination) → PathWaits4 a t source destination tos
@@ -39,21 +40,21 @@ def SegmentWaits {R MB : Usize} (a : stackOn! lm R MB) (t : U64) (who : Option O
 
 /-- `Q` holds of all that TCP put off up to the clock of the stack, at the time it was put off. -/
 def PutOffUpToNow (p : PublicProfile)
-    (Q : stackOn! p.link p.R p.MB → U64 → Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (a : stackOn! p.link p.R p.MB) (ss : p.Sockets) : Prop :=
+    (Q : stackOn! p.link p.ip → U64 → Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (a : stackOn! p.link p.ip) (ss : p.Sockets) : Prop :=
   ∀ t : U64, t.val ≤ a.last_now.val → SegmentsPutOff p t.val (Q a t) ss
 
 /-- A segment put off at the clock of the stack waits, and a reset is still put off by the layers below. -/
-def MayWait {p : PublicProfile} (a : stackOn! p.link p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def MayWait {p : PublicProfile} (a : stackOn! p.link p.ip) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop := t = a.last_now → SegmentWaits a t who network tos ∧ ∀ owed ∈ who, ResetWaits a owed
 
 /-- And none was put off before. -/
-def WaitsNow {p : PublicProfile} (a : stackOn! p.link p.R p.MB) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
+def WaitsNow {p : PublicProfile} (a : stackOn! p.link p.ip) (t : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network)
     (tos : U8) : Prop := Machines.callTime a.last_now ≤ t.val ∧ MayWait a t who network tos
 
 abbrev PathsMayWait (p : PublicProfile) := PutOffUpToNow p MayWait
 abbrev PathsWait (p : PublicProfile) := PutOffUpToNow p WaitsNow
 
-variable {p : PublicProfile} {a b : stackOn! p.link p.R p.MB} {ss : p.Sockets}
+variable {p : PublicProfile} {a b : stackOn! p.link p.ip} {ss : p.Sockets}
 
 local notation "tcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
@@ -82,7 +83,7 @@ private theorem asks6 {source destination : U128} {tos : U8} {who request} (asks
 /-- IP does not carry the segment, and not because it is too large: its path has no hop. -/
 private theorem SegmentWaits.no_hop {m : PublicModel p} {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))
     (routes : IpRoutesNow i.stack) {who network tos request} (asks : TcpTop.AsksFor who network tos request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip))
     (carried : answer ≠ .Never .Arguments ∨ who = none) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : SegmentWaits i.stack i.stack.last_now who network tos := by
   cases network with
@@ -93,7 +94,7 @@ private theorem SegmentWaits.no_hop {m : PublicModel p} {i : p.Iface} (at_ : Low
 theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : PathsWait p s.ifaceState.stack s.sockets)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : PathsWait p after.ifaceState.stack after.sockets := by
   intro t past
   obtain ⟨m, there, turn⟩ := here
@@ -126,7 +127,7 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
   -- IP does not carry it.
   have ip_refused {header host why last ip}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))
-      (never : (ipTakes p.R p.MB).LayerInst.header s.ifaceState.stack.ip header.requested = ok (.Never why, ip))
+      (never : (ipTakes p.ip).LayerInst.header s.ifaceState.stack.ip header.requested = ok (.Never why, ip))
       (unsent : (tcpLayer tcpMem).unsent host s.ifaceState.stack.last_now why = ok last) :
       TcpTop.PutOffOnly tcpMem t.val (WaitsNow after.ifaceState.stack t) last := by
     obtain ⟨_, _, _, offers, asks⟩ := offered prepare

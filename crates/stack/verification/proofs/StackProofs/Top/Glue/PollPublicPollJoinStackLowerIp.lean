@@ -21,26 +21,26 @@ variable {p : PublicProfile} {m : PublicModel p}
 /-- IP went on from the log `l` and the history `h` by `more`, in calls at `T`. The messages it owed and sent are
 the units in `more`, at its clock. -/
 def PublicIpWent (m : PublicModel p) (T : U64) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (ip : StackDriven.IpState p.R p.MB) (more : List IpEv) : Prop :=
+    (ip : StackDriven.IpState p.ip) (more : List IpEv) : Prop :=
   ∃ es, PublicIpRel m ip (l ++ es) (h ++ more) ∧ Stamped m.ipRules l T (l ++ es) ∧
     ipOwedOutputs es = ((downs more).filterMap ipUnitFrame).map (ip.host.now.val, ·)
 
 /-- It handed no unit down. -/
 private theorem PublicIpWent.quiet {T : U64} {l es : List IpNativeRoutedEv} {h more : List IpEv}
-    {first last : StackDriven.IpState p.R p.MB} (here : PublicIpRel m first l h)
+    {first last : StackDriven.IpState p.ip} (here : PublicIpRel m first l h)
     (there : PublicIpRel m last (l ++ es) (h ++ more)) (stamped : Stamped m.ipRules l T (l ++ es))
     (none_ : (downs more).filterMap ipUnitFrame = []) : PublicIpWent m T l h last more :=
   ⟨es, there, stamped, by rw [ipOwed_quiet here.1 there.1 none_, none_]; rfl⟩
 
 /-- A preparation, and then the packet IP writes if the plan is one of IP's. -/
-theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stackOn! p.link p.R p.MB}
+theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stackOn! p.link p.ip}
     {plan : Option tx.LowerStep} {lhe : List PollLinkEv} {ihe : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : PublicIpRel m s.ip l h) (clock : s.ip.host.now.val ≤ callTime s.last_now) :
     PublicIpWent m s.last_now l h mid.ip ihe ∧ ((downs ihe).filterMap ipUnitFrame = []) ∧
-      ∀ plan', plan = some (.Ip plan') → ∀ (body packet : Slice U8) (ip : StackDriven.IpState p.R p.MB),
+      ∀ plan', plan = some (.Ip plan') → ∀ (body packet : Slice U8) (ip : StackDriven.IpState p.ip),
         body.length = plan'.total.val - plan'.link_len.val →
-        (ipTakes p.R p.MB).LayerInst.emit mid.ip s.last_now body = ok (ip, packet) →
+        (ipTakes p.ip).LayerInst.emit mid.ip s.last_now body = ok (ip, packet) →
         PublicIpWent m s.last_now l h ip [.down (.unit plan'.request packet.val)] := by
   obtain ⟨_, _, es, ran, kept, at_, some_, none_⟩ := (spec m).prepareAt s.last_now rel clock
   have stamped : Stamped m.ipRules l s.last_now (l ++ es) :=
@@ -81,7 +81,7 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
       (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl, rfl, fun _ none_ => (link _ _ none_).elim⟩
 
 /-- IP after the whole step: what it handed down, and its log. -/
-theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : stackOn! p.link p.R p.MB} {now : time.Instant}
+theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : stackOn! p.link p.ip} {now : time.Instant}
     {dev dev' : p.D} {went : iface.Went} {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed p.driver now s out dev dev' went lhe ihe frames) {l : List IpNativeRoutedEv}
     {h : List IpEv} (rel : PublicIpRel m s.ip l h) (clock : s.ip.host.now.val ≤ callTime s.last_now) :

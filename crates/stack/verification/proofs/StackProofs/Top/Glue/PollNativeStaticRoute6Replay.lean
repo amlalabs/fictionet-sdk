@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.Routed.PathsHop
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datagrams
 open IpLayerHost Machines FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -16,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native IPv6 hop selection gives the RFC first hop on the provisional
 path key, including on-link priority and configured default fallback. -/

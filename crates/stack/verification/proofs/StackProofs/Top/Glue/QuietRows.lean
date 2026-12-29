@@ -19,7 +19,7 @@ private theorem PublicReached.any_dev {face : p.Iface} {set : p.Sockets} {dev de
 /-- **The parts of a poll**: up to `begun`, where the steps `egress` of its loop start, from there to `mid`, where the
 lookups have a turn, and the rest. -/
 theorem PublicStepRows.quiet_parts {rows : List (PublicStepRow p)} {m next : PublicModel p} {seen : List (PublicObservation p)}
-    {first egress : List (IpStepMade p.R p.MB p.TransportTurn)} {begun mid : p.State}
+    {first egress : List (IpStepMade p.ip p.TransportTurn)} {begun mid : p.State}
     (made : PublicStepRows p rows m seen next) (listed : rows.map (·.step) = first ++ egress)
     (none_ : ∀ step ∈ first, step.kind.states = none)
     (unread : ∀ step ∈ egress, ∀ octets, step.kind ≠ .frame octets) (lower : LowerFirst begun egress)

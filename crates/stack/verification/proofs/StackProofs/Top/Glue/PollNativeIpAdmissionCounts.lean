@@ -13,6 +13,7 @@ import Library
 native calls that add an address never count past them. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip IpLayerWire
 open StackEffect.Tx (ipMem)
 
@@ -22,7 +23,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A count below the four places is at most four after one more. -/
 private theorem place_next {α : Type} {places : Slice α} {held count : Usize} {other : Bool}
@@ -38,8 +39,8 @@ private theorem place_next {α : Type} {places : Slice α} {held count : Usize} 
   rw [Library.ok_inj (counted.symm.trans added), value]
   exact below
 
-theorem native_add4_fits {host after : StackDifftest.StackHost R MB} {cidr : Cidr4} {added : Bool}
-    (fits : host.v4_len.val ≤ 4) (run : Host.add4 (ipMem R MB) host cidr = ok (added, after)) :
+theorem native_add4_fits {host after : StackDifftest.StackHost im} {cidr : Cidr4} {added : Bool}
+    (fits : host.v4_len.val ≤ 4) (run : Host.add4 (ipMem im) host cidr = ok (added, after)) :
     after.v4_len.val ≤ 4 ∧ after.v6_len = host.v6_len := by
   rw [IpEffect.add4_eq] at run
   obtain ⟨⟨places, back⟩, view, run⟩ := Library.bind_ok_inv run
@@ -61,8 +62,8 @@ theorem native_add4_fits {host after : StackDifftest.StackHost R MB} {cidr : Cid
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2; exact ⟨fits, rfl⟩
 
-theorem native_add6_fits {host after : StackDifftest.StackHost R MB} {cidr : Cidr6} {added : Bool}
-    (fits : host.v6_len.val ≤ 4) (run : Host.add6 (ipMem R MB) host cidr = ok (added, after)) :
+theorem native_add6_fits {host after : StackDifftest.StackHost im} {cidr : Cidr6} {added : Bool}
+    (fits : host.v6_len.val ≤ 4) (run : Host.add6 (ipMem im) host cidr = ok (added, after)) :
     after.v6_len.val ≤ 4 := by
   rw [IpEffect.add6_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -91,9 +92,9 @@ private theorem cursor_next {cursor stop next : Usize} (active : cursor < stop)
   omega
 
 private theorem hold6_loop_fits (deprecated : Bool) :
-    ∀ (fuel : Nat) (host : StackDifftest.StackHost R MB) (cursor : Usize) {out : _},
+    ∀ (fuel : Nat) (host : StackDifftest.StackHost im) (cursor : Usize) {out : _},
       host.six.len.val - cursor.val ≤ fuel → host.v6_len.val ≤ 4 →
-      Host.hold6_loop (ipMem R MB) host deprecated cursor = ok out → out.2.2.2.2.1.val ≤ 4 := by
+      Host.hold6_loop (ipMem im) host deprecated cursor = ok out → out.2.2.2.2.1.val ≤ 4 := by
   intro fuel
   induction fuel using Nat.strong_induction_on with
   | h fuel ih =>
@@ -120,8 +121,8 @@ private theorem hold6_loop_fits (deprecated : Bool) :
     · cases Library.ok_inj run
       exact fits
 
-theorem native_hold6_fits {host after : StackDifftest.StackHost R MB} {deprecated : Bool}
-    (fits : host.v6_len.val ≤ 4) (run : Host.hold6 (ipMem R MB) host deprecated = ok after) :
+theorem native_hold6_fits {host after : StackDifftest.StackHost im} {deprecated : Bool}
+    (fits : host.v6_len.val ≤ 4) (run : Host.hold6 (ipMem im) host deprecated = ok after) :
     after.v6_len.val ≤ 4 := by
   unfold Host.hold6 at run
   obtain ⟨out, loop, run⟩ := Library.bind_ok_inv run
@@ -131,9 +132,9 @@ theorem native_hold6_fits {host after : StackDifftest.StackHost R MB} {deprecate
 
 /-- The loop of `configure` that adds the IPv4 addresses. The count of the IPv6 ones stays. -/
 theorem native_configure_loop1_fits {addresses : Array Cidr4 8#usize} {len kept count count' i : Usize}
-    {host host' : StackDifftest.StackHost R MB} {link link'}
+    {host host' : StackDifftest.StackHost im} {link link'}
     {broadcasts broadcasts' : Array U32 4#usize} (fits : host.v4_len.val ≤ 4)
-    (run : Stack.configure_loop1 lm.mem addresses len host link kept broadcasts count i =
+    (run : Stack.configure_loop1 lm.mem im.mem addresses len host link kept broadcasts count i =
       ok (host', link', broadcasts', count')) :
     host'.v4_len.val ≤ 4 ∧ host'.v6_len = host.v6_len := by
   replace run := StackEffect.configure_loop1_rounds.mp run

@@ -13,6 +13,7 @@ preservation across every phase of `InterfaceOf.poll`:
    `pull_phase` after `poll_maintenance_now`), retaining exact `RxDeviceTrace`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -24,12 +25,12 @@ namespace StackGlue.Poll
 
 section EgressAndPollFactorization
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
     (udpRows : RowsLawful (udpRowsOf udp))

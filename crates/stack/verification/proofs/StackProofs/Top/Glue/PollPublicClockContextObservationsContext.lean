@@ -9,6 +9,7 @@ import IpLayer.Top.HostAddresses
 At any interface state. Every read answers from the requested addressing and writes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 
 set_option autoImplicit false
@@ -118,14 +119,14 @@ theorem directed_broadcast_eq (cx : iface.context.Context) (remote : U32) :
       List.take_of_length_le (by omega), List.take_of_length_le (by omega)]; rfl
 
 /-- The three reads at one state. -/
-structure PublicContextReads {R MB : Usize} (s : ifaceOn! lm R MB) : Prop where
+structure PublicContextReads {im : IpMemory} (s : ifaceOn! lm im) : Prop where
   now : iface.InterfaceOf.now s = s.now
-  addressing : iface.InterfaceOf.addressing lm.mem s = ok s.cx.addressing
+  addressing : iface.InterfaceOf.addressing lm.mem im.mem s = ok s.cx.addressing
   broadcast : ∀ remote, iface.context.Context.directed_broadcast s.cx remote =
     ok ((requested4 s.cx.addressing).any (broadcastOf4 remote))
 
 /-- The reads hold at every interface state. -/
-theorem public_context_reads {R MB : Usize} (s : ifaceOn! lm R MB) : PublicContextReads s where
+theorem public_context_reads {im : IpMemory} (s : ifaceOn! lm im) : PublicContextReads s where
   now := rfl
   addressing := rfl
   broadcast := directed_broadcast_eq s.cx

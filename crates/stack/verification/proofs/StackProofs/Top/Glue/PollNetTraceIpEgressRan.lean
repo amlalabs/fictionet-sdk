@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
-theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.link p.R p.MB} {dev dev' : p.D}
+theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.link p.ip} {dev dev' : p.D}
     {marked continues changed : Bool} (run : LowerDrain p.driver now s dev marked s' dev' continues changed) :
     ∃ steps, LowerSteps p now ⟨{ i with stack := s }, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) s.ip s'.ip := by
   induction run with
@@ -28,9 +28,9 @@ theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.lin
     exact ⟨_, .sent (s := ⟨{ i with stack := _ }, _, set⟩) step made then_, (ran.step (kind := .lower _)).steps after⟩
 
 /-- A lower step, and the drain after it if it sent. -/
-theorem lower_step_then (set : p.Sockets) {i : p.Iface} {s' s'' : stackOn! p.link p.R p.MB} {dev dev' dev'' : p.D}
+theorem lower_step_then (set : p.Sockets) {i : p.Iface} {s' s'' : stackOn! p.link p.ip} {dev dev' dev'' : p.D}
     {continues changed : Bool}
-    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (.Sent, s', dev'))
+    (step : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (.Sent, s', dev'))
     (drain : LowerDrain p.driver now s' dev' true s'' dev'' continues changed) :
     ∃ steps, LowerSteps p now ⟨i, dev, set⟩ steps ∧ IpCallsRan (ipCallsOf steps) i.stack.ip s''.ip := by
   obtain ⟨_, made, ran⟩ := lowerStepCalls_ran step
@@ -79,7 +79,7 @@ theorem udp_turn_run_steps {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev 
       (ran.step (kind := .udp _)).steps after⟩
 
 private theorem tcp_turn_steps {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     ∃ steps, TcpTurnSteps p isIp now udpMay s steps ∧
       IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
@@ -87,7 +87,7 @@ private theorem tcp_turn_steps {udpMay changed changed' : Bool} {s s' : p.State}
   exact tcp_turn_run_steps run
 
 private theorem udp_turn_steps {tcpDue changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
     ∃ steps, UdpTurnSteps p isIp now tcpDue s steps ∧
       IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
@@ -95,7 +95,7 @@ private theorem udp_turn_steps {tcpDue changed changed' : Bool} {s s' : p.State}
   exact udp_turn_run_steps run
 
 theorem turn_steps {due may changed marked : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may) changed =
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may) changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, marked)) :
     ∃ steps, TurnSteps p isIp now due may changed s steps ∧
       IpCallsRan (ipCallsOf steps) s.ifaceState.stack.ip s'.ifaceState.stack.ip := by
@@ -109,7 +109,7 @@ theorem turn_steps {due may changed marked : Bool} {s s' : p.State} {went : ifac
     simp only [uncurry_apply_pair] at run
     obtain ⟨a, whenA, ranA, half⟩ : ∃ a, StepsWhen (due = true) (TcpTurnSteps p isIp now may s) a ∧
         IpCallsRan (ipCallsOf a) s.ifaceState.stack.ip i.stack.ip ∧
-        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
+        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
           changed else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)) = ok (went₁, i, d, set, ch) := by
       cases due with
       | false =>
@@ -149,7 +149,7 @@ theorem turn_steps {due may changed marked : Bool} {s s' : p.State} {went : ifac
     simp only [uncurry_apply_pair] at run
     obtain ⟨a, whenA, ranA, half⟩ : ∃ a, StepsWhen (may = true) (UdpTurnSteps p isIp now due s) a ∧
         IpCallsRan (ipCallsOf a) s.ifaceState.stack.ip i.stack.ip ∧
-        (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
+        (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
           changed else ok (.Nothing, s.ifaceState, s.dev, s.sockets, changed)) = ok (went₁, i, d, set, ch) := by
       cases may with
       | false =>

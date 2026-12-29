@@ -11,6 +11,7 @@ The native step and the crossings read off it are functions of the same state, s
 the room and the octets are the same in both. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls IpLayerTop
 open StackDriven.Prepare (ipTakes)
 
@@ -20,10 +21,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 
 /-- One state has one preparation. -/
-theorem ColdWildcardLowerPrepared.once {s mid mid' : stackOn! lm R MB} {plan plan' : Option tx.LowerStep}
+theorem ColdWildcardLowerPrepared.once {s mid mid' : stackOn! lm im} {plan plan' : Option tx.LowerStep}
     {lhe lhe' : List PollLinkEv} {ihe ihe' : List IpEv} (a : ColdWildcardLowerPrepared s mid plan lhe ihe)
     (b : ColdWildcardLowerPrepared s mid' plan' lhe' ihe') (own : ∃ p, plan = some (.Ip p)) :
     mid'.ip = mid.ip ∧ plan' = plan := by
@@ -59,9 +60,9 @@ theorem ColdWildcardLowerPrepared.once {s mid mid' : stackOn! lm R MB} {plan pla
       cases (Library.ok_pair_inj (resolved.symm.trans later)).1
 
 /-- The ring offered the plan's request. -/
-theorem ColdWildcardLowerPrepared.front {s mid : stackOn! lm R MB} {plan : tx.IpOnlyPlan} {lhe : List PollLinkEv}
+theorem ColdWildcardLowerPrepared.front {s mid : stackOn! lm im} {plan : tx.IpOnlyPlan} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid (some (.Ip plan)) lhe ihe) :
-    ∃ found, fictionet_layer_ip.icmp.Icmp.front (StackEffect.Tx.ipMem R MB) mid.ip.host.icmp = ok (some found) ∧
+    ∃ found, fictionet_layer_ip.icmp.Icmp.front (StackEffect.Tx.ipMem im) mid.ip.host.icmp = ok (some found) ∧
       found.requested = plan.request := by
   generalize is : some (tx.LowerStep.Ip plan) = planned at prepared
   cases prepared with
@@ -69,22 +70,22 @@ theorem ColdWildcardLowerPrepared.front {s mid : stackOn! lm R MB} {plan : tx.Ip
   | @refused _ _ _ _ _ next | @deferred _ _ _ _ _ _ _ next => cases next <;> cases is
   | ip _ ready => cases is; exact ⟨_, ip_prepare_some_front ready, rfl⟩
 
-theorem ColdWildcardLowerPrepared.silent {s mid : stackOn! lm R MB} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
+theorem ColdWildcardLowerPrepared.silent {s mid : stackOn! lm im} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) :
     (downs ihe).filterMap ipUnitFrame = [] := by
   cases prepared <;> rfl
 
 /-- The preparation of the stack with no limit on Link, from that of the native one. -/
-private theorem prepare_unlimited {s ready : stackOn! lm R MB} {plan : Option tx.LowerStep}
-    (run : tx.Stack.prepare_lower lm.mem s = ok (plan, ready)) :
-    tx.Stack.prepare_lower lm.mem (unlimitedStack s) = ok (plan, unlimitedStack ready) := by
+private theorem prepare_unlimited {s ready : stackOn! lm im} {plan : Option tx.LowerStep}
+    (run : tx.Stack.prepare_lower lm.mem im.mem s = ok (plan, ready)) :
+    tx.Stack.prepare_lower lm.mem im.mem (unlimitedStack s) = ok (plan, unlimitedStack ready) := by
   have same := LowerLimit.prepare_lower_free s core.num.Usize.MAX
   rw [run, bind_tc_eq, Std.bind_ok] at same
   exact same
 
 /-- **The messages read off the native lower step are the units IP handed down in it**, at
 IP's clock after the step. -/
-theorem ColdWildcardLowerCrossed.sent {driver : device.Device D} {now : time.Instant} {s out : stackOn! lm R MB}
+theorem ColdWildcardLowerCrossed.sent {driver : device.Device D} {now : time.Instant} {s out : stackOn! lm im}
     {dev dev' : D} {went : iface.Went} {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now (unlimitedStack s) out dev dev' went lhe ihe frames)
     (ready : LowerStackReady (unlimitedStack s)) {sent : List (Nat × StackBoundary.Frame)}

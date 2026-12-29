@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAnchor
 import TcpLayer.Effect.Output.TextUntimed
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Parts of the TCP echo on the bare-IP loopback
 

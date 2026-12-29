@@ -13,7 +13,7 @@ namespace NetCalls
 
 /-- `Net::accept` runs the stack's `accept` on the listener and nothing else. -/
 theorem accept_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.net.handles.TcpListener) :
-    fictionet_net.net.Net.accept p.tcp p.udp p.link.mem n listener = (do
+    fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = (do
       let r ← sockets.listener.SocketSet.accept p.tcp p.udp n.sockets listener.listening
       ok (told (Option.map fun h => { h }) r.1, { n with sockets := r.2.1 }, { listening := r.2.2 })) := by
   simp only [fictionet_net.net.Net.accept]
@@ -30,7 +30,7 @@ theorem accept_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.ne
 the one the stack left. -/
 theorem accept {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {listener kept : fictionet_net.net.handles.TcpListener}
     {answer} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem n listener = ok (answer, n', kept)) :
+    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (answer, n', kept)) :
     ∃ given next below, answer = told (Option.map fun h => { h }) given ∧
       Leaves (before := stateOf n dev) (one (.accept listener.listening minted given next kept.listening below))
         (stateOf n' dev) := by
@@ -44,7 +44,7 @@ theorem accept {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {listener kept :
 not 0. -/
 theorem accept_stream {p : PublicProfile} {n n' : NetOf p} {listener kept : fictionet_net.net.handles.TcpListener}
     {stream : fictionet_net.net.handles.TcpStream} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem n listener = ok (.Ok (some stream), n', kept)) :
+    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (.Ok (some stream), n', kept)) :
     listener.listening.row = some stream.h ∧ stream.h.tag ≠ 0#u64 := by
   rw [accept_eq] at ran
   obtain ⟨⟨given, _, _⟩, run, rest⟩ := Counted.bind_ok_inv ran
@@ -67,7 +67,7 @@ private theorem fresh_tagged {p : PublicProfile} {before after : p.Sockets} {end
 row it holds, if any, has a tag other than 0: it can be given to the next call. -/
 theorem accept_listener {p : PublicProfile} {n n' : NetOf p} {listener kept : fictionet_net.net.handles.TcpListener}
     {answer} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem n listener = ok (answer, n', kept)) :
+    (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (answer, n', kept)) :
     kept.listening.local = listener.listening.local ∧ kept.listening.options = listener.listening.options ∧
       ∀ h, kept.listening.row = some h → h.tag ≠ 0#u64 := by
   rw [accept_eq] at ran

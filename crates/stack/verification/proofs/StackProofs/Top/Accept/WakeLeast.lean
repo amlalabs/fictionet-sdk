@@ -18,15 +18,15 @@ open StackGlue.Poll StackAccept
 theorem selected_le_lower {p : PublicProfile} {state : p.State} {wake link ip : U64}
     (selected : PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake)
     (linkRun : p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok link)
-    (ipRun : (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok ip) :
+    (ipRun : (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok ip) :
     wake.val ≤ link.val ∧ wake.val ≤ ip.val := by
   obtain ⟨lower, _, _, _, lowerRun, -, -, -, -, value⟩ := selected
   have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _
       state.ifaceState.stack.link = ok link := linkRun
   have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 p.R p.MB)
+      p.ip.mem
       state.ifaceState.stack.ip = ok ip := ipRun
-  have run : Stack.lower_wake p.link.mem state.ifaceState.stack = ok (if link < ip then link else ip) := by
+  have run : Stack.lower_wake p.link.mem p.ip.mem state.ifaceState.stack = ok (if link < ip then link else ip) := by
     rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]
     split <;> rfl
   have same := Library.ok_inj (lowerRun.symm.trans run)

@@ -16,7 +16,7 @@ variable {p : PublicProfile} {state : p.State} {start : PublicNetStart p state} 
 /-- IP's settings are the base's: the fixed fields, the device's loopback, the MTU and the ten minutes. -/
 theorem MadeAsAsked.base_ip {o : Offsets} (asked : MadeAsAsked o start s) (initial : p.InitialModel start m) :
     s.ip = m.base.ipCfg := by
-  obtain ⟨caps, most, capable, -, -, -, ip⟩ := asked.device
+  obtain ⟨caps, capable, -, -, ip⟩ := asked.device
   obtain ⟨caps', mtu, capable', mtuVal, cfg⟩ := initial.ipCfg
   cases Library.ok_inj (capable.symm.trans capable')
   have same : s.ip.mtu = mtu := UScalar.eq_of_val_eq (by rw [asked.ipMtu, asked.base_mtu initial, mtuVal])

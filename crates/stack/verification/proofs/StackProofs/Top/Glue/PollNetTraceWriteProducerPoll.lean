@@ -19,14 +19,14 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-local notation "Steps" => List (IpStepMade p.R p.MB p.TransportTurn)
+local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
 private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult} {steps : Steps}
-    (returned : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (returned : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (made : PollSteps p start timestamp steps) :
-    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (now, timed) ∧
+    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (now, timed) ∧
       ProducedRun p now steps start.dev out.dev fun a b =>
-        iface.InterfaceOf.poll p.link.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp (start.dev, a)
+        iface.InterfaceOf.poll p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp (start.dev, a)
           start.sockets = ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
     (public_poll_run_iff p.driver p.tcp p.udp start out timestamp answer).1 returned
@@ -44,11 +44,11 @@ private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {an
 
 private theorem poll_egress_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
     {steps : Steps}
-    (returned : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
+    (returned : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (made : PollEgressSteps p start timestamp steps) :
-    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (now, timed) ∧
+    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (now, timed) ∧
       ProducedRun p now steps start.dev out.dev fun a b =>
-        iface.egress.InterfaceOf.poll_egress p.link.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp
+        iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp
           (start.dev, a) start.sockets = ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer', out', acquiring, first, routes, pull,
     egress, run, _, routes_, pull_, egress_, rfl⟩ := made
@@ -91,7 +91,7 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
     | @frame frame' _ entered' delivered' cleared' _ calls pull receive' enter' made' _ _ pulled =>
       obtain ⟨same, _⟩ := Library.ok_pair_inj (receive.symm.trans receive')
       cases same
-      have marks (on : Bool) (x y : stackOn! p.link p.R p.MB) :
+      have marks (on : Bool) (x y : stackOn! p.link p.ip) :
           StillSteps (if acquiring then [acquiringStep p on x y] else []) := by
         cases acquiring with
         | true => exact acquiringStep_still on x y
@@ -107,11 +107,11 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
 
 private theorem poll_ingress_single_walked {start out : p.State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult} {steps : Steps}
-    (returned : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
+    (returned : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (made : PollIngressSingleSteps p start timestamp steps) :
-    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (now, timed) ∧
+    ∃ now timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (now, timed) ∧
       ProducedRun p now steps start.dev out.dev fun a b =>
-        iface.ingress.InterfaceOf.poll_ingress_single p.link.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp
+        iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem (recordingDevice p.driver) p.tcp p.udp start.ifaceState timestamp
           (start.dev, a) start.sockets = ok (answer, (out.recorded b).toTuple) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, answer', out', first, routes, pull, single, run, _, routes_,
     pull_, single_, rfl⟩ := made

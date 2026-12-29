@@ -34,8 +34,8 @@ abbrev publicUnlimited (s : p.State) : p.State :=
 abbrev PublicTurnStep (turn : layer.Turn) (isIp : Bool) (driver : device.Device p.D) (now : time.Instant)
     (before after : p.State) (went : iface.Went) : Prop :=
   (match turn with
-    | .First => iface.egress.InterfaceOf.tcp_step isIp p.link.mem driver p.tcp p.udp before.ifaceState now before.dev before.sockets
-    | .Second => iface.egress.InterfaceOf.udp_step isIp p.link.mem driver p.tcp p.udp before.ifaceState now before.dev
+    | .First => iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem driver p.tcp p.udp before.ifaceState now before.dev before.sockets
+    | .Second => iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem driver p.tcp p.udp before.ifaceState now before.dev
         before.sockets) = ok (went, after.toTuple)
 
 /-- What a step wrote: the writes the device took, and the same frames in what passed. On
@@ -55,8 +55,8 @@ local notation "Tick" => before.ifaceState.stack.last_now
 
 /-- The prepare of one transport that has nothing to send leaves the joined layers with the
 same history. -/
-private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
-  {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.ip → List PollIpEv → Prop}
+  {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {H} {T : U64} {idle : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (joined : PublicJoinedSince m host T clock heard False s H)
     (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first T = ok (none,
       idle)) :
@@ -68,8 +68,8 @@ private theorem idle_first {heard : Prop} {clock : StackDriven.IpState p.R p.MB 
   exact ⟨h₁, h₂, net, ⟨⟨_, b, kept, udp, merge⟩, hears⟩, rest⟩
 
 private theorem idle_second (udpLaws : PublicUdpLawfulSince p) {heard : Prop}
-  {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
-    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H} {T tick : U64}
+  {clock : StackDriven.IpState p.ip → List PollIpEv → Prop}
+    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H} {T tick : U64}
     {idle : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} (joined : PublicJoinedSince m host T clock heard False s H)
     (prepared : (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare s.upper.second tick = ok (none, idle)) :
     PublicJoinedSince m host T clock heard False { s with upper := { s.upper with second := idle } } H := by
@@ -99,7 +99,7 @@ include spec in
 /-- IP's headers are as short as a packet can be. -/
 theorem PublicPollAt.header_bound (at_ : PublicPollAt p before m) (request)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
-    (run : (ipLayer p.R p.MB).header before.ifaceState.stack.ip request =
+    (run : (ipLayer p.ip).header before.ifaceState.stack.ip request =
       ok (.Now header, before.ifaceState.stack.ip)) : header.len.val ≤ U32.max := by
   have ip : PublicIpRel m before.ifaceState.stack.ip m.ipLog m.ipEvents := by
     rcases at_.lower.lower with staged | aligned
@@ -141,7 +141,7 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
   have ipMtu := ipRel.egressMtu
   have own (bare : isIp = true) : StackDriven.Own
       (⟨u.ifaceState.stack, ⟨u.sockets.tcp.host, u.sockets.udp.udp⟩⟩ :
-        StackDriven.State p.link p.R p.MB p.TM p.B p.G p.C p.O p.UM p.U p.P p.Rows p.Addr) := by
+        StackDriven.State p.link p.ip p.TM p.B p.G p.C p.O p.UM p.U p.P p.Rows p.Addr) := by
     have isBare : u.ifaceState.stack.link.medium = .Ip := by rw [media, bare]; rfl
     refine ⟨at_.lower.ready.linkDue, ?_, fun _ => ?_, at_.lower.ready.ipClock⟩
     · change before.ifaceState.stack.link.now.val ≤ _

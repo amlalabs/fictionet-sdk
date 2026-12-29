@@ -12,6 +12,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 The bit says that something changed. A phase that asks for another sets it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -19,15 +20,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem tcp_step_kept {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -45,9 +46,9 @@ theorem tcp_step_kept {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {se
         | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
-theorem udp_step_kept {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     SocketsKept set set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -65,27 +66,27 @@ theorem udp_step_kept {isIp : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D} {se
         | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
-private theorem tcp_leg_bit {isIp may udpMay before marked : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+private theorem tcp_leg_bit {isIp may udpMay before marked : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (run : (if may then iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s now dev set udpMay before
+    (run : (if may then iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s now dev set udpMay before
       else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) (set_ : before = true) :
     marked = true := by
   cases may with
   | false => cases Library.ok_inj run; exact set_
   | true => obtain ⟨_, _, _, _, _, _, rfl⟩ := tcp_turn_to_run run; simp [set_]
 
-private theorem udp_leg_bit {isIp may tcpDue before marked : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+private theorem udp_leg_bit {isIp may tcpDue before marked : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (run : (if may then iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s now dev set tcpDue before
+    (run : (if may then iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s now dev set tcpDue before
       else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) (set_ : before = true) :
     marked = true := by
   cases may with
   | false => cases Library.ok_inj run; exact set_
   | true => obtain ⟨_, _, rfl⟩ := udp_turn_to_run run; simp [set_]
 
-private theorem turn_bit {isIp due waits before marked : Bool} {s s' : ifaceOn! lm R MB} {dev dev' : D}
+private theorem turn_bit {isIp due waits before marked : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s now dev set (due, waits) before =
+    (run : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s now dev set (due, waits) before =
       ok (went, s', dev', set', marked)) (set_ : before = true) : marked = true := by
   cases first : s.stack.turn with
   | First =>
@@ -104,7 +105,7 @@ private theorem turn_bit {isIp due waits before marked : Bool} {s s' : ifaceOn! 
     | Nothing => exact tcp_leg_bit (udpMay := false) rest one
 
 /-- The bit of a drain stays set once it is. -/
-theorem lower_drain_bit {s s' : stackOn! lm R MB} {dev dev' : D} {before continues marked : Bool}
+theorem lower_drain_bit {s s' : stackOn! lm im} {dev dev' : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues marked) (set_ : before = true) : marked = true := by
   induction run with
   | idle | retry | blocked => exact set_

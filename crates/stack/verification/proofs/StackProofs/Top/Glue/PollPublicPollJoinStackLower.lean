@@ -19,6 +19,7 @@ is nothing. What each of the two layers logged, what passed between them and wha
 device took are of the same native call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls IpLayerTop
 open StackDriven.Prepare (ipTakes)
 
@@ -32,14 +33,14 @@ namespace StackGlue.Poll
 
 section Crossed
 
-variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
 
-theorem ColdWildcardLowerPrepared.alone {s mid : stackOn! lm R MB} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
+theorem ColdWildcardLowerPrepared.alone {s mid : stackOn! lm im} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) : LowerAlone lhe ihe := by
   cases prepared <;> exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
 
 /-- Link and IP agree on what passed between them, and no transport saw any of it. -/
-theorem ColdWildcardLowerCrossed.alone {s out : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem ColdWildcardLowerCrossed.alone {s out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) : LowerAlone lhe ihe := by
   cases crossed with
@@ -50,11 +51,11 @@ theorem ColdWildcardLowerCrossed.alone {s out : stackOn! lm R MB} {dev dev' : D}
   | ip => exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
 
 /-- Each frame the device was given is one Link wrote, with the same octets. -/
-theorem ColdWildcardLowerCrossed.device_frames {s out : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem ColdWildcardLowerCrossed.device_frames {s out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) :
     linkDeviceFrames lhe = frames.map .transmitted := by
-  have still : ∀ {mid : stackOn! lm R MB} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
+  have still : ∀ {mid : stackOn! lm im} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
       linkDeviceFrames lhe = [] := fun prepared => by cases prepared <;> rfl
   cases crossed with
   | nothing prepared | full prepared => exact still prepared
@@ -62,11 +63,11 @@ theorem ColdWildcardLowerCrossed.device_frames {s out : stackOn! lm R MB} {dev d
   | ip => rfl
 
 /-- No lower step leaves a frame alone. -/
-theorem ColdWildcardLowerCrossed.no_offered {s out : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
+theorem ColdWildcardLowerCrossed.no_offered {s out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) :
     ∀ b, .offered b ∉ lhe := by
-  have prep : ∀ {mid : stackOn! lm R MB} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
+  have prep : ∀ {mid : stackOn! lm im} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
       ∀ b, .offered b ∉ lhe := fun p b mem => by cases p <;> simp at mem
   cases crossed with
   | nothing p | full p => exact prep p
@@ -108,7 +109,7 @@ private def ArpPreparedWrites (base : PublicBase p) (l : List LinkConfigEv) (now
 empty and full-buffer paths. Each append comes from the call that selected it. -/
 theorem ColdWildcardLowerPrepared.arp_went (spec : PublicIpSpec p) {m : PublicModel p}
     {il : List IpNativeRoutedEv} {ih : List IpEv}
-    {s mid : stackOn! p.link p.R p.MB} {plan : Option tx.LowerStep} {lhe : List PollLinkEv} {ihe : List IpEv}
+    {s mid : stackOn! p.link p.ip} {plan : Option tx.LowerStep} {lhe : List PollLinkEv} {ihe : List IpEv}
     (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe)
     {l : List LinkConfigEv} {h : List PollLinkEv} (eth : m.base.medium = .Ethernet)
     (prior : m.base.link.Rel₁ s.link l h) (bounded : s.link.now.val < U64.max)
@@ -231,7 +232,7 @@ theorem ColdWildcardLowerPrepared.arp_went (spec : PublicIpSpec p) {m : PublicMo
 /-- Both ARP facts at the actual lower result and its log, whether the
 device took a prepared frame, had no room or had nothing to take. -/
 theorem ColdWildcardLowerCrossed.arp_went (spec : PublicIpSpec p) {m : PublicModel p}
-    {s out : stackOn! p.link p.R p.MB} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
+    {s out : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
     {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed p.driver now s out dev dev' went lhe ihe frames)
     {l : List LinkConfigEv} {h : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
@@ -278,7 +279,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
   have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
     ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
   obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
-  have selectLink {start : stackOn! p.link p.R p.MB} {lhe : List PollLinkEv} {ihe : List IpEv} {frames}
+  have selectLink {start : stackOn! p.link p.ip} {lhe : List PollLinkEv} {ihe : List IpEv} {frames}
       (crossed : ColdWildcardLowerCrossed p.driver now start (unlimitedStack stack) before.dev dev went lhe ihe frames)
       {le ie} (returned : ColdWildcardLowerReturn (m.base.normalLinkPack m.linkLog) m.base.ipCfg [] []
         [] publicInitialSix m.base.ipStart start (unlimitedStack stack) m.linkLog m.linkEvents m.ipLog m.ipEvents le lhe ie ihe)
@@ -316,7 +317,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     · obtain ⟨_, due, arpDue, _⟩ := m.base.linkClock.atTarget_fields staged.link
       have reached : m.linkTarget.val ≤ (unlimitedStack before.ifaceState.stack).last_now.val :=
         staged.targetTime.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)
-      have moved : iface.egress.InterfaceOf.lower_step p.link.mem p.driver
+      have moved : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver
           { unlimitedStack before.ifaceState.stack with
             link := m.base.linkClock.atTarget (unlimitedStack before.ifaceState.stack).link m.linkTarget } now before.dev =
           ok (went, unlimitedStack stack, dev) :=
@@ -334,7 +335,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       have same eth := m.base.ethernet_atTarget eth
         (unlimitedStack before.ifaceState.stack).link m.linkTarget
       have stamp := m.base.linkClock.atTarget_clock staged.link
-      let start : stackOn! p.link p.R p.MB := { unlimitedStack before.ifaceState.stack with
+      let start : stackOn! p.link p.ip := { unlimitedStack before.ifaceState.stack with
         link := m.base.linkClock.atTarget (unlimitedStack before.ifaceState.stack).link m.linkTarget }
       have sameLink (eth : m.base.medium = .Ethernet) : start.link =
           { (unlimitedStack before.ifaceState.stack).link with now := start.link.now } := by

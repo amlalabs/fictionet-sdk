@@ -74,15 +74,15 @@ theorem AnsweringAt.sockets {set : p.Sockets} {made} (at_ : AnsweringAt g clock 
 
 theorem AnsweringAt.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets}
     (at_ : AnsweringAt g clock held most past owed state m)
-    (ran : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
+    (ran : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set)) :
     ∃ m', AnsweringAt g clock held most past owed ⟨next, state.dev, set⟩ m' := by
   obtain ⟨ip, now, -, silent⟩ := pull_phase_silent (PublicLowerReached.bare_link at_.reached.lower at_.medium).quiet at_.silent ran
   exact at_.still (public_pull_phase_ran (public_poll_step_laws p) ran at_.reached at_.synced)
     ⟨now, silent.trans at_.silent.symm, congrArg (fun ip => held4 ip.host) ip, congrArg (fun ip => ip.host.icmp) ip,
       congrArg (fun ip => ip.host.limit4) ip, udpPullPhase_aged p.storage.udpLayer p.storage.udpEntries ran⟩
 
-theorem AnsweringAt.acquiring {active : Bool} {next : stackOn! p.link p.R p.MB} (at_ : AnsweringAt g clock held most past owed state m)
-    (ran : Stack.set_acquiring4 p.link.mem state.ifaceState.stack active = ok next) :
+theorem AnsweringAt.acquiring {active : Bool} {next : stackOn! p.link p.ip} (at_ : AnsweringAt g clock held most past owed state m)
+    (ran : Stack.set_acquiring4 p.link.mem p.ip.mem state.ifaceState.stack active = ok next) :
     ∃ m', AnsweringAt g clock held most past owed (state.withStack next) m' := by
   refine at_.still (public_acquiring_ran (public_poll_step_laws p) ran at_.reached at_.synced) ?_
   unfold Stack.set_acquiring4 at ran
@@ -96,8 +96,8 @@ theorem AnsweringAt.acquiring {active : Bool} {next : stackOn! p.link p.R p.MB} 
 theorem AnsweringAt.bootstrap {some_ quiet active : Bool} {next : p.Iface} {first pulled last : p.Sockets}
     (at_ : AnsweringAt g clock held most past owed state m)
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp state.sockets = ok (some_, first))
-    (pull : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp state.ifaceState first = ok (quiet, next, pulled))
-    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp next pulled = ok (active, last)) :
+    (pull : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp state.ifaceState first = ok (quiet, next, pulled))
+    (prepare : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp next pulled = ok (active, last)) :
     ∃ m', AnsweringAt g clock held most past owed ⟨next, state.dev, last⟩ m' := by
   have laws := public_poll_step_laws p
   obtain ⟨_, at1⟩ := at_.sockets (public_bootstrap_read_ran laws refresh at_.reached at_.synced)
@@ -107,12 +107,12 @@ theorem AnsweringAt.bootstrap {some_ quiet active : Bool} {next : p.Iface} {firs
     (udpPrepareSockets_aged p.storage.udpLayer prepare)
 
 /-- One plain frame. -/
-theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Slice U8} {stack : stackOn! p.link p.R p.MB}
+theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Slice U8} {stack : stackOn! p.link p.ip}
     {set : p.Sockets} (at_ : AnsweringAt g clock held most past owed state m) (few : owed.length < 4)
     (plain : AsksAnswer g held most frame.val)
     (errors : ¬ PlainEcho held most frame.val → ((past ++ [frame.val]).filter notEcho).length ≤ 10)
     (taken : p.driver.receive state.dev now = ok (some frame, lent))
-    (ran : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set))
+    (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set))
     (gone : p.driver.release lent = ok released) :
     ∃ owed' next, AnsweringAt g clock held most (past ++ [frame.val]) owed' ⟨{ state.ifaceState with stack }, released, set⟩ next ∧
       Adds g held clock frame.val owed owed' := by

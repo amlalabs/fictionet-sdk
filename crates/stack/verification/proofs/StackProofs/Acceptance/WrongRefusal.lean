@@ -61,12 +61,12 @@ theorem first_excused {step : Step} (now : step.now = 0) : (staleRefusal step).n
 theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed staleRefusal) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, _, device, _, reads⟩ := dial_run_on shutAtFirst () none
-    (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
+  obtain ⟨_, _, start, h, _, dial, _, device, _, _, reads⟩ := dial_run_on shutAtFirst () none
+    (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
     sources ports ipv4Ids fromHere (by decide) fromHere_named
   have returns {final : (OnNet shutAtFirst).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
       (PublicAsk.poll t : PublicAsk (OnNet shutAtFirst)).Returns final :=
-    public_net_calls_return start calls _ ⟨addressesSet_owned _ _ _ .Off, _, _, shut_receives, shut_sends _, trivial⟩
+    public_net_calls_return start calls _ ⟨addressesSet_owned _ _ .Off, _, _, shut_receives, shut_sends _, trivial⟩
   obtain ⟨said₁, next₁, ran₁⟩ := returns dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := returns (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
   obtain ⟨o, meets⟩ := meets.onOne

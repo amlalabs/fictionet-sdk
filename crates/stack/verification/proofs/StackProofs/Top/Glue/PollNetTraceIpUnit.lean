@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 They are read in two ways: off the model's history of IP, and off a list of native calls. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipTakes)
 open Machines Machines.Calls IpLayerTop
 open StackIpTold (ipLessonCall ipLessonAnswer)
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {p : PublicProfile}
+variable {im : IpMemory} {p : PublicProfile}
 
 /-- What a transport gives IP to send: the request and the transport's octets. -/
 abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × List U8
@@ -54,35 +55,35 @@ def IpOp.writes : IpOp → Bool
   | .wrap .. | .emit .. | .lowerProgress => true
   | _ => false
 
-def ipCallsWriting (calls : List (IpCallAt R MB)) : List (IpCallAt R MB) := calls.filter (·.op.writes)
+def ipCallsWriting (calls : List (IpCallAt im)) : List (IpCallAt im) := calls.filter (·.op.writes)
 
-theorem ipCallsWriting_append (a b : List (IpCallAt R MB)) :
+theorem ipCallsWriting_append (a b : List (IpCallAt im)) :
     ipCallsWriting (a ++ b) = ipCallsWriting a ++ ipCallsWriting b := List.filter_append ..
 
 /-- The unit a `wrap` was given: its request, and the octets behind the header that IP gives
 for that request at that very call. -/
-def ipCallUnit (call : IpCallAt R MB) : Option (fictionet_interface_datagrams.IpSend U32 Unit × List U8) :=
+def ipCallUnit (call : IpCallAt im) : Option (fictionet_interface_datagrams.IpSend U32 Unit × List U8) :=
   match call.op with
   | .wrap request room _ =>
-    match ((ipTakes R MB).LayerInst.header call.before request).match with
+    match ((ipTakes im).LayerInst.header call.before request).match with
     | .ok (.Now head, _) => some (request, room.val.drop head.len.val)
     | _ => none
   | _ => none
 
 /-- The units the calls gave to IP, in order. -/
-def ipCallsUnits {R MB : Usize} (calls : List (IpCallAt R MB)) :
+def ipCallsUnits {im : IpMemory} (calls : List (IpCallAt im)) :
     List (fictionet_interface_datagrams.IpSend U32 Unit × List U8) := calls.filterMap ipCallUnit
 
-theorem ipCallsUnits_append {R MB : Usize} (a b : List (IpCallAt R MB)) :
+theorem ipCallsUnits_append {im : IpMemory} (a b : List (IpCallAt im)) :
     ipCallsUnits (a ++ b) = ipCallsUnits a ++ ipCallsUnits b := List.filterMap_append ..
 
 /-- Only a call that writes gives a unit. -/
-private theorem unit_writes {R MB : Usize} {call : IpCallAt R MB} (quiet : call.op.writes = false) :
+private theorem unit_writes {im : IpMemory} {call : IpCallAt im} (quiet : call.op.writes = false) :
     ipCallUnit call = none := by
   obtain ⟨op, _, _, _⟩ := call
   cases op <;> first | rfl | cases quiet
 
-theorem ipCallsUnits_writing {R MB : Usize} (calls : List (IpCallAt R MB)) :
+theorem ipCallsUnits_writing {im : IpMemory} (calls : List (IpCallAt im)) :
     ipCallsUnits (ipCallsWriting calls) = ipCallsUnits calls := by
   induction calls with
   | nil => rfl

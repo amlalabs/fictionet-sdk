@@ -7,6 +7,7 @@ Each literal call is one that `UdpSendWrittenCall` describes, so it never answer
 `WouldBlock`: the queue is asked for the place twice, and answers the same. The body of `send_written` is read here only. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -41,18 +42,18 @@ private theorem outbound_spent {udp : sockets.UdpMemory UM UE U P Rows Addr} {be
 section Runs
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpSockets UM UE U P Rows Addr}
-  {handle : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+  {handle : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} {im : IpMemory} {i : ifaceOn! lm im}
 
 /-- A handle that names no socket changes nothing. -/
 theorem udpSockets_send_written_of_stale (refused : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ())) :
-    sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Err .InvalidHandle, table) := by
+    sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Err .InvalidHandle, table) := by
   unfold sockets.udp_calls.UdpSockets.send_written
   rw [refused, Std.bind_ok]
 
 /-- With no reservation in the entry, `send_written` returns, with `InvalidCount`. -/
 theorem udpSockets_send_written_of_none (entriesLaw : EntriesLaw udp)
     (selected : UdpSplitEntryAt udp table handle slot entry) (none_ : entry.pending.len = core.num.Usize.MAX) :
-    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Err .InvalidCount, final) := by
+    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Err .InvalidCount, final) := by
   obtain ⟨es, back, readEs, mutEs, _⟩ := entriesLaw table.entries
   obtain ⟨es', readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -66,7 +67,7 @@ theorem udpSockets_send_written_of_none (entriesLaw : EntriesLaw udp)
 theorem udpSockets_send_written_of_noRow (entriesLaw : EntriesLaw udp)
     (selected : UdpSplitEntryAt udp table handle slot entry) (reserved : entry.pending.len ≠ core.num.Usize.MAX)
     (missing : (rowsOf udp).row table.udp.rows slot = ok none) :
-    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Err .InvalidHandle, final) := by
+    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Err .InvalidHandle, final) := by
   obtain ⟨es, back, readEs, mutEs, keepEs⟩ := entriesLaw table.entries
   obtain ⟨es', readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -83,7 +84,7 @@ theorem udpSockets_send_written_of_moved (entriesLaw : EntriesLaw udp)
     (selected : UdpSplitEntryAt udp table handle slot entry) (reserved : entry.pending.len ≠ core.num.Usize.MAX)
     {row : Socket U P} (read : (rowsOf udp).row table.udp.rows slot = ok (some row)) {now : Option Usize}
     (placed : udpSplitPlace udp row entry.pending.len = ok now) (elsewhere : now ≠ some entry.pending.place) :
-    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Err .InvalidCount, final) := by
+    ∃ final, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Err .InvalidCount, final) := by
   obtain ⟨es, back, readEs, mutEs, keepEs⟩ := entriesLaw table.entries
   obtain ⟨es', readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -112,7 +113,7 @@ theorem udpSockets_send_written_of_refused (entriesLaw : EntriesLaw udp)
     (placed : udpSplitPlace udp row entry.pending.len = ok (some entry.pending.place))
     {why : sockets.udp.UdpSendError}
     (now : UdpEndsNow udp table i.stack slot entry.df_mode entry.pending.to entry.pending.len (.Err why)) :
-    ∃ entries, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle =
+    ∃ entries, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle =
       ok (.Err why, { table with entries := entries }) := by
   obtain ⟨es, back, readEs, mutEs, keepEs⟩ := entriesLaw table.entries
   obtain ⟨es', readEs', at_⟩ := selected.read
@@ -146,7 +147,7 @@ theorem udpSockets_send_written_writes (storage : UdpStorageLaws (memOf udp)) (e
       entry.pending.to.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
       entry.pending.len = ok (some entry.pending.place, tx)) :
-    ∃ entries, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Ok (), { table with
+    ∃ entries, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Ok (), { table with
       udp := { table.udp with rows := rowBack (some { row with tx := tx }) }, entries := entries }) := by
   obtain ⟨es, back, readEs, mutEs, keepEs⟩ := entriesLaw table.entries
   obtain ⟨es', readEs', at_⟩ := selected.read
@@ -180,7 +181,7 @@ theorem udpSockets_send_written_of_reserve (storage : UdpStorageLaws (memOf udp)
       entry.pending.to.remote.port
       (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
       entry.pending.len = ok (some entry.pending.place, tx)) :
-    ∃ after, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok (.Ok (), after) := by
+    ∃ after, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Ok (), after) := by
   obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 table.udp.rows slot
   obtain rfl := Library.ok_inj (read.symm.trans readRow)
   obtain ⟨_, done_⟩ := udpSockets_send_written_writes storage entriesLaw selected reserved mutRow placed now ran
@@ -205,11 +206,11 @@ inductive UdpSendWrittenFrame (udp : sockets.UdpMemory UM UE U P Rows Addr) (bef
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
       (refused : answer ≠ .Ok () → after.udp = before.udp) : UdpSendWrittenFrame udp before handle answer after
 
-private theorem send_written_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
+private theorem send_written_run {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem before i handle = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem before i handle = ok (answer, after)) :
     (UdpStorageLaws (memOf udp) → UdpSendWrittenCall udp before i.stack handle answer after) ∧
       UdpSendWrittenFrame udp before handle answer after := by
   unfold sockets.udp_calls.UdpSockets.send_written at ran
@@ -294,11 +295,11 @@ private theorem send_written_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
           exact ⟨fun _ => .moved selected spent readRow placed stays same_ entries rfl,
             .wrote selected entries rfl (fun _ _ => rfl) rfl fun _ => rfl⟩
 
-theorem udpSockets_send_written_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_written_call {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem before i handle = ok (answer, after)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem before i handle = ok (answer, after)) :
     UdpSendWrittenCall udp before i.stack handle answer after :=
   (send_written_run storage.rows entriesLaw ran).1 storage
 

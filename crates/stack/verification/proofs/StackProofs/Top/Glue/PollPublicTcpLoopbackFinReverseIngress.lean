@@ -8,7 +8,6 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native row-one TCP and public ingress for the exact reverse FIN -/
 
@@ -17,12 +16,10 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -307,7 +304,7 @@ theorem loopback_native_take_reverse_fin
 /-- The exact third public close frame enters the original client and
 returns its native TimeWait row at the fourth poll's ingress. -/
 theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
-    (ifc : ifaceOn! lm R0 MB0) (sockets : AppVecSockets) (packet : Slice U8)
+    (ifc : ifaceOn! lm im) (sockets : AppVecSockets) (packet : Slice U8)
     (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32) {window : U16}
     (server sentServer client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
@@ -345,7 +342,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
       after.incarnation.send.fin = client.incarnation.send.fin ∧
       after.incarnation.send.iss = client.incarnation.send.iss ∧
       let nativeHost := loopbackReverseFinHost sockets.tcp.host sentServer client after extra
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         ifc loopbackZeroInstant ⟨[packet], none⟩ (tableClocked sockets 0#u64) =
           ok (true, ifc, ⟨[], none⟩, loopbackPeerFinReceivedSockets sockets nativeHost) := by
   have bound : (packet.val.drop 20).length ≤ Usize.max :=

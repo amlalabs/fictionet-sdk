@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollPublicRun
 /-! Connect completed poll calls to the reachability used by the composed RFC theorem. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open fictionet_core
 open StackDriven.Prepare (chainPrepare transportsTakes transportsLearns networkTakes networkTold)
@@ -20,36 +21,36 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- The joined layer reached by native poll, with the caller's socket API. -/
 abbrev pollTakes
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) :=
+    (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
   let t := tcp.fictionet_layer_tcpmemoryMemoryInst
   let u := udp.fictionet_layer_udpmemoryMemoryInst
   layer.Chain.Insts.Fictionet_coreLayerTakes
     (transportsTakes t u) (transportsTakes t u).LayerInst
-    (networkTakes lm R MB) (networkTold lm R MB) (transportsLearns t u)
+    (networkTakes lm im) (networkTold lm im) (transportsLearns t u)
 
 /-- The staged transport emitter supplies the room and assembled packet for
 a scheduled send, including padding in the transmitted frame. -/
 theorem scheduled_upper_send_of_iface_emit
     {before : Layers} {tick : U64} {total : Usize}
     {upperPrepared upperWritten : TransportPair TM UM B G C O U P Rows Addr}
-    {lowerPrepared lowerWritten : Network lm R MB}
+    {lowerPrepared lowerWritten : Network lm im}
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {outer : layer.Header fictionet_interface_frames.Device}
     {input frame : Slice U8}
     (prepared : (transportsTakes Tcp Udp).LayerInst.prepare before.upper tick =
       ok (some unit, upperPrepared))
-    (header : (networkTakes lm R MB).LayerInst.header before.lower unit.requested =
+    (header : (networkTakes lm im).LayerInst.header before.lower unit.requested =
       ok (.Now outer, lowerPrepared))
     (totalLen : total.val = outer.len.val + unit.len.val)
     (inputLen : input.length = max total.val outer.least.val)
@@ -59,13 +60,13 @@ theorem scheduled_upper_send_of_iface_emit
       payload.length = room.length)
     (wrapLength : ∀ {assembled wrapped state},
       assembled.length = total.val →
-      (networkTakes lm R MB).LayerInst.wrap lowerPrepared tick unit.requested assembled = ok (state, wrapped) →
+      (networkTakes lm im).LayerInst.wrap lowerPrepared tick unit.requested assembled = ok (state, wrapped) →
       wrapped.length = assembled.length)
-    (emitted : StackDriven.Prepare.ifaceEmit Tcp Udp lm R MB
+    (emitted : StackDriven.Prepare.ifaceEmit Tcp Udp lm im
       ⟨lowerPrepared, upperPrepared, .Upper outer.len unit.requested total⟩ tick input =
         ok (⟨lowerWritten, upperWritten, .Nothing⟩, frame)) :
     ∃ room assembled,
-      scheduledUpperSend (networkTakes lm R MB).LayerInst (transportsTakes Tcp Udp).LayerInst
+      scheduledUpperSend (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
         before tick room assembled = ok (some (⟨lowerWritten, upperWritten, .Nothing⟩, frame.val)) := by
   unfold StackDriven.Prepare.ifaceEmit layer.Chain.Insts.Fictionet_coreLayerLayer.emit at emitted
   obtain ⟨⟨lower, upper, pending, bytes⟩, ran, result⟩ := Library.bind_ok_inv emitted

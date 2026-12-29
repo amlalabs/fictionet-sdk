@@ -21,11 +21,13 @@ set_option autoImplicit false
 namespace NetCalls
 
 /-- The settings of `start` are those of the builder `b`, the sizes `cfg` and the arenas and memory given, at the time `now`. -/
-structure Asked {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usize}
-    (b : fictionet_net.net.builder.Builder A acquire R MB) (link : p.link.Arenas)
+structure Asked {p : PublicProfile} {A : Type} {acquire : Bool}
+    (b : fictionet_net.net.builder.Builder A acquire) (link : p.link.Arenas) (ip : p.ip.Arenas)
     (cfg : sockets.layout.SocketConfig) (memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr)
     (device : p.D) (now : time.Instant) {state : p.State} (start : PublicNetStart p state) : Prop where
   linkArenas : start.linkArenas = link
+  ipArenas : start.ipArenas = ip
+  packetBytes : start.packetBytes = b.limits.packet_bytes
   address : start.address = macOf b.hardware
   linkSources : start.linkSources = (configOf b).link_sources
   ports : start.ports = (configOf b).ports
@@ -46,20 +48,21 @@ structure Asked {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usize}
   caps : start.caps = capacitiesOf cfg
 
 /-- **The interface and the socket set of a new network are a start of the stack's theorem**, at any time `now`,
-on any memory, with the user's settings. -/
+on any memory with four places for ICMP messages at least, with the user's settings. -/
 theorem made_is_start {p : PublicProfile} {A : Type} {acquire : Bool}
-    {b : fictionet_net.net.builder.Builder A acquire p.R p.MB} {device dev : p.D} {now : time.Instant}
-    {link : p.link.Arenas} {on : InterfaceOn p.link p.R p.MB} {keys : fictionet_net.iface.build.SetKeys}
+    {b : fictionet_net.net.builder.Builder A acquire} {device dev : p.D} {now : time.Instant}
+    {link : p.link.Arenas} {ip : p.ip.Arenas} {on : InterfaceOn p.link p.ip} {keys : fictionet_net.iface.build.SetKeys}
     {cfg : sockets.layout.SocketConfig}
     {memory : fictionet_net.iface.build.SetMemory p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr} {set}
-    (interfaced : fictionet_net.net.builder.Builder.interface p.link.mem p.driver b link device now = ok (.Ok (on, keys), dev))
+    (interfaced : fictionet_net.net.builder.Builder.interface p.link.mem p.ip.mem p.driver b link ip device now = ok (.Ok (on, keys), dev))
+    (waiting : 4 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ip.messages).length)
     (setMade : fictionet_net.iface.build.set_of p.tcp p.udp cfg memory keys = ok (some set)) :
     ∃ start : PublicNetStart p (stateOf { iface := on, sockets := set } dev),
-      Asked b link cfg memory device now start := by
+      Asked b link ip cfg memory device now start := by
   obtain ⟨fresh, ifaceNew, limited, rfl⟩ := interface_ok interfaced
   obtain ⟨tcpFresh, tcpHost, udp, tcpNew, installed, udpNew, socketsNew⟩ := set_of_ok setMade
   exact ⟨{
-      linkArenas := link, address := _, linkSources := _, ports := _, ipv4Ids := _, device := device, now := now, fresh := fresh
+      linkArenas := link, ipArenas := ip, packetBytes := _, waiting := waiting, address := _, linkSources := _, ports := _, ipv4Ids := _, device := device, now := now, fresh := fresh
       receiveLimit := _, id := _, tcpCfg := _, tcpArenas := _, tcpKey := _, cookieKey := _
       tcpFresh := tcpFresh, tcpHost := tcpHost, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
       udp := udp, udpEntries := _, caps := _

@@ -8,6 +8,7 @@ only reads the same TCP rows. Then the joined state after it is the native one t
 the octets that the joined layers wrote are all that the device was given. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open StackEffect.Tx (ipMem)
 open StackGlue (tcpLayer)
@@ -20,16 +21,16 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Point" => EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Point" => EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr
+local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "NetworkOps" => StackDriven.Prepare.networkTakes lm R MB
+local notation "NetworkOps" => StackDriven.Prepare.networkTakes lm im
 local notation "TransportOps" => StackDriven.Prepare.transportsTakes
   tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
 
@@ -40,10 +41,10 @@ theorem bare_udp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr))
+        StackDriven.State lm im TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -119,7 +120,7 @@ theorem ethernet_udp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.udp_step false lm.mem driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -222,10 +223,10 @@ theorem bare_tcp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ip)
     (own : StackDriven.Own
       (⟨point.concrete.ifaceState.stack, ⟨point.concrete.sockets.tcp.host, point.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr))
+        StackDriven.State lm im TM B G C O UM U P Rows Addr))
     (payloadFits : IpPayloadFitsMtu point.concrete.ifaceState.stack.ip)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.tcp_step true lm.mem driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
@@ -304,7 +305,7 @@ theorem ethernet_tcp_sent_exact
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link)
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
-    (sent : iface.egress.InterfaceOf.tcp_step false lm.mem driver tcp udp point.concrete.ifaceState now
+    (sent : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined

@@ -12,6 +12,7 @@ four. Asking for the same ones again returns the Link as it was, and where it
 holds them all, no call on it names an IPv4 address. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkAddress4 (held4)
 open LinkLayerForm (set_ipv4_broadcasts_keeps)
@@ -22,7 +23,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `held` are the ones of `asked` in their order, and all of them unless they are four. -/
 structure Settled4 (asked held : List U32) : Prop where
@@ -209,14 +210,14 @@ private theorem given4_installs (addrs4 : Array Cidr4 8#usize) (len4 : Usize) :
 
 /-- `configure_loop0` keeps the addresses asked for, in their order, and no other. -/
 private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) (rows : link.addresses_len.val ≤ 4)
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) (rows : link.addresses_len.val ≤ 4)
     (front : ∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) :
     (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
       (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
       (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
       ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link) := by
   revert run rows front
-  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ (link : lm.State) (at_ : Usize) t, f link at_ = ok t →
       link.addresses_len.val ≤ 4 →
       (∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) →
@@ -317,7 +318,7 @@ private theorem course_held4 {now : U64} {link out : lm.State}
       refine ⟨?_, past2.trans past⟩
       rw [frame2, frame]
 
-variable {before out : stackOn! lm R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
+variable {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 
 private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 (lm := lm) t := rfl

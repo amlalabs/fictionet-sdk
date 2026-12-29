@@ -20,6 +20,7 @@ import IpLayer.Lemmas.V4.Echo.V4Echo
 arbitrary static routes, default routers and Redirects. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerReroute IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -31,7 +32,7 @@ namespace StackGlue.Poll
 
 section RoutedV4Redirect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem frameKey_of_onPath4_routed {f : StackBoundary.Frame} {k : PathKey}
     (h : OnPath4 f k) : Whole.frameKey f = k := by

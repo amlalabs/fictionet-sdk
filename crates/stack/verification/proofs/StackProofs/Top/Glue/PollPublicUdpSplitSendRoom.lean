@@ -7,6 +7,7 @@ Each literal call, with the octets its caller left in the run, is one that
 `UdpSendRoomCall` describes. The body of `send_room` is read here only. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -29,7 +30,7 @@ private def udpRoomLeft (first : Slice U8) : core.result.Result (Slice U8) socke
 
 /-- The native run of `send_room`, with the table for whatever goes back when the loan ends. -/
 private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks)
-    {RS MS : Std.Usize} (st : stackOn! lm RS MS) (handle : sockets.UdpHandle) (len : Usize)
+    {im : IpMemory} (st : stackOn! lm im) (handle : sockets.UdpHandle) (len : Usize)
     (to_ : sockets.udp.UdpTo) (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks) :
     core.result.Result (Slice U8) sockets.udp.UdpSendError → Prop
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ()))
@@ -68,13 +69,13 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
           tx := { row.tx with payload := octetsBack (put (udpRoomLeft first returned)) } }) }, entries := entries }) :
       UdpSendRoomRun udp before st handle len to_ back (.Ok first)
 
-private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
+private theorem send_room_run {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (rowsOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (answer, back)) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (answer, back)) :
     UdpSendRoomRun udp before i.stack handle len to_ back answer := by
   unfold sockets.udp_calls.UdpSockets.send_room at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
@@ -119,13 +120,13 @@ private theorem send_room_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
           exact .room selected found goes mutRow place_ hlast mutOld cut
             (udpSplitEntryWritten_of_back readEs keepEs at_ _) (fun returned => by cases returned <;> rfl)
 
-theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_room_call {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (answer, back))
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (answer, back))
     (written : Slice U8) (length : ∀ first, answer = .Ok first → written.length = first.length) :
     UdpSendRoomCall udp before i.stack handle len to_ written answer (back (udpRoomReturned answer written)) := by
   have same_ : UdpRoomRefused udp before before := ⟨rfl, rfl, fun _ => rfl⟩
@@ -172,23 +173,23 @@ theorem udpSockets_send_room_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
       (udpSplitRowWritten_of_back storage.rows mutRow _) wrote rfl goes
 
 /-- A handle that names no socket gets no run, and the table stays. -/
-theorem udpSockets_send_room_of_stale {udp : sockets.UdpMemory UM UE U P Rows Addr} {before : UdpSocks}
+theorem udpSockets_send_room_of_stale {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr} {before : UdpSocks}
     {handle : sockets.UdpHandle} {len : Usize} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
+    {i : ifaceOn! lm im}
     (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) :
-    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (.Err .InvalidHandle, back) ∧
+    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Err .InvalidHandle, back) ∧
       ∀ returned, back returned = before := by
   refine ⟨fun _ => before, ?_, fun _ => rfl⟩
   unfold sockets.udp_calls.UdpSockets.send_room
   rw [refused, Std.bind_ok]
 
 /-- A datagram native code refuses now gets no run. -/
-theorem udpSockets_send_room_of_refused {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
+theorem udpSockets_send_room_of_refused {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
     {before : UdpSocks} {handle : sockets.UdpHandle} {slot len : Usize} {to_ : sockets.udp.UdpTo}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS} {entry : sockets.UdpEntry} {why : sockets.udp.UdpSendError}
+    {i : ifaceOn! lm im} {entry : sockets.UdpEntry} {why : sockets.udp.UdpSendError}
     (selected : UdpSplitEntryAt udp before handle slot entry)
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ len (.Err why)) :
-    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (.Err why, back) := by
+    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Err why, back) := by
   obtain ⟨es, _, readEs, _, _⟩ := entriesLaw before.entries
   obtain ⟨_, readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -198,15 +199,15 @@ theorem udpSockets_send_room_of_refused {udp : sockets.UdpMemory UM UE U P Rows 
   exact ⟨_, rfl⟩
 
 /-- A datagram that may go gets no run when the queue has none. -/
-theorem udpSockets_send_room_of_full {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (rowsOf udp))
+theorem udpSockets_send_room_of_full {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (rowsOf udp))
     (entriesLaw : EntriesLaw udp) {before : UdpSocks} {handle : sockets.UdpHandle} {slot len : Usize}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {ends : addresses.Address × SourceCheck}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS} {entry : sockets.UdpEntry}
+    {i : ifaceOn! lm im} {entry : sockets.UdpEntry}
     (selected : UdpSplitEntryAt udp before handle slot entry)
     (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ len (.Ok ends))
     (none_ : udpSplitPlace udp row len = ok none) :
-    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (.Err .WouldBlock, back) := by
+    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Err .WouldBlock, back) := by
   obtain ⟨es, _, readEs, _, _⟩ := entriesLaw before.entries
   obtain ⟨_, readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -220,18 +221,18 @@ theorem udpSockets_send_room_of_full {udp : sockets.UdpMemory UM UE U P Rows Add
 
 /-- `send_room` gives a run whenever the addresses and the size are taken and the queue
 has one, whatever was refused or reserved before. -/
-theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udpSockets_send_room_of_fits {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {before : UdpSocks}
     {handle : sockets.UdpHandle} {slot place len : Usize} {row : Socket U P} {to_ : sockets.udp.UdpTo}
     {ends : addresses.Address × SourceCheck} {es : List Meta} {met : Slice Meta}
     {octets : Slice U8} (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
-    {i : ifaceOn! lm RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets)
+    {i : ifaceOn! lm im} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
     (found : udpSendEnds udp before i.stack entry.df_mode row to_ len = ok (.Ok ends))
     (goes : udpMayGo i.stack row.bootstrap to_.remote.address ends = ok true)
     (placed : udpSplitPlace udp row len = ok (some place)) :
-    ∃ first back, sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (.Ok first, back) := by
+    ∃ first back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Ok first, back) := by
   obtain ⟨es', entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries
   obtain ⟨_, readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')

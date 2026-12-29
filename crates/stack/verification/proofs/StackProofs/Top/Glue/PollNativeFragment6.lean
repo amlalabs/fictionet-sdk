@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 What its events leave alone. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open StackEffect.Tx (ipMem)
@@ -15,9 +16,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
-  {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+  {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
 theorem routedEv_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U64) (address : TakenAddress)
     (router : Option U128) : (routedEv ev t address router).PreservesSix := by
@@ -29,7 +30,7 @@ theorem routedEv_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U
 /-- No step of a fragment's arrival writes the IPv6 table. -/
 theorem _root_.IpLayerTop.Fragment6.preservesSix {hosted : Hosted} {now : U64} {p : List UInt8} {group : Bool}
     {a s'} {es : List IpNativeRoutedEv} {st' : IpEvolvedState} {i : Ids4}
-    (post : Fragment6 (ipMem R MB) c₀ hosted now p group st i a s' es st') : ∀ e ∈ es, e.PreservesSix := by
+    (post : Fragment6 (ipMem im) c₀ hosted now p group st i a s' es st') : ∀ e ∈ es, e.PreservesSix := by
   intro e member
   rcases post.events e member with between | ⟨_, _, _, ordinary, rfl⟩
   · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))

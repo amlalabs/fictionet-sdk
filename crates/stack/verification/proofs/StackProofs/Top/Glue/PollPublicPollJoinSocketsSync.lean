@@ -45,7 +45,7 @@ private theorem rechecks_pass_nothing {old : List PublicUdpSend} {log : PublicUd
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- UDP went from `u` to `u'` by taking the settings of `stack`, with nothing past its sides. -/
-def PublicUdpTook (m : PublicModel p) (stack : stackOn! p.link p.R p.MB) (u u' : Udp p.UM p.U p.P p.Rows p.Addr)
+def PublicUdpTook (m : PublicModel p) (stack : stackOn! p.link p.ip) (u u' : Udp p.UM p.U p.P p.Rows p.Addr)
     (h : List PublicUdpHistoryItem) (next : PublicSourceHistory) (log : PublicUdpLog) : Prop :=
   ∃ run last log' accepted' ends' owing' q' tagged',
     PublicUdpAt m u' h last log' accepted' ends' owing' q' tagged' ∧ last.ordinary = next.ordinary ++ run ∧
@@ -80,7 +80,7 @@ private theorem PublicUdpAt.took {u u' : Udp p.UM p.U p.P p.Rows p.Addr}
 /-- UDP after the slow sync, and what it logged. -/
 theorem PublicUdpAt.synced {ss ss' : p.Sockets} (at_ : PublicUdpAt m ss.udp.udp h next log accepted ends owing q tagged)
     (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
-    (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp s ss = ok ss') :
+    (run : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s ss = ok ss') :
     PublicUdpTook m s.stack ss.udp.udp ss'.udp.udp h next log := by
   obtain ⟨⟨_, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow rfl p.storage.udpLayer p.storage.setAddresses sources run
@@ -89,7 +89,7 @@ theorem PublicUdpAt.synced {ss ss' : p.Sockets} (at_ : PublicUdpAt m ss.udp.udp 
 /-- UDP after the copy, and what it logged. -/
 theorem PublicUdpAt.copied {t t' : p.UdpTable} (at_ : PublicUdpAt m t.udp h next log accepted ends owing q tagged)
     (sources : StackUdpSourcesValid s.stack) (sizes : PayloadsAt m.base.mtu.val s.stack.sizes)
-    (run : iface.InterfaceOf.copy_to_udp p.link.mem p.udp s t s.stack.sources s.stack.addresses = ok t') :
+    (run : iface.InterfaceOf.copy_to_udp p.link.mem p.ip.mem p.udp s t s.stack.sources s.stack.addresses = ok t') :
     PublicUdpTook m s.stack t.udp t'.udp h next log := by
   obtain ⟨_, _, stored, checks, rfl⟩ := copy_to_udp_iff.1 run
   obtain ⟨_, table, state⟩ := at_.state.copied rfl p.storage.udpLayer p.storage.setAddresses sources stored checks

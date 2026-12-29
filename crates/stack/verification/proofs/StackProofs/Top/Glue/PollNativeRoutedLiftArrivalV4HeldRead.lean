@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollAnyIpV4Held
 read as a suffix of routed events from the gathered state. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -17,25 +18,25 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-private theorem held_refused_error (s : StackDriven.IpState R MB)
+private theorem held_refused_error (s : StackDriven.IpState im)
     (pr : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    (ipTakes R MB).held_refused s (.Neither (.Upward (.Error pr e))) = ok none := by
+    (ipTakes im).held_refused s (.Neither (.Upward (.Error pr e))) = ok none := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]
 
-private theorem held_refused_protocol (s : StackDriven.IpState R MB)
+private theorem held_refused_protocol (s : StackDriven.IpState im)
     (pr : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    (ipTakes R MB).held_refused s (.Neither (.Upward (.Transport pr dg))) = ok (some .Protocol) := by
+    (ipTakes im).held_refused s (.Neither (.Upward (.Transport pr dg))) = ok (some .Protocol) := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]; rfl
 
-private theorem held_refused_port (s : StackDriven.IpState R MB)
+private theorem held_refused_port (s : StackDriven.IpState im)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    (ipTakes R MB).held_refused s (.Refused ⟨dg⟩) = ok (some .Port) := by
+    (ipTakes im).held_refused s (.Refused ⟨dg⟩) = ok (some .Port) := by
   dsimp only [ipTakes]
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]; rfl
@@ -43,9 +44,9 @@ private theorem held_refused_port (s : StackDriven.IpState R MB)
 /-- The held datagram or error, and each native release of it. -/
 structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState) (q : Whole.State) (t : Nat) (now : U64)
+    (s : StackDriven.IpState im) (st : IpEvolvedState) (q : Whole.State) (t : Nat) (now : U64)
     (u : V4Up) (up : Whole.Up) : Prop where
-  held : (ipTakes R MB).held s = ok (some u)
+  held : (ipTakes im).held s = ok (some u)
   reads : ReadUp4 u up
   /-- A silent completion of the reassembly keeps the log on time. -/
   completes : ∃ evC qC, IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qC } ∧
@@ -57,13 +58,13 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     ∀ pr dg, u = .Upward (.Transport pr dg) →
       ∃ ev address, evC.rule = some (ev, address) ∧ handsUp4 ev = some (wire dg.packet.val)
   sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r
-  drop : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
+  drop : ∃ s' es q', (ipTakes im).HoldsInst.release s now none = ok s' ∧
     RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q [.releaseHeld] [] s' es q'
-  accept : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
+  accept : ∃ s' es q', (ipTakes im).HoldsInst.release s now none = ok s' ∧
     RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q [] [up] s' es q'
-  refuse : ∀ why, RfcFormIpReading.ipBackUp why u → ∃ k above, (ipTakes R MB).held_refused s why = ok k ∧
+  refuse : ∀ why, RfcFormIpReading.ipBackUp why u → ∃ k above, (ipTakes im).held_refused s why = ok k ∧
     V4RefusalRead why above ∧
-    ∃ s' es q', (ipTakes R MB).HoldsInst.release s now (some k) = ok s' ∧
+    ∃ s' es q', (ipTakes im).HoldsInst.release s now (some k) = ok s' ∧
       RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 (hostIds s.host) t q above [up] s' es q'
 
 /-- Read every upper call on a completed IPv4 reassembly. The model is aged to the call's clock, at
@@ -71,7 +72,7 @@ which the host judged the datagram, so the events of an address taken in are eve
 theorem routed_v4_held_read
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {t : Nat}
+    {s : StackDriven.IpState im} {st : IpEvolvedState} {q : Whole.State} {t : Nat}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (held : V4HeldRouted c e4 e6 r4 r6 st.groups4 st.groups6 s q)
     (distinct : q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
@@ -169,20 +170,20 @@ theorem routed_v4_held_read
     exact .at_clock (st := { st with q := q }) (base.normal six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryD stepD)
       (.still rfl) atClock ordinaryD rfl
   have obsD : RoutedV4Obs c₀ [.evolved (.normal evD)] [] [.releaseHeld] [] := .one rfl rfl rfl rfl
-  have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
+  have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState im} {owed : List StackBoundary.Frame}
       (suffix : RoutedV4Suffix c₀ { st with q := q } (hostIds s.host) t es (hostIds s'.host) { qRel with owed := owed })
       (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
       (redirect : redirOf s'.host = redirOf s.host) (clock : s'.host.now.val = t) :=
     RoutedV4Suffix.close (base.at_state q) suffix inv v6Rel (by rw [redirect]; exact noStale) clean6 (Or.inr clock)
   have quietC : errorTimes4 [evC] = [] := errorTimes4_silent suffixC.runs (List.Subset.refl _) obsC.above
-  have counts {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} (quiet : errorTimes4 es = [])
+  have counts {es : List IpNativeRoutedEv} {s' : StackDriven.IpState im} (quiet : errorTimes4 es = [])
       (same : s'.host.limit4 = s.host.limit4) (clock : s'.host.now.val = t) (past : List Nat)
       (counted : ErrorsCounted s.host.limit4 s.host.now.val past) :
       ErrorsCounted s'.host.limit4 s'.host.now.val (past ++ errorTimes4 es) := by
     rw [quiet, same, clock, List.append_nil]; exact counted.kept atClock.le
   have refuseWith (which : Refused) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (pr : U8)
       (unit : held.u = .Upward (.Transport pr dg)) :
-      ∃ s' es q', (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s' ∧
+      ∃ s' es q', (ipTakes im).HoldsInst.release s now (some (some which)) = ok s' ∧
         RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.limit4 (hostIds s.host) t q
           [.handBack (wire dg.packet.val) (castOf dg.link)
             (match which with | .Protocol => .noTransport | .Port => .noPort)] [up] s' es q' := by

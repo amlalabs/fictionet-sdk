@@ -10,8 +10,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackEffect
 
 /-- The addresses and routes a program reads are the ones the interface holds. -/
-theorem addressing_eq {R MB : Std.Usize} (i : ifaceOn! lm R MB) :
-    iface.InterfaceOf.addressing lm.mem i = ok i.cx.addressing := by
+theorem addressing_eq {im : _root_.Ip.Calls.IpMemory} (i : ifaceOn! lm im) :
+    iface.InterfaceOf.addressing lm.mem im.mem i = ok i.cx.addressing := by
   unfold iface.InterfaceOf.addressing; rfl
 
 end StackEffect

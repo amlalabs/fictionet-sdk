@@ -7,6 +7,7 @@ import Library
 /-! # The addresses and the routes an interface answers with -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -15,10 +16,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize} {on : ifaceOn! lm R MB}
+variable {im : IpMemory} {on : ifaceOn! lm im}
 
 /-- `InterfaceOf::ip_addrs` answers with at most 8 addresses. -/
-theorem interface_ip_addrs_within {s} (ran : iface.InterfaceOf.ip_addrs lm.mem on = ok s) : s.val.length ≤ 8 := by
+theorem interface_ip_addrs_within {s} (ran : iface.InterfaceOf.ip_addrs lm.mem im.mem on = ok s) : s.val.length ≤ 8 := by
   unfold iface.InterfaceOf.ip_addrs at ran
   obtain ⟨_, read, held⟩ := IpGiven.given_addrs_as_slice on.cx.given_addrs
   obtain rfl := Library.ok_inj (read.symm.trans ran)
@@ -26,7 +27,7 @@ theorem interface_ip_addrs_within {s} (ran : iface.InterfaceOf.ip_addrs lm.mem o
   exact Nat.min_le_right _ _
 
 /-- `InterfaceOf::routes` answers with at most 8 routes. -/
-theorem interface_routes_within {s} (ran : iface.InterfaceOf.routes lm.mem on = ok s) : s.val.length ≤ 8 := by
+theorem interface_routes_within {s} (ran : iface.InterfaceOf.routes lm.mem im.mem on = ok s) : s.val.length ≤ 8 := by
   unfold iface.InterfaceOf.routes at ran
   obtain ⟨_, read, held⟩ := IpGiven.given_routes_as_slice on.cx.given_routes
   obtain rfl := Library.ok_inj (read.symm.trans ran)
@@ -34,14 +35,14 @@ theorem interface_routes_within {s} (ran : iface.InterfaceOf.routes lm.mem on = 
   exact Nat.min_le_right _ _
 
 /-- `InterfaceOf::ip_addrs` reads the context alone. -/
-theorem interface_ip_addrs_of_context {on' : ifaceOn! lm R MB} (same : on'.cx = on.cx) :
-    iface.InterfaceOf.ip_addrs lm.mem on' = iface.InterfaceOf.ip_addrs lm.mem on := by
+theorem interface_ip_addrs_of_context {on' : ifaceOn! lm im} (same : on'.cx = on.cx) :
+    iface.InterfaceOf.ip_addrs lm.mem im.mem on' = iface.InterfaceOf.ip_addrs lm.mem im.mem on := by
   unfold iface.InterfaceOf.ip_addrs
   rw [same]
 
 /-- `InterfaceOf::routes` reads the context alone. -/
-theorem interface_routes_of_context {on' : ifaceOn! lm R MB} (same : on'.cx = on.cx) :
-    iface.InterfaceOf.routes lm.mem on' = iface.InterfaceOf.routes lm.mem on := by
+theorem interface_routes_of_context {on' : ifaceOn! lm im} (same : on'.cx = on.cx) :
+    iface.InterfaceOf.routes lm.mem im.mem on' = iface.InterfaceOf.routes lm.mem im.mem on := by
   unfold iface.InterfaceOf.routes
   rw [same]
 

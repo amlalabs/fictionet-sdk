@@ -8,6 +8,7 @@ RFC state stores it as `timeout4`, and no open reassembly changes (each keeps it
 A refused timeout changes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -18,20 +19,20 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The host's IP state with the reassembly timeout `ms` stored. -/
-def withTimeout (s : StackDriven.IpState R MB) (ms : U64) : StackDriven.IpState R MB :=
+def withTimeout (s : StackDriven.IpState im) (ms : U64) : StackDriven.IpState im :=
   { s with host := { s.host with config := { s.host.config with reassembly_timeout_ms := ms } } }
 
-theorem withReassemblyTimeout_ip (stack : stackOn! lm R MB) (ms : U64) :
+theorem withReassemblyTimeout_ip (stack : stackOn! lm im) (ms : U64) :
     (StackEffect.withReassemblyTimeout stack ms).ip = withTimeout stack.ip ms := rfl
 
 /-- **Frame for a timeout IP takes.** Storing a timeout `reassemblyTimeoutOk` takes changes the
 configuration's timeout and the RFC state's, and nothing else the invariant reads. -/
 theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {ms : U64}
     (taken : RfcFormIpReading.reassemblyTimeoutOk ms.val = true) :
     IpNativeEvolvedInv { c with reassembly_timeout_ms := ms } e4 e6 r4 r6 g4 g6 (withTimeout s ms)
@@ -55,9 +56,9 @@ theorem IpNativeEvolvedInv.with_timeout {c : Config} {e4 : List Cidr4} {e6 : Add
 answer names, and the invariant holds after it for the settings it leaves. -/
 theorem IpNativeEvolvedInv.set_timeout {c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : stackOn! lm R MB}
+    {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : stackOn! lm im}
     {timeout : time.Duration} {answer : Bool}
-    (ran : Stack.set_reassembly_timeout lm.mem stack timeout = ok (answer, next))
+    (ran : Stack.set_reassembly_timeout lm.mem im.mem stack timeout = ok (answer, next))
     (inv : IpNativeEvolvedInv { st.settings c₀ with gateway4 := gateway4, gateway6 := gateway6 }
       e4 e6 r4 r6 g4 g6 stack.ip st.q) :
     let ms := StackEffect.millis timeout

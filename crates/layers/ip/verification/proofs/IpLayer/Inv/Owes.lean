@@ -40,7 +40,7 @@ structure HoldsSlices
 
 /-- The ring `q` holds exactly the messages `held`, in FIFO order, in memory `mem`:
 * `count > 0`, `start < count`, `len ≤ count`, `count * size ≤ Usize.max`,
-  `size ≤ 65576`, the longest reply in whole blocks of eight octets;
+  `40 ≤ size ≤ 65576`, from an IPv6 header alone to the longest reply in whole blocks of eight octets;
 * the metadata arena has length `≥ count` and the byte arena has length
   `≥ count * size`;
 * each of the `len` active slots holds a message of length `≤ size`, which is
@@ -52,6 +52,7 @@ structure Holds
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
   arena_bound : q.count.val * q.size.val ≤ Usize.max
+  size_ge : 40 ≤ q.size.val
   size_le : q.size.val ≤ 65576
   held_len : held.length = q.len.val
   sound : ∀ m ∈ held, m.Sound
@@ -77,6 +78,13 @@ theorem Owes.arena_bound (owes : Owes mem q fs) : q.count.val * q.size.val ≤ U
   have ⟨_, holds, _⟩ := owes; holds.arena_bound
 
 theorem Owes.size_le (owes : Owes mem q fs) : q.size.val ≤ 65576 := have ⟨_, holds, _⟩ := owes; holds.size_le
+
+/-- Twice the number of places is still a machine word, so a place counted from `start` can be added up. -/
+theorem Owes.count_twice (owes : Owes mem q fs) : q.count.val + q.count.val ≤ Usize.max := by
+  obtain ⟨_, holds, _⟩ := owes
+  have := Nat.mul_le_mul_left q.count.val holds.size_ge
+  have := holds.arena_bound
+  omega
 
 /-- The ring counts messages. -/
 theorem Owes.messages (owes : Owes mem q fs) : (fs.filter Host.Whole.endsMessage).length = q.len.val := by

@@ -29,6 +29,7 @@ import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 Each is recorded with its arguments, its answer and the literal native call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -37,8 +38,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- A public call on the UDP sockets alone, besides `send_room`, `send_written` and the
@@ -46,8 +47,8 @@ reads. `SocketSet.add_udp` and `SocketSet.remove_udp` are `add` and `close`. -/
 inductive NativeUdpRoomTableCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Type where
   | sendSlice (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
       (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-      (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem before i handle data to_ = ok (answer, after))
+      {i : ifaceOn! lm im}
+      (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after))
   | bind (handle : sockets.UdpHandle) (endpoint : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.udp.BindError)
       (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (answer, after))
@@ -74,7 +75,7 @@ interface (`set_addressing`, `configure`, a group) or a read of a deadline. -/
 inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : State) : Type where
   | splitSend (call : NativeUdpSplitSend udp before after)
-  | table (call : NativeUdpRoomTableCall (lm := lm) udp before.sockets.udp after.sockets.udp)
+  | table (call : NativeUdpRoomTableCall (lm := lm) (im := im) udp before.sockets.udp after.sockets.udp)
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } })
   | read (call : NativeUdpObservation udp before) (same_ : after = before)
   | permit (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.BootstrapError)
@@ -84,32 +85,32 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
       (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before.sockets handle = ok (answer, after.sockets))
       (rest : after = { before with sockets := after.sockets })
   | poll (timestamp : time.Instant) (answer : iface.PollResult)
-      (ran : iface.InterfaceOf.poll lm.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
+      (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple))
   | pollEgress (timestamp : time.Instant) (answer : iface.PollResult)
-      (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp before.ifaceState timestamp before.dev
+      (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
   | pollIngress (timestamp : time.Instant) (answer : iface.PollIngressSingleResult)
-      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp before.ifaceState timestamp before.dev
+      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
   | beside (same_ : after.sockets.udp = before.sockets.udp)
 
 /-- The handle a call was given. -/
 def NativeUdpRoomTableCall.handle {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} :
-    NativeUdpRoomTableCall (lm := lm) udp before after → Option sockets.UdpHandle
+    NativeUdpRoomTableCall (lm := lm) (im := im) udp before after → Option sockets.UdpHandle
   | .sendSlice handle _ _ _ _ | .bind handle _ _ _ | .close handle _ _ | .setOptions handle _ _ _
   | .takeIcmpError handle _ _ | .recv handle _ _ | .recvSlice handle _ _ _ _ => some handle
   | .add _ _ => none
 
 /-- The call adds a socket, whatever it answers. -/
 def NativeUdpRoomTableCall.Adds {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} :
-    NativeUdpRoomTableCall (lm := lm) udp before after → Prop
+    NativeUdpRoomTableCall (lm := lm) (im := im) udp before after → Prop
   | .add .. => True
   | _ => False
 
 /-- `send_slice` and `close` end a room, whatever they answer. -/
 def NativeUdpRoomTableCall.Ends {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}
-    (call : NativeUdpRoomTableCall (lm := lm) udp before after) (handle : sockets.UdpHandle) : Prop :=
+    (call : NativeUdpRoomTableCall (lm := lm) (im := im) udp before after) (handle : sockets.UdpHandle) : Prop :=
   match call with
   | .sendSlice h _ _ _ _ | .close h _ _ => h = handle
   | .bind .. | .setOptions .. | .takeIcmpError .. | .recv .. | .recvSlice .. | .add .. => False

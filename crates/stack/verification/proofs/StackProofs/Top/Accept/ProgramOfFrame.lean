@@ -14,6 +14,7 @@ UDP handed nothing up. `Program.after_unnoted`: UDP may hand up what names no so
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerTop
 
 set_option autoImplicit false
@@ -210,7 +211,7 @@ theorem Program.after_given (o : Offsets) (s : Settings) (g : Program) (step : S
 
 /-- The frame of `GivenOf`: the same interface state and a ledger with the same groups, addresses and
 routes. -/
-theorem GivenOf.frame {R MB : Usize} {face : ifaceOn! lm R MB} {g g' : Program} (before : GivenOf face g)
+theorem GivenOf.frame {im : IpMemory} {face : ifaceOn! lm im} {g g' : Program} (before : GivenOf face g)
     (groups : g'.groups = g.groups) (asked : g'.asked = g.asked) (routes : g'.routes = g.routes) :
     GivenOf face g' where
   groups4 := by rw [groups]; exact before.groups4
@@ -219,7 +220,7 @@ theorem GivenOf.frame {R MB : Usize} {face : ifaceOn! lm R MB} {g g' : Program} 
   routes := by rw [routes]; exact before.routes
 
 /-- A call that gives the interface nothing and leaves its state as it was keeps `GivenOf`. -/
-theorem GivenOf.after {R MB : Usize} {face : ifaceOn! lm R MB} {g : Program} (before : GivenOf face g)
+theorem GivenOf.after {im : IpMemory} {face : ifaceOn! lm im} {g : Program} (before : GivenOf face g)
     (o : Offsets) (s : Settings) (step : Step) (r more : Records) (tcpNow : Nat) (nothing : step.givesNothing) :
     GivenOf face (g.after o s step r more tcpNow) :=
   have same := Program.after_given o s g step r more tcpNow nothing
@@ -259,8 +260,8 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     (same : Program.SameSockets g g')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
-    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
-    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem state'.ifaceState = ok addressing ∧
+    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem p.ip.mem state'.ifaceState = ok addressing ∧
       g'.addrs = heldBy addressing)
     (given : GivenOf state'.ifaceState g')
     (tcpNow : g'.tcpNow = state'.sockets.tcp.now.val)
@@ -349,8 +350,8 @@ theorem ProgramOf.frame {o : Offsets} {s : Settings} {state state' : p.State} {g
     (same : Program.SameSockets g g')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
-    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
-    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem state'.ifaceState = ok addressing ∧
+    (now : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem state'.ifaceState = ok clock ∧ g'.now = clock.micros.val)
+    (addrs : ∃ addressing, iface.InterfaceOf.addressing p.link.mem p.ip.mem state'.ifaceState = ok addressing ∧
       g'.addrs = heldBy addressing)
     (given : GivenOf state'.ifaceState g')
     (tcpNow : g'.tcpNow = state'.sockets.tcp.now.val)

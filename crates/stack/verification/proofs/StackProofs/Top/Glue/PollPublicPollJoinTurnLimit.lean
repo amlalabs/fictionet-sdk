@@ -21,6 +21,7 @@ has the two it came with. The model reads Link without the limit, so this moves 
 turn to the Link of the model. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkMarkFree LinkLayerState
 
 set_option autoImplicit false
@@ -31,18 +32,18 @@ namespace StackGlue.Poll.TurnLimit
 
 open LinkReceiveLimit
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The stack `s` with the receive limit `d.1` on its link and the generation `d.2`. -/
-def limited (d : Usize × U64) (s : stackOn! lm R MB) : stackOn! lm R MB :=
+def limited (d : Usize × U64) (s : stackOn! lm im) : stackOn! lm im :=
   { s with link := withLimit d.1 s.link, config_gen := d.2 }
 
 /-- The two settings on a returned stack that comes first, or second. -/
-def putFst {α : Type} (d : Usize × U64) (r : stackOn! lm R MB × α) : stackOn! lm R MB × α := (limited d r.1, r.2)
-def putSnd {α β : Type} (d : Usize × U64) (r : α × stackOn! lm R MB × β) : α × stackOn! lm R MB × β := (r.1, limited d r.2.1, r.2.2)
+def putFst {α : Type} (d : Usize × U64) (r : stackOn! lm im × α) : stackOn! lm im × α := (limited d r.1, r.2)
+def putSnd {α β : Type} (d : Usize × U64) (r : α × stackOn! lm im × β) : α × stackOn! lm im × β := (r.1, limited d r.2.1, r.2.2)
 
 /-- The two settings on the interface a step returns. -/
-def putStep {α β : Type} (d : Usize × U64) (r : α × ifaceOn! lm R MB × β) : α × ifaceOn! lm R MB × β :=
+def putStep {α β : Type} (d : Usize × U64) (r : α × ifaceOn! lm im × β) : α × ifaceOn! lm im × β :=
   (r.1, { r.2.1 with stack := limited d r.2.1.stack }, r.2.2)
 
 local notation "Mem" => lm.mem
@@ -88,10 +89,10 @@ theorem send_to_free (s : lm.State) (d : Usize) (request : fictionet_interface_p
 /-- Stated on the fields, so that it rewrites the call in any body. -/
 theorem sync_link_due_free (a b c e : U64) (f : U32 × U128)
     (g : fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize)) (h : Usize × Usize)
-    (link : lm.State) (ip : StackDriven.IpState R MB) (turn : layer.Turn) (lookups : Lookups) (lim : Usize)
+    (link : lm.State) (ip : StackDriven.IpState im) (turn : layer.Turn) (lookups : Lookups) (lim : Usize)
     (gen : U64) :
-    Stack.sync_link_due lm.mem (Stack.mk a b gen e f g h (withLimit lim link) ip turn lookups) =
-      (Stack.sync_link_due lm.mem (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited (lim, gen) r)) := by
+    Stack.sync_link_due lm.mem im.mem (Stack.mk a b gen e f g h (withLimit lim link) ip turn lookups) =
+      (Stack.sync_link_due lm.mem im.mem (Stack.mk a b c e f g h link ip turn lookups) >>= fun r => ok (limited (lim, gen) r)) := by
   unfold Stack.sync_link_due
   by_cases due : link.due < link.arp_due <;>
     simp only [due, ↓reduceIte, bind_tc_eq, Std.bind_ok, limited, withLimit]
@@ -113,37 +114,37 @@ section Tcp
 
 variable {M B G C O : Type} (mem : fictionet_layer_tcp.memory.Memory M B G C O)
 
-theorem defer_tcp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (now : U64)
+theorem defer_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (now : U64)
     (request : fictionet_interface_packets.Frame U32) :
-    tx.Stack.defer_tcp_eth lm.mem mem (limited d s) tcp now request =
-      (tx.Stack.defer_tcp_eth lm.mem mem s tcp now request >>= fun r => ok (putFst d r)) := by
+    tx.Stack.defer_tcp_eth lm.mem im.mem mem (limited d s) tcp now request =
+      (tx.Stack.defer_tcp_eth lm.mem im.mem mem s tcp now request >>= fun r => ok (putFst d r)) := by
   exact StackEffect.Tx.defer_tcp_eth_link (withLimit d.1) d.2 (LinkReceiveLimit.takes_known_same ..) (want_free ..)
     (fun _ => resolving_free ..) fun s => sync_link_due_free (c := s.config_gen) ..
 
-theorem prepare_tcp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
-    tx.Stack.prepare_tcp_eth lm.mem mem (limited d s) tcp =
-      (tx.Stack.prepare_tcp_eth lm.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
+theorem prepare_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
+    tx.Stack.prepare_tcp_eth lm.mem im.mem mem (limited d s) tcp =
+      (tx.Stack.prepare_tcp_eth lm.mem im.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
   refine StackEffect.Tx.prepare_tcp_eth_link (withLimit d.1) d.2 (fun request => ?_) (fun _ => send_to_free ..)
     fun link host request => defer_tcp_eth_free mem { s with link := link, turn := .First } d host s.last_now request
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
 
-theorem prepare_tcp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
-    tx.Stack.prepare_tcp_ip lm.mem mem (limited d s) tcp =
-      (tx.Stack.prepare_tcp_ip lm.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
+theorem prepare_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
+    tx.Stack.prepare_tcp_ip lm.mem im.mem mem (limited d s) tcp =
+      (tx.Stack.prepare_tcp_ip lm.mem im.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
   refine StackEffect.Tx.prepare_tcp_ip_link (withLimit d.1) d.2 fun request => ?_
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
 
-theorem emit_tcp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (plan : tx.EthPlan) (out : Slice U8) :
-    tx.Stack.emit_tcp_eth lm.mem mem (limited d s) tcp plan out =
-      (tx.Stack.emit_tcp_eth lm.mem mem s tcp plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (plan : tx.EthPlan) (out : Slice U8) :
+    tx.Stack.emit_tcp_eth lm.mem im.mem mem (limited d s) tcp plan out =
+      (tx.Stack.emit_tcp_eth lm.mem im.mem mem s tcp plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_tcp_eth
   turn_free [sync_link_due_free (c := s.config_gen)]
 
-theorem emit_tcp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (plan : tx.IpPlan) (out : Slice U8) :
-    tx.Stack.emit_tcp_ip lm.mem mem (limited d s) tcp plan out =
-      (tx.Stack.emit_tcp_ip lm.mem mem s tcp plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) (plan : tx.IpPlan) (out : Slice U8) :
+    tx.Stack.emit_tcp_ip lm.mem im.mem mem (limited d s) tcp plan out =
+      (tx.Stack.emit_tcp_ip lm.mem im.mem mem s tcp plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_tcp_ip
   turn_free [limitSnd]
 
@@ -153,36 +154,36 @@ section Udp
 
 variable {M Me Pa Ro Ad : Type} (mem : fictionet_layer_udp.memory.Memory M Me Pa Ro Ad)
 
-theorem prepare_udp_unresolved_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (now : U64)
+theorem prepare_udp_unresolved_eth_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (now : U64)
     (request : fictionet_interface_packets.Frame U32) :
-    tx.Stack.prepare_udp_unresolved_eth lm.mem mem (limited d s) udp now request =
-      (tx.Stack.prepare_udp_unresolved_eth lm.mem mem s udp now request >>= fun r => ok (putFst d r)) := by
+    tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem (limited d s) udp now request =
+      (tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem s udp now request >>= fun r => ok (putFst d r)) := by
   exact StackEffect.Tx.prepare_udp_unresolved_eth_link (withLimit d.1) d.2 (LinkReceiveLimit.takes_known_same ..) (want_free ..)
     (fun _ => resolving_free ..) fun s => sync_link_due_free (c := s.config_gen) ..
 
-theorem prepare_udp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
-    tx.Stack.prepare_udp_eth lm.mem mem (limited d s) udp =
-      (tx.Stack.prepare_udp_eth lm.mem mem s udp >>= fun r => ok (putSnd d r)) := by
+theorem prepare_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
+    tx.Stack.prepare_udp_eth lm.mem im.mem mem (limited d s) udp =
+      (tx.Stack.prepare_udp_eth lm.mem im.mem mem s udp >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.prepare_udp_eth_link (withLimit d.1) d.2 (fun _ => send_to_free ..)
     fun link ip host request =>
       prepare_udp_unresolved_eth_free mem { s with link := link, ip := ip, turn := .Second } d host s.last_now request
 
-theorem prepare_udp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
-    tx.Stack.prepare_udp_ip lm.mem mem (limited d s) udp =
-      (tx.Stack.prepare_udp_ip lm.mem mem s udp >>= fun r => ok (putSnd d r)) := by
+theorem prepare_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
+    tx.Stack.prepare_udp_ip lm.mem im.mem mem (limited d s) udp =
+      (tx.Stack.prepare_udp_ip lm.mem im.mem mem s udp >>= fun r => ok (putSnd d r)) := by
   refine StackEffect.Tx.prepare_udp_ip_link (withLimit d.1) d.2 fun request => ?_
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
 
-theorem emit_udp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (plan : tx.EthPlan) (out : Slice U8) :
-    tx.Stack.emit_udp_eth lm.mem mem (limited d s) udp plan out =
-      (tx.Stack.emit_udp_eth lm.mem mem s udp plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (plan : tx.EthPlan) (out : Slice U8) :
+    tx.Stack.emit_udp_eth lm.mem im.mem mem (limited d s) udp plan out =
+      (tx.Stack.emit_udp_eth lm.mem im.mem mem s udp plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_udp_eth
   turn_free [sync_link_due_free (c := s.config_gen)]
 
-theorem emit_udp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (plan : tx.IpPlan) (out : Slice U8) :
-    tx.Stack.emit_udp_ip lm.mem mem (limited d s) udp plan out =
-      (tx.Stack.emit_udp_ip lm.mem mem s udp plan out >>= fun r => ok (putFst d r)) := by
+theorem emit_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) (plan : tx.IpPlan) (out : Slice U8) :
+    tx.Stack.emit_udp_ip lm.mem im.mem mem (limited d s) udp plan out =
+      (tx.Stack.emit_udp_ip lm.mem im.mem mem s udp plan out >>= fun r => ok (putFst d r)) := by
   unfold tx.Stack.emit_udp_ip
   turn_free [limitSnd]
 
@@ -205,43 +206,43 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type} (driver : device.Device D)
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem send_tcp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
-    iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp (limited d s) set plan now dev =
-      (iface.egress.InterfaceOf.send_tcp_eth lm.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
+theorem send_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
+    iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
+      (iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_tcp_eth_change (limited d) fun _ => emit_tcp_eth_free ..
 
-theorem send_tcp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
-    iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp (limited d s) set plan now dev =
-      (iface.egress.InterfaceOf.send_tcp_ip lm.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
+theorem send_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
+    iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
+      (iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_tcp_ip_change (limited d) fun _ => emit_tcp_ip_free ..
 
-theorem send_udp_eth_free (s : stackOn! lm R MB) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
-    iface.egress.InterfaceOf.send_udp_eth lm.mem driver tcp udp (limited d s) set plan now dev =
-      (iface.egress.InterfaceOf.send_udp_eth lm.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
+theorem send_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
+    iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
+      (iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_udp_eth_change (limited d) fun _ => emit_udp_eth_free ..
 
-theorem send_udp_ip_free (s : stackOn! lm R MB) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
-    iface.egress.InterfaceOf.send_udp_ip lm.mem driver tcp udp (limited d s) set plan now dev =
-      (iface.egress.InterfaceOf.send_udp_ip lm.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
+theorem send_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
+    iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
+      (iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_udp_ip_change (limited d) fun _ => emit_udp_ip_free ..
 
 /-- One TCP step with other settings. -/
-theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm R MB) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
-    iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
-      (iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
+theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
+      (iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.tcp_step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_tcp_eth_free, prepare_tcp_ip_free, send_tcp_eth_free, send_tcp_ip_free]
 
 /-- One UDP step with other settings. -/
-theorem udp_step_free (isIp : Bool) (s : ifaceOn! lm R MB) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
-    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
-      (iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
+theorem udp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
+      (iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.udp_step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_udp_eth_free, prepare_udp_ip_free, send_udp_eth_free, send_udp_ip_free]
 
 /-- What a step returns, on the Link without the limit; the two settings stay. -/
-private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm R MB} {dev' : D} {set' : Sockets}
-    {step : ifaceOn! lm R MB → Result (iface.Went × ifaceOn! lm R MB × D × Sockets)}
+private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm im} {dev' : D} {set' : Sockets}
+    {step : ifaceOn! lm im → Result (iface.Went × ifaceOn! lm im × D × Sockets)}
     (free : ∀ d, step { s with stack := limited d s.stack } = (step s >>= fun r => ok (putStep d r)))
     (ran : step s = ok (went, s', dev', set')) :
     step { s with stack := unlimitedStack s.stack } =
@@ -249,8 +250,8 @@ private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm R MB} 
       s'.stack.link.receive_limit = s.stack.link.receive_limit ∧ s'.stack.config_gen = s.stack.config_gen := by
   have own := free (s.stack.link.receive_limit, s.stack.config_gen)
   rw [show ({ s with stack := limited (s.stack.link.receive_limit, s.stack.config_gen) s.stack } :
-    ifaceOn! lm R MB) = s from rfl, ran, bind_tc_eq, Std.bind_ok] at own
-  have same := congrArg (fun r : iface.Went × ifaceOn! lm R MB × D × Sockets => r.2.1.stack) (Library.ok_inj own)
+    ifaceOn! lm im) = s from rfl, ran, bind_tc_eq, Std.bind_ok] at own
+  have same := congrArg (fun r : iface.Went × ifaceOn! lm im × D × Sockets => r.2.1.stack) (Library.ok_inj own)
   have generation : s'.stack.config_gen = s.stack.config_gen := congrArg (·.config_gen) same
   refine ⟨?_, congrArg (·.link.receive_limit) same, generation⟩
   have whole := free (core.num.Usize.MAX, s.stack.config_gen)
@@ -260,22 +261,22 @@ private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm R MB} 
   rw [← generation]
   rfl
 
-theorem tcp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm R MB} {now : time.Instant}
+theorem tcp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : time.Instant}
     {dev dev' : D} {set set' : Sockets}
-    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =
         ok (went, { s' with stack := unlimitedStack s'.stack }, dev', set') ∧
       s'.stack.link.receive_limit = s.stack.link.receive_limit ∧ s'.stack.config_gen = s.stack.config_gen :=
-  unlimited_of_free (step := fun s => iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set)
+  unlimited_of_free (step := fun s => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set)
     (fun d => tcp_step_free driver tcp udp isIp s d now dev set) ran
 
-theorem udp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm R MB} {now : time.Instant}
+theorem udp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : time.Instant}
     {dev dev' : D} {set set' : Sockets}
-    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =
+    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =
         ok (went, { s' with stack := unlimitedStack s'.stack }, dev', set') ∧
       s'.stack.link.receive_limit = s.stack.link.receive_limit ∧ s'.stack.config_gen = s.stack.config_gen :=
-  unlimited_of_free (step := fun s => iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set)
+  unlimited_of_free (step := fun s => iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set)
     (fun d => udp_step_free driver tcp udp isIp s d now dev set) ran
 
 end Step

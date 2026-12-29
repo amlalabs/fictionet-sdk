@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 /-- `applyRoutes` makes the one configuration a poll would make first, and then the sockets hear of it. -/
 theorem PublicCall.applyRoutes_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.Iface} {told : p.Sockets} (waits : before.ifaceState.changed = true)
-    (ran : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    (ran : iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
     (PublicCall.applyRoutes (p := p) (before := before) next told waits ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by
   obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran

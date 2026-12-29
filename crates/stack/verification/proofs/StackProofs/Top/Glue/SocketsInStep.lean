@@ -15,6 +15,7 @@ import StackProofs.Top.Glue.SocketUdpDrains
 copy of the stack ends it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Kept (Answers)
 
 set_option autoImplicit false
@@ -31,7 +32,7 @@ open iface.egress.InterfaceOf in
 local macro_rules | `(tactic| each_answer $g) => `(tactic| repeat' first
   | ((with_reducible refine Answers.ok_of ?_); first | rfl | assumption)
   | ((with_reducible refine Answers.pair ?_); intro _ _ same; try subst same)
-  | ((with_reducible refine Answers.bind (P := fun (r : Bool × Stack _ _ _ _ _ _ _ _ _ _ _ ×
+  | ((with_reducible refine Answers.bind (P := fun (r : Bool × stackOn! _ _ ×
         sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) =>
         r.2.2.1.config_gen = $g) ?_ ?_)
      focus (first | unfold send_tcp_ip | unfold send_tcp_eth | unfold send_udp_ip | unfold send_udp_eth); each_answer $g; done
@@ -40,13 +41,13 @@ local macro_rules | `(tactic| each_answer $g) => `(tactic| repeat' first
   | split
   | dsimp only)
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 section Stack
 
 /-- A frame leaves the count and whose turn the lookups have. -/
-theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above : Upper U) {before out : stackOn! lm R MB}
-    {u u' : U} {frame : Slice U8} (run : Stack.deliver_frame lm.mem above before u frame = ok (out, u')) :
+theorem deliver_frame_keeps_config_gen {im : IpMemory} {U : Type} (above : Upper U) {before out : stackOn! lm im}
+    {u u' : U} {frame : Slice U8} (run : Stack.deliver_frame lm.mem im.mem above before u frame = ok (out, u')) :
     out.config_gen = before.config_gen ∧ out.lookups = before.lookups := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨arrival, _⟩, -, run⟩ := Library.bind_ok_inv run
@@ -76,7 +77,7 @@ theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above : Upper 
       cases Library.ok_inj finish; exact ⟨rfl, rfl⟩
 
 /-- `sync6` counts exactly where it says so. -/
-theorem sync6_counts {a b : stackOn! lm R MB} {changed : Bool} (run : Stack.sync6 lm.mem a = ok (changed, b))
+theorem sync6_counts {a b : stackOn! lm im} {changed : Bool} (run : Stack.sync6 lm.mem im.mem a = ok (changed, b))
     (marked : StackConfigGenMarked a.config_gen) :
     StackConfigGenMarked b.config_gen ∧ (changed = false → b.config_gen = a.config_gen) := by
   unfold Stack.sync6 at run
@@ -88,20 +89,20 @@ theorem sync6_counts {a b : stackOn! lm R MB} {changed : Bool} (run : Stack.sync
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨stack_copied_config_gen_marked copied, nofun⟩
 
-private theorem set_acquiring4_frame {a b : stackOn! lm R MB} {active : Bool} (run : Stack.set_acquiring4 lm.mem a active = ok b) :
+private theorem set_acquiring4_frame {a b : stackOn! lm im} {active : Bool} (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) :
     ∃ ip, b = { a with ip } := by
   unfold Stack.set_acquiring4 at run
   split at run <;>
   · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     exact ⟨_, (Library.ok_inj run).symm⟩
 
-theorem set_acquiring4_keeps_config_gen {a b : stackOn! lm R MB} {active : Bool}
-    (run : Stack.set_acquiring4 lm.mem a active = ok b) : b.config_gen = a.config_gen := by
+theorem set_acquiring4_keeps_config_gen {a b : stackOn! lm im} {active : Bool}
+    (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) : b.config_gen = a.config_gen := by
   obtain ⟨_, rfl⟩ := set_acquiring4_frame run
   rfl
 
-theorem set_acquiring4_keeps_lookups {a b : stackOn! lm R MB} {active : Bool}
-    (run : Stack.set_acquiring4 lm.mem a active = ok b) : b.lookups = a.lookups := by
+theorem set_acquiring4_keeps_lookups {a b : stackOn! lm im} {active : Bool}
+    (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) : b.lookups = a.lookups := by
   obtain ⟨_, rfl⟩ := set_acquiring4_frame run
   rfl
 
@@ -154,51 +155,51 @@ theorem finish_egress_poll_keeps_config_gen {swept : Bool}
   unfold sockets.upper.SocketSet.finish_egress_poll
   each_answer ss.config_gen
 
-variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm R MB} {now : time.Instant} {dev dev' : D}
+variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
   {went : iface.Went}
 
 theorem tcp_step_keeps_config_gen
-    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
+    (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
     after.config_gen = ss.config_gen := by
   refine Answers.of_run (Q := fun r => r.2.2.2.config_gen = _) ?_ run
   unfold iface.egress.InterfaceOf.tcp_step
   each_answer ss.config_gen
 
 theorem udp_step_keeps_config_gen
-    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
+    (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
     after.config_gen = ss.config_gen := by
   refine Answers.of_run (Q := fun r => r.2.2.2.config_gen = _) ?_ run
   unfold iface.egress.InterfaceOf.udp_step
   each_answer ss.config_gen
 
 /-- The sockets have the configuration of the stack. -/
-structure SocketsInStep (a : stackOn! lm R MB) (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop where
+structure SocketsInStep (a : stackOn! lm im) (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop where
   marked : StackConfigGenMarked a.config_gen
   has : facade.needs_config_sync ss.config_gen a.config_gen = ok false
 
-theorem SocketsInStep.same {a b : stackOn! lm R MB} (held : SocketsInStep a ss) (stack : b.config_gen = a.config_gen)
+theorem SocketsInStep.same {a b : stackOn! lm im} (held : SocketsInStep a ss) (stack : b.config_gen = a.config_gen)
     (sockets : after.config_gen = ss.config_gen) : SocketsInStep b after :=
   ⟨stack ▸ held.marked, by rw [stack, sockets]; exact held.has⟩
 
 /-- Taking a marked count puts the sockets in step. -/
-private theorem in_step_of_set {a : stackOn! lm R MB} {g : U64} {active : Bool} (marked : StackConfigGenMarked a.config_gen)
+private theorem in_step_of_set {a : stackOn! lm im} {g : U64} {active : Bool} (marked : StackConfigGenMarked a.config_gen)
     (set : facade.aux_gen_set a.config_gen active = ok g) (same : after.config_gen = g) : SocketsInStep a after := by
   refine ⟨marked, ?_⟩
   rw [same, needs_config_sync_aux_gen_set _ _ _ set, mask_aux_eq_of_has_aux_false marked.2, bne_self_eq_false]
 
 /-- A count that is the stack's own, with no flag. -/
-theorem SocketsInStep.equal {a : stackOn! lm R MB} (marked : StackConfigGenMarked a.config_gen)
+theorem SocketsInStep.equal {a : stackOn! lm im} (marked : StackConfigGenMarked a.config_gen)
     (same : ss.config_gen = a.config_gen) : SocketsInStep a ss :=
   in_step_of_set marked (aux_gen_set_marked marked) same
 
 /-- **A sync** puts the sockets in step. -/
 theorem SocketsInStep.sync (marked : StackConfigGenMarked s.stack.config_gen)
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) : SocketsInStep s.stack after := by
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok after) : SocketsInStep s.stack after := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   exact in_step_of_set marked sync.keeps (unblocked_keeps_config_gen (tcp := tcp) (udp := udp) sync.unblocked)
 
 /-- The flag the sockets keep beside the count is not read. -/
-theorem SocketsInStep.refresh {a : stackOn! lm R MB} {active : Bool} (held : SocketsInStep a ss)
+theorem SocketsInStep.refresh {a : stackOn! lm im} {active : Bool} (held : SocketsInStep a ss)
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp ss = ok (active, after)) : SocketsInStep a after := by
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run

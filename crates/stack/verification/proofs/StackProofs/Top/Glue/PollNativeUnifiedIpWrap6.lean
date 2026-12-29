@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 /-! IPv6 wrapping preserves the native capacity relation and records exact egress. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerQueue IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The actual wrapped bytes are recorded at the admitted egress clock while
 the selected IPv6 route is recorded at the native header clock, keeping the
@@ -25,16 +26,16 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out' es, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       Last6Fresh r6 s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
@@ -108,15 +109,15 @@ theorem IpNativeUnifiedAt.wrap_v6
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' out' es, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out' es, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       Last6Fresh r6 s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)

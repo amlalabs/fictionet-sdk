@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsIpPolls
 Every call of IP but `deferred_for` keeps `NoWait`, and Link asks for that one on Ethernet alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open StackEffect (StackIp)
 open StackEffect.Tx (ipMem)
@@ -17,11 +18,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem noWaitKeeper : IpKeeper (R := R) (MB := MB) NoWait where
+theorem noWaitKeeper : IpKeeper (im := im) NoWait where
   arrive ran := arrive_no_wait StackDriven.ipMem_laws ran
-  unblocked ran _ := unblocked_no_wait (mem := ipMem R MB) ran
+  unblocked ran _ := unblocked_no_wait (mem := ipMem im) ran
   lower_progress ran := lower_progress_no_wait ran
   set_acquiring4 ran := set_acquiring4_no_wait ran
   emit ran := emit_no_wait ran
@@ -33,13 +34,13 @@ theorem noWaitKeeper : IpKeeper (R := R) (MB := MB) NoWait where
   path_too_big ran := path_too_big_no_wait ran
   refused ran := refused_no_wait ran
   release ran := release_no_wait ran
-  take_failed_v6 ran := take_failed_v6_no_wait (mem := ipMem R MB) ran
+  take_failed_v6 ran := take_failed_v6_no_wait (mem := ipMem im) ran
   path_mtu_clock _ := id
 
 /-- Bare IP never puts a message off. -/
-theorem bare_deferral_keeps (P : StackIp R MB → Prop) : DeferralKeeps .Ip P := fun other => absurd rfl other
+theorem bare_deferral_keeps (P : StackIp im → Prop) : DeferralKeeps .Ip P := fun other => absurd rfl other
 
-theorem configure_no_wait : ConfigureKeepsIp lm R MB NoWait := by
+theorem configure_no_wait : ConfigureKeepsIp lm im NoWait := by
   intro before after _ _ _ _ _ applied ran
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact .refl _

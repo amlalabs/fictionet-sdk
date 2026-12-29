@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-private theorem PutOffUpToNow.carried {Q : stackOn! p.link p.R p.MB → U64 → Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
+private theorem PutOffUpToNow.carried {Q : stackOn! p.link p.ip → U64 → Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop}
     (untold : ∀ {a b t who network tos}, Q a t who network tos → Untold a b → Q b t who network tos) :
     WaitsCarried p (PutOffUpToNow p Q) where
   untold waits same := fun t past => (waits t (same.clock ▸ past)).weaker fun _ _ _ waits => untold waits same

@@ -12,6 +12,7 @@ A poll applies a changed configuration first. `P` has to hold from there on (`Be
 when `Stack.configure` keeps it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 
 set_option autoImplicit false
@@ -24,17 +25,17 @@ local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
 /-- A configuration keeps `P`, accepted or refused. -/
-def ConfigureKeepsIp (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (P : StackEffect.StackIp R MB → Prop) : Prop :=
-  ∀ (before after : stackOn! lm R MB) addrs4 n4 addrs6 n6 routing applied,
-    Stack.configure lm.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after) → IpKept P before.ip after.ip
+def ConfigureKeepsIp (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (P : StackEffect.StackIp im → Prop) : Prop :=
+  ∀ (before after : stackOn! lm im) addrs4 n4 addrs6 n6 routing applied,
+    Stack.configure lm.mem im.mem before addrs4 n4 addrs6 n6 routing = ok (applied, after) → IpKept P before.ip after.ip
 
-variable {R MB : Usize} {P : StackEffect.StackIp R MB → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
+variable {im : IpMemory} {P : StackEffect.StackIp im → Prop} {D TM UM TE UE B G C O U P' Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P' Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P' Rows Addr
 
-theorem ConfigureKeepsIp.interface (configure : ConfigureKeepsIp lm R MB P) {before after : ifaceOn! lm R MB}
-    {addressing applied} (ran : iface.InterfaceOf.configure lm.mem before addressing = ok (applied, after)) :
+theorem ConfigureKeepsIp.interface (configure : ConfigureKeepsIp lm im P) {before after : ifaceOn! lm im}
+    {addressing applied} (ran : iface.InterfaceOf.configure lm.mem im.mem before addressing = ok (applied, after)) :
     IpKept P before.stack.ip after.stack.ip := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨done, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
@@ -42,9 +43,9 @@ theorem ConfigureKeepsIp.interface (configure : ConfigureKeepsIp lm R MB P) {bef
   cases done <;> (cases (Library.ok_pair_inj ran).2; exact kept)
 
 /-- The route changes a poll applies first. -/
-private theorem ConfigureKeepsIp.routes_due (configure : ConfigureKeepsIp lm R MB P)
-    {before after : ifaceOn! lm R MB}
-    (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem before else ok before) = ok after) :
+private theorem ConfigureKeepsIp.routes_due (configure : ConfigureKeepsIp lm im P)
+    {before after : ifaceOn! lm im}
+    (ran : (if before.changed then iface.InterfaceOf.routes_due lm.mem im.mem before else ok before) = ok after) :
     IpKept P before.stack.ip after.stack.ip := by
   split at ran
   · unfold iface.InterfaceOf.routes_due at ran
@@ -55,8 +56,8 @@ private theorem ConfigureKeepsIp.routes_due (configure : ConfigureKeepsIp lm R M
   · cases Library.ok_inj ran; exact .refl _
 
 /-- The stack's clock moves and nothing of IP does. -/
-theorem advance_time_keeps_ip {before after : ifaceOn! lm R MB} {timestamp now}
-    (ran : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (now, after)) :
+theorem advance_time_keeps_ip {before after : ifaceOn! lm im} {timestamp now}
+    (ran : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (now, after)) :
     after.stack.ip = before.stack.ip := by
   unfold iface.InterfaceOf.advance_time at ran
   pop ran; pop ran
@@ -78,18 +79,18 @@ variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P' Rows Addr}
 
 /-- `P` holds of IP once a poll at `timestamp` has applied the configuration it applies first. -/
-def BegunWith (s : ifaceOn! lm R MB) (timestamp : time.Instant) (P : StackEffect.StackIp R MB → Prop) : Prop :=
-  ∀ ⦃eff timed cfg⦄, iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed) →
-    (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg → P cfg.stack.ip
+def BegunWith (s : ifaceOn! lm im) (timestamp : time.Instant) (P : StackEffect.StackIp im → Prop) : Prop :=
+  ∀ ⦃eff timed cfg⦄, iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed) →
+    (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg → P cfg.stack.ip
 
-theorem ConfigureKeepsIp.begun {s : ifaceOn! lm R MB} {timestamp} (configure : ConfigureKeepsIp lm R MB P)
+theorem ConfigureKeepsIp.begun {s : ifaceOn! lm im} {timestamp} (configure : ConfigureKeepsIp lm im P)
     (ready : P s.stack.ip) : BegunWith s timestamp P := fun _ _ _ advance routes =>
   configure.routes_due routes (advance_time_keeps_ip advance ▸ ready)
 
 /-- A poll begins on the medium the interface has. -/
-theorem begun_medium {s timed cfg : ifaceOn! lm R MB} {timestamp eff : time.Instant}
-    (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg) :
+theorem begun_medium {s timed cfg : ifaceOn! lm im} {timestamp eff : time.Instant}
+    (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
     cfg.stack.link.medium = s.stack.link.medium := by
   have same : timed.stack.link.medium = s.stack.link.medium := by rw [iface_advance_time_stack advance]
   split at routes
@@ -98,9 +99,9 @@ theorem begun_medium {s timed cfg : ifaceOn! lm R MB} {timestamp eff : time.Inst
 
 /-- `poll_egress` up to its egress loop. -/
 theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
-    {s timed cfg entry : ifaceOn! lm R MB} {timestamp eff : time.Instant} {set synced ready : Socks}
-    (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg)
+    {s timed cfg entry : ifaceOn! lm im} {timestamp eff : time.Instant} {set synced ready : Socks}
+    (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg)
     (entered : StandaloneEgressEntry tcp udp cfg set synced entry ready) (begun : BegunWith s timestamp P) :
     P entry.stack.ip ∧ entry.stack.link.medium = s.stack.link.medium := by
   have configured := begun advance routes
@@ -112,7 +113,7 @@ theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
 theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
     {start out : State} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P) {timestamp : time.Instant}
     {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (begun : BegunWith start.ifaceState timestamp P) :
     P out.ifaceState.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
@@ -122,8 +123,8 @@ theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
   exact (egress_loop_keeps_ip_property keep (on ▸ deferral) loop).1 holds
 
 theorem tell_ip_addrs_keeps_ip_property (keep : IpPullKeeper P)
-    {before after : ifaceOn! lm R MB} {ss ss' : Socks}
-    (run : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp before ss = ok (after, ss'))
+    {before after : ifaceOn! lm im} {ss ss' : Socks}
+    (run : iface.InterfaceOf.tell_ip_addrs lm.mem im.mem tcp udp before ss = ok (after, ss'))
     (held : P before.stack.ip) : P after.stack.ip := by
   obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
   exact (pull_phase_keeps_ip_property keep tcp udp pull).1 held

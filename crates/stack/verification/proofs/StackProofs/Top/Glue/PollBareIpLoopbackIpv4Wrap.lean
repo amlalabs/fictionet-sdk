@@ -3,9 +3,9 @@ import Ipv4Write
 import CallTime
 import AddressOctets
 import IpLayer.Effect.Host.CacheHop4
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 open StackDifftest (StackHost)
 open StackDriven.Prepare (ipLayer)
@@ -17,10 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
+variable {im : IpMemory}
 
-private abbrev mem := ipMem R0 MB0
 private abbrev addr := bareIpLoopbackCidr.address
 private abbrev octets := core.num.U32.to_be_bytes addr
 
@@ -29,8 +27,8 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem cache_loopback_hop (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
-    Host.cache_hop4 mem h addr addr 0#u8 =
+private theorem cache_loopback_hop (h : StackHost im) (ready : BareIpLoopbackIpv4Ready h) :
+    Host.cache_hop4 (ipMem im) h addr addr 0#u8 =
       ok { h with last4 := (addr, some addr), last4_until := core.num.U64.MAX } :=
   IpEffect.cache_hop4_effect.mpr (.filled
     ⟨ready.addressCount, ready.noRedirect, ready.emptyRoutes, by decide, by decide⟩
@@ -38,11 +36,11 @@ private theorem cache_loopback_hop (h : StackHost R0 MB0) (ready : BareIpLoopbac
 
 /-- The native IPv4 wrap writes the atomic IPv4 packet over the already
 serialized UDP payload, preserving every UDP byte. -/
-theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp R0 MB0)
+theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp im)
     (ready : BareIpLoopbackIpv4Ready ip.host) (now : U64) (len : Usize) (out : Slice U8)
     (fits : 20 ≤ out.length ∧ out.length ≤ 65535) :
-    ∃ (ip' : StackEffect.StackIp R0 MB0) (frame : Slice U8) (packet : Ipv4Datagram),
-      (ipLayer R0 MB0).wrap ip now (bareIpLoopbackUdpHeader len none .Want).requested out = ok (ip', frame) ∧
+    ∃ (ip' : StackEffect.StackIp im) (frame : Slice U8) (packet : Ipv4Datagram),
+      (ipLayer im).wrap ip now (bareIpLoopbackUdpHeader len none .Want).requested out = ok (ip', frame) ∧
       ip' = { ip with host := { ip.host with
         now := max (Machines.callNow now) ip.host.now
         last4 := (addr, some addr)
@@ -55,13 +53,13 @@ theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp R0 MB0)
       packet.header.src.toNat = addr.val ∧ packet.header.dst.toNat = addr.val ∧
       packet.payload = octs (out.val.drop 20) := by
   let eff := max (Machines.callNow now) ip.host.now
-  let base : StackHost R0 MB0 := { ip.host with now := eff }
-  let h : StackHost R0 MB0 := { base with last4 := (addr, some addr), last4_until := core.num.U64.MAX }
+  let base : StackHost im := { ip.host with now := eff }
+  let h : StackHost im := { base with last4 := (addr, some addr), last4_until := core.num.U64.MAX }
   have baseReady : BareIpLoopbackIpv4Ready base :=
     ⟨ready.addressCount, ready.address, ready.config, ready.lastRoute, ready.noRedirect,
       ready.emptyRoutes, ready.noPmtu, ready.payloadLimit⟩
-  have cache : Host.cache_hop4 mem base addr addr 0#u8 = ok h := cache_loopback_hop base baseReady
-  have df : Host.send_df4 mem h .Want addr = ok .Set := by
+  have cache : Host.cache_hop4 (ipMem im) base addr addr 0#u8 = ok h := cache_loopback_hop base baseReady
+  have df : Host.send_df4 (ipMem im) h .Want addr = ok .Set := by
     rw [IpEffect.send_df4_eq]
     change (if ip.host.has_pmtu4 then _ else _) = _
     rw [ready.noPmtu]
@@ -100,7 +98,7 @@ theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp R0 MB0)
       change (0#u32 : U32) ≠ bareIpLoopbackCidr.address
       unfold bareIpLoopbackCidr
       decide
-    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now
+    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem im) ip now
       (bareIpLoopbackUdpHeader len none .Want).requested out = _
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     simp only [Machines.call_time_eq, Std.bind_ok, Std.uncurry_apply_pair, timestamp,

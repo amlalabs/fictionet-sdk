@@ -24,7 +24,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p}
 
 /-- Link and IP at their histories, ready for a transport's turn. -/
-structure LowerAt (m : PublicModel p) (s : stackOn! p.link p.R p.MB) : Prop where
+structure LowerAt (m : PublicModel p) (s : stackOn! p.link p.ip) : Prop where
   link : m.base.link.Rel₁ s.link m.linkLog m.linkEvents
   ip : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip m.ipLog m.ipEvents
   clock : s.ip.host.now.val ≤ callTime s.last_now
@@ -33,26 +33,26 @@ theorem PublicTurnReady.lowerAt {before : p.State} (ready : PublicTurnReady p be
     LowerAt m (unlimitedStack before.ifaceState.stack) :=
   ⟨ready.2.link, ready.2.ip, ready.2.clock⟩
 
-theorem LowerAt.medium {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
+theorem LowerAt.medium {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
   have link := at_.link
   rw [m.base.linkRel] at link
   exact (configuredLinkRelForMedium_media link).1
 
 /-- IP's answer for the unit `rq`. A packet it can carry fits the interface's MTU, and is written. -/
-structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.R p.MB)
+structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.ip)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (answer : layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
-  decides : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) s.ip.host rq = ok answer
-  header : (ipTakes p.R p.MB).LayerInst.header s.ip rq = ok (answer, s.ip)
+  decides : fictionet_layer_ip.Host.header_for (ipMem p.ip) s.ip.host rq = ok answer
+  header : (ipTakes p.ip).LayerInst.header s.ip rq = ok (answer, s.ip)
   short : ∀ hd, answer = .Now hd → hd.len.val ≤ 40 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
     hd.requested.bytes.val ≤ m.base.mtu.val
   wraps : ∀ hd, answer = .Now hd → ∀ out : Slice U8, out.length = hd.len.val + rq.payload.val →
-    ∃ ip out', (ipTakes p.R p.MB).LayerInst.wrap s.ip s.last_now rq out = ok (ip, out') ∧ out'.length = out.length
-  wants : ∃ ip, (ipTakes p.R p.MB).LayerInst.want s.ip s.last_now rq = ok ip
+    ∃ ip out', (ipTakes p.ip).LayerInst.wrap s.ip s.last_now rq out = ok (ip, out') ∧ out'.length = out.length
+  wants : ∃ ip, (ipTakes p.ip).LayerInst.want s.ip s.last_now rq = ok ip
 
-theorem LowerAt.ip_carries {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s)
+theorem LowerAt.ip_carries {s : stackOn! p.link p.ip} (at_ : LowerAt m s)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, IpCarries m s rq answer := by
-  have spec := ipNativeUnifiedRel_admittedClockSpec (R := p.R) (MB := p.MB) m.base.ipCfg [] [] [] publicInitialSix
+  have spec := ipNativeUnifiedRel_admittedClockSpec (im := p.ip) m.base.ipCfg [] [] [] publicInitialSix
     m.base.ipStart m.base.mtu m.base.ipMtu
   obtain ⟨answer, decides⟩ := ipNativeUnifiedRel_header_totality rq at_.ip
   have header := layer_header_of_host decides
@@ -60,7 +60,7 @@ theorem LowerAt.ip_carries {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans header)
   obtain ⟨ip, _, want, _⟩ := spec.want s.last_now rq at_.ip
   have shape := fun hd (is : same = .Now hd) =>
-    IpLayerPads.header_shape (ipMem p.R p.MB) s.ip rq hd (is ▸ decides)
+    IpLayerPads.header_shape (ipMem p.ip) s.ip rq hd (is ▸ decides)
   refine ⟨same, decides, header, fun hd is => ?_, fun hd is out length => ?_, ⟨ip, want⟩⟩
   · obtain ⟨short, _, bytes⟩ := shape hd is
     refine ⟨short, bytes, ?_⟩
@@ -88,7 +88,7 @@ inductive LinkCarries (now : U64) (link : p.link.State) (rq : fictionet_interfac
   | never {why next} (sends : fictionet_layer_link.Link.send_to p.link.mem link rq = ok (.Never why, next)) :
       LinkCarries now link rq (.Never why) next
 
-theorem LowerAt.link_carries {s : stackOn! p.link p.R p.MB} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
+theorem LowerAt.link_carries {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (medium : s.link.medium = .Ethernet)
     (now : U64) (rq : fictionet_interface_packets.Frame U32) :
     ∃ answer next, LinkCarries now s.link rq answer next := by
   have coherent : LinkLayerArp.LinkCoherent s.link := by

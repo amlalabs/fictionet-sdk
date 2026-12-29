@@ -7,6 +7,7 @@ From the native equation of the step alone: the list exists, and its calls, one 
 other, take IP from where the step found it to where the step left it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,14 +15,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {U : Type} {up : Upper U} {ip ip' : StackEffect.StackIp R MB} {u u' : U} {now : U64}
+variable {im : IpMemory} {U : Type} {up : Upper U} {ip ip' : StackEffect.StackIp im} {u u' : U} {now : U64}
 
 /-- Link's deadline is no part of IP. -/
-theorem sync_link_due_ip {s s' : stackOn! lm R MB} (run : Stack.sync_link_due lm.mem s = ok s') : s'.ip = s.ip := by
+theorem sync_link_due_ip {s s' : stackOn! lm im} (run : Stack.sync_link_due lm.mem im.mem s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at run
   split at run <;> exact (Library.ok_inj run) ▸ rfl
 
-theorem error_taken_calls (run : error_taken up ip u now = ok (ip', u')) :
+theorem error_taken_calls (run : error_taken up im.mem ip u now = ok (ip', u')) :
     ∃ calls, errorTakenCalls up ip u now = ok calls ∧ IpCallsRan calls ip ip' := by
   unfold error_taken at run
   obtain ⟨⟨lesson, heard⟩, asked, run⟩ := Library.bind_ok_inv run
@@ -35,9 +36,9 @@ theorem error_taken_calls (run : error_taken up ip u now = ok (ip', u')) :
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     refine ⟨[⟨.pathTooBig lesson, now, ip, told⟩], ?_, .one (.pathTooBig learned)⟩
     simp only [errorTakenCalls, asked, bind_ok, uncurry_apply_pair]
-    rw [show fictionet_layer_ip.Ip.path_too_big (StackEffect.Tx.ipMem R MB) ip now lesson = ok told from learned, bind_ok]
+    rw [show fictionet_layer_ip.Ip.path_too_big (StackEffect.Tx.ipMem im) ip now lesson = ok told from learned, bind_ok]
 
-theorem deliver_ip_held_calls (run : deliver_ip_held up ip u now = ok (ip', u')) :
+theorem deliver_ip_held_calls (run : deliver_ip_held up im.mem ip u now = ok (ip', u')) :
     ∃ calls, heldCalls up ip u now = ok calls ∧ IpCallsRan calls ip ip' := by
   unfold deliver_ip_held at run
   obtain ⟨record, held, run⟩ := Library.bind_ok_inv run
@@ -47,7 +48,7 @@ theorem deliver_ip_held_calls (run : deliver_ip_held up ip u now = ok (ip', u'))
   obtain ⟨calls, made, ran⟩ := error_taken_calls lesson
   refine ⟨⟨.release why, now, ip, after⟩ :: calls, ?_, .call (.release released) ran⟩
   unfold heldCalls
-  rw [show (StackDriven.Prepare.ipTakes R MB).held ip = ok record from held, bind_ok]
+  rw [show (StackDriven.Prepare.ipTakes im).held ip = ok record from held, bind_ok]
   refine (congrArg (Std.bind · _) (show _ = ok (asked, why) from answered)).trans ?_
   simp only [bind_ok, uncurry_apply_pair]
   refine (congrArg (Std.bind · _) (show _ = ok after from released)).trans ?_
@@ -55,13 +56,13 @@ theorem deliver_ip_held_calls (run : deliver_ip_held up ip u now = ok (ip', u'))
 
 theorem deliver_ip_packet_calls {packet : fictionet_interface_packets.ToIp (Slice U8)}
     {refusal : Option fictionet_interface_packets.Taken}
-    (run : deliver_ip_packet up ip u now packet = ok (refusal, ip', u')) :
+    (run : deliver_ip_packet up im.mem ip u now packet = ok (refusal, ip', u')) :
     ∃ calls, packetCalls up ip u now packet = ok calls ∧ IpCallsRan calls ip ip' := by
   unfold deliver_ip_packet at run
   obtain ⟨_, told, run⟩ := StackEffect.RouteTold.of_run run
   obtain ⟨⟨answer, arrived⟩, arrives, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  have arrives : (StackDriven.Prepare.ipTakes R MB).arrive ip now packet = ok (answer, arrived) := arrives
+  have arrives : (StackDriven.Prepare.ipTakes im).arrive ip now packet = ok (answer, arrived) := arrives
   unfold packetCalls
   rw [told.goes_on, arrives]
   simp only [bind_ok, uncurry_apply_pair]
@@ -110,8 +111,8 @@ theorem deliver_ip_packet_calls {packet : fictionet_interface_packets.ToIp (Slic
       exact ⟨_, rfl, .call (.arrive arrives) (refused.trans ran)⟩
 
 /-- **A delivered frame makes the calls listed for it.** -/
-theorem deliver_frame_calls {s s' : stackOn! lm R MB} {frame : Slice U8}
-    (run : Stack.deliver_frame lm.mem up s u frame = ok (s', u')) :
+theorem deliver_frame_calls {s s' : stackOn! lm im} {frame : Slice U8}
+    (run : Stack.deliver_frame lm.mem im.mem up s u frame = ok (s', u')) :
     ∃ calls, frameCalls up s u frame = ok calls ∧ IpCallsRan calls s.ip s'.ip := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨answer, link⟩, arrives, run⟩ := Library.bind_ok_inv run
@@ -155,14 +156,14 @@ theorem deliver_frame_calls {s s' : stackOn! lm R MB} {frame : Slice U8}
     exact ⟨calls, made, kept ▸ ran⟩
 
 /-- The same for the loop's own branch, on its medium. -/
-theorem deliver_branch_calls {p : PublicProfile} {isIp acquiring : Bool} {s s' : stackOn! p.link p.R p.MB} {set set' : p.Sockets}
+theorem deliver_branch_calls {p : PublicProfile} {isIp acquiring : Bool} {s s' : stackOn! p.link p.ip} {set set' : p.Sockets}
     {frame : Slice U8}
     (medium : acquiring = false → (isIp = true → s.link.medium = .Ip) ∧ (isIp = false → s.link.medium = .Ethernet))
     (run : deliverForBranch isIp acquiring p.tcp p.udp s set frame = ok (s', set')) :
     ∃ calls, frameCalls (socketUpper p.tcp p.udp) s set frame = ok calls ∧ IpCallsRan calls s.ip s'.ip :=
   deliver_frame_calls ((deliver_branch_eq isIp acquiring p.tcp p.udp s set frame medium).symm.trans run)
 
-theorem drain_calls {link : lm.State} {out : lm.State × StackEffect.StackIp R MB × U}
+theorem drain_calls {link : lm.State} {out : lm.State × StackEffect.StackIp im × U}
     (run : StackEffect.DrainRun up now link ip u out) :
     ∃ calls, DrainCalls up now link ip u calls ∧ IpCallsRan calls ip out.2.1 := by
   induction run with
@@ -172,16 +173,16 @@ theorem drain_calls {link : lm.State} {out : lm.State × StackEffect.StackIp R M
     exact ⟨calls, .taken pull told made, ran⟩
   | @up l _ i i₁ i₂ _ _ _ _ failure x pull done read handed told _ ih =>
     obtain ⟨calls, made, ran⟩ := ih
-    have arrives : (StackDriven.Prepare.ipTakes R MB).arrive i now x = ok (.Done, i₁) := by
+    have arrives : (StackDriven.Prepare.ipTakes im).arrive i now x = ok (.Done, i₁) := by
       unfold deliver_link_up_notice at done
       obtain ⟨⟨answer, _⟩, arrives, done⟩ := Library.bind_ok_inv done
       simp only [uncurry_apply_pair] at done
       cases answer <;> (obtain ⟨truth, rfl⟩ := Library.ok_pair_inj done; first | exact arrives | cases truth)
-    have read : (StackDriven.Prepare.ipTakes R MB).LayerInst.take_failed_v6 i₁ = ok (failure, i₂) := read
+    have read : (StackDriven.Prepare.ipTakes im).LayerInst.take_failed_v6 i₁ = ok (failure, i₂) := read
     exact ⟨_, .notice pull arrives read handed told made, .call (.arrive arrives) (.call (.takeFailed6 read) ran)⟩
 
 /-- **A pull makes the calls listed for it.** -/
-theorem stack_pull_calls {s s' : stackOn! lm R MB} {linked : Bool} (run : Stack.pull lm.mem up s u = ok (linked, s', u')) :
+theorem stack_pull_calls {s s' : stackOn! lm im} {linked : Bool} (run : Stack.pull lm.mem im.mem up s u = ok (linked, s', u')) :
     ∃ calls, PullCalls up s u calls ∧ IpCallsRan calls s.ip s'.ip := by
   unfold Stack.pull at run
   obtain ⟨⟨mid, _⟩, drained, run⟩ := Library.bind_ok_inv run

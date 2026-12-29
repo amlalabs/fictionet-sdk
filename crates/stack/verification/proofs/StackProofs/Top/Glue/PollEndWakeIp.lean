@@ -15,6 +15,7 @@ state the loop left. The last preparation of IP in a drain gives `IpWaits`, and 
 keeps it. The loop stops only when IP has no message ready. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
 
@@ -27,25 +28,25 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
 /-- `IpLayerTop.WaitsAfter` at the clock of the stack. -/
-def IpWaits {R MB : Usize} (s : stackOn! lm R MB) : Prop :=
-  ∃ q, IpLayerTop.WaitsAfter (ipMem R MB) s.ip q s.last_now
+def IpWaits {im : IpMemory} (s : stackOn! lm im) : Prop :=
+  ∃ q, IpLayerTop.WaitsAfter (ipMem im) s.ip q s.last_now
 
-theorem IpWaits.wrap {R MB : Usize} {s s' : stackOn! lm R MB} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem IpWaits.wrap {im : IpMemory} {s s' : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 Unit}
     {out out' : Slice U8} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
-    (run : (StackDriven.Prepare.ipLayer R MB).wrap s.ip s.last_now request out = ok (s'.ip, out')) : IpWaits s' := by
+    (run : (StackDriven.Prepare.ipLayer im).wrap s.ip s.last_now request out = ok (s'.ip, out')) : IpWaits s' := by
   obtain ⟨q, waits⟩ := waits
   exact ⟨q, clock ▸ waits.wrap run⟩
 
-theorem IpWaits.same {R MB : Usize} {s s' : stackOn! lm R MB} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
+theorem IpWaits.same {im : IpMemory} {s s' : stackOn! lm im} (waits : IpWaits s) (clock : s'.last_now = s.last_now)
     (ip : s'.ip = s.ip) : IpWaits s' := by
   unfold IpWaits at *
   rwa [clock, ip]
 
 /-- After `prepare` at a public state, whatever it answered. -/
 theorem PublicLoopState.ip_prepared {state : p.State} (here : PublicLoopState p isIp state)
-    {o : Option (layer.Header (fictionet_interface_packets.Frame U32))} {ip : StackDriven.IpState p.R p.MB}
-    (run : (ipTakes p.R p.MB).LayerInst.prepare state.ifaceState.stack.ip state.ifaceState.stack.last_now = ok (o, ip)) :
-    ∃ q, IpLayerTop.WaitsAfter (ipMem p.R p.MB) ip q state.ifaceState.stack.last_now ∧
+    {o : Option (layer.Header (fictionet_interface_packets.Frame U32))} {ip : StackDriven.IpState p.ip}
+    (run : (ipTakes p.ip).LayerInst.prepare state.ifaceState.stack.ip state.ifaceState.stack.last_now = ok (o, ip)) :
+    ∃ q, IpLayerTop.WaitsAfter (ipMem p.ip) ip q state.ifaceState.stack.last_now ∧
       (o ≠ none → ip.retry = none ∧ q.owed ≠ []) := by
   obtain ⟨_, at_, _⟩ := here
   obtain ⟨_, _, _, _, _, _, ip⟩ := at_.ipRel.1
@@ -55,9 +56,9 @@ theorem PublicLoopState.ip_prepared {state : p.State} (here : PublicLoopState p 
   exact ip.routedAt.prepare_waits (by rw [Machines.callNow_val]; omega) run
 
 /-- A step below the transports that had nothing to send. -/
-theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB}
+theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip}
     (here : PublicLoopState p isIp ⟨s, dev, set⟩)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (.Nothing, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Nothing, stack, dev')) :
     IpWaits stack := by
   obtain ⟨_, at_, _⟩ := id here
   obtain ⟨⟨_, _, prepared⟩, same⟩ := coldWildcardLowerPrepared_of_run at_.lower.ready (lower_step_nothing_prepared run)
@@ -98,7 +99,7 @@ theorem ip_rest_kept : RestKept p isIp now IpWaits where
 theorem egress_loop_ip_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
     (none : noFull = true) (here : PublicLoopState p isIp start) {wake : U64}
-    (woke : (ipTakes p.R p.MB).LayerInst.wake out.ifaceState.stack.ip = ok wake) :
+    (woke : (ipTakes p.ip).LayerInst.wake out.ifaceState.stack.ip = ok wake) :
     out.ifaceState.stack.last_now.val < wake.val := by
   obtain ⟨⟨_, at_, _⟩, quiet, _, waits⟩ := run.rests ip_rest_kept laws none here
   have early := at_.clock_early

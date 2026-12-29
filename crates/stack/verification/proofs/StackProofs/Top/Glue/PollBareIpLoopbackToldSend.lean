@@ -11,6 +11,7 @@ socket sends. `LoopbackSent` says what the socket set then is, and `bare_ip_loop
 run so. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -28,14 +29,14 @@ def bareIpLoopbackOctets : Array U8 4#usize := core.num.U32.to_be_bytes bareIpLo
 
 /-- `queued` is the set `bound` of two bound sockets, told of the interface `s`, with `data` queued on the first
 socket for the second. -/
-structure LoopbackSent {R MB : Usize} (s : ifaceOn! lm R MB) (bound told queued : AppVecSockets)
+structure LoopbackSent {im : IpMemory} (s : ifaceOn! lm im) (bound told queued : AppVecSockets)
     (a b : sockets.UdpHandle) (portA portB : U16) (data : Slice U8) (rowA rowB : Row) (m : Meta) (met : Slice Meta)
     (pay : Slice U8) : Prop where
   idle : OwnedSocketIdle bound
   tells : TellsFirst vecTcpSocketsMemory udpMemory s bound told
-  send : ∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
+  send : ∀ (im : IpMemory) (i : ifaceOn! lm im), i.stack.ip.host.v4_len.val ≤ 4 →
     UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
-    Stack.reaches lm.mem i.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true → data.length ≤ (udpLimits i.stack).1.val →
+    Stack.reaches lm.mem im.mem i.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true → data.length ≤ (udpLimits i.stack).1.val →
     ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   tcp : queued.tcp = { bound.tcp with
     now := s.stack.last_now, host := { bound.tcp.host with device_mtu := s.cx.device_ip_mtu, micros := s.clockMicros }
@@ -69,7 +70,7 @@ structure LoopbackSent {R MB : Usize} (s : ifaceOn! lm R MB) (bound told queued 
   octets : UdpQueue.octetsOf pay.val m = data.val
 
 /-- The binds, the word of the address and the send run, for any two ports and any data that fits. -/
-theorem bare_ip_loopback_told_send {R MB : Usize} {s : ifaceOn! lm R MB}
+theorem bare_ip_loopback_told_send {im : IpMemory} {s : ifaceOn! lm im}
     (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
     (sizes : s.stack.sizes = (1480#usize, 1460#usize)) (marked : StackConfigGenMarked s.stack.config_gen)
     (noNotices : s.stack.link.owed_up_len = 0#usize) (linkLater : s.stack.last_now < s.stack.link_due)

@@ -13,6 +13,7 @@ the list too. And a send that IP gives a header, but for one of an initializing 
 on, is from an address of the list. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop IpLayerSend StackAcceptJoin
 
 set_option autoImplicit false
@@ -26,7 +27,7 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- The addresses IP holds or has configured are all in `held`, as (address, prefix), by family. -/
-structure HeldIn {R MB : Usize} (ip : StackDriven.IpState R MB) (held : Bool → List (Nat × Nat)) : Prop where
+structure HeldIn {im : IpMemory} (ip : StackDriven.IpState im) (held : Bool → List (Nat × Nat)) : Prop where
   fours : ∀ c ∈ liveAddrs4 ip, (c.address.val, c.«prefix».val) ∈ held false
   sixes : ∀ c ∈ ip.host.six.addresses.val.take ip.host.six.len.val, (c.address.val, c.«prefix».val) ∈ held true
 
@@ -45,7 +46,7 @@ private theorem of_cidr6 {held : List (Nat × Nat)} {c : fictionet_layer_ip.Cidr
   rwa [address, bits] at here
 
 /-- The rules have the addresses of the native state. -/
-theorem heldIn_rules {R MB : Usize} {ip : StackDriven.IpState R MB} {held : Bool → List (Nat × Nat)}
+theorem heldIn_rules {im : IpMemory} {ip : StackDriven.IpState im} {held : Bool → List (Nat × Nat)}
     {addrs4 : List fictionet_layer_ip.Cidr4} {six : FictionetSpec.Ip.Host.Whole.Six} (fours : addrs4 = liveAddrs4 ip)
     (cidrs : six.configured.map (·.cidr) = (ip.host.six.addresses.val.take ip.host.six.len.val).map cidr6Of) :
     HeldIn ip held ↔ RulesHeldIn held addrs4 six := by
@@ -59,12 +60,12 @@ theorem heldIn_rules {R MB : Usize} {ip : StackDriven.IpState R MB} {held : Bool
     exact List.mem_map_of_mem here
 
 /-- What a configuration logs is what it left IP with. -/
-theorem HeldIn.commit {R MB : Usize} {before out : stackOn! lm R MB} {held : Bool → List (Nat × Nat)}
+theorem HeldIn.commit {im : IpMemory} {before out : stackOn! lm im} {held : Bool → List (Nat × Nat)}
     (at_ : HeldIn out.ip held) : RulesHeldIn held (commitOf before out).addrs4 (commitOf before out).six :=
   (heldIn_rules rfl (configuredOf_cidrs _)).1 at_
 
 /-- IP has only addresses of the addressing it was configured with. -/
-theorem HeldIn.installed {before after : ifaceOn! p.link p.R p.MB} {a : iface.Addressing}
+theorem HeldIn.installed {before after : ifaceOn! p.link p.ip} {a : iface.Addressing}
     (installed : PublicAddressingInstalled before after a) : HeldIn after.stack.ip (heldBy a) where
   fours c here := by
     rw [installed.installed4] at here
@@ -133,12 +134,12 @@ theorem HeldIn.start {initial : p.State} {start : PublicNetStart p initial} {m :
 theorem HeldIn.source {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     {held : Bool → List (Nat × Nat)} (at_ : HeldIn state.ifaceState.stack.ip held)
     {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    {head : layer.Header (fictionet_interface_packets.Frame U32)} {next : StackDriven.IpState p.R p.MB}
-    (header : (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.header state.ifaceState.stack.ip send =
+    {head : layer.Header (fictionet_interface_packets.Frame U32)} {next : StackDriven.IpState p.ip}
+    (header : (StackDriven.Prepare.ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip send =
       ok (.Now head, next)) (ready : send.initializing = false) :
     state.ifaceState.stack.ip.host.config.any_ip = true ∨ ∃ c ∈ held (isV6 send.source), c.1 = valueOf send.source := by
   obtain ⟨c, e4, e6, _, _, st, inv⟩ := reached_ip reached
-  have holds : HoldsAddresses (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip.host e4 e6 :=
+  have holds : HoldsAddresses (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host e4 e6 :=
     ⟨inv.inv.addr4, inv.inv.addr6,
       fun _ _ _ last => (inv.inv.routeCache.last6_valid _ _ _ last).1⟩
   rcases header_now_source holds header with yes | on | from_

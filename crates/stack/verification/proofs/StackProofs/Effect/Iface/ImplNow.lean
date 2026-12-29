@@ -10,7 +10,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackEffect
 
 /-- The clock a program reads is the interface's. -/
-theorem impl_now_eq {R MB : Std.Usize} (i : ifaceOn! lm R MB) : iface.InterfaceOf.impl.now lm.mem i = ok i.now := by
+theorem impl_now_eq {im : _root_.Ip.Calls.IpMemory} (i : ifaceOn! lm im) : iface.InterfaceOf.impl.now lm.mem im.mem i = ok i.now := by
   unfold iface.InterfaceOf.impl.now; rfl
 
 end StackEffect

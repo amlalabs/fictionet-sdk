@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 /-! Native IPv6 wrapping with an independently retained IPv4 Redirect. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -16,12 +17,12 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem firstHop6_provisional_of_routed
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} {selected : Option U128}
+    {s : StackDriven.IpState im} {q : Whole.State} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
@@ -56,22 +57,22 @@ persistent routes, an exact wire slice and the refreshed native readbacks. -/
 theorem ipNativeRoutedInv_wrap6_of_header
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (hMono : s.host.now.val ≤ callTime now) (out : Slice U8)
     (outSize : out.length = hd.requested.bytes.val) :
-    ∃ (selected : Option U128) (s' : StackDriven.IpState R MB) (out' : Slice U8),
+    ∃ (selected : Option U128) (s' : StackDriven.IpState im) (out' : Slice U8),
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
       let after : Whole.State := { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
       let ev : IpNativeRoutedEv := .evolved
         (.routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop hd.len.val))) [frame] .sent)
           st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)
-      (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+      (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       Last6Fresh r6 s' ∧ redirOf s'.host = redirOf s.host ∧ s'.host.ident4 = s.host.ident4 ∧
@@ -86,7 +87,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
   obtain ⟨out', hwb⟩ := args.write e4 g4 g6 r4 nh out (by omega) (by omega)
   obtain ⟨host', hWrap, hNow', _, hRedir, hIdent, hFresh', hInv'⟩ :=
     ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => hMono) args.source destination hwb.write_eq
-  let s' : StackDriven.IpState R MB := { s with host := host' }
+  let s' : StackDriven.IpState im := { s with host := host' }
   let frame : StackBoundary.Frame :=
     ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let after : Whole.State :=

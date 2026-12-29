@@ -39,9 +39,9 @@ theorem intact_brought (reached : PublicReached p state m)
     (cut : whole <+: packet.val)
     (plain : TakenPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) whole) {flow : Flow}
     (intact : Intact flow whole) (header : octet whole 32 = 0x50)
-    (away : valueOf flow.remote.address / 2 ^ 24 ≠ 0) {stack : stackOn! p.link p.R p.MB} {mid set : p.Sockets}
+    (away : valueOf flow.remote.address / 2 ^ 24 ≠ 0) {stack : stackOn! p.link p.ip} {mid set : p.Sockets}
     (first : FrameTold (socketUpper p.tcp p.udp) state.ifaceState.stack frame state.sockets mid)
-    (run : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set)) :
+    (run : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) state.ifaceState.stack state.sockets frame = ok (stack, set)) :
     ∃ x, TcpTop.Brought p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu mid.tcp.host set.tcp.host
       flow.pair x ∧ x.bytes = segmentOf whole := by
   obtain ⟨pad, is⟩ := cut

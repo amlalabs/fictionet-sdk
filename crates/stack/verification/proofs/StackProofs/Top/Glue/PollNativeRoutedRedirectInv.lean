@@ -26,6 +26,7 @@ rerouting relation over arbitrary installed IPv4 routes, including zero or
 unusable default IPv4 routers. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4 IpLayerV6 IpLayerFrontFitting IpLayerPmtu
@@ -40,7 +41,7 @@ namespace StackGlue.Poll
 
 section RoutedRedirectInv
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The zero IPv4 address (`0.0.0.0`) is never a limited or directed broadcast
 address of any IPv4 interface prefix list. -/
@@ -73,11 +74,11 @@ abbrev IpNativeRoutedInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop :=
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop :=
   IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
 
 theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
+    (h : IpNativeRoutedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { h with
@@ -86,7 +87,7 @@ theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
     agedLe := le_trans h.agedLe hle }
 
 theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
+    (h : IpNativeRoutedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
@@ -118,9 +119,9 @@ theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
 
 /-- `Host.set_now` at any time keeps the relation: the clock becomes the later of itself and the time of the call. -/
 theorem IpNativeRoutedInv.with_set_now_later {c e4 e6 r4 r6 g4 g6 s q}
-    (hinv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    (hinv : IpNativeRoutedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
-      Host.set_now (ipMem R MB) s.host now = ok h' ∧ h'.now.val = max s.host.now.val (callNow now).val ∧ h'.limit = s.host.limit ∧
+      Host.set_now (ipMem im) s.host now = ok h' ∧ h'.now.val = max s.host.now.val (callNow now).val ∧ h'.limit = s.host.limit ∧
       h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
@@ -134,9 +135,9 @@ theorem IpNativeRoutedInv.with_set_now_later {c e4 e6 r4 r6 g4 g6 s q}
   let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
   let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
   let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
-  let h' : StackHost R MB :=
+  let h' : StackHost im :=
     { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
-  have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by
+  have hrun : Host.set_now (ipMem im) s.host now = ok h' := by
     unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]

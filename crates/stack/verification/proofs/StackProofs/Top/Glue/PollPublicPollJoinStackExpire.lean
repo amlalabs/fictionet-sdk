@@ -25,7 +25,7 @@ variable {p : PublicProfile}
 /-- At every reached state IP and the rules agree. -/
 theorem PublicReached.ip_reached {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) :
     IpReached s.ifaceState.stack.ip s.ifaceState.stack.last_now := by
-  have of {ip : StackDriven.IpState p.R p.MB} {now : U64} {c₀ e4₀ g4 g6 six₀ ctor l h}
+  have of {ip : StackDriven.IpState p.ip} {now : U64} {c₀ e4₀ g4 g6 six₀ ctor l h}
       (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
           (clock : ip.host.now.val ≤ callTime now) : IpReached ip now :=
     let ⟨_, _, _, _, _, _, at_⟩ := rel
@@ -35,7 +35,7 @@ theorem PublicReached.ip_reached {s : p.State} {m : PublicModel p} (reached : Pu
 
 /-- It returns at every reached state. -/
 theorem PublicReached.expire_returns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) :
-    ∃ ip, fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) s.ifaceState.stack.ip
+    ∃ ip, fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) s.ifaceState.stack.ip
       s.ifaceState.stack.last_now = ok ip := by
   rcases reached.lower.lower with staged | aligned
   · obtain ⟨ip, _, ran, _⟩ := ipNativeUnifiedRel_expireAt s.ifaceState.stack.last_now staged.ip staged.clock
@@ -48,7 +48,7 @@ theorem public_expire_law (p : PublicProfile) : PublicExpireLaw p := by
   obtain ⟨ie, lower, ipQuiet, timed⟩ := at_.lower.lower.expire (ip := ip) ended
   have ⟨quiet, stamped⟩ : ipOwedOutputs ie = [] ∧
       Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie) := by
-    have read {first last : StackDriven.IpState p.R p.MB} (here : IpNativeUnifiedRel m.base.ipCfg [] [] []
+    have read {first last : StackDriven.IpState p.ip} (here : IpNativeUnifiedRel m.base.ipCfg [] [] []
         publicInitialSix m.base.ipStart first m.ipLog m.ipEvents) (there : IpNativeUnifiedRel m.base.ipCfg [] [] []
         publicInitialSix m.base.ipStart last (m.ipLog ++ ie) m.ipEvents) : ipOwedOutputs ie = [] ∧
         Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie) :=

@@ -6,6 +6,7 @@ import IpLayer.Effect.PathMtuClock
 import IpLayer.Top.SetNow
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams IpLayerHost
 open Machines
@@ -18,14 +19,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A native route-cache clock update at a time not before the host's clock establishes IPv6
 cache freshness directly from its returned host, independently of the IP model state. -/
-theorem ipNative_last6Fresh_of_set_now {s : StackDriven.IpState R MB}
-    {host' : StackIpHost R MB} {now : U64}
+theorem ipNative_last6Fresh_of_set_now {s : StackDriven.IpState im}
+    {host' : StackIpHost im} {now : U64}
     (hClock : s.host.now.val ≤ callTime now)
-    (hSet : Host.set_now (ipMem R MB) s.host now = ok host') :
+    (hSet : Host.set_now (ipMem im) s.host now = ok host') :
     host'.now.val = callTime now ∧
       IpSendLast6Fresh (triedRoutes6 { s with host := host' }) { s with host := host' } := by
   rw [IpLayerHost.set_now_route_cache_eq_of_le _ _ _ (by rw [callNow_val]; exact hClock)] at hSet
@@ -44,45 +45,45 @@ theorem ipNative_last6Fresh_of_set_now {s : StackDriven.IpState R MB}
 
 /-- Ticking at an already reached poll clock preserves the complete host,
 including the route cache and its deadline. -/
-theorem ipNative_host_tick_at_settled_clock (host : StackIpHost R MB) (now : U64)
+theorem ipNative_host_tick_at_settled_clock (host : StackIpHost im) (now : U64)
     (hClock : callTime now ≤ host.now.val) :
-    Host.tick (ipMem R MB) host now = ok (host.now, host) := by
+    Host.tick (ipMem im) host now = ok (host.now, host) := by
   have hNotLater : ¬ host.now < callNow now := by
     intro hLater
     have hLt : host.now.val < (callNow now).val := by scalar_tac
     rw [callNow_val] at hLt
     exact (Nat.not_lt_of_ge hClock) hLt
-  simpa only [hNotLater, ite_false] using IpLayerHost.host_tick_spec (ipMem R MB) host now
+  simpa only [hNotLater, ite_false] using IpLayerHost.host_tick_spec (ipMem im) host now
 
 /-- PMTU clock handling also preserves the complete host at the settled
 poll clock, whether or not a path MTU has been learned. -/
-theorem ipNative_path_mtu_clock_at_settled_clock (host : StackIpHost R MB) (now : U64)
+theorem ipNative_path_mtu_clock_at_settled_clock (host : StackIpHost im) (now : U64)
     (hClock : callTime now ≤ host.now.val) :
-    Host.path_mtu_clock (ipMem R MB) host now = ok host := by
+    Host.path_mtu_clock (ipMem im) host now = ok host := by
   rw [IpLayerPmtu.path_mtu_clock_eq]
   split
   · rw [ipNative_host_tick_at_settled_clock host now hClock, Std.bind_ok, Std.uncurry_apply_pair]
   · rfl
 
 /-- A static route is installed; IP then reads the clock whenever it is asked for a frame. -/
-def HasRoutes (s : StackDriven.IpState R MB) : Prop :=
+def HasRoutes (s : StackDriven.IpState im) : Prop :=
   s.host.routes4_len ≠ 0#usize ∨ s.host.routes6_len ≠ 0#usize
 
-theorem HasRoutes.of_lens {s next : StackDriven.IpState R MB}
+theorem HasRoutes.of_lens {s next : StackDriven.IpState im}
     (len4 : next.host.routes4_len = s.host.routes4_len) (len6 : next.host.routes6_len = s.host.routes6_len)
     (live : HasRoutes next) : HasRoutes s := by
   rwa [HasRoutes, len4, len6] at live
 
-theorem HasRoutes.of_routes4 {s : StackDriven.IpState R MB} (live : triedRoutes4 s ≠ []) : HasRoutes s :=
+theorem HasRoutes.of_routes4 {s : StackDriven.IpState im} (live : triedRoutes4 s ≠ []) : HasRoutes s :=
   .inl (mt triedRoutes4_empty.mp live)
 
-theorem HasRoutes.of_routes6 {s : StackDriven.IpState R MB} (live : triedRoutes6 s ≠ []) : HasRoutes s :=
+theorem HasRoutes.of_routes6 {s : StackDriven.IpState im} (live : triedRoutes6 s ≠ []) : HasRoutes s :=
   .inr (mt triedRoutes6_empty.mp live)
 
 /-- The native lower fast path can skip IP preparation only when there are
 no live IPv6 routes. Its route-cache freshness condition is then vacuous. -/
-theorem no_routes_of_skip_prepare (s : stackOn! lm R MB)
-    (hSkip : tx.Stack.needs_ip_drain lm.mem s = ok false) : ¬ HasRoutes s.ip := by
+theorem no_routes_of_skip_prepare (s : stackOn! lm im)
+    (hSkip : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false) : ¬ HasRoutes s.ip := by
   rw [StackEffect.Tx.needs_ip_drain_eq] at hSkip
   obtain ⟨_, _, hSkip⟩ := Library.bind_ok_inv hSkip
   simp only [Result.ok.injEq, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hSkip
@@ -95,12 +96,12 @@ theorem no_routes_of_skip_prepare (s : stackOn! lm R MB)
 /-- The full IP prepare represented by the lower fast path offers no
 frame and returns a state with no static route. This covers the PMTU
 clock update even if it advances an unsettled host clock. -/
-theorem ipNative_prepare_skip_last6Fresh {s : stackOn! lm R MB}
-    {next : StackDriven.IpState R MB}
+theorem ipNative_prepare_skip_last6Fresh {s : stackOn! lm im}
+    {next : StackDriven.IpState im}
     {header : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (hSkip : tx.Stack.needs_ip_drain lm.mem s = ok false)
+    (hSkip : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false)
     (hClock : s.ip.host.now.val ≤ s.last_now.val)
-    (hPrepare : (ipLayer R MB).prepare s.ip s.last_now = ok (header, next)) :
+    (hPrepare : (ipLayer im).prepare s.ip s.last_now = ok (header, next)) :
     header = none ∧ ¬ HasRoutes next ∧ IpSendLast6Fresh (triedRoutes6 next) next := by
   rw [ip_prepare_when_stack_skips s hSkip hClock] at hPrepare
   obtain ⟨host', hPath, hReturn⟩ := Library.bind_ok_inv hPrepare
@@ -108,7 +109,7 @@ theorem ipNative_prepare_skip_last6Fresh {s : stackOn! lm R MB}
   have hRoutes : host'.routes4_len = s.ip.host.routes4_len ∧ host'.routes6_len = s.ip.host.routes6_len := by
     rw [IpLayerPmtu.path_mtu_clock_eq] at hPath
     split at hPath
-    · obtain ⟨eff, hostTick, hTick⟩ := IpLayerHost.host_tick_val (ipMem R MB) s.ip.host s.last_now
+    · obtain ⟨eff, hostTick, hTick⟩ := IpLayerHost.host_tick_val (ipMem im) s.ip.host s.last_now
       rw [hTick.run, Std.bind_ok, Std.uncurry_apply_pair] at hPath
       rw [← Library.ok_inj hPath, hTick.host_eq]
       exact ⟨rfl, rfl⟩
@@ -122,7 +123,7 @@ theorem ipNative_prepare_skip_last6Fresh {s : stackOn! lm R MB}
 the effective poll clock and preserves the live route table. The header write
 and the native address-array bound suffice for this result. -/
 theorem ipNative_wrap6_static_last6Fresh
-    {s : StackDriven.IpState R MB} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {rq : IpSend U32 Unit}
     {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8} {written : Bool}
     (hClock : s.host.now.val ≤ callTime now)
     (hAddr : s.host.v6_len.val ≤ 4)
@@ -132,7 +133,7 @@ theorem ipNative_wrap6_static_last6Fresh
       { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
         hop_limit := rq.hop_limit.getD s.host.config.hop_limit, source := core.num.U128.from_be_bytes sa,
         destination := core.num.U128.from_be_bytes da } = ok (written, out')) :
-    ∃ next, (ipLayer R MB).wrap s now rq out = ok (next, out') ∧
+    ∃ next, (ipLayer im).wrap s now rq out = ok (next, out') ∧
       next.host.now.val = callTime now ∧ s.host.now.val ≤ next.host.now.val ∧
       triedRoutes6 next = triedRoutes6 s ∧
       IpSendLast6Fresh (triedRoutes6 next) next := by
@@ -144,19 +145,19 @@ theorem ipNative_wrap6_static_last6Fresh
     split <;> rfl
   have hEnabled : (s.host.routes6_len != 0#usize) = true := by
     simp [ne_of_gt hRoutes]
-  have hWrap : (ipLayer R MB).wrap s now rq out = (do
-      let host1 ← Host.set_now (ipMem R MB) base (callNow now)
-      let (host2, bytes) ← wrap6 (ipMem R MB) host1 rq.tos rq.protocol
+  have hWrap : (ipLayer im).wrap s now rq out = (do
+      let host1 ← Host.set_now (ipMem im) base (callNow now)
+      let (host2, bytes) ← wrap6 (ipMem im) host1 rq.tos rq.protocol
         (rq.hop_limit.getD s.host.config.hop_limit) sa da out
       ok ({ s with host := host2 }, bytes)) := by
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      (ipMem R MB) s now rq out = _
+      (ipMem im) s now rq out = _
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     rw [call_time_eq, bind_ok, hEff, bind_ok]
     cases rq.hop_limit <;> simp only [hSource, hDest, Option.getD_none, Option.getD_some,
       base, hEnabled, ↓reduceIte, bind_ok] <;> rfl
-  obtain ⟨host1, hSet⟩ : ∃ host1, Host.set_now (ipMem R MB) base (callNow now) = ok host1 :=
-    ⟨_, set_now_route_cache_eq (ipMem R MB) base (callNow now)⟩
+  obtain ⟨host1, hSet⟩ : ∃ host1, Host.set_now (ipMem im) base (callNow now) = ok host1 :=
+    ⟨_, set_now_route_cache_eq (ipMem im) base (callNow now)⟩
   have hFrames : host1.v6_len = s.host.v6_len ∧
       host1.routes6 = s.host.routes6 ∧ host1.routes6_len = s.host.routes6_len ∧ host1.default6 = s.host.default6 ∧
       host1.config = s.host.config := by
@@ -198,7 +199,7 @@ theorem ipNative_wrap6_static_last6Fresh
     rw [hCfg]
     exact hWrite
   obtain ⟨_, hop, deadline, _, _, _, hDeadline, hRawWrap⟩ :=
-    wrap6_static_route_cache_eq (ipMem R MB) host1 host1.v6.to_slice host1.routes6.to_slice
+    wrap6_static_route_cache_eq (ipMem im) host1 host1.v6.to_slice host1.routes6.to_slice
       rfl hAddr1 rfl hEnabled1 rq.tos rq.protocol (rq.hop_limit.getD host1.config.hop_limit)
       sa da out out' written hWrite1
   let src := core.num.U128.from_be_bytes sa
@@ -226,18 +227,18 @@ theorem ipNative_wrap6_static_last6Fresh
       simpa only [host2, hRefresh, ↓reduceIte] using hKeep
 
 /-- IP tries the same IPv6 routes in the same order after a send. -/
-theorem IpWrapFieldsPreserved.triedRoutes6_eq {s next : StackDriven.IpState R MB} {tick : U64}
+theorem IpWrapFieldsPreserved.triedRoutes6_eq {s next : StackDriven.IpState im} {tick : U64}
     (fields : IpWrapFieldsPreserved s next tick) : triedRoutes6 next = triedRoutes6 s := by
   rw [triedRoutes6, triedRoutes6, liveRoutes6, liveRoutes6, fields.routes6, fields.routes6_len, fields.default6]
 
 /-- Every successful native wrap at the settled poll clock preserves the
 IPv6 cache freshness needed by the next header, on either address family. -/
 theorem ipNative_wrap_preserves_last6Fresh_at_poll_clock
-    {s next : StackDriven.IpState R MB} {rq : IpSend U32 Unit}
+    {s next : StackDriven.IpState im} {rq : IpSend U32 Unit}
     {now : U64} {out out' : Slice U8}
     (hClock : callTime now = s.host.now.val)
     (hFresh : IpSendLast6Fresh (triedRoutes6 s) s)
-    (hWrap : (ipLayer R MB).wrap s now rq out = ok (next, out')) :
+    (hWrap : (ipLayer im).wrap s now rq out = ok (next, out')) :
     next.host.now.val = callTime now ∧ triedRoutes6 next = triedRoutes6 s ∧
       IpSendLast6Fresh (triedRoutes6 next) next := by
   have fields := ip_wrap_fields_preserved hWrap

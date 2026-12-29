@@ -10,6 +10,7 @@ The stack writes this header itself, without a call of the Link for an IPv4 hop.
 address. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerArp LinkLayerState LinkLayerTop StackGlue.Poll.StationOctets
 
 set_option autoImplicit false
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem source_of_twelve {a b : Slice U8} (same : a.val.take 12 = b.val.take 12) :
     frameSource a = frameSource b := by
@@ -45,9 +46,9 @@ private theorem source_front {a t : Slice U8} {s : List U8} (written : a.val = s
 
 /-- The stack's own writer of a TCP frame on Ethernet reads the same address. -/
 theorem emit_tcp_eth_station {M B G C O : Type} (memory : fictionet_layer_tcp.memory.Memory M B G C O)
-    {before after : stackOn! lm R MB} {tcp tcp' : fictionet_layer_tcp.Tcp M B G C O} {plan : tx.EthPlan}
+    {before after : stackOn! lm im} {tcp tcp' : fictionet_layer_tcp.Tcp M B G C O} {plan : tx.EthPlan}
     {buffer octets : Slice U8} (ethernet : before.link.medium = .Ethernet)
-    (ran : tx.Stack.emit_tcp_eth lm.mem memory before tcp plan buffer = ok (after, tcp', octets)) :
+    (ran : tx.Stack.emit_tcp_eth lm.mem im.mem memory before tcp plan buffer = ok (after, tcp', octets)) :
     StationLater before.link after.link ∧
       (octets.val = buffer.val ∨ frameSource octets = before.link.address.val) := by
   unfold tx.Stack.emit_tcp_eth at ran

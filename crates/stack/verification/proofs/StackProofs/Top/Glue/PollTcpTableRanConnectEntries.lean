@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 /-! # What `connect` leaves in the entries of the table -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 open fictionet_interface_streams.tcp (TcpHostCall)
 open StackEffect (activeOpen tcpEndsTaken tcpConnectAborts EphemeralTries)
@@ -14,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
@@ -140,10 +141,10 @@ by `Set` calls on `nm` from `give_changed`. -/
 theorem public_tcp_connect_ok_entries
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ts ts' : TcpSocks} {i i' : ifaceOn! lm R MB} {h : sockets.TcpHandle}
+    {ts ts' : TcpSocks} {i i' : ifaceOn! lm im} {h : sockets.TcpHandle}
     {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {calls : HostCalls} {es : Slice sockets.TcpEntry}
-    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem ts h i remote endpoint = ok (.Ok (), ts', i'))
+    (run : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem ts h i remote endpoint = ok (.Ok (), ts', i'))
     (named : tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     i'.cx = { i.cx with ports := i'.cx.ports } ∧
@@ -151,7 +152,7 @@ theorem public_tcp_connect_ok_entries
     ∃ slot nm source drawn port es' pre post,
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
       nm.row = slot ∧
-      sockets.tcp_calls.active_ends lm.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
+      sockets.tcp_calls.active_ends lm.mem im.mem i.cx i.stack remote endpoint = ok (.Ok (source, drawn)) ∧
       (drawn = false → port = endpoint.port) ∧
       (drawn = true → (∃ cx0, iface.context.Context.draw_port i.cx = ok (port, cx0)) ∨
         (∃ p0, sockets.tcp.next_ephemeral p0 = ok port)) ∧

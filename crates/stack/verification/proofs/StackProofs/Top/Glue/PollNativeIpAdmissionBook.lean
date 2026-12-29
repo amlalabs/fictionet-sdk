@@ -6,6 +6,7 @@ import IpLayer.Lemmas.Reroute
 allowed, and its next hop. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackEffect.Tx (ipMem)
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The source of an owed message is one the host sends from. Its family is that of its next hop. -/
 def _root_.IpLayerTop.IpAdmissionView.admits (view : IpAdmissionView) (frame : StackBoundary.Frame) : Prop :=

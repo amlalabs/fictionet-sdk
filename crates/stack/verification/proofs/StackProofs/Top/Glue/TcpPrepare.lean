@@ -12,6 +12,7 @@ The pair takes TCP's offer directly on TCP's turn and after UDP's idle
 writeback on UDP's turn. Ready Link/IP headers determine the device grant. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_link
 open fictionet_interface_datagrams (IpSend)
 open fictionet_interface_packets (Frame)
@@ -25,7 +26,7 @@ namespace StackGlue
 open StackDriven.Prepare (transportsTakes networkTakes ipLayer ipTakes ipLearns linkTold)
 open StackEffect.Tx (ipMem)
 
-variable {R MB : Usize} {T B G C O X U P D A : Type}
+variable {im : IpMemory} {T B G C O X U P D A : Type}
 
 abbrev tcpLayer (tcp : fictionet_layer_tcp.memory.Memory T B G C O) :=
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal tcp
@@ -66,14 +67,14 @@ theorem pair_prepare_tcp_ready (t next : fictionet_layer_tcp.Tcp T B G C O)
     simp only [idle, tcpReady, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, udp_after_preference]
 
 /-- The fast path checks the destination family before accepting a ready IP header. -/
-theorem tx_ip_header_from_ready (s : stackOn! lm R MB) (request : IpSend U32 Unit)
+theorem tx_ip_header_from_ready (s : stackOn! lm im) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32)) (supported : Bool)
     (carried : Link.supports_family lm.mem s.link request.destination = ok supported)
-    (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header lm.mem { s with turn := .First } request =
+    (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
+    tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .First } request =
       ok (if supported then .Now header else .Never .LocalNetwork) := by
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem R MB) s.ip request = _ at ipReady
+    (ipMem im) s.ip request = _ at ipReady
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ipReady
   obtain ⟨_, read, equal⟩ := Library.bind_ok_inv ipReady
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj equal
@@ -86,27 +87,27 @@ theorem tx_ip_header_from_ready (s : stackOn! lm R MB) (request : IpSend U32 Uni
   cases supported <;> simp only [carried, bind_ok, ↓reduceIte, sameRequest, read, Bool.false_eq_true]
 
 /-- A ready IP answer on a supported family is the fast path's answer. -/
-theorem tx_ip_header_now (s : stackOn! lm R MB) (request : IpSend U32 Unit)
+theorem tx_ip_header_now (s : stackOn! lm im) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32))
     (carried : Link.supports_family lm.mem s.link request.destination = ok true)
-    (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, s.ip)) :
-    tx.Stack.tx_ip_header lm.mem { s with turn := .First } request = ok (.Now header) := by
+    (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
+    tx.Stack.tx_ip_header lm.mem im.mem { s with turn := .First } request = ok (.Now header) := by
   exact tx_ip_header_from_ready s request header true carried ipReady
 
 /-- The ready Ethernet and IP headers determine the joined header and the
 prepared network state while retaining the pending network reservation. -/
-theorem ethernet_network_header (s : stackOn! lm R MB)
+theorem ethernet_network_header (s : stackOn! lm im)
     (pending : layer.Pending (Frame U32)) (request : IpSend U32 Unit)
     (header : layer.Header (Frame U32)) (link ip : _) (offset : Usize)
-    (ipReady : (ipLayer R MB).header s.ip request = ok (.Now header, ip))
+    (ipReady : (ipLayer im).header s.ip request = ok (.Now header, ip))
     (linkReady : lm.takes.LayerInst.header s.link header.requested =
       ok (.Now ⟨HEADER, (), MIN_FRAME⟩, link))
     (minFits : ¬ MIN_FRAME < HEADER) (ipLeast : HEADER + header.least = ok HEADER)
     (offsetSize : HEADER + header.len = ok offset) :
-    (networkTakes lm R MB).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
+    (networkTakes lm im).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
       ok (.Now ⟨offset, (), MIN_FRAME⟩, ⟨link, ip, pending⟩) := by
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-    lm.takes linkTold (ipLearns R MB) ⟨s.link, s.ip, pending⟩ request = _
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes im) (ipLayer im)
+    lm.takes linkTold (ipLearns im) ⟨s.link, s.ip, pending⟩ request = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
   rw [ipReady, bind_ok]
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header

@@ -14,6 +14,7 @@ Each call adds an event with its argument. A broadcast setting also records the 
 Time passes first by events of Link's own form. On bare IP Link's own clock stays behind. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm LinkLayerState LinkLayerArp
 
 set_option autoImplicit false
@@ -44,8 +45,8 @@ theorem ConfigureLinkCall.Logs.singleton {places time : Nat} {call : ConfigureLi
 
 /-- The configuration adds `events` to `prior` at `time`, with every IPv6 request preceded by the
 solicitation deferrals it needs. -/
-def ConfigurationLogged {R MB : Usize} (cfg : _root_.Link.Calls.Config)
-    (prior : List LinkConfigEv) (time : Nat) (before : stackOn! lm R MB) (calls : List ConfigureLinkCall)
+def ConfigurationLogged {im : IpMemory} (cfg : _root_.Link.Calls.Config)
+    (prior : List LinkConfigEv) (time : Nat) (before : stackOn! lm im) (calls : List ConfigureLinkCall)
     (events : List LinkConfigEv) : Prop :=
   ∃ own asked, OnlyTime time own ∧ events = own.map .normal ++ asked.flatten ∧
     List.Forall₂ (ConfigureLinkCall.LogChunk before.link.broadcasts_capacity.val time) calls asked ∧
@@ -73,8 +74,8 @@ theorem ConfigureLinkCall.Logs.settingAt {places time : Nat} {call : ConfigureLi
 
 section Logged
 
-variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
-  {time : Nat} {before : stackOn! lm R MB} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
+variable {im : IpMemory} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
+  {time : Nat} {before : stackOn! lm im} {calls : List ConfigureLinkCall} {events : List LinkConfigEv}
 
 /-- A configuration event is a clock event, a put-off solicitation, a removal, or the setting of an actual call. -/
 theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : ConfigurationLogged cfg prior time before calls events)
@@ -413,7 +414,7 @@ private theorem bareIp_logs {time : Nat} {clock : U64} (call : ConfigureLinkCall
 end One
 
 /-- The Link calls of a configuration move Link's log by the events they log, on any medium. -/
-theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : stackOn! p.link p.R p.MB} {target : U64}
+theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : stackOn! p.link p.ip} {target : U64}
     {ll : List LinkConfigEv} {lh : List PollLinkEv} {steps : List (ConfigureLinkCall × p.link.State)}
     (stage : base.linkClock.Stage before.link target ll lh) (on : before.link.medium = base.medium)
     (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
@@ -426,8 +427,8 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
       (base.medium = .Ethernet → LinkArpRequestsRecorded base.linkCfg { before.link with now := target } ll →
         LinkArpRequestsRecorded base.linkCfg { out.link with now := linkCallClock before } (ll ++ events)) := by
   have castStage : base.linkClock.Stage =
-      (configuredLinkStagedClockLaws p.link p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
-    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.link p.R p.MB base.linkCfg base.mtu base.medium True)
+      (configuredLinkStagedClockLaws p.link p.ip base.linkCfg base.mtu base.medium True).Stage :=
+    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.link p.ip base.linkCfg base.mtu base.medium True)
       base.linkRel.symm
   have limit := course.unbounded.2.2
   have clock (ethernet : base.medium = .Ethernet) := base.ethernet_clock ethernet stage early cap

@@ -6,6 +6,7 @@ The host holds the assigned addresses cut at its capacity, the preferred before 
 deprecated, and the RFC state holds the same ones. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerSix IpLayerDropTo IpLayerReconfig
@@ -18,19 +19,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native `Ip.apply6` on the native invariant. The held addresses are the
 assigned ones cut at the native capacity; IPv6 route cache entries go, and the
 owed ICMPv6 frames are checked against the new addresses. The IPv4 Redirect and
 the static routes stay. -/
 theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hMtuOk : installedAssigned6 s six1 ≠ [] → 1280 ≤ c.mtu.val)
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
-    (now : U64) {s' : StackDriven.IpState R MB}
+    (now : U64) {s' : StackDriven.IpState im}
     (post : Apply6StaticTruncPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
     let e6' : Addresses6 := ⟨installedAssigned6 s six1, configuredCidrs six1⟩
     redirOf s'.host = redirOf s.host ∧ assignedFrom s'.host.six 0 = assignedFrom six1 0 ∧
@@ -44,7 +45,7 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
   generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
   have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
     IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
-  have howes : Owes (ipMem R MB) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  have howes : Owes (ipMem im) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
   clear hCheck
   obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
@@ -104,7 +105,7 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
 
 /-- A host with an IPv6 address installed is on a link of 1280 octets or more. -/
 theorem IpNativeEvolvedInv.mtu_of_installed {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (some_ : installedAssigned6 s s.host.six ≠ []) : 1280 ≤ c.mtu.val := by
   have least := inv.cfgOk.mtu_ge
   have ne : e6.held ≠ [] := fun none => some_ (by

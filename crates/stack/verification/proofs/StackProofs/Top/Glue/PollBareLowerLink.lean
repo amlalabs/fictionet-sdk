@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 Link offers none there (`BareQuiet.prepare`), before IP is asked and after a message of IP that Link refused. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm
 
 set_option autoImplicit false
@@ -15,16 +16,16 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {s ready : stackOn! lm R MB}
+variable {im : IpMemory} {s ready : stackOn! lm im}
 
 private theorem bare_prepare_link {next : Option tx.LinkPlan} (quiet : BareQuiet s.link)
-    (ran : tx.Stack.prepare_link lm.mem s = ok (next, ready)) : next = none ∧ BareQuiet ready.link := by
+    (ran : tx.Stack.prepare_link lm.mem im.mem s = ok (next, ready)) : next = none ∧ BareQuiet ready.link := by
   obtain ⟨_, prepared, rfl, -⟩ := prepare_link_native ran
   obtain ⟨rfl, quiet, -⟩ := quiet.prepare prepared
   exact ⟨rfl, quiet⟩
 
 private theorem bare_prepare_ip {step : Option tx.IpStep} (quiet : BareQuiet s.link)
-    (ran : tx.Stack.prepare_ip lm.mem s = ok (step, ready)) : BareQuiet ready.link := by
+    (ran : tx.Stack.prepare_ip lm.mem im.mem s = ok (step, ready)) : BareQuiet ready.link := by
   rw [StackEffect.Tx.prepare_ip_eq] at ran
   obtain ⟨⟨offer, _⟩, -, ran⟩ := Library.bind_ok_inv ran
   cases offer with
@@ -44,7 +45,7 @@ private theorem bare_prepare_ip {step : Option tx.IpStep} (quiet : BareQuiet s.l
       cases Library.ok_inj answered; exact quiet
 
 private theorem bare_prepare_lower_ip {plan : tx.LinkPlan} (quiet : BareQuiet s.link) :
-    tx.Stack.prepare_lower_ip lm.mem s ≠ ok (some (.Link plan), ready) := by
+    tx.Stack.prepare_lower_ip lm.mem im.mem s ≠ ok (some (.Link plan), ready) := by
   intro ran
   unfold tx.Stack.prepare_lower_ip at ran
   obtain ⟨⟨asked, _⟩, prepared, ran⟩ := Library.bind_ok_inv ran
@@ -59,10 +60,10 @@ private theorem bare_prepare_lower_ip {plan : tx.LinkPlan} (quiet : BareQuiet s.
 
 /-- **On bare IP a lower step has no frame of Link's own.** -/
 theorem bare_prepare_lower {plan : tx.LinkPlan} (quiet : BareQuiet s.link) :
-    tx.Stack.prepare_lower lm.mem s ≠ ok (some (.Link plan), ready) := by
+    tx.Stack.prepare_lower lm.mem im.mem s ≠ ok (some (.Link plan), ready) := by
   intro ran
-  have behind {s : stackOn! lm R MB} {due : Bool} {host} (quiet : BareQuiet s.link)
-      (ran : (if due then tx.Stack.prepare_lower_ip lm.mem s else do
+  have behind {s : stackOn! lm im} {due : Bool} {host} (quiet : BareQuiet s.link)
+      (ran : (if due then tx.Stack.prepare_lower_ip lm.mem im.mem s else do
         let host ← host
         ok (none, { s with ip := { s.ip with host } })) = ok (some (.Link plan), ready)) : False := by
     cases due with

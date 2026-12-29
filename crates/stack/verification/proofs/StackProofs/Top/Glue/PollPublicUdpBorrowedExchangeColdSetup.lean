@@ -9,6 +9,7 @@ both rows are bound with `checked4 = checked6 = .Unchecked`. `borrowed_first_sen
 with those two rows, whatever their check says. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -241,8 +242,8 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
     (given : (if core.num.U32.from_be_bytes src = s.udp.udp.source4 then check4 else .Unchecked) = check)
     (judged : check ≠ .Unspecified) :
     ∃ (qTx : Queue (Slice Meta) (Slice U8)) (m : Meta) (met : Slice Meta) (pay : Slice U8),
-      (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → Stack.reaches lm.mem i.stack (.V4 src) (.V4 ip) = ok true →
+      (∀ (im : IpMemory) (i : ifaceOn! lm im), i.stack.ip.host.v4_len.val ≤ 4 →
+        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → Stack.reaches lm.mem im.mem i.stack (.V4 src) (.V4 ip) = ok true →
         data.length ≤ (udpLimits i.stack).1.val →
         borrowedUdpSend s i a data ⟨⟨.V4 ip, portB⟩, none⟩ =
           ok (.Ok (), { s with udp := { s.udp with udp := { s.udp.udp with
@@ -267,7 +268,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   have hPushEq : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue
       (.V4 src) (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
   have hNotDo : (borrowedEntry a.tag).df_mode ≠ .Do := by simp [sockets.UdpEntry.EMPTY]
-  refine ⟨qTx, _, met, pay, fun RS MS i addresses picked reaches short => ?_, hQueued.view, rfl, rfl, rfl, rfl, rfl, hQueued.newest⟩
+  refine ⟨qTx, _, met, pay, fun im i addresses picked reaches short => ?_, hQueued.view, rfl, rfl, rfl, rfl, rfl, hQueued.newest⟩
   have row : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.udp.udp.rows 0#usize =
       ok (some (borrowedBoundRow portA check4)) := by rw [rows]; exact borrow_rows_get0 _ _
   have edit := borrow_mutable_row s.udp 0#usize (borrowedBoundRow portA check4) (by rw [rows]; simp [mkSlice_val])

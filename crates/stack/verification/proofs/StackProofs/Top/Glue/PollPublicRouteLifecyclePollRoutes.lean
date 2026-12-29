@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollReceivePrep
 /-! # The egress loop keeps the installed routes -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState
 
 set_option autoImplicit false
@@ -20,10 +21,10 @@ local macro "pop2" h:ident : tactic =>
 
 section PollInstalledRoutes
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     {driver : device.Device D} {now : time.Instant}
@@ -32,13 +33,13 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     SameSettled start.ifaceState.stack.ip out.ifaceState.stack.ip ∧
       out.ifaceState.cx = start.ifaceState.cx ∧ out.ifaceState.changed = start.ifaceState.changed := by
-  have hTurn : ∀ {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks}
+  have hTurn : ∀ {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
       {tcpDue udpMay changed marked : Bool} {went : iface.Went},
-      iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
+      iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s now dev set (tcpDue, udpMay) changed =
         ok (went, s', dev', set', marked) →
       SameSettled s.stack.ip s'.stack.ip ∧ s'.cx = s.cx ∧ s'.changed = s.changed := by
     intro s s' dev dev' set set' tcpDue udpMay changed marked went ht
-    have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
+    have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
         {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
         TcpTurnRun isIp driver tcp udp now udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
         SameSettled s0.stack.ip s1.stack.ip ∧ s1.cx = s0.cx ∧ s1.changed = s0.changed := by
@@ -49,7 +50,7 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
       | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih =>
         obtain ⟨hr1, hcx1, hch1⟩ := tcp_step_keeps_installed_routes isIp driver tcp udp step
         exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
-    have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm R MB} {dev0 dev1 : D}
+    have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
         {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
         UdpTurnRun isIp driver tcp udp now tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
         SameSettled s0.stack.ip s1.stack.ip ∧ s1.cx = s0.cx ∧ s1.changed = s0.changed := by

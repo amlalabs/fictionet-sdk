@@ -2,6 +2,7 @@ import FictionetStack
 import StackProofs.Lemmas.StackMemory
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -14,7 +15,7 @@ theorem callTime_max_lt {now clock bound : Nat} (h : max now clock < bound) :
     max (min now (U64.max - 1)) clock < bound := by
   omega
 
-abbrev StackIp (R MB : Usize) := StackEffect.StackIp R MB
+abbrev StackIp (im : IpMemory) := StackEffect.StackIp im
 
 theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by

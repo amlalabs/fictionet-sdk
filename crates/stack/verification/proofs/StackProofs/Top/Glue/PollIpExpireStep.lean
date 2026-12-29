@@ -11,6 +11,7 @@ Poll ends them itself when the device refuses the link's frame. No unit crosses 
 relation of IP goes on with silent events, and what the layers told each other stays. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 
@@ -21,16 +22,16 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- `Ip.expire` at a clock not before IP's own answers, and keeps `Rel` with events of IP alone. -/
-def IpExpireStep {R MB : Usize} {E V : Type}
-    (Rel : StackEffect.StackIp R MB → List E → List V → Prop) : Prop :=
+def IpExpireStep {im : IpMemory} {E V : Type}
+    (Rel : StackEffect.StackIp im → List E → List V → Prop) : Prop :=
   ∀ {s l h} (now : U64), Rel s l h → s.host.now.val ≤ callTime now →
-    ∃ s' es, fictionet_layer_ip.Ip.expire (ipMem R MB) s now = ok s' ∧ Rel s' (l ++ es) h
+    ∃ s' es, fictionet_layer_ip.Ip.expire (ipMem im) s now = ok s' ∧ Rel s' (l ++ es) h
 
-theorem IpExpireStep.ended {R MB : Usize} {E V : Type}
-    {Rel : StackEffect.StackIp R MB → List E → List V → Prop} (step : IpExpireStep Rel)
-    {s ip : StackEffect.StackIp R MB} {h : List V} {now : U64}
+theorem IpExpireStep.ended {im : IpMemory} {E V : Type}
+    {Rel : StackEffect.StackIp im → List E → List V → Prop} (step : IpExpireStep Rel)
+    {s ip : StackEffect.StackIp im} {h : List V} {now : U64}
     (clock : s.host.now.val ≤ callTime now)
-    (ended : fictionet_layer_ip.Ip.expire (ipMem R MB) s now = ok ip)
+    (ended : fictionet_layer_ip.Ip.expire (ipMem im) s now = ok ip)
     (live : ∃ l, Rel s l h) : ∃ l, Rel ip l h := by
   obtain ⟨l, rel⟩ := live
   obtain ⟨_, es, ran, after⟩ := step now rel clock
@@ -38,9 +39,9 @@ theorem IpExpireStep.ended {R MB : Usize} {E V : Type}
   exact ⟨_, after⟩
 
 /-- A stack that is ready ends the overdue reassemblies at its own clock, and stays ready. -/
-def StackReadyExpires {R MB : Usize} (stackReady : stackOn! lm R MB → Prop) : Prop :=
-  ∀ {stack : stackOn! lm R MB} {ip : StackEffect.StackIp R MB}, stackReady stack →
-    fictionet_layer_ip.Ip.expire (ipMem R MB) stack.ip stack.last_now = ok ip →
+def StackReadyExpires {im : IpMemory} (stackReady : stackOn! lm im → Prop) : Prop :=
+  ∀ {stack : stackOn! lm im} {ip : StackEffect.StackIp im}, stackReady stack →
+    fictionet_layer_ip.Ip.expire (ipMem im) stack.ip stack.last_now = ok ip →
     stack.ip.host.now.val ≤ callTime stack.last_now ∧ stackReady { stack with ip }
 
 #print axioms IpExpireStep.ended

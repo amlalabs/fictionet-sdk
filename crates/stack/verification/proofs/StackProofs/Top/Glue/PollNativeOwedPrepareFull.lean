@@ -8,6 +8,7 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 /-! A denied lower device loan returns the actual prepared IP queue. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue
 open StackEffect.Tx (ipMem)
 
@@ -17,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D : Type}
+variable {im : IpMemory} {D : Type}
 
 /-- The request and writeback of a device loan with insufficient capacity. -/
 inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : time.Instant)
@@ -34,14 +35,14 @@ inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : time.Inst
 unavailable loan with the planned length. No writer ran after preparation. -/
 theorem native_lower_full_of_plan
     {driver : device.Device D} {now : time.Instant} {dev dev' : D}
-    {before staged after : stackOn! lm R MB} {plan : tx.LowerStep} {len : Usize}
-    (prepare : tx.Stack.prepare_lower lm.mem before = ok (some plan, staged))
+    {before staged after : stackOn! lm im} {plan : tx.LowerStep} {len : Usize}
+    (prepare : tx.Stack.prepare_lower lm.mem im.mem before = ok (some plan, staged))
     (length : tx.LowerStep.frame_len plan = ok len)
-    (ran : iface.egress.InterfaceOf.lower_step lm.mem driver before now dev = ok (.Full, after, dev')) :
+    (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (.Full, after, dev')) :
     after = staged ∧ NativeLowerLoanUnavailable driver now dev len dev' := by
   unfold iface.egress.InterfaceOf.lower_step at ran
   rw [prepare, bind_ok, uncurry_apply_pair] at ran
-  change iface.egress.InterfaceOf.lower_send lm.mem driver staged now dev plan = _ at ran
+  change iface.egress.InterfaceOf.lower_send lm.mem im.mem driver staged now dev plan = _ at ran
   unfold iface.egress.InterfaceOf.lower_send at ran
   rw [length, bind_ok] at ran
   obtain ⟨⟨effective, put⟩, lent, ran⟩ := Library.bind_ok_inv ran

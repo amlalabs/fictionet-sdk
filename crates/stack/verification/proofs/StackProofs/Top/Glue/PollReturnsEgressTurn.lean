@@ -68,7 +68,7 @@ theorem AtTurn.facade {s : p.State} (at_ : AtTurn b Holds tick s) {next : p.TcpT
 
 theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
-      iface.egress.InterfaceOf.tcp_step (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      iface.egress.InterfaceOf.tcp_step (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, EgressState.toTuple next) ∧ AtTurn b Holds tick next ∧ WorkAfter went (tcpLeft s) (tcpLeft next) (next.ifaceState.stack = s.ifaceState.stack) ∧
       next.sockets.udp = s.sockets.udp := by
   obtain ⟨m, stands, ready⟩ := at_
@@ -85,7 +85,7 @@ theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver
 
 theorem AtTurn.udp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
-      iface.egress.InterfaceOf.udp_step (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      iface.egress.InterfaceOf.udp_step (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, EgressState.toTuple next) ∧ AtTurn b Holds tick next ∧
       WorkAfter went (udpWork p tick s.sockets.udp) (udpWork p tick next.sockets.udp) (next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next) ∧
       next.sockets.tcp = s.sockets.tcp := by
@@ -164,7 +164,7 @@ private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p
 /-- **A turn of TCP.** -/
 theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
-      iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
+      iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
       WorkAfter went (egressLeft tick s) (egressLeft tick next) (next.ifaceState.stack = s.ifaceState.stack) ∧
       next.sockets.udp = s.sockets.udp := by
@@ -212,7 +212,7 @@ private theorem AtTurn.udp_run (steps : TransportSteps p) (sends : DeviceSends p
 /-- **A turn of UDP.** -/
 theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (due changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
-      iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
+      iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
       WorkAfter went (egressLeft tick s) (egressLeft tick next)
         (next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next) := by
@@ -239,20 +239,20 @@ private theorem WorkAfter.trans {went : iface.Went} {a b c : Nat} {first_ rest_ 
 to do kept the stack, and UDP gave no datagram if it was asked. -/
 theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (due may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
-      iface.egress.InterfaceOf.turn (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may)
+      iface.egress.InterfaceOf.turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may)
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
       WorkAfter went (egressLeft tick s) (egressLeft tick next) (next.ifaceState.stack = s.ifaceState.stack ∧ (may = true → UdpGaveNone s next)) := by
   have still {kept : Prop} (is : kept) : WorkAfter .Nothing (egressLeft tick s) (egressLeft tick s) kept :=
     ⟨Nat.le_refl _, nofun, fun _ => .inl is⟩
   unfold iface.egress.InterfaceOf.turn
   simp only [Std.uncurry_apply_pair]
-  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first p.link.mem s.ifaceState.stack = ok first := by
+  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first p.link.mem p.ip.mem s.ifaceState.stack = ok first := by
     simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
   rw [order, Std.bind_ok]
   cases first with
   | true =>
     obtain ⟨went, mid, ch, half, live, work, same⟩ : ∃ went mid ch, (if due then do
-          let (first, i, d, set, ch) ← iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp
+          let (first, i, d, set, ch) ← iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
             s.ifaceState now s.dev s.sockets may changed
           ok (i, d, set, ch, first)
         else ok (s.ifaceState, s.dev, s.sockets, changed, .Nothing)) =
@@ -276,7 +276,7 @@ theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Hol
     | Sent | Retry | Full => exact ⟨_, _, _, rfl, live, work.1, work.2.1, nofun⟩
   | false =>
     obtain ⟨went, mid, ch, half, live, work⟩ : ∃ went mid ch, (if may then do
-          let (first, i, d, set, ch) ← iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp
+          let (first, i, d, set, ch) ← iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
             s.ifaceState now s.dev s.sockets due changed
           ok (i, d, set, ch, first)
         else ok (s.ifaceState, s.dev, s.sockets, changed, .Nothing)) =

@@ -7,6 +7,7 @@ import FictionetLayerIp.Groups.v6_arrive
 /-! What the expiry of a key runs, and IP's clock over an arrival, against a bound. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -63,10 +64,10 @@ theorem ip_expire_key_carries
 
 end ExpireKey
 
-theorem ip_arrive_clock_le {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {now bound : U64}
+theorem ip_arrive_clock_le {im : IpMemory}
+    {ip ip' : StackEffect.StackIp im} {now bound : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (ha : (StackDriven.Prepare.ipTakes R MB).arrive ip now below = ok (a, ip'))
+    (ha : (StackDriven.Prepare.ipTakes im).arrive ip now below = ok (a, ip'))
     (hcur : ip.host.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) :
     ip'.host.now.val ≤ bound.val := by
   have := (IpLayerTop.arrive_clock StackDriven.ipMem_laws ha).2

@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollStaticRouteUnsentReplay
 /-! The step `IpEvolvedEv.routedWrap6`, an IPv6 datagram sent by a static route, and that it changes no cached route. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -21,7 +22,7 @@ namespace StackGlue.Poll
 
 section NativeRoute6OperativeWrap
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-! ### Step constructors and persistence laws for `.routedWrap6` -/
 

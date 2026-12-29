@@ -8,6 +8,7 @@ import IpLayer.Top.Routed.Paths6
 /-! `Ip.apply6` on a host with static routes. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerSix IpLayerDropTo IpLayerReconfig
@@ -20,17 +21,17 @@ namespace StackGlue.Poll
 
 section StaticApply6
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Native `Ip.apply6` with arbitrary live IPv6 static routes `r6` under `SixFitBounds`. -/
 theorem apply6_static_spec
-    (s : StackDriven.IpState R MB) (now : U64) (r6 : List routes.Route6)
-    (hlaws : MemLaws (StackEffect.Tx.ipMem R MB))
+    (s : StackDriven.IpState im) (now : U64) (r6 : List routes.Route6)
+    (hlaws : MemLaws (StackEffect.Tx.ipMem im))
     (hsmall : s.host.six.len.val ≤ 8) (hfit : SixFitBounds s)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (hr6 : triedRoutes6 s = r6) (fs : List StackBoundary.Frame)
-    (howed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs)
+    (howed : Owes (StackEffect.Tx.ipMem im) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
   refine apply6_static_of_assigned_le s now r6 hlaws hsmall ?_ hvalid hr6 fs howed hcnt

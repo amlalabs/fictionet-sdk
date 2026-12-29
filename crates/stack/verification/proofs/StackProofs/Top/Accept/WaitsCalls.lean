@@ -20,11 +20,11 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {Before Waits : stackOn! p.link p.R p.MB → p.Sockets → Prop}
+variable {p : PublicProfile} {Before Waits : stackOn! p.link p.ip → p.Sockets → Prop}
 
 /-- `configure` leaves the stack, or the sockets are about to be told. -/
 private theorem configured_entered {s next : p.Iface} {ss : p.Sockets} {addressing answer}
-    (stands : WaitsStand Waits s.stack ss) (configured : iface.InterfaceOf.configure p.link.mem s addressing = ok (answer, next)) :
+    (stands : WaitsStand Waits s.stack ss) (configured : iface.InterfaceOf.configure p.link.mem p.ip.mem s addressing = ok (answer, next)) :
     if answer then WaitsEntered Waits next.stack ss else next.stack = s.stack := by
   unfold iface.InterfaceOf.configure at configured
   obtain ⟨⟨applied, _⟩, takes, made⟩ := Library.bind_ok_inv configured
@@ -35,7 +35,7 @@ private theorem configured_entered {s next : p.Iface} {ss : p.Sockets} {addressi
 
 /-- `set_ip_addrs` leaves the stack, or the sockets are about to be told. -/
 private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs answer}
-    (stands : WaitsStand Waits s.stack ss) (ran : iface.InterfaceOf.give_ip_addrs p.link.mem s cidrs = ok (answer, next)) :
+    (stands : WaitsStand Waits s.stack ss) (ran : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem s cidrs = ok (answer, next)) :
     if answer then WaitsEntered Waits next.stack ss else next.stack = s.stack := by
   rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, rfl⟩
   · rfl
@@ -54,7 +54,7 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
   | false => rw [PublicCall.leaves_stack sets]; exact stands.sockets (sockets sets) (PublicCall.leaves_count sets)
   | true =>
   have carried := kept.toWaitsCarried
-  have group {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+  have group {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
       (ran : call.run before.ifaceState.stack = ok (answer, next)) : WaitsStand Waits next before.sockets := by
     have same := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at same

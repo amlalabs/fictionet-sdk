@@ -14,6 +14,7 @@ which part of the buffer UDP, IP and Link each got, and what is left in the
 whole buffer afterwards, padding and unused room included. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 
@@ -23,7 +24,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {UM U P Rows Addr : Type}
+variable {im : IpMemory} {UM U P Rows Addr : Type}
 
 /-- The slices one Ethernet UDP emission passes between the layers. -/
 structure EthernetUdpSlices where
@@ -52,7 +53,7 @@ def linkDueAfter (hop : addresses.Address) (old : U64) (link : lm.State) : U64 :
 wrapped that packet, Link wrote its header, and the frame was padded with zeros
 to `plan.frame_len`. Nothing beyond the frame changed. -/
 structure EthernetUdpWritten (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
-    (s s' : stackOn! lm R MB) (host host' : fictionet_layer_udp.Udp UM U P Rows Addr)
+    (s s' : stackOn! lm im) (host host' : fictionet_layer_udp.Udp UM U P Rows Addr)
     (plan : tx.EthPlan) (buf out : Slice U8) (w : EthernetUdpSlices) : Prop where
   body : w.body.val = (buf.val.take plan.total.val).drop plan.hdr_len.val
   bodyLength : w.body.length = plan.total.val - plan.hdr_len.val
@@ -60,7 +61,7 @@ structure EthernetUdpWritten (mem : fictionet_layer_udp.memory.Memory UM U P Row
   wireLength : w.wire.length = w.body.length
   packet : w.packet.val = (buf.val.take plan.hdr_len.val).drop 14 ++ w.wire.val
   packetLength : w.packet.length = plan.total.val - 14
-  ip : (ipLayer R MB).wrap s.ip s.last_now plan.ip_request w.packet = ok (s'.ip, w.ipWire)
+  ip : (ipLayer im).wrap s.ip s.last_now plan.ip_request w.packet = ok (s'.ip, w.ipWire)
   ipLength : w.ipWire.length = w.packet.length
   framed : w.framed.val = buf.val.take 14 ++ w.ipWire.val
   link : Link.wrap_resolved lm.mem s.link s.last_now plan.link_request plan.mac w.framed =
@@ -73,11 +74,11 @@ structure EthernetUdpWritten (mem : fictionet_layer_udp.memory.Memory UM U P Row
     link_due := linkDueAfter plan.link_request.next_hop s.link_due s'.link }
 
 theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {s s' : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buf out : Slice U8}
     (linkRoom : 14 ≤ plan.hdr_len.val) (ordered : plan.hdr_len.val ≤ plan.total.val)
     (fits : plan.total.val ≤ plan.frame_len.val) (room : plan.frame_len.val ≤ buf.length)
-    (run : tx.Stack.emit_udp_eth lm.mem mem s host plan buf = ok (s', host', out)) :
+    (run : tx.Stack.emit_udp_eth lm.mem im.mem mem s host plan buf = ok (s', host', out)) :
     ∃ w, EthernetUdpWritten mem s s' host host' plan buf out w := by
   obtain ⟨p, q, r, z, t, parts, lenP, lenQ, lenR, lenZ⟩ := SliceParts.split_at linkRoom ordered fits room
   have headerVal : HEADER.val = 14 := by simp [HEADER]
@@ -121,7 +122,7 @@ theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Row
         link, ip, turn := .First
         link_due := linkDueAfter plan.link_request.next_hop s.link_due link } ∧ host' = next ∧
       out.val = linkWire.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ++ t := by
-    have finish : ∀ self : stackOn! lm R MB,
+    have finish : ∀ self : stackOn! lm im,
         ( (if plan.total < plan.frame_len then do
             let (tail, back) ← core.slice.index.Slice.index_mut
               (core.slice.index.SliceIndexRangeUsizeSlice U8) (put₃ linkWire)
@@ -188,7 +189,7 @@ theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Row
 interface's own address and the EtherType of the next hop. The IP packet is
 unchanged behind it. A frame to an IPv4 hop leaves the Link state alone. -/
 theorem EthernetUdpWritten.octets {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {s s' : stackOn! lm im} {host host' : fictionet_layer_udp.Udp UM U P Rows Addr}
     {plan : tx.EthPlan} {buf out : Slice U8} {w : EthernetUdpSlices}
     (written : EthernetUdpWritten mem s s' host host' plan buf out w)
     (medium : s.link.medium = .Ethernet) (total : 14 ≤ plan.total.val) :

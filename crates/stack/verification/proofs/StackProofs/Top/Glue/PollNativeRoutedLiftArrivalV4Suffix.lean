@@ -11,6 +11,7 @@ starts from, with their boundary readings and clock. The routed and the
 unified relations both read a call through this suffix. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerSix IpLayerSend IpLayerFrontFitting IpLayerId4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -20,13 +21,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The complete routed native invariant a call leaves behind. -/
 structure RoutedV4Ready
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop where
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm
   noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths
@@ -291,7 +292,7 @@ events. -/
 theorem RoutedV4Suffix.close
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s' : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {i0 : Whole.Ids4} {t : Nat}
+    {s' : StackDriven.IpState im} {st : IpEvolvedState} {q : Whole.State} {i0 : Whole.Ids4} {t : Nat}
     {es : List IpNativeRoutedEv} (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (suffix : RoutedV4Suffix c₀ st i0 t es (IpLayerId4.hostIds s'.host) q)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q)

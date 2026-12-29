@@ -18,7 +18,7 @@ namespace NetAccept
 private theorem on_heapThat {make : Makers.{1}} (meets : NewNetworkMeets make) (refuses : List Event → Bool) :
     Builds (quiet (bareCaps 1500#usize)) (noHeap_grows Unit) id (plain false) (bareCaps 1500#usize) [] () false ⟨0#i64⟩
       (make.build (quiet (bareCaps 1500#usize)) (heapThat refuses) (noHeap Unit) (plain false) [] () false ⟨0#i64⟩) :=
-  meets.build R0 M0 _ _ _ (heapThat_keeps refuses) _ (noHeap_grows Unit) _ _ _ _ _ rfl _
+  meets.build _ _ _ (heapThat_keeps refuses) _ (noHeap_grows Unit) _ _ _ _ _ rfl _
 
 /-- One block was granted, one refused, and nothing came back. -/
 private theorem none_back {T : Type} {n : Usize} : ∀ {came}, Returned [.granted T n, .refused] came → came = 0

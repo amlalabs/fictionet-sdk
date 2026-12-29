@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
-import StackProofs.Lemmas.StandardMessages
 
 /-! Native terminal sweep and same-slot reuse in either reached TCP arena. -/
 
@@ -9,7 +8,7 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
@@ -229,27 +228,27 @@ def loopbackTerminalFinishInput (postPull : AppVecSockets) : AppVecSockets :=
 /-- The fifth actual close poll returns the swept sockets. The subsequent
 native allocation consumes precisely that poll result. -/
 structure LoopbackTcpFifthCloseReuse
-    (ifc : ifaceOn! lm 7172#usize standardMessages) (ss postPull : AppVecSockets)
+    (ifc : ifaceOn! lm im) (ss postPull : AppVecSockets)
     (packet : Slice U8) (old client : sockets.TcpHandle)
     (spare : Option (LoopbackTcpRow × sockets.TcpEntry))
     (start : LoopbackTcpTerminalPreSweep (loopbackTerminalFinishInput postPull) old client spare) where
   reuse : LoopbackTcpTerminalReuse start
-  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
       ok (.SocketStateChanged, ifc, ⟨[], none⟩, reuse.swept)
 
 /-- Assemble the fifth public poll from its exact native receive/pull,
 quiescent scheduler, and the same native terminal finish and allocation. -/
 theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
-    {ifc : ifaceOn! lm 7172#usize standardMessages} {ss received postPull : AppVecSockets}
+    {ifc : ifaceOn! lm im} {ss received postPull : AppVecSockets}
     {packet : Slice U8} {old client : sockets.TcpHandle}
     {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
-    (prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem ifc
+    (prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc
       (tableClocked ss 0#u64) = ok (true, ifc, tableClocked ss 0#u64))
-    (receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+    (receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[packet], none⟩ (tableClocked ss 0#u64) =
         ok (true, ifc, ⟨[], none⟩, received))
-    (pull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem ifc received =
+    (pull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc received =
       ok (true, ifc, postPull))
     (due : postPull.tcp.due_at = 0#u64) (input : postPull.tcp.input = true)
     (prepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

@@ -19,7 +19,7 @@ theorem AtRest.lower_layers (rest : AtRest state t) (reached : PublicReached p s
     (table : TcpTableReady p.tcp state.sockets.tcp) :
     ∃ link ip, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok link ∧
       (link.val = U64.max ∨ t < link.val) ∧
-      (StackDriven.Prepare.ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok ip ∧
+      (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok ip ∧
       (ip.val = U64.max ∨ t < ip.val) := by
   obtain ⟨wake, selected, -, -⟩ := reached.wake_in_time table
   obtain ⟨link, linkRun, -⟩ := reached.link_wake_before

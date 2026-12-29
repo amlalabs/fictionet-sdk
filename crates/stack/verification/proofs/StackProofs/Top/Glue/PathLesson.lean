@@ -6,6 +6,7 @@ import FictionetStack.Groups.error_taken
 /-! # Path MTU lessons across the transport/IP boundary -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_core
 
 set_option autoImplicit false
@@ -16,7 +17,7 @@ namespace StackGlue
 
 open StackDriven.Prepare (transportsLearns networkTold)
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
@@ -47,10 +48,10 @@ private theorem pair_learned_eq (pair : _)
 
 /-- A lesson affects only IP and the transport states. The full joined
 call retains the link, pending request, turn, and holder. -/
-theorem teach_eq (s : stackOn! lm R MB)
+theorem teach_eq (s : stackOn! lm im)
     (pair : _) (inner : layer.Pending (fictionet_interface_packets.Frame U32)) (now : U64) :
-    layer.teach (transportsLearns tcp udp) (networkTold lm R MB) ⟨s.link, s.ip, inner⟩ pair now =
-      Std.bind (error_taken (hosts tcp udp)
+    layer.teach (transportsLearns tcp udp) (networkTold lm im) ⟨s.link, s.ip, inner⟩ pair now =
+      Std.bind (error_taken (hosts tcp udp) im.mem
         s.ip { tcp := pair.first, udp := pair.second } now) (fun (ip, transports) =>
           ok (⟨s.link, ip, inner⟩, { pair with first := transports.tcp, second := transports.udp })) := by
   unfold error_taken layer.teach
@@ -67,10 +68,10 @@ theorem teach_eq (s : stackOn! lm R MB)
 
 /-- With empty lesson fields, looking for a path lesson leaves IP and
 both transports exactly as they were. -/
-theorem error_taken_empty (s : stackOn! lm R MB)
+theorem error_taken_empty (s : stackOn! lm im)
     (u : StackDriven.Transports T X B G C O U P D A) (now : U64)
     (tcpEmpty : u.tcp.too_big = none) (udpEmpty : u.udp.too_big = none) :
-    error_taken (hosts tcp udp) s.ip u now = ok (s.ip, u) := by
+    error_taken (hosts tcp udp) im.mem s.ip u now = ok (s.ip, u) := by
   unfold error_taken
   dsimp only [hosts]
   unfold hosts.too_big_taken

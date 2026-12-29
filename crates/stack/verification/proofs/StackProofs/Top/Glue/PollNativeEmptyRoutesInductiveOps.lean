@@ -19,6 +19,7 @@ Establishes:
 host and IP operations that keep both route counts. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerQueue
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -41,8 +42,8 @@ def EmptyContextRoutes (cx : iface.context.Context) : Prop :=
 
 /-- An empty `liveRoutes6` slice implies `routes6_len = 0#usize` because the
 backed IPv6 route table has fixed capacity 8. -/
-theorem routes6_len_eq_zero_of_liveRoutes6_nil {R MB : Usize}
-    {s : StackDriven.IpState R MB} (hEmpty : liveRoutes6 s = []) :
+theorem routes6_len_eq_zero_of_liveRoutes6_nil {im : IpMemory}
+    {s : StackDriven.IpState im} (hEmpty : liveRoutes6 s = []) :
     s.host.routes6_len = 0#usize := by
   have hLen : s.host.routes6.val.length = 8 := s.host.routes6.property
   have hTake : (s.host.routes6.val.take s.host.routes6_len.val).length = 0 := by
@@ -53,8 +54,8 @@ theorem routes6_len_eq_zero_of_liveRoutes6_nil {R MB : Usize}
   exact UScalar.eq_of_val_eq hZero
 
 /-- Exact equivalence between `IpNativeEmptyRoutes` and zero route counts. -/
-theorem ipNativeEmptyRoutes_iff_lens_zero {R MB : Usize}
-    {s : StackDriven.IpState R MB} :
+theorem ipNativeEmptyRoutes_iff_lens_zero {im : IpMemory}
+    {s : StackDriven.IpState im} :
     IpNativeEmptyRoutes s ↔ s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize := by
   constructor
   · intro h
@@ -64,28 +65,28 @@ theorem ipNativeEmptyRoutes_iff_lens_zero {R MB : Usize}
 
 /-- Any native IP operation preserving `routes4_len` and `routes6_len` preserves
 `IpNativeEmptyRoutes`. -/
-theorem IpNativeEmptyRoutes.of_sameRouteLens {R MB : Usize}
-    {s s' : StackDriven.IpState R MB}
+theorem IpNativeEmptyRoutes.of_sameRouteLens {im : IpMemory}
+    {s s' : StackDriven.IpState im}
     (hEmpty : IpNativeEmptyRoutes s) (hSame : SameSettled s s') :
     IpNativeEmptyRoutes s' := by
   obtain ⟨h4, h6⟩ := ipNativeEmptyRoutes_iff_lens_zero.1 hEmpty
   exact ipNativeEmptyRoutes_iff_lens_zero.2 ⟨hSame.routeLens.1.trans h4, hSame.routeLens.2.trans h6⟩
 
 /-- An arrival keeps `IpNativeEmptyRoutes`. -/
-theorem ip_arrive_keeps_empty_routes {R MB : Usize}
-    {ip ip' : StackEffect.StackIp R MB} {now : U64}
+theorem ip_arrive_keeps_empty_routes {im : IpMemory}
+    {ip ip' : StackEffect.StackIp im} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (ha : (StackDriven.Prepare.ipTakes R MB).arrive ip now below = ok (a, ip'))
+    (ha : (StackDriven.Prepare.ipTakes im).arrive ip now below = ok (a, ip'))
     (hEmpty : IpNativeEmptyRoutes ip) :
     IpNativeEmptyRoutes ip' :=
   hEmpty.of_sameRouteLens (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ha)).settled
 
 /-- `InterfaceOf.new` starts with empty context routing (`Addressing.NONE`). -/
-theorem emptyContextRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem emptyContextRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     EmptyContextRoutes s.cx := by
   have hAddr := (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s ifaceNew).addressingNone
   unfold EmptyContextRoutes EmptyRouting
@@ -93,11 +94,11 @@ theorem emptyContextRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : devi
   simp [iface.Addressing.NONE, fictionet_layer_ip.given.Routing.NONE]
 
 /-- `InterfaceOf.new` starts with empty IPv4 and IPv6 static route tables on `s.stack.ip`. -/
-theorem ipNativeEmptyRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem ipNativeEmptyRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (ifaceNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     IpNativeEmptyRoutes s.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
@@ -111,14 +112,14 @@ theorem ipNativeEmptyRoutes_of_iface_new {R MB : Usize} {D : Type} {driver : dev
 
 /-- A completed `Stack.configure = ok (true, out)` with empty static routes produces
 an IP state with empty static routes. -/
-theorem stack_configure_true_empty_routes {R MB : Usize}
-    {before out : stackOn! lm R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+theorem stack_configure_true_empty_routes {im : IpMemory}
+    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     {frames : List StackBoundary.Frame}
     (bounds : IpNativeLiveBounds before.ip)
-    (owed : Owes (ipMem R MB) before.ip.host.icmp frames)
+    (owed : Owes (ipMem im) before.ip.host.icmp frames)
     (hEmpty : EmptyRouting routing)
-    (returned : Stack.configure lm.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
+    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     IpNativeEmptyRoutes out.ip := by
   obtain ⟨post, _⟩ := stack_configure_native_readback bounds owed returned
   have h4 : out.ip.host.routes4_len.val = 0 := by

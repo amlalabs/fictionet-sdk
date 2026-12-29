@@ -17,6 +17,7 @@ The phases of a poll keep whatever the calls keep (`LinkKeeps`). A whole poll ma
 stated for `LinkCalled` alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop LinkEffect
 
 set_option autoImplicit false
@@ -28,20 +29,20 @@ namespace StackGlue.Poll
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
-variable {Kept : U64 → lm.State → Prop} {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {Kept : U64 → lm.State → Prop} {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- Calls lead to the interface's link. -/
-abbrev IfaceLinkCalled (s : ifaceOn! lm R MB) : Prop := LinkCalled .DEFAULT False s.stack.link
+abbrev IfaceLinkCalled (s : ifaceOn! lm im) : Prop := LinkCalled .DEFAULT False s.stack.link
 
 section Upper
 
 variable {V : Type} {upper : Upper V}
 
-private theorem refused_link {a b : stackOn! lm R MB} {u u' : V} {now why}
-    (ran : Stack.ip_refused lm.mem upper a u now why = ok (b, u')) :
+private theorem refused_link {a b : stackOn! lm im} {u u' : V} {now why}
+    (ran : Stack.ip_refused lm.mem im.mem upper a u now why = ok (b, u')) :
     b.last_now = a.last_now ∧ b.link = a.link := by
   unfold Stack.ip_refused at ran
   rw [refused_eq, Std.bind_ok] at ran
@@ -49,10 +50,10 @@ private theorem refused_link {a b : stackOn! lm R MB} {u u' : V} {now why}
   cases (Library.ok_pair_inj ran).1; exact ⟨rfl, rfl⟩
 
 /-- A frame arrives at Link. Where Link takes it, IP offers again what it put off. -/
-theorem deliver_frame_link {a b : stackOn! lm R MB} {u u' : V} {octets}
-    (ran : Stack.deliver_frame lm.mem upper a u octets = ok (b, u')) :
+theorem deliver_frame_link {a b : stackOn! lm im} {u u' : V} {octets}
+    (ran : Stack.deliver_frame lm.mem im.mem upper a u octets = ok (b, u')) :
     ∃ answer, lm.takes.arrive a.link a.last_now { bytes := octets } = ok (answer, b.link) ∧ b.last_now = a.last_now ∧
-      (answer = .Done → (StackDriven.Prepare.ipTakes R MB).LayerInst.unblocked a.ip = ok b.ip) := by
+      (answer = .Done → (StackDriven.Prepare.ipTakes im).LayerInst.unblocked a.ip = ok b.ip) := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, l⟩, arrived, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨s1, _⟩, step, ran⟩ := Library.bind_ok_inv ran
@@ -60,7 +61,7 @@ theorem deliver_frame_link {a b : stackOn! lm R MB} {u u' : V} {octets}
   obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
   cases (Library.ok_pair_inj ran).1
   suffices s1.last_now = a.last_now ∧ s1.link = l ∧
-      (arrival = .Done → (StackDriven.Prepare.ipTakes R MB).LayerInst.unblocked a.ip = ok s1.ip) by
+      (arrival = .Done → (StackDriven.Prepare.ipTakes im).LayerInst.unblocked a.ip = ok s1.ip) by
     obtain ⟨clock, rfl, took⟩ := this
     obtain ⟨link, _, same⟩ := StackEffect.sync_link_due_frame due
     exact ⟨_, link ▸ arrived, same.trans clock, sync_link_due_keeps_ip_state due ▸ took⟩
@@ -78,23 +79,23 @@ theorem deliver_frame_link {a b : stackOn! lm R MB} {u u' : V} {octets}
   | Held => pop step; cases (Library.ok_pair_inj step).1; exact ⟨rfl, rfl, nofun⟩
   | Refused _ => cases (Library.ok_pair_inj step).1; exact ⟨rfl, rfl, nofun⟩
 
-theorem deliver_frame_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm R MB} {u u' : V} {octets}
-    (ran : Stack.deliver_frame lm.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
+theorem deliver_frame_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm im} {u u' : V} {octets}
+    (ran : Stack.deliver_frame lm.mem im.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   obtain ⟨_, arrived, clock, _⟩ := deliver_frame_link ran
   exact clock ▸ K.arrive ready arrived
 
-private theorem packet_link {a b : stackOn! lm R MB} {u u' : V} {now answer}
+private theorem packet_link {a b : stackOn! lm im} {u u' : V} {now answer}
     (ran : (match (generalizing := false) answer with
       | none => ok (a, u)
-      | some why => Stack.ip_refused lm.mem upper a u now why) = ok (b, u')) :
+      | some why => Stack.ip_refused lm.mem im.mem upper a u now why) = ok (b, u')) :
     b.last_now = a.last_now ∧ b.link = a.link := by
   cases answer with
   | none => cases (Library.ok_pair_inj ran).1; exact ⟨rfl, rfl⟩
   | some _ => exact refused_link ran
 
-theorem deliver_frame_ip_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm R MB} {u u' : V} {octets}
-    (ran : Stack.deliver_frame_ip lm.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
+theorem deliver_frame_ip_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm im} {u u' : V} {octets}
+    (ran : Stack.deliver_frame_ip lm.mem im.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold Stack.deliver_frame_ip Stack.deliver_frame_slow at ran
   pop ran
@@ -114,8 +115,8 @@ theorem deliver_frame_ip_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm R MB
       · exact deliver_frame_keeps_link K ran ready
     · exact deliver_frame_keeps_link K ran ready
 
-theorem deliver_frame_eth_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm R MB} {u u' : V} {octets}
-    (ran : Stack.deliver_frame_eth lm.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
+theorem deliver_frame_eth_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm im} {u u' : V} {octets}
+    (ran : Stack.deliver_frame_eth lm.mem im.mem upper a u octets = ok (b, u')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold Stack.deliver_frame_eth Stack.deliver_frame_slow at ran
   dsimp only at ran
@@ -141,7 +142,7 @@ theorem deliver_frame_eth_keeps_link (K : LinkKeeps Kept) {a b : stackOn! lm R M
   · exact deliver_frame_keeps_link K ran ready
 
 /-- Link's notices go to IP one by one. -/
-theorem drain_link_up_drains {a b : stackOn! lm R MB} {u u' : V} (ran : Stack.drain_link_up lm.mem upper a u = ok (b, u')) :
+theorem drain_link_up_drains {a b : stackOn! lm im} {u u' : V} (ran : Stack.drain_link_up lm.mem im.mem upper a u = ok (b, u')) :
     b.last_now = a.last_now ∧
       ∃ told, StackEffect.DrainRun upper a.last_now a.link a.ip u (b.link, b.ip, told) := by
   unfold Stack.drain_link_up at ran
@@ -155,9 +156,9 @@ theorem drain_link_up_drains {a b : stackOn! lm R MB} {u u' : V} (ran : Stack.dr
 
 theorem drain_link_up_keeps_link
     (pulls : ∀ {s now answer s'}, Kept now s → lm.takes.pull s now = ok (answer, s') → Kept now s')
-    {a b : stackOn! lm R MB} {u u' : V} (ran : Stack.drain_link_up lm.mem upper a u = ok (b, u'))
+    {a b : stackOn! lm im} {u u' : V} (ran : Stack.drain_link_up lm.mem im.mem upper a u = ok (b, u'))
     (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
-  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) upper now l i w r →
+  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (lm := lm) (im := im) upper now l i w r →
       Kept now l → Kept now r.1 := by
     intro l i w r now run
     induction run with
@@ -168,8 +169,8 @@ theorem drain_link_up_keeps_link
   exact clock ▸ drain drained ready
 
 /-- A pull takes Link's notices to IP, or there is none and Link has no timer due. -/
-theorem pull_drains {a b : stackOn! lm R MB} {u u' : V} {linked} (ran : Stack.pull lm.mem upper a u = ok (linked, b, u')) :
-    (∃ told, Stack.drain_link_up lm.mem upper a u = ok (b, told)) ∨
+theorem pull_drains {a b : stackOn! lm im} {u u' : V} {linked} (ran : Stack.pull lm.mem im.mem upper a u = ok (linked, b, u')) :
+    (∃ told, Stack.drain_link_up lm.mem im.mem upper a u = ok (b, told)) ∨
       b = a ∧ a.link.owed_up_len = 0#usize ∧ a.last_now.val < a.link_due.val := by
   unfold Stack.pull at ran
   obtain ⟨⟨_, _⟩, branch, ran⟩ := Library.bind_ok_inv ran
@@ -185,16 +186,16 @@ theorem pull_drains {a b : stackOn! lm R MB} {u u' : V} {linked} (ran : Stack.pu
 
 theorem pull_keeps_link
     (pulls : ∀ {s now answer s'}, Kept now s → lm.takes.pull s now = ok (answer, s') → Kept now s')
-    {a b : stackOn! lm R MB} {u u' : V} {linked}
-    (ran : Stack.pull lm.mem upper a u = ok (linked, b, u')) (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
+    {a b : stackOn! lm im} {u u' : V} {linked}
+    (ran : Stack.pull lm.mem im.mem upper a u = ok (linked, b, u')) (ready : Kept a.last_now a.link) : Kept b.last_now b.link := by
   rcases pull_drains ran with ⟨_, drained⟩ | ⟨rfl, -⟩
   · exact drain_link_up_keeps_link pulls drained ready
   · exact ready
 
 /-- After its pull the maintenance leaves Link and IP alone. -/
-theorem maintenance_now_pulls {a b : stackOn! lm R MB} {u u' : V} {changed}
-    (ran : Stack.poll_maintenance_now lm.mem upper a u = ok (changed, b, u')) :
-    ∃ linked pulled told, Stack.pull lm.mem upper a u = ok (linked, pulled, told) ∧ b.link = pulled.link ∧ b.ip = pulled.ip ∧
+theorem maintenance_now_pulls {a b : stackOn! lm im} {u u' : V} {changed}
+    (ran : Stack.poll_maintenance_now lm.mem im.mem upper a u = ok (changed, b, u')) :
+    ∃ linked pulled told, Stack.pull lm.mem im.mem upper a u = ok (linked, pulled, told) ∧ b.link = pulled.link ∧ b.ip = pulled.ip ∧
       b.last_now = pulled.last_now := by
   unfold Stack.poll_maintenance_now at ran
   obtain ⟨⟨_, s1, _⟩, pulled, ran⟩ := Library.bind_ok_inv ran
@@ -214,8 +215,8 @@ theorem maintenance_now_pulls {a b : stackOn! lm R MB} {u u' : V} {changed}
 /-- The maintenance every poll runs, with or without transports. -/
 theorem maintenance_now_keeps_link
     (pulls : ∀ {s now answer s'}, Kept now s → lm.takes.pull s now = ok (answer, s') → Kept now s')
-    {a b : stackOn! lm R MB} {u u' : V} {changed}
-    (ran : Stack.poll_maintenance_now lm.mem upper a u = ok (changed, b, u')) (ready : Kept a.last_now a.link) :
+    {a b : stackOn! lm im} {u u' : V} {changed}
+    (ran : Stack.poll_maintenance_now lm.mem im.mem upper a u = ok (changed, b, u')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   obtain ⟨_, _, _, pulled, link, -, clock⟩ := maintenance_now_pulls ran
   rw [link, clock]
@@ -227,9 +228,9 @@ variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The part of a poll that pulls runs the maintenance; the rest of it is above the stack. -/
-theorem pull_phase_maintained {s s' : ifaceOn! lm R MB} {ss after : Socks} {quiet : Bool}
-    (ran : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (quiet, s', after)) :
-    ∃ changed told, Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) s.stack ss = ok (changed, s'.stack, told) := by
+theorem pull_phase_maintained {s s' : ifaceOn! lm im} {ss after : Socks} {quiet : Bool}
+    (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (quiet, s', after)) :
+    ∃ changed told, Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) s.stack ss = ok (changed, s'.stack, told) := by
   unfold iface.InterfaceOf.pull_phase at ran
   obtain ⟨⟨changed, stack, _⟩, maintained, ran⟩ := Library.bind_ok_inv ran
   suffices same : s'.stack = stack from ⟨changed, _, same ▸ maintained⟩
@@ -243,22 +244,22 @@ theorem pull_phase_maintained {s s' : ifaceOn! lm R MB} {ss after : Socks} {quie
 
 theorem pull_phase_keeps_link
     (pulls : ∀ {s now answer s'}, Kept now s → lm.takes.pull s now = ok (answer, s') → Kept now s')
-    {s s' : ifaceOn! lm R MB} {ss after : Socks} {quiet : Bool}
-    (ran : iface.InterfaceOf.pull_phase lm.mem tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
+    {s s' : ifaceOn! lm im} {ss after : Socks} {quiet : Bool}
+    (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss = ok (quiet, s', after)) (ready : Kept s.stack.last_now s.stack.link) :
     Kept s'.stack.last_now s'.stack.link :=
   have ⟨_, _, maintained⟩ := pull_phase_maintained ran
   maintenance_now_keeps_link pulls maintained ready
 
-theorem acquiring_link {a b : stackOn! lm R MB} {active : Bool} (ran : Stack.set_acquiring4 lm.mem a active = ok b) :
+theorem acquiring_link {a b : stackOn! lm im} {active : Bool} (ran : Stack.set_acquiring4 lm.mem im.mem a active = ok b) :
     b.link = a.link := by
   unfold Stack.set_acquiring4 at ran
   split at ran <;> (pop ran; cases Library.ok_inj ran; rfl)
 
-private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring : Bool} {s next : ifaceOn! lm R MB}
+private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring : Bool} {s next : ifaceOn! lm im}
     {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
-    (ran : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem driver tcp udp s tick d before =
+    (ran : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) (ready : Kept s.stack.last_now s.stack.link) : Kept next.stack.last_now next.stack.link := by
-  have loop : ∀ {s0 : ifaceOn! lm R MB} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
+  have loop : ∀ {s0 : ifaceOn! lm im} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
       ReceiveLoopRun isIp acquiring driver tcp udp tick s0 d0 b0 rec0 res → Kept s0.stack.last_now s0.stack.link →
       Kept res.2.1.stack.last_now res.2.1.stack.link := by
     intro s0 d0 b0 rec0 res run
@@ -276,7 +277,7 @@ private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring :
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressPhaseKeep (fun (s : ifaceOn! lm R MB) _ => Kept s.stack.last_now s.stack.link)
+    EgressPhaseKeep (fun (s : ifaceOn! lm im) _ => Kept s.stack.last_now s.stack.link)
       isIp driver now tcp udp :=
   ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K.toLinkDrains⟩,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
@@ -296,9 +297,9 @@ theorem resume_keeps_link (K : LinkSends Kept) {isIp : Bool} {start out : State}
 variable {P : lm.State → Prop}
 
 /-- The settings and the clock, with which a poll begins. -/
-private theorem cfg_ready (K : LinkKeepsAll P) {s timed cfg : ifaceOn! lm R MB} {timestamp eff}
-    (advance : iface.InterfaceOf.advance_time lm.mem s timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok cfg)
+private theorem cfg_ready (K : LinkKeepsAll P) {s timed cfg : ifaceOn! lm im} {timestamp eff}
+    (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg)
     (ready : P s.stack.link) : P cfg.stack.link := by
   refine routes_due_keeps_link K routes ?_
   rw [advance_time_link advance]
@@ -306,7 +307,7 @@ private theorem cfg_ready (K : LinkKeepsAll P) {s timed cfg : ifaceOn! lm R MB} 
 
 /-- The public poll. -/
 theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
     P out.ifaceState.stack.link := by
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
@@ -328,7 +329,7 @@ theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : ti
     exact first
 
 theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
     P out.ifaceState.stack.link := by
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
@@ -344,7 +345,7 @@ theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timesta
 
 theorem poll_ingress_single_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
-    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
     P out.ifaceState.stack.link := by
   obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 run
@@ -368,8 +369,8 @@ theorem poll_ingress_single_keeps_link (K : LinkKeepsAll P) {start out : State} 
     · rw [acquiring_link leave]; exact got
     · cases Library.ok_inj leave; exact got
 
-theorem tell_ip_addrs_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm R MB}
-    {ss ss' : Socks} (run : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp before ss = ok (after, ss'))
+theorem tell_ip_addrs_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm im}
+    {ss ss' : Socks} (run : iface.InterfaceOf.tell_ip_addrs lm.mem im.mem tcp udp before ss = ok (after, ss'))
     (ready : P before.stack.link) : P after.stack.link := by
   obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran run
   exact pull_phase_keeps_link K.pull pull ready

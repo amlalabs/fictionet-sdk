@@ -6,6 +6,7 @@ import StackProofs.Effect.Stack.DrainNotice
 /-! What the stack's IP host reads when it checks an owed message. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost
 open IpLayerTop
 
@@ -13,10 +14,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What the stack's IP host has now. -/
-def ipAdmissionView (host : StackDifftest.StackHost R MB) : IpAdmissionView where
+def ipAdmissionView (host : StackDifftest.StackHost im) : IpAdmissionView where
   config := host.config
   addresses4 := host.v4.val.take host.v4_len.val
   addresses6 := ⟨host.v6.val.take host.v6_len.val, configuredCidrs host.six⟩
@@ -29,7 +30,7 @@ def ipAdmissionView (host : StackDifftest.StackHost R MB) : IpAdmissionView wher
   stored := host.now
 
 /-- The addresses the view has, by the host's own tables. -/
-theorem ipAdmissionView_addresses6 {host : StackDifftest.StackHost R MB} {e6 : Addresses6}
+theorem ipAdmissionView_addresses6 {host : StackDifftest.StackHost im} {e6 : Addresses6}
     (held : host.v6.to_slice.val.take host.v6_len.val = e6.held)
     (networks : e6.configured = configuredCidrs host.six) : (ipAdmissionView host).addresses6 = e6 :=
   congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice] using held) networks.symm

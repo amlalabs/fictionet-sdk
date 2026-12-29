@@ -11,6 +11,7 @@ translated, `Transports` is the TCP and the UDP layer a socket set holds, and
 `State` is the stack with these two. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -20,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackDriven
 
 /-- IP as the stack holds it. -/
-abbrev IpState (R MB : Usize) := StackEffect.StackIp R MB
+abbrev IpState (im : IpMemory) := StackEffect.StackIp im
 
 /-- UDP as a layer of calls (the translated `Takes`). -/
 abbrev udpTakes {UX UM UP UR UAD : Type}
@@ -33,13 +34,13 @@ structure Transports (M UX Bf Rn Rw Ow UM UP UR UAD : Type) where
   tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow
   udp : fictionet_layer_udp.Udp UX UM UP UR UAD
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- The stack and the transports above it. -/
-structure State (lm : _root_.Link.Calls.LinkMemory) (R MB : Usize) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
+structure State (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
   /-- The stack: link, IP and its own clock and configuration. -/
-  stack : stackOn! lm R MB
+  stack : stackOn! lm im
   up : Transports M UX Bf Rn Rw Ow UM UP UR UAD
 
 end StackDriven

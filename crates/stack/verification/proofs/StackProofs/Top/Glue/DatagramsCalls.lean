@@ -55,7 +55,7 @@ private theorem permitted {ss next : p.Sockets} {handle answer} {n : Usize} (tab
     | Ok => obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; exact kept
 
 private theorem bound {handle endpoint answer} {next : p.Sockets}
-    (ran : iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
+    (ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
     SendsKept udpMem before.sockets.udp.udp next.udp.udp := by
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   obtain ⟨_, copied, _, copy, bind, rfl⟩ := public_bind_of_run ran
@@ -212,8 +212,8 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
   | _ => exact (PublicCall.sends_kept _ alone id reached).putsOffNone
 
 /-- What holds of every datagram UDP put off does after a call on the sockets: a socket with a datagram still counts. -/
-theorem EachPutOff.public_call {Q : stackOn! p.link p.R p.MB → U64 → addresses.Address → addresses.Address → U8 → Prop}
-    {a : stackOn! p.link p.R p.MB} {next : PublicModel p} (call : PublicCall p before after) (alone : call.setsStack = false)
+theorem EachPutOff.public_call {Q : stackOn! p.link p.ip → U64 → addresses.Address → addresses.Address → U8 → Prop}
+    {a : stackOn! p.link p.ip} {next : PublicModel p} (call : PublicCall p before after) (alone : call.setsStack = false)
     (reached : PublicUdpReached p before.sockets m) (there : PublicUdpReached p after.sockets next)
     (put : EachPutOff p Q a before.sockets) : EachPutOff p Q a after.sockets := by
   intro t

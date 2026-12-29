@@ -20,6 +20,7 @@ import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 either, and `learn_neighbour4` ends one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop StackGlue.Poll
 
 set_option autoImplicit false
@@ -29,25 +30,25 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackAccept
 
 /-- The errors counted, the IPv4 settings, the Redirect in force and the reassemblies. -/
-def heldByIp {R MB : Usize} (ip : StackDriven.IpState R MB) := (ip.host.limit4, held4 ip.host, ip.reasm)
+def heldByIp {im : IpMemory} (ip : StackDriven.IpState im) := (ip.host.limit4, held4 ip.host, ip.reasm)
 
 /-- `ip'` has what `heldByIp` names from `ip`, and waits for nothing if `ip` did not. -/
-def LeavesIp {R MB : Usize} (ip ip' : StackDriven.IpState R MB) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept NoWait ip ip'
+def LeavesIp {im : IpMemory} (ip ip' : StackDriven.IpState im) : Prop := heldByIp ip' = heldByIp ip ∧ IpKept NoWait ip ip'
 
 variable {p : PublicProfile}
 
-private theorem same_leaves {R MB : Usize} {before after : stackOn! lm R MB} (same : after = before) : LeavesIp before.ip after.ip :=
+private theorem same_leaves {im : IpMemory} {before after : stackOn! lm im} (same : after = before) : LeavesIp before.ip after.ip :=
   same ▸ ⟨rfl, id⟩
 
 private theorem group_leaves {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+    {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
     (ran : call.run before.ifaceState.stack = ok (answer, next)) : LeavesIp before.ifaceState.stack.ip next.ip := by
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
   unfold MulticastKept at kept
   rw [kept]
   exact ⟨rfl, id⟩
 
-private theorem any_ip_leaves {before after : stackOn! p.link p.R p.MB} {any_ip : Bool} (ran : Stack.set_any_ip p.link.mem before any_ip = ok after) :
+private theorem any_ip_leaves {before after : stackOn! p.link p.ip} {any_ip : Bool} (ran : Stack.set_any_ip p.link.mem p.ip.mem before any_ip = ok after) :
     LeavesIp before.ip after.ip := by
   have limit := (stack_set_any_ip_six_fit ran).limit4_eq
   obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran

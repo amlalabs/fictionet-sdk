@@ -25,7 +25,7 @@ variable {p : PublicProfile}
 
 /-- The model after a configuration that left `applied` in force. -/
 def PublicModel.configured (m : PublicModel p) (applied : iface.Addressing) (target : U64)
-    (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) (owed : IpOwedPoint p.R p.MB) : PublicModel p :=
+    (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) (owed : IpOwedPoint p.ip) : PublicModel p :=
   { m with applied, linkTarget := target, linkLog := m.linkLog ++ link, ipLog := m.ipLog ++ ip, owed }
 
 /-- What a configuration shows: the events of Link, then those of IP. -/
@@ -44,7 +44,7 @@ theorem configurationSeen_reads (link : List LinkConfigEv) (ip : List IpNativeRo
     deviceLinkFrames, List.filterMap_append, List.filterMap_map]
 
 theorem PublicModel.configured_follows (m : PublicModel p) (applied : iface.Addressing) (target : U64)
-    (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) {owed : IpOwedPoint p.R p.MB} :
+    (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) {owed : IpOwedPoint p.ip} :
     m.Follows (configurationSeen link ip) (m.configured applied target link ip owed) := by
   obtain ⟨linkSteps, ipSteps, links, ips, tcpSteps, tcps, udpSteps, udps, ends, _⟩ :=
     configurationSeen_reads (p := p) link ip

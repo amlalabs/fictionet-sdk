@@ -45,6 +45,7 @@ import StackProofs.Lemmas.EffectSupport
 open Aeneas Aeneas.Std Result
 open fictionet_stack
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -52,14 +53,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackDifftest
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Whenever `link_due` caches `min(link.due, link.arp_due)` and `owed_up_len = 0`,
     any `Link.wake ≤ last_now` (whether from ND/DAD timers, ARP expiry via
     `arp_due`, or ready owed frames) and any expired RFC 4861 §7.2.2
     `Link.Nd.Host.NsSpacing` retransmission deadline makes
     `tx.Stack.needs_link_drain` return `ok true` — over every host config. -/
-theorem needs_link_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB)
+theorem needs_link_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hnow : s.link.now.val < U64.max) :
@@ -68,11 +69,11 @@ theorem needs_link_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB)
         m.mem
         s.link = ok w →
       w.val ≤ s.last_now.val →
-      tx.Stack.needs_link_drain m.mem s = ok true) ∧
+      tx.Stack.needs_link_drain m.mem im.mem s = ok true) ∧
     (∀ lastSent,
       s.link.due.val = lastSent + s.link.nd.retrans_ms.val →
       Link.Nd.Host.NsSpacing s.link.nd.retrans_ms.val [lastSent, s.last_now.val] →
-      tx.Stack.needs_link_drain m.mem s = ok true) := by
+      tx.Stack.needs_link_drain m.mem im.mem s = ok true) := by
   constructor
   · intro w hwake hdue
     have owes : s.link.owed_len > 0#usize ∨ s.last_now ≥ s.link_due := by
@@ -101,7 +102,7 @@ theorem needs_link_drain_complete_rfc {m : LinkMemory} (s : stackOn! m R MB)
     whether a frame is owed or `link_due` has come at `last_now`, and an
     expired RFC 4861 §7.2.2 `Link.Nd.Host.NsSpacing` retransmission deadline
     makes it return `ok true`, as without a deferral. -/
-theorem needs_link_drain_complete_rfc_deferred {m : LinkMemory} (s : stackOn! m R MB)
+theorem needs_link_drain_complete_rfc_deferred {m : LinkMemory} (s : stackOn! m im)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hdeferred : s.link.deferred = .At s.link.now) :
@@ -112,12 +113,12 @@ theorem needs_link_drain_complete_rfc_deferred {m : LinkMemory} (s : stackOn! m 
           w.val = min (s.link.now.val + 1) (U64.max - 1)) ∧
         (¬ (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.link.now.val) →
           w.val = s.link_due.val) ∧
-        (tx.Stack.needs_link_drain m.mem s = ok true ↔
+        (tx.Stack.needs_link_drain m.mem im.mem s = ok true ↔
           (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.last_now.val))) ∧
     (∀ lastSent,
       s.link.due.val = lastSent + s.link.nd.retrans_ms.val →
       Link.Nd.Host.NsSpacing s.link.nd.retrans_ms.val [lastSent, s.last_now.val] →
-      tx.Stack.needs_link_drain m.mem s = ok true) := by
+      tx.Stack.needs_link_drain m.mem im.mem s = ok true) := by
   refine ⟨?_, ?_⟩
   swap
   · intro lastSent hdue hsp
@@ -130,7 +131,7 @@ theorem needs_link_drain_complete_rfc_deferred {m : LinkMemory} (s : stackOn! m 
     unfold tx.Stack.needs_link_drain
     simp [hge]
   · obtain ⟨w, hw, run⟩ := LinkEffect.wake_effect m.mem s.link
-    have hdrain : tx.Stack.needs_link_drain m.mem s = ok true ↔
+    have hdrain : tx.Stack.needs_link_drain m.mem im.mem s = ok true ↔
         (s.link.owed_len > 0#usize ∨ s.link_due.val ≤ s.last_now.val) := by
       unfold tx.Stack.needs_link_drain
       simp only [Result.ok.injEq, Bool.or_eq_true, decide_eq_true_eq]
@@ -170,10 +171,10 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 
 namespace StackEffect.Tx
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem needs_link_drain_eq (self : stackOn! lm R MB) :
-    tx.Stack.needs_link_drain lm.mem self = (do
+theorem needs_link_drain_eq (self : stackOn! lm im) :
+    tx.Stack.needs_link_drain lm.mem im.mem self = (do
   ok ((self.link.owed_len > 0#usize) || (self.last_now >= self.link_due))
   ) := by
   rfl

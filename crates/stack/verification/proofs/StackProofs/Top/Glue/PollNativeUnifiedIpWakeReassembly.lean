@@ -8,6 +8,7 @@ passed. The reassemblies are those of any state the rules reach over IP's log: t
 (`ipNativeRoutedRuns_det`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines.Calls
@@ -17,15 +18,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
 
 /-- What IP answers for all it has to do (`Ip.wake`). -/
 theorem ipNativeUnifiedRel_wake_by_reassembly
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    ∃ w, (ipTakes R MB).LayerInst.wake s = ok w ∧
+    ∃ w, (ipTakes im).LayerInst.wake s = ok w ∧
       ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
         ∀ k r, (k, r) ∈ st.q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel

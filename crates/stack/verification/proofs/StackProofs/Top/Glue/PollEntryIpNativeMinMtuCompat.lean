@@ -13,6 +13,7 @@ import StackProofs.Top.Glue.PollConfiguredIpStart
    and `set_acquiring4_step` over `68..65535`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -24,7 +25,7 @@ namespace StackGlue.Poll
 
 section StrongToNativeAdapters
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Unconditional strong-to-native state adapter: every strict `IpEvolvedAt`
 (which implies `576 ≤ c₀.mtu.val`, hence `96 ≤ c₀.mtu.val`) embeds into
@@ -34,7 +35,7 @@ theorem IpEvolvedAt.toNative
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st where
@@ -55,7 +56,7 @@ strict `IpEvolvedRel` caller on `IpNativeEvolvedRel`. -/
 theorem IpEvolvedRel.toNative
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
@@ -65,7 +66,7 @@ theorem IpEvolvedRel.toNative
 theorem IpNativeEvolvedRel.toEvolved_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (h576 : 576 ≤ c₀.mtu.val) :
     IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h := by
@@ -77,7 +78,7 @@ strict `576+` relation (`IpEvolvedRel`) whenever `576 ≤ c₀.mtu.val`. -/
 theorem IpNativeEvolvedRel.iff_strict_of_ge_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (h576 : 576 ≤ c₀.mtu.val) :
     IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h ↔
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h :=
@@ -89,7 +90,7 @@ strict relation). -/
 theorem IpNativeEvolvedRel.device_mtu_floor_68
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     68 ≤ ip.host.config.mtu.val ∧ ip.host.config.mtu.val ≤ 65535 := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel
@@ -101,7 +102,7 @@ retains explicit `576 ≤ c₀.mtu.val` evidence rather than claiming 576 from `
 theorem IpNativeEvolvedRel.device_mtu_floor_of_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h)
     (h576 : 576 ≤ c₀.mtu.val) :
     576 ≤ ip.host.config.mtu.val := by
@@ -113,7 +114,7 @@ theorem IpNativeEvolvedRel.device_mtu_floor_of_576
 theorem IpNativeEvolvedRel.egressMtu
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     IpEgressMtu c₀.mtu ip := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel
@@ -122,7 +123,7 @@ theorem IpNativeEvolvedRel.egressMtu
 theorem IpNativeEvolvedRel.now_below_max
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     ip.host.now.val < U64.max := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel; exact atIp.inv.nowBelowMax
@@ -130,7 +131,7 @@ theorem IpNativeEvolvedRel.now_below_max
 theorem IpNativeEvolvedRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel; exact atIp.kept
@@ -138,7 +139,7 @@ theorem IpNativeEvolvedRel.kept
 theorem IpNativeEvolvedRel.clock
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
+    {ip : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor ip l h) :
     ip.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel; exact atIp.now_eq

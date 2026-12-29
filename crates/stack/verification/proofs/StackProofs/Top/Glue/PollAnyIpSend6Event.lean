@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollAnyIpSend6Arguments
 source among its own when the host only takes it in. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_interface_datagrams IpLayerWire IpLayerHost IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
@@ -13,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit}
 
 /-- The state of the relation holds the settings, addresses and routes of the configured host. -/
@@ -27,7 +28,7 @@ structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : L
   held : st.q.six.held = e6.held.map cidr6Of
 
 theorem IpNativeEvolvedAt.sendView {e4₀ g4 g6 six₀ ctor s l h}
-    (atSt : IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeEvolvedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st :=
   ⟨atSt.hostConfig_eq, by rw [atSt.cfgBase], atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq, atSt.inv.six.held⟩
 

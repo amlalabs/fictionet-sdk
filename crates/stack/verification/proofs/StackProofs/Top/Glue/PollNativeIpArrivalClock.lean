@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import IpLayer.Top.Arrive.LastRoute6
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_packets
 open Machines
@@ -17,14 +18,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- At the reached poll tick, native IP arrivals preserve the clock ceiling
 and keep the clock and the IPv6 cache ready while static routes are installed. -/
-theorem IpEgressClockReadyAt.of_arrive {tick : U64} {s next : StackDriven.IpState R MB}
+theorem IpEgressClockReadyAt.of_arrive {tick : U64} {s next : StackDriven.IpState im}
     {below : ToIp (Slice U8)} {answer}
     (ready : IpEgressClockReadyAt tick s) (bounded : tick.val < U64.max)
-    (ran : (ipTakes R MB).arrive s tick below = ok (answer, next)) :
+    (ran : (ipTakes im).arrive s tick below = ok (answer, next)) :
     IpEgressClockReadyAt tick next := by
   have timeEq := callTime_eq_val_of_lt_max bounded
   have routes := (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws ran)).settled

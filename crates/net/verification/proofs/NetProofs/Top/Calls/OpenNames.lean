@@ -20,7 +20,7 @@ namespace NetCalls
 theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.Into T NetAccept.ListenEnd}
     {«local» : T} {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {listener : fictionet_net.net.handles.TcpListener} (dev : p.D)
-    (ran : fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem into n «local» options = ok (.Ok listener, n')) :
+    (ran : fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (.Ok listener, n')) :
     ∃ h, listener.listening.row = some h ∧ TcpOpened n.sockets.tcp n'.sockets.tcp h := by
   obtain ⟨_, _, calls, made⟩ := listen_with (dev := dev) ran
   generalize after : stateOf n' dev = last at calls made
@@ -42,7 +42,7 @@ theorem connect_with_names {p : PublicProfile} {T S : Type}
     {into : core.convert.Into S NetAccept.LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
-    (ran : fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem intoRemote into n remote «local» options = ok (.Ok stream, n')) :
+    (ran : fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem p.ip.mem intoRemote into n remote «local» options = ok (.Ok stream, n')) :
     TcpOpened n.sockets.tcp n'.sockets.tcp stream.h := by
   obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
   generalize after : stateOf n' dev = last at calls made

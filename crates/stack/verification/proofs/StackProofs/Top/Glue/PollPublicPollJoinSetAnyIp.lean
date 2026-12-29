@@ -10,6 +10,7 @@ It is one event of IP's log and one native call. The stack copies IP's addresses
 again. Link, the transports and what passed between the layers stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Calls FictionetSpec.Ip.Host IpLayerTop
 
 set_option autoImplicit false
@@ -21,9 +22,9 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- `set_any_ip` ends with a copy of the settings from an IP state that stays. -/
-theorem set_any_ip_copies {R MB : Usize} {before out : stackOn! lm R MB} {on : Bool}
-    (run : Stack.set_any_ip lm.mem before on = ok out) :
-    ∃ last, Stack.copied lm.mem { before with ip := { before.ip with host := last } } = ok out := by
+theorem set_any_ip_copies {im : IpMemory} {before out : stackOn! lm im} {on : Bool}
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out) :
+    ∃ last, Stack.copied lm.mem im.mem { before with ip := { before.ip with host := last } } = ok out := by
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
   obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
@@ -32,10 +33,10 @@ theorem set_any_ip_copies {R MB : Usize} {before out : stackOn! lm R MB} {on : B
   exact ⟨last, run⟩
 
 /-- The relation the trace reads takes it as one event. -/
-theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Config}
+theorem ipNativeUnifiedRel_any_ip {im : IpMemory} {c₀ : fictionet_layer_ip.Config}
     {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv} {before out : stackOn! lm R MB} {on : Bool}
-    (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (run : Stack.set_any_ip lm.mem before on = ok out) :
+    {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv} {before out : stackOn! lm im} {on : Bool}
+    (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (run : Stack.set_any_ip lm.mem im.mem before on = ok out) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
         (l ++ [.evolved (.setting (.anyIp on (anyIpReadingOf before)))]) h ∧ AnyIpKept before out on := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := live
@@ -45,7 +46,7 @@ theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Conf
 
 /-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
-    {out : stackOn! p.link p.R p.MB} {on : Bool} (run : Stack.set_any_ip p.link.mem before.stack on = ok out) :
+    {out : stackOn! p.link p.ip} {on : Bool} (run : Stack.set_any_ip p.link.mem p.ip.mem before.stack on = ok out) :
     ∃ owed, IpCallsRan [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
         m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
@@ -101,7 +102,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
 
 /-- The stack shows one event of IP, the setting with what it read, and nothing else. -/
 theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : stackOn! p.link p.R p.MB} {on : Bool} (run : Stack.set_any_ip p.link.mem before.ifaceState.stack on = ok out) :
+    {out : stackOn! p.link p.ip} {on : Bool} (run : Stack.set_any_ip p.link.mem p.ip.mem before.ifaceState.stack on = ok out) :
     PublicStepValid p before (· = []) (· = [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
       before.ifaceState.stack)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧

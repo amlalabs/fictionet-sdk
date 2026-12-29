@@ -9,6 +9,7 @@ log IP finishes itself (`IpNativeUnifiedRel.finishes_of_recoverable`). So it kee
 duties, at the same times. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 open FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -30,12 +31,12 @@ theorem onTime_withAsked {E B U W D : Type} {rules : Machines.Rfc E B U W D} {as
   exact (withAsked_recoverable rules asked (l ++ es) t).mpr
     (itself (onTime ⟨ext, fun e inside => (own e inside).1, from_, finished⟩))
 
-variable {R MB : Usize} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {l es : List IpNativeRoutedEv} {h : List IpEv}
 
 /-- **The events of any call that leaves IP at `s` keep the deadlines of its duties wherever they keep those
 of its rules.** -/
-theorem ip_onTime_duties {s : StackDriven.IpState R MB} {t t' : Nat}
+theorem ip_onTime_duties {s : StackDriven.IpState im} {t t' : Nat}
     (after : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es) h)
     (onTime : OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t') :
     OnTime (withAsked (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) ipAsked) l es t t' :=

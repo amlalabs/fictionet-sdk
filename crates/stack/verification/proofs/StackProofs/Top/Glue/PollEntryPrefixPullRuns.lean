@@ -20,13 +20,14 @@ drains (`pull_reports`, `pull_all`), preserve `too_big`, and rule out
 `Pulled.Taken` from `Link.pull`. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 private abbrev tcpMem (tcp : sockets.TcpMemory TM TE B Runs Rows Owed) :=

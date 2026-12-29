@@ -75,7 +75,7 @@ private theorem read {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpR
         row.send_buffer.storage.slice.val.length = sizes.tcp.send_bytes.val ∧
         ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = 2 * (sizes.tcp.send_bytes.val / 17 + 2) := by
   obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨_, memory, -, new, start, on⟩ := started meets run
+  obtain ⟨_, _, memory, -, -, new, start, on⟩ := started meets run
   obtain ⟨was, is⟩ := with_ran run
   have shown := rows_shown start new (congrArg (·.rows) on.tcpRows) (by rw [on.cookieKey]; rfl)
   refine ⟨was, ?_⟩
@@ -113,19 +113,19 @@ theorem shortFlights_refuted : ¬ NewNetworkMeets shortFlights := by
 
 /-- The block for the link's IPv4 neighbours is lost, and the link stands on an empty table. -/
 def losesNeighbours : Makers.{1} :=
-  { calls with build := fun {_ G _ _ _ R MB} driver heap later b h g device now => do
+  { calls with build := fun {_ G _ _ _} driver heap later b h g device now => do
       let (answer, h, dev) ← native.build driver heap later b h g device now
       match answer with
       | .Ok net => ok (.Ok ({ net with iface := { net.iface with core := { net.iface.core with
           stack := { net.iface.core.stack with link := { net.iface.core.stack.link with
             neighbours := alloc.vec.Vec.new fictionet_layer_link.Neighbour } } } } } :
-            HeapNet _ G R MB), h, dev)
+            HeapNet _ G), h, dev)
       | .Err e => ok (.Err e, h, dev) }
 
 theorem losesNeighbours_refuted : ¬ NewNetworkMeets losesNeighbours := by
   intro meets
   obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
-  obtain ⟨link, _, new, -, start, on⟩ := started meets run
+  obtain ⟨link, _, _, new, -, -, start, on⟩ := started meets run
   have none_left : net.iface.core.stack.link.neighbours.val.length = 0 := by
     obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run
     cases was with

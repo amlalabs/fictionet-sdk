@@ -10,6 +10,7 @@ and sizes are written, every source queued is checked, and no datagram waits for
 entry leaves its row, and the report owed stays owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -19,13 +20,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
 /-- The copy of the interface's settings to UDP, on the state. The ordinary queue stays as it is. -/
-theorem PublicSourceState.copied {s : ifaceOn! lm R MB} {u checked : Udp UM U P Rows Addr} {addrs : Addr}
+theorem PublicSourceState.copied {s : ifaceOn! lm im} {u checked : Udp UM U P Rows Addr} {addrs : Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
@@ -52,7 +53,7 @@ theorem PublicSourceState.copied {s : ifaceOn! lm R MB} {u checked : Udp UM U P 
     st.synced storage _ _ (live := udpSyncLive s.stack slots) now rfl rfl rfl rfl reads installedOk checks⟩
 
 /-- One sync, on the state. The ordinary queue stays as it is. -/
-theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm R MB} {ss ss' : Sockets}
+theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Sockets}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
@@ -60,7 +61,7 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm R MB} {ss ss' : Soc
     {slots : Nat} (now : slots = (cfgWithLive c₀ q.live).slotCount)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok ss') :
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok ss') :
     (∃ addrs checked acquiring generation,
       SocketsSync tcp udp s ss ss' addrs checked acquiring generation ∧
       UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧

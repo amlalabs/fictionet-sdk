@@ -12,6 +12,7 @@ import UdpLayer.Top.Join.ReportPullResolution
 its evidence. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open StackHeadlineJoin StackIpTold StackIpLessons
 open StackEffect.Tx (ipMem)
@@ -55,24 +56,24 @@ structure LinkSilentAdvance {E₁ : Type}
   latest : r₁.latest es = (LinkEffect.advancedLink link0 targetMs).now.val
 
 /-- What is asked of IP, in the state `ip`, at the fixed device IP MTU `deviceMtu`. -/
-structure IpBundlePack (R MB : Usize) (ip : StackDriven.IpState R MB)
+structure IpBundlePack (im : IpMemory) (ip : StackDriven.IpState im)
     (deviceMtu : U32) (E₂ : Type) where
   r₂ : Rfc E₂ FictionetSpec.Ip.Host.Whole.Below FictionetSpec.Ip.Host.Whole.Up
     FictionetSpec.Ip.Host.Whole.FromTransport FictionetSpec.Ip.Host.Whole.Down
-  Rel₂ : StackDriven.IpState R MB → List E₂ → List PollIpEv → Prop
+  Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop
   start₂ : Rel₂ ip [] []
-  m₂ : MeetsRfc (ipTakes R MB) (StackIpLessons.ipApi (ipMem R MB)) r₂ RfcFormIpReading.ipReading
+  m₂ : MeetsRfc (ipTakes im) (StackIpLessons.ipApi (ipMem im)) r₂ RfcFormIpReading.ipReading
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack
     (pairBack TcpProtoSpec.HostCalls.tcpBack) Rel₂
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none
   expires₂ : IpExpireStep Rel₂
   deferredFor : ∀ {u u' l h now} (retry : layer.Retry),
-    (ipTakes R MB).LayerInst.deferred u now = ok u' → Rel₂ u' l h →
-    ∃ v, (ipTakes R MB).LayerInst.deferred_for u now retry = ok v ∧ Rel₂ v l h
+    (ipTakes im).LayerInst.deferred u now = ok u' → Rel₂ u' l h →
+    ∃ v, (ipTakes im).LayerInst.deferred_for u now retry = ok v ∧ Rel₂ v l h
   lowerProgress : ∀ {u l h}, Rel₂ u l h →
-    ∃ v, (ipTakes R MB).LayerInst.lower_progress u = ok v ∧ Rel₂ v l h
+    ∃ v, (ipTakes im).LayerInst.lower_progress u = ok v ∧ Rel₂ v l h
   takeFailedV6 : ∀ {u l h}, Rel₂ u l h →
-    ∃ o u', (ipTakes R MB).LayerInst.take_failed_v6 u = ok (o, u') ∧
+    ∃ o u', (ipTakes im).LayerInst.take_failed_v6 u = ok (o, u') ∧
       Rel₂ u' l (h ++ o.toList.map fun t => Ev.failedUp t.val)
   recordFailed : ∀ {u l h} (t : U128), Rel₂ u l h → Rel₂ u l (h ++ [.failed t.val])
   recordWaiting : ∀ {u l h now} (t : U128),

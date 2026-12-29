@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollActiveUdpSocketRetainedOps
 `UdpReadySendInput` names the row, its table entry and the source the datagram goes from. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 open scoped UdpLayerRfc
@@ -25,7 +26,7 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
 /-- What `UdpSockets.send_slice` reads before it queues anything. -/
 structure UdpReadySendInput (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpSocks)
-    {RS MS : Std.Usize} (st : stackOn! lm RS MS)
+    {im : IpMemory} (st : stackOn! lm im)
     (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (slot : Usize) (row : Socket U P) (entry : sockets.UdpEntry)
     (loc : addresses.Address) (sc : SourceCheck) : Prop where

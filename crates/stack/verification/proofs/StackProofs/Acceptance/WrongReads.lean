@@ -59,7 +59,7 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
       (_ : h.tag ≠ 0#u64) (calls : PublicTrace _ initial middle),
       ∀ {o s}, MadeAsAsked o start s → ∀ {x g r}, StepsOf (changed (replying say) _) calls x → Replay o s x g r →
         ∃ g₁ step r more n d seq, g = g₁.after o s step r more n ∧ Read s reply h g₁ step d seq := by
-  obtain ⟨_, middle, start, h, minted, dial, dev, reads⟩ :=
+  obtain ⟨_, middle, start, h, minted, dial, dev, long, reads⟩ :=
     dial_run sources ports ipv4Ids (onSyn reply) idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
@@ -120,7 +120,7 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
       rw [ite_eq_left good]; rfl
     · have limit : (g₀.after o s (replying say p) (r₀.and more₁) more₁ n₁).limit = g₀.limit := by
         simp only [Program.after, replying, callP, obliging, plain.poll]
-      rw [limit, k.limit, made_mtu made bare.medium]; decide
+      rw [limit, k.limit, made_mtu made long bare.medium]; decide
   · exact absurd rfl has
 
 def octetsOut (list : List U8) (short : list.length ≤ 44) : Slice U8 := Slice.from list (by scalar_tac)

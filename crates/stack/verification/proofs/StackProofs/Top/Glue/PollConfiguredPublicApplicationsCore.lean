@@ -15,6 +15,7 @@ Defines `IpNativeEmptyRoutes`, and shows which relation `configuredLinkRelForMed
 IPv6-capable Ethernet, IPv6-disabled Ethernet and bare IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend)
 open Machines Machines.Calls Machines.Storage
 open FictionetSpec.Ip.Host
@@ -32,16 +33,16 @@ namespace StackGlue.Poll
 
 section EmptyRouteIpOperations
 
-variable {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory}
 
 /-- Live empty-route predicate for an IP state (both IPv4 and IPv6 static route
 tables empty). -/
-def IpNativeEmptyRoutes (s : StackDriven.IpState R MB) : Prop :=
+def IpNativeEmptyRoutes (s : StackDriven.IpState im) : Prop :=
   liveRoutes4 s = [] ∧ liveRoutes6 s = []
 
 /-- An empty `liveRoutes4` slice implies `routes4_len = 0#usize` because the
 backed IPv4 route table has fixed capacity 8. -/
-theorem routes4_len_eq_zero_of_liveRoutes4_nil {s : StackDriven.IpState R MB}
+theorem routes4_len_eq_zero_of_liveRoutes4_nil {s : StackDriven.IpState im}
     (hEmpty : liveRoutes4 s = []) :
     s.host.routes4_len = 0#usize := by
   have hLen : s.host.routes4.val.length = 8 := s.host.routes4.property

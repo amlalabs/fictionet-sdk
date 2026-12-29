@@ -55,9 +55,9 @@ inductive PollFrames (start : p.State) (m : PublicModel p) (after : p.State) :
   | over {n : Nat} {s : p.State} {next : PublicModel p} (here : InPoll start m n s next)
       (synced : PublicSynced p s next) (ends : PollEnds s after) : PollFrames start m after n s next []
   | frame {n : Nat} {s : p.State} {next last : PublicModel p} {frame : Slice U8} {more : List (Slice U8)}
-      {stack : stackOn! p.link p.R p.MB} {set : p.Sockets} {dev : p.D} (here : InPoll start m n s next)
+      {stack : stackOn! p.link p.ip} {set : p.Sockets} {dev : p.D} (here : InPoll start m n s next)
       (synced : PublicSynced p s next)
-      (delivered : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set))
+      (delivered : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set))
       (rest : PollFrames start m after (n + 1) ⟨{ s.ifaceState with stack }, dev, set⟩ last more) :
       PollFrames start m after n s next (frame :: more)
 
@@ -179,8 +179,8 @@ private theorem InPoll.quiet {made} {extra : PublicModel p → Prop} (here : InP
 
 /-- The clock and the settings, with which every poll begins. -/
 private theorem InPoll.begun (reached : PublicReached p start m) {timestamp eff : time.Instant} {timed cfg : p.Iface}
-    (advance : iface.InterfaceOf.advance_time p.link.mem start.ifaceState timestamp = ok (eff, timed))
-    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
+    (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
+    (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     ∃ next, InPoll start m 0 ((start.withIface cfg).withSockets
       (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)) next := by
   obtain ⟨_, next, seen, _, ran, -⟩ := public_poll_clock_ran (public_poll_step_laws p) advance routes reached
@@ -195,20 +195,20 @@ private theorem InPoll.begun (reached : PublicReached p start m) {timestamp eff 
 
 private theorem InPoll.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets} (here : InPoll start m n s m₁)
     (synced : PublicSynced p s m₁)
-    (ran : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set)) :
+    (ran : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set)) :
     ∃ m', InPoll start m n ⟨next, s.dev, set⟩ m' ∧ PublicSynced p ⟨next, s.dev, set⟩ m' :=
   here.quiet (public_pull_phase_ran (public_poll_step_laws p) ran here.reached synced)
     ((pull_phase_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows p.storage.tcpEntries here.reached.lower.maxTime
       ran).1.numbers p.storage.tcpLayer)
     (pull_phase_keeps_context ran) (pull_phase_keeps_installed_routes p.tcp p.udp ran).2.2
 
-private theorem InPoll.acquiring {active : Bool} {next : stackOn! p.link p.R p.MB} (here : InPoll start m n s m₁)
-    (synced : PublicSynced p s m₁) (ran : Stack.set_acquiring4 p.link.mem s.ifaceState.stack active = ok next) :
+private theorem InPoll.acquiring {active : Bool} {next : stackOn! p.link p.ip} (here : InPoll start m n s m₁)
+    (synced : PublicSynced p s m₁) (ran : Stack.set_acquiring4 p.link.mem p.ip.mem s.ifaceState.stack active = ok next) :
     ∃ m', InPoll start m n (s.withStack next) m' ∧ PublicSynced p (s.withStack next) m' :=
   here.quiet (public_acquiring_ran (public_poll_step_laws p) ran here.reached synced)
 
 private theorem InPoll.prepare {active : Bool} {set : p.Sockets} (here : InPoll start m n s m₁)
-    (ran : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (active, set)) :
+    (ran : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (active, set)) :
     ∃ m', InPoll start m n (s.withSockets set) m' ∧ PublicSynced p (s.withSockets set) m' :=
   here.quiet (public_prepare_ran (public_poll_step_laws p) ran here.reached)
     ((prepare_sockets_bootstrap_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows ran).numbers p.storage.tcpLayer)
@@ -218,7 +218,7 @@ private theorem InPoll.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D}
     (ran : FirstSocketSync p.tcp p.udp cfg set synced) :
     ∃ m', InPoll start m n ⟨cfg, dev, synced⟩ m' ∧ PublicSynced p ⟨cfg, dev, synced⟩ m' := by
   have laws := public_poll_step_laws p
-  have moved {next : p.Sockets} (ran : iface.InterfaceOf.sync_sockets_slow p.link.mem p.tcp p.udp cfg set = ok next) :=
+  have moved {next : p.Sockets} (ran : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp cfg set = ok next) :=
     (sync_sockets_slow_tcp_polled (reads := 0#u64) p.storage.tcpLayer.rows ran).numbers p.storage.tcpLayer
   cases ran with
   | matched same => exact ⟨_, here, PublicPollAt.synced_of_settled here.reached (.inr same)⟩
@@ -263,24 +263,24 @@ private theorem PollEnds.after_step {mid : p.State} {now : time.Instant} {made} 
     | swept kept sweep same => exact .swept (one.trans kept) sweep same
 
 private theorem PollEnds.pull {quiet : Bool} {next : p.Iface} {set : p.Sockets}
-    (ran : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set))
+    (ran : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, next, set))
     (ends : PollEnds ⟨next, s.dev, set⟩ after) : PollEnds s after :=
   .after_step (now := s.ifaceState.now)
     (fun _ reached synced => .quiet (public_pull_phase_ran (public_poll_step_laws p) ran reached synced))
     (fun _ bound => (pull_phase_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries bound ran).1) ends
 
-private theorem PollEnds.acquiring {acquiring active : Bool} {next : stackOn! p.link p.R p.MB}
-    (ran : (if acquiring then Stack.set_acquiring4 p.link.mem s.ifaceState.stack active else ok s.ifaceState.stack) = ok next)
+private theorem PollEnds.acquiring {acquiring active : Bool} {next : stackOn! p.link p.ip}
+    (ran : (if acquiring then Stack.set_acquiring4 p.link.mem p.ip.mem s.ifaceState.stack active else ok s.ifaceState.stack) = ok next)
     (ends : PollEnds (s.withStack next) after) : PollEnds s after :=
   .after_step (now := s.ifaceState.now)
     (fun _ reached synced => .quiet (public_acquiring_if_ran (public_poll_step_laws p) ran reached synced))
     (fun _ _ => .refl _) ends
 
 /-- A frame that the poll delivers. -/
-private theorem InPoll.frame {now : time.Instant} {frame : Slice U8} {lent released : p.D} {stack : stackOn! p.link p.R p.MB}
+private theorem InPoll.frame {now : time.Instant} {frame : Slice U8} {lent released : p.D} {stack : stackOn! p.link p.ip}
     {set : p.Sockets} (here : InPoll start m n s m₁) (synced : PublicSynced p s m₁)
     (taken : p.driver.receive s.dev now = ok (some frame, lent))
-    (delivered : Stack.deliver_frame p.link.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set))
+    (delivered : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set))
     (given : p.driver.release lent = ok released) :
     ∃ next, InPoll start m (n + 1) ⟨{ s.ifaceState with stack }, released, set⟩ next ∧
       PublicSynced p ⟨{ s.ifaceState with stack }, released, set⟩ next := by
@@ -323,7 +323,7 @@ private theorem loop_frames {isIp acquiring marked : Bool} {now : time.Instant} 
 
 /-- `poll` and the frames it takes. -/
 private theorem poll_frames (reached : PublicReached p start m) {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, after.toTuple)) {frames : List (Slice U8)}
     (trace : ∃ input, pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input ∧
       RxDeviceTrace p.driver input.now start.dev frames input.state.dev) :

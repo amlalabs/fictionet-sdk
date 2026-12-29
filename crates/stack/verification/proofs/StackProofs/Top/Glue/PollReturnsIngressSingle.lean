@@ -19,7 +19,7 @@ variable {p : PublicProfile} {b : PublicBase p}
 private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D → Nat}
     (device : DeviceReceives p.driver Holds waiting) (premises : PollPremises p) (now : time.Instant)
     (acquiring active : Bool) {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ received next,
-      iface.ingress.InterfaceOf.receive_frame acquiring p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets active =
+      iface.ingress.InterfaceOf.receive_frame acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets active =
         ok (received, EgressState.toTuple next) ∧ PollLive b next := by
   obtain ⟨frame, lent, receive, _, more⟩ := device.receive now holds
   unfold iface.ingress.InterfaceOf.receive_frame
@@ -31,12 +31,12 @@ private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D →
   | some frame =>
     obtain ⟨released, release, _⟩ := more (by exact nofun)
     obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
-          let s1 ← Stack.set_acquiring4 p.link.mem s.ifaceState.stack active
-          let (s2, set) ← Stack.deliver_frame p.link.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
+          let s1 ← Stack.set_acquiring4 p.link.mem p.ip.mem s.ifaceState.stack active
+          let (s2, set) ← Stack.deliver_frame p.link.mem p.ip.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
             s.sockets frame
-          let s3 ← Stack.set_acquiring4 p.link.mem s2 false
+          let s3 ← Stack.set_acquiring4 p.link.mem p.ip.mem s2 false
           ok (s3, set)
-        else Stack.deliver_frame p.link.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
+        else Stack.deliver_frame p.link.mem p.ip.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
           s.sockets frame) = ok (stack, set) ∧
         PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
       cases acquiring with
@@ -56,10 +56,10 @@ private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D →
 /-- One frame, if the device has one, and the end of the poll. -/
 theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting)
     (premises : PollPremises p) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
-    (holds : Holds s.dev) : ∃ answer next, iface.ingress.InterfaceOf.socket_ingress acquiring p.link.mem p.driver p.tcp p.udp
+    (holds : Holds s.dev) : ∃ answer next, iface.ingress.InterfaceOf.socket_ingress acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp
       s.ifaceState now s.dev s.sockets = ok (answer, EgressState.toTuple next) := by
   obtain ⟨ready, active, first, live⟩ : ∃ ready active, (if acquiring then do
-        let (active, set) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp s.ifaceState s.sockets
+        let (active, set) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets
         ok (set, active)
       else ok (s.sockets, false)) = ok (ready, active) ∧ PollLive b (s.withSockets ready) := by
     cases acquiring with
@@ -84,7 +84,7 @@ theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicMo
     (premises : PollPremises p) (timestamp : time.Instant) :
     (PublicAsk.pollIngressSingle timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
-  change ∃ answer next, iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
+  change ∃ answer next, iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
   rw [poll_ingress_single_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]

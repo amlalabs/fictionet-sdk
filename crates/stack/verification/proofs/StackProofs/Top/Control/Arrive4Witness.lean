@@ -3,7 +3,6 @@ import StackProofs.Top.Control.Answered4Witness
 import StackProofs.Top.Control.Without6
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV4
-import StackProofs.Lemmas.StandardMessages
 
 /-! # A native IPv4 arrival on a new interface, and a step of one refused
 
@@ -12,6 +11,7 @@ packet that comes to it. And the rules take an Echo Reply sent to a stranger on
 the link, which is no step of an arrival. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip FictionetSpec.Ip.Host.Whole
 open fictionet_core fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost
 open Machines Machines.Calls
@@ -22,22 +22,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- A bare-IP interface with an MTU of 1500 is made. Any IPv4 packet that comes to it from some time on, and is
 not held, leaves a record of IP that reads the packet and in which every event is explained. -/
 theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
     (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (made_ : time.Instant) (p : Slice U8)
     (link : fictionet_interface_packets.LinkCast) :
-    ∃ (driver : device.Device Unit) (s : ifaceOn! _root_.Link.Calls.LinkMemory.owned R0 MB0) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
-      iface.InterfaceOf.new R0 MB0 _root_.Link.Calls.LinkMemory.owned.mem driver LinkLayerAcceptance.ownedArenas none sources ports ipv4Ids () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
+    ∃ (driver : device.Device Unit) (s : ifaceOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
+      iface.InterfaceOf.new _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem driver LinkLayerAcceptance.ownedArenas StackEffect.sampleIp none sources ports ipv4Ids 1500#usize () made_ = ok (some s, ()) ∧ from_ < U64.max ∧
       ∀ now : U64, from_ ≤ callTime now →
-        ∃ a s', (ipTakes R0 MB0).arrive s.stack.ip now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+        ∃ a s', (ipTakes IpMemory.owned).arrive s.stack.ip now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
           (a ≠ .Held → ∃ es xs st, ControlRun c₀ (ipEvolvedStart c₀ [] [] [] publicInitialSix ctor) es st ∧
             Kept (ipNativeRoutedRfc c₀ [] [] [] publicInitialSix) RfcFormIpReading.ipReading es xs ∧
             (xs = .below (.Packet (.Ipv4 p link)) :: answer a ∨ xs = [.offered (.Packet (.Ipv4 p link))])) := by
-  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room sources ports ipv4Ids made_
+  obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room StackEffect.sampleIp_room sources ports ipv4Ids made_
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources ports ipv4Ids () () made_ s made
   obtain ⟨c₀, ctor, rel⟩ : ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := ⟨_, _, rel⟩

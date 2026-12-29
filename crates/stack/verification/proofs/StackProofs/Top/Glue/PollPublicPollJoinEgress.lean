@@ -29,7 +29,7 @@ private theorem PublicInLoop.keep {isIp : Bool} {a b : p.State} {m next : Public
   ⟨by unfold PublicSynced; rw [sockets, base]; exact here.synced, by rw [base]; exact here.medium⟩
 
 /-- The turn of the lookups starts with the model of the state it started from. -/
-private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Sockets} {calls : List (IpCallAt p.R p.MB)}
+private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Sockets} {calls : List (IpCallAt p.ip)}
     {m next : PublicModel p} (at_ : PublicPollAt p start m) :
     PublicStepRow.Stands ⟨⟨.lookups ⟨start.ifaceState, start.sockets, face, set⟩, calls⟩, m, next⟩ where
   starts _ is_ := Option.some.inj is_ ▸ ⟨start.dev, at_⟩
@@ -38,7 +38,7 @@ private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Socket
   still := nofun
 
 /-- What the turn of the lookups calls IP with sends nothing and gives it no unit. -/
-private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List (IpCallAt p.R p.MB)}
+private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List (IpCallAt p.ip)}
     (listed : ended.ipCalls p.udp start = ok calls) : ∀ call ∈ calls, call.Idle := by
   intro call mem
   obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told listed
@@ -51,8 +51,8 @@ variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpId
 
 include laws
 
-private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.R p.MB}
-    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver s.stack now dev = ok (went, stack, dev'))
+private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip}
+    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev'))
     {m : PublicModel p} (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (here : PublicInLoop p isIp ⟨s, dev, set⟩ m) :
     ∃ calls, lowerStepCalls p.driver now s.stack dev = ok calls ∧
       PublicSent p now ⟨s, dev, set⟩ ⟨{ s with stack }, dev', set⟩ m (· = [lowerStep p ⟨s, dev, set⟩ stack calls])
@@ -73,7 +73,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
   rw [ipCallsOf_one]
   exact sent.1 _ (lowerStepCalls_sent made)
 
-private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p.R p.MB} {dev dev' : p.D} {set : p.Sockets}
+private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     {m : PublicModel p} (at_ : PublicPollAt p ⟨{ s with stack }, dev, set⟩ m)
     (here : PublicInLoop p isIp ⟨{ s with stack }, dev, set⟩ m) :
@@ -91,7 +91,7 @@ private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p
     exact .sent step made then_
 
 /-- A drain that goes on is ready for a turn. -/
-private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.R p.MB} {dev : p.D} {marked changed : Bool}
+private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.ip} {dev : p.D} {marked changed : Bool}
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent p now start ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ m
@@ -101,7 +101,7 @@ private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.R
     fun _ _ after here => ⟨here.synced, laws.drainReady at_.lower.ready at_.lower.maxTime run after, here.medium⟩
 
 private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
-    (clock : Stack.impl.last_now p.link.mem start.ifaceState.stack = ok tick)
+    (clock : Stack.impl.last_now p.link.mem p.ip.mem start.ifaceState.stack = ok tick)
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all p.udp start.sockets.udp tick = ok (handed, next)) {m : PublicModel p}
     (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) {e : PublicModel p → Prop}
     (keeps : ∀ next', next'.base = m.base → PublicPollAt p (start.withUdp next) next' →
@@ -147,8 +147,8 @@ private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullA
   · exact .quiet (PublicPollMade.tells (.still at_ here) fun _ => trivial)
   · exact pulled_sent laws pulled at_ here
 
-private theorem expire_sent {start : p.State} {ip : StackEffect.StackIp p.R p.MB}
-    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) start.ifaceState.stack.ip
+private theorem expire_sent {start : p.State} {ip : StackEffect.StackIp p.ip}
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) start.ifaceState.stack.ip
       start.ifaceState.stack.last_now = ok ip) {m : PublicModel p}
     (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent p now start (start.withIp ip) m
@@ -206,7 +206,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
     have stopped : PublicSent p now start ⟨iface1, dev1, sockets1⟩ m (TurnSteps p isIp now due waits prior clockedState)
         (PublicInLoop p isIp ⟨iface1, dev1, sockets1⟩) :=
       afterTurn.weaken (fun _ h => h) fun _ _ _ h => h.inLoop
-    have alone (no : went ≠ .Retry) (steps : List (IpStepMade p.R p.MB p.TransportTurn))
+    have alone (no : went ≠ .Retry) (steps : List (IpStepMade p.ip p.TransportTurn))
         (made : TurnSteps p isIp now due waits prior clockedState steps) :
         RoundSteps p isIp udpEmpty tcpIdle now start prior steps := by
       have whole := RoundSteps.turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made (lower := [])
@@ -216,7 +216,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
     | Sent => cases Library.ok_inj run; exact (afterTurn.map (alone (by exact nofun))).tells .inl
     | Full | Nothing => cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
     | Retry =>
-      have joined (x y : List (IpStepMade p.R p.MB p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
+      have joined (x y : List (IpStepMade p.ip p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
           (low : LowerSteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
         .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun _ => low, fun no => (no rfl).elim⟩
       obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
@@ -251,7 +251,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
             y = [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) (fun _ _ at_ here => ?_) fun x _ made ⟨calls, listed, same⟩ => ⟨x, calls, made, listed, by rw [same]⟩
           obtain ⟨calls, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
           exact ran.map fun _ h => ⟨calls, made, h⟩
-        have whole (x y : List (IpStepMade p.R p.MB p.TransportTurn)) : (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
+        have whole (x y : List (IpStepMade p.ip p.TransportTurn)) : (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
               lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ x = t ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) →
             LowerSteps p now ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ y → RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
           rintro ⟨t, calls, made, listed, rfl⟩ rest
@@ -325,7 +325,7 @@ private theorem resume_sent {start out : p.State} (run : ResumeRun p.driver now 
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := True) p now start out m (ResumeSteps p isIp now start) (PublicInLoop p isIp out) := by
   have pulled_sent {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : Bool}
-      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
+      (pulled : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set))
       {m : PublicModel p} (at_ : PublicPollAt p s m) (here : PublicInLoop p isIp s m) :
       PublicSent p now s ⟨face, s.dev, set⟩ m (PullSteps p s.ifaceState.stack s.sockets)
         (PublicInLoop p isIp ⟨face, s.dev, set⟩) :=

@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollReturnsLowerPrepare
 The room may be longer than the frame. What is written back has the length of the room. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackDriven.Prepare (ipTakes)
 
@@ -14,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- A range opened, and the length kept by any write of its own length. -/
 private theorem opens (out : Slice U8) {start stop : Usize} (ordered : start.val ≤ stop.val) (fits : stop.val ≤ out.length) :
@@ -54,14 +55,14 @@ private theorem pads (out : Slice U8) {total least : Usize} (ordered : total.val
     exact ⟨back z, by simp only [run, Std.bind_ok, uncurry_apply_pair, filled], keeps z⟩
   · exact ⟨out, rfl, rfl⟩
 
-private theorem due_run (s : stackOn! lm R MB) : ∃ s', Stack.sync_link_due lm.mem s = ok s' := by
+private theorem due_run (s : stackOn! lm im) : ∃ s', Stack.sync_link_due lm.mem im.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
 
 /-- Link's own frame. -/
-theorem emit_link_returns {s : stackOn! lm R MB} {len : Usize} {room : Slice U8} (enough : len.val ≤ room.length)
+theorem emit_link_returns {s : stackOn! lm im} {len : Usize} {room : Slice U8} (enough : len.val ≤ room.length)
     (writes : ∀ out : Slice U8, out.length = len.val → ∃ link wire,
       lm.takes.LayerInst.emit s.link s.last_now out = ok (link, wire)) :
-    ∃ out bytes, tx.Stack.emit_lower lm.mem s (.Link { len, frame_len := len }) room = ok (out, bytes) ∧
+    ∃ out bytes, tx.Stack.emit_lower lm.mem im.mem s (.Link { len, frame_len := len }) room = ok (out, bytes) ∧
       bytes.length = room.length := by
   have fits : len ≤ room.len := enough
   obtain ⟨body, back, opened, size, keeps⟩ := opens_front room enough
@@ -69,7 +70,7 @@ theorem emit_link_returns {s : stackOn! lm R MB} {len : Usize} {room : Slice U8}
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
     lm.mem
     s.link s.last_now body = _ at emitted
-  obtain ⟨ip, progress⟩ := IpLayerTop.lower_progress_returns (StackEffect.Tx.ipMem R MB) s.ip
+  obtain ⟨ip, progress⟩ := IpLayerTop.lower_progress_returns (StackEffect.Tx.ipMem im) s.ip
   obtain ⟨out, due⟩ := due_run { s with link, ip }
   refine ⟨out, back wire, ?_, keeps wire⟩
   unfold tx.Stack.emit_lower tx.Stack.emit_link
@@ -77,21 +78,21 @@ theorem emit_link_returns {s : stackOn! lm R MB} {len : Usize} {room : Slice U8}
     uncurry_apply_pair, emitted, progress, due]
 
 /-- IP's packet with Link's header, and zeros behind a short frame. -/
-theorem emit_ip_returns {s : stackOn! lm R MB} {plan : tx.IpOnlyPlan} {room : Slice U8}
+theorem emit_ip_returns {s : stackOn! lm im} {plan : tx.IpOnlyPlan} {room : Slice U8}
     (ordered : plan.link_len.val ≤ plan.total.val) (fits : plan.total.val ≤ plan.frame_len.val)
     (enough : plan.frame_len.val ≤ room.length)
     (writes : ∀ out : Slice U8, out.length = plan.total.val - plan.link_len.val → ∃ ip packet,
-      (ipTakes R MB).LayerInst.emit s.ip s.last_now out = ok (ip, packet))
+      (ipTakes im).LayerInst.emit s.ip s.last_now out = ok (ip, packet))
     (wraps : ∀ out : Slice U8, out.length = plan.total.val → ∃ link wire,
       lm.takes.LayerInst.wrap s.link s.last_now plan.request out = ok (link, wire)) :
-    ∃ out bytes, tx.Stack.emit_lower lm.mem s (.Ip plan) room = ok (out, bytes) ∧ bytes.length = room.length := by
+    ∃ out bytes, tx.Stack.emit_lower lm.mem im.mem s (.Ip plan) room = ok (out, bytes) ∧ bytes.length = room.length := by
   have g₁ : plan.link_len ≤ plan.total := ordered
   have g₂ : plan.total ≤ plan.frame_len := fits
   have g₃ : plan.frame_len ≤ room.len := enough
   obtain ⟨body, back₁, open₁, size₁, keeps₁⟩ := opens room ordered (fits.trans enough)
   obtain ⟨ip, packet, emitted⟩ := writes body size₁
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+    (im.mem)
     s.ip s.last_now body = _ at emitted
   obtain ⟨framed, back₂, open₂, size₂, keeps₂⟩ := opens_front (back₁ packet) (stop := plan.total)
     (by rw [keeps₁]; exact fits.trans enough)

@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 /-! The exact transport route event appended to the returned native IP history. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerQueue IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -15,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The transport send and its age readback are the literal two events in the
 same appended IP history. The boundary call history reads the same request,
@@ -23,7 +24,7 @@ payload, and wrapped frame. -/
 def NativeTransportWrapSuffix
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s s' : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s s' : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) (hd : layer.Header (Frame U32)) (now : U64)
     (out out' : Slice U8) : Prop :=
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -41,14 +42,14 @@ private theorem transport_wrap_v4_suffix
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (destination : rq.destination = .V4 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    ∃ s' out', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out', (ipLayer im).wrap s now rq out = ok (s', out') ∧
       NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨selected, s', out', dg, actual, wroteLen, suffix, clock, _,
@@ -122,14 +123,14 @@ private theorem transport_wrap_v6_suffix
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    ∃ s' out', (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+    ∃ s' out', (ipLayer im).wrap s now rq out = ok (s', out') ∧
       NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨selected, s', out', actual, wroteLen, suffix, clock, _, redirect, ident, inv, wrapStep⟩ :=
@@ -198,13 +199,13 @@ private theorem transport_wrap_v6_suffix
 request-indexed transport event and the corresponding native age event. -/
 theorem IpNativeUnifiedRel.transport_wrap_suffix
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (live : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (live : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
-    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState R MB}
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
+    {now : U64} {out out' : Slice U8} {s' : StackDriven.IpState im}
     (v6Ready : ∀ da, rq.destination = .V6 da → s.host.now.val ≤ callTime now)
     (size : out.length = hd.requested.bytes.val)
-    (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
+    (actual : (ipLayer im).wrap s now rq out = ok (s', out')) :
     NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   obtain ⟨_, _, _, _, atSt⟩ := live.at_live_routes rfl
   cases destination : rq.destination with
@@ -223,7 +224,7 @@ Combining this with `transport_wrap_suffix` gives the native route before
 the matching transport wrap, including its exact static-route decision. -/
 theorem IpNativeUnifiedRel.transport_route_of_append
     {c₀ e4₀ g4 g6 six₀ ctor s l h event tail}
-    (reached : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s (l ++ event :: tail) h) :
+    (reached : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s (l ++ event :: tail) h) :
     ∃ before after,
       Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l before ∧
       IpNativeRoutedStep c₀ before event after ∧

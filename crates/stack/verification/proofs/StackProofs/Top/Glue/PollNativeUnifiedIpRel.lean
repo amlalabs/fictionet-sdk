@@ -18,6 +18,7 @@ import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerSix IpLayerReassemble
 open IpLayerV6
@@ -35,7 +36,7 @@ namespace StackGlue.Poll
 
 section UnifiedRelation
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeRoutedInv`, IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
@@ -48,7 +49,7 @@ structure IpNativeUnifiedAt
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
@@ -77,7 +78,7 @@ macro_rules
 def IpNativeUnifiedRel
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
 /-- The limit on the rate of IPv4 errors is the same after a call of IP among the hypotheses. -/
@@ -93,30 +94,30 @@ macro "keeps_limit4" : tactic =>
 /-- A call that leaves the limit on the rate of IPv4 errors, and owes none for a refused datagram,
 keeps the count. -/
 theorem IpNativeUnifiedAt.errors_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (limit4 : s'.host.limit4 = s.host.limit4 := by keeps_limit4) (quiet4 : errorTimes4 es = [] := by rfl) :
     ErrorsCounted s'.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
   errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
 
 /-- A call that brings no Redirect in force keeps `noRedirect`. -/
 theorem IpNativeUnifiedAt.noRedirect_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState R MB}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (keeps : redirOf s.host = none → redirOf s'.host = none := by exact id) :
     (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → redirOf s'.host = none :=
   fun plain => keeps (atSt.noRedirect fun ev member => plain ev (List.mem_append_left _ member))
 
 theorem IpNativeUnifiedAt.runsInit
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
   atSt.runs.runsAny
 
 /-- With no Redirect taken, all that its next events need. -/
 theorem IpNativeUnifiedAt.defaultHops
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (plain : ∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) : DefaultHops4 c₀ l st where
   stored := ipNativeRoutedRuns_stored atSt.runsInit plain
   routes := atSt.inv.paths.default4 atSt.noStale4 (atSt.noRedirect plain) atSt.routes4Eq
@@ -126,7 +127,7 @@ theorem IpNativeUnifiedAt.defaultHops
 /-- Events that make no IPv4 message keep `hops`. -/
 theorem IpNativeUnifiedAt.hops_after
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {st' : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (still : es.any (·.touchesHops4) = false := by rfl) :
     (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) st' :=
@@ -134,7 +135,7 @@ theorem IpNativeUnifiedAt.hops_after
 
 theorem IpNativeUnifiedAt.hops_step
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st ev} {st' : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (step : IpNativeRoutedStep c₀ st ev st') (still : [ev].any (·.touchesHops4) = false := by rfl) :
     (∀ x ∈ l ++ [ev], IpLayerTop.TakesNoRedirect c₀ x) → OwedHops4 c₀ (l ++ [ev]) st' :=
   atSt.hops_after (.snoc (log := []) (.nil rfl) step) still
@@ -142,7 +143,7 @@ theorem IpNativeUnifiedAt.hops_step
 /-- No event is later than the clock IP checks its messages at. -/
 theorem IpNativeUnifiedAt.time_le
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {later : U64}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     ∀ ev ∈ l, ∀ time, ipNativeRoutedTime c₀ ev = some time → time ≤ (core.cmp.impls.OrdU64.max later s.host.now).val :=
   fun ev member time when => by
     have := le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, when⟩
@@ -151,7 +152,7 @@ theorem IpNativeUnifiedAt.time_le
 
 theorem IpNativeUnifiedAt.hostConfig_eq
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
@@ -161,13 +162,13 @@ theorem IpNativeUnifiedAt.hostConfig_eq
 
 theorem IpNativeUnifiedAt.mtu_eq_base
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     c.mtu = c₀.mtu := by
   rw [atSt.cfgBase]
 
 theorem IpNativeUnifiedAt.floor
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     68 ≤ c₀.mtu.val := by
   rw [← atSt.mtu_eq_base]
   exact (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).1
@@ -175,8 +176,8 @@ theorem IpNativeUnifiedAt.floor
 /-- The events between two related states, all at the time `t`, are on time. -/
 theorem IpNativeUnifiedAt.onTime
     {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t}
-    (before : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (after : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t :=
   ipNativeRouted_onTime_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
@@ -185,8 +186,8 @@ theorem IpNativeUnifiedAt.onTime
 /-- The same at every later time, when the reassembly table is as it was. -/
 theorem IpNativeUnifiedAt.onTime_from
     {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t t'}
-    (before : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (after : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (kept : st'.q.reasm = st.q.reasm) (later : t ≤ t') :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t' t' :=
   ipNativeRouted_onTime_from_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
@@ -194,7 +195,7 @@ theorem IpNativeUnifiedAt.onTime_from
 
 /-- IP's MTU at every related state is the one it was made with. -/
 theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.config.mtu = c₀.mtu := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   exact (congrArg Config.mtu atSt.inv.cfgEq).trans atSt.mtu_eq_base
@@ -202,7 +203,7 @@ theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
 /-- An event of the unchanged rules is a step of the relation's state. -/
 theorem IpNativeUnifiedAt.step_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
@@ -214,7 +215,7 @@ theorem IpNativeUnifiedAt.step_normal
 
 theorem IpNativeUnifiedAt.snoc_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {ev : Whole.Ev} {q' : Whole.State} {i : Whole.Ids4}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (ids : IpLayerId4.IdsStep c₀ st.q (IpLayerId4.hostIds s.host) ev q' i)
@@ -225,7 +226,7 @@ theorem IpNativeUnifiedAt.snoc_normal
 
 theorem IpNativeUnifiedRel.kept
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.kept
 
@@ -233,11 +234,11 @@ theorem IpNativeUnifiedRel.kept
 IP's wake is later than `t`, IP waits at `t` with the first one it owes, or was told to wait and not for which hop. -/
 theorem IpNativeUnifiedRel.controlled
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
     ∃ st, StackAccept.ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st ∧
       ∀ f more t wake, st.q.owed = f :: more →
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem R MB) s = ok wake →
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem im) s = ok wake →
         t < wake → PutOff s t f.nextHop ∨ PutOffUnnamed s := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
   exact ⟨st, (atSt.control covered).control, fun _ _ _ _ first run later =>
@@ -246,7 +247,7 @@ theorem IpNativeUnifiedRel.controlled
 /-- Every packet a record of covered events left alone is one the text lets IP leave. -/
 theorem IpNativeUnifiedRel.left_only
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
     StackAccept.LeftOnly (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (StackAccept.IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)) l h := by
@@ -255,27 +256,27 @@ theorem IpNativeUnifiedRel.left_only
 
 /-- IP has places for four addresses and eight routes of each family. -/
 theorem IpNativeUnifiedRel.table_limits {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     tableLimits s.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact atSt.places.1
 
 theorem IpNativeUnifiedRel.egressMtu
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpEgressMtu c₀.mtu s := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact .of_nativeInv atSt.inv ((congrArg Config.mtu atSt.inv.cfgEq).trans atSt.mtu_eq_base)
 
 theorem IpNativeUnifiedRel.now_below_max
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     s.host.now.val < U64.max := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.inv.nowBelowMax
 
 theorem IpNativeUnifiedRel.clock
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {now : U64} (hLe : s.host.now.val ≤ callTime now) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
@@ -285,14 +286,14 @@ theorem IpNativeUnifiedRel.clock
 
 theorem IpNativeUnifiedRel.device_mtu_floor_68
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     68 ≤ s.host.config.mtu.val := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact atSt.inv.nativeBounds.mtuGe
 
 theorem IpNativeUnifiedRel.v6_transport_from_below
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {protocol : U8} {datagram : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport protocol datagram))) : IpEv) ∈ h)
     {a b : U128} (endpoint : datagram.endpoints = .V6 a b) :
@@ -300,9 +301,9 @@ theorem IpNativeUnifiedRel.v6_transport_from_below
   ipNativeRouted_kept_v6_transport_from_below rel.kept handed endpoint
 
 theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
-    {c₀ e4₀ g4 g6 six₀ ctor} {source copied : stackOn! lm R MB} {l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor source.ip l h)
-    (hCopy : Stack.copied lm.mem source = ok copied) :
+    {c₀ e4₀ g4 g6 six₀ ctor} {source copied : stackOn! lm im} {l h}
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor source.ip l h)
+    (hCopy : Stack.copied lm.mem im.mem source = ok copied) :
     StackUdpSourcesValid copied := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   have inv := atSt.inv
@@ -318,8 +319,8 @@ theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
     (by simpa only [liveAddrs6, take6'] using fun e he => (inv.cfgOk.addrs6_ok e he).2.1) hCopy
 
 theorem IpNativeUnifiedRel.at_live_routes
-    {c₀ e4₀ g4 g6 six₀ ctor} {ip₁ ip₂ : StackDriven.IpState R MB} {l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor ip₁ l h)
+    {c₀ e4₀ g4 g6 six₀ ctor} {ip₁ ip₂ : StackDriven.IpState im} {l h}
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor ip₁ l h)
     (hEq : ip₁ = ip₂) :
     ∃ c e4 e6 st,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 (triedRoutes4 ip₂) (triedRoutes6 ip₂) ip₁ l h st := by
@@ -333,8 +334,8 @@ across the full `68..65535` MTU range. -/
 theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧ 68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
       max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
@@ -387,7 +388,7 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
 theorem ipNativeUnifiedBoundaryWitness
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop} :
-    IpBoundaryWitness R MB (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) := by
+    IpBoundaryWitness im (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) := by
   apply IpBoundaryWitness.of_owes_and_fields
   · rintro _ _ _ ⟨_, _, _, _, _, _, atIp⟩
     exact ⟨_, atIp.inv.owed⟩

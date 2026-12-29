@@ -27,9 +27,9 @@ structure CarriesUnit (medium : fictionet_layer_link.Medium) (request : IpSend U
   packet : ∃ packet n, packetIn medium frame = packet ++ List.replicate n 0#u8 ∧ PacketOf request octets packet
 
 /-- The next hop is of the family of the destination. -/
-private theorem hop_family {ip : StackDriven.IpState p.R p.MB} {request : IpSend U32 Unit}
+private theorem hop_family {ip : StackDriven.IpState p.ip} {request : IpSend U32 Unit}
     {head : layer.Header (fictionet_interface_packets.Frame U32)}
-    (ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.R p.MB) ip.host request = ok (.Now head)) :
+    (ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.ip) ip.host request = ok (.Now head)) :
     isV6 head.requested.next_hop = isV6 request.destination := by
   cases to_ : request.destination with
   | V4 =>
@@ -54,10 +54,10 @@ theorem word_be (n : U16) : word (core.num.U16.to_be_bytes n).val 0 = n.val := b
   scalar_tac
 
 /-- The frame that Link made of the packet for `request` carries it. -/
-theorem _root_.StackGlue.Poll.FrameOf.carries {s s' : stackOn! p.link p.R p.MB} {request : IpSend U32 Unit}
+theorem _root_.StackGlue.Poll.FrameOf.carries {s s' : stackOn! p.link p.ip} {request : IpSend U32 Unit}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} {octets packet frame : List U8}
     (framed : FrameOf s s' head.requested packet (isIpMediumBool s.link.medium) frame)
-    (ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.R p.MB) s.ip.host request = ok (.Now head))
+    (ready : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.ip) s.ip.host request = ok (.Now head))
     (holds : PacketOf request octets packet) : CarriesUnit s.link.medium request octets frame := by
   have family := hop_family ready
   cases medium : s.link.medium <;> rw [medium] at framed <;> cases framed

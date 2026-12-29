@@ -10,6 +10,7 @@ import IpLayer.Top.Admission.Takes
 their places, which `IpTablesRead` says. `unheld_returns`: so does the native `unheld`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerRfc
 
 set_option autoImplicit false
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem holds_source_returns {st : stackOn! lm R MB} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
-    ∃ b, Stack.holds_source lm.mem st loc = ok b := by
+theorem holds_source_returns {st : stackOn! lm im} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
+    ∃ b, Stack.holds_source lm.mem im.mem st loc = ok b := by
   have view := ipAdmissionView_reads st.ip.host reads.bounds.v4Len reads.bounds.v6Len
   have zeros := UdpLayerTop.holds_returns
     (fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList
@@ -33,8 +34,8 @@ theorem holds_source_returns {st : stackOn! lm R MB} (reads : IpTablesRead st.ip
   cases loc <;> simp only [lift, Std.bind_ok, view.holds4_run, view.holds6_run, hr] <;> split <;> exact ⟨_, rfl⟩
 
 /-- The send check returns while IP's tables read. -/
-theorem unheld_returns {st : stackOn! lm R MB} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
-    ∃ u, sockets.udp_calls.unheld lm.mem st loc = ok u :=
+theorem unheld_returns {st : stackOn! lm im} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
+    ∃ u, sockets.udp_calls.unheld lm.mem im.mem st loc = ok u :=
   unheld_returns_of_holds (holds_source_returns reads loc).choose_spec
 
 end StackGlue.Poll

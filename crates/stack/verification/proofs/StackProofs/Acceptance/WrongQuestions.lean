@@ -53,7 +53,7 @@ theorem add_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSo
       (_ : h.tag ≠ 0#u64) (add : PublicCall _ initial added), shownBy add = .tcpAdd (.Ok h) := by
   obtain ⟨i, ss, old, run, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
+  obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
     old.now rfl
   obtain ⟨added, add⟩ := run.adds
   exact ⟨_, _, onNet old idle none made, run.server, run.mintedServer,
@@ -98,7 +98,7 @@ theorem hidesAddresses_refuted (sources : fictionet_layer_link.Sources) (ports :
     ¬ MeetsRfc (saying hidesAddresses) := by
   intro meets
   obtain ⟨_, _, start, _⟩ := add_run sources ports ipv4Ids
-  obtain ⟨_, _, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨_, _, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.setIpAddrs _ _ _ _ ran) (.nil _)) .readIpAddrs trivial
   obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
     two_calls meets start (.setIpAddrs _ _ _ _ ran) (.readIpAddrs _ ran')
@@ -155,7 +155,7 @@ theorem forgetsNagle_refuted (sources : fictionet_layer_link.Sources) (ports : e
 theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed fun step => { step with call := neverWakes (obliging step.call) }) := by
   intro meets
-  obtain ⟨_, _, start, h, _, dial, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, _, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨due, next, ran⟩ := public_net_calls_return start dial (.pollDelay ⟨0#i64⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.pollDelay ⟨0#i64⟩ due next ran) (.nil _)))

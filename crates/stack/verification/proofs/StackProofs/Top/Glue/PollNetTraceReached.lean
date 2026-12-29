@@ -24,6 +24,7 @@ Each part reads only the native fields it names, so a call that leaves those fie
 alone keeps the part (`PollNetTraceFrame`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
 open StackHeadlineJoin (ipUpRouted)
@@ -39,11 +40,11 @@ variable {p : PublicProfile}
 
 /-- The stack with no receive limit. The Link relation is of the link as it reads a frame
 within the limit; a longer one never reaches its decoder. -/
-abbrev unlimitedStack {R MB : Usize} (s : stackOn! lm R MB) : stackOn! lm R MB :=
+abbrev unlimitedStack {im : IpMemory} (s : stackOn! lm im) : stackOn! lm im :=
   { s with link := { s.link with receive_limit := core.num.Usize.MAX } }
 
 /-- The IP layer at `point` is `ip`. -/
-structure PublicOwedAt (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv) (point : IpOwedPoint p.R p.MB) :
+structure PublicOwedAt (ip : StackDriven.IpState p.ip) (l : List IpNativeRoutedEv) (point : IpOwedPoint p.ip) :
     Prop where
   layer : point.ip = ip
 

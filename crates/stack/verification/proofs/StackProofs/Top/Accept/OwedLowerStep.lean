@@ -10,6 +10,7 @@ The step writes the octets of the first ICMPv4 message IP owes, or asks for room
 stops with nothing to do only when no such message is owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire FictionetSpec.Ip LinkLayerForm StackGlue.Poll
 
 set_option autoImplicit false
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {R MB : Usize} {D : Type} {rest left : List StackBoundary.Frame}
+variable {im : IpMemory} {D : Type} {rest left : List StackBoundary.Frame}
 
 /-- The ICMPv4 packets written in `calls` are the first of `rest`, in order, and `left` are the others. -/
 def SendsOwed (rest : List StackBoundary.Frame) (calls : List (PublicDeviceCall D)) (left : List StackBoundary.Frame) : Prop :=
@@ -53,8 +54,8 @@ private theorem left_mem {f g : StackBoundary.Frame} (first : FirstOwed rest f l
   · exact List.mem_cons_of_mem _ here
   · cases here
 
-theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
-    (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, s', dev')) :
+theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
+    (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls left, PublicDeviceOrder driver dev entries calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       match went with
       | .Sent => True

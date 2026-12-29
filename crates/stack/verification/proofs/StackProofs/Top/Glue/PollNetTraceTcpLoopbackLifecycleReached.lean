@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoCloseReuseReached
 import StackProofs.Top.Glue.PollTcpNamedNumbered
 import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpTableRanOpen
-import StackProofs.Lemmas.StandardMessages
 
 /-! # From the constructors to the echo and the released end
 
@@ -45,8 +44,8 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 2#usize false sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation StackEffect.sampleOwned_room sources ports ipv4Ids id
-    tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions nofun
+  obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation StackEffect.sampleOwned_room StackEffect.sampleIp_room
+    StackEffect.sampleIp_waiting sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions nofun
   obtain ⟨began⟩ := began_two opened
   have tag := tag_of_ne_zero f.tagEq (by decide)
   have mintedServer : f.server.tag ≠ 0#u64 := by rw [f.serverEq]; exact tag
@@ -109,7 +108,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
 
 /-- The rearm as native calls, from the accept that made it: the LISTEN was taken where the entry of the fresh row has
 a connection after it. -/
-private theorem rearm_of_accept {before after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState}
+private theorem rearm_of_accept {before after : AppVecState .owned .owned BareIpLoopbackState}
     {server fresh : sockets.TcpHandle} {listener next : sockets.listener.Listening} (port : U16)
     (endpoint : listener.«local» = ⟨none, port⟩) (options : listener.options = listenerOptions)
     (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets
@@ -153,8 +152,8 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 3#usize true sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨h⟩ := bare_ip_loopback_three_tcp_established StackEffect.sampleOwned_room sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort
-    serverNonzero clientNonzero distinct
+  obtain ⟨h⟩ := bare_ip_loopback_three_tcp_established StackEffect.sampleOwned_room StackEffect.sampleIp_room
+    StackEffect.sampleIp_waiting sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct
   obtain ⟨began⟩ := began_three h.opened
   have tag := tag_of_ne_zero h.fixture.tagEq (by decide)
   have mintedServer : h.fixture.server.tag ≠ 0#u64 := by rw [h.fixture.serverEq]; exact tag

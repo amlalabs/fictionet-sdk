@@ -11,6 +11,7 @@ On Ethernet the constructor gives Link the address `link_of` picks, which the se
 log set no other. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -39,12 +40,12 @@ theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (Pu
     exact starts.same
 
 /-- The interface as made has the address of the settings it was made with. -/
-theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+theorem made_station {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm R MB} {medium : fictionet_layer_link.Medium} {mtu : U32}
+    {now : time.Instant} {s : ifaceOn! lm im} {medium : fictionet_layer_link.Medium} {mtu : U32}
     {cfg : _root_.Link.Calls.Config}
-    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev'))
+    (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
     (given : LinkMadeWith driver arenas address sources dev medium mtu cfg) :
     cfg.station.st.hw = s.stack.link.address.val.map _root_.Link.ofWire := by
   obtain ⟨caps, mac, _, capable, linked, rfl⟩ := given

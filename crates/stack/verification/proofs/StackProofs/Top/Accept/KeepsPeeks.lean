@@ -70,7 +70,7 @@ private theorem keeps_same {after : p.State} {n : Nat} {m : PublicModel p} {g : 
   exact after
 
 theorem keepsProgram_udpMaxSizes (source remote : fictionet_core.addresses.Address) (tos : U8)
-    (answer : Usize × Usize) (ran : Stack.udp_max_sizes p.link.mem before.ifaceState.stack source remote tos = ok answer) :
+    (answer : Usize × Usize) (ran : Stack.udp_max_sizes p.link.mem p.ip.mem before.ifaceState.stack source remote tos = ok answer) :
     KeepsProgram o s (PublicCall.udpMaxSizes (p := p) (before := before) source remote tos answer ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl

@@ -22,6 +22,7 @@ import StackProofs.Top.Driven.Own
 3. `StackDriven.Own`, from its parts, across the calls that prepare and emit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes ipLayer networkTakes)
@@ -45,14 +46,14 @@ variable {M : Type}
 /-- Transfer `OpenResolutionRelWithSettle` from a joined TCP host state to the
 native `SocketSet`'s TCP host state across `RelatedByRows`. -/
 theorem openResolutionRelWithSettle_of_relatedByRows
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {config : TcpProtoSpec.HostCalls.TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32}
-    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
+    {pt : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr}
     {log : List TcpLayerTopJoin.TcpSettleEv}
     {h : List TcpLayerTopJoin.LayerEvSettle}
     (rel : RelatedByRows
@@ -64,7 +65,7 @@ theorem openResolutionRelWithSettle_of_relatedByRows
       laws config key cookieKey deviceMtu pt.concrete.sockets.tcp.host log h := by
   have hTcpEq : pt.joined.upper.first =
       { pt.concrete.sockets.tcp.host with rows := pt.joined.upper.first.rows } :=
-    congrArg (fun j : Joined lm R MB TM UM B G C O U P Rows Addr => j.upper.first) rel.2
+    congrArg (fun j : Joined lm im TM UM B G C O U P Rows Addr => j.upper.first) rel.2
   have hRestore :
       { pt.joined.upper.first with rows := pt.concrete.sockets.tcp.host.rows } =
         pt.concrete.sockets.tcp.host := by
@@ -173,16 +174,16 @@ theorem ipInv_of_ipRelHosts
 /-- Derive `StackDriven.Own.ip_fits_link` purely from RFC reach (`LinkRelShape`
 on `s₁` and `IpRelHosts` on `s₂`) together with the initial bare-IP MTU match. -/
 theorem ip_fits_link_of_rfc_rels
-    {R MB : Usize}
+    {im : IpMemory}
     {Rel₁} {s₀ s₁ : lm.State} {l₁ h₁}
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {s₂ : StackDriven.IpState R MB} {l₂ h₂}
+    {s₂ : StackDriven.IpState im} {l₂ h₂}
     (shape : LinkRelShape Rel₁)
     (start₁ : Rel₁ s₀ [] [])
     (live₁ : Rel₁ s₁ l₁ h₁)
-    (live₂ : IpLayerTop.IpRelHosts (ipMem R MB) H ipCfg e4 g4 g6 ct s₂ l₂ h₂)
+    (live₂ : IpLayerTop.IpRelHosts (ipMem im) H ipCfg e4 g4 g6 ct s₂ l₂ h₂)
     (initMtu : s₀.medium = .Ip → s₀.device_mtu.val = ipCfg.mtu.val) :
     s₁.medium = .Ip →
       s₁.device_mtu.val = s₂.host.config.mtu.val ∧
@@ -300,22 +301,22 @@ theorem link_prepare_keeps_clock_le
 
 /-- IP `prepare` at `tick` preserves `ip.host.now.val ≤ tick.val` under `IpRelHosts`. -/
 theorem ip_prepare_keeps_clock_le
-    {R MB : Usize}
-    {ipApi : Api (StackDriven.IpState R MB) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer}
+    {im : IpMemory}
+    {ipApi : Api (StackDriven.IpState im) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer}
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {bound : Nat} {back backUp sized sizedDown allowWait arrEv}
-    (hm₂ : MeetsRfc (ipTakes R MB) ipApi (IpLayerTop.ipRfcIds4 ipCfg H)
+    (hm₂ : MeetsRfc (ipTakes im) ipApi (IpLayerTop.ipRfcIds4 ipCfg H)
       RfcFormIpReading.ipReading bound back backUp
-      (IpLayerTop.IpRelHosts (ipMem R MB) H ipCfg e4 g4 g6 ct)
+      (IpLayerTop.IpRelHosts (ipMem im) H ipCfg e4 g4 g6 ct)
       sized sizedDown allowWait arrEv)
-    {s s' : StackDriven.IpState R MB} {l h}
+    {s s' : StackDriven.IpState im} {l h}
     {o : Option (layer.Header (fictionet_interface_packets.Frame U32))} {tick : U64}
-    (live : IpLayerTop.IpRelHosts (ipMem R MB) H ipCfg e4 g4 g6 ct s l h)
-    (prep : (ipTakes R MB).LayerInst.prepare s tick = ok (o, s'))
+    (live : IpLayerTop.IpRelHosts (ipMem im) H ipCfg e4 g4 g6 ct s l h)
+    (prep : (ipTakes im).LayerInst.prepare s tick = ok (o, s'))
     (hClock : s.host.now.val ≤ tick.val) :
-    ∃ es, IpLayerTop.IpRelHosts (ipMem R MB) H ipCfg e4 g4 g6 ct s' (l ++ es) h ∧
+    ∃ es, IpLayerTop.IpRelHosts (ipMem im) H ipCfg e4 g4 g6 ct s' (l ++ es) h ∧
       s'.host.now.val ≤ tick.val := by
   obtain ⟨-, -, -, -, -, -, hNow⟩ := ipInv_of_ipRelHosts live
   have hLat :
@@ -330,8 +331,8 @@ theorem ip_prepare_keeps_clock_le
 separated sources: scheduler-local `link_due`, scheduler-local clock bounds,
 and RFC-reach bare-IP MTU consistency (`ip_fits_link_of_rfc_rels`). -/
 theorem stackDriven_own_of_parts
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
+    {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {pt : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr}
     (due : StackDueOk pt.concrete.ifaceState.stack)
     (linkClock : pt.concrete.ifaceState.stack.link.now.val ≤
       callTime pt.concrete.ifaceState.stack.last_now)
@@ -345,18 +346,18 @@ theorem stackDriven_own_of_parts
     StackDriven.Own
       (⟨pt.concrete.ifaceState.stack,
         ⟨pt.concrete.sockets.tcp.host, pt.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr) :=
+        StackDriven.State lm im TM B G C O UM U P Rows Addr) :=
   ⟨due, linkClock, ipFits, ipClock⟩
 
 /-- Any `StackDriven.Own` on a point supplies `PollLowerLive`'s three stack
 preconditions (`link_due`, `link.now ≤ last_now`, `ip.host.now ≤ last_now`). -/
 theorem lower_preconditions_of_own
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {pt : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
+    {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {pt : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr}
     (own : StackDriven.Own
       (⟨pt.concrete.ifaceState.stack,
         ⟨pt.concrete.sockets.tcp.host, pt.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr)) :
+        StackDriven.State lm im TM B G C O UM U P Rows Addr)) :
     StackDueOk pt.concrete.ifaceState.stack ∧
       pt.concrete.ifaceState.stack.link.now.val ≤ pt.concrete.ifaceState.stack.last_now.val ∧
       pt.concrete.ifaceState.stack.ip.host.now.val ≤ pt.concrete.ifaceState.stack.last_now.val :=
@@ -365,8 +366,8 @@ theorem lower_preconditions_of_own
 /-- Transfer `StackDriven.Own` across a transport turn step given preserved
 `StackDueOk` and `last_now`, post-step clock bounds, and bare-IP MTU consistency. -/
 theorem turnStep_keeps_own
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    {before after : EgressPoint lm R MB D TM UM TE UE B G C O U P Rows Addr}
+    {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+    {before after : EgressPoint lm im D TM UM TE UE B G C O U P Rows Addr}
     (dueAfter : StackDueOk after.concrete.ifaceState.stack)
     (lastNowEq : after.concrete.ifaceState.stack.last_now = before.concrete.ifaceState.stack.last_now)
     (linkClockAfter : after.concrete.ifaceState.stack.link.now.val ≤
@@ -381,7 +382,7 @@ theorem turnStep_keeps_own
     StackDriven.Own
       (⟨after.concrete.ifaceState.stack,
         ⟨after.concrete.sockets.tcp.host, after.concrete.sockets.udp.udp⟩⟩ :
-        StackDriven.State lm R MB TM B G C O UM U P Rows Addr) :=
+        StackDriven.State lm im TM B G C O UM U P Rows Addr) :=
   ⟨dueAfter, by rw [lastNowEq]; exact linkClockAfter, ipFitsAfter, by rw [lastNowEq]; exact ipClockAfter⟩
 
 #print axioms openResolutionRelWithSettle_of_relatedByRows

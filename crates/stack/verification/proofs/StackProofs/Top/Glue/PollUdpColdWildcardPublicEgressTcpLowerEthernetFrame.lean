@@ -12,6 +12,7 @@ that is what Link's `wrap_resolved` writes, so one account covers both next
 hops. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 open StackGlue (tcpLayer)
@@ -22,13 +23,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {T B G C O : Type}
+variable {im : IpMemory} {T B G C O : Type}
 
 /-- Native `emit_tcp_eth` on `buf`: TCP wrote into the IP payload range, IP
 wrapped that packet, Link's header was written, and the frame was padded with
 zeros to `plan.frame_len`. Nothing beyond the frame changed. -/
 structure EthernetTcpWritten (mem : fictionet_layer_tcp.memory.Memory T B G C O)
-    (s s' : stackOn! lm R MB) (host host' : fictionet_layer_tcp.Tcp T B G C O)
+    (s s' : stackOn! lm im) (host host' : fictionet_layer_tcp.Tcp T B G C O)
     (plan : tx.EthPlan) (buf out : Slice U8) (w : EthernetUdpSlices) : Prop where
   body : w.body.val = (buf.val.take plan.total.val).drop plan.hdr_len.val
   bodyLength : w.body.length = plan.total.val - plan.hdr_len.val
@@ -36,7 +37,7 @@ structure EthernetTcpWritten (mem : fictionet_layer_tcp.memory.Memory T B G C O)
   wireLength : w.wire.length = w.body.length
   packet : w.packet.val = (buf.val.take plan.hdr_len.val).drop 14 ++ w.wire.val
   packetLength : w.packet.length = plan.total.val - 14
-  ip : (ipLayer R MB).wrap s.ip s.last_now plan.ip_request w.packet = ok (s'.ip, w.ipWire)
+  ip : (ipLayer im).wrap s.ip s.last_now plan.ip_request w.packet = ok (s'.ip, w.ipWire)
   ipLength : w.ipWire.length = w.packet.length
   framed : w.framed.val = buf.val.take 14 ++ w.ipWire.val
   link : Link.wrap_resolved lm.mem s.link s.last_now plan.link_request plan.mac w.framed =
@@ -49,11 +50,11 @@ structure EthernetTcpWritten (mem : fictionet_layer_tcp.memory.Memory T B G C O)
     link_due := linkDueAfter plan.link_request.next_hop s.link_due s'.link }
 
 theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
-    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_tcp.Tcp T B G C O}
+    {s s' : stackOn! lm im} {host host' : fictionet_layer_tcp.Tcp T B G C O}
     {plan : tx.EthPlan} {buf out : Slice U8} (medium : s.link.medium = .Ethernet)
     (linkRoom : 14 ≤ plan.hdr_len.val) (ordered : plan.hdr_len.val ≤ plan.total.val)
     (fits : plan.total.val ≤ plan.frame_len.val) (room : plan.frame_len.val ≤ buf.length)
-    (run : tx.Stack.emit_tcp_eth lm.mem mem s host plan buf = ok (s', host', out)) :
+    (run : tx.Stack.emit_tcp_eth lm.mem im.mem mem s host plan buf = ok (s', host', out)) :
     ∃ w, EthernetTcpWritten mem s s' host host' plan buf out w := by
   obtain ⟨p, q, r, z, t, parts, lenP, lenQ, lenR, lenZ⟩ := SliceParts.split_at linkRoom ordered fits room
   have headerVal : HEADER.val = 14 := by simp [HEADER]
@@ -91,7 +92,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     (by rw [List.length_append] at ipLenQ ⊢; omega)
   have framedLen : framed.val.length = plan.total.val := by
     rw [framedVal]; rw [List.length_append] at ipLenQ ⊢; omega
-  have finish : ∀ (self : stackOn! lm R MB) (linkWire out₃ : Slice U8), linkWire.val.length = plan.total.val →
+  have finish : ∀ (self : stackOn! lm im) (linkWire out₃ : Slice U8), linkWire.val.length = plan.total.val →
       out₃.val = linkWire.val ++ z →
       (if plan.total < out₃.len then do
           let (tail, back) ← core.slice.index.Slice.index_mut
@@ -218,7 +219,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
 
 /-- What Link was given is the range it fills, then IP's packet. -/
 theorem EthernetTcpWritten.behind {mem : fictionet_layer_tcp.memory.Memory T B G C O}
-    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_tcp.Tcp T B G C O}
+    {s s' : stackOn! lm im} {host host' : fictionet_layer_tcp.Tcp T B G C O}
     {plan : tx.EthPlan} {buf out : Slice U8} {w : EthernetUdpSlices}
     (written : EthernetTcpWritten mem s s' host host' plan buf out w) (total : 14 ≤ plan.total.val) :
     w.framed.length = plan.total.val ∧ w.framed.val.drop 14 = w.ipWire.val := by
@@ -236,7 +237,7 @@ theorem EthernetTcpWritten.behind {mem : fictionet_layer_tcp.memory.Memory T B G
 interface's own address and the EtherType of the next hop. IP's packet is
 unchanged behind it. -/
 theorem EthernetTcpWritten.octets {mem : fictionet_layer_tcp.memory.Memory T B G C O}
-    {s s' : stackOn! lm R MB} {host host' : fictionet_layer_tcp.Tcp T B G C O}
+    {s s' : stackOn! lm im} {host host' : fictionet_layer_tcp.Tcp T B G C O}
     {plan : tx.EthPlan} {buf out : Slice U8} {w : EthernetUdpSlices}
     (written : EthernetTcpWritten mem s s' host host' plan buf out w)
     (medium : s.link.medium = .Ethernet) (total : 14 ≤ plan.total.val) :

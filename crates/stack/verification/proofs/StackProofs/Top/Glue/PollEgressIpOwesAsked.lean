@@ -4,15 +4,16 @@ import StackProofs.Top.Glue.PollNetTraceIpStill
 /-! # What a transport asks of IP leaves the messages IP owes -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open StackEffect (StackIp)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {rest : List StackBoundary.Frame} {before after : StackIp R MB}
+variable {im : IpMemory} {rest : List StackBoundary.Frame} {before after : StackIp im}
 
-theorem IpOwesFirst.asked {tick : U64} {calls : List (IpCallAt R MB)} (first : IpOwesFirst rest before)
+theorem IpOwesFirst.asked {tick : U64} {calls : List (IpCallAt im)} (first : IpOwesFirst rest before)
     (ran : IpCallsRan calls before after) (asks : ∀ call ∈ calls, call.Asks tick) : IpOwesFirst rest after := by
   induction ran with
   | none => exact first

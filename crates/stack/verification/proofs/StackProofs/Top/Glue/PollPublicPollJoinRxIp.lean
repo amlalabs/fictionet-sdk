@@ -6,6 +6,7 @@ IP's calls at a fixed time, with the log and history it had when the step began 
 front. IP's clock is at most that time before and after each call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons
 open StackEffect.Tx (ipMem)
@@ -18,25 +19,25 @@ namespace StackGlue.Poll
 
 section Since
 
-variable {R MB : Usize} {E B U W D : Type}
+variable {im : IpMemory} {E B U W D : Type}
 variable {r : Rfc E B U W D} {rd : PollIpReading B U W D} {bound : Nat}
 variable {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
 variable {backUp : PollIpRefusal → PollIpUp → Prop}
-variable {Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop}
+variable {Rel : StackDriven.IpState im → List E → List PollIpEv → Prop}
 variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
 
 /-- IP went on from `l₀` and `h₀` by calls at `T`, and its clock is at most `T`. -/
-abbrev IpSinceAt (r : Rfc E B U W D) (Rel : StackDriven.IpState R MB → List E → List PollIpEv → Prop) (l₀ : List E)
-    (h₀ : List PollIpEv) (T : U64) (s : StackDriven.IpState R MB) (h : List PollIpEv) : Prop :=
+abbrev IpSinceAt (r : Rfc E B U W D) (Rel : StackDriven.IpState im → List E → List PollIpEv → Prop) (l₀ : List E)
+    (h₀ : List PollIpEv) (T : U64) (s : StackDriven.IpState im) (h : List PollIpEv) : Prop :=
   LayerTimed Rel r T l₀ h₀ s h ∧ s.host.now.val ≤ callTime T
 
 variable {l₀ : List E} {h₀ : List PollIpEv} {T : U64}
 
-private theorem HeldThen.sinceAt {s : StackDriven.IpState R MB} {l : List E} {h : List PollIpEv}
+private theorem HeldThen.sinceAt {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv}
     (cap : T.val < U64.max) (clock : s.host.now.val ≤ callTime T) (st : Stamped r l₀ T (l₀ ++ l))
-    (held : HeldThen (ipTakes R MB) r backUp Rel s (l₀ ++ l) (h₀ ++ h) T) :
-    HeldOn (ipTakes R MB) backUp (IpSinceAt r Rel l₀ h₀ T) s h T := by
+    (held : HeldThen (ipTakes im) r backUp Rel s (l₀ ++ l) (h₀ ++ h) T) :
+    HeldOn (ipTakes im) backUp (IpSinceAt r Rel l₀ h₀ T) s h T := by
   have time : callTime T = T.val := callTime_eq_val_of_lt_max cap
   have bound : s.host.now.val ≤ T.val := time ▸ clock
   refine ⟨?_, ?_⟩
@@ -51,9 +52,9 @@ private theorem HeldThen.sinceAt {s : StackDriven.IpState R MB} {l : List E} {h 
 
 /-- Every call of IP but the reading of its header, at the time `T`. -/
 theorem IpAdmittedClockSpec.lawful_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (cap : T.val < U64.max) :
-    Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpSinceAt r Rel l₀ h₀ T)
+    Lawful (ipTakes im) (ipApi (ipMem im)) bound back backUp (IpSinceAt r Rel l₀ h₀ T)
       sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) (some (fun _ => False)) := by
   have time : callTime T = T.val := callTime_eq_val_of_lt_max cap
   refine ⟨?_, ?_, ?_, fun _ _ impossible => impossible.elim, ?_, ?_, ?_, ?_⟩
@@ -72,7 +73,7 @@ theorem IpAdmittedClockSpec.lawful_since
     · exact .inr ⟨da, .grow st r' at' on, clock'⟩
   · rintro s h now rfl ⟨⟨l, rel, st⟩, clock⟩
     obtain ⟨p, s', es, e, r', at', on, -⟩ := spec.pull now rel
-    obtain ⟨_, same⟩ := Library.ok_pair_inj ((IpLayerSend.pull_spec (ipMem R MB) s now).symm.trans e)
+    obtain ⟨_, same⟩ := Library.ok_pair_inj ((IpLayerSend.pull_spec (ipMem im) s now).symm.trans e)
     exact ⟨p, s', e, .grow st r' at' on, same ▸ clock⟩
   · rintro s h now rfl q adm ⟨⟨l, rel, st⟩, clock⟩
     obtain ⟨x, s', es, e, r', at', on⟩ := spec.call now q adm rel
@@ -110,9 +111,9 @@ theorem IpAdmittedClockSpec.lawful_since
 
 /-- What IP does with a refusal from above, at the time `T`. -/
 theorem IpAdmittedClockSpec.answers_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (cap : T.val < U64.max) :
-    Answers (ipTakes R MB) backUp (IpSinceAt r Rel l₀ h₀ T) (fun now => now = T) (evidenceOk ev) := by
+    Answers (ipTakes im) backUp (IpSinceAt r Rel l₀ h₀ T) (fun now => now = T) (evidenceOk ev) := by
   have time : callTime T = T.val := callTime_eq_val_of_lt_max cap
   refine ⟨?_, ?_⟩
   · rintro s h s' now rfl b x why okb ⟨⟨l, rel, st⟩, clock⟩ ea hb
@@ -130,20 +131,20 @@ theorem IpAdmittedClockSpec.answers_since
   · rintro s h s' now rfl x why ⟨⟨l, rel, -⟩, clock⟩ ep hb
     obtain ⟨p, s₁, es, e, -, -, -, k⟩ := spec.pull now rel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ep.symm.trans e)
-    obtain ⟨himp, _⟩ := Library.ok_pair_inj ((IpLayerSend.pull_spec (ipMem R MB) s now).symm.trans e)
+    obtain ⟨himp, _⟩ := Library.ok_pair_inj ((IpLayerSend.pull_spec (ipMem im) s now).symm.trans e)
     cases himp
 
 /-- The header IP would write. It changes nothing. -/
 theorem IpAdmittedClockSpec.header_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
-    {s : StackDriven.IpState R MB} {l : List E} {h : List PollIpEv} (rq : IpSend U32 Unit) (rel : Rel s l h) :
-    ∃ o, (ipTakes R MB).LayerInst.header s rq = ok (o, s) := by
+    (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
+    {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv} (rq : IpSend U32 Unit) (rel : Rel s l h) :
+    ∃ o, (ipTakes im).LayerInst.header s rq = ok (o, s) := by
   obtain ⟨o, prepared, e, r', -⟩ := spec.header_decision rq rel
   exact ⟨o, by rw [e, ip_header_keeps_ip e]⟩
 
 /-- The other things IP's neighbors ask of it, with the history before in front. -/
-theorem IpBoundaryWitness.since (w : IpBoundaryWitness R MB Rel) :
-    IpBoundaryWitness R MB (fun s l h => Rel s (l₀ ++ l) (h₀ ++ h)) where
+theorem IpBoundaryWitness.since (w : IpBoundaryWitness im Rel) :
+    IpBoundaryWitness im (fun s l h => Rel s (l₀ ++ l) (h₀ ++ h)) where
   deferredFor retry deferred rel := w.deferredFor retry deferred rel
   lowerProgress rel := w.lowerProgress rel
   takeFailedV6 rel := by
@@ -157,7 +158,7 @@ theorem IpBoundaryWitness.since (w : IpBoundaryWitness R MB Rel) :
 end Since
 
 /-- The same for IP at a model. -/
-theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.R p.MB (PublicIpRel m) where
+theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.ip (PublicIpRel m) where
   deferredFor retry deferred rel := by
     obtain ⟨v, run, next⟩ := ipNativeUnifiedBoundaryWitness.deferredFor retry deferred rel.1
     exact ⟨v, run, next, rel.2⟩

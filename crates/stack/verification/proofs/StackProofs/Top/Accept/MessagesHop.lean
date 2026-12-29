@@ -8,6 +8,7 @@ The host answers a packet from the address the packet went to. `hopBack` is the 
 and by the rules the answer has a first hop exactly when the code finds one. -/
 
 open Aeneas Aeneas.Std fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open RfcFormIpReading (ipWire)
@@ -17,17 +18,17 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB} {q : Whole.State}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im} {q : Whole.State}
   {most : Nat} {p : List U8}
 
 /-- The next hop that the host finds for its answer to `p` with this TOS. -/
-def hopBack (host : StackDifftest.StackHost R MB) (p : List U8) (tos : U8) : Option U32 :=
+def hopBack (host : StackDifftest.StackHost im) (p : List U8) (tos : U8) : Option U32 :=
   (ipAdmissionView host).nextHop4 host.now (wordAt p 16) (wordAt p 12) tos
 
 /-- What a call leaves of the owed messages `owed`: the answer behind them, when the host has a hop for it, or the same
 messages, when it has none. -/
-def Leaves (host : StackDifftest.StackHost R MB) (p : List U8) (answers : List U8 → Prop)
+def Leaves (host : StackDifftest.StackHost im) (p : List U8) (answers : List U8 → Prop)
     (owed owed' : List StackBoundary.Frame) : Prop :=
   (∃ f, owed' = owed ++ [f] ∧ (∀ b, f.bytes = ipWire b → answers b) ∧
     ∃ tos hop, hopBack host p tos = some hop ∧ f.nextHop = natBytes 4 hop.val) ∨

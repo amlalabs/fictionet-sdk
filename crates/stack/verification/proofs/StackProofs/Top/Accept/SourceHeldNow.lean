@@ -13,6 +13,7 @@ import UdpLayer.Top.HoldsNone
 addresses the interface shows, but for the IPv6 ones under test (`ipHas_iff`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Host.holds4 Host.holds6)
 open StackAcceptJoin IpLayerWire
 open StackEffect.Tx (ipMem)
@@ -26,18 +27,18 @@ namespace StackAccept
 open StackGlue.Poll
 
 /-- IP finds the address among those it has. -/
-def IpHas {R MB : Usize} (ip : StackDriven.IpState R MB) : addresses.Address → Prop
-  | .V4 a => Host.holds4 (ipMem R MB) ip.host (core.num.U32.from_be_bytes a) = ok true
-  | .V6 a => Host.holds6 (ipMem R MB) ip.host (core.num.U128.from_be_bytes a) = ok true
+def IpHas {im : IpMemory} (ip : StackDriven.IpState im) : addresses.Address → Prop
+  | .V4 a => Host.holds4 (ipMem im) ip.host (core.num.U32.from_be_bytes a) = ok true
+  | .V6 a => Host.holds6 (ipMem im) ip.host (core.num.U128.from_be_bytes a) = ok true
 
-theorem source_held {R MB : Usize} {st : stackOn! lm R MB} {loc : addresses.Address}
-    (holds : udpStackHolds st loc = true) : (UdpLayerRfc.toAddress loc).zero = false ∧ Stack.holds_source lm.mem st loc = ok true := by
+theorem source_held {im : IpMemory} {st : stackOn! lm im} {loc : addresses.Address}
+    (holds : udpStackHolds st loc = true) : (UdpLayerRfc.toAddress loc).zero = false ∧ Stack.holds_source lm.mem im.mem st loc = ok true := by
   unfold udpStackHolds at holds
-  cases run : Stack.holds_source lm.mem st loc using Result.cases <;> simp_all
+  cases run : Stack.holds_source lm.mem im.mem st loc using Result.cases <;> simp_all
 
 /-- What `Stack::holds_source` answers. -/
-theorem holdsSource_reads {R MB : Usize} {st : stackOn! lm R MB} {a : addresses.Address} {held : Bool}
-    (run : Stack.holds_source lm.mem st a = ok held) :
+theorem holdsSource_reads {im : IpMemory} {st : stackOn! lm im} {a : addresses.Address} {held : Bool}
+    (run : Stack.holds_source lm.mem im.mem st a = ok held) :
     if held then st.ip.host.config.any_ip = true ∨ IpHas st.ip a else ¬ IpHas st.ip a := by
   unfold Stack.holds_source fictionet_layer_ip.Ip.any_ip at run
   obtain ⟨has, found, run⟩ := Library.bind_ok_inv run
@@ -76,7 +77,7 @@ theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize
     IpHas state.ifaceState.stack.ip (.V4 a) ↔ HoldsNow state.ifaceState.cx.addressing (.V4 a) := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, -⟩ := at_.inv.addr4
-  obtain ⟨has, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds4_spec (ipMem _ _) state.ifaceState.stack.ip.host table
+  obtain ⟨has, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds4_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U32.from_be_bytes a))
   have shown : table.val.take state.ifaceState.stack.ip.host.v4_len.val = requested4 state.ifaceState.cx.addressing := by
     cases Library.ok_inj read
@@ -92,7 +93,7 @@ private theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.bas
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ controlRun_runs run) at_.runsInit
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
-  obtain ⟨_, has, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
+  obtain ⟨_, has, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))
   change table.val.take state.ifaceState.stack.ip.host.v6_len.val = _ at is_
   have each (c : fictionet_layer_ip.Cidr6) :
@@ -111,7 +112,7 @@ private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U
     (has : IpHas state.ifaceState.stack.ip (.V6 a)) : HoldsNow state.ifaceState.cx.addressing (.V6 a) := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
-  obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _ _) state.ifaceState.stack.ip.host table
+  obtain ⟨found, run, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))
   obtain rfl := Library.ok_inj (run.symm.trans has)
   change table.val.take state.ifaceState.stack.ip.host.v6_len.val = _ at is_

@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynEgress
 import IpLayer.Lemmas.V4.Base.Taken
 import TcpLayer.Effect.Tcp.ArriveReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAnswersAtOnce
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Bare-IP loopback IPv4+TCP frame ingress primitive
 
@@ -25,12 +24,10 @@ open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
@@ -160,10 +157,10 @@ theorem tcp_loopback_v4_taken_ingress (pkt : Slice U8) (d : FictionetSpec.Ip.Ipv
 
 /-- `v4.Host.addressed4` classifies `192.0.2.1 -> 192.0.2.1` on the loopback
 host as `.Ours`. -/
-theorem tcp_loopback_v4_addressed4 (host : StackHost R0 MB0)
+theorem tcp_loopback_v4_addressed4 (host : StackHost im)
     (hLoop : host.config.loopback = true)
     (hLen : host.v4_len = 1#usize) (hHead : host.v4.val[0]? = some bareIpLoopbackCidr) :
-    fictionet_layer_ip.v4.Host.addressed4 (ipMem R0 MB0) host
+    fictionet_layer_ip.v4.Host.addressed4 (ipMem im) host
       bareIpLoopbackCidr.address bareIpLoopbackCidr.address .Unicast =
     ok .Ours := by
   have hSr28 : bareIpLoopbackCidr.address >>> 28#i32 = ok 12#u32 := by
@@ -232,7 +229,7 @@ theorem tcp_loopback_v4_addressed4 (host : StackHost R0 MB0)
 `20 ≤ pkt.length ≤ 1500`): leaves `st` unchanged and hands `segBytes`
 (`pkt.val.drop 20`) to `Tcp.take_with_mtu`. -/
 theorem bare_ip_loopback_deliver_frame_ip_tcp
-    (st : stackOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+    (st : stackOn! lm im) (ss : AppVecSockets) (pkt : Slice U8)
     (d : FictionetSpec.Ip.Ipv4Datagram)
     (arr : Arrived) (t' : AppVecTcpHost)
     (hQuiet : BareIpLoopbackStackQuiet st)
@@ -254,14 +251,14 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
         .Taken false 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
     Stack.deliver_frame_ip
-        lm.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
+        lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
         st ss pkt =
       ok (st, { ss with
         tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
         arrived_changed := true }) := by
   obtain ⟨h, hTaken, hHL, hTL, hHTos, hMF, hFO, hPr, hS, hD, hVer4⟩ :=
     tcp_loopback_v4_taken_ingress pkt d hEnc hIhl hTot hTos hMf hFrag hProto hSrc hDst
-  have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem R0 MB0) st.ip.host
+  have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem im) st.ip.host
       h.source h.destination .Unicast = ok .Ours := by
     rw [hS, hD]; exact tcp_loopback_v4_addressed4 st.ip.host hQuiet.ipLoopback hQuiet.ipV4Len hQuiet.ipV4Head
   have hNotFrag : fictionet_layer_ip.v4.is_fragment h = ok false := by
@@ -291,7 +288,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     apply thenOk hSr24
     apply thenOk hSr28
     rfl
-  have hSpecDest : fictionet_layer_ip.v4.specific (ipMem R0 MB0) st.ip.host true = ok .Destination := rfl
+  have hSpecDest : fictionet_layer_ip.v4.specific (ipMem im) st.ip.host true = ok .Destination := rfl
   let dg : fictionet_interface_datagrams.Datagram (Slice U8) :=
     { packet := pkt
       endpoints := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
@@ -309,7 +306,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       source_anycast := false }
   have hIpArr :
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-        (ipMem R0 MB0) st.ip 0#u64 (.Packet (.Ipv4 pkt .Unicast)) =
+        (ipMem im) st.ip 0#u64 (.Packet (.Ipv4 pkt .Unicast)) =
       ok (.Up (.Upward (.Transport 6#u8 dg)), st.ip) := by
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       fictionet_core.layer.call_time fictionet_layer_ip.v4.arrive
@@ -324,7 +321,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk hNotFrag
     rw [ite_eq_right (by decide : ¬ false = true)]
-    have hDg : fictionet_layer_ip.v4.datagram (ipMem R0 MB0) st.ip.host h .Ours .Unicast pkt = ok dg := by
+    have hDg : fictionet_layer_ip.v4.datagram (ipMem im) st.ip.host h .Ours .Unicast pkt = ok dg := by
       unfold fictionet_layer_ip.v4.datagram
       rw [hS, hD, hHL, hTL, hHTos]
       apply thenOk (a := true) rfl
@@ -340,7 +337,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       apply thenOk hSpecDest
       apply thenOk hMayRep
       rfl
-    have hDeliver : fictionet_layer_ip.v4.deliver (ipMem R0 MB0) st.ip.host 0#u64 h
+    have hDeliver : fictionet_layer_ip.v4.deliver (ipMem im) st.ip.host 0#u64 h
         { cast := .Ours, link := .Unicast } pkt =
         ok (.Up (.Upward (.Transport 6#u8 dg)), st.ip.host) := by
       unfold fictionet_layer_ip.v4.deliver
@@ -432,7 +429,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     rfl
   have hDelIp : deliver_ip_packet
       (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
-      st.ip ss 0#u64 (.Packet (.Ipv4 pkt .Unicast)) =
+      im.mem st.ip ss 0#u64 (.Packet (.Ipv4 pkt .Unicast)) =
       ok (none, st.ip, { ss with
         tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
         arrived_changed := true }) := by
@@ -489,7 +486,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
   apply thenOk hShift4
   rw [ite_eq_left rfl, hQuiet.lastNow]
   apply thenOk3 hDelIp
-  have hStEta : ({ st with last_now := 0#u64, ip := st.ip } : stackOn! lm R0 MB0) = st := by
+  have hStEta : ({ st with last_now := 0#u64, ip := st.ip } : stackOn! lm im) = st := by
     have hLN := hQuiet.lastNow; cases st; cases hLN; rfl
   let ss' : AppVecSockets :=
     { ss with
@@ -497,7 +494,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       arrived_changed := true }
   apply thenOk2 (a := st) (b := ss')
     (by change ok ({ st with last_now := 0#u64, ip := st.ip }, ss') = ok (st, ss'); rw [hStEta])
-  have hSync : Stack.sync_link_due lm.mem st = ok st := by
+  have hSync : Stack.sync_link_due lm.mem im.mem st = ok st := by
     unfold Stack.sync_link_due
     rw [hQuiet.linkDueField, hQuiet.linkArpDue, ite_eq_right (lt_irrefl _)]
     congr 1; rw [← hQuiet.linkDue]

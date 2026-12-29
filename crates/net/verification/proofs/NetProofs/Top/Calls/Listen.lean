@@ -84,7 +84,7 @@ stack calls of one of the cases and nothing else, and they leave the network it 
 theorem listen_with {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : SocketAnswer TcpListener ListenError}
-    (ran : fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem into n «local» options = ok (answer, n')) :
+    (ran : fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem p.ip.mem into n «local» options = ok (answer, n')) :
     ∃ named, into.into «local» = ok named ∧
       ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev), ListenCalls named options (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.listen_with at ran

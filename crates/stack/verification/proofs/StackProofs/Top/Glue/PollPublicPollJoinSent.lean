@@ -57,7 +57,7 @@ include laws
 
 /-- One step of TCP, with its one step of IP. -/
 private theorem tcp_one {a b : p.State} {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
     ∃ calls, tcpStepCalls p.driver p.tcp isIp now a.ifaceState.stack a.dev a.sockets.tcp.host = ok calls ∧
       PublicSent p now a b m (· = [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩]) (PublicAtTurn p isIp b) := by
@@ -78,7 +78,7 @@ private theorem tcp_one {a b : p.State} {went : iface.Went}
       rw [ipCallsOf_one, ipCallsSent_still still, List.append_nil]; exact sent, .of_turn at_ gave native made⟩
 
 private theorem udp_one {a b : p.State} {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
     ∃ calls, udpStepCalls p.driver p.udp isIp now a.ifaceState.stack a.dev a.sockets.udp.udp = ok calls ∧
       PublicSent p now a b m (· = [⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩]) (PublicAtTurn p isIp b) := by
@@ -163,7 +163,7 @@ private theorem udp_run_sent {tcpDue sent finalSent : Bool} {s s' : p.Iface} {de
     exact .sent (after := ⟨mid, midDev, midSet⟩) step made alone then_
 
 private theorem tcp_turn_sent {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (at_ : PublicPollAt p s m) (turn : PublicAtTurn p isIp s m) :
     PublicSent p now s s' m (TcpTurnSteps p isIp now udpMay s) (PublicAtTurn p isIp s') := by
   obtain ⟨set, _, table, run, done, out, _⟩ := tcp_turn_to_run run
@@ -176,7 +176,7 @@ private theorem tcp_turn_sent {udpMay changed changed' : Bool} {s s' : p.State} 
   exact whole
 
 private theorem udp_turn_sent {tcpDue changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (at_ : PublicPollAt p s m) (turn : PublicAtTurn p isIp s m) :
     PublicSent p now s s' m (UdpTurnSteps p isIp now tcpDue s) (PublicAtTurn p isIp s') := by
   obtain ⟨_, run, _⟩ := udp_turn_to_run run
@@ -184,7 +184,7 @@ private theorem udp_turn_sent {tcpDue changed changed' : Bool} {s s' : p.State} 
 
 /-- **One native turn of the transports**: any number of steps of both, and the list of them. -/
 theorem public_turn_sent {start after : p.State} {due may changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+    (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
       (due, may) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked))
     (at_ : PublicPollAt p start m) (turn : PublicAtTurn p isIp start m) :
     PublicSent p now start after m (TurnSteps p isIp now due may changed start) (PublicAtTurn p isIp after) := by
@@ -197,7 +197,7 @@ theorem public_turn_sent {start after : p.State} {due may changed marked : Bool}
     obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨half, ranA⟩ :
-        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
           may changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) = ok (went₁, i, d, set, ch) ∧
         PublicSent p now start ⟨i, d, set⟩ m (StepsWhen (due = true) (TcpTurnSteps p isIp now may start))
           (PublicAtTurn p isIp ⟨i, d, set⟩) := by
@@ -238,7 +238,7 @@ theorem public_turn_sent {start after : p.State} {due may changed marked : Bool}
     obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨half, ranA⟩ :
-        (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+        (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
           due changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) = ok (went₁, i, d, set, ch) ∧
         PublicSent p now start ⟨i, d, set⟩ m (StepsWhen (may = true) (UdpTurnSteps p isIp now due start))
           (PublicAtTurn p isIp ⟨i, d, set⟩) := by

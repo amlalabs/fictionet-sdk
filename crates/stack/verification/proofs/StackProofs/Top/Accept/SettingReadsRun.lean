@@ -16,6 +16,7 @@ asked, at every call of every trace of public calls, from the ledger of `Replay.
 Arms of `CallShows.reads`; the others are NOT proved here. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop
 
 set_option autoImplicit false
@@ -31,8 +32,8 @@ variable {p : PublicProfile}
 /-! ## A read -/
 
 /-- `has_group4` answers, and yes exactly for a group of the ledger. -/
-theorem GroupsHeld.answer4 {R MB : Usize} {s : stackOn! lm R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    (group : U32) : ∃ joined, Stack.has_group4 lm.mem s group = ok joined ∧
+theorem GroupsHeld.answer4 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    (group : U32) : ∃ joined, Stack.has_group4 lm.mem im.mem s group = ok joined ∧
       (joined = true ↔ (false, group.val) ∈ groups) := by
   unfold Stack.has_group4 fictionet_layer_ip.Host.has_group4
   obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group4_rfc s.ip.host.groups4.to_slice s.ip.host.groups4_len
@@ -48,16 +49,16 @@ theorem GroupsHeld.answer4 {R MB : Usize} {s : stackOn! lm R MB} {groups : List 
     exact List.mem_map_of_mem (by simpa [liveGroups4, Array.to_slice] using there)
 
 /-- What a run of `has_group4` answered. -/
-theorem GroupsHeld.read4 {R MB : Usize} {s : stackOn! lm R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    {group : U32} {joined : Bool} (ran : Stack.has_group4 lm.mem s group = ok joined) :
+theorem GroupsHeld.read4 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    {group : U32} {joined : Bool} (ran : Stack.has_group4 lm.mem im.mem s group = ok joined) :
     joined = true ↔ (false, group.val) ∈ groups := by
   obtain ⟨answer, run, member⟩ := held.answer4 group
   obtain rfl := Library.ok_inj (run.symm.trans ran)
   exact member
 
 /-- `has_group6` answers, and yes exactly for a group of the ledger. -/
-theorem GroupsHeld.answer6 {R MB : Usize} {s : stackOn! lm R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    (group : U128) : ∃ joined, Stack.has_group6 lm.mem s group = ok joined ∧
+theorem GroupsHeld.answer6 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    (group : U128) : ∃ joined, Stack.has_group6 lm.mem im.mem s group = ok joined ∧
       (joined = true ↔ (true, group.val) ∈ groups) := by
   unfold Stack.has_group6 fictionet_layer_ip.Host.has_group6
   obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group6_rfc s.ip.host.groups6.to_slice s.ip.host.groups6_len
@@ -73,8 +74,8 @@ theorem GroupsHeld.answer6 {R MB : Usize} {s : stackOn! lm R MB} {groups : List 
     exact List.mem_map_of_mem (by simpa [liveGroups6, Array.to_slice] using there)
 
 /-- What a run of `has_group6` answered. -/
-theorem GroupsHeld.read6 {R MB : Usize} {s : stackOn! lm R MB} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
-    {group : U128} {joined : Bool} (ran : Stack.has_group6 lm.mem s group = ok joined) :
+theorem GroupsHeld.read6 {im : IpMemory} {s : stackOn! lm im} {groups : List (Bool × Nat)} (held : GroupsHeld s.ip groups)
+    {group : U128} {joined : Bool} (ran : Stack.has_group6 lm.mem im.mem s group = ok joined) :
     joined = true ↔ (true, group.val) ∈ groups := by
   obtain ⟨answer, run, member⟩ := held.answer6 group
   obtain rfl := Library.ok_inj (run.symm.trans ran)

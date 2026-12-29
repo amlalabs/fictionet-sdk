@@ -9,6 +9,7 @@ import StackProofs.Top.Accept.StationsNextHop
 one for every packet of the first kind (`hop_of_hasHop`), and for none beyond the second (`mayHaveHop_of_hop`). -/
 
 open Aeneas Aeneas.Std fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open StackGlue.Poll
@@ -28,7 +29,7 @@ structure RoutesByProgram (view : IpAdmissionView) (now : U64) (g : Program) (cl
     view.config.gateway4 = (g.routes.foldl (IpGiven.routeStep own g.routes) given.Routing.NONE).gateway4
   redirect : ∀ r, view.redirect4 = some r → Redirected g r.2.1.val
 
-theorem RoutesByProgram.kept {R MB : Usize} {host host' : StackDifftest.StackHost R MB} {now : U64} {g : Program} {clock : Int}
+theorem RoutesByProgram.kept {im : IpMemory} {host host' : StackDifftest.StackHost im} {now : U64} {g : Program} {clock : Int}
     (by_ : RoutesByProgram (ipAdmissionView host) now g clock) (same : held4 host' = held4 host) :
     RoutesByProgram (ipAdmissionView host') now g clock := by
   simp only [held4, given4, Prod.mk.injEq] at same
@@ -40,7 +41,7 @@ theorem RoutesByProgram.kept {R MB : Usize} {host host' : StackDifftest.StackHos
 
 section
 
-variable {R MB : Usize} {host : StackDifftest.StackHost R MB} {g : Program} {clock : Int} {most : Nat} {p : List U8}
+variable {im : IpMemory} {host : StackDifftest.StackHost im} {g : Program} {clock : Int} {most : Nat} {p : List U8}
   {tos : U8}
 
 local notation "view" => ipAdmissionView host

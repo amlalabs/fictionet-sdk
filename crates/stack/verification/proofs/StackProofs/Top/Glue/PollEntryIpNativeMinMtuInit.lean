@@ -15,6 +15,7 @@ section 3.3.2 reassembly capacity (`max 576 mtu ≤ data_max + 20`),
 MTU guard, automatically recovering `IpEvolvedInv` whenever `576 ≤ device_ip_mtu`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerBuild IpLayerLimitsValid
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -28,16 +29,16 @@ namespace StackGlue.Poll
 
 section NativeConstructors
 
-variable {R MB : Usize}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 private theorem ip_native_evolved_inv_of_stack_ip_new_core
     {ipv4Key : Std.Array U8 32#usize} (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
-    (ip0 ipCfg : StackEffect.StackIp R MB)
+    (ip0 ipCfg : StackEffect.StackIp im)
     (hMtu68 : 68 ≤ mtu.val)
     (hValid : memory.limits_valid limits mtu = ok true)
-    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
-      (StackEffect.stackIpArenas R MB) = ok (some ip0))
-    (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
+    (hNew : Ip.new (ipMem im) (initStackIpConfig mtu loopback ipv4Key) limits
+      ipArenas = ok (some ip0))
+    (hCfg : Ip.configured (ipMem im) ip0 = ok ipCfg) :
     let cfg := initStackIpConfig mtu loopback ipv4Key
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
@@ -50,7 +51,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       0 < s.reasm.count.val ∧
       max 576 mtu.val ≤ s.reasm.data_max.val + 20 := by
   intro cfg s q₀
-  have hlaws : MemLaws (ipMem R MB) := StackDriven.ipMem_laws (R := R) (MB := MB)
+  have hlaws : MemLaws (ipMem im) := StackDriven.ipMem_laws (im := im)
   obtain ⟨halfU, layout, dataPlusHdr, limOk⟩ := limits_valid_true.mp hValid
   have hMtuHi : cfg.mtu.val ≤ 65535 := by
     have : mtu.val ≤ LENGTH_MAX.val := limOk.mtuHi
@@ -81,9 +82,9 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have hneed_mbytes := lay.message_bytes_val
   have hneed_dm_le : layout.data_max.val ≤ 65536 := lay.data_max_le
   have hneed_dm_mod : layout.data_max.val % 8 = 0 := lay.data_max_aligned
-  let arenas := StackEffect.stackIpArenas R MB
-  have newRun := (IpEffect.ip_new_effect (ipMem R MB) cfg limits arenas (some ip0)).mp hNew
-  generalize hmade : (some ip0 : Option (StackEffect.StackIp R MB)) = made at newRun
+  let arenas := ipArenas
+  have newRun := (IpEffect.ip_new_effect (ipMem im) cfg limits arenas (some ip0)).mp hNew
+  generalize hmade : (some ip0 : Option (StackEffect.StackIp im)) = made at newRun
   cases newRun with
   | badConfig _ => cases hmade
   | invalid _ _ => cases hmade
@@ -96,14 +97,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     rw [limOk.layoutCall, Result.ok.injEq] at layoutCall; exact layoutCall.symm
   rw [hneed] at fit icmpNew reasmNew hostEq
   subst reasmEq
-  cases (IpEffect.arenas_fit_effect (ipMem R MB) arenas layout true).mp fit with
+  cases (IpEffect.arenas_fit_effect (ipMem im) arenas layout true).mp fit with
   | @fits s4 s6 _ _ sl re ms mb cache4 cache6 ref4 _ ref6 _ _ _ _ _ refSl roomSl refRe roomRe refMs roomMs refMb
       roomMb refCache4 roomCache4 refCache6 roomCache6 =>
   have hssl_len : layout.slots.val ≤ sl.length := by have := roomSl; scalar_tac
   obtain ⟨hsre_len, hsmb_len⟩ := ip_new_arenas_hold hNew limOk.layoutCall refRe refMb
   have hsms_len : layout.messages.val ≤ ms.length := by have := roomMs; scalar_tac
   obtain ⟨wI, rI⟩ :=
-    (IpEffect.icmp_new_effect (ipMem R MB) arenas.messages arenas.message_bytes layout owed).mp icmpNew
+    (IpEffect.icmp_new_effect (ipMem im) arenas.messages arenas.message_bytes layout owed).mp icmpNew
   obtain ⟨backMs, hmutMs, hbackMs⟩ := hlaws.mutM arenas.messages ms refMs
   have hqueue := rI.queueMut.symm.trans hmutMs
   simp only [Result.ok.injEq, Prod.mk.injEq] at hqueue
@@ -112,13 +113,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     slice_fill_len icmp.Message.Insts.CoreCloneClone (fun _ => rfl) ms icmp.NO_MESSAGE
   have hqfill := rI.queueFill
   rw [hqs, hfillMs, Result.ok.injEq] at hqfill
-  have howes0 : Owes (ipMem R MB) owed [] :=
+  have howes0 : Owes (ipMem im) owed [] :=
     ⟨[], {
       count_pos := by rw [rI.countEq, hneed_msg]; exact hmsg_pos
       start_lt := by rw [rI.startEq, rI.countEq, hneed_msg]; exact hmsg_pos
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
         rw [rI.countEq, rI.sizeEq, hneed_msg]; scalar_tac
+      size_ge := by rw [rI.sizeEq, hneed_mbytes]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
         scalar_tac
@@ -131,7 +133,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
           byte_room := by
             rw [rI.countEq, rI.sizeEq, hneed_msg]; exact hsmb_len
           slots := fun _ hi => by simp at hi }⟩ }, rfl⟩
-  obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect (ipMem R MB) cfg arenas.addresses4 arenas.addresses6
+  obtain ⟨wH, rH⟩ := (IpEffect.host_new_effect (ipMem im) cfg arenas.addresses4 arenas.addresses6
     arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) hostState).mp hostNew
   obtain ⟨hlim_new, hlimInv0⟩ := limitInv_new
   have hlimit : wH.limit = { tokens := 10#u64, last := 0#u64 } := by
@@ -148,14 +150,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   obtain ⟨sa6', hfill6, hsa6'_len⟩ :=
     slice_fill_len Cidr6.Insts.CoreCloneClone (fun _ => rfl) s6 NO_CIDR6
   have hv6fill := rH.v6Fill; rw [hv6s, hfill6, Result.ok.injEq] at hv6fill
-  obtain ⟨read4, backP4, law4⟩ := hlaws.lawP4.fields_at arenas.path_mtu4
-  obtain ⟨read6, backP6, law6⟩ := hlaws.lawP6.fields_at arenas.path_mtu6
-  have hcache4 := law4.ref_eq.symm.trans refCache4
-  have hcache6 := law6.ref_eq.symm.trans refCache6
+  obtain ⟨read4, backP4, ref4, mut4, again4⟩ := hlaws.lawP4 arenas.path_mtu4
+  obtain ⟨read6, backP6, ref6, mut6, again6⟩ := hlaws.lawP6 arenas.path_mtu6
+  have hcache4 := ref4.symm.trans refCache4
+  have hcache6 := ref6.symm.trans refCache6
   simp only [Result.ok.injEq] at hcache4 hcache6
   subst read4 read6
-  have hmutCache4 := rH.pmtu4Mut.symm.trans law4.mut_eq
-  have hmutCache6 := rH.pmtu6Mut.symm.trans law6.mut_eq
+  have hmutCache4 := rH.pmtu4Mut.symm.trans mut4
+  have hmutCache6 := rH.pmtu6Mut.symm.trans mut6
   simp only [Result.ok.injEq, Prod.mk.injEq] at hmutCache4 hmutCache6
   obtain ⟨slice4, write4⟩ := hmutCache4
   obtain ⟨slice6, write6⟩ := hmutCache6
@@ -167,15 +169,15 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       (by change (ok NO_PMTU6 : Result Pmtu6) ⦃ e => e = NO_PMTU6 ⦄; simp))
   have cache4Eq := rH.pmtu4Fill; rw [slice4, fill4, Result.ok.injEq] at cache4Eq
   have cache6Eq := rH.pmtu6Fill; rw [slice6, fill6, Result.ok.injEq] at cache6Eq
-  obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem R MB) ⟨hlaws.lawSl, hlaws.lawRe⟩
+  obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem im) ⟨hlaws.lawSl, hlaws.lawRe⟩
     arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
     ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf cfg [] ⟨[], []⟩ [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
-  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem R MB) ip0 ipCfg).mp hCfg
+  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem im) ip0 ipCfg).mp hCfg
   have keptArena4 : ip0.host.pmtu4 = backP4 cache4Init := by
     rw [hostEq, rH.outEq]; dsimp only [IpEffect.hostNewState]; rw [write4, ← cache4Eq]
   obtain ⟨m6, hm6, hm6v⟩ :=
-    IpLayerPmtu.host_mtu6_spec (ipMem R MB) (IpEffect.clearedHost ip0.host)
+    IpLayerPmtu.host_mtu6_spec (ipMem im) (IpEffect.clearedHost ip0.host)
   have hmtu6 : wC.mtu6.val = cfg.mtu.val := by
     have hcall := rC.mtu6Call.symm.trans hm6; rw [Result.ok.injEq] at hcall
     rw [hcall, hm6v]; unfold IpLayerPmtu.hostMtu6
@@ -237,11 +239,11 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         · rw [hsEq]; unfold IpLayerPmtu.hostMtu6; simp [hostOf, RfcFormIpReading.ipHostOf]; rfl
       addr4 := by
         rw [hsEq]; refine ⟨sa4', ?_, Nat.zero_le _, rfl⟩
-        show (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref (wH.v4Back wH.v4Filled) = ok sa4'
+        show (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref (wH.v4Back wH.v4Filled) = ok sa4'
         rw [hv4b, ← hv4fill]; exact hback4 sa4' hsa4'_len
       addr6 := by
         rw [hsEq]; refine ⟨sa6', ?_, Nat.zero_le _, rfl⟩
-        show (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref (wH.v6Back wH.v6Filled) = ok sa6'
+        show (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref (wH.v6Back wH.v6Filled) = ok sa6'
         rw [hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len
       groups4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       groups4Take := by rw [hsEq]; rfl
@@ -252,7 +254,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       redirGateway := fun h => by rw [hsEq] at h; cases h
       routeCache := IpConfiguredRouteCache.of_cleared (by rw [hsEq]) (by rw [hsEq])
       reasm := ⟨hostOf cfg [] ⟨[], []⟩ [] [], by
-        rw [hsEq]; show ReasmInv (ipMem R MB) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
+        rw [hsEq]; show ReasmInv (ipMem im) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half
       icmpSizeData := by rw [hsEq]; show owed.size.val = ip0.reasm.data_max.val + 40; rw [rI.sizeEq, hneed_mbytes, hr0, hnew0.data_max_eq]
@@ -299,8 +301,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         dsimp only [q₀, initialWholeState]
         refine ⟨cache6Init, ?_, rfl, ?_, ?_⟩
         · refine ⟨?_, ?_, ?_⟩
-          · rw [hsEq]; show (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref (wH.pmtu6Back wH.pmtu6Filled) = _
-            rw [write6, ← cache6Eq]; exact law6.back_ref _ size6
+          · rw [hsEq]; show (ipMem im).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref (wH.pmtu6Back wH.pmtu6Filled) = _
+            rw [write6, ← cache6Eq]; exact again6 _ size6
           · rw [hsEq]; show layout.path_mtu_entries.2.val ≤ cache6Init.length
             rw [size6]; have := roomCache6; scalar_tac
           · intro _ row present
@@ -314,8 +316,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         dsimp only [q₀, initialWholeState]
         refine ⟨cache4Init, ?_, ?_, ?_, ?_⟩
         · refine ⟨?_, ?_, (by rw [hsEq]; intro h; cases h), ?_⟩
-          · rw [hsEq]; show (ipMem R MB).coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (wH.pmtu4Back wH.pmtu4Filled) = _
-            rw [write4, ← cache4Eq]; exact law4.back_ref _ size4
+          · rw [hsEq]; show (ipMem im).coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref (wH.pmtu4Back wH.pmtu4Filled) = _
+            rw [write4, ← cache4Eq]; exact again4 _ size4
           · rw [hsEq]; show layout.path_mtu_entries.1.val ≤ cache4Init.length
             rw [size4]; have := roomCache4; scalar_tac
           · intro _ row present
@@ -352,12 +354,12 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
 and `Ip::configured` with zero `576 ≤ mtu` assumption (only native `68 ≤ mtu`). -/
 theorem ip_native_evolved_inv_of_stack_ip_new
     {ipv4Key : Std.Array U8 32#usize} (mtu : Usize) (loopback : Bool) (limits : memory.Limits)
-    (ip0 ipCfg : StackEffect.StackIp R MB)
+    (ip0 ipCfg : StackEffect.StackIp im)
     (hMtu68 : 68 ≤ mtu.val)
     (hValid : memory.limits_valid limits mtu = ok true)
-    (hNew : Ip.new (ipMem R MB) (initStackIpConfig mtu loopback ipv4Key) limits
-      (StackEffect.stackIpArenas R MB) = ok (some ip0))
-    (hCfg : Ip.configured (ipMem R MB) ip0 = ok ipCfg) :
+    (hNew : Ip.new (ipMem im) (initStackIpConfig mtu loopback ipv4Key) limits
+      ipArenas = ok (some ip0))
+    (hCfg : Ip.configured (ipMem im) ip0 = ok ipCfg) :
     let cfg := initStackIpConfig mtu loopback ipv4Key
     let s := { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } }
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.count.val
@@ -388,8 +390,8 @@ Ethernet, and Bare IP):
 theorem ip_native_evolved_inv_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm R MB)
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (mtu : Usize) (loopback : Bool),
       s.cx.device_ip_mtu.val = mtu.val ∧
       68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧

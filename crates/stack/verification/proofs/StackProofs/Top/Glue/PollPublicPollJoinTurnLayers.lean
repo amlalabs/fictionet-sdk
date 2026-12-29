@@ -22,16 +22,16 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} (m : PublicModel p) {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (T : U64) {heard : Prop}
 
 /-- IP's clock and route cache are at `T`, whatever passed. -/
-abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (_ : List PollIpEv) : Prop :=
+abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.ip) (_ : List PollIpEv) : Prop :=
   IpEgressClockReadyAt T ip
 
 /-- IP since the turn began, with its clock and route cache at `T`. -/
-abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
+abbrev PublicIpTurn : StackDriven.IpState p.ip → List PollIpEv → Prop :=
   IpTurnSince m.ipRules (PublicIpKept m) m.ipLog m.ipEvents T
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation "NetInv" => ChainInv p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
+local notation "NetInv" => ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)
 local notation "TransportInv" => fun pair h =>
   PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧ FromBelow (TcpHears heard) h
 
@@ -39,25 +39,25 @@ variable {m T}
 
 /-- A retry asks the layers below for no output of their own. -/
 theorem UpperRetry.still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {s after} {tick : U64}
-    (retry : UpperRetry (networkTakes p.link p.R p.MB).LayerInst upper s tick after) :
-    UpperRetry (networkStill p.link p.R p.MB).LayerInst upper s tick after := by
+    (retry : UpperRetry (networkTakes p.link p.ip).LayerInst upper s tick after) :
+    UpperRetry (networkStill p.link p.ip).LayerInst upper s tick after := by
   cases retry with
   | refused prepared header unsent => exact .refused prepared header unsent
   | waited prepared header asks resolving wait deferred =>
     exact .waited prepared header asks resolving wait deferred
 
-theorem turnInner_calls : JoinCalls p.link.takes.LayerInst (ipStill p.R p.MB).LayerInst (PublicIpTurn m T) where
+theorem turnInner_calls : JoinCalls p.link.takes.LayerInst (ipStill p.ip).LayerInst (PublicIpTurn m T) where
   want := link_want_retry
   defer := fun deferred ⟨⟨l, rel, st⟩, clock⟩ retry => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.deferredFor retry deferred rel
-    have same := congrArg (fun ip : StackDriven.IpState p.R p.MB => ip.host)
-      (IpLayerTop.deferred_shape (mem := ipMem p.R p.MB) deferred)
+    have same := congrArg (fun ip : StackDriven.IpState p.ip => ip.host)
+      (IpLayerTop.deferred_shape (mem := ipMem p.ip) deferred)
     exact ⟨v, run, ⟨l, kept, st⟩, (clock.of_same_host same.symm).of_deferred_for run⟩
   progress := fun ⟨⟨l, rel, st⟩, clock⟩ => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
     exact ⟨v, run, ⟨l, kept, st⟩, clock.of_lower_progress run⟩
 
-theorem turnInner_lookups : JoinResolution p.link.takes (ipStill p.R p.MB) (PublicLinkSince m T False) (PublicIpTurn m T)
+theorem turnInner_lookups : JoinResolution p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel, st⟩, clock⟩ =>
@@ -75,7 +75,7 @@ section Ip
 variable (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val) (cap : T.val < U64.max)
 
 include spec cap in
-theorem turnIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) RfcFormIpReading.ipMaxPacketLen
+theorem turnIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpReading.ipMaxPacketLen
     RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpTurn m T)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
@@ -85,36 +85,36 @@ theorem turnIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) RfcFo
 include spec linkMtu cap in
 /-- Link with IP, and the header of a transport's unit. -/
 theorem turnNet_lawful (small : m.base.mtu.val ≤ 65535) :
-    Lawful (networkStill p.link p.R p.MB) (chainApi (ipApi (ipMem p.R p.MB)))
+    Lawful (networkStill p.link p.ip) (chainApi (ipApi (ipMem p.ip)))
     (_root_.Link.Calls.linkMaxFrameFor m.base.mtu + RfcFormIpReading.ipMaxPacketLen) (fun _ _ => True)
     (pairBack TcpProtoSpec.HostCalls.tcpBack) NetInv (fun rq n => n = rq.payload.val)
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T)
-    (ChainInside p.link.takes (ipStill p.R p.MB) (fun _ _ => False) (fun _ _ => False)) :=
-  chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
-    (JoinLessons.of_stutter (lo := p.link.takes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.R p.MB))).toHeldLessons
+    (ChainInside p.link.takes (ipStill p.ip) (fun _ _ => False) (fun _ _ => False)) :=
+  chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.ip))
+    (JoinLessons.of_stutter (lo := p.link.takes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.ip))).toHeldLessons
     turnInner_calls turnInner_lookups
     publicLink_lawful publicLink_answers
-    (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.R p.MB) s s' rq hd trivial run)
+    (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.ip) s s' rq hd trivial run)
     ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (publicLink_hands linkMtu)
 
-theorem turnNet_take_failed {s : Network p.link p.R p.MB} {H} (related : NetInv s H) :
-    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.take_failed_v6 s = ok (token, next) ∧
+theorem turnNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv s H) :
+    ∃ token next, (networkStill p.link p.ip).LayerInst.take_failed_v6 s = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.failedUp t.val) :=
-  chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB))
+  chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.ip))
     (fun ⟨⟨l, rel, st⟩, clock⟩ => by
       obtain ⟨token, next, took, kept⟩ := (publicIpBoundary m).still.takeFailedV6 rel
       exact ⟨token, next, took, ⟨l, by simpa only [List.append_assoc] using kept, st⟩, clock.of_same_host (ip_take_failed_v6_keeps_now took)⟩)
     related
 
 include spec in
-theorem turnNet_resolving {s : Network p.link p.R p.MB} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
-    ∃ token next, (networkStill p.link p.R p.MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
+theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
+    ∃ token next, (networkStill p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
-  obtain ⟨so, ehd⟩ : ∃ so, (ipStill p.R p.MB).LayerInst.header s.upper rq = ok (so, s.upper) := by
+  obtain ⟨so, ehd⟩ : ∃ so, (ipStill p.ip).LayerInst.header s.upper rq = ok (so, s.upper) := by
     exact (spec m).header_since rq r₂.1.choose_spec.1.1
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem p.R p.MB) s.upper rq = ok (so, s.upper) at ehd
+    (ipMem p.ip) s.upper rq = ok (so, s.upper) at ehd
   cases so with
   | Now inner =>
     obtain ⟨o, er, after⟩ := publicLink_resolving inner.requested r₁
@@ -146,7 +146,7 @@ theorem turnNet_resolving {s : Network p.link p.R p.MB} {H} (rq : IpSend U32 Uni
 variable (udpLaws : PublicUdpLawfulSince p)
 
 include spec udpLaws in
-theorem turnOuter_lookups : JoinResolution (networkStill p.link p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
+theorem turnOuter_lookups : JoinResolution (networkStill p.link p.ip) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
   refine JoinResolution.upperFromBelow ?_
   apply JoinResolution.pairUpperResolving
@@ -155,20 +155,20 @@ theorem turnOuter_lookups : JoinResolution (networkStill p.link p.R p.MB) (trans
   · rintro _ _ _ _ _ now token _ took time ⟨⟨l, rel, stamped⟩, none_⟩
     obtain rfl : now = T := time
     obtain ⟨next, es, run, kept, timed, onTime⟩ := tcp_lookup_failed_grows now token
-      (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
+      (link_ip_failed_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) took).2 rel
     exact ⟨next, run, .grow stamped kept timed onTime, none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
   · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨⟨_, before, _⟩, _⟩ prepared ⟨⟨l, ready, stamped⟩, none_⟩ _
     obtain rfl : now = T := time
     obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ := tcp_lookup_waiting_grows token
-      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
+      (link_ip_resolution_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) hd.requested receipt).1
       before prepared ready
     exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime,
       none_.append (by simp [NoCallAbove, StackAccept.Answered])⟩
   · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
-      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready
+      (link_ip_resolution_token (ipMem p.ip) linkTold (ipLearns (ipMem p.ip)) hd.requested receipt).2 ready
 
 end Ip
 

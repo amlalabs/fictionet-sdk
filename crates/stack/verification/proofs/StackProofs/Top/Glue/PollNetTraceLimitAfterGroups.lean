@@ -19,36 +19,36 @@ variable {model : PublicModel p}
 
 /-- A group call keeps the receive limit Link holds. -/
 theorem MulticastCall.run_limit (reached : PublicReached p before model) {call : IpLayerTop.MulticastCall}
-    {answer : Bool} {next : stackOn! p.link p.R p.MB} (ran : call.run before.ifaceState.stack = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack := by
+    {answer : Bool} {next : stackOn! p.link p.ip} (ran : call.run before.ifaceState.stack = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack := by
   have live := reached.lower.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) live ran
   unfold MulticastKept at kept
-  have same := congrArg (fun s : stackOn! p.link p.R p.MB => Stack.receive_limit p.link.mem s) kept
+  have same := congrArg (fun s : stackOn! p.link p.ip => Stack.receive_limit p.link.mem p.ip.mem s) kept
   exact same
 
 /-- `joinGroup4` keeps the receive limit Link holds. -/
 theorem PublicCall.joinGroup4_limit (reached : PublicReached p before model) {group : U32} {answer : Bool}
-    {next : stackOn! p.link p.R p.MB} (ran : Stack.join_group4 p.link.mem before.ifaceState.stack group = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack :=
+    {next : stackOn! p.link p.ip} (ran : Stack.join_group4 p.link.mem p.ip.mem before.ifaceState.stack group = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack :=
   MulticastCall.run_limit reached (call := .join4 group) ran
 
 /-- `joinGroup6` keeps the receive limit Link holds. -/
 theorem PublicCall.joinGroup6_limit (reached : PublicReached p before model) {group : U128} {answer : Bool}
-    {next : stackOn! p.link p.R p.MB} (ran : Stack.join_group6 p.link.mem before.ifaceState.stack group = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack :=
+    {next : stackOn! p.link p.ip} (ran : Stack.join_group6 p.link.mem p.ip.mem before.ifaceState.stack group = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack :=
   MulticastCall.run_limit reached (call := .join6 group) ran
 
 /-- `leaveGroup4` keeps the receive limit Link holds. -/
 theorem PublicCall.leaveGroup4_limit (reached : PublicReached p before model) {group : U32} {answer : Bool}
-    {next : stackOn! p.link p.R p.MB} (ran : Stack.leave_group4 p.link.mem before.ifaceState.stack group = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack :=
+    {next : stackOn! p.link p.ip} (ran : Stack.leave_group4 p.link.mem p.ip.mem before.ifaceState.stack group = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack :=
   MulticastCall.run_limit reached (call := .leave4 group) ran
 
 /-- `leaveGroup6` keeps the receive limit Link holds. -/
 theorem PublicCall.leaveGroup6_limit (reached : PublicReached p before model) {group : U128} {answer : Bool}
-    {next : stackOn! p.link p.R p.MB} (ran : Stack.leave_group6 p.link.mem before.ifaceState.stack group = ok (answer, next)) :
-    Stack.receive_limit p.link.mem next = Stack.receive_limit p.link.mem before.ifaceState.stack :=
+    {next : stackOn! p.link p.ip} (ran : Stack.leave_group6 p.link.mem p.ip.mem before.ifaceState.stack group = ok (answer, next)) :
+    Stack.receive_limit p.link.mem p.ip.mem next = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack :=
   MulticastCall.run_limit reached (call := .leave6 group) ran
 
 end StackGlue.Poll

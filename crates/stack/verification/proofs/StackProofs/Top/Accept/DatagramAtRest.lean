@@ -25,9 +25,9 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {r : Records} {t : U64} {slot : Usize} {x : Nat × Datagram} {others : List (Nat × Datagram)}
 
 /-- Until Link has work and a route ends, the datagram waits for the same next hop. -/
-theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.R p.MB} {source destination tos}
+theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.ip} {source destination tos}
     (waits : DatagramWaits a a.last_now source destination tos) (ready : LowerStackReady a)
-    (upTo : a.last_now.val ≤ t.val) (timer : t.val < a.link.arp_due.val) (routes : RoutesRest (ipMem p.R p.MB) a.ip t) :
+    (upTo : a.last_now.val ≤ t.val) (timer : t.val < a.link.arp_due.val) (routes : RoutesRest (ipMem p.ip) a.ip t) :
     DatagramWaits a t source destination tos := by
   intro from_ to_ is_ goes some_
   obtain ⟨path, hop⟩ := waits from_ to_ is_ goes some_
@@ -39,7 +39,7 @@ theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.R p.MB}
 /-- **At rest** neither the time of Link's next request nor that of a route comes before the rest. -/
 theorem AtRest.lower_waits (rest : AtRest state t.val) (reached : PublicReached p state m)
     (table : TcpTableReady p.tcp state.sockets.tcp) (link : LinkStand state m) (small : t.val < U64.max) :
-    t.val < state.ifaceState.stack.link.arp_due.val ∧ RoutesRest (ipMem p.R p.MB) state.ifaceState.stack.ip t := by
+    t.val < state.ifaceState.stack.link.arp_due.val ∧ RoutesRest (ipMem p.ip) state.ifaceState.stack.ip t := by
   obtain ⟨_, _, due, linkPast, ip, ipPast⟩ := rest.lower_layers reached table
   obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [link.called.never_deferred]; exact nofun) due
     (linkPast.elim (small.trans_eq ·.symm) id)

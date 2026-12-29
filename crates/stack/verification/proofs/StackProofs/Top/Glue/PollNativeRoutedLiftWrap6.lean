@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
    replay on `RoutedPaths`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -23,7 +24,7 @@ namespace StackGlue.Poll
 
 section RoutedLiftWrap6
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Replay a single IPv6 frame using the provisional cache on `RoutedPaths`. -/
 theorem staticRouteSendReplay_send6_routed {c : Config}

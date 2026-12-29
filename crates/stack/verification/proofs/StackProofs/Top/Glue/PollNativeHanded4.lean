@@ -8,6 +8,7 @@ source the host takes datagrams from when the transport hands it back in the sam
 `RefusalAnswer4` reads the answer on the state of the rules. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -16,12 +17,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im}
   {q : Whole.State} {st : IpEvolvedState}
 
 /-- What is taken in for a datagram reads only its two addresses. -/
-theorem takenFor4_same {host : StackDifftest.StackHost R MB} {p w : List UInt8} (from_ : source4 w = source4 p)
+theorem takenFor4_same {host : StackDifftest.StackHost im} {p w : List UInt8} (from_ : source4 w = source4 p)
     (to_ : destination4 w = destination4 p) : takenFor4 host w = takenFor4 host p := by
   have word (off : Nat) (same : slice w off 4 = slice p off 4) : be32 w off = be32 p off := by
     rw [← beNat_slice4, same, beNat_slice4]
@@ -85,7 +86,7 @@ theorem acquired4_not_local {cfg : HostConfig} {address : TakenAddress} {acquiri
 
 /-- The datagram `w` handed up by `host`, when the transport hands it back in the call at `now`. -/
 def HandedUp4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (host : StackDifftest.StackHost R MB) (now : U64) (w : List UInt8) : Prop :=
+    (host : StackDifftest.StackHost im) (now : U64) (w : List UInt8) : Prop :=
   ∀ at_ : U64, at_.val = max (callTime now) host.now.val →
     let cfg := hostTaking4 c e4 e6 g4 g6 { host with now := at_ } w
     cfg.local4 (destination4 w) = true → Handed4 cfg w
@@ -128,7 +129,7 @@ structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat)
   one : owe.length ≤ 1
 
 /-- The native answer, read on the state of the rules. -/
-theorem RefusedMessage4.answer {host : StackDifftest.StackHost R MB} {past : List Nat} {at_ : U64} {p : List UInt8}
+theorem RefusedMessage4.answer {host : StackDifftest.StackHost im} {past : List Nat} {at_ : U64} {p : List UInt8}
     {link : StackBoundary.LinkCast} {limit limit' : icmp.Limit} {owe : List StackBoundary.Frame}
     (message : RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 host p) r4 r6 st.q at_.val p link limit limit' owe)
     (config : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)

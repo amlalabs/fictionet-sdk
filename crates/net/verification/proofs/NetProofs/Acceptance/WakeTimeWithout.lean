@@ -49,7 +49,7 @@ def linkWake (p : PublicProfile) (n : NetOf p) : Result U64 :=
 
 def ipWake (p : PublicProfile) (n : NetOf p) : Result U64 :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-    (StackEffect.Tx.ipMem p.R p.MB) n.iface.core.stack.ip
+    (StackEffect.Tx.ipMem p.ip) n.iface.core.stack.ip
 
 def tcpWake (p : PublicProfile) (n : NetOf p) : Result U64 := tcpHostWake p.tcp n.sockets
 def udpWake (p : PublicProfile) (n : NetOf p) : Result U64 := udpLayerWake p.udp n.sockets

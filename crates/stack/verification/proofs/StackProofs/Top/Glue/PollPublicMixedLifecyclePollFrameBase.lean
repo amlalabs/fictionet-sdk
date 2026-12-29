@@ -15,6 +15,7 @@ Packages the result in `PollSocketPredPreserved`, supporting arbitrary
 `UdpCountInvariant` predicates and `UdpSocketTableInv udp ss.udp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -32,7 +33,7 @@ local macro "pop2" h:ident : tactic =>
 
 section PollPhaseFrames
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
@@ -51,8 +52,8 @@ theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
 theorem sync_sockets_slow_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    {s : ifaceOn! lm R MB} {ss after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s ss = ok after) :
+    {s : ifaceOn! lm im} {ss after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
   obtain ⟨addresses, uChk, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have run := sync.unblocked
@@ -176,11 +177,11 @@ theorem deliver_frame_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {st st' : stackOn! lm R MB} {ss after : Socks} {frame}
-    (run : Stack.deliver_frame lm.mem (socketUpper tcp udp) st ss frame = ok (st', after)) :
+    {st st' : stackOn! lm im} {ss after : Socks} {frame}
+    (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) st ss frame = ok (st', after)) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
-  have hErr : ∀ {i i' : StackDriven.IpState R MB} {tick} {b a : Socks},
-      error_taken (socketUpper tcp udp) i b tick = ok (i', a) →
+  have hErr : ∀ {i i' : StackDriven.IpState im} {tick} {b a : Socks},
+      error_taken (socketUpper tcp udp) im.mem i b tick = ok (i', a) →
       UdpSocketsPollFrame udp b.udp a.udp := by
     intro i i' tick b a he
     unfold error_taken at he
@@ -189,8 +190,8 @@ theorem deliver_frame_pollFrame
     cases lesson with
     | none => cases (Library.ok_pair_inj he).2; exact h1
     | some => pop he; cases (Library.ok_pair_inj he).2; exact h1
-  have hHeld : ∀ {i i' : StackDriven.IpState R MB} {tick} {b a : Socks},
-      deliver_ip_held (socketUpper tcp udp) i b tick = ok (i', a) →
+  have hHeld : ∀ {i i' : StackDriven.IpState im} {tick} {b a : Socks},
+      deliver_ip_held (socketUpper tcp udp) im.mem i b tick = ok (i', a) →
       UdpSocketsPollFrame udp b.udp a.udp := by
     intro i i' tick b a hh
     unfold deliver_ip_held at hh
@@ -205,8 +206,8 @@ theorem deliver_frame_pollFrame
         pop hoff; cases (Library.ok_pair_inj hoff).1
         exact socket_arrive_pollFrame udpRows entries harr
     exact h1.trans (hErr hread)
-  have hPkt : ∀ {i i' : StackDriven.IpState R MB} {tick p answer} {b a : Socks},
-      deliver_ip_packet (socketUpper tcp udp) i b tick p = ok (answer, i', a) →
+  have hPkt : ∀ {i i' : StackDriven.IpState im} {tick p answer} {b a : Socks},
+      deliver_ip_packet (socketUpper tcp udp) im.mem i b tick p = ok (answer, i', a) →
       UdpSocketsPollFrame udp b.udp a.udp := by
     intro i i' tick p answer b a hp
     unfold deliver_ip_packet at hp

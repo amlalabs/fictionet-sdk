@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native predicted receipt of the first close ACK on the original client -/
 
@@ -12,12 +11,10 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
@@ -192,7 +189,7 @@ theorem loopback_native_take_first_fin_ack (host : AppVecTcpHost) (server client
 /-- Public ingress consumes the exact ACK from close poll two on the
 native caller's socket set, including the case with accepted-server release. -/
 theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {pkt : Slice U8}
     {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
     (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (closed : AppVecSockets) (queued : LoopbackTcpRow) (clientPort serverPort : U16)
@@ -225,7 +222,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
         rows := loopbackTcpRowsOf queued out extra
         reports_owed := closed.tcp.host.reports_owed || out.reports.pending
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ (tableClocked closed 0#u64) =
           ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets closed receivedHost) := by
   have bound : (second.frame.val.drop 20).length ≤ Usize.max :=

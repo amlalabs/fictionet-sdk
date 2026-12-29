@@ -9,6 +9,7 @@ import LinkLayer.Top.Form.Setters.Keeps
 /-! # What the loops of `Stack.configure` keep of the link -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 
 set_option autoImplicit false
@@ -19,12 +20,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-abbrev StackHost (R MB : Usize) :=
-  fictionet_layer_ip.Host (IpArena R MB)
+abbrev StackHost (im : IpMemory) :=
+  fictionet_layer_ip.Host im.M
     (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-    (Array reasm.Slot 4#usize) (Array U8 R)
-    (Array icmp.Message 16#usize) (Array U8 MB)
+    (Array reasm.Slot 4#usize) im.Reassembly
+    im.Messages im.MessageBytes
     (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
 
 /-- Unpack the 28-tuple returned by `Stack.configure_loop0` into a `Link`. -/
@@ -75,15 +76,15 @@ def unpackLoop3
 
 /-- Withdrawing the IPv4 addresses left out keeps the medium, the clock, the deferrals, the IPv6 rows and the
 reports to IP. The ARP replies that say a withdrawn address is here go. -/
-theorem configure_loop0_keeps {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+theorem configure_loop0_keeps {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem addrs4 len4 link at_ = ok t) :
+    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
     LinkConfigStable link (unpackLoop0 t) ∧
     (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
     (unpackLoop0 t).owed_up = link.owed_up ∧
     (unpackLoop0 t).due = link.due := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct lm.mem addrs4 len4
+  refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ link at_ t, f link at_ = ok t →
       LinkConfigStable link (unpackLoop0 t) ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
@@ -114,9 +115,9 @@ theorem configure_loop0_keeps {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     subst h
     exact ⟨.refl link, rfl, rfl, rfl, rfl⟩
 
-private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}
+private theorem add4_keeps_stable {im : IpMemory} {host host' : StackHost im}
     {cidr : Cidr4} {added : Bool}
-    (run : Host.add4 (StackEffect.Tx.ipMem R MB) host cidr = ok (added, host')) :
+    (run : Host.add4 (StackEffect.Tx.ipMem im) host cidr = ok (added, host')) :
     host'.now = host.now ∧ host'.acquiring4 = host.acquiring4 ∧
     host'.icmp = host.icmp ∧ host'.six = host.six ∧
     host'.routes4_len = host.routes4_len ∧ host'.routes6_len = host.routes6_len ∧
@@ -139,11 +140,11 @@ private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem configure_loop1_keeps {R MB : Usize}
+theorem configure_loop1_keeps {im : IpMemory}
     {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost R MB} {link link' : lm.State}
+    {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 lm.mem addrs4 len4 host link kept bcasts cnt i =
+    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt')) :
     LinkConfigStable link link' ∧
     link'.nd.own = link.nd.own ∧ link'.nd.own_len = link.nd.own_len ∧

@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
 import StackProofs.Top.Glue.PollPublicTcpLifecycleServer
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The end with the accepted socket released
 

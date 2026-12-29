@@ -26,7 +26,7 @@ to request. A rest at or beyond the never-wake time needs an open lookup. -/
 theorem wakeSpacedMessage6 {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat}
     {state : p.State} {m : PublicModel p} {g : Program} {r : Records}
     (stood : Stood o s n state m g r) {t : Nat} (rest : AtRest state t)
-    {wake : U64} (woke : (ipTakes p.R p.MB).LayerInst.wake state.ifaceState.stack.ip = ok wake)
+    {wake : U64} (woke : (ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok wake)
     {octets : List UInt8} (six : octets.length = 16)
     (pending : ∀ u : U64, u.val < wake.val → PutOff state.ifaceState.stack.ip u octets)
     (source : FictionetSpec.Ip.Host.multicast6 octets = false →

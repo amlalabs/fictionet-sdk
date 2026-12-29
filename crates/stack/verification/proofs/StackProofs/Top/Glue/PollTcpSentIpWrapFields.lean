@@ -20,6 +20,7 @@ Provides:
 -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipLayer)
 open StackEffect.Tx (ipMem)
 
@@ -27,12 +28,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-abbrev IpWrapStackHost (R MB : Usize) :=
-  Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+abbrev IpWrapStackHost (im : IpMemory) :=
+  Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
     (Array routes.Route4 8#usize) (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize)
-    (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB) (Array PathMtu4 61#usize)
+    im.Reassembly im.Messages im.MessageBytes (Array PathMtu4 61#usize)
     (Array Pmtu6 61#usize)
 
 /-! ## Section 1: Route-cache expiry and `Ip.wrap` field preservation -/
@@ -81,7 +82,7 @@ theorem earliest_expiry6_gt {table : Slice routes.Route6} {len : Usize} {now e :
 
 /-- Exact summary of the IP and Host fields preserved and bounded across
 `Ip.wrap` (and across native TCP `.Sent` on both media). -/
-structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState R MB) (tick : U64) : Prop where
+structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState im) (tick : U64) : Prop where
   reasm : ip'.reasm = ip.reasm := by rfl
   deferred_at : ip'.deferred_at = ip.deferred_at := by rfl
   retry : ip'.retry = ip.retry := by rfl
@@ -155,8 +156,8 @@ theorem if_gt_eq_max (a b : U64) :
     have : ¬ (b.val < a.val) := h
     omega
 
-private theorem cache_hop4_fields {h h' : IpWrapStackHost R MB} {src dst : U32} {tos : U8}
-    (hc : Host.cache_hop4 (ipMem R MB) h src dst tos = ok h') :
+private theorem cache_hop4_fields {h h' : IpWrapStackHost im} {src dst : U32} {tos : U8}
+    (hc : Host.cache_hop4 (ipMem im) h src dst tos = ok h') :
     h' = {
       h with
       last4 := h'.last4,
@@ -164,13 +165,13 @@ private theorem cache_hop4_fields {h h' : IpWrapStackHost R MB} {src dst : U32} 
     } := by
   cases IpEffect.cache_hop4_effect.mp hc <;> rfl
 
-/-- Exact field preservation and cache-expiry bounds for `(ipLayer R MB).wrap`. -/
-theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64}
+/-- Exact field preservation and cache-expiry bounds for `(ipLayer im).wrap`. -/
+theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
     {req : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (h : (ipLayer R MB).wrap ip tick req out = ok (ip', out')) :
+    (h : (ipLayer im).wrap ip tick req out = ok (ip', out')) :
     IpWrapFieldsPreserved ip ip' tick := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    (ipMem R MB) ip tick req out = ok (ip', out') at h
+    (ipMem im) ip tick req out = ok (ip', out') at h
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
   rw [Machines.call_time_eq, bind_ok] at h
   obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
@@ -299,7 +300,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState R MB} {tick : U64
         cases (Library.ok_pair_inj hw6).1
         have hExp : ∀ {u : U64},
             (if host.routes6_len > 0#usize then do
-              let s1 ← (ipMem R MB).coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6
+              let s1 ← (ipMem im).coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6
               routes.earliest_expiry6 s1 host.routes6_len host.now
             else ok host.last6_until) = ok u →
             Machines.callNow tick < host.last6_until →

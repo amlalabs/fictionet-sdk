@@ -75,6 +75,7 @@ the datagram is held for the transport layer, or one silent routed event
 closes it. Echo replies and Redirects use the live static routes. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerFrontFitting IpLayerId4
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
@@ -88,13 +89,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Silent completion step emitted by `v4.reassembled` when `v4.held = none`. -/
 structure V4ReassembledWholeRouted
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (k : Key)
+    (s s' : StackDriven.IpState im) (q : Whole.State) (t : Nat) (k : Key)
     (ev : Whole.Ev) (address : TakenAddress) (sg4 : Option U32) (q' : Whole.State) : Prop where
   not_reconfig : ¬ ev.Reconfig
   route_ok : ∀ gw, sg4 = some gw →
@@ -129,7 +130,7 @@ exact specification state `q` before it to `q'` after it. -/
 structure V4SilentRouted
     (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s s' : StackDriven.IpState R MB) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
+    (s s' : StackDriven.IpState im) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.anyIp = c.any_ip → st.addrs4 = e4 → st.tried4 = r4 → st.tried6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
   rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.tried4 = r4 → st.tried6 = r6 →
@@ -166,7 +167,7 @@ theorem ringRefusesRouted_arrivalEv4 {hc : HostConfig} {q : Whole.State} (ev : W
 is one silent routed event. -/
 theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s s' : StackDriven.IpState R MB} {q q' : Whole.State} {t : Nat} {k : Key} {ev : Whole.Ev}
+    {s s' : StackDriven.IpState im} {q q' : Whole.State} {t : Nat} {k : Key} {ev : Whole.Ev}
     {address : TakenAddress} {sg4 : Option U32}
     {left : List StackBoundary.Frame}
     (atTime : s.host.now.val = t) (before : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -251,14 +252,14 @@ a full ring go and one silent step ends the reassembly. Before a reply is sized,
 structure V4ReassembledRoutedPost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (t : Nat) (atIdx : Usize) (k : Key)
+    (s : StackDriven.IpState im) (q : Whole.State) (now : U64) (t : Nat) (atIdx : Usize) (k : Key)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop where
-  run : v4.reassembled (ipMem R MB) s now atIdx = ok (a, s')
+    (s' : StackDriven.IpState im) : Prop where
+  run : v4.reassembled (ipMem im) s now atIdx = ok (a, s')
   limit_last : s'.host.limit.last = s.host.limit.last
   now_kept : s'.host.now = s.host.now
   outcome :
@@ -327,15 +328,15 @@ private theorem answer4_reassembled_other_routed
 theorem v4_reassembled_routed
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     {rCfg : HostConfig}
-    (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm q.reasm)
+    (hreasm : ReasmInv (ipMem im) rCfg s.reasm q.reasm)
     (now : U64) (clock : now.val = s.host.now.val) (t : Nat) (atTime : s.host.now.val = t) (atIdx : Usize) (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
-    (hss : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
-    (hbs : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hss : (ipMem im).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : (ipMem im).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
     (hvl : atIdx.val < ss.val.length)
     (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
@@ -347,10 +348,10 @@ theorem v4_reassembled_routed
     (inOrder : ReassemblesFirst r.fragments (ss.val[atIdx.val]'hvl).total.val
       (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
     ∃ a s', V4ReassembledRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   have hreasm_body := inOrder.reassembles
   have agedOf {qa : Whole.State} (aged : AgedTo t q qa) (before : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa)
-      {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
+      {s' : StackDriven.IpState im} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
       {q' : Whole.State} {drops left : List StackBoundary.Frame}
       (post : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s s' { qa with owed := left } t k ev address sg4 q')
       (room : RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 qa drops left
@@ -369,7 +370,7 @@ theorem v4_reassembled_routed
       fun _ member => by
       rw [post.reasm_eq, show ({ qa with owed := left } : Whole.State).reasm = q.reasm by rw [aged.same (hostOf c e4 e6 g4 g6)]] at member
       exact (List.mem_filter.mp member).1⟩
-  have doneOf {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
+  have doneOf {s' : StackDriven.IpState im} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
       {q' : Whole.State} {drops left : List StackBoundary.Frame} :=
     @agedOf q (.inl rfl) hinv s' ev address sg4 q' drops left
   let sl := ss.val[atIdx.val]'hvl

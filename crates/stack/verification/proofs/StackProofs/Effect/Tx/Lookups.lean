@@ -1,4 +1,4 @@
-import FictionetStack.Groups.IpArena
+import RfcFormIpCalls.Memory
 import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 import FictionetStack.Groups.tx_Stack_lookups_next
 import FictionetStack.Groups.tx_Stack_lookups_stop
@@ -10,6 +10,7 @@ import StackProofs.Acceptance.OnMemory
 Only the functions here read or write the field. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -19,15 +20,15 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect.Tx
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 local notation "takesKnown" => fictionet_layer_link.Link.takes_known lm.mem
 local notation "linkWant" => fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want lm.mem
 
 /-- Nothing is put off once the lookups have their turn; before that, a lookup that would take a known
 neighbour's place is. -/
-theorem puts_off_eq (s : stackOn! lm R MB) (request : fictionet_interface_packets.Frame U32) :
-    tx.Stack.puts_off lm.mem s request = (if s.lookups = .Now then ok (false, s) else do
+theorem puts_off_eq (s : stackOn! lm im) (request : fictionet_interface_packets.Frame U32) :
+    tx.Stack.puts_off lm.mem im.mem s request = (if s.lookups = .Now then ok (false, s) else do
       let known ← takesKnown s.link request.next_hop
       ok (known, if known then { s with lookups := .PutOff } else s)) := by
   unfold tx.Stack.puts_off
@@ -35,8 +36,8 @@ theorem puts_off_eq (s : stackOn! lm R MB) (request : fictionet_interface_packet
     simp only [← off] <;> refine congrArg (Std.bind _) (funext fun known => ?_) <;> cases known <;> rfl
 
 /-- The stack stays as it is, or the lookup is put off. -/
-theorem puts_off_ran {s left : stackOn! lm R MB} {request : fictionet_interface_packets.Frame U32} {off : Bool}
-    (ran : tx.Stack.puts_off lm.mem s request = ok (off, left)) :
+theorem puts_off_ran {s left : stackOn! lm im} {request : fictionet_interface_packets.Frame U32} {off : Bool}
+    (ran : tx.Stack.puts_off lm.mem im.mem s request = ok (off, left)) :
     off = false ∧ left = s ∨ off = true ∧ left = { s with lookups := .PutOff } := by
   rw [puts_off_eq] at ran
   split at ran
@@ -49,45 +50,45 @@ theorem puts_off_ran {s left : stackOn! lm R MB} {request : fictionet_interface_
     · exact .inr ⟨rfl, rfl⟩
 
 /-- Before the lookups have their turn, one that is not put off takes no known neighbour's place. -/
-theorem puts_off_unknown {s left : stackOn! lm R MB} {request : fictionet_interface_packets.Frame U32}
-    (ran : tx.Stack.puts_off lm.mem s request = ok (false, left)) (first : s.lookups ≠ .Now) :
+theorem puts_off_unknown {s left : stackOn! lm im} {request : fictionet_interface_packets.Frame U32}
+    (ran : tx.Stack.puts_off lm.mem im.mem s request = ok (false, left)) (first : s.lookups ≠ .Now) :
     takesKnown s.link request.next_hop = ok false := by
   rw [puts_off_eq, ite_eq_right first] at ran
   obtain ⟨_, read, ran⟩ := Library.bind_ok_inv ran
   exact (Library.ok_pair_inj ran).1 ▸ read
 
 /-- The call returns where the link says whether the lookup takes a known neighbour's place. -/
-theorem puts_off_returns {s : stackOn! lm R MB} {request : fictionet_interface_packets.Frame U32}
+theorem puts_off_returns {s : stackOn! lm im} {request : fictionet_interface_packets.Frame U32}
     (known : ∃ known, takesKnown s.link request.next_hop = ok known) :
-    ∃ off left, tx.Stack.puts_off lm.mem s request = ok (off, left) := by
+    ∃ off left, tx.Stack.puts_off lm.mem im.mem s request = ok (off, left) := by
   obtain ⟨known, known_⟩ := known
   rw [puts_off_eq, known_, bind_ok]
   split <;> exact ⟨_, _, rfl⟩
 
 /-- The egress goes on for the lookups put off, whose turn it then is; else other output is first again. -/
-theorem lookups_next_eq (s : stackOn! lm R MB) :
-    tx.Stack.lookups_next lm.mem s = ok (decide (s.lookups = .PutOff),
+theorem lookups_next_eq (s : stackOn! lm im) :
+    tx.Stack.lookups_next lm.mem im.mem s = ok (decide (s.lookups = .PutOff),
       { s with lookups := if s.lookups = .PutOff then .Now else .Last }) := by
   unfold tx.Stack.lookups_next
   cases s.lookups <;> simp
 
 /-- If the device took no frame, the next poll starts with other output first. -/
-theorem lookups_stop_eq (s : stackOn! lm R MB) :
-    tx.Stack.lookups_stop lm.mem s = ok (decide (s.lookups = .PutOff), { s with lookups := .Last }) := by
+theorem lookups_stop_eq (s : stackOn! lm im) :
+    tx.Stack.lookups_stop lm.mem im.mem s = ok (decide (s.lookups = .PutOff), { s with lookups := .Last }) := by
   unfold tx.Stack.lookups_stop
   cases turn : s.lookups <;> simp
   cases s
   simp_all
 
 /-- The stack asks the link for the next hop of `request`, or puts the lookup off. -/
-def ask (s : stackOn! lm R MB) (now : U64) (request : fictionet_interface_packets.Frame U32) : Result (stackOn! lm R MB) := do
-  let (off, s) ← tx.Stack.puts_off lm.mem s request
+def ask (s : stackOn! lm im) (now : U64) (request : fictionet_interface_packets.Frame U32) : Result (stackOn! lm im) := do
+  let (off, s) ← tx.Stack.puts_off lm.mem im.mem s request
   if off then ok s
   else do
     let link ← linkWant s.link now request
     ok { s with link }
 
-variable {s asked : stackOn! lm R MB} {now : U64} {request : fictionet_interface_packets.Frame U32}
+variable {s asked : stackOn! lm im} {now : U64} {request : fictionet_interface_packets.Frame U32}
 
 /-- The link was asked, or the lookup is put off and nothing else changed. -/
 theorem ask_ran (ran : ask s now request = ok asked) :

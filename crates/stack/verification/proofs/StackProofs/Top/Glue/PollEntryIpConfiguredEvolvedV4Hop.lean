@@ -16,6 +16,7 @@ import IpLayer.Top.Routed.PathsHop
 is selected, one matches. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -27,7 +28,7 @@ namespace StackGlue.Poll
 
 section EvolvedV4HopBridge
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Two longest-prefix static IPv4 route matches for the same destination and
 time agree on whether their gateway is a broadcast address of `e4`. Trivially

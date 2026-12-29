@@ -16,6 +16,7 @@ For any addresses, counts and routes. The configuration an interface owes itself
 is the same call, and so is `set_ip_addrs` once the list given is split and routed. So `apply_routes` returns. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Cidr4 Cidr6)
 open LinkReceiveLimit (unboundedReceive)
 
@@ -27,7 +28,7 @@ namespace StackGlue.Poll
 
 section Native
 
-variable {R MB : Usize} {now : U64} {Takes : lm.State → Prop}
+variable {im : IpMemory} {now : U64} {Takes : lm.State → Prop}
 
 private theorem noteBroadcast_returns (cidr : Cidr4) (added : Bool) (rows : Std.Array U32 4#usize) {count : Usize}
     (few : count.val ≤ 4) :
@@ -47,11 +48,11 @@ private theorem noteBroadcast_returns (cidr : Cidr4) (added : Bool) (rows : Std.
 /-- The IPv4 addresses asked for go to IP and, but for the `kept` Link has in front, to Link, and each one with a
 broadcast leaves it in the list. -/
 theorem LinkRequestsRun.install4 (runs : LinkRequestsRun now Takes) (asked : Std.Array Cidr4 8#usize) {limit : Usize}
-    (fits : limit.val ≤ 8) (kept : Usize) (ip : StackDriven.IpState R MB) :
-    ∀ (left : Nat) {host : StackHost R MB} {link : lm.State} (broadcasts : Std.Array U32 4#usize)
+    (fits : limit.val ≤ 8) (kept : Usize) (ip : StackDriven.IpState im) :
+    ∀ (left : Nat) {host : StackHost im} {link : lm.State} (broadcasts : Std.Array U32 4#usize)
       (count at_ : Usize), limit.val - at_.val ≤ left → count.val ≤ 4 → IpConfigReady { ip with host } → Takes link →
       ∃ host' link' broadcasts' count',
-        Stack.configure_loop1 lm.mem asked limit host link kept broadcasts count at_ = ok (host', link', broadcasts', count') ∧
+        Stack.configure_loop1 lm.mem im.mem asked limit host link kept broadcasts count at_ = ok (host', link', broadcasts', count') ∧
           count'.val ≤ 4 ∧ IpConfigReady { ip with host := host' } ∧ Takes link' := by
   simp only [StackEffect.configure_loop1_rounds]
   intro left
@@ -97,17 +98,17 @@ private theorem prefix_returns {α : Type} {n : Usize} (table : Std.Array α n) 
     exact absurd (by simpa [Std.Array.to_slice, Slice.length] using fits) long
 
 /-- `configure` returns on every stack whose Link takes the requests, with any IP state in bounds. -/
-theorem stack_configure_returns {s : stackOn! lm R MB} (runs : LinkRequestsRun s.last_now Takes) (takes : Takes s.link)
+theorem stack_configure_returns {s : stackOn! lm im} (runs : LinkRequestsRun s.last_now Takes) (takes : Takes s.link)
     (ready : IpConfigReady s.ip) (v4 : Std.Array Cidr4 8#usize) (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize)
-    (routing : fictionet_layer_ip.given.Routing) : ∃ answer, Stack.configure lm.mem s v4 n4 v6 n6 routing = ok answer := by
+    (routing : fictionet_layer_ip.given.Routing) : ∃ answer, Stack.configure lm.mem im.mem s v4 n4 v6 n6 routing = ok answer := by
   obtain ⟨len4, counts4, fits4⟩ := address_count_returns n4
   obtain ⟨len6, counts6, fits6⟩ := address_count_returns n6
   obtain ⟨asked4, reads4⟩ := prefix_returns v4 (limit := len4) fits4
   obtain ⟨asked6, reads6⟩ := prefix_returns v6 (limit := len6) fits6
-  obtain ⟨valid, validates, -⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.Tx.ipMem R MB) asked4 asked6)
+  obtain ⟨valid, validates, -⟩ := Library.ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.Tx.ipMem im) asked4 asked6)
   unfold Stack.configure
   simp only [counts4, counts6, reads4, reads6, Std.bind_ok]
-  rw [show fictionet_layer_ip.Ip.addrs_valid (StackEffect.Tx.ipMem R MB) asked4 asked6 = ok valid from validates, Std.bind_ok]
+  rw [show fictionet_layer_ip.Ip.addrs_valid (StackEffect.Tx.ipMem im) asked4 asked6 = ok valid from validates, Std.bind_ok]
   cases valid with
   | false => exact ⟨_, rfl⟩
   | true =>
@@ -130,7 +131,7 @@ theorem stack_configure_returns {s : stackOn! lm R MB} (runs : LinkRequestsRun s
     obtain ⟨host2, sized, gw, ip, routes, sizes, gwSets, configures⟩ :=
       ready1.rest routing s.last_now redirect asked6
     obtain ⟨copied, copies⟩ := stack_copied_returns { s with link := link4, ip }
-    rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) (clocked s).ip.host s.last_now = _
+    rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem im) (clocked s).ip.host s.last_now = _
       from takesOut, Std.bind_ok, uncurry_apply_pair, withdraws4, Std.bind_ok]
     simp only [uncurry_apply_pair]
     erw [keeps.run]
@@ -180,13 +181,13 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
 
 theorem PublicReached.stack_configure_returns (reached : PublicReached p before m) (v4 : Std.Array Cidr4 8#usize)
     (n4 : Usize) (v6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing) :
-    ∃ answer, Stack.configure p.link.mem before.ifaceState.stack v4 n4 v6 n6 routing = ok answer :=
+    ∃ answer, Stack.configure p.link.mem p.ip.mem before.ifaceState.stack v4 n4 v6 n6 routing = ok answer :=
   let ⟨_, runs, takes⟩ := reached.link_requests_run
   StackGlue.Poll.stack_configure_returns runs takes reached.ipRead.configReady v4 n4 v6 n6 routing
 
 /-- The configuration an interface owes returns. -/
 theorem PublicReached.routes_due_returns (reached : PublicReached p before m) :
-    ∃ next, iface.InterfaceOf.routes_due p.link.mem before.ifaceState = ok next := by
+    ∃ next, iface.InterfaceOf.routes_due p.link.mem p.ip.mem before.ifaceState = ok next := by
   obtain ⟨⟨_, _⟩, run⟩ := reached.stack_configure_returns before.ifaceState.cx.addressing.v4
     before.ifaceState.cx.addressing.n4 before.ifaceState.cx.addressing.v6 before.ifaceState.cx.addressing.n6
     before.ifaceState.cx.addressing.routing
@@ -199,7 +200,7 @@ return on every list (IP's I1, I8, I9), and the `configure` after them returns
 (`stack_configure_returns`). -/
 theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
     (cidrs : Slice fictionet_core.addresses.Cidr) :
-    ∃ answer next, iface.InterfaceOf.give_ip_addrs p.link.mem before.ifaceState cidrs = ok (answer, next) := by
+    ∃ answer next, iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (answer, next) := by
   obtain ⟨given, listed⟩ : ∃ given, fictionet_layer_ip.given.GivenAddrs.of cidrs = ok given := by
     by_cases past : 8 < cidrs.length
     · exact ⟨_, (IpGiven.given_addrs_of_spec cidrs).1 past⟩
@@ -216,7 +217,7 @@ theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
       obtain ⟨routing, routed⟩ : ∃ routing, fictionet_layer_ip.given.GivenRoutes.routing before.ifaceState.cx.given_routes addrs =
           ok routing := ⟨_, IpGiven.given_routes_routing_spec _ _⟩
       obtain ⟨⟨accepted, stack⟩, run⟩ := reached.stack_configure_returns v4 n4 v6 n6 routing
-      have configured : ∃ b mid, iface.InterfaceOf.configure p.link.mem before.ifaceState { v4, n4, v6, n6, routing } =
+      have configured : ∃ b mid, iface.InterfaceOf.configure p.link.mem p.ip.mem before.ifaceState { v4, n4, v6, n6, routing } =
           ok (b, mid) := by
         unfold iface.InterfaceOf.configure
         rw [run, Std.bind_ok, uncurry_apply_pair]
@@ -228,7 +229,7 @@ theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
 
 theorem PublicReached.applyRoutes_returns (reached : PublicReached p before m) (set : AddressesSet p) :
     (PublicAsk.applyRoutes : PublicAsk p).Returns before := by
-  change ∃ next told, iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
+  change ∃ next told, iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
   obtain ⟨next, due⟩ := reached.routes_due_returns
   obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set next
   unfold iface.InterfaceOf.apply_routes

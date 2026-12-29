@@ -11,6 +11,7 @@ deadline itself: the least of the Link and IP, TCP and UDP deadlines, whatever
 the fast path of the socket set skips. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -18,10 +19,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "Layers" => Joined lm R MB TM UM B G C O U P Rows Addr
+local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
 
 /-- The deadline of the TCP host of a socket set. -/
 abbrev tcpHostWake (tcp : sockets.TcpMemory TM TE B G C O) (ss : Socks) : Result U64 :=
@@ -42,9 +43,9 @@ structure PublicWakeReady (tcp : sockets.TcpMemory TM TE B G C O)
 /-- Where the joined deadline comes from: each layer's own deadline, the one the
 socket set answers, and the least of them. -/
 structure PublicWakeSelected (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm R MB) (ss : Socks)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm im) (ss : Socks)
     (wake : U64) : Prop where
-  layers : ∃ lower tcpWake udpWake socketWake, Stack.lower_wake lm.mem s.stack = ok lower ∧
+  layers : ∃ lower tcpWake udpWake socketWake, Stack.lower_wake lm.mem im.mem s.stack = ok lower ∧
     tcpHostWake tcp ss = ok tcpWake ∧ udpLayerWake udp ss = ok udpWake ∧
     sockets.upper.SocketSet.wake tcp udp ss = ok socketWake ∧
     socketWake.val = min tcpWake.val udpWake.val ∧
@@ -52,10 +53,10 @@ structure PublicWakeSelected (tcp : sockets.TcpMemory TM TE B G C O)
 
 /-- What both public wake reads answer, with the interface they return. -/
 structure PublicWakeReads (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm R MB) (ss : Socks)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm im) (ss : Socks)
     (timestamp : time.Instant) (wake : U64) : Prop where
-  reads : ∃ at_ delay, iface.InterfaceOf.poll_at lm.mem tcp udp s timestamp ss = ok (at_, s) ∧
-    iface.InterfaceOf.poll_delay lm.mem tcp udp s timestamp ss = ok (delay, s) ∧
+  reads : ∃ at_ delay, iface.InterfaceOf.poll_at lm.mem im.mem tcp udp s timestamp ss = ok (at_, s) ∧
+    iface.InterfaceOf.poll_delay lm.mem im.mem tcp udp s timestamp ss = ok (delay, s) ∧
     PublicWakeAnswer s.stack.last_now timestamp wake at_ delay
 
 /-- The least of two deadlines as the native comparisons choose it. -/
@@ -69,23 +70,23 @@ theorem wake_min_val (a b : U64) : (if a < b then a else b).val = min a.val b.va
 /-- The joined deadline exists and is the least deadline of the four layers. -/
 theorem public_wake_selected
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s : ifaceOn! lm R MB} {ss : Socks} {control : Control} {joined : Layers}
+    {s : ifaceOn! lm im} {ss : Socks} {control : Control} {joined : Layers}
     {lower tcpWake udpWake : U64}
     (related : RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       s ss control joined)
     (ready : PublicWakeReady tcp udp ss)
-    (lowerRead : Stack.lower_wake lm.mem s.stack = ok lower)
+    (lowerRead : Stack.lower_wake lm.mem im.mem s.stack = ok lower)
     (tcpRead : tcpHostWake tcp ss = ok tcpWake) (udpRead : udpLayerWake udp ss = ok udpWake) :
     ∃ wake, ifaceWake tcp.fictionet_layer_tcpmemoryMemoryInst
-        udp.fictionet_layer_udpmemoryMemoryInst lm R MB joined = ok wake ∧
+        udp.fictionet_layer_udpmemoryMemoryInst lm im joined = ok wake ∧
       PublicWakeSelected tcp udp s ss wake := by
   have plain := StackGlue.wake_of_layers_eq
     tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst
     s.stack ⟨{ ss.tcp.host with rows := joined.upper.first.rows }, ss.udp.udp⟩
     control.holder control.networkPending control.transportPending
   change _ = ifaceWake tcp.fictionet_layer_tcpmemoryMemoryInst
-    udp.fictionet_layer_udpmemoryMemoryInst lm R MB
+    udp.fictionet_layer_udpmemoryMemoryInst lm im
     (withTcpRows (joinedView s ss control) joined.upper.first.rows) at plain
   rw [← related.2, lowerRead, Std.bind_ok] at plain
   have tcpRows := TcpLayerTop.wake_rows (tcp := tcp.fictionet_layer_tcpmemoryMemoryInst) related.1
@@ -108,13 +109,13 @@ theorem public_wake_selected
 return the interface they were called on. -/
 theorem public_wake_reads_of_joined
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s : ifaceOn! lm R MB} {ss : Socks} {control : Control} {joined : Layers} {wake : U64}
+    {s : ifaceOn! lm im} {ss : Socks} {control : Control} {joined : Layers} {wake : U64}
     (related : RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       s ss control joined)
     (ready : PublicWakeReady tcp udp ss)
     (joinedWake : ifaceWake tcp.fictionet_layer_tcpmemoryMemoryInst
-      udp.fictionet_layer_udpmemoryMemoryInst lm R MB joined = ok wake) (timestamp : time.Instant) :
+      udp.fictionet_layer_udpmemoryMemoryInst lm im joined = ok wake) (timestamp : time.Instant) :
     PublicWakeReads tcp udp s ss timestamp wake := by
   have atEq := poll_at_joined_eq tcp udp s ss control joined timestamp wake related
     ready.tcpIdle ready.udpIdle joinedWake
@@ -126,7 +127,7 @@ theorem public_wake_reads_of_joined
     simp only [StackTime.total_micros_eq]
     simp [rawRun]
   let now : U64 := if raw < s.stack.last_now then s.stack.last_now else raw
-  have nowRead : Stack.clamped_now lm.mem s.stack raw = ok now := by
+  have nowRead : Stack.clamped_now lm.mem im.mem s.stack raw = ok now := by
     rw [StackEffect.clamped_now_eq, StackEffect.clampedNow]
   obtain ⟨base, at_, delay, baseRun, atRun, delayRun, answer⟩ :=
     public_wake_answer_of_formula s.stack.last_now timestamp wake now (by

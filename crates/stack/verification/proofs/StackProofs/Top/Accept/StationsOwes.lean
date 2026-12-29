@@ -38,8 +38,8 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
     {turn : p.TransportTurn} {dev : p.D} {part : List (PublicObservation p)} {at_ : PublicModel p}
     (starts : TurnStarts after.ifaceState turn) (first : part <+: seen) (follows : m.Follows part at_)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ at_) {plan ready}
-    (prepared : tx.Stack.prepare_lower p.link.mem turn.iface.stack = ok (some (.Ip plan), ready)) :
-    NextOwed (StackEffect.Tx.ipMem p.R p.MB) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)) := by
+    (prepared : tx.Stack.prepare_lower p.link.mem p.ip.mem turn.iface.stack = ok (some (.Ip plan), ready)) :
+    NextOwed (StackEffect.Tx.ipMem p.ip) ready.ip (HopRight g step (liveAddrs4 turn.iface.stack.ip)) := by
   have stand := c.stood.stations
   have limit := c.stood.with_.settings.limit
   have clock := StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown

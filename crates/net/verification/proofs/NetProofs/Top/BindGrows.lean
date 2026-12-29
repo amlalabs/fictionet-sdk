@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 theorem bind_udp_grows : BindGrows nativeOpens := by
-  intro A G D T acquire R MB driver later grows refusals into n left at_ options counts ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ ran
+  intro A G D T acquire driver later grows refusals into n left at_ options counts ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ ran
   obtain ⟨m, reached, -⟩ := public_net_udp_rows_fit start calls
   have table : UdpSocketOccupiedTable _ n.sockets.udp m.udpRows := reached.udp.carrier.table
   have lawful := owned_udp_lawful acquire later

@@ -6,6 +6,7 @@ import IpLayer.Top.Routed.PathsHop
 from 68 and every static route table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -19,7 +20,7 @@ namespace StackGlue.Poll
 
 section NativeHeaderV4
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Combined native `68..65535` IPv4 `header` specification on `IpNativeEvolvedInv`:
 produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`, plus
@@ -27,7 +28,7 @@ produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`, plus
 theorem ipNativeEvolvedInv_header_v4_both
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
@@ -37,7 +38,7 @@ theorem ipNativeEvolvedInv_header_v4_both
   obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
   let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
-  have mkArg : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
+  have mkArg : ∀ (hhf : Host.header_for (ipMem im) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)),
       ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
@@ -58,7 +59,7 @@ theorem ipNativeEvolvedInv_header_v4_both
             by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩ }⟩
   cases hsrc_eq : rq.source with
   | V6 sa =>
-    exact mkArg ((IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.mixed hdst_eq hsrc_eq))
+    exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.mixed hdst_eq hsrc_eq))
       (fun _ _ ⟨_, hb⟩ => by
         have hlen : (addrOf rq.source).length = 4 := hb.2.1
         rw [hsrc_eq] at hlen; change (wire sa.val).length = 4 at hlen
@@ -69,7 +70,7 @@ theorem ipNativeEvolvedInv_header_v4_both
     set dst32 := core.num.U32.from_be_bytes da
     let ttl : U8 := rq.hop_limit.getD c.hop_limit
     obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, pmtuTimes⟩ := hinv.pmtu4
-    obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView dst32
+    obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native (ipMem im) s.host entries pmtuView dst32
     set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
     have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
       IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne =>
@@ -97,7 +98,7 @@ theorem ipNativeEvolvedInv_header_v4_both
       decide (dst32 = core.num.U32.MAX)
     have httl4 : IpEffect.ttl4 s.host rq = ttl := by unfold IpEffect.ttl4; rw [hcfg]
     by_cases httl0 : ttl = 0#u8
-    · exact mkArg ((IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr (.zeroTtl hdst_eq hsrc_eq (httl4.trans httl0)))
+    · exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.zeroTtl hdst_eq hsrc_eq (httl4.trans httl0)))
         (fun _ _ ⟨dg, hb⟩ => by
           have httl_v : dg.header.ttl.toNat = 0 := by
             have h1 : dg.header.ttl.toNat =
@@ -113,24 +114,24 @@ theorem ipNativeEvolvedInv_header_v4_both
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       obtain ⟨d24, hd24, hd24v⟩ := ok_of_spec (show dst32 >>> 24#i32 ⦃ r => r.val = dst32.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-      have hholds4 : Host.holds4 (ipMem R MB) s.host src32 = ok (e4.any (fun e => e.address == src32)) := by
-        obtain ⟨r, hr, hrv⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le src32)
+      have hholds4 : Host.holds4 (ipMem im) s.host src32 = ok (e4.any (fun e => e.address == src32)) := by
+        obtain ⟨r, hr, hrv⟩ := ok_of_spec (holds4_spec (ipMem im) s.host s4 hs4 hs4le src32)
         rw [hs4eq] at hrv; rw [hr, hrv]
         congr 1; apply List.any_congr rfl; intro e; by_cases h : e.address = src32 <;> simp [h]
       have asIs (empty : r4 = []) : sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq = hostOf c e4 e6 g4 g6 :=
         sendHost_of_none (by rw [empty]; exact senderOf_nil4 hdst_eq)
       have configured (no : takenSender4 c e4 r4 s.host.now src32 = false)
-          (own : OwnSource4 (ipMem R MB) s.host src32) : ∃ hopOpt,
+          (own : OwnSource4 (ipMem im) s.host src32) : ∃ hopOpt,
           SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt ∧
-            Host.next_hop4_for_at (ipMem R MB) s.host src32 dst32 rq.tos s.host.now = ok hopOpt :=
+            Host.next_hop4_for_at (ipMem im) s.host src32 dst32 rq.tos s.host.now = ok hopOpt :=
         (hinv.next_hop4_lookup src32 dst32 rq.tos s.host.now own).imp fun _ h =>
           ⟨(senderHop4_configured no).mpr h.1, h.2⟩
       have hbody4 (hopOpt : Option U32) :
           (SendSource4 c e4 r4 s.host.now rq src32 dst32) →
           SenderHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) s.host.now src32 dst32 rq.tos hopOpt →
-          IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt →
-          (∀ r, IpEffect.Route4 (ipMem R MB) s.host rq s24 src32 dst32 r →
-            Host.header_for (ipMem R MB) s.host rq = ok r) →
+          IpEffect.Hop4 (ipMem im) s.host s24 src32 dst32 rq.tos hopOpt →
+          (∀ r, IpEffect.Route4 (ipMem im) s.host rq s24 src32 dst32 r →
+            Host.header_for (ipMem im) s.host rq = ok r) →
           ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
             (r4 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := by
         intro hsrc_ok hConfHop hhop hrun
@@ -158,7 +159,7 @@ theorem ipNativeEvolvedInv_header_v4_both
           cases hopOpt with
           | none =>
             have hhf := hrun _ (.routed hd24 hne0 hne127 hhop .none
-              (IpEffect.header4_refused (ipMem R MB) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute)))
+              (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute)))
             refine ⟨.Never .NoRoute,
               { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
                 now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -187,7 +188,7 @@ theorem ipNativeEvolvedInv_header_v4_both
             by_cases hbig : rq.payload > most4
             · have hgt : most4.val < rq.payload.val := by scalar_tac
               have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
-                (IpEffect.header4_refused (ipMem R MB) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr (.tooLarge hbig))))
+                (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr (.tooLarge hbig))))
               refine ⟨.Never (.TooLarge most4),
                 { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
                   now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -282,7 +283,7 @@ theorem ipNativeEvolvedInv_header_v4_both
               have hheader : header_to rq v4.HEADER most4 (some (.V4 (core.num.U32.to_be_bytes nh))) = ok (.Now hd) := by
                 rw [hhdr4]; exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hbig hlu hadd)
               have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
-                  (IpEffect.header4_now (ipMem R MB) cap hheader))
+                  (IpEffect.header4_now (ipMem im) cap hheader))
               have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
                 httl_nz hsrc_ok hdst0 hdst_nlb hle_pay
               refine ⟨.Now hd, ?_, ?_⟩
@@ -407,11 +408,11 @@ theorem ipNativeEvolvedInv_header_v4_both
             rw [IpEffect.initialization4_eq]; exact congrArg ok hinit
           obtain ⟨hopOpt, hConfHop, hnh4at⟩ := configured (takenSender4_of_zero hs0) (own_source4_of_zero hs0)
           exact hbody4 hopOpt (Or.inl ⟨hs0, hboot⟩) hConfHop (.lookup (.inl heq0) hnh4at) (fun _ route =>
-            (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr
+            (IpEffect.header_for_effect (ipMem im) _ _ _).mpr
               (.unspecified hdst_eq hsrc_eq httl4ne hs24 heq0 hinit4 route))
         · have hinit4 : initialization4 rq src32 dst32 = ok false := by
             rw [IpEffect.initialization4_eq]; exact congrArg ok (Bool.eq_false_iff.mpr hinit)
-          exact mkArg ((IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr
+          exact mkArg ((IpEffect.header_for_effect (ipMem im) _ _ _).mpr
               (.unspecifiedRefused hdst_eq hsrc_eq httl4ne hs24 heq0 hinit4))
             (fun _ _ ⟨dg, hb⟩ => by
               have hdg_src : dg.header.src.toNat = src32.val := by
@@ -435,7 +436,7 @@ theorem ipNativeEvolvedInv_header_v4_both
       · have hne0 : s24 ≠ 0#u32 := fun h => hs0 (by rw [← hs24v, h]; rfl)
         by_cases hheld : e4.any (fun e => e.address == src32) = true
         · obtain ⟨hopOpt, hConfHop, hnh4at⟩ := configured (takenSender4_of_held hheld) (own_source4_of_any hinv.addr4 hheld)
-          have hhop4 : IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt := by
+          have hhop4 : IpEffect.Hop4 (ipMem im) s.host s24 src32 dst32 rq.tos hopOpt := by
             rcases hl4 : s.host.last4 with ⟨ld, lo⟩
             cases lo with
             | none => exact .lookup (.inr (by simp only [IpEffect.cachedHop4, hl4])) hnh4at
@@ -457,7 +458,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                 exact .cached hne0 (by simp only [IpEffect.cachedHop4, hl4, ↓reduceIte])
               · exact .lookup (.inr (by simp only [IpEffect.cachedHop4, hl4, hhit, ↓reduceIte])) hnh4at
           exact hbody4 hopOpt (Or.inr ⟨hs0, .inl hheld⟩) hConfHop hhop4 (fun _ route =>
-            (IpEffect.header_for_effect (ipMem R MB) _ _ _).mpr
+            (IpEffect.header_for_effect (ipMem im) _ _ _).mpr
               (.held hdst_eq hsrc_eq httl4ne hs24 hne0 (by rw [hholds4, hheld]) route))
         · have hheld_f : e4.any (fun e => e.address == src32) = false := Bool.eq_false_iff.mpr hheld
           cases is : takenSender4 c e4 r4 s.host.now src32 with
@@ -492,7 +493,7 @@ theorem ipNativeEvolvedInv_header_v4_both
 theorem ipNativeEvolvedInv_header_v4
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :

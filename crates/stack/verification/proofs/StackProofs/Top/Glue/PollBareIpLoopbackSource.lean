@@ -13,6 +13,7 @@ The host has one address, so a send that names no source goes from it, wherever 
 address is on its own network, so there is a way to it (`bare_ip_loopback_reaches_own`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -27,14 +28,14 @@ private theorem own_nonzero : core.num.U32.from_be_bytes own ≠ 0#u32 := by
   rw [UdpLayerRfc.from_to_u32]
   decide
 
-private theorem own_alone {R MB : Usize} {st : stackOn! lm R MB} (one : st.ip.host.v4_len = 1#usize)
+private theorem own_alone {im : IpMemory} {st : stackOn! lm im} (one : st.ip.host.v4_len = 1#usize)
     (head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
     (Array.to_slice st.ip.host.v4).val.take st.ip.host.v4_len.val = [bareIpLoopbackCidr] := by
   rw [one, Array.val_to_slice]
   exact List.take_one.trans (congrArg Option.toList (List.head?_eq_getElem?.trans head))
 
 /-- A host whose one address is the loopback's answers it for every IPv4 destination. -/
-theorem bare_ip_loopback_picks_own {R MB : Usize} {st : stackOn! lm R MB} (one : st.ip.host.v4_len = 1#usize)
+theorem bare_ip_loopback_picks_own {im : IpMemory} {st : stackOn! lm im} (one : st.ip.host.v4_len = 1#usize)
     (head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr) (remote : Array U8 4#usize) :
     UdpSourceFor st (.V4 remote) (some (.V4 own)) := by
   obtain ⟨answer, run, chosen⟩ := IpLayerRoutes.select_source4_rfc (Array.to_slice st.ip.host.v4)
@@ -50,10 +51,10 @@ theorem bare_ip_loopback_picks_own {R MB : Usize} {st : stackOn! lm R MB} (one :
     rfl
 
 /-- The host has a way to its own address. -/
-theorem bare_ip_loopback_reaches_own {R MB : Usize} {st : stackOn! lm R MB} (one : st.ip.host.v4_len = 1#usize)
+theorem bare_ip_loopback_reaches_own {im : IpMemory} {st : stackOn! lm im} (one : st.ip.host.v4_len = 1#usize)
     (head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr) (off : st.ip.host.config.any_ip = false) :
-    Stack.reaches lm.mem st (.V4 own) (.V4 own) = ok true := by
-  obtain ⟨direct, run, is⟩ := Library.ok_of_spec (IpLayerHost.is_direct4_spec (StackEffect.Tx.ipMem R MB)
+    Stack.reaches lm.mem im.mem st (.V4 own) (.V4 own) = ok true := by
+  obtain ⟨direct, run, is⟩ := Library.ok_of_spec (IpLayerHost.is_direct4_spec im.mem
     { st.ip.host with now := st.last_now } ⟨[], []⟩ [] [] st.ip.host.v4.to_slice rfl (by rw [one]; simp) bareIpLoopbackCidr.address bareIpLoopbackCidr.address (.of_off _ (by exact off) _))
   rw [own_alone one head] at is
   obtain rfl : direct = true := is.trans rfl

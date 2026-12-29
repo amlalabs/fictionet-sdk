@@ -11,6 +11,7 @@ the ones owed, and one that is owed comes from the address the datagram was sent
 octets every host takes (RFC 791 3.1), and goes to a first hop of its own path. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open StackEffect.Tx (ipMem)
@@ -65,8 +66,8 @@ theorem RefusedMessage4.counts {cfg : HostConfig} {r4 : List routes.Route4} {r6 
   | nil => simpa [errorOf4] using after
   | cons _ _ => simpa [errorOf4] using after
 
-variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im}
   {q : Whole.State}
 
 /-- When no error may go to the source, the rules forbid one, the frame was to a group, or the host

@@ -7,6 +7,7 @@ import StackProofs.Effect.Tx.PrepareUdpIp
 /-! # A step of UDP with nothing to send -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,14 +15,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
 
 /-- A step of UDP that has nothing to send leaves the stack as it was, and UDP as `prepare` left it. -/
 theorem udp_step_nothing_keeps_stack
     {IS_IP : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses} {s s' : ifaceOn! lm R MB} {ts : time.Instant}
+    {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses} {s s' : ifaceOn! lm im} {ts : time.Instant}
     {dev dev' : D} {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
-    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem driver tcp udp s ts dev set = ok (.Nothing, s', dev', set')) :
+    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcp udp s ts dev set = ok (.Nothing, s', dev', set')) :
     s'.stack = s.stack ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp s.stack.last_now = ok (none, set'.udp.udp) := by
   unfold iface.egress.InterfaceOf.udp_step at step

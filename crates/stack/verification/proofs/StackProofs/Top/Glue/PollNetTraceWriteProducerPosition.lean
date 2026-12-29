@@ -6,6 +6,7 @@ The writing calls of the steps and the frames that went out are two lists of the
 the call at each index wrote the frame at that index. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -15,7 +16,7 @@ variable {p : PublicProfile} {now : time.Instant}
 
 /-! ## The raw calls of a walk -/
 
-theorem StepProduced.order {step : IpStepMade p.R p.MB p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
+theorem StepProduced.order {step : IpStepMade p.ip p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     PublicDeviceOrder p.driver dev entries device next ∧ ∀ call ∈ device, call.now = now := by
   cases made with
@@ -25,7 +26,7 @@ theorem StepProduced.order {step : IpStepMade p.R p.MB p.TransportTurn} {dev nex
   | lower _ order => exact order.order
   | transport made => cases made with | tcp _ _ order | udp _ _ order => exact order.order
 
-theorem StepsProduced.order {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {dev next : p.D}
+theorem StepsProduced.order {steps : List (IpStepMade p.ip p.TransportTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device next) :
     PublicDeviceOrder p.driver dev entries device next ∧ ∀ call ∈ device, call.now = now := by
@@ -41,22 +42,22 @@ theorem StepsProduced.order {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
 
 /-! ## One frame for each writing call -/
 
-private theorem writing_again {R MB : Usize} (calls : List (IpCallAt R MB)) :
+private theorem writing_again {im : IpMemory} (calls : List (IpCallAt im)) :
     ipCallsWriting (ipCallsWriting calls) = ipCallsWriting calls := by
   simp [ipCallsWriting, List.filter_filter]
 
-private theorem writing_one {R MB : Usize} {calls : List (IpCallAt R MB)} {call : IpCallAt R MB}
+private theorem writing_one {im : IpMemory} {calls : List (IpCallAt im)} {call : IpCallAt im}
     (one : ipCallsWriting calls = [call]) : ipCallsWriting [call] = [call] := by
   rw [← one]; exact writing_again calls
 
-private theorem writing_true {R MB : Usize} {calls : List (IpCallAt R MB)} {call : IpCallAt R MB}
+private theorem writing_true {im : IpMemory} {calls : List (IpCallAt im)} {call : IpCallAt im}
     (one : ipCallsWriting calls = [call]) : call.op.writes = true := by
   have here : call ∈ ipCallsWriting calls := by rw [one]; exact .head _
   exact (List.mem_filter.mp here).2
 
 /-- The leaf reads the calls of its step only through those that write. -/
-private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
-    {went : iface.Went} {device : List (PublicDeviceCall D)} {call : IpCallAt p.R p.MB}
+private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.ip} {calls : List (IpCallAt p.ip)}
+    {went : iface.Went} {device : List (PublicDeviceCall D)} {call : IpCallAt p.ip}
     (made : LowerProduced s s' now calls went device) (one : ipCallsWriting calls = [call]) :
     LowerProduced s s' now [call] went device := by
   have same := writing_one one
@@ -67,9 +68,9 @@ private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.R p.MB} 
   | ip prepared wrote used fits ran behind wrapped header carries extent frame =>
     exact .ip prepared (by rw [same, ← one]; exact wrote) used fits ran behind wrapped header carries extent frame
 
-private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : stackOn! p.link p.R p.MB} {calls : List (IpCallAt p.R p.MB)}
+private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : stackOn! p.link p.ip} {calls : List (IpCallAt p.ip)}
     {prepared : _ → Prop} {writer : _ → _ → Prop} {went : iface.Went} {device : List (PublicDeviceCall D)}
-    {call : IpCallAt p.R p.MB} (made : TurnProduced isIp s s' now calls prepared writer went device)
+    {call : IpCallAt p.ip} (made : TurnProduced isIp s s' now calls prepared writer went device)
     (one : ipCallsWriting calls = [call]) : TurnProduced isIp s s' now [call] prepared writer went device := by
   have same := writing_one one
   cases made with
@@ -86,11 +87,11 @@ private theorem unsent_writes {D : Type} {driver : device.Device D} {bare : Bool
   | sent => exact (unsent rfl).elim
 
 /-- A step that writes nothing left no frame, and one that writes left one, of its one writing call. -/
-theorem StepProduced.writes {step : IpStepMade p.R p.MB p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
+theorem StepProduced.writes {step : IpStepMade p.ip p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2)
       ((ipCallsWriting step.calls).map (step.kind, ·)) (deviceWrites device) := by
-  have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.R p.MB)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
+  have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.ip)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
       (x : a = []) (y : b = []) :
       List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) a b := by rw [x, y]; exact .nil
   cases made with
@@ -128,7 +129,7 @@ theorem StepProduced.writes {step : IpStepMade p.R p.MB p.TransportTurn} {dev ne
         exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.udp medium ran order made)⟩ .nil
 
 /-- **Each frame has exactly one producer and each producer exactly one frame**, at the same index. -/
-theorem StepsProduced.writes {steps : List (IpStepMade p.R p.MB p.TransportTurn)} {dev next : p.D}
+theorem StepsProduced.writes {steps : List (IpStepMade p.ip p.TransportTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) (stepsWriting steps)

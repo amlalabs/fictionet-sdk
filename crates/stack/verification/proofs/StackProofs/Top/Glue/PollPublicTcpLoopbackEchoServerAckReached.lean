@@ -1,20 +1,19 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmedEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
-import StackProofs.Lemmas.StandardMessages
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
+  {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
+  {ipArenas : _root_.Ip.Calls.IpMemory.owned.Arenas}
 
 namespace StackGlue.Poll
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 
 /-- Six received octets advance the server's ACK while retaining the right edge. -/
 theorem loopback_echo_reached_server_ack_fields
@@ -73,7 +72,7 @@ theorem loopback_echo_reached_server_ack_fields
 /-- Execute the public receive and send phases using the slice whose native
 take produced the reached server row. -/
 theorem loopback_echo_second_poll_after_server_receive
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     {clientPort serverPort : U16} {clientSeq serverSeq : U64}
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq)
@@ -96,7 +95,7 @@ theorem loopback_echo_second_poll_after_server_receive
 theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    {f : BareIpLoopbackTcpPairFixture arenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
+    {f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {distinct : serverPort ≠ clientPort}
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
@@ -144,9 +143,9 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 
 /-- Native second public echo poll preserves the reached fresh listener. -/
 theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
-    (handshake : BareIpLoopbackThreeHandshake arenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
-    ∃ (after : AppVecState .owned 7172#usize standardMessages BareIpLoopbackState)
+    ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
           handshake.listener =

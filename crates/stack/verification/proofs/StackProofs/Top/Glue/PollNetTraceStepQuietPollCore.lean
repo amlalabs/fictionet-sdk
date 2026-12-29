@@ -73,7 +73,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
     before.ifaceState.changed = true ∧
     ∃ (timed : p.State) (m : PublicModel p) (configured : p.Iface),
       PublicReached p timed m ∧
-      iface.InterfaceOf.routes_due p.link.mem timed.ifaceState = ok configured ∧
+      iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed.ifaceState = ok configured ∧
       timed.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
       timed.ifaceState.stack.last_now = after.ifaceState.stack.last_now ∧
       ch = commitOf (clocked timed.ifaceState.stack) configured.stack

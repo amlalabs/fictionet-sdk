@@ -7,6 +7,7 @@ import StorageLaws
 /-! Exact active-table and cache readback for the stack's static route installation. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack fictionet_layer_ip FictionetSpec.Ip
 open StackDifftest (StackHost)
 open IpLayerWire (ok_of_spec)
@@ -16,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem route_capacity : fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT = 8#usize := by
   unfold fictionet_layer_ip.given.IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
@@ -36,34 +37,34 @@ private theorem take_through_write {A : Type} (table : List A) (i : Nat) (entry 
 
 private abbrev accepted (seen capacity : Nat) := min seen (min 8 capacity)
 
-def withRoutes4 (host : StackHost R MB)
-    (table : Array routes.Route4 8#usize) (count : Usize) : StackHost R MB :=
+def withRoutes4 (host : StackHost im)
+    (table : Array routes.Route4 8#usize) (count : Usize) : StackHost im :=
   { host with
     routes4 := table, routes4_len := count, default4 := 0#usize,
     last4 := (0#u32, none), last4_until := core.num.U64.MAX }
 
 /-- The time a call at `now` leaves on a host's clock. -/
-private abbrev later (host : StackHost R MB) (now : U64) : U64 :=
+private abbrev later (host : StackHost im) (now : U64) : U64 :=
   if host.now < callNow now then callNow now else host.now
 
-private theorem later_val (host : StackHost R MB) (now : U64) :
+private theorem later_val (host : StackHost im) (now : U64) :
     (later host now).val = max host.now.val (callNow now).val := by
   unfold later
   split_ifs <;> scalar_tac
 
-private theorem add_route4_readback (host : StackHost R MB) (now : U64) (entry : routes.Route4)
+private theorem add_route4_readback (host : StackHost im) (now : U64) (entry : routes.Route4)
     (first : host.default4 = 0#usize) :
     if host.routes4_len.val < min 8 host.route_limits.fst.val then
       ∃ table count last6 until_,
-        Host.add_route4 (stackMem R MB) host now entry = ok (true, withRoutes4
+        Host.add_route4 (stackMem im) host now entry = ok (true, withRoutes4
           { host with now := later host now, last6, last6_until := until_ } table count) ∧
         table.val = host.routes4.val.set host.routes4_len.val entry ∧
         count.val = host.routes4_len.val + 1
-    else Host.add_route4 (stackMem R MB) host now entry = ok (false, host) := by
+    else Host.add_route4 (stackMem im) host now entry = ok (false, host) := by
   unfold Host.add_route4
   obtain ⟨⟨places, back⟩, mutable, vals, size, written⟩ :=
     ok_of_spec (Array.Insts.CoreConvertAsMutSlice.as_mut.spec host.routes4)
-  have native : (stackMem R MB).coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut
+  have native : (stackMem im).coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut
       host.routes4 = ok (places, back) := mutable
   rw [native, bind_ok]
   have exactSize : places.length = 8 := size
@@ -108,24 +109,24 @@ private theorem add_route4_readback (host : StackHost R MB) (now : U64) (entry :
     have kept : back places = host.routes4 := Aeneas.Std.Array.ext _ _ ((written places size).trans vals)
     rw [ite_eq_left full, kept]
 
-def withRoutes6 (host : StackHost R MB)
-    (table : Array routes.Route6 8#usize) (count : Usize) : StackHost R MB :=
+def withRoutes6 (host : StackHost im)
+    (table : Array routes.Route6 8#usize) (count : Usize) : StackHost im :=
   { host with
     routes6 := table, routes6_len := count, default6 := 0#usize,
     last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX }
 
-private theorem add_route6_readback (host : StackHost R MB) (now : U64) (entry : routes.Route6) (first : host.default6 = 0#usize)
+private theorem add_route6_readback (host : StackHost im) (now : U64) (entry : routes.Route6) (first : host.default6 = 0#usize)
     (empty4 : host.last4 = (0#u32, none)) (ends4 : host.last4_until = core.num.U64.MAX) :
     if host.routes6_len.val < min 8 host.route_limits.snd.val then
       ∃ table count,
-        Host.add_route6 (stackMem R MB) host now entry = ok (true, withRoutes6 { host with now := later host now } table count) ∧
+        Host.add_route6 (stackMem im) host now entry = ok (true, withRoutes6 { host with now := later host now } table count) ∧
         table.val = host.routes6.val.set host.routes6_len.val entry ∧
         count.val = host.routes6_len.val + 1
-    else Host.add_route6 (stackMem R MB) host now entry = ok (false, host) := by
+    else Host.add_route6 (stackMem im) host now entry = ok (false, host) := by
   unfold Host.add_route6
   obtain ⟨⟨places, back⟩, mutable, vals, size, written⟩ :=
     ok_of_spec (Array.Insts.CoreConvertAsMutSlice.as_mut.spec host.routes6)
-  have native : (stackMem R MB).coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut
+  have native : (stackMem im).coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut
       host.routes6 = ok (places, back) := mutable
   rw [native, bind_ok]
   have exactSize : places.length = 8 := size
@@ -167,13 +168,13 @@ private theorem add_route6_readback (host : StackHost R MB) (now : U64) (entry :
     have kept : back places = host.routes6 := Aeneas.Std.Array.ext _ _ ((written places size).trans vals)
     rw [ite_eq_left full, kept]
 
-private theorem install_routes_loop0_readback (initial : StackHost R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing)
+private theorem install_routes_loop0_readback (initial : StackHost im) (now : U64) (routing : fictionet_layer_ip.given.Routing)
     (cursor : Usize) (stored : Array routes.Route4 8#usize) (storedCount : Usize)
     (aligned : storedCount.val = accepted cursor.val initial.route_limits.fst.val)
     (readPrefix : stored.val.take storedCount.val = routing.routes4.val.take storedCount.val)
     (bound : cursor.val ≤ min routing.routes4_len.val 8) :
     ∃ clock last6 until_ replacement count,
-      install_routes_loop0 (withRoutes4 initial stored storedCount) now routing cursor = ok (withRoutes4
+      install_routes_loop0 im.mem (withRoutes4 initial stored storedCount) now routing cursor = ok (withRoutes4
         { initial with now := clock, last6, last6_until := until_ } replacement count, routing.routes6, routing.routes6_len) ∧
       clock.val = (if storedCount.val < count.val then max initial.now.val (callNow now).val else initial.now.val) ∧
       count.val = accepted routing.routes4_len.val initial.route_limits.fst.val ∧
@@ -202,8 +203,8 @@ private theorem install_routes_loop0_readback (initial : StackHost R MB) (now : 
       by_cases room : storedCount.val < min 8 initial.route_limits.fst.val
       · rw [ite_eq_left room] at effect
         obtain ⟨updated, cnt, last6, until_, write, vals, cntVal⟩ := effect
-        let moved : StackHost R MB := { initial with now := later initial now, last6, last6_until := until_ }
-        change Host.add_route4 (stackMem R MB) (withRoutes4 initial stored storedCount) now entry =
+        let moved : StackHost im := { initial with now := later initial now, last6, last6_until := until_ }
+        change Host.add_route4 (stackMem im) (withRoutes4 initial stored storedCount) now entry =
           ok (true, withRoutes4 moved updated cnt) at write
         change updated.val = stored.val.set storedCount.val entry at vals
         change cnt.val = storedCount.val + 1 at cntVal
@@ -255,7 +256,7 @@ private theorem install_routes_loop0_readback (initial : StackHost R MB) (now : 
       simp only [accepted] at aligned ⊢
       omega
 
-private theorem install_routes_loop1_readback (initial : StackHost R MB) (now : U64)
+private theorem install_routes_loop1_readback (initial : StackHost im) (now : U64)
     (incoming : Array routes.Route6 8#usize) (requested : Usize)
     (empty4 : initial.last4 = (0#u32, none)) (ends4 : initial.last4_until = core.num.U64.MAX)
     (cursor : Usize) (stored : Array routes.Route6 8#usize) (storedCount : Usize)
@@ -263,7 +264,7 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (now : 
     (readPrefix : stored.val.take storedCount.val = incoming.val.take storedCount.val)
     (bound : cursor.val ≤ min requested.val 8) :
     ∃ clock replacement count,
-      install_routes_loop1 (withRoutes6 initial stored storedCount) now incoming requested cursor =
+      install_routes_loop1 im.mem (withRoutes6 initial stored storedCount) now incoming requested cursor =
         ok (withRoutes6 { initial with now := clock } replacement count) ∧
       clock.val = (if storedCount.val < count.val then max initial.now.val (callNow now).val else initial.now.val) ∧
       count.val = accepted requested.val initial.route_limits.snd.val ∧
@@ -291,8 +292,8 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (now : 
       by_cases room : storedCount.val < min 8 initial.route_limits.snd.val
       · rw [ite_eq_left room] at effect
         obtain ⟨updated, cnt, write, vals, cntVal⟩ := effect
-        let moved : StackHost R MB := { initial with now := later initial now }
-        change Host.add_route6 (stackMem R MB) (withRoutes6 initial stored storedCount) now entry =
+        let moved : StackHost im := { initial with now := later initial now }
+        change Host.add_route6 (stackMem im) (withRoutes6 initial stored storedCount) now entry =
           ok (true, withRoutes6 moved updated cnt) at write
         change updated.val = stored.val.set storedCount.val entry at vals
         change cnt.val = storedCount.val + 1 at cntVal
@@ -347,9 +348,9 @@ private theorem install_routes_loop1_readback (initial : StackHost R MB) (now : 
 Each prefix is clipped by the configured count, the eight-entry storage
 capacity and the corresponding host limit. With a route installed the clock is the later of the
 clock and the call's time. Other host fields are framed. -/
-theorem install_routes_readback (host : StackHost R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing) :
+theorem install_routes_readback (host : StackHost im) (now : U64) (routing : fictionet_layer_ip.given.Routing) :
     ∃ clock table4 count4 table6 count6,
-      install_routes host now routing =
+      install_routes im.mem host now routing =
         ok (withRoutes6 (withRoutes4 { host with now := clock } table4 count4) table6 count6) ∧
       clock.val = (if count4 ≠ 0#usize ∨ count6 ≠ 0#usize then max host.now.val (callNow now).val
         else host.now.val) ∧
@@ -360,17 +361,17 @@ theorem install_routes_readback (host : StackHost R MB) (now : U64) (routing : f
   obtain ⟨clock4, last6, until6, table4, count4, run4, time4, size4, prefix4⟩ :=
     install_routes_loop0_readback host now routing 0#usize host.routes4 0#usize
       (by simp [accepted]) (by simp) (by simp)
-  let first : StackHost R MB := { host with now := clock4, last6, last6_until := until6 }
+  let first : StackHost im := { host with now := clock4, last6, last6_until := until6 }
   obtain ⟨clock, table6, count6, run6, time, size6, prefix6⟩ :=
     install_routes_loop1_readback (withRoutes4 first table4 count4) now routing.routes6 routing.routes6_len
       rfl rfl 0#usize host.routes6 0#usize (by simp [accepted]) (by simp) (by simp)
   refine ⟨clock, table4, count4, table6, count6, ?_, ?_, size4, size6, prefix4, prefix6⟩
   · unfold install_routes
-    have clear4 : Host.clear_routes4 (stackMem R MB) host =
+    have clear4 : Host.clear_routes4 (stackMem im) host =
         ok (withRoutes4 host host.routes4 0#usize) := rfl
     rw [clear4, bind_ok, run4, bind_ok]
     simp only [Std.uncurry_apply_pair]
-    have clear6 : Host.clear_routes6 (stackMem R MB) (withRoutes4 first table4 count4) =
+    have clear6 : Host.clear_routes6 (stackMem im) (withRoutes4 first table4 count4) =
         ok (withRoutes6 (withRoutes4 first table4 count4) host.routes6 0#usize) := rfl
     rw [clear6, bind_ok]
     exact run6
@@ -382,16 +383,16 @@ theorem install_routes_readback (host : StackHost R MB) (now : U64) (routing : f
     split_ifs <;> omega
 
 /-- The first default route of each installed table is the one in use. -/
-theorem install_routes_defaults {host after : StackHost R MB} {now : U64} {routing : fictionet_layer_ip.given.Routing}
-    (run : install_routes host now routing = ok after) : after.default4 = 0#usize ∧ after.default6 = 0#usize := by
+theorem install_routes_defaults {host after : StackHost im} {now : U64} {routing : fictionet_layer_ip.given.Routing}
+    (run : install_routes im.mem host now routing = ok after) : after.default4 = 0#usize ∧ after.default6 = 0#usize := by
   obtain ⟨_, _, _, _, _, installed, -⟩ := install_routes_readback host now routing
   cases Result.ok_injective (run.symm.trans installed)
   exact ⟨rfl, rfl⟩
 
 /-- The native static lookups on the installed tables select an unexpired
 longest-prefix route among the accepted configuration entries. -/
-theorem install_routes_lookup_rfc (host : StackHost R MB) (now : U64) (routing : fictionet_layer_ip.given.Routing) :
-    ∃ configured, install_routes host now routing = ok configured ∧
+theorem install_routes_lookup_rfc (host : StackHost im) (now : U64) (routing : fictionet_layer_ip.given.Routing) :
+    ∃ configured, install_routes im.mem host now routing = ok configured ∧
       (∀ (dst : U32) (at_ : U64), ∃ res,
         routes.lookup4 configured.routes4.to_slice configured.routes4_len configured.default4 dst at_ = ok res ∧
         LongestPrefixRoute4

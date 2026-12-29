@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Native predicted receipt of the final close ACK on the released server -/
 
@@ -13,12 +12,10 @@ open StackEffect.StorageSliceVec TcpEffect
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
@@ -143,7 +140,7 @@ theorem loopback_native_take_final_fin_ack_with_row_frame (host : AppVecTcpHost)
 /-- Take the exact final ACK emitted by the native TimeWait client and
 write the released server's Closed row awaiting its real Normal report. -/
 theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {packet : Slice U8}
     {server receiver : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
     (serverPort clientPort : U16)
@@ -171,7 +168,7 @@ theorem bare_ip_loopback_tcp_last_ack_ingress_with_row_frame
         rows := loopbackTcpRowsOf after (loopbackPureAckSentRow receiver) extra
         reports_owed := true
         flows }
-      iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ (tableClocked fourth.socketsAfter 0#u64) =
           ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter hostAfter) := by
   have bound : (fourth.frame.val.drop 20).length ≤ Usize.max :=

@@ -14,6 +14,7 @@ The per-address request bound is supplied by the link layer. -/
 
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
+open _root_.Ip.Calls (IpMemory)
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory}
@@ -28,7 +29,7 @@ theorem request_places {link next : lm.State} {now : U64} {request : fictionet_i
     ((fictionet_layer_link.Counted.discovery.Link.request.erase lm.mem link now request next).mpr run)).places).2.1
 
 /-- Withdrawing the held IPv4 addresses `addrs` leaves out, from `at_`. -/
-theorem Stack.configure_loop0_work
+theorem Stack.configure_loop0_work {im : IpMemory}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize) (link : lm.State) (at_ : Usize)
     (valid : lm.State → Prop) (requestWork : Nat)
     (withdrawCost : ∀ (link : lm.State) (address : U32), valid link → Bounded
@@ -41,7 +42,7 @@ theorem Stack.configure_loop0_work
       (fictionet_layer_link.Counted.Link.address4 lm.mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
       valid next ∧ next.addresses_len.val < link.addresses_len.val) (holds : valid link) :
-    Bounded (Stack.configure_loop0 lm.mem addrs limit link at_)
+    Bounded (Stack.configure_loop0 lm.mem im.mem addrs limit link at_)
       ((link.addresses_len.val - at_.val) * (4 + limit.val + requestWork)) := by
   generalize hk : link.addresses_len.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing link at_ with

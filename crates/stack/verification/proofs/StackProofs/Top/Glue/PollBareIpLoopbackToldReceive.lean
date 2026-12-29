@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollBareIpLoopbackToldEmit
-import StackProofs.Lemmas.StandardMessages
 
 /-! # The poll that takes the datagram back
 
@@ -9,6 +8,7 @@ The second poll reads the frame of `bare_ip_loopback_told_emit` from the loopbac
 socket (`bare_ip_loopback_told_receive`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 open FictionetSpec.Ip
 
@@ -36,7 +36,7 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
   entry : ∃ src check, m.entry = .Datagram src check 0#usize
   octets : UdpQueue.octetsOf pay.val m = data.val
 
-theorem bare_ip_loopback_told_receive {s next : ifaceOn! lm 7172#usize standardMessages} {stamp : time.Instant}
+theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} {stamp : time.Instant}
     (ready : LoopbackReady next stamp) (same_ : next.stack.config_gen = s.stack.config_gen)
     (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
     {bound told queued emitted : AppVecSockets}
@@ -45,7 +45,7 @@ theorem bare_ip_loopback_told_receive {s next : ifaceOn! lm 7172#usize standardM
     (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay) (fits : data.length ≤ 1452)
     (wire : LoopbackFrame portA portB data frame packet) (went : LoopbackEmitted s queued emitted rowA sender rowB) :
     ∃ (delivered : AppVecSockets) (receiver : Row) (m' : Meta) (met' : Slice Meta) (pay' : Slice U8),
-      iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
+      iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ emitted =
         ok (.SocketStateChanged, next, ⟨[], none⟩, delivered) ∧
       LoopbackDelivered queued delivered portA data sender receiver m' met' pay' := by
   have length := wire.length

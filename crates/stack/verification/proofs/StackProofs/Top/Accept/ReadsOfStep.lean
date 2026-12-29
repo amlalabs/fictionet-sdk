@@ -21,7 +21,7 @@ variable {p : PublicProfile} {before : p.State}
 
 /-- `now` answers the time the step has. -/
 theorem readsTrue_clock (o : Offsets) (s : Settings) (r : Records) (g : Program) {step : Step}
-    {answer : time.Instant} {ran : iface.InterfaceOf.impl.now p.link.mem before.ifaceState = ok answer}
+    {answer : time.Instant} {ran : iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer}
     (shown : StepOf (PublicCall.readNow (p := p) (before := before) answer ran) step) :
     ReadsTrue o s r g step (.clock answer) := by
   obtain ⟨clock, now, at_, -⟩ := shown.device
@@ -30,7 +30,7 @@ theorem readsTrue_clock (o : Offsets) (s : Settings) (r : Records) (g : Program)
 
 /-- `addressing` answers the addressing the step has. -/
 theorem readsTrue_addressing (o : Offsets) (s : Settings) (r : Records) (g : Program) {step : Step}
-    {answer : iface.Addressing} {ran : iface.InterfaceOf.addressing p.link.mem before.ifaceState = ok answer}
+    {answer : iface.Addressing} {ran : iface.InterfaceOf.addressing p.link.mem p.ip.mem before.ifaceState = ok answer}
     (shown : StepOf (PublicCall.readAddressing (p := p) (before := before) answer ran) step) :
     ReadsTrue o s r g step (.addressing answer) :=
   Library.ok_inj (ran.symm.trans shown.addressing)

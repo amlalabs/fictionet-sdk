@@ -15,6 +15,7 @@ Both configure the stack with what the interface shows after the call, and at a 
 full size, so each address and route asked for has its place (`PublicLowerReached.commitAsked`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 
 set_option autoImplicit false
@@ -23,7 +24,7 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {R MB : Usize} {p : PublicProfile}
+variable {im : IpMemory} {p : PublicProfile}
 
 private theorem take_len {α : Type} (rows : Array α 8#usize) (n : Usize) :
     rows.val.take (effectiveRouteCount n 8#usize) = rows.val.take n.val := by
@@ -32,14 +33,14 @@ private theorem take_len {α : Type} (rows : Array α 8#usize) (n : Usize) :
 
 /-- At a reached state an accepted configuration commits what it was asked for. -/
 theorem _root_.StackGlue.Poll.PublicLowerReached.commitAsked {before : p.Iface} {m : PublicModel p}
-    (at_ : PublicLowerReached p before m) {asked : iface.Addressing} {out : stackOn! p.link p.R p.MB} (few : asked.n4.val ≤ 4)
-    (native : Stack.configure p.link.mem before.stack asked.v4 asked.n4 asked.v6 asked.n6 asked.routing = ok (true, out)) :
+    (at_ : PublicLowerReached p before m) {asked : iface.Addressing} {out : stackOn! p.link p.ip} (few : asked.n4.val ≤ 4)
+    (native : Stack.configure p.link.mem p.ip.mem before.stack asked.v4 asked.n4 asked.v6 asked.n6 asked.routing = ok (true, out)) :
     CommitAsked asked (commitOf (clocked before.stack) out) := by
   have ⟨bounds, _, owed⟩ := ipNativeUnifiedRel_commitReadback at_.lower.ip
   have limits := at_.table_limits
   have addresses : before.stack.ip.host.address_limits.1 = 4#usize := congrArg (·.1.1) limits
   have routes : before.stack.ip.host.route_limits = (8#usize, 8#usize) := congrArg (·.2) limits
-  have ran : iface.InterfaceOf.configure p.link.mem before asked =
+  have ran : iface.InterfaceOf.configure p.link.mem p.ip.mem before asked =
       ok (true, { before with cx := { before.cx with addressing := asked }, changed := false, stack := out }) := by
     simp [iface.InterfaceOf.configure, native]
   have installed := public_configure_accepted bounds owed ran

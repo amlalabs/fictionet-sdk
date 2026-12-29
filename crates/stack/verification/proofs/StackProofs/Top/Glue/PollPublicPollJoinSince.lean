@@ -28,12 +28,12 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- IP at its relation, tracking that every IP event appended after `m.ipLog` is quiet. -/
-def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv)
+def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.ip) (l : List IpNativeRoutedEv)
     (h : List IpEv) : Prop :=
   IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog ip l h
 
 /-- The same, where the log has sent no owed message since `m`. -/
-abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.R p.MB → List IpNativeRoutedEv → List IpEv → Prop :=
+abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.ip → List IpNativeRoutedEv → List IpEv → Prop :=
   IpOwedSent (PublicIpRel m) (ipOwedOutputs m.ipLog)
 
 /-- UDP's run went on from that of `m`, and the settings written since have the payload sizes of the interface's MTU. -/
@@ -120,7 +120,7 @@ def publicUdpPollApi (p : PublicProfile) :
 
 /-- What the composition asks of IP: the admitted-clock laws it has. -/
 def PublicIpSpec (p : PublicProfile) : Prop := ∀ m : PublicModel p,
-  IpAdmittedClockSpec p.R p.MB m.ipRules RfcFormIpReading.ipReading
+  IpAdmittedClockSpec p.ip m.ipRules RfcFormIpReading.ipReading
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp (PublicIpRel m)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true (some (linkSixNoticeMtuOk m.base.mtu))
 
@@ -156,8 +156,8 @@ transports calls IP's `prepare`, so IP is the one with no packet of its own, and
 route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. TCP got a
 record only where `heard`, and where the step only `takes` a frame Link gave places away as `LinkPlaced` says. `H` is what passed below Link and above TCP and UDP. -/
 def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
-    (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
-    (heard takes : Prop) (s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
+    (clock : StackDriven.IpState p.ip → List IpEv → Prop)
+    (heard takes : Prop) (s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
@@ -166,10 +166,10 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
       fictionet_interface_datagrams_with_ports.RecvError fictionet_interface_frames.Device
       fictionet_interface_frames.Device TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer
       PublicUdpQuestion PublicUdpAnswer fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  ChainInv (networkStill p.link p.R p.MB)
+  ChainInv (networkStill p.link p.ip)
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv p.link.takes (ipStill p.R p.MB)
+      (ChainInv p.link.takes (ipStill p.ip)
         (PublicLinkSince m T takes)
         (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧
@@ -177,8 +177,8 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
 
 /-- UDP keeps the payload sizes it had where the step began. -/
 theorem PublicJoinedSince.sizes {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
-    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
-    {heard takes : Prop} {s : Joined p.link p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
+    {clock : StackDriven.IpState p.ip → List IpEv → Prop}
+    {heard takes : Prop} {s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
     (joined : PublicJoinedSince m host T clock heard takes s H) {state : p.State} (at_ : PublicPollAt p state m)
     (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) :
     PayloadsAt m.base.mtu.val (udpSizes s.upper.second) := by

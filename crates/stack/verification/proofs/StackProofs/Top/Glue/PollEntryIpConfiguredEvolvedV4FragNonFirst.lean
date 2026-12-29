@@ -5,6 +5,7 @@ import IpLayer.Lemmas.Reassemble.SlotSteps
 fragment reassembly (`v4_frag_nonfirst_slotMatches`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble
 open IpLayerV4 IpLayerV6
@@ -17,7 +18,7 @@ namespace StackGlue.Poll
 
 section EvolvedV4FragNonFirst
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- When a placed IPv4 fragment does not newly populate the zero-offset header
 (`¬ (startU = 0#usize ∧ sl0.head = 0#usize)`), `SlotMatches` is preserved across
@@ -25,9 +26,9 @@ the `place` slice updates (`ss3`, `bs3`) with the updated `total`, `ecn`, and
 `reach` fields. -/
 theorem v4_frag_nonfirst_slotMatches
     {mCfg : HostConfig}
-    {r0 : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+    {r0 : reasm.Reassembly im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {atIdx startU newTot newReach : Usize} {ecn' : U8}
     {ss0 ss3 : Slice reasm.Slot} {bs0 bs3 : Slice U8}
@@ -35,7 +36,7 @@ theorem v4_frag_nonfirst_slotMatches
     {z0 : Option Zero} {newLast : Option Nat}
     (hrinv0_align : r0.data_max.val % 8 = 0)
     (hat_lt0 : atIdx.val < r0.count.val)
-    (hsl0 : ReasmSlices (StackEffect.Tx.ipMem R MB) r0 ss0 bs0)
+    (hsl0 : ReasmSlices (StackEffect.Tx.ipMem im) r0 ss0 bs0)
     (hvl0 : atIdx.val < ss0.val.length)
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)

@@ -34,7 +34,7 @@ theorem RunStepOf.refused_of_call {call : PublicCall p before after} {step : Ste
 
 /-- The native loop of a poll and its final sweep. -/
 theorem answered_loop_after_poll {answer : iface.PollResult}
-    {ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    {ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)} {step : Step}
     (run : RunStepOf (PublicCall.poll (p := p) (before := before) timestamp answer after ran) step) :
     ∃ input mid changed swept noFull, (step.refused = [] ↔ noFull = true) ∧
@@ -55,7 +55,7 @@ theorem answered_loop_after_poll {answer : iface.PollResult}
 
 /-- The standalone egress poll has the same settlement on its own returned state. -/
 theorem answered_loop_after_poll_egress {answer : iface.PollResult}
-    {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)} {step : Step}
     (run : RunStepOf (PublicCall.pollEgress (p := p) (before := before) timestamp answer after ran) step) :
     ∃ eff timed cfg synced isIp entry mid changed swept noFull, (step.refused = [] ↔ noFull = true) ∧

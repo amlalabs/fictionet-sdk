@@ -6,6 +6,7 @@ import IpLayer.Top.Routed.ExpireKey
 with arbitrary static routes, broadcast ties and Redirect state. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -18,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 private theorem ek4_routed_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
@@ -29,23 +30,23 @@ def RoutedExpiryAt (c₀ : Config) (t : Nat) (e : IpNativeRoutedEv) : Prop :=
   e.SilentAt c₀ t ∧ ((∃ ended, e.reasmEnd = some ended) ∨ ∃ f, e = .evolved (.normal (.outTooBig t f)))
 
 /-- What `Ip.expire_key` does at `t` before a fragment of the datagram `k`, on the routed relation. -/
-abbrev RoutedKeyEnds (c₀ : Config) (k : Key) (t : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop :=
+abbrev RoutedKeyEnds (c₀ : Config) (k : Key) (t : Nat) (s : StackDriven.IpState im) (st : IpEvolvedState)
+    (s1 : StackDriven.IpState im) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop :=
   KeyEnds (IpNativeRoutedStep c₀) (RoutedExpiryAt c₀ t) (·.reasmEnd) k t s st s1 q0 pre
 
 /-- What `v4.fragment` does at `t` before it looks for the slot of the datagram `k`; `dropped` is the
 fragment's drop before `Ip.expire_key`. -/
-abbrev RoutedFragmentEnds (c₀ : Config) (dropped : Prop) (k : Key) (t : Nat) (s : StackDriven.IpState R MB)
-    (st : IpEvolvedState) (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop :=
+abbrev RoutedFragmentEnds (c₀ : Config) (dropped : Prop) (k : Key) (t : Nat) (s : StackDriven.IpState im)
+    (st : IpEvolvedState) (s1 : StackDriven.IpState im) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop :=
   FragmentEnds (IpNativeRoutedStep c₀) (RoutedExpiryAt c₀ t) (·.reasmEnd) dropped k t s st s1 q0 pre
 
 /-- Postcondition of `Ip.expire_key` on a `.V4` key in `IpNativeRoutedInv`. -/
 structure ExpireKey4RoutedPost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (st : IpEvolvedState) (key : reasm.Key) (eff : U64)
-    (s1 : StackDriven.IpState R MB) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop where
-  run : Ip.expire_key (ipMem R MB) s key eff = ok s1
+    (s : StackDriven.IpState im) (st : IpEvolvedState) (key : reasm.Key) (eff : U64)
+    (s1 : StackDriven.IpState im) (q0 : Whole.State) (pre : List IpNativeRoutedEv) : Prop where
+  run : Ip.expire_key (ipMem im) s key eff = ok s1
   ends : RoutedKeyEnds c₀ (keyOf key) eff.val s st s1 q0 pre
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
@@ -66,8 +67,8 @@ structure ExpireKey4RoutedPost
 theorem expire_key4_routed
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (at_ : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st)
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
+    (at_ : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, g4, g6⟩ s st)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     {key : reasm.Key} (canonical : KeyCanonical key) (four : key.version = .V4)
     {eff : U64} (later : s.host.now.val ≤ eff.val) (small : eff.val < U64.max) :

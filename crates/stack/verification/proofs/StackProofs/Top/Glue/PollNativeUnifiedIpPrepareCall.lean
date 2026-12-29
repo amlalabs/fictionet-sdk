@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 open IpLayerQueue IpLayerTop
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
@@ -17,19 +18,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Actual preparation supplies every prepared-frame callback and the quiet continuation,
 keeping the quiet-event tail from `l₀`. -/
 theorem ipNativeUnifiedRel_prepareAt_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) :
-    let m := ipTakes R MB
+    let m := ipTakes im
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    let Rel := IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀
+    let Rel := IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.len.val = hd.requested.bytes.val ∧
@@ -66,8 +67,8 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
   obtain ⟨timely, fits⟩ := ready hd rfl
   have live := reached
   obtain ⟨⟨_, _, _, _, _, state, post⟩, htail'⟩ := reached
-  have owed : Owes (ipMem R MB) written.host.icmp state.q.owed := post.inv.owed
-  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) written.host.icmp state.q.owed owed
+  have owed : Owes (ipMem im) written.host.icmp state.q.owed := post.inv.owed
+  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem im) written.host.icmp state.q.owed owed
   have candidateEq := Library.ok_inj (read.symm.trans front)
   cases queue : state.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
@@ -84,7 +85,7 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
       obtain ⟨next, more, run, nextRel, moreAt, moreTime⟩ :=
         ipNativeUnifiedRel_prepared_unsent_quiet now why live front
       exact ⟨next, more, run, nextRel, moreAt, moreTime⟩
-    · obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) written now
+    · obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem im) written now
       let next := { written with deferred_at := tick, retry := none }
       have reachedNext : Rel next ((l ++ events) ++ []) (h ++ [.deferred (callTime now)]) := by
         rw [List.append_nil]
@@ -103,12 +104,12 @@ theorem ipNativeUnifiedRel_prepareAt_quiet
 theorem ipNativeUnifiedRel_prepareAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) :
-    let m := ipTakes R MB
+    let m := ipTakes im
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    let Rel := IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
+    let Rel := IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.len.val = hd.requested.bytes.val ∧

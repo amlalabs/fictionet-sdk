@@ -16,6 +16,7 @@ state. Link, IP, TCP and what crosses between the layers come from the construct
 what UDP starts from is `PublicUdpStart`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
 
@@ -45,10 +46,11 @@ structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) wher
     PublicUdpReached p state.sockets m
 
 /-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
-theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D}
+theorem made_ip_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm R MB}
-    (made : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some s, dev')) :
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
+    (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
       IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
       ∀ q, ipStart q → 4 ≤ q.ring := by
@@ -64,7 +66,7 @@ theorem made_ip_of_iface_new {R MB : Usize} {D : Type} {driver : device.Device D
       rfl
     rw [← read, ← atStart.inv.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
-  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact facts.ip_ring⟩
+  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact facts.ip_ring waiting⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
@@ -76,7 +78,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
     made_link_log_pack_of_iface_new_ticks start.ifaceNew True
-  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, ring⟩ := made_ip_of_iface_new start.ifaceNew
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, ring⟩ := made_ip_of_iface_new start.ifaceNew start.waiting
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
@@ -114,10 +116,10 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     have read := congrArg Stack.ip fresh
     exact read
   have mediumEq : state.ifaceState.stack.link.medium = start.fresh.stack.link.medium := by
-    have read := congrArg (fun s : stackOn! p.link p.R p.MB => s.link.medium) fresh
+    have read := congrArg (fun s : stackOn! p.link p.ip => s.link.medium) fresh
     exact read
   have valid := iface_new_udpSourcesValid start.ifaceNew
-  obtain ⟨_, caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
+  obtain ⟨_, _, caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
   refine ⟨m, ?_, ?_⟩
   · exact
       { mtu := by rw [cxEq], usedMtu := ⟨caps', capable', used⟩

@@ -11,6 +11,7 @@ Native code follows exactly the Redirects that are acceptable for the host that 
 addresses it only takes in (`redirectHost_acceptable`), and every other one changes nothing. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4 IpLayerReroute IpLayerRedirect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -20,7 +21,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Each owed message as it was, or with the first hop the host has at `clock` from that
 message's own source, held or taken in. -/
@@ -51,10 +52,10 @@ Redirect came to, and the quoted source and the gateway when it takes them in at
 clock. -/
 def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (t : Nat) (w : List UInt8)
+    (s : StackDriven.IpState im) (q : Whole.State) (t : Nat) (w : List UInt8)
     (link : StackBoundary.LinkCast) (sender : U32) (msg : Slice U8) (arrived : U64) (asked : TakenAddress) : Prop :=
-  ∃ (h' : StackHost R MB) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame),
-    v4.handle_redirect (ipMem R MB) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
+  ∃ (h' : StackHost im) (act : Icmp4Action) (paths : HostPaths) (owed : List StackBoundary.Frame),
+    v4.handle_redirect (ipMem im) s.host sender msg = ok h' ∧ h'.now = s.host.now ∧
     h'.limit.last = s.host.limit.last ∧ h'.ident4 = s.host.ident4 ∧
     Answer4 (redirectHost (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
         (selectRoute4 r4 (wireDestination4 ((payload4 w).drop 8)) s.host.now) none)
@@ -120,7 +121,7 @@ theorem specDest_wider {cfg wide : HostConfig} {destination : List UInt8} {spec 
 theorem native_v4_redirect_taking
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
@@ -134,7 +135,7 @@ theorem native_v4_redirect_taking
     (h8 : 8 ≤ msg.length) (hcv : ChecksumVerifies (payload4 w))
     (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) (arrived : U64) :
     RoutedRedirectTaken c e4 e6 r4 r6 g4 g6 s q t w link sender msg arrived asked := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   let cfg := hostOf c e4 e6 g4 g6
   let view := ipAdmissionView s.host
@@ -282,7 +283,7 @@ theorem native_v4_redirect_taking
   have hq_len_w : ((payload4 w).drop 8).length = qs.length := by rw [← hqs_w, wire_length]
   have hmean5 : icmp4Meaning d_m.payload = some (.redirect code.bv gw.bv ((payload4 w).drop 8)) := by
     rw [hmean5_raw, ← hgw_val, (BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt gw)]; rfl) : BitVec.ofNat 32 gw.val = gw.bv)]
-  let redirTail : U32 → U32 → U8 → Result (StackHost R MB) := fun qsrc qdst qtos => do
+  let redirTail : U32 → U32 → U8 → Result (StackHost im) := fun qsrc qdst qtos => do
     let o ← Host.next_hop4_for_at mem s.host qsrc qdst qtos s.host.now
     match o with
     | none => ok s.host
@@ -297,7 +298,7 @@ theorem native_v4_redirect_taking
             last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX, redirect4_src := qsrc,
             redirect4_dst := qdst, redirect4_tos := qtos, redirect4_set := true, redirect4_gw := gw,
             redirect4_router := router }
-  let redirBody : Result (StackHost R MB) := do
+  let redirBody : Result (StackHost im) := do
     let b ← v4.on_arrival_net mem s.host gw
     if b then
       let i13a ← gw >>> 24#i32
@@ -542,7 +543,7 @@ theorem native_v4_redirect_taking
         rw [goes, (staticOrDefault4_none_eq_some.mp (held.default empty)).2.2])
       accepted.2.2.2.1
   let kold : PathKey := redirectPathKey s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos
-  let hNoRedir : StackHost R MB := { s.host with redirect4_set := false }
+  let hNoRedir : StackHost im := { s.host with redirect4_set := false }
   let view0 : IpAdmissionView := { view with redirect4 := none }
   have reads0 : IpAdmissionReads mem hNoRedir view0 :=
     { reads with redirect4 := by simp [view0, hNoRedir, redirOf], router4 := reads.router4 }
@@ -583,7 +584,7 @@ theorem native_v4_redirect_taking
     · exact ⟨s.host.icmp, q.owed, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], rfl, rfl, hinv.owed,
         hinv.owedWire, .inl rfl⟩
   obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 owed1 qsrc qdst qtos gw howes21 (by rw [hc21]; exact hinv.icmpCountHalf)
-  let h' : StackHost R MB := { s.host with
+  let h' : StackHost im := { s.host with
     last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
     redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos, redirect4_set := true, redirect4_gw := gw,
     redirect4_router := router }

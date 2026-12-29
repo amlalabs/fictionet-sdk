@@ -6,6 +6,7 @@ across the entire `68..65535` device MTU range with arbitrary live static routes
 with `Last6Fresh r6` via `Host.set_now` at `callNow now`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -19,7 +20,7 @@ namespace StackGlue.Poll
 
 section NativeHeaderWraps
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `Ip.wrap` of an IPv4 packet writes the clock, the last IPv4 next hop and the counters of
 Identifications, and nothing else. The MTU of the link is any of `68..65535`, the static routes
@@ -27,10 +28,10 @@ and the time of the call are arbitrary. -/
 theorem ipNativeEvolvedInv_wrap4_exact
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem R MB) s.host entries)
+    (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem im) s.host entries)
     (floorHeld : Bool)
     (hfloor : floorHeld = IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
       (core.num.U32.from_be_bytes da) (if callNow now > s.host.now then callNow now else s.host.now)
@@ -43,7 +44,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
       else ∃ lifetime : U64,
-        Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
+        Host.identification_lifetime (ipMem im) s.host = ok lifetime ∧
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
@@ -55,7 +56,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
     let eff := if callNow now > s.host.now then callNow now else s.host.now
     ∃ last until_,
       let host := { s.host with now := eff, last4 := last, last4_until := until_, ident4 := after }
-      (ipLayer R MB).wrap s now rq out = ok ({ s with host }, out') ∧
+      (ipLayer im).wrap s now rq out = ok ({ s with host }, out') ∧
       ((sendOf rq []).df4 floorHeld = true ∧ after = s.host.ident4 ∨
         (sendOf rq []).df4 floorHeld = false ∧ ∃ lifetime : U64,
           lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
@@ -99,7 +100,7 @@ and refreshes `last6`/`last6_until` with `Last6Fresh r6`, retaining the IPv4 Red
 theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hMono6 : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now)
@@ -109,7 +110,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
           hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
           destination := core.num.U128.from_be_bytes da } = ok (true, out')) :
     ∃ host_new,
-      (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
+      (ipLayer im).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.icmp = s.host.icmp ∧
       redirOf host_new = redirOf s.host ∧ host_new.ident4 = s.host.ident4 ∧
@@ -130,13 +131,13 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
   let hBase := { s.host with config := s.host.config, now := eff }
   have hinvBase : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hBase } q :=
     hinv.with_now heff_ge heff_lt
-  have hwrap_step : (ipLayer R MB).wrap s now rq out = (do
+  have hwrap_step : (ipLayer im).wrap s now rq out = (do
       let host1 ← if (s.host.routes6_len != 0#usize) = true then
-          Host.set_now (ipMem R MB) hBase (callNow now) else ok hBase
-      let (host2, out1) ← wrap6 (ipMem R MB) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out
+          Host.set_now (ipMem im) hBase (callNow now) else ok hBase
+      let (host2, out1) ← wrap6 (ipMem im) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out
       ok ({ s with host := host2 }, out1)) := by
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      (ipMem R MB) s now rq out = _
+      (ipMem im) s now rq out = _
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     rw [call_time_eq, bind_ok, heff_ok, bind_ok]
     cases hhl : rq.hop_limit with
@@ -153,14 +154,14 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
     obtain ⟨last6_new, hlast6_step, hlast6_inv⟩ :
         ∃ l6 : U128 × U128 × Option U128,
           (if ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true then
-            Host.next_hop6_v6 (ipMem R MB) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
+            Host.next_hop6_v6 (ipMem im) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
            else ok (hBase.last6.1, hBase.last6.2.1, hBase.last6.2.2, hBase.last6_until)) =
             ok (l6.1, l6.2.1, l6.2.2, hBase.last6_until) ∧
           ∀ src' dst' nh', l6 = (src', dst', some nh') →
             e6.held.any (fun e => decide (e.address = src')) = true ∧ hop6Of c.gateway6 e6 dst' = some nh' := by
       by_cases hne_l : ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true
       · obtain ⟨o1, ho1, ho1v⟩ :=
-          ok_of_spec (next_hop6_v6_spec (ipMem R MB) hBase s6 hs6 hs6le hr6z src128 dst128)
+          ok_of_spec (next_hop6_v6_spec (ipMem im) hBase s6 hs6 hs6le hr6z src128 dst128)
         rw [show hBase.config.gateway6 = c.gateway6 from by have set := congrArg (fun x => x.gateway6) hcfg; exact set, show s6.val.take hBase.v6_len.val = e6.held from hs6eq,
           show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm] at ho1v
         refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], fun src' dst' nh' heq' => ?_⟩
@@ -174,11 +175,11 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
         obtain ⟨hHeld, t₀, _, hhop, _⟩ := hinv.routeCache.last6_valid src' dst' nh' heq'
         rw [selectRoute6_nil] at hhop
         exact ⟨hHeld, hhop⟩
-    have hwrap6 : wrap6 (ipMem R MB) hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
+    have hwrap6 : wrap6 (ipMem im) hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
         ok ({ hBase with last6 := last6_new }, out') := by
-      have hw6_step : wrap6 (ipMem R MB) hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
+      have hw6_step : wrap6 (ipMem im) hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
           ((if ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true then
-              Host.next_hop6_v6 (ipMem R MB) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
+              Host.next_hop6_v6 (ipMem im) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
             else ok (hBase.last6.1, hBase.last6.2.1, hBase.last6.2.2, hBase.last6_until)) >>=
             fun (i2, i3, o1, i4) =>
               fictionet_proto_ip.ipv6.write out
@@ -191,9 +192,9 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
         simp only [lift, bind_ok, hr6_0', hne6', Bool.false_eq_true, ↓reduceIte]
         rcases hBase.last6 with ⟨a, b, c0⟩
         change ((if (a != src128) = true then
-            Host.next_hop6_v6 (ipMem R MB) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
+            Host.next_hop6_v6 (ipMem im) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
           else if (b != dst128) = true then
-            Host.next_hop6_v6 (ipMem R MB) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
+            Host.next_hop6_v6 (ipMem im) hBase src128 dst128 >>= fun o2 => ok (src128, dst128, o2, hBase.last6_until)
           else ok (a, b, c0, hBase.last6_until)) >>=
           fun (i2, i3, o1, i4) =>
             fictionet_proto_ip.ipv6.write out
@@ -239,7 +240,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       hinvBase.set_now_monotone now hbase_mono
     have hroutes6_gt1 : host1.routes6_len > 0#usize := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; exact hr6_gt
-    have hs6_1 : (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host1.v6 = ok s6 := by
+    have hs6_1 : (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host1.v6 = ok s6 := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; exact hs6
     have hs6le_1 : host1.v6_len.val ≤ s6.length := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1; exact hs6le
@@ -254,17 +255,17 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       if e6.held.any (fun e => decide (e.address = src128)) then
         hop6Of ((selectRoute6 r6 dst128 host1.now).getD c.gateway6) e6 dst128
       else none
-    have hV6Det : Host.next_hop6_v6 (ipMem R MB) host1 src128 dst128 = ok hop := by
+    have hV6Det : Host.next_hop6_v6 (ipMem im) host1 src128 dst128 = ok hop := by
       unfold Host.next_hop6_v6 Host.next_hop6
       obtain ⟨held, hHeldRun, hHeldVal⟩ :=
-        ok_of_spec (holds6_spec (ipMem R MB) host1 s6 hs6_1 hs6le_1 src128)
+        ok_of_spec (holds6_spec (ipMem im) host1 s6 hs6_1 hs6le_1 src128)
       rw [hs6eq_1] at hHeldVal
       rw [hHeldRun, bind_ok, hHeldVal]
       cases hEqHeld : e6.held.any (fun e => decide (e.address = src128)) with
       | false => simp only [hop, hEqHeld, Bool.false_eq_true, ↓reduceIte]
       | true =>
         simp only [hop, hEqHeld, ↓reduceIte]
-        have hAtExact := next_hop6_at_static_exact (ipMem R MB) host1 s6 host1.routes6.to_slice
+        have hAtExact := next_hop6_at_static_exact (ipMem im) host1 s6 host1.routes6.to_slice
           hs6_1 hs6le_1 rfl dst128 host1.now
         rw [hr6take_1, hs6eq_1, hcfg1, ← hinv1.six.networks] at hAtExact
         rw [hAtExact, bind_ok]
@@ -278,7 +279,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
           exact Nat.mod_eq_of_lt hlt
     obtain ⟨deadline, hexp, hsafe, hwit⟩ :=
       earliest_expiry6_readback host1.routes6.to_slice host1.routes6_len host1.now
-    have hwrap6 : wrap6 (ipMem R MB) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
+    have hwrap6 : wrap6 (ipMem im) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
         ok ({ host1 with
               last6 := if refreshStaticRoute6 host1 src128 dst128 then (src128, dst128, hop) else host1.last6
               last6_until := if refreshStaticRoute6 host1 src128 dst128 then deadline else host1.last6_until },
@@ -332,7 +333,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
           · simp only [host_new, href, ↓reduceIte] at heq' ⊢
             exact hinv1.routeCache.last6_valid src' dst' nh' heq' } }⟩
     · rw [hwrap_step, hne6]; simp only [↓reduceIte, hset1, bind_ok]
-      change (wrap6 (ipMem R MB) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out >>=
+      change (wrap6 (ipMem im) host1 rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out >>=
         fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
       rw [hwrap6, bind_tc_ok]
 
@@ -343,7 +344,7 @@ and refreshes `last6`/`last6_until` with `Last6Fresh r6`. -/
 theorem ipNativeEvolvedInv_wrap6_exact
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hMono6 : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now)
@@ -353,7 +354,7 @@ theorem ipNativeEvolvedInv_wrap6_exact
           hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
           destination := core.num.U128.from_be_bytes da } = ok (true, out')) :
     ∃ host_new,
-      (ipLayer R MB).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
+      (ipLayer im).wrap s now rq out = ok ({ s with host := host_new }, out') ∧
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.icmp = s.host.icmp ∧
       Last6Fresh r6 { s with host := host_new } ∧

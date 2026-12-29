@@ -11,6 +11,7 @@ same run writes it again (`poll_clock`, `poll_egress_clock`, `poll_one_clock` of
 later of the clock before and the time asked. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -20,16 +21,16 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- **`poll`.** -/
 theorem poll_now {p : PublicProfile} {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
     (ready : LowerStackReady start.ifaceState.stack)
     (most : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (run : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     out.ifaceState.now.micros.val = max start.ifaceState.now.micros.val timestamp.micros.val := by
   obtain ⟨input, mid, _, _, before, loop, _, _, last, _⟩ :=
@@ -47,7 +48,7 @@ theorem poll_egress_now {driver : device.Device D} {tcp : sockets.TcpMemory TM T
     (ready : LowerStackReady start.ifaceState.stack)
     (most : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (run : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+    (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     out.ifaceState.now.micros.val = max start.ifaceState.now.micros.val timestamp.micros.val := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, native⟩ :=
@@ -63,7 +64,7 @@ theorem poll_ingress_single_now {driver : device.Device D} {tcp : sockets.TcpMem
     (ready : LowerStackReady start.ifaceState.stack)
     (most : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
-    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp start.ifaceState timestamp start.dev
+    (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     out.ifaceState.now.micros.val = max start.ifaceState.now.micros.val timestamp.micros.val := by
   obtain ⟨eff, timed, cfg, acquiring, active, prepared, frame, native⟩ := ingress_single_run_iff.mp run

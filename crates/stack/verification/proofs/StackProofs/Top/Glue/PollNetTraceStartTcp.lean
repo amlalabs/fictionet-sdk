@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollBuilderOrderInit
 /-! The TCP comparison host at the actual builder return. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 
 set_option autoImplicit false
@@ -12,11 +13,11 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 namespace StackGlue.Poll
 
 /-- The bound comes from the Link actually constructed for the interface. -/
-theorem initial_iface_device_mtu_range {R MB : Usize} {D : Type}
+theorem initial_iface_device_mtu_range {im : IpMemory} {ipArenas : im.Arenas} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : ifaceOn! lm R MB}
-    (initial : InitialIfaceFacts arenas driver address sources ipv4Ids dev now fresh dev') :
+    {now : time.Instant} {fresh : ifaceOn! lm im}
+    (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     68 ≤ fresh.cx.device_ip_mtu.val ∧ fresh.cx.device_ip_mtu.val ≤ 65535 := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, _⟩ := initial.readback
   exact ⟨LinkEffect.link_new_device_mtu_min lm.mem _ arenas medium linkAddr sources

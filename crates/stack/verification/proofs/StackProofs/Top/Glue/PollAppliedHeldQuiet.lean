@@ -15,6 +15,7 @@ Link's addresses change by a setting, and a setting among Link's own events is a
 (`held4_keeps`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip.Host IpLayerTop LinkLayerForm Machines Machines.Calls
 
 set_option autoImplicit false
@@ -25,8 +26,8 @@ namespace StackGlue.Poll
 
 section Ip
 
-variable {R MB : Usize} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32}
-  {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {ip ip' : StackDriven.IpState R MB}
+variable {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32}
+  {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {ip ip' : StackDriven.IpState im}
   {l more : List IpNativeRoutedEv} {h h' : List IpEv}
 
 private theorem ip_given {c e4 e6 r4 r6 st} (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) :

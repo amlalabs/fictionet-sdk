@@ -56,14 +56,14 @@ def BootstrapReadReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, Pol
 def UdpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
-    ∃ went after, iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp
+    ∃ went after, iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
 /-- One segment, or none. -/
 def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
-    ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.driver p.tcp p.udp
+    ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
 open Classical in
@@ -82,7 +82,7 @@ theorem udpWork_eq {rows : Usize} {us : p.UdpTable} (tick : U64) (count : (udpRo
 def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
-  iface.egress.InterfaceOf.udp_step isIp p.link.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
+  iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
     udpWork p s.stack.last_now set'.udp ≤ udpWork p s.stack.last_now set.udp ∧
     ((went = .Sent ∨ went = .Retry) → udpWork p s.stack.last_now set'.udp < udpWork p s.stack.last_now set.udp) ∧
     set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now

@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 `UdpTxPlaces udp n table`: every send queue has `n`. No call on the table changes how many. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage StackEffect.StorageSliceVec
 open UdpLayerTop
 
@@ -126,7 +127,7 @@ theorem UdpTxPlaces.add (places : UdpTxPlaces udp n before) (rows : RowsLawful (
         ⟨next, now, _, fit.tx_meta, fit.tx_entries.trans size⟩
 
 theorem UdpTxPlaces.sendSlice (places : UdpTxPlaces udp n before) (storage : UdpStorageLaws (memOf udp))
-    (read : UdpQueuesRead udp before) {RS MS : Std.Usize} {st : stackOn! lm RS MS} {data : Slice U8}
+    (read : UdpQueuesRead udp before) {im : IpMemory} {st : stackOn! lm im} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendSliceCall udp before st handle data to_ answer after) : UdpTxPlaces udp n after := by
   cases call with
@@ -140,8 +141,8 @@ theorem UdpTxPlaces.sendSlice (places : UdpTxPlaces udp n before) (storage : Udp
     cases Library.ok_inj (ran.symm.trans push)
     exact places.written rows out.places
 
-theorem UdpTxPlaces.sendRoom (places : UdpTxPlaces udp n before) {RS MS : Std.Usize}
-    {st : stackOn! lm RS MS} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
+theorem UdpTxPlaces.sendRoom (places : UdpTxPlaces udp n before) {im : IpMemory}
+    {st : stackOn! lm im} {len : Usize} {to_ : sockets.udp.UdpTo} {written : Slice U8}
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpTxPlaces udp n after := by
   cases call with
@@ -150,7 +151,7 @@ theorem UdpTxPlaces.sendRoom (places : UdpTxPlaces udp n before) {RS MS : Std.Us
   | room _ _ _ _ _ filled rows => exact places.written rows (.of_meta (congrArg (·.meta) filled.queue))
 
 theorem UdpTxPlaces.sendWritten (places : UdpTxPlaces udp n before) (read : UdpQueuesRead udp before)
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    {im : IpMemory} {st : stackOn! lm im} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendWrittenCall udp before st handle answer after) : UdpTxPlaces udp n after := by
   cases call with
   | invalidHandle => exact places

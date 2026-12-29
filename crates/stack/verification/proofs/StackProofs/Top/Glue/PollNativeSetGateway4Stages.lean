@@ -9,19 +9,18 @@ Read off the translated `Ip.set_gateway4`: the three native stages of the call, 
 the host fields it leaves alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackDifftest (StackHost)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-local notation "IpMem" => IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The host `Ip.set_gateway4` hands to `Host.keep_redirect4`: the new IPv4 default
 gateway written, and the last IPv4 route looked up forgotten. -/
-def gatewayWritten (h : StackHost R MB) (g : U32) : StackHost R MB :=
+def gatewayWritten (h : StackHost im) (g : U32) : StackHost im :=
   { h with
       config := { h.config with gateway4 := g }
       last4 := (0#u32, none)
@@ -29,19 +28,19 @@ def gatewayWritten (h : StackHost R MB) (g : U32) : StackHost R MB :=
 
 /-- The three native stages of one `Ip.set_gateway4` call and the hosts between them.
 The Redirect put back is the one handed in, or with none the host's own. -/
-structure SetGateway4Stages (ip : StackEffect.StackIp R MB) (now : U64) (g : U32)
-    (learned : Option Redirect4) (out : StackEffect.StackIp R MB) where
+structure SetGateway4Stages (ip : StackEffect.StackIp im) (now : U64) (g : U32)
+    (learned : Option Redirect4) (out : StackEffect.StackIp im) where
   own : Option Redirect4
-  taken : StackHost R MB
-  kept : StackHost R MB
-  take : Host.take_redirect4 (IpMem R MB) ip.host now = ok (own, taken)
-  keep : Host.keep_redirect4 (IpMem R MB) (gatewayWritten taken g) now (learned.or own) = ok kept
-  recheck : Host.revalidate_owed (IpMem R MB) kept now .V4 = ok out.host
+  taken : StackHost im
+  kept : StackHost im
+  take : Host.take_redirect4 im.mem ip.host now = ok (own, taken)
+  keep : Host.keep_redirect4 im.mem (gatewayWritten taken g) now (learned.or own) = ok kept
+  recheck : Host.revalidate_owed im.mem kept now .V4 = ok out.host
   shape : out = { ip with host := out.host }
 
-theorem set_gateway4_stages {ip out : StackEffect.StackIp R MB} {now : U64} {g : U32}
+theorem set_gateway4_stages {ip out : StackEffect.StackIp im} {now : U64} {g : U32}
     {learned : Option Redirect4}
-    (run : Ip.set_gateway4 (IpMem R MB) ip now g learned = ok out) :
+    (run : Ip.set_gateway4 im.mem ip now g learned = ok out) :
     Nonempty (SetGateway4Stages ip now g learned out) := by
   unfold Ip.set_gateway4 at run
   obtain ⟨⟨own, taken⟩, take, run⟩ := Library.bind_ok_inv run
@@ -57,7 +56,7 @@ theorem set_gateway4_stages {ip out : StackEffect.StackIp R MB} {now : U64} {g :
 
 /-- The host the IPv4 recheck starts from differs from the host handed in only in the
 IPv4 default gateway, the last IPv4 route looked up and the Redirect fields. -/
-theorem SetGateway4Stages.kept_frame {ip out : StackEffect.StackIp R MB} {now : U64} {g : U32}
+theorem SetGateway4Stages.kept_frame {ip out : StackEffect.StackIp im} {now : U64} {g : U32}
     {learned : Option Redirect4} (gw : SetGateway4Stages ip now g learned out) :
     gw.kept = { ip.host with
       config := { ip.host.config with gateway4 := g }
@@ -78,7 +77,7 @@ theorem SetGateway4Stages.kept_frame {ip out : StackEffect.StackIp R MB} {now : 
 
 /-- `Ip.set_gateway4` writes only the IPv4 default gateway, the last IPv4 route looked
 up, the Redirect fields and the owed ring. -/
-theorem SetGateway4Stages.host_frame {ip out : StackEffect.StackIp R MB} {now : U64} {g : U32}
+theorem SetGateway4Stages.host_frame {ip out : StackEffect.StackIp im} {now : U64} {g : U32}
     {learned : Option Redirect4} (gw : SetGateway4Stages ip now g learned out) :
     out.host = { ip.host with
       config := { ip.host.config with gateway4 := g }
@@ -102,10 +101,10 @@ theorem SetGateway4Stages.host_frame {ip out : StackEffect.StackIp R MB} {now : 
 /-- On a host with no Redirect, owing nothing, whose gateway is already `g` and whose last
 IPv4 route is already forgotten, `Ip.set_gateway4` with no Redirect handed in returns the
 layer as it is. -/
-theorem set_gateway4_settled {ip : StackEffect.StackIp R MB} {now : U64} {g : U32}
+theorem set_gateway4_settled {ip : StackEffect.StackIp im} {now : U64} {g : U32}
     (unset : ip.host.redirect4_set = false) (empty : ip.host.icmp.len = 0#usize)
     (written : gatewayWritten ip.host g = ip.host) :
-    Ip.set_gateway4 (IpMem R MB) ip now g none = ok ip := by
+    Ip.set_gateway4 im.mem ip now g none = ok ip := by
   have take := take_redirect4_unset ip now unset
   have check := revalidate_empty_owed ip now .V4 empty
   unfold Ip.set_gateway4

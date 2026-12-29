@@ -2,6 +2,7 @@ import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Stack_lower_wake
 
 open Aeneas Aeneas.Std Result ControlFlow Error
+open _root_.Ip.Calls (IpMemory)
 open fictionet_stack
 
 set_option autoImplicit false
@@ -10,10 +11,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackEffect
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-theorem lower_wake_eq (self : stackOn! lm R MB) :
-    Stack.lower_wake lm.mem self = (
+theorem lower_wake_eq (self : stackOn! lm im) :
+    Stack.lower_wake lm.mem im.mem self = (
   do
     let a ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
@@ -21,7 +22,7 @@ theorem lower_wake_eq (self : stackOn! lm R MB) :
         self.link
     let b ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        (im.mem)
         self.ip
     if a < b
     then ok a

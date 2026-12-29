@@ -3,6 +3,7 @@ import IpLayer.Effect.PathMtuClock
 import LinkLayer.Effect.Advance
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -13,7 +14,7 @@ namespace StackGlue.Poll
 
 /-- Native link and IP readbacks that allow the egress drain to proceed without
 writing a frame or changing the stack. -/
-structure BareIpLoopbackLowerIdle {R MB : Usize} (s : stackOn! lm R MB) : Prop where
+structure BareIpLoopbackLowerIdle {im : IpMemory} (s : stackOn! lm im) : Prop where
   noNotices : s.link.owed_up_len = 0#usize
   linkOwed : s.link.owed_len = 0#usize
   linkLater : s.last_now < s.link_due
@@ -27,9 +28,9 @@ structure BareIpLoopbackLowerIdle {R MB : Usize} (s : stackOn! lm R MB) : Prop w
   noPmtu6 : s.ip.host.has_pmtu6 = false
   lookups : s.lookups = .Last
 
-theorem BareIpLoopbackLowerIdle.prepare {R MB : Usize} {s : stackOn! lm R MB}
-    (idle : BareIpLoopbackLowerIdle s) : tx.Stack.prepare_lower lm.mem s = ok (none, s) := by
-  have linkRead : tx.Stack.needs_link_drain lm.mem s = ok false := by
+theorem BareIpLoopbackLowerIdle.prepare {im : IpMemory} {s : stackOn! lm im}
+    (idle : BareIpLoopbackLowerIdle s) : tx.Stack.prepare_lower lm.mem im.mem s = ok (none, s) := by
+  have linkRead : tx.Stack.needs_link_drain lm.mem im.mem s = ok false := by
     unfold tx.Stack.needs_link_drain
     simp [idle.linkOwed, not_le_of_gt idle.linkLater]
   have advanced : fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok s.link := by
@@ -40,22 +41,22 @@ theorem BareIpLoopbackLowerIdle.prepare {R MB : Usize} {s : stackOn! lm R MB}
       unfold LinkEffect.advancedLink
       rw [clock]
     rw [unchanged]
-  have wake : reasm.Reassembly.wake (ipMem R MB) s.ip.reasm = ok s.ip.reasm.earliest := rfl
-  have ipRead : tx.Stack.needs_ip_drain lm.mem s = ok false := by
+  have wake : reasm.Reassembly.wake (ipMem im) s.ip.reasm = ok s.ip.reasm.earliest := rfl
+  have ipRead : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false := by
     unfold tx.Stack.needs_ip_drain
     have combine : ((0#usize : Usize) ||| 0#usize) = 0#usize := by decide
     simpa [wake, idle.icmpEmpty, idle.routes4Empty, idle.routes6Empty, combine, lift,
       not_le_of_gt idle.resolutionLater] using idle.reassemblyLater
-  have mtuClock := IpLayerPmtu.path_mtu_clock_idle (ipMem R MB) s.ip.host s.last_now idle.noPmtu4 idle.noPmtu6
+  have mtuClock := IpLayerPmtu.path_mtu_clock_idle (ipMem im) s.ip.host s.last_now idle.noPmtu4 idle.noPmtu6
   unfold tx.Stack.prepare_lower
   simp only [linkRead, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, advanced, ipRead, mtuClock]
 
 /-- The scheduler's initial link and IP drain leaves the device and interface unchanged. -/
-theorem BareIpLoopbackLowerIdle.drain {D : Type} {R MB : Usize} (driver : device.Device D)
-    (s : ifaceOn! lm R MB) (stamp : time.Instant) (dev : D) (changed : Bool)
+theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : device.Device D)
+    (s : ifaceOn! lm im) (stamp : time.Instant) (dev : D) (changed : Bool)
     (idle : BareIpLoopbackLowerIdle s.stack) :
-    iface.egress.InterfaceOf.lower_drain lm.mem driver s stamp dev changed = ok (true, s, dev, changed) := by
-  have step : iface.egress.InterfaceOf.lower_step lm.mem driver s.stack stamp dev =
+    iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s stamp dev changed = ok (true, s, dev, changed) := by
+  have step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack stamp dev =
       ok (.Nothing, s.stack, dev) := by
     simp only [iface.egress.InterfaceOf.lower_step, idle.prepare, Std.bind_ok, Std.uncurry_apply_pair]
   unfold iface.egress.InterfaceOf.lower_drain

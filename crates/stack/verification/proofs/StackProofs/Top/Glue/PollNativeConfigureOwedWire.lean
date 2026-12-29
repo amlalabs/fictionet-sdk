@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNativeConfigureGateway
 /-! The wire record of each queued occurrence retained by native configuration. -/
 
 open Aeneas Aeneas.Std fictionet_core fictionet_stack IpLayerWire IpLayerQueue IpLayerDropTo
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -13,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The stored hop can change during a recheck. These are the occurrence fields
 that stay with the message. -/
@@ -43,13 +44,13 @@ theorem nativeOwedSurvivors_wire_sublist {Id : Type}
 /-- The actual returned ring preserves the wire bytes, TOS and relative
 order of all surviving occurrences after either configuration mode. -/
 theorem NativeInterfaceConfigureRun.owed_wire_order {Id : Type}
-    {before after : ifaceOn! lm R MB} {requested : iface.Addressing}
+    {before after : ifaceOn! lm im} {requested : iface.Addressing}
     {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted)
-    (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))
+    (laws : MemLaws (ipMem im)) (pending : List (Id × StackBoundary.Frame))
+    (owed : Owes (ipMem im) before.stack.ip.host.icmp (pending.map Prod.snd))
     (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max) :
-    ∃ survivors : List (Id × StackBoundary.Frame), Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
+    ∃ survivors : List (Id × StackBoundary.Frame), Owes (ipMem im) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
       (survivors.map owedOccurrenceWire).Sublist (pending.map owedOccurrenceWire) := by
   obtain ⟨survivors, final, actual⟩ := step.owed laws pending owed countBound
   refine ⟨survivors, final, ?_⟩
@@ -60,14 +61,14 @@ theorem NativeInterfaceConfigureRun.owed_wire_order {Id : Type}
   | true =>
     obtain ⟨stages, _, v6pass⟩ := actual
     have v4order := nativeOwedSurvivors_wire_sublist
-      (nativeObservedHop (ipMem R MB) stages.gw.kept .V4
+      (nativeObservedHop (ipMem im) stages.gw.kept .V4
         (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)) pending
     rcases v6pass with ⟨_, same⟩ | ⟨routed, _, _, _, _, _, same⟩
     · rw [same]
       exact v4order
     · rw [same]
       exact (nativeOwedSurvivors_wire_sublist
-        (nativeObservedHop (ipMem R MB) routed .V6
+        (nativeObservedHop (ipMem im) routed .V6
           (core.cmp.impls.OrdU64.max before.stack.last_now routed.now)) _).trans v4order
 
 end StackGlue.Poll

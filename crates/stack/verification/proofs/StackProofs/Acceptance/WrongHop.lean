@@ -184,12 +184,12 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
     (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
-  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room (peer ethernet silent) dev false station old.linkSources
+  obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer ethernet silent) dev false station old.linkSources
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
     .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
-  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _ _)
+  obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
   obtain ⟨routed, set₃, ranRoutes⟩ := public_net_calls_return start calls₂ (.setRoutes (Slice.from [byRouter] (by scalar_tac))) trivial
   let calls₃ := join calls₂ (.cons (.setRoutes _ routed set₃ ranRoutes) (.nil _))
@@ -198,7 +198,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   obtain ⟨set₅, told₅, ran₅⟩ := public_net_calls_return start calls₄ (.learnNeighbour4 3221225992#u32 (stationOf 8#u8)) trivial
   let calls₅ := join calls₄ (.cons (.learnNeighbour4 _ _ set₅ told₅ ran₅) (.nil _))
   obtain ⟨bound, set₆, ran₆⟩ := public_net_calls_return start calls₅ (.bindUdp run.handleA run.mintedA ⟨none, 1024#u16⟩)
-    (addressesSet_owned _ _ _ .Off)
+    (addressesSet_owned _ _ .Off)
   let calls₆ := join calls₅ (.cons (.bindUdp run.handleA run.mintedA _ bound set₆ ran₆) (.nil _))
   obtain ⟨sent, set₇, ran₇⟩ := public_net_calls_return start calls₆
     (.udpSendSlice run.handleA run.mintedA (Slice.from [97#u8, 98#u8, 99#u8] (by scalar_tac)) beyond) trivial
@@ -223,7 +223,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   obtain ⟨_, _, rfl, ⟨q₁, is₁, rfl⟩, none_⟩ := steps_cons all
   obtain rfl := steps_nil none_
   have ethernet_ : s.medium = .Ethernet := by
-    obtain ⟨caps, _, run, medium, _⟩ := asked.device
+    obtain ⟨caps, run, medium, _⟩ := asked.device
     obtain rfl := Result.ok_injective (show ok ethernet = ok caps from run)
     exact medium
   obtain ⟨called, read, _, _⟩ := peer_poll isZ

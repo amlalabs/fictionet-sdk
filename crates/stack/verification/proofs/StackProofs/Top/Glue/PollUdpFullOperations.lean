@@ -23,6 +23,7 @@ post-device/stack/socket writebacks, joined `networkTakes` header adapters under
 explicit medium premises, and Ethernet bootstrap-broadcast Link preservation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams (IpSend)
 open fictionet_interface_packets (Frame)
 open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTold networkTakes)
@@ -37,7 +38,7 @@ namespace StackGlue.Poll
 
 section UdpFullOperations
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 private abbrev UdpFullSockets (TM UM TE UE B G C O U P Rows Addr : Type) :=
@@ -71,9 +72,9 @@ theorem udp_ip_step_full_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step true lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
@@ -87,13 +88,13 @@ theorem udp_ip_step_full_operations
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
       unit.least = 0#usize ∧
-      tx.Stack.tx_ip_header lm.mem staged unit.requested = ok (.Now header) ∧
+      tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
       Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true ∧
-      (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
+      (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
       header.least = 0#usize ∧
       ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop ∧
       header.len + unit.len = ok total ∧
-      tx.Stack.prepare_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
+      tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
         ok (.Emit plan, staged, prepared) ∧
       iface.egress.lent driver dev ts total = ok (none, lentBack) ∧
       TransmitReceipt driver dev ts total none lentBack ∧
@@ -168,14 +169,14 @@ theorem udp_ip_step_full_operations
 /-- Exact operation extraction for a native Ethernet `InterfaceOf.udp_step`
 returning `.Full` (zero extra same-tick lower prepare, quiet, Link medium, or
 `DeviceTransmitExact` premise). Captures `prepare_udp_eth_unit`'s direct
-`(ipLayer R MB).header` call followed by `Link.send_to`. -/
+`(ipLayer im).header` call followed by `Link.send_to`. -/
 theorem udp_eth_step_full_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step false lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
@@ -193,7 +194,7 @@ theorem udp_eth_step_full_operations
       (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared) ∧
       unit.least = 0#usize ∧
-      (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
+      (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip) ∧
       header.least = 0#usize ∧
       Link.send_to lm.mem s.stack.link header.requested = ok (.Now mac, linkNext) ∧
       Link.prepare_header lm.mem s.stack.link header.requested =
@@ -203,7 +204,7 @@ theorem udp_eth_step_full_operations
       (s.stack.link = linkNext ∨ ∃ slot, LinkEffect.RememberNeighbourRun lm.mem s.stack.link slot linkNext) ∧
       HEADER + header.len = ok hdrLen ∧
       hdrLen + unit.len = ok total ∧
-      tx.Stack.prepare_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
+      tx.Stack.prepare_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
         ok (.Emit plan, staged, prepared) ∧
       iface.egress.lent driver dev ts frameLen = ok (none, lentBack) ∧
       TransmitReceipt driver dev ts frameLen none lentBack ∧
@@ -311,7 +312,7 @@ inductive UdpFullOps
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool) (s s' : ifaceOn! lm R MB) (ts : time.Instant) (dev dev' : D)
+    (isIp : Bool) (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
     (set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr) : Prop where
   | bareIp
       (hIsIp : isIp = true)
@@ -325,14 +326,14 @@ inductive UdpFullOps
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared))
       (unitLeast : unit.least = 0#usize)
-      (fastHeader : tx.Stack.tx_ip_header lm.mem { s.stack with turn := layer.Turn.Second }
+      (fastHeader : tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := layer.Turn.Second }
         unit.requested = ok (.Now header))
       (carried : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok true)
-      (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
+      (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
       (ipLeast : header.least = 0#usize)
       (enabled : ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop)
       (totalSum : header.len + unit.len = ok total)
-      (nativePrep : tx.Stack.prepare_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
+      (nativePrep : tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
         ok (.Emit ⟨header.len, total, unit.requested⟩, { s.stack with turn := layer.Turn.Second }, prepared))
       (lent : iface.egress.lent driver dev ts total = ok (none, lentBack))
       (receipt : TransmitReceipt driver dev ts total none lentBack)
@@ -360,7 +361,7 @@ inductive UdpFullOps
       (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare
         set.udp.udp s.stack.last_now = ok (some unit, prepared))
       (unitLeast : unit.least = 0#usize)
-      (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
+      (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
       (ipLeast : header.least = 0#usize)
       (sendTo : Link.send_to lm.mem s.stack.link header.requested = ok (.Now mac, linkNext))
       (linkPrepHdr : Link.prepare_header lm.mem s.stack.link header.requested =
@@ -371,7 +372,7 @@ inductive UdpFullOps
         ∃ slot, LinkEffect.RememberNeighbourRun lm.mem s.stack.link slot linkNext)
       (hdrSum : HEADER + header.len = ok hdrLen)
       (totalSum : hdrLen + unit.len = ok total)
-      (nativePrep : tx.Stack.prepare_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
+      (nativePrep : tx.Stack.prepare_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp =
         ok (.Emit ⟨hdrLen, total, (if total < MIN_FRAME then MIN_FRAME else total), mac,
           unit.requested, header.requested⟩,
           { s.stack with link := linkNext, turn := layer.Turn.Second }, prepared))
@@ -397,9 +398,9 @@ theorem udp_step_full_operations
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm R MB} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s ts dev set =
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     UdpFullOps driver tcp udp isIp s s' ts dev dev' set set' := by
   cases isIp with
@@ -428,16 +429,16 @@ theorem udp_step_full_operations
 `s.stack.link.medium = .Ip` and MTU fit, holding for arbitrary `netPending`
 (preserving any retained IP work with zero lower-prepare or quiet premise). -/
 theorem udp_ip_step_full_network_header
-    {s : ifaceOn! lm R MB}
+    {s : ifaceOn! lm im}
     {unit : layer.Header (IpSend U32 Unit)}
     {header : layer.Header (Frame U32)}
     (netPending : layer.Pending (Frame U32))
     (medium : s.stack.link.medium = .Ip)
-    (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
+    (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
     (ipLeast : header.least = 0#usize)
     (enabled : ¬ LinkEffect.v6DisabledHop s.stack.link header.requested.next_hop)
     (fits : ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop) :
-    (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
       ok (.Now ⟨header.len, (), 0#usize⟩, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
   have hNet := StackGlue.bare_network_header s.stack netPending unit.requested header
     medium ipHeader enabled fits
@@ -448,7 +449,7 @@ theorem udp_ip_step_full_network_header
 and the joined `networkTakes` header for arbitrary `netPending` (preserving any
 retained IP work with zero lower-prepare or quiet premise). -/
 theorem udp_eth_step_full_network_header
-    {s : ifaceOn! lm R MB}
+    {s : ifaceOn! lm im}
     {unit : layer.Header (IpSend U32 Unit)}
     {header : layer.Header (Frame U32)}
     {mac : Std.Array U8 6#usize}
@@ -456,13 +457,13 @@ theorem udp_eth_step_full_network_header
     {hdrLen linkLen linkLeast : Usize}
     (netPending : layer.Pending (Frame U32))
     (medium : s.stack.link.medium = .Ethernet)
-    (ipHeader : (ipLayer R MB).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
+    (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Now header, s.stack.ip))
     (ipLeast : header.least = 0#usize)
     (linkPrepHdr : Link.prepare_header lm.mem s.stack.link header.requested =
       ok (.Now ⟨linkLen, mac, linkLeast⟩, linkNext))
     (hdrSum : HEADER + header.len = ok hdrLen) :
     linkLen = HEADER ∧ linkLeast = MIN_FRAME ∧
-    (networkTakes lm R MB).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+    (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
       ok (.Now ⟨hdrLen, (), MIN_FRAME⟩, ⟨linkNext, s.stack.ip, netPending⟩) := by
   have hSize := udp_ethernet_link_offer_size medium linkPrepHdr
   have hLenEq : linkLen = HEADER := congrArg layer.Header.len hSize
@@ -477,8 +478,8 @@ theorem udp_eth_step_full_network_header
     rw [added, show sum = HEADER from UScalar.eq_of_val_eq (len.trans (Nat.add_zero _))]
   have hMinFits : ¬ MIN_FRAME < HEADER := by rw [MIN_FRAME, HEADER]; decide
   refine ⟨rfl, rfl, ?_⟩
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes R MB) (ipLayer R MB)
-    lm.takes linkTold (ipLearns R MB) ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested = _
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes im) (ipLayer im)
+    lm.takes linkTold (ipLearns im) ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested = _
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
   rw [ipHeader, bind_ok]
   simp only [uncurry_apply_pair, hLinkHdr, bind_ok, ipLeast, hNoPad, hdrSum, hMinFits, ↓reduceIte]

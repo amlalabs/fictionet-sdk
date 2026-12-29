@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinPeerAck
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Actual public receipt and ACK of the first FIN -/
 
@@ -8,12 +7,10 @@ open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
+variable {lm : _root_.Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemory}
 
 namespace StackGlue.Poll
 
-local notation "R0" => (7172#usize)
-local notation "MB0" => standardMessages
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
@@ -25,15 +22,15 @@ def loopbackPeerFinReceivedSockets (ss : AppVecSockets) (host : AppVecTcpHost) :
     arrived_changed := true }
 
 /-- The public FIN receive poll and its matching native pure ACK. -/
-structure LoopbackTcpSecondClosePoll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
+structure LoopbackTcpSecondClosePoll (ifc : ifaceOn! lm im) (ss : AppVecSockets) (pkt : Slice U8)
     (receiver client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) (window : U16 := 8185#u16) where
-  ifcAfter : ifaceOn! lm R0 MB0
+  ifcAfter : ifaceOn! lm im
   socketsAfter : AppVecSockets
   frame : Slice U8
   datagram : FictionetSpec.Ip.Ipv4Datagram
   sequence : U32
   acknowledgment : U32
-  poll : iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+  poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
@@ -78,11 +75,11 @@ structure LoopbackTcpSecondClosePoll (ifc : ifaceOn! lm R0 MB0) (ss : AppVecSock
 returned its CloseWait row. It emits one pure ACK with the retained
 window, with the client and optional listener unchanged. -/
 theorem bare_ip_loopback_tcp_second_close_poll
-    {ifc : ifaceOn! lm R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {ifc : ifaceOn! lm im} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
     (receiver : LoopbackTcpRow)
-    (receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem bareIpLoopbackDevice
+    (receive : iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
       vecTcpSocketsMemory udpSockMem first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ (tableClocked first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, ⟨[], none⟩,
         loopbackPeerFinReceivedSockets first.socketsAfter
@@ -171,8 +168,8 @@ theorem bare_ip_loopback_tcp_second_close_poll
       first.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl first.owed first.deferred reports quiet finish
-  let ifcAfter : ifaceOn! lm R0 MB0 := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
-  have prePull : iface.InterfaceOf.pull_phase lm.mem vecTcpSocketsMemory udpSockMem first.ifcAfter
+  let ifcAfter : ifaceOn! lm im := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
+  have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem first.ifcAfter
       (tableClocked first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, tableClocked first.socketsAfter 0#u64) := by
     have hEq : { tableClocked first.socketsAfter 0#u64 with udp_quiet := true } =

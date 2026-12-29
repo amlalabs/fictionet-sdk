@@ -13,6 +13,7 @@ bits, and so on). It holds of a new interface. `set_ip_addrs` keeps it, for it t
 and so does `set_routes`, which makes the addressing again from the addresses given before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip
 
 set_option autoImplicit false
@@ -36,7 +37,7 @@ theorem AddressesHeld.of_same {cx next : iface.context.Context} (held : Addresse
   valid := by rw [addressing]; exact held.valid
   valid6 := by rw [addressing]; exact held.valid6
 
-variable {R MB : Usize} {before after : ifaceOn! lm R MB}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {before after : ifaceOn! lm im}
 
 /-- Of no addresses `split` makes the addressing of a new interface. -/
 private theorem split_none : given.GivenAddrs.split given.GivenAddrs.NONE =
@@ -56,7 +57,7 @@ private theorem split_none : given.GivenAddrs.split given.GivenAddrs.NONE =
 
 theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} (new : iface.InterfaceOf.new R MB lm.mem driver arenas address sources ports ipv4Ids dev now = ok (some after, dev')) :
+    {now : time.Instant} (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some after, dev')) :
     AddressesHeld after.cx := by
   have made := StackEffect.iface_new_addresses new
   refine ⟨by rw [made.1, made.2.1]; exact split_none, ?_, ?_, ?_⟩
@@ -68,7 +69,7 @@ theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Optio
     simp [requested6, iface.Addressing.NONE]
 
 theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Slice fictionet_core.addresses.Cidr} {answer : Bool}
-    (ran : iface.InterfaceOf.give_ip_addrs lm.mem before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
+    (ran : iface.InterfaceOf.give_ip_addrs lm.mem im.mem before cidrs = ok (answer, after)) : AddressesHeld after.cx := by
   rcases set_ip_addrs_made ran with
     ⟨-, -, same⟩ | ⟨addrs, _, _, _, _, routing, mid, -, split, -, routed, taken, same⟩
   · exact same ▸ held
@@ -98,7 +99,7 @@ theorem AddressesHeld.set_ip_addrs (held : AddressesHeld before.cx) {cidrs : Sli
       rw [addressing]; exact native_configure_held6 installed
 
 theorem AddressesHeld.set_routes (held : AddressesHeld before.cx) {routes : Slice given.GivenRoute} {answer : Bool}
-    (ran : iface.InterfaceOf.set_routes lm.mem before routes = ok (answer, after)) : AddressesHeld after.cx := by
+    (ran : iface.InterfaceOf.set_routes lm.mem im.mem before routes = ok (answer, after)) : AddressesHeld after.cx := by
   rcases StackEffect.iface_set_routes_made ran with ⟨-, -, rfl⟩ | ⟨-, _, _, _, _, _, _, _, -, split, routed, -, rfl⟩
   · exact held
   · cases Library.ok_inj (held.asGiven.symm.trans split)

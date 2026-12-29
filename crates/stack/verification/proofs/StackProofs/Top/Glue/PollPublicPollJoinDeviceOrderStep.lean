@@ -8,6 +8,7 @@ made. The same step over the recording device returns the same, with exactly tho
 added. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -15,7 +16,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D} {now : time.Instant}
 
@@ -91,10 +92,10 @@ private theorem send_recorded {dev next : D} (sent : driver.send dev = ok next) 
   simp only [recordingDevice, sent, Std.bind_ok]
 
 /-- A step of Link's or IP's own output. -/
-theorem lower_step_recorded {s s' : stackOn! lm R MB} {dev dev' : D} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.lower_step lm.mem driver s now dev = ok (went, s', dev')) :
+theorem lower_step_recorded {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
+    (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls, PublicStepOrder driver now false dev went entries calls dev' ∧
-      ∀ l, iface.egress.InterfaceOf.lower_step lm.mem (recordingDevice driver) s now (dev, l) =
+      ∀ l, iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, l) =
         ok (went, s', dev', l ++ entries) := by
   unfold iface.egress.InterfaceOf.lower_step at returned ⊢
   obtain ⟨⟨plan, stack⟩, prepared, returned⟩ := Library.bind_ok_inv returned
@@ -131,8 +132,8 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The shape of the four native sends of a transport. -/
 private def transportWriteShape {D A : Type} (driver : device.Device D) (now : time.Instant) (dev : D) (len : Usize)
-    (s : stackOn! lm R MB) (set : Sockets) (emit : Slice U8 → Result (stackOn! lm R MB × A × Slice U8)) (write : A → Sockets) :
-    Result (Bool × stackOn! lm R MB × Sockets × D) := do
+    (s : stackOn! lm im) (set : Sockets) (emit : Slice U8 → Result (stackOn! lm im × A × Slice U8)) (write : A → Sockets) :
+    Result (Bool × stackOn! lm im × Sockets × D) := do
   let (loan, back) ← iface.egress.lent driver dev now len
   match loan with
   | none => ok (false, s, set, back none)
@@ -142,9 +143,9 @@ private def transportWriteShape {D A : Type} (driver : device.Device D) (now : t
     ok (true, next, write host, after)
 
 private theorem transport_send_recorded {A : Type} {bareTransport : Bool} {dev dev' : D} {len : Usize}
-    {s s' : stackOn! lm R MB} {set set' : Sockets} {sent : Bool} {emit : Slice U8 → Result (stackOn! lm R MB × A × Slice U8)}
+    {s s' : stackOn! lm im} {set set' : Sockets} {sent : Bool} {emit : Slice U8 → Result (stackOn! lm im × A × Slice U8)}
     {write : A → Sockets}
-    (prefixLocal : ∀ {buffer : Slice U8} {s₁ : stackOn! lm R MB} {a : A} {bytes : Slice U8} (h : len ≤ buffer.len),
+    (prefixLocal : ∀ {buffer : Slice U8} {s₁ : stackOn! lm im} {a : A} {bytes : Slice U8} (h : len ≤ buffer.len),
       emit buffer = ok (s₁, a, bytes) → ∃ emitted, emitted.len = len ∧
         emit (grantUsedPrefix buffer len h) = ok (s₁, a, emitted) ∧ bytes = grantWriteback buffer emitted)
     (returned : transportWriteShape driver now dev len s set emit write = ok (sent, s', set', dev')) :
@@ -168,12 +169,12 @@ private theorem transport_send_recorded {A : Type} {bareTransport : Bool} {dev d
     simp only [lent', Std.bind_ok, uncurry_apply_pair, emitted_, same', send_recorded sent, List.append_assoc,
       List.cons_append, List.nil_append]
 
-theorem tcp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
+theorem tcp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp state now dev set =
+    (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp state now dev set =
       ok (went, state', dev', set')) :
     ∃ entries calls, PublicStepOrder driver now isIp dev went entries calls dev' ∧
-      ∀ l, iface.egress.InterfaceOf.tcp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, l) set =
+      ∀ l, iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set') := by
   unfold iface.egress.InterfaceOf.tcp_step at returned ⊢
   cases isIp with
@@ -187,10 +188,10 @@ theorem tcp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, over⟩ := transport_send_recorded (bareTransport := false)
-        (emit := tx.Stack.emit_tcp_eth lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan)
+        (emit := tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan)
         (write := fun host' => { set with tcp := { set.tcp with host := host' } })
         (fun h e => emit_tcp_eth_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_eth lm.mem (recordingDevice driver) tcp udp s
+      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem (recordingDevice driver) tcp udp s
           { set with tcp := { set.tcp with host := host } } plan now (dev, l) = ok (sent, _, _, (_, l ++ entries)) := over
       cases sent <;> cases Library.ok_inj returned <;>
         exact ⟨entries, calls, step, fun l => by
@@ -205,21 +206,21 @@ theorem tcp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, over⟩ := transport_send_recorded (bareTransport := true)
-        (emit := tx.Stack.emit_tcp_ip lm.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan)
+        (emit := tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan)
         (write := fun host' => { set with tcp := { set.tcp with host := host' } })
         (fun h e => emit_tcp_ip_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_ip lm.mem (recordingDevice driver) tcp udp s
+      have over' : ∀ l, iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem (recordingDevice driver) tcp udp s
           { set with tcp := { set.tcp with host := host } } plan now (dev, l) = ok (sent, _, _, (_, l ++ entries)) := over
       cases sent <;> cases Library.ok_inj returned <;>
         exact ⟨entries, calls, step, fun l => by
           simp only [over' l, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]⟩
 
-theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Sockets}
+theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp state now dev set =
+    (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp state now dev set =
       ok (went, state', dev', set')) :
     ∃ entries calls, PublicStepOrder driver now isIp dev went entries calls dev' ∧
-      ∀ l, iface.egress.InterfaceOf.udp_step isIp lm.mem (recordingDevice driver) tcp udp state now (dev, l) set =
+      ∀ l, iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set') := by
   unfold iface.egress.InterfaceOf.udp_step at returned ⊢
   cases isIp with
@@ -233,10 +234,10 @@ theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, over⟩ := transport_send_recorded (bareTransport := false)
-        (emit := tx.Stack.emit_udp_eth lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan)
+        (emit := tx.Stack.emit_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan)
         (write := fun host' => { set with udp := { set.udp with udp := host' } })
         (fun h e => emit_udp_eth_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_eth lm.mem (recordingDevice driver) tcp udp s
+      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem (recordingDevice driver) tcp udp s
           { set with udp := { set.udp with udp := host } } plan now (dev, l) = ok (sent, _, _, (_, l ++ entries)) := over
       cases sent <;> cases Library.ok_inj returned <;>
         exact ⟨entries, calls, step, fun l => by
@@ -251,10 +252,10 @@ theorem udp_step_recorded {isIp : Bool} {state state' : ifaceOn! lm R MB} {dev d
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, send, returned⟩ := Library.bind_ok_inv returned
       obtain ⟨entries, calls, step, over⟩ := transport_send_recorded (bareTransport := true)
-        (emit := tx.Stack.emit_udp_ip lm.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan)
+        (emit := tx.Stack.emit_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s host plan)
         (write := fun host' => { set with udp := { set.udp with udp := host' } })
         (fun h e => emit_udp_ip_prefix_local h e) send
-      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_ip lm.mem (recordingDevice driver) tcp udp s
+      have over' : ∀ l, iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem (recordingDevice driver) tcp udp s
           { set with udp := { set.udp with udp := host } } plan now (dev, l) = ok (sent, _, _, (_, l ++ entries)) := over
       cases sent <;> cases Library.ok_inj returned <;>
         exact ⟨entries, calls, step, fun l => by

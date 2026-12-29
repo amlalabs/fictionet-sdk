@@ -14,6 +14,7 @@ import FictionetStack.Groups.tx_Stack_prepare_lower
 /-! # Idle lower preparation on the Stack fast path and in the Link/IP `Chain` -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_core
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -23,23 +24,23 @@ namespace StackDriven.Prepare
 
 open StackEffect.Tx (ipMem)
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Another preparation at the same settled clock cannot change an idle lower stack. -/
-theorem prepare_lower_idle (s : stackOn! lm R MB)
-    (linkIdle : tx.Stack.needs_link_drain lm.mem s = ok false)
-    (ipIdle : tx.Stack.needs_ip_drain lm.mem s = ok false)
+theorem prepare_lower_idle (s : stackOn! lm im)
+    (linkIdle : tx.Stack.needs_link_drain lm.mem im.mem s = ok false)
+    (ipIdle : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false)
     (linkClock : Machines.callNow s.last_now ≤ s.link.now)
     (ipClock : Machines.callNow s.last_now ≤ s.ip.host.now) :
-    tx.Stack.prepare_lower lm.mem s = ok (none, s) := by
+    tx.Stack.prepare_lower lm.mem im.mem s = ok (none, s) := by
   have link : fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok s.link := by
     rw [LinkEffect.advance_eq]
     simp [LinkEffect.advancedLink, LinkEffect.advancedNow, not_lt.mpr linkClock]
-  have ip : fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now =
+  have ip : fictionet_layer_ip.Host.path_mtu_clock (ipMem im) s.ip.host s.last_now =
       ok s.ip.host := by
     rw [IpLayerPmtu.path_mtu_clock_eq]
     split
-    · obtain ⟨time, host, step⟩ := IpLayerHost.host_tick_val (ipMem R MB) s.ip.host s.last_now
+    · obtain ⟨time, host, step⟩ := IpLayerHost.host_tick_val (ipMem im) s.ip.host s.last_now
       have clock : time = s.ip.host.now := by
         apply UScalar.eq_of_val_eq
         rw [step.eff_val, ← Machines.callNow_val, Nat.max_eq_left ipClock]
@@ -50,17 +51,17 @@ theorem prepare_lower_idle (s : stackOn! lm R MB)
   simp only [Bool.false_eq_true, ↓reduceIte]
   change fictionet_layer_link.Link.advance lm.mem s.link s.last_now >>= _ = _
   simp only [link, bind_tc_eq, Std.bind_ok]
-  change tx.Stack.needs_ip_drain lm.mem s >>= _ = _
+  change tx.Stack.needs_ip_drain lm.mem im.mem s >>= _ = _
   simp only [ipIdle, bind_tc_eq, Std.bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  change fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now >>= _ = _
+  change fictionet_layer_ip.Host.path_mtu_clock (ipMem im) s.ip.host s.last_now >>= _ = _
   simp only [ip, bind_tc_eq, Std.bind_ok]
 
 /-- A quiet cached Link and a clock no later than the caller let the
 specialized Stack skip the first Link preparation without changing its
 observable state. -/
-theorem link_prepare_when_stack_skips (s : stackOn! lm R MB)
-    (idle : tx.Stack.needs_link_drain lm.mem s = ok false)
+theorem link_prepare_when_stack_skips (s : stackOn! lm im)
+    (idle : tx.Stack.needs_link_drain lm.mem im.mem s = ok false)
     (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (clock : s.link.now.val ≤ s.last_now.val) :
     lm.takes.LayerInst.prepare s.link s.last_now =
@@ -87,30 +88,30 @@ theorem link_prepare_when_stack_skips (s : stackOn! lm R MB)
 
 /-- With no IP work and a settled clock, the full IP prepare has the same
 empty result as the specialized path's clock update. -/
-theorem ip_prepare_before_timers (s : stackOn! lm R MB)
+theorem ip_prepare_before_timers (s : stackOn! lm im)
     (want : s.ip.host.want_wake = core.num.U64.MAX ∨ s.ip.host.now < s.ip.host.want_wake)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX)
     (clock : Machines.callNow s.last_now ≤ s.ip.host.now) :
-    (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip) := by
+    (ipLayer im).prepare s.ip s.last_now = ok (none, s.ip) := by
   have pathClock :
-      fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.ip.host (Machines.callNow s.last_now) =
+      fictionet_layer_ip.Host.path_mtu_clock (ipMem im) s.ip.host (Machines.callNow s.last_now) =
         ok s.ip.host := by
     rw [IpLayerPmtu.path_mtu_clock_eq]
     split
     · obtain ⟨time, next, step⟩ :=
-        IpLayerHost.host_tick_val (ipMem R MB) s.ip.host (Machines.callNow s.last_now)
+        IpLayerHost.host_tick_val (ipMem im) s.ip.host (Machines.callNow s.last_now)
       have timeEq : time = s.ip.host.now := by
         apply UScalar.eq_of_val_eq
         rw [step.eff_val, Nat.max_eq_left]
         exact Nat.le_trans (Nat.min_le_left _ _) clock
       rw [step.run, bind_ok, uncurry_apply_pair, step.host_eq, timeEq]
     · rfl
-  have noMessage : fictionet_layer_ip.icmp.Icmp.front (ipMem R MB) s.ip.host.icmp = ok none := by
+  have noMessage : fictionet_layer_ip.icmp.Icmp.front (ipMem im) s.ip.host.icmp = ok none := by
     simp [fictionet_layer_ip.icmp.Icmp.front, queued]
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    (ipMem R MB) s.ip s.last_now = _
+    (ipMem im) s.ip s.last_now = _
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   rw [Machines.call_time_eq, bind_ok]
   have routes : s.ip.host.routes4_len ||| s.ip.host.routes6_len = 0#usize := by
@@ -137,9 +138,9 @@ theorem ip_prepare_before_timers (s : stackOn! lm R MB)
 
 /-- At a settled clock and with no pending Link or IP work, the specialized
 Stack and its Link/IP Chain agree on the complete idle writeback. -/
-theorem prepare_lower_before_ip_timers (s : stackOn! lm R MB) (pending : _)
-    (linkIdle : tx.Stack.needs_link_drain lm.mem s = ok false)
-    (ipIdle : tx.Stack.needs_ip_drain lm.mem s = ok false)
+theorem prepare_lower_before_ip_timers (s : stackOn! lm im) (pending : _)
+    (linkIdle : tx.Stack.needs_link_drain lm.mem im.mem s = ok false)
+    (ipIdle : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false)
     (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (linkClock : Machines.callNow s.last_now ≤ s.link.now)
     (linkBefore : s.link.now.val ≤ s.last_now.val)
@@ -148,8 +149,8 @@ theorem prepare_lower_before_ip_timers (s : stackOn! lm R MB) (pending : _)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX) :
-    tx.Stack.prepare_lower lm.mem s = ok (none, s) ∧
-      chainPrepare lm R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) := by
+    tx.Stack.prepare_lower lm.mem im.mem s = ok (none, s) ∧
+      chainPrepare lm im ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) := by
   refine ⟨prepare_lower_idle s linkIdle ipIdle linkClock ipClock, ?_⟩
   have link := link_prepare_when_stack_skips s linkIdle cache linkBefore
   have ip := ip_prepare_before_timers s want routes4 routes6 queued fragments ipClock
@@ -159,25 +160,25 @@ theorem prepare_lower_before_ip_timers (s : stackOn! lm R MB) (pending : _)
   unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through
   rw [link, bind_ok, uncurry_apply_pair]
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    (ipMem R MB) s.ip s.last_now = _ at ip
+    (ipMem im) s.ip s.last_now = _ at ip
   simp [ip]
 
 /-- With no IP work and a settled clock, the full IP prepare has the same
 empty result as the specialized path's clock update. -/
-theorem ip_prepare_without_pending (s : stackOn! lm R MB)
+theorem ip_prepare_without_pending (s : stackOn! lm im)
     (want : s.ip.host.want_wake = core.num.U64.MAX)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX)
     (clock : Machines.callNow s.last_now ≤ s.ip.host.now) :
-    (ipLayer R MB).prepare s.ip s.last_now = ok (none, s.ip) :=
+    (ipLayer im).prepare s.ip s.last_now = ok (none, s.ip) :=
   ip_prepare_before_timers s (Or.inl want) routes4 routes6 queued fragments clock
 
 /-- At a settled clock and with no pending Link or IP work, the specialized
 Stack and its Link/IP Chain agree on the complete idle writeback. -/
-theorem prepare_lower_quiet_chain (s : stackOn! lm R MB) (pending : _)
-    (linkIdle : tx.Stack.needs_link_drain lm.mem s = ok false)
-    (ipIdle : tx.Stack.needs_ip_drain lm.mem s = ok false)
+theorem prepare_lower_quiet_chain (s : stackOn! lm im) (pending : _)
+    (linkIdle : tx.Stack.needs_link_drain lm.mem im.mem s = ok false)
+    (ipIdle : tx.Stack.needs_ip_drain lm.mem im.mem s = ok false)
     (cache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (linkClock : Machines.callNow s.last_now ≤ s.link.now)
     (linkBefore : s.link.now.val ≤ s.last_now.val)
@@ -186,8 +187,8 @@ theorem prepare_lower_quiet_chain (s : stackOn! lm R MB) (pending : _)
     (routes4 : s.ip.host.routes4_len = 0#usize) (routes6 : s.ip.host.routes6_len = 0#usize)
     (queued : s.ip.host.icmp.len = 0#usize)
     (fragments : s.ip.reasm.earliest = core.num.U64.MAX) :
-    tx.Stack.prepare_lower lm.mem s = ok (none, s) ∧
-      chainPrepare lm R MB ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) :=
+    tx.Stack.prepare_lower lm.mem im.mem s = ok (none, s) ∧
+      chainPrepare lm im ⟨s.link, s.ip, pending⟩ s.last_now = ok (none, ⟨s.link, s.ip, .Nothing⟩) :=
   prepare_lower_before_ip_timers s pending linkIdle ipIdle cache linkClock linkBefore ipClock (Or.inl want)
     routes4 routes6 queued fragments
 

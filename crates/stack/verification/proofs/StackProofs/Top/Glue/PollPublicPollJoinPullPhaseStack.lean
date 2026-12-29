@@ -48,8 +48,8 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
       (Or.imp_right fun handed => .inl (by simp [handed]))
 
 /-- The stack's copy reads IP and writes neither layer. -/
-theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p.link p.R p.MB}
-    (run : Stack.sync6 p.link.mem before.ifaceState.stack = ok (changed, copied)) :
+theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p.link p.ip}
+    (run : Stack.sync6 p.link.mem p.ip.mem before.ifaceState.stack = ok (changed, copied)) :
     PublicSyncedStep p PublicBookStill before (before.withStack copied) := by
   intro m at_ synced
   obtain ⟨_, _, _, _, kept, copy⟩ := maintenance_sync_generation run

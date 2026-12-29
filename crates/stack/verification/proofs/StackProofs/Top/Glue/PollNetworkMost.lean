@@ -43,20 +43,20 @@ private theorem PublicReached.send_mtu (reached : PublicReached p state m) {hop 
       simp only [medium, configuredLinkLogRelForMedium, six, ↓reduceIte] at held
       exact (LinkLayerTop.mtu6_least held.1 :)
 
-theorem PublicReached.network_most (reached : PublicReached p state m) {lower next : Network p.link p.R p.MB}
+theorem PublicReached.network_most (reached : PublicReached p state m) {lower next : Network p.link p.ip}
     (ip : lower.upper = state.ifaceState.stack.ip)
     (link : lower.lower.device_mtu = state.ifaceState.stack.link.device_mtu)
     (six : lower.lower.nd.link_mtu = state.ifaceState.stack.link.nd.link_mtu)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
-    (run : (networkStill p.link p.R p.MB).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
+    (run : (networkStill p.link p.ip).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
     IpLayerTop.OverMost m.base.ipCfg.mtu.val request most := by
   obtain ⟨_, _, _, _, _, st, at_⟩ : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       state.ifaceState.stack.ip m.ipLog m.ipEvents := by
     rcases reached.lower.lower with staged | still
     · exact staged.ip
     · exact still.ip
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipStill p.R p.MB) (ipStill p.R p.MB).LayerInst
-    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipStill p.ip) (ipStill p.ip).LayerInst
+    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.ip) lower request =
       _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run
@@ -65,7 +65,7 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
   obtain ⟨⟨answer, _⟩, header, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain rfl := ip_header_keeps_ip header
-  have ready : fictionet_layer_ip.Host.header_for (ipMem p.R p.MB) lower.upper.host request = ok answer := by
+  have ready : fictionet_layer_ip.Host.header_for (ipMem p.ip) lower.upper.host request = ok answer := by
     obtain ⟨_, read, same⟩ := Library.bind_ok_inv header
     rw [read, (Library.ok_pair_inj same).1]
   rw [ip] at ready
@@ -89,10 +89,10 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
       obtain ⟨told, forward, run⟩ := Library.bind_ok_inv run
       cases (Prod.mk.inj (Library.ok_inj run)).1
       change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
-        (ipMem p.R p.MB) _ why head.len = _ at forward
+        (ipMem p.ip) _ why head.len = _ at forward
       cases why with
       | TooLarge limit =>
-        obtain ⟨_, again, less⟩ := IpLayerTop.prepared_size_refusal_rfc (ipMem p.R p.MB) lower.upper limit head.len
+        obtain ⟨_, again, less⟩ := IpLayerTop.prepared_size_refusal_rfc (ipMem p.ip) lower.upper limit head.len
         cases Library.ok_inj (again.symm.trans forward)
         obtain ⟨on, rfl, over⟩ := LinkLayerTop.header_most linked
         have same : LinkEffect.sendMtu lower.lower = LinkEffect.sendMtu state.ifaceState.stack.link := by

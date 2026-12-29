@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpConfigure6StaticOwed
 /-! The fields of `Host` and `Ip` that no step of a configuration touches (`IpConfigAuxPreserved`). -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -15,11 +16,11 @@ namespace StackGlue.Poll
 
 section AuxPreservation
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- All fields of `StackDriven.IpState` untouched across every stage of
 `applyIpRoutesCall` and `Stack.configure`. -/
-structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
+structure IpConfigAuxPreserved (a b : StackDriven.IpState im) : Prop where
   stable : IpConfigStable a b
   mtuEq : b.host.config.mtu = a.host.config.mtu
   hopLimitEq : b.host.config.hop_limit = a.host.config.hop_limit
@@ -47,12 +48,12 @@ structure IpConfigAuxPreserved (a b : StackDriven.IpState R MB) : Prop where
   icmpStartEq : b.host.icmp.start = a.host.icmp.start
   sixRouterEq : b.host.six.router = a.host.six.router
 
-theorem IpConfigAuxPreserved.refl (a : StackDriven.IpState R MB) :
+theorem IpConfigAuxPreserved.refl (a : StackDriven.IpState im) :
     IpConfigAuxPreserved a a :=
   ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState R MB}
+theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState im}
     (h1 : IpConfigAuxPreserved a b) (h2 : IpConfigAuxPreserved b c) :
     IpConfigAuxPreserved a c :=
   ⟨h1.stable.trans h2.stable,
@@ -70,7 +71,7 @@ theorem IpConfigAuxPreserved.trans {a b c : StackDriven.IpState R MB}
     h2.icmpCountEq.trans h1.icmpCountEq, h2.icmpSizeEq.trans h1.icmpSizeEq,
     h2.icmpStartEq.trans h1.icmpStartEq, h2.sixRouterEq.trans h1.sixRouterEq⟩
 
-theorem IpConfigAuxPreserved.configEq_of_gateways {a b : StackDriven.IpState R MB}
+theorem IpConfigAuxPreserved.configEq_of_gateways {a b : StackDriven.IpState im}
     (h : IpConfigAuxPreserved a b) :
     b.host.config =
       { a.host.config with gateway4 := b.host.config.gateway4, gateway6 := b.host.config.gateway6 } := by
@@ -81,14 +82,14 @@ theorem IpConfigAuxPreserved.configEq_of_gateways {a b : StackDriven.IpState R M
   simp only [ha, hb] at h1 h2 h3 h4 h5 h6 h7
   subst h1 h2 h3 h4 h5 h6 h7; rfl
 
-theorem IpConfigAuxPreserved.hostMtu6Eq {a b : StackDriven.IpState R MB}
+theorem IpConfigAuxPreserved.hostMtu6Eq {a b : StackDriven.IpState im}
     (h : IpConfigAuxPreserved a b) :
     IpLayerPmtu.hostMtu6 b.host = IpLayerPmtu.hostMtu6 a.host := by
   simp only [IpLayerPmtu.hostMtu6, h.mtuEq, h.linkMtu6Eq]
 
-theorem add4_preserves_aux {ip : StackDriven.IpState R MB} {host' : StackHost R MB}
+theorem add4_preserves_aux {ip : StackDriven.IpState im} {host' : StackHost im}
     {cidr : Cidr4} {added : Bool}
-    (hrun : Host.add4 (StackEffect.Tx.ipMem R MB) ip.host cidr = ok (added, host')) :
+    (hrun : Host.add4 (StackEffect.Tx.ipMem im) ip.host cidr = ok (added, host')) :
     IpConfigAuxPreserved ip { ip with host := host' } := by
   rw [IpEffect.add4_eq] at hrun
   obtain ⟨⟨_, _⟩, _, hrun⟩ := Library.bind_ok_inv hrun
@@ -111,11 +112,11 @@ theorem add4_preserves_aux {ip : StackDriven.IpState R MB} {host' : StackHost R 
 
 /-- Exact auxiliary-field and cleared-cache preservation across `Ip.configure6`
 (unconditional on `routes6_len` and `icmp.len`). -/
-theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.IpState R MB}
+theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.IpState im}
     (hb : IpLiveBounds ip floor)
-    {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
+    {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem im) ip.host.icmp fs)
     {now : U64} {addrs6 : Slice Cidr6} {router6 : U128}
-    (hrun : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok ip') :
+    (hrun : Ip.configure6 (StackEffect.Tx.ipMem im) ip now addrs6 router6 = ok ip') :
     IpConfigAuxPreserved ip ip' ∧
     ip'.host.redirect4_set = ip.host.redirect4_set ∧
     ip'.host.redirect4_gw = ip.host.redirect4_gw ∧
@@ -123,7 +124,7 @@ theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.
     ip'.host.has_pmtu4 = ip.host.has_pmtu4 ∧
     ip'.host.pmtu4 = ip.host.pmtu4 ∧
     ip'.host.payload_max = ip.host.payload_max := by
-  obtain ⟨after, post⟩ := configure6_answers (StackEffect.Tx.ipMem R MB) hb.memLaws ip now addrs6 router6
+  obtain ⟨after, post⟩ := configure6_answers (StackEffect.Tx.ipMem im) hb.memLaws ip now addrs6 router6
     hb.sixLen (places := ip.host.v6.to_slice) (routes := ip.host.routes6.to_slice) rfl rfl fs howed hb.icmpCountHalf
   obtain rfl : after = ip' := Result.ok_injective (post.run.symm.trans hrun)
   have frame := post.frame
@@ -136,9 +137,9 @@ theorem configure6_preserves_aux_and_caches {floor : Nat} {ip ip' : StackDriven.
 
 /-- Every constructor of `applyIpRoutesCall` preserves `IpConfigAuxPreserved`
 unconditionally (reusing the exact native specs across all 6 stages). -/
-theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpState R MB}
+theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpState im}
     {fs : List StackBoundary.Frame}
-    (hb : IpLiveBounds ip floor) (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
+    (hb : IpLiveBounds ip floor) (howed : Owes (StackEffect.Tx.ipMem im) ip.host.icmp fs)
     {ic : IpRoutesCall} (hrun : applyIpRoutesCall ip ic = ok ip') (reached : ic.Reached ip) :
     IpConfigAuxPreserved ip ip' := by
   cases ic with
@@ -166,7 +167,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     obtain ⟨after, recheck, hrun⟩ := Library.bind_ok_inv hrun
     cases Result.ok_injective hrun
     obtain ⟨_, frame, count, size, start, _⟩ := IpLayerDropTo.native_revalidate_owed_of_run
-      (StackEffect.Tx.ipMem R MB) hb.memLaws now .V4 fs howed hb.icmpCountHalf recheck
+      (StackEffect.Tx.ipMem im) hb.memLaws now .V4 fs howed hb.icmpCountHalf recheck
     generalize after.icmp = ring at frame count size start
     subst frame
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -194,7 +195,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     exact ⟨⟨rfl, rfl, clock, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configured =>
-    obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip' hrun
+    obtain ⟨_, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem im) ip ip' hrun
     rw [rC.outEq]
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

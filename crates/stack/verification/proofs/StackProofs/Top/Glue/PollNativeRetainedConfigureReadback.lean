@@ -7,6 +7,7 @@ import StackProofs.Lemmas.StackMemory
 /-! Exact IPv4 host and IP changes at the native configure stages. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -14,16 +15,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-local notation "IpMem" => IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
-
 /-- The Redirect held is handed out while the routes give the router in whose place it stands, and held no more. -/
-theorem take_redirect4_host_readback {R MB : Usize} {host after}
+theorem take_redirect4_host_readback {im : IpMemory} {host after}
     {now : U64} {learned : Option Redirect4}
-    (run : Host.take_redirect4 (IpMem R MB) host now = ok (learned, after)) :
+    (run : Host.take_redirect4 im.mem host now = ok (learned, after)) :
     (host.redirect4_set = false ∧ learned = none ∧ after = host) ∨
     (host.redirect4_set = true ∧
       after = { host with redirect4_set := false } ∧
-      ∃ routed, Host.routes4_by (IpMem R MB) after host.redirect4_router host.redirect4_dst now = ok routed ∧
+      ∃ routed, Host.routes4_by im.mem after host.redirect4_router host.redirect4_dst now = ok routed ∧
         learned = if routed then some {
           source := host.redirect4_src
           destination := host.redirect4_dst
@@ -42,13 +41,13 @@ theorem take_redirect4_host_readback {R MB : Usize} {host after}
     exact .inl ⟨Bool.eq_false_of_not_eq_true inactive, rfl, rfl⟩
 
 /-- `take_redirect4_host_readback` on the hosts of two stacks. -/
-theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : stackOn! lm R MB}
+theorem native_configure_take_redirect4_readback {im : IpMemory} {before after : stackOn! lm im}
     {now : U64} {learned : Option Redirect4}
-    (run : Host.take_redirect4 (IpMem R MB) before.ip.host now = ok (learned, after.ip.host)) :
+    (run : Host.take_redirect4 im.mem before.ip.host now = ok (learned, after.ip.host)) :
     (before.ip.host.redirect4_set = false ∧ learned = none ∧ after.ip.host = before.ip.host) ∨
     (before.ip.host.redirect4_set = true ∧
       after.ip.host = { before.ip.host with redirect4_set := false } ∧
-      ∃ routed, Host.routes4_by (IpMem R MB) after.ip.host before.ip.host.redirect4_router before.ip.host.redirect4_dst now = ok routed ∧
+      ∃ routed, Host.routes4_by im.mem after.ip.host before.ip.host.redirect4_router before.ip.host.redirect4_dst now = ok routed ∧
         learned = if routed then some {
           source := before.ip.host.redirect4_src
           destination := before.ip.host.redirect4_dst
@@ -59,8 +58,8 @@ theorem native_configure_take_redirect4_readback {R MB : Usize} {before after : 
 
 /-- Configuration resets the route read caches, recalculates payload limits and ends the wait of a message put off.
 The full record equality also gives unchanged PMTU tables, owed slots, and reports. -/
-theorem native_configured_readback {R MB : Usize} {ip out : StackEffect.StackIp R MB}
-    (run : Ip.configured (IpMem R MB) ip = ok out) :
+theorem native_configured_readback {im : IpMemory} {ip out : StackEffect.StackIp im}
+    (run : Ip.configured im.mem ip = ok out) :
     ∃ payload4 payload6, out =
       { ip with
         host := { ip.host with
@@ -79,17 +78,17 @@ theorem native_configured_readback {R MB : Usize} {ip out : StackEffect.StackIp 
 /-- A changed host holds the Redirect handed in, which passed every check: the host sends from its source, its gateway
 is on a network of the host, no broadcast address and no address of the host, the routes give the router in whose
 place it stands, and its path is off the link. -/
-theorem keep_redirect4_host_readback {R MB : Usize} {host after}
+theorem keep_redirect4_host_readback {im : IpMemory} {host after}
     {now : U64} {learned : Option Redirect4}
-    (run : Host.keep_redirect4 (IpMem R MB) host now learned = ok after) :
+    (run : Host.keep_redirect4 im.mem host now learned = ok after) :
     after = host ∨
       ∃ r, learned = some r ∧
-        Host.sends_from4 (IpMem R MB) host r.source = ok true ∧
-        v4.on_arrival_net (IpMem R MB) host r.gateway = ok true ∧
-        v4.broadcast_hop4 (IpMem R MB) host r.gateway = ok false ∧
-        Host.sends_from4 (IpMem R MB) host r.gateway = ok false ∧
-        Host.routes4_by (IpMem R MB) host r.router r.destination now = ok true ∧
-        Host.is_direct4 (IpMem R MB) host r.source r.destination = ok false ∧
+        Host.sends_from4 im.mem host r.source = ok true ∧
+        v4.on_arrival_net im.mem host r.gateway = ok true ∧
+        v4.broadcast_hop4 im.mem host r.gateway = ok false ∧
+        Host.sends_from4 im.mem host r.gateway = ok false ∧
+        Host.routes4_by im.mem host r.router r.destination now = ok true ∧
+        Host.is_direct4 im.mem host r.source r.destination = ok false ∧
         after = {
           host with
           redirect4_src := r.source
@@ -127,9 +126,9 @@ theorem keep_redirect4_host_readback {R MB : Usize} {host after}
 
 /-- One native family pass writes only its ICMP ring, even when it drops
 or reroutes queued packets. In particular it leaves the stored clock unchanged. -/
-theorem revalidate_owed_host_frame {R MB : Usize} {host after}
+theorem revalidate_owed_host_frame {im : IpMemory} {host after}
     {now : U64} {family : reasm.Version}
-    (run : Host.revalidate_owed (IpMem R MB) host now family = ok after) :
+    (run : Host.revalidate_owed im.mem host now family = ok after) :
     after = { host with icmp := after.icmp } := by
   unfold Host.revalidate_owed at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -138,19 +137,19 @@ theorem revalidate_owed_host_frame {R MB : Usize} {host after}
   rw [hostEq]
 
 /-- `revalidate_owed_host_frame` on the hosts of two stacks. -/
-theorem native_revalidate_owed_host_frame {R MB : Usize} {before after : stackOn! lm R MB}
+theorem native_revalidate_owed_host_frame {im : IpMemory} {before after : stackOn! lm im}
     {now : U64} {family : reasm.Version}
-    (run : Host.revalidate_owed (IpMem R MB) before.ip.host now family = ok after.ip.host) :
+    (run : Host.revalidate_owed im.mem before.ip.host now family = ok after.ip.host) :
     after.ip.host = { before.ip.host with icmp := after.ip.host.icmp } :=
   revalidate_owed_host_frame run
 
-theorem native_revalidated_owed_hop_other_family {R MB : Usize}
-    (stack : stackOn! lm R MB) (slot : Usize) (now : U64)
+theorem native_revalidated_owed_hop_other_family {im : IpMemory}
+    (stack : stackOn! lm im) (slot : Usize) (now : U64)
     (family : reasm.Version) (old : fictionet_core.addresses.Address)
     (other : match family, old with
       | .V4, .V6 _ | .V6, .V4 _ => True
       | _, _ => False) :
-    Host.revalidated_owed_hop (IpMem R MB) stack.ip.host family slot old now = ok (some old) := by
+    Host.revalidated_owed_hop im.mem stack.ip.host family slot old now = ok (some old) := by
   cases family <;> cases old <;> first | exact rfl | exact other.elim
 
 end StackGlue.Poll

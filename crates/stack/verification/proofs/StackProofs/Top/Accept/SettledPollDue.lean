@@ -109,9 +109,9 @@ theorem TcpDueKept.at_begun (kept : TcpDueKept before) {isIp udpEmpty received :
 /-- `poll` starts its loop at a public state, and the deadline holds there. -/
 theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple))
-    {input : PollEgressInput p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {mid : p.State}
+    {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {mid : p.State}
     {changed : Bool} (entry : pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input)
     (loop : EgressLoopRun p.driver input.now p.tcp p.udp input.isIp input.udpEmpty input.state mid input.received
       changed) (same : mid.withSockets after.sockets = after) :
@@ -142,7 +142,7 @@ theorem TcpDueKept.at_egress_loop (kept : TcpDueKept before) (reached : PublicRe
 /-- **`poll`.** -/
 theorem TcpDueKept.poll (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) {answer : iface.PollResult}
-    (ran : iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
+    (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : TcpDueKept after := by
   obtain ⟨_, _, _, _, _, _, _, _, _, entry, loop, _, sweep, _, same, _⟩ := poll_answered ran 0#usize
   obtain ⟨here, covers⟩ := kept.at_loop reached there ran entry loop same
@@ -153,7 +153,7 @@ theorem TcpDueKept.poll (kept : TcpDueKept before) (reached : PublicReached p be
 /-- **`poll_egress`.** -/
 theorem TcpDueKept.poll_egress (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) {answer : iface.PollResult}
-    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpDueKept after := by
   obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff p.driver p.tcp p.udp).mp ran
   obtain ⟨here, covers⟩ := kept.at_egress_loop reached there run
@@ -164,7 +164,7 @@ theorem TcpDueKept.poll_egress (kept : TcpDueKept before) (reached : PublicReach
 /-- **`poll_ingress_single`.** -/
 theorem TcpDueKept.poll_ingress_single (kept : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after n) {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpDueKept after := by
   have later := last_now_later reached there (.pollIngressSingle _ _ _ ran)
   exact .of_poll (reached.poll_ingress_single_sets_tcp_clock ran) (covers_later
@@ -173,7 +173,7 @@ theorem TcpDueKept.poll_ingress_single (kept : TcpDueKept before) (reached : Pub
 /-- **What the sockets hear of new addresses**, at a clock that did not go back. -/
 theorem TcpDueKept.tell_ip_addrs (kept : TcpDueKept before) (reached : PublicReached p before m) {next : p.Iface}
     {nextSockets : p.Sockets} (later : before.ifaceState.stack.last_now.val ≤ next.stack.last_now.val)
-    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.tcp p.udp before.ifaceState before.sockets =
+    (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets =
       ok (next, nextSockets)) : TcpDueKept ((before.withIface next).withSockets nextSockets) := by
   refine .of_poll (reached.tell_ip_addrs_sets_tcp_clock ran) (covers_later ?_ (kept.behind.trans later))
   obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran

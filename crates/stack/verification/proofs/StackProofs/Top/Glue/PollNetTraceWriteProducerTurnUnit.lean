@@ -33,7 +33,7 @@ def TurnAsks (p : PublicProfile) (turn : layer.Turn) (before : p.State)
       before.ifaceState.stack.last_now = ok (some unit, host)
 
 /-- A frame on either medium: the link's octets, the packet, and zeros. -/
-theorem FrameOf.parts {s s' : stackOn! p.link p.R p.MB} {request : _} {packet frame : List U8} {bare : Bool}
+theorem FrameOf.parts {s s' : stackOn! p.link p.ip} {request : _} {packet frame : List U8} {bare : Bool}
     (made : FrameOf s s' request packet bare frame) : ∃ front zeros, front.length = linkRoom bare ∧
       frame = front ++ packet ++ List.replicate zeros 0#u8 := by
   cases made with
@@ -55,14 +55,14 @@ private theorem stretch {front front' body packet : List U8} {zeros zeros' heade
   · rfl
 
 /-- One turn that wrote: the listed unit is the one cut from its frame. -/
-private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.R p.MB} {now : time.Instant}
-    {calls : List (IpCallAt p.R p.MB)} {prepared : _ → Prop} {writer : Slice U8 → Slice U8 → Prop}
+private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now : time.Instant}
+    {calls : List (IpCallAt p.ip)} {prepared : _ → Prop} {writer : Slice U8 → Slice U8 → Prop}
     {device : List (PublicDeviceCall p.D)} (made : TurnProduced isIp s s' now calls prepared writer .Sent device)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} (unique : ∀ other, prepared other → other = unit)
-    (header : (ipTakes p.R p.MB).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
+    (header : (ipTakes p.ip).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
     (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
-      (ipTakes p.R p.MB).LayerInst.wrap s.ip s.last_now unit.requested room = ok (ip, written) →
+      (ipTakes p.ip).LayerInst.wrap s.ip s.last_now unit.requested room = ok (ip, written) →
         written.val.drop head.len.val = room.val.drop head.len.val)
     {now' : time.Instant} {len : Nat} {front octets : List U8} {padding : Nat}
     (extent : front.length = linkRoom isIp + head.len.val) (size : octets.length = unit.len.val)
@@ -95,13 +95,13 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
       (PublicProfile.withEntries before []) (PublicProfile.withEntries after entries) went)
     {write : DeviceTransmitFrame p.D} {now' : time.Instant}
     (order : PublicStepOrder p.driver now isIp before.dev went entries [.wrote now' write] after.dev)
-    {made : List (IpCallAt p.R p.MB)} (listed : turnStepCalls p turn isIp now before = ok made)
+    {made : List (IpCallAt p.ip)} (listed : turnStepCalls p turn isIp now before = ok made)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} (asks : TurnAsks p turn before unit)
-    (header : (ipTakes p.R p.MB).LayerInst.header before.ifaceState.stack.ip unit.requested =
+    (header : (ipTakes p.ip).LayerInst.header before.ifaceState.stack.ip unit.requested =
       ok (.Now head, before.ifaceState.stack.ip))
     (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
-      (ipTakes p.R p.MB).LayerInst.wrap before.ifaceState.stack.ip before.ifaceState.stack.last_now unit.requested
+      (ipTakes p.ip).LayerInst.wrap before.ifaceState.stack.ip before.ifaceState.stack.last_now unit.requested
         room = ok (ip, written) → written.val.drop head.len.val = room.val.drop head.len.val)
     {front octets : List U8} {padding : Nat} (extent : front.length = linkRoom isIp + head.len.val)
     (size : octets.length = unit.len.val)
@@ -138,7 +138,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
 /-- A step that sent nothing gave IP no unit. -/
 theorem turn_unsent_units {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : PublicTurnStep turn isIp p.driver now before after went) {made : List (IpCallAt p.R p.MB)}
+    (step : PublicTurnStep turn isIp p.driver now before after went) {made : List (IpCallAt p.ip)}
     (listed : turnStepCalls p turn isIp now before = ok made) (unsent : went ≠ .Sent) : ipCallsUnits made = [] := by
   have quiet : ipCallsWriting made = [] := by
     cases turn with
@@ -151,13 +151,13 @@ theorem turn_unsent_units {turn : layer.Turn} {isIp : Bool} {now : time.Instant}
   rw [← ipCallsUnits_writing, quiet]; rfl
 
 /-- The header the two lower layers announce together is Link's and IP's, one after the other. -/
-theorem network_header_length {lower prepared : Network p.link p.R p.MB}
+theorem network_header_length {lower prepared : Network p.link p.ip}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {outer : layer.Header fictionet_interface_frames.Device}
-    (run : (StackDriven.Prepare.networkTakes p.link p.R p.MB).LayerInst.header lower request = ok (.Now outer, prepared)) :
-    ∃ head, (ipTakes p.R p.MB).LayerInst.header lower.upper request = ok (.Now head, lower.upper) ∧
+    (run : (StackDriven.Prepare.networkTakes p.link p.ip).LayerInst.header lower request = ok (.Now outer, prepared)) :
+    ∃ head, (ipTakes p.ip).LayerInst.header lower.upper request = ok (.Now head, lower.upper) ∧
       outer.len.val = linkRoom (isIpMediumBool lower.lower.medium) + head.len.val := by
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes p.R p.MB) (StackDriven.Prepare.ipLayer p.R p.MB)
-    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.R p.MB) lower request =
+  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes p.ip) (StackDriven.Prepare.ipLayer p.ip)
+    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.ip) lower request =
       _ at run
   unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
   obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run
@@ -191,10 +191,10 @@ theorem network_header_length {lower prepared : Network p.link p.R p.MB}
 theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : (ipTakes p.R p.MB).LayerInst.header state.ifaceState.stack.ip unit.requested =
+    (header : (ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip unit.requested =
       ok (.Now head, state.ifaceState.stack.ip)) (payload : unit.len.val = unit.requested.payload.val)
     {room written : Slice U8} {ip : _} (length : room.length = head.len.val + unit.len.val)
-    (ran : (ipTakes p.R p.MB).LayerInst.wrap state.ifaceState.stack.ip state.ifaceState.stack.last_now unit.requested
+    (ran : (ipTakes p.ip).LayerInst.wrap state.ifaceState.stack.ip state.ifaceState.stack.last_now unit.requested
       room = ok (ip, written)) : written.val.drop head.len.val = room.val.drop head.len.val := by
   have ready := ip_header_ready header
   have live : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart state.ifaceState.stack.ip
@@ -204,7 +204,7 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
     · exact aligned.ip
   have admitted : state.ifaceState.stack.ip.host.now.val ≤ Machines.callTime state.ifaceState.stack.last_now := by
     rw [(callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2]; exact at_.lower.ready.ipClock
-  have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.R p.MB) state.ifaceState.stack.ip _ _ ready).2.2
+  have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip _ _ ready).2.2
   obtain ⟨_, _, _, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) ran
   exact behind
 

@@ -20,6 +20,7 @@ import IpLayer.Top.Error4.TimeExceeded
 /-! What `v4.held` answers for each class of datagram, over every link MTU from 68 to 65535. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerReassemble IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -34,13 +35,13 @@ namespace StackGlue.Poll
 
 section NativeLowMtuV4FragHeldSpec
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- How the datagram `w` stands to the host, as the configured host `hostOf c e4 ..` reads it. -/
-def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
+def V4Class (host : StackHost im) (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (w : List UInt8) (cast : fictionet_interface_packets.LinkCast) : Prop :=
   ∀ source destination : U32, source.val = v4Src w → destination.val = v4Dst w →
-    ∃ ac, v4.Host.addressed4 (ipMem R MB) host source destination cast = ok ac ∧ ac ≠ .Acquiring ∧
+    ∃ ac, v4.Host.addressed4 (ipMem im) host source destination cast = ok ac ∧ ac ≠ .Acquiring ∧
       (ac ≠ .Not ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast)) ∧
       (ac = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast) ∧ IsLocal4 e4 destination ∧ cast ≠ .Broadcast) ∧
       (ac = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast) ∧ IsBcast4 e4 destination ∧
@@ -49,16 +50,16 @@ def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : Address
         ¬ IsLocal4 e4 destination ∧ ¬ IsBcast4 e4 destination)
 
 /-- With `any_ip` off it is the class of `addressed4_spec`. -/
-theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
+theorem v4Class_off {host : StackHost im} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32}
     {g6 : List U128} (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6) (off : c.any_ip = false)
-    {s4 : Slice Cidr4} (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    {s4 : Slice Cidr4} (hs4 : (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
     {w : List UInt8} (long : 20 ≤ w.length) (cast : fictionet_interface_packets.LinkCast) :
     V4Class host c e4 e6 g4 g6 w cast := by
   intro source destination from_ to_
   have valid := hok.at1280 (any := c.any_ip)
-  obtain ⟨ac, run, is⟩ := ok_of_spec (addressed4_spec (ipMem R MB) _ e4 e6 g4 g6 valid host s4 hs4 hs4le hs4eq
+  obtain ⟨ac, run, is⟩ := ok_of_spec (addressed4_spec (ipMem im) _ e4 e6 g4 g6 valid host s4 hs4 hs4le hs4eq
     hg4le hg4eq (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hcfg]; exact off)) (by rw [hcfg]) source destination cast)
   have facts := addressed4_iff_spec _ e4 e6 g4 g6 valid w long source destination from_ to_ cast
   rw [← is] at facts
@@ -68,19 +69,19 @@ theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 :
 `RoutedConfigOk.at1280` (since `v4.held` never reads `host.config.mtu`). -/
 theorem v4_held_class_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (host : StackHost R MB) (hok : RoutedConfigOk c e4 e6 g4 g6)
-    (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (host : StackHost im) (hok : RoutedConfigOk c e4 e6 g4 g6)
+    (s4 : Slice Cidr4) (hs4 : (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
     (hwh : Whole4 (wire unit.val)) (class_ : 20 ≤ (wire unit.val).length → V4Class host c e4 e6 g4 g6 (wire unit.val) cast) :
-    ∃ ou, v4.held (ipMem R MB) host cast unit = ok ou ∧
+    ∃ ou, v4.held (ipMem im) host cast unit = ok ou ∧
       match ou with
       | some u => V4HeldDelivered c e4 e6 g4 g6 cast unit u
       | none =>
           (¬ Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast)) ∨
           (v4Protocol (wire unit.val) = 1 ∧
             RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none) := by
-  let mem := ipMem R MB
+  let mem := ipMem im
   let c1280 : Config := { c with mtu := 1280#usize }
   have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hok.at1280
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec unit)

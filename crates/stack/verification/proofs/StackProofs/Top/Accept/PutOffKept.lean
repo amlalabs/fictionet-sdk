@@ -41,16 +41,16 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     (reached : PublicReached p before m) (over : before.ifaceState.stack.lookups = .Last)
     (held : PutOffWaits m.base.medium before.ifaceState.stack.link before.ifaceState.stack.ip) :
     PutOffWaits m.base.medium after.ifaceState.stack.link after.ifaceState.stack.ip := by
-  have still {next : stackOn! p.link p.R p.MB} (same : next = before.ifaceState.stack) : PutOffWaits m.base.medium next.link next.ip :=
+  have still {next : stackOn! p.link p.ip} (same : next = before.ifaceState.stack) : PutOffWaits m.base.medium next.link next.ip :=
     same ▸ held
-  have group {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.R p.MB}
+  have group {call : MulticastCall} {answer : Bool} {next : stackOn! p.link p.ip}
       (ran : call.run before.ifaceState.stack = ok (answer, next)) : PutOffWaits m.base.medium next.link next.ip := by
     have kept := ipNativeUnified_group_kept (before := before.ifaceState.stack) reached.lower.lower.ip ran
     unfold MulticastKept at kept
     rw [kept]
     exact held.ip (.host _)
   have configure {addressing answer} {next : p.Iface}
-      (configured : iface.InterfaceOf.configure p.link.mem before.ifaceState addressing = ok (answer, next)) :
+      (configured : iface.InterfaceOf.configure p.link.mem p.ip.mem before.ifaceState addressing = ok (answer, next)) :
       PutOffWaits m.base.medium next.stack.link next.stack.ip := by
     unfold iface.InterfaceOf.configure at configured
     obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured

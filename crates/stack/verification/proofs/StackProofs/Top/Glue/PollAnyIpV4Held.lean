@@ -9,6 +9,7 @@ configured, or for the host that also holds the destination the stack takes in. 
 names the settings and addresses of that host, so one proof reads both. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerV4 IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -18,25 +19,25 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6} {g4 : List U32}
+variable {im : IpMemory} {c cM : Config} {e4 e4M : List Cidr4} {e6 : Addresses6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q : Whole.State}
+  {s : StackDriven.IpState im} {q : Whole.State}
 
 /-- The settings and addresses of the host that judges the datagram `w` now. -/
-inductive AcceptedAs4 (c : Config) (e4 : List Cidr4) (host : StackDifftest.StackHost R MB) (w : List UInt8) :
+inductive AcceptedAs4 (c : Config) (e4 : List Cidr4) (host : StackDifftest.StackHost im) (w : List UInt8) :
     Config → List Cidr4 → Prop
   | configured (none_ : takenFor4 host w = {}) : AcceptedAs4 c e4 host w c e4
   | taken (d : U32) (named : (takenFor4 host w).v4 = some d) :
       AcceptedAs4 c e4 host w (ownSources c) (withTaken4 e4 d)
 
-theorem acceptedAs4_exists (host : StackDifftest.StackHost R MB) (w : List UInt8) :
+theorem acceptedAs4_exists (host : StackDifftest.StackHost im) (w : List UInt8) :
     ∃ cM e4M, AcceptedAs4 c e4 host w cM e4M := by
   cases named : (takenFor4 host w).v4 with
   | none => exact ⟨c, e4, .configured (takenFor4_named.2.1 named)⟩
   | some d => exact ⟨_, _, .taken d named⟩
 
 /-- The address it takes in, if any. The host has no network for it, so nothing but itself is on-link. -/
-def asTaken4 (host : StackDifftest.StackHost R MB) (w : List UInt8) : TakenAddress :=
+def asTaken4 (host : StackDifftest.StackHost im) (w : List UInt8) : TakenAddress :=
   { v4 := (takenFor4 host w).v4 }
 
 theorem takenFor4_free (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} {d : U32}
@@ -229,7 +230,7 @@ private theorem delivered_beside {d : U32} {cast : fictionet_interface_packets.L
 theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) (whole : Whole4 (wire unit.val))
     (as_ : AcceptedAs4 c e4 s.host (wire unit.val) cM e4M) :
-    ∃ ou, v4.held (ipMem R MB) s.host cast unit = ok ou ∧
+    ∃ ou, v4.held (ipMem im) s.host cast unit = ok ou ∧
       match ou with
       | some u => V4HeldDelivered cM e4M e6 g4 g6 cast unit u
       | none => ¬ Accepted4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) ∨
@@ -253,7 +254,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
         rw [Bool.or_eq_false_iff] at quiet ⊢
         exact ⟨quiet.1, rfl⟩)
     have nativeOne : RoutedConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with addrs4_ok := oneOk.addrs4_ok }
-    let alone : StackDifftest.StackHost R MB :=
+    let alone : StackDifftest.StackHost im :=
       { s.host with
         config := cT, v4_len := 1#usize
         v4 := Array.make 4#usize [⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩, ⟨d, 32#u8⟩] }
@@ -317,9 +318,9 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
       obtain ⟨ac1, run1, _, _, ours1, _, _⟩ :=
         classOne long header.source header.destination info.source_eq info.destination_eq
       obtain rfl : ac1 = .Ours := ours1.mpr ⟨addressedOne, ⟨_, List.mem_singleton.mpr rfl, by rw [to_]⟩, unicastLink⟩
-      have sameSpecific : v4.specific (ipMem R MB) s.host true = v4.specific (ipMem R MB) alone true := by
+      have sameSpecific : v4.specific (ipMem im) s.host true = v4.specific (ipMem im) alone true := by
         unfold v4.specific; rfl
-      have sameRun : v4.held (ipMem R MB) s.host cast unit = v4.held (ipMem R MB) alone cast unit := by
+      have sameRun : v4.held (ipMem im) s.host cast unit = v4.held (ipMem im) alone cast unit := by
         unfold v4.held v4.datagram v4.quoted
         simp only [parse, bind_ok, run, run1, sameSpecific]
       obtain ⟨ou, held, result⟩ := v4_held_class_spec cT [⟨d, 32#u8⟩] e6 g4 g6 alone nativeOne alone.v4.to_slice rfl

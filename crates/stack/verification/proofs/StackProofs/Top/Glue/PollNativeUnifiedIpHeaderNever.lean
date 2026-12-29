@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollAnyIpSend6Unified
 /-! Exact terminal header observations on the unified native relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host
@@ -17,13 +18,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- An untimed terminal header event records the native request and response
 without changing the reached state, keeping the quiet-event tail from `l₀`. -/
 theorem IpNativeUnifiedAt.record_header_never_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
     (hquiet : IpEvQuiet (.evolved e))
@@ -65,20 +66,20 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
 private theorem header_never_v6_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st) (aged : st.q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) :
     ∃ e : IpEvolvedEv, IpEvolvedStep c₀ st e st ∧ (∀ i, RoutedIds c₀ st i (.evolved e) st i) ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧
       ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = none := by
-  let sClear : StackDriven.IpState R MB :=
+  let sClear : StackDriven.IpState im :=
     { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
-  have headerClear : Host.header_for (ipMem R MB) sClear.host rq = ok (.Never why) :=
+  have headerClear : Host.header_for (ipMem im) sClear.host rq = ok (.Never why) :=
     (header_for_v6_eq_cleared s rq da destination).trans header
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv.toEvolvedV6Only aged destination
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans headerClear)
@@ -144,11 +145,11 @@ private theorem header_never_v6_event
 
 theorem IpNativeUnifiedAt.header_never_v6_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htail : EventTailFrom IpEvQuiet l₀ l)
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) (now : U64) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) (now : U64) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
@@ -160,10 +161,10 @@ theorem IpNativeUnifiedAt.header_never_v6_quiet
 
 theorem IpNativeUnifiedAt.header_never_v6
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) (now : U64) :
+    (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) (now : U64) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧

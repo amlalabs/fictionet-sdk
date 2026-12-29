@@ -7,6 +7,7 @@ Each result is read off the literal return of one translated call, with no
 assumption on the socket table. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
 open StackEffect.StorageSliceVec
 
@@ -60,14 +61,14 @@ theorem udp_entry_written {udp : sockets.UdpMemory UM UE U P Rows Addr} {before 
 
 /-- Every refused `send_slice`. The UDP state reads the same on every row, and
 only its rows' storage and the entry table are written. -/
-theorem udp_send_slice_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem udp_send_slice_refused_of_run {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (udpMemOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {us us' : UdpSocks} {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {why : sockets.udp.UdpSendError}
-    {RS MS : Std.Usize} {i : ifaceOn! lm RS MS}
-    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem us i handle data to_ = ok (.Err why, us')) :
+    {i : ifaceOn! lm im}
+    (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem us i handle data to_ = ok (.Err why, us')) :
     UdpSendSliceCall udp us i.stack handle data to_ (.Err why) us' ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
       us' = { us with udp := us'.udp, entries := us'.entries } := by
   have call := udpSockets_send_slice_call storage.rows entriesLaw ran

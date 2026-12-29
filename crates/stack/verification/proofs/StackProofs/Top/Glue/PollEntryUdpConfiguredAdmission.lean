@@ -23,6 +23,7 @@ Builds on `PollEntryUdpConfiguredBootstrap` to provide:
    outside this lane and never asserting an unproved universal source guard. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Storage
 
 set_option autoImplicit false
@@ -33,7 +34,7 @@ namespace StackGlue.Poll
 
 section AddressLawAndSourceCompatibility
 
-variable {R MB : Usize} {UM UE U P Rows Addr : Type}
+variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {UM UE U P Rows Addr : Type}
 
 /-- View `Stack.addresses` (`Addresses (Array U32 4) (Array U128 4)`) as UDP's
 slice-based `UdpEffect.AddressLists`. -/
@@ -53,7 +54,7 @@ def UdpAddressesLawful (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop :=
 /-- The addresses the stack copies to the sockets: no source is a group address,
 and no other IPv4 address is there while the primary one is zero. It says
 nothing of `any_ip`. -/
-structure StackUdpAddressValidity (st : stackOn! lm R MB) : Prop where
+structure StackUdpAddressValidity (st : stackOn! lm im) : Prop where
   s4_not_group : st.sources.1 ≠ 0#u32 → group4 st.sources.1 = ok false
   s6_not_group : st.sources.2 ≠ 0#u128 → group6 st.sources.2 = ok false
   addrs4 : ∀ x ∈ (addressListsOf st.addresses).v4.val,
@@ -62,10 +63,10 @@ structure StackUdpAddressValidity (st : stackOn! lm R MB) : Prop where
 
 /-- The addresses the stack copies to the sockets are ones UDP's configuration
 can have (`UdpLayerSim.CfgOk`), whether `any_ip` is on in that copy or not. -/
-abbrev StackUdpSourcesValid (st : stackOn! lm R MB) : Prop := StackUdpAddressValidity st
+abbrev StackUdpSourcesValid (st : stackOn! lm im) : Prop := StackUdpAddressValidity st
 
 /-- The native IPv4 source chooser selects the cached primary source. -/
-theorem StackUdpAddressValidity.source4_eq {st : stackOn! lm R MB} (h : StackUdpAddressValidity st) :
+theorem StackUdpAddressValidity.source4_eq {st : stackOn! lm im} (h : StackUdpAddressValidity st) :
     UdpEffect.source4Of st.sources.1 (addressListsOf st.addresses) = st.sources.1 := by
   unfold UdpEffect.source4Of
   by_cases h0 : st.sources.1 = 0#u32
@@ -82,7 +83,7 @@ theorem StackUdpAddressValidity.source4_eq {st : stackOn! lm R MB} (h : StackUdp
 
 /-- Under `StackUdpSourcesValid`, `source4Of st.sources.1 (addressListsOf st.addresses)`
 equals `st.sources.1` and the resulting target `UdpLayerSim.Cfg` satisfies `CfgOk`. -/
-theorem StackUdpSourcesValid.toCfgOk {st : stackOn! lm R MB} (h : StackUdpSourcesValid st)
+theorem StackUdpSourcesValid.toCfgOk {st : stackOn! lm im} (h : StackUdpSourcesValid st)
     (cap slotCount : Nat) (ephemeralKey : Std.Array U8 32#usize) (boot : Bootstrap)
     (hCap : Udp.Host.minReceiveBuffer false ≤ cap) :
     let a := addressListsOf st.addresses
@@ -116,13 +117,13 @@ private theorem group6_zero_ok : group6 0#u128 = ok false := by
   rw [UdpEffect.group6_eq]; rfl
 
 /-- The native cache copies valid addresses and the actual IP admission bit. -/
-theorem stack_copied_udp_address_validity {st st' : stackOn! lm R MB}
+theorem stack_copied_udp_address_validity {st st' : stackOn! lm im}
     (hV4 : ∀ i (_hi : i < st.ip.host.v4_len.val) (hb : i < st.ip.host.v4.val.length),
       i < 4 → (st.ip.host.v4.val[i]'hb).address ≠ 0#u32 ∧
         group4 (st.ip.host.v4.val[i]'hb).address = ok false)
     (hV6 : ∀ i (_hi : i < st.ip.host.v6_len.val) (hb : i < st.ip.host.v6.val.length),
       i < 4 → group6 (st.ip.host.v6.val[i]'hb).address = ok false)
-    (hCopied : Stack.copied lm.mem st = ok st') :
+    (hCopied : Stack.copied lm.mem im.mem st = ok st') :
     StackUdpAddressValidity st' ∧ (addressListsOf st'.addresses).any_ip = st.ip.host.config.any_ip := by
   unfold Stack.copied at hCopied
   obtain ⟨_, _, hCopied⟩ := Library.bind_ok_inv hCopied
@@ -138,6 +139,7 @@ theorem stack_copied_udp_address_validity {st st' : stackOn! lm R MB}
       (0 < st.ip.host.v4_len.val → v4 ≠ 0#u32 ∧ group4 v4 = ok false) ∧
       (v6 ≠ 0#u128 → group6 v6 = ok false) := by
     unfold Stack.first_addresses at hFirst
+    simp only [StackEffect.read_held] at hFirst
     obtain ⟨v4', hv4', hFirst⟩ := Library.bind_ok_inv hFirst
     have hv4Parts : (st.ip.host.v4_len.val = 0 → v4' = 0#u32) ∧
         (0 < st.ip.host.v4_len.val → v4' ≠ 0#u32 ∧ group4 v4' = ok false) := by
@@ -177,12 +179,12 @@ theorem stack_copied_udp_address_validity {st st' : stackOn! lm R MB}
   cases Library.ok_inj setting
   cases Library.ok_inj hAll
   have hLoopSpec : ∀ v4Cur v6Cur at_ res,
-      Stack.all_addresses_loop st.ip.host v4Cur v6Cur at_ = ok res →
+      Stack.all_addresses_loop lm.mem im.mem st.ip.host v4Cur v6Cur at_ = ok res →
       (∀ x ∈ v4Cur.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) →
       (∀ x ∈ v6Cur.val, group6 x = ok false) →
       (∀ x ∈ res.1.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) ∧
       (∀ x ∈ res.2.val, group6 x = ok false) := by
-    apply Stack.all_addresses_loop.fixpoint_induct st.ip.host
+    apply Stack.all_addresses_loop.fixpoint_induct lm.mem im.mem st.ip.host
       (motive := fun loop => ∀ v4Cur v6Cur at_ res, loop v4Cur v6Cur at_ = ok res →
         (∀ x ∈ v4Cur.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) →
         (∀ x ∈ v6Cur.val, group6 x = ok false) →
@@ -190,7 +192,7 @@ theorem stack_copied_udp_address_validity {st st' : stackOn! lm R MB}
         (∀ x ∈ res.2.val, group6 x = ok false))
     · exact Loop.answers_admissible3 _
     · intro loop ih v4Cur v6Cur at_ res hstep hv4In hv6In
-      dsimp only at hstep
+      simp only [StackEffect.read_held] at hstep
       split at hstep
       · rename_i hlt4
         have hlt4N : at_.val < 4 := by
@@ -263,13 +265,13 @@ theorem stack_copied_udp_address_validity {st st' : stackOn! lm R MB}
 /-- `Stack.copied` gives `StackUdpSourcesValid`, with `any_ip` on or off, when
 all populated IPv4/IPv6 host slots (below 4) carry non-group addresses (with
 IPv4 slots nonzero). -/
-theorem stack_copied_udpSourcesValid {st st' : stackOn! lm R MB}
+theorem stack_copied_udpSourcesValid {st st' : stackOn! lm im}
     (hV4 : ∀ i (_hi : i < st.ip.host.v4_len.val) (hb : i < st.ip.host.v4.val.length),
       i < 4 → (st.ip.host.v4.val[i]'hb).address ≠ 0#u32 ∧
         group4 (st.ip.host.v4.val[i]'hb).address = ok false)
     (hV6 : ∀ i (_hi : i < st.ip.host.v6_len.val) (hb : i < st.ip.host.v6.val.length),
       i < 4 → group6 (st.ip.host.v6.val[i]'hb).address = ok false)
-    (hCopied : Stack.copied lm.mem st = ok st') :
+    (hCopied : Stack.copied lm.mem im.mem st = ok st') :
     StackUdpSourcesValid st' :=
   (stack_copied_udp_address_validity hV4 hV6 hCopied).1
 
@@ -278,21 +280,21 @@ theorem stack_copied_udpSourcesValid {st st' : stackOn! lm R MB}
 theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
-    {s : ifaceOn! lm R MB}
-    (hNew : iface.InterfaceOf.new R MB lm.mem driver arenas address linkSources ports ipv4Ids dev now = ok (some s, dev')) :
+    {s : ifaceOn! lm im}
+    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     StackUdpSourcesValid s.stack := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, _, _, mtu, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, _,
     hIpNew, hIpCfg, hIpEq, _⟩ := f.readback
   have hLensS : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize := by
-    match IpEffect.ip_new_to_run (StackEffect.Tx.ipMem R MB) _ _ _ _ hIpNew with
+    match IpEffect.ip_new_to_run (StackEffect.Tx.ipMem im) _ _ _ _ hIpNew with
     | .created (hostNew := hHostNew) (hostEq := hHostEq) .. =>
-      obtain ⟨_, hHostRun⟩ := IpEffect.host_new_to_run (StackEffect.Tx.ipMem R MB) _ _ _ _ _ _ _ _ hHostNew
-      obtain ⟨_, hCfgRun⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) _ _ hIpCfg
+      obtain ⟨_, hHostRun⟩ := IpEffect.host_new_to_run (StackEffect.Tx.ipMem im) _ _ _ _ _ _ _ _ hHostNew
+      obtain ⟨_, hCfgRun⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem im) _ _ hIpCfg
       rw [hIpEq]
       simp only [hCfgRun.outEq, IpEffect.clearedHost, hHostEq, hHostRun.outEq,
         IpEffect.hostNewState, and_self]
-  obtain ⟨_, _, _, _, _, _, _, st0, _, _, _, _, _, _, _, hStackNew, hSetLb, _, rfl, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, st0, _, _, _, _, _, _, hStackNew, hSetLb, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp hNew
   rw [StackEffect.set_loopback_eq] at hSetLb; cases Library.ok_inj hSetLb
   rw [StackEffect.new_eq] at hStackNew
@@ -347,7 +349,7 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
               rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
             · simp only [Std.bind_ok, ok.injEq, Prod.mk.injEq] at hCfg
               rw [← hCfg.2]; exact ⟨rfl, rfl, rfl⟩
-          have hCopIp : ∀ {stIn : stackOn! lm R MB}, Stack.copied lm.mem stIn = ok stCopied → stIn.ip = stCopied.ip := by
+          have hCopIp : ∀ {stIn : stackOn! lm im}, Stack.copied lm.mem im.mem stIn = ok stCopied → stIn.ip = stCopied.ip := by
             intro stIn hc
             unfold Stack.copied at hc
             obtain ⟨_, _, hc⟩ := Library.bind_ok_inv hc

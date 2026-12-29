@@ -10,6 +10,7 @@ take the timeout. A taken timeout is stored for the next reassembly; each that i
 own deadline, and nothing goes out. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerTop IpLayerReassemble
 
@@ -19,7 +20,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- What crosses IP's upper boundary for the call: the call, then IP's refusal when it does not
 take the timeout. -/
@@ -31,7 +32,7 @@ log is still allowed and its clock stays. -/
 theorem IpNativeUnifiedAt.kept_timeout
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ms : U64} {answer : Bool}
     {i : Whole.Ids4}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (step : IpSettingStep c₀ st (.timeout ms answer) st') (idle : (IpLayerId4.hostIds s.host).Idle i) :
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting (.timeout ms answer))]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
@@ -53,10 +54,10 @@ theorem IpNativeUnifiedAt.kept_timeout
 /-- `set_reassembly_timeout` on the relation, for any duration. A timeout IP takes is stored in
 the configuration, the model's setting and the RFC state; a refused one leaves all three. -/
 theorem IpNativeUnifiedAt.timeout_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm R MB}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm im}
     {timeout : time.Duration} {answer : Bool}
-    (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (answer, out))
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
+    (run : Stack.set_reassembly_timeout lm.mem im.mem before timeout = ok (answer, out))
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let ms := StackEffect.millis timeout
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor
       (if answer then { c with reassembly_timeout_ms := ms } else c) e4 e6 r4 r6 out.ip
@@ -94,10 +95,10 @@ theorem IpNativeUnifiedAt.timeout_step
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq }
 
-theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm R MB}
+theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im}
     {timeout : time.Duration} {answer : Bool}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.set_reassembly_timeout lm.mem before timeout = ok (answer, out)) :
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
+    (run : Stack.set_reassembly_timeout lm.mem im.mem before timeout = ok (answer, out)) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
       (l ++ [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))])
       (h ++ timeoutCalls (StackEffect.millis timeout) answer) := by

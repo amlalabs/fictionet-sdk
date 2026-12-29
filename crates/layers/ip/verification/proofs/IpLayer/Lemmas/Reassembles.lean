@@ -66,7 +66,7 @@ theorem data6_val (mtu : Usize) :
 
 /-- `reassembly_data` answers the larger of the data octets of an `EMTU_R`-octet datagram
 with a 20-octet header and `data6Of mtu`, rounded up to a multiple of 8. -/
-theorem reassembly_data_val (mtu : Usize) (hmtu : mtu.val ≤ 65535) :
+theorem reassembly_data_val (mtu : Usize) :
     ∃ d, memory.reassembly_data mtu = ok d ∧
       d.val = (max (max mtu.val 576 - 20) (data6Of mtu.val) + 7) / 8 * 8 := by
   obtain ⟨e, he, hev⟩ := emtu_r_val mtu

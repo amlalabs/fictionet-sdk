@@ -78,7 +78,7 @@ theorem shipped_meets : MeetsIpClock shippedCaller := by
 makes is given a time before the stack's clock, and each is given the clock the call leaves. -/
 theorem IpClockAt.between {stack : IpCaller} {begun : time.Instant} {past : Past p} {before after : p.State}
     {call : PublicCall p before after} (held : IpClockAt stack begun past call)
-    (clock : before.ifaceState.stack.last_now.val = clockAfter begun past) {made : List (IpCallAt p.R p.MB)}
+    (clock : before.ifaceState.stack.last_now.val = clockAfter begun past) {made : List (IpCallAt p.ip)}
     (listed : stack.calls begun past call made) :
     ∀ one ∈ made, before.ifaceState.stack.last_now.val ≤ one.now.val ∧
       one.now.val = after.ifaceState.stack.last_now.val := by
@@ -90,7 +90,7 @@ theorem IpClockAt.between {stack : IpCaller} {begun : time.Instant} {past : Past
 
 /-- The same of the stack that ships, at any state a program can reach. -/
 theorem shipped_between {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
-    (reached : PublicReached p before m) {steps : List (IpStepMade p.R p.MB p.TransportTurn)} (listed : call.IpSteps steps) :
+    (reached : PublicReached p before m) {steps : List (IpStepMade p.ip p.TransportTurn)} (listed : call.IpSteps steps) :
     ∀ one ∈ ipCallsOf steps, before.ifaceState.stack.last_now.val ≤ one.now.val ∧
       one.now.val = after.ifaceState.stack.last_now.val := by
   obtain ⟨_, _, _, reached'⟩ := public_call_steps call reached

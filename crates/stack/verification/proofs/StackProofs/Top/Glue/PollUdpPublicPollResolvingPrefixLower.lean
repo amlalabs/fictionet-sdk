@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNativeOwedOutputPrefix
 /-! # Link and IP over the clock advance, the configure and the acquisition switch -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open FictionetSpec.Ip.Host IpLayerTop Machines Machines.Calls
 
 set_option autoImplicit false
@@ -14,10 +15,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {E : Type} {linkBase : lm.State} {mtu : U32}
+variable {im : IpMemory} {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {ipCfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm R MB pack.Rel₁}
+variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws lm im pack.Rel₁}
 
 /-- The clock a layer is called with grows with the stack's. -/
 private theorem callNow_mono {a b : U64} (le : a.val ≤ b.val) :
@@ -30,11 +31,11 @@ private theorem callTime_mono {a b : U64} (le : a.val ≤ b.val) : callTime a �
   unfold callTime; omega
 
 /-- The poll's clock advance leaves both lower histories as they are. -/
-theorem ColdWildcardLowerAt.advance_time {before timed : ifaceOn! lm R MB} {timestamp eff : time.Instant}
+theorem ColdWildcardLowerAt.advance_time {before timed : ifaceOn! lm im} {timestamp eff : time.Instant}
     {target : U64} {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor before.stack target ll lh il ih)
     (ready : LowerStackReady before.stack)
-    (advance : iface.InterfaceOf.advance_time lm.mem before timestamp = ok (eff, timed)) :
+    (advance : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed)) :
     ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor timed.stack target ll lh il ih := by
   have stack := iface_advance_time_stack advance
   have mono := (advance_time_keeps_ready advance ready).2.1
@@ -51,11 +52,11 @@ theorem ColdWildcardLowerAt.advance_time {before timed : ifaceOn! lm R MB} {time
       exact aligned.clock.trans (callTime_mono mono)
 
 /-- The switch that lets IP take an IPv4 address changes IP only. -/
-theorem ColdWildcardLowerAt.acquiring {before after : stackOn! lm R MB} {active : Bool} {target : U64}
+theorem ColdWildcardLowerAt.acquiring {before after : stackOn! lm im} {active : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor before target ll lh il ih)
     (valid : StackUdpSourcesValid before)
-    (run : Stack.set_acquiring4 lm.mem before active = ok after) :
+    (run : Stack.set_acquiring4 lm.mem im.mem before active = ok after) :
     StackUdpSourcesValid after ∧ ∃ ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor after target
       ll lh (il ++ ie) (ih ++ ihe) ∧ IpEvDeltaNoUnit ihe := by
   rcases live with staged | aligned

@@ -4,6 +4,7 @@ import StackProofs.Top.Driven.States
 /-! # The time of what a direct call of the stack adds to Link's log -/
 
 open Aeneas Aeneas.Std fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -11,11 +12,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {s : stackOn! lm R MB}
+variable {im : IpMemory} {s : stackOn! lm im}
 
 /-- On Ethernet the clock of the stack. On bare IP Link's own, which the call does not move and which may be
 behind the stack's. -/
-def linkCallClock (s : stackOn! lm R MB) : U64 :=
+def linkCallClock (s : stackOn! lm im) : U64 :=
   match s.link.medium with
   | .Ip => s.link.now
   | .Ethernet => s.last_now

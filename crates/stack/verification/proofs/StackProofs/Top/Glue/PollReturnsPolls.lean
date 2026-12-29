@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {b : PublicBase p} {Holds : p.D → Prop}
 
 private theorem PollLive.is_ip {s : p.State} (entered : PollEntered b s) :
-    Stack.is_ip_medium p.link.mem s.ifaceState.stack = ok (isIpMediumBool b.medium) := by
+    Stack.is_ip_medium p.link.mem p.ip.mem s.ifaceState.stack = ok (isIpMediumBool b.medium) := by
   obtain ⟨m, base, reached⟩ := entered
   rw [(stack_is_ip_medium_spec s.ifaceState.stack).1, ← base, ← reached.lower.medium]
 
@@ -28,7 +28,7 @@ private theorem PollLive.is_ip {s : p.State} (entered : PollEntered b s) :
 theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises p)
     (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (received empty : Bool)
     {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out,
-      iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets
+      iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets
         received empty = ok (answer, EgressState.toTuple out) := by
   obtain ⟨m, base, reached, synced⟩ := live
   obtain ⟨changed, mid, loop, _, stands⟩ := InEgress.loop steps sends premises now empty received
@@ -41,10 +41,10 @@ theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises
 
 private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : PollPremises p)
     (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
-    (holds : Holds s.dev) : ∃ answer out, iface.egress.InterfaceOf.ready_egress acquiring p.link.mem p.driver p.tcp p.udp s.ifaceState now
+    (holds : Holds s.dev) : ∃ answer out, iface.egress.InterfaceOf.ready_egress acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now
       s.dev s.sockets = ok (answer, EgressState.toTuple out) := by
   obtain ⟨set, first, live⟩ : ∃ set, (if acquiring then do
-        let (_, set) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.tcp p.udp s.ifaceState s.sockets
+        let (_, set) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets
         ok set
       else ok s.sockets) = ok set ∧ PollLive b (s.withSockets set) := by
     cases acquiring with
@@ -68,7 +68,7 @@ theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} 
     (steps : TransportSteps p) (premises : PollPremises p) (sends : DeviceSends p.driver Holds m.base.frameMost)
     (holds : Holds before.dev) (timestamp : time.Instant) : (PublicAsk.pollEgress timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
-  change ∃ answer next, iface.egress.InterfaceOf.poll_egress p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
+  change ∃ answer next, iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
   rw [poll_egress_eq]
   simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
@@ -113,11 +113,11 @@ variable {waiting : p.D → Nat}
 private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : PollPremises p)
     (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out, (do
-        let (_, i, set) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets
-        let (received, i, d, set) ← iface.ingress.InterfaceOf.receive_frames (isIpMediumBool b.medium) false p.link.mem p.driver p.tcp p.udp
+        let (_, i, set) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets
+        let (received, i, d, set) ← iface.ingress.InterfaceOf.receive_frames (isIpMediumBool b.medium) false p.link.mem p.ip.mem p.driver p.tcp p.udp
           i now s.dev set
-        let (empty, i, set) ← iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp i set
-        iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.link.mem p.driver p.tcp p.udp i now d set received empty) =
+        let (empty, i, set) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp i set
+        iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp i now d set received empty) =
       ok (answer, EgressState.toTuple out) := by
   obtain ⟨_, _, _, pull0, live⟩ := live.pull_phase premises
   obtain ⟨got, mid, frames, live, holds⟩ := live.receive_loop device premises now _ false (fun _ => rfl) holds false
@@ -133,7 +133,7 @@ private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : Pol
 private theorem PollEntered.acquisition (steps : TransportSteps p) (premises : PollPremises p)
     (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     {s : p.State} (entered : PollEntered b s) (holds : Holds s.dev) : ∃ answer out,
-      iface.InterfaceOf.acquisition_poll p.link.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      iface.InterfaceOf.acquisition_poll p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (answer, EgressState.toTuple out) := by
   obtain ⟨_, first, prepares, live⟩ := entered.prepare premises
   obtain ⟨_, i₁, set₁, pull, live⟩ := live.pull_phase premises
@@ -156,9 +156,9 @@ theorem PublicReached.poll_returns {before : p.State} {m : PublicModel p} (reach
     (sends : DeviceSends p.driver Holds m.base.frameMost) (holds : Holds before.dev) (timestamp : time.Instant) :
     (PublicAsk.poll timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
-  change ∃ answer next, iface.InterfaceOf.poll p.link.mem p.driver p.tcp p.udp before.ifaceState timestamp
+  change ∃ answer next, iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
-  have whole : ∃ answer next, iface.InterfaceOf.poll_medium (isIpMediumBool m.base.medium) p.link.mem p.driver p.tcp p.udp before.ifaceState
+  have whole : ∃ answer next, iface.InterfaceOf.poll_medium (isIpMediumBool m.base.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState
       timestamp before.dev before.sockets = ok (answer, EgressState.toTuple next) := by
     rw [poll_medium_dispatch _ _ _ _ _ _ _ _ _ _ _ clock configured]
     split

@@ -9,6 +9,7 @@ The clock, the sync of the sockets, the records the link owes and the pull of th
 transports keep a room that stands: they change no send buffer and no poll count. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws)
 
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -65,16 +66,16 @@ theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : Sl
   have kept := socketSet_pull_tcp_frame laws law slot first
   rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact kept
 
-theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm R MB}
-    {before after : Socks} (run : iface.InterfaceOf.sync_sockets_slow lm.mem tcp udp s before = ok after) :
+theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm im}
+    {before after : Socks} (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s before = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   have last := socketSet_unblocked_frame (udp := udp) laws slot sync.unblocked
   refine TcpSlotFrame.trans ?_ last
   exact .of_host (.of_rows rfl) rfl rfl id id
 
-theorem sync_sockets_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm R MB}
-    {before after : Socks} (run : iface.InterfaceOf.sync_sockets lm.mem tcp udp s before = ok after) :
+theorem sync_sockets_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm im}
+    {before after : Socks} (run : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp s before = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   unfold iface.InterfaceOf.sync_sockets at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -92,9 +93,9 @@ theorem refresh_ipv4_bootstrap_tcp {before after : Socks} {active : Bool}
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
   rfl
 
-theorem prepare_sockets_bootstrap_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm R MB}
+theorem prepare_sockets_bootstrap_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : ifaceOn! lm im}
     {before after : Socks} {active : Bool}
-    (run : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem tcp udp s before = ok (active, after)) :
+    (run : iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp s before = ok (active, after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   unfold iface.InterfaceOf.prepare_sockets_bootstrap at run
   simp only [StackEffect.config_gen_eq] at run
@@ -106,11 +107,11 @@ theorem prepare_sockets_bootstrap_frame (laws : TcpStorageLaws TcpMem) (slot : U
   | false => obtain rfl := Library.ok_inj synced; exact .refl slot _
   | true => exact sync_sockets_slow_frame laws slot synced
 
-theorem drain_link_up_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {st st' : stackOn! lm R MB}
-    {before after : Socks} (run : Stack.drain_link_up lm.mem (socketUpper tcp udp) st before = ok (st', after)) :
+theorem drain_link_up_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {st st' : stackOn! lm im}
+    {before after : Socks} (run : Stack.drain_link_up lm.mem im.mem (socketUpper tcp udp) st before = ok (st', after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
   have drained : ∀ {start ip out tick} {b : Socks},
-      StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) (socketUpper tcp udp) tick start ip b out →
+      StackEffect.DrainRun (lm := lm) (im := im) (socketUpper tcp udp) tick start ip b out →
       TcpSlotFrame tcp slot b.tcp out.2.2.tcp := by
     intro start ip out tick b drain
     induction drain with
@@ -129,11 +130,11 @@ theorem drain_link_up_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {st st
     (link, ip, after)).1 loop)
 
 theorem pull_phase_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
-    {s s' : ifaceOn! lm R MB} {before after : Socks} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase lm.mem tcp udp s before = ok (quiet, s', after)) :
+    {s s' : ifaceOn! lm im} {before after : Socks} {quiet : Bool}
+    (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s before = ok (quiet, s', after)) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  have maintained : ∀ {changed} {st : stackOn! lm R MB} {mid : Socks},
-      Stack.poll_maintenance_now lm.mem (socketUpper tcp udp) s.stack before = ok (changed, st, mid) →
+  have maintained : ∀ {changed} {st : stackOn! lm im} {mid : Socks},
+      Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) s.stack before = ok (changed, st, mid) →
       TcpSlotFrame tcp slot before.tcp mid.tcp := by
     intro changed st mid ran
     rw [poll_maintenance_now_eq] at ran

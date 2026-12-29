@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardManySyncReturn
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open fictionet_interface_packets
 open UdpLayerSim UdpLayerRfc Machines.Storage
 open StackEffect.StorageSliceVec
@@ -22,13 +23,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 variable {E : Type} {linkBase : lm.State} {mtu : U32}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
 
 private theorem native_ip_failure_read
-    {before after : StackDriven.IpState R MB} {now : U64} {failure : Option U128}
+    {before after : StackDriven.IpState im} {now : U64} {failure : Option U128}
     {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor before il ih)
     (clock : before.host.now.val ≤ callTime now)
@@ -36,19 +37,19 @@ private theorem native_ip_failure_read
     IpNativeUnifiedRel cfg e4 g4 g6 six ctor after il
       (ih ++ failure.toList.map (fun token => .failedUp token.val)) ∧
     after.host.now.val ≤ callTime now := by
-  have read := IpEffect.ip_take_failed_v6_effect (ipMem R MB) before
+  have read := IpEffect.ip_take_failed_v6_effect (ipMem im) before
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans run))
   obtain ⟨_, _, ran, next⟩ := ipNativeUnifiedBoundaryWitness.takeFailedV6 live
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans read))
   exact ⟨next, clock⟩
 
 private theorem native_ip_drained_notice
-    {before after : StackDriven.IpState R MB} {now : U64} {packet : ToIp (Slice U8)}
+    {before after : StackDriven.IpState im} {now : U64} {packet : ToIp (Slice U8)}
     {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor before il ih)
     (ipMtu : cfg.mtu.val = mtu.val) (clock : before.host.now.val ≤ callTime now)
     (admission : linkSixNoticeMtuOk mtu packet)
-    (run : deliver_link_up_notice before now packet = ok (true, after)) :
+    (run : deliver_link_up_notice im.mem before now packet = ok (true, after)) :
     ∃ ie ihe, IpNativeUnifiedRel cfg e4 g4 g6 six ctor after (il ++ ie) (ih ++ ihe) ∧
       after.host.now.val ≤ callTime now ∧ IpEvDeltaNoUnit ihe := by
   have arrived := deliver_link_up_notice_true_to_arrive run
@@ -66,14 +67,14 @@ private theorem native_ip_drained_notice
 IP's clock admission. Reading a failed token records it only when native
 IP returns one. -/
 theorem ColdWildcardIngressLower.drain_link_up_device_frames_ip_delta
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm R MB}
+    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im}
     {pack : LinkBundlePack linkBase mtu E}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start ll lh il ih)
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
       (evidenceOk (some (linkSixNoticeMtuOk mtu))))
     (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem upper start before = ok (final, after)) :
+    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
     ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
         final (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
   unfold Stack.drain_link_up at run
@@ -81,8 +82,8 @@ theorem ColdWildcardIngressLower.drain_link_up_device_frames_ip_delta
   obtain ⟨_, settled, run⟩ := Library.bind_ok_inv run
   obtain rfl := (Library.ok_pair_inj run).1
   have native := (drain_link_up_loop_iff upper start.link start.ip before start.last_now (link, ip, sockets)).mp lower
-  have fold : ∀ {link : lm.State} {ip : DrainIp R MB} {sockets : S}
-      {result : lm.State × DrainIp R MB × S}, DrainRun upper start.last_now link ip sockets result →
+  have fold : ∀ {link : lm.State} {ip : DrainIp im} {sockets : S}
+      {result : lm.State × DrainIp im × S}, DrainRun upper start.last_now link ip sockets result →
       ∀ {ll : List E} {lh il ih}, pack.Rel₁ link ll lh → IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip il ih →
         ip.host.now.val ≤ callTime start.last_now →
       ∃ le lhe ie ihe, pack.Rel₁ result.1 (ll ++ le) (lh ++ lhe) ∧
@@ -123,10 +124,10 @@ theorem ColdWildcardIngressLower.drain_link_up_device_frames_ip_delta
 
 /-- A native cache synchronization reads only its reached lower layers. -/
 theorem ColdWildcardIngressLower.sync6
-    {start final : stackOn! lm R MB} {changed : Bool} {pack : LinkBundlePack linkBase mtu E}
+    {start final : stackOn! lm im} {changed : Bool} {pack : LinkBundlePack linkBase mtu E}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start ll lh il ih)
-    (run : Stack.sync6 lm.mem start = ok (changed, final)) :
+    (run : Stack.sync6 lm.mem im.mem start = ok (changed, final)) :
     ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor final ll lh il ih := by
   rw [StackGlue.sync6_readback_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

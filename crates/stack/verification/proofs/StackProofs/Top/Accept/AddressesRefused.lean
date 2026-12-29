@@ -64,7 +64,7 @@ theorem addressesRefused {s : Settings} {before after : p.State} (call : PublicC
         omega
   · cases no
   · obtain ⟨stack, configured, -⟩ := StackEffect.iface_configure_context configured
-    have configured : Stack.configure p.link.mem before.ifaceState.stack v4 n4 v6 n6 routing = ok (false, stack) := configured
+    have configured : Stack.configure p.link.mem p.ip.mem before.ifaceState.stack v4 n4 v6 n6 routing = ok (false, stack) := configured
     obtain ⟨four, six⟩ := split_takes split
     have taken := given_list listed
     rcases native_configure_refused configured with ⟨c, inside, no⟩ | ⟨c, inside, no⟩

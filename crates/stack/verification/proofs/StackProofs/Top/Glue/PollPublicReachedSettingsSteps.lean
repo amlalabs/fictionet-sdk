@@ -11,6 +11,7 @@ interface, time and device, so nothing is asked of those. A fact a
 `TcpSettingsFrame` carries holds after any sequence once `set_options` keeps it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
 
 set_option autoImplicit false
@@ -29,9 +30,9 @@ inductive TcpSocketsStep (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpSo
   | listen {after handle endpoint answer}
       (ran : sockets.tcp_calls.TcpSockets.listen tcp before handle endpoint = ok (answer, after)) :
       TcpSocketsStep tcp before after
-  | connect {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {after handle} {i i' : ifaceOn! lm R MB}
+  | connect {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {after handle} {i i' : ifaceOn! lm im}
       {peer endpoint answer}
-      (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem before handle i peer endpoint = ok (answer, after, i')) :
+      (ran : sockets.tcp_calls.TcpSockets.connect tcp lm.mem im.mem before handle i peer endpoint = ok (answer, after, i')) :
       TcpSocketsStep tcp before after
   | set_options {after handle options answer}
       (ran : sockets.tcp.TcpSockets.set_options tcp before handle options = ok (answer, after)) :
@@ -88,25 +89,25 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   /-- The neighbour call: the transports are told that they may send. -/
   | unblocked {after : Socks} (ran : (socketUpper tcp udp).unblocked before = ok after) :
       SocketSetStep tcp udp before after
-  | sync_sockets {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {s : ifaceOn! lm R MB} {after : Socks}
-      (ran : iface.InterfaceOf.sync_sockets lm.mem tcp udp s before = ok after) : SocketSetStep tcp udp before after
-  | poll {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
+  | sync_sockets {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {s : ifaceOn! lm im} {after : Socks}
+      (ran : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp s before = ok after) : SocketSetStep tcp udp before after
+  | poll {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollResult}
-      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.InterfaceOf.poll lm.mem driver tcp udp s timestamp dev before = ok (answer, out.toTuple)) :
+      {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp s timestamp dev before = ok (answer, out.toTuple)) :
       SocketSetStep tcp udp before out.sockets
-  | poll_ingress_single {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
+  | poll_ingress_single {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem driver tcp udp s timestamp dev before =
+      {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
-  | poll_egress {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {D : Type} {driver : device.Device D} {s : ifaceOn! lm R MB} {dev : D}
+  | poll_egress {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
       {timestamp : time.Instant} {answer : iface.PollResult}
-      {out : EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr}
-      (ran : iface.egress.InterfaceOf.poll_egress lm.mem driver tcp udp s timestamp dev before =
+      {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
+      (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
-  | tell_ip_addrs {lm : _root_.Link.Calls.LinkMemory} {R MB : Usize} {s next : ifaceOn! lm R MB} {after : Socks}
-      (ran : iface.InterfaceOf.tell_ip_addrs lm.mem tcp udp s before = ok (next, after)) :
+  | tell_ip_addrs {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {s next : ifaceOn! lm im} {after : Socks}
+      (ran : iface.InterfaceOf.tell_ip_addrs lm.mem im.mem tcp udp s before = ok (next, after)) :
       SocketSetStep tcp udp before after
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -167,10 +168,10 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | untouched same => rw [same]; exact start
   | unblocked ran => exact frame.entry.polled.phase.unblocked ran start
   | sync_sockets ran => exact frame.entry.polled.phase.sync_sockets ran start
-  | @poll _ _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.poll (start := ⟨s, dev, before⟩) ran start
-  | @poll_ingress_single _ _ _ _ _ s dev _ _ _ ran =>
+  | @poll _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.poll (start := ⟨s, dev, before⟩) ran start
+  | @poll_ingress_single _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.phase.poll_ingress_single frame.entry.polled.finish_poll (start := ⟨s, dev, before⟩) ran start
-  | @poll_egress _ _ _ _ _ s dev _ _ _ ran =>
+  | @poll_egress _ _ _ _ s dev _ _ _ ran =>
     exact frame.entry.polled.poll_egress (start := ⟨s, dev, before⟩) ran start
   | tell_ip_addrs ran => exact frame.entry.polled.phase.tell_ip_addrs ran start
 

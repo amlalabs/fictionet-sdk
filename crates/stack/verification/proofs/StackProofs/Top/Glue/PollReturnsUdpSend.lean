@@ -17,6 +17,7 @@ queue cannot hold has no place, and the call answers so. A place that the queue 
 storage. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open UdpLayerSim Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -96,9 +97,9 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 /-- `ends_now` returns where the path's size, the source check and the search for a way do. -/
 private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) (table : UdpSocks)
     (slot : Usize) (mode : fictionet_interface_datagrams.DfMode) (to_ : sockets.udp.UdpTo) (len : Usize)
-    {RS MS : Std.Usize} {st : stackOn! lm RS MS} (path : ∃ mtu, Stack.path_mtu lm.mem st to_.remote.address = ok mtu)
-    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem st loc = ok u)
-    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem st loc remote = ok reaches)
+    {im : IpMemory} {st : stackOn! lm im} (path : ∃ mtu, Stack.path_mtu lm.mem im.mem st to_.remote.address = ok mtu)
+    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem im.mem st loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem im.mem st loc remote = ok reaches)
     (configured : st.ip.host.six.len.val ≤ 8) :
     ∃ answer, UdpEndsNow udp table st slot mode to_ len answer := by
   obtain ⟨limits, limitsAt⟩ := limits_to_returns mode path
@@ -125,16 +126,16 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
       | false => exact ⟨_, .source read found judged⟩
       | true => exact ⟨_, .taken read found judged⟩
 
-theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+theorem udpSockets_send_slice_returns {im : IpMemory} (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {table : UdpSocks} (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle) (data : Slice U8)
-    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
-    (path : ∃ mtu, Stack.path_mtu lm.mem i.stack to_.remote.address = ok mtu)
-    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
-    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
+    (to_ : sockets.udp.UdpTo) (i : ifaceOn! lm im)
+    (path : ∃ mtu, Stack.path_mtu lm.mem im.mem i.stack to_.remote.address = ok mtu)
+    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem im.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem im.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
-    ∃ answer, sockets.udp_calls.UdpSockets.send_slice udp lm.mem table i handle data to_ = ok answer := by
+    ∃ answer, sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem table i handle data to_ = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
   · exact ⟨_, udpSockets_send_slice_of_stale refused⟩
   obtain ⟨entries, _, readEs, mutEs, _⟩ := entriesLaw table.entries
@@ -156,16 +157,16 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
         to_.remote.address to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
       exact ⟨_, udpSockets_send_slice_of_push named mutEs here (.taken read found goes) mutRow ran⟩
 
-theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+theorem udpSockets_send_room_returns {im : IpMemory} (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {table : UdpSocks} (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle) (len : Usize)
-    (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
-    (path : ∃ mtu, Stack.path_mtu lm.mem i.stack to_.remote.address = ok mtu)
-    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
-    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
+    (to_ : sockets.udp.UdpTo) (i : ifaceOn! lm im)
+    (path : ∃ mtu, Stack.path_mtu lm.mem im.mem i.stack to_.remote.address = ok mtu)
+    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem im.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem im.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
-    ∃ answer, sockets.udp_calls.UdpSockets.send_room udp lm.mem table i handle len to_ = ok answer := by
+    ∃ answer, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem table i handle len to_ = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
   · obtain ⟨_, run, _⟩ := udpSockets_send_room_of_stale (i := i) (len := len) (to_ := to_) refused
     exact ⟨_, run⟩
@@ -191,16 +192,16 @@ theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_lay
         obtain ⟨_, _, run⟩ := udpSockets_send_room_of_fits storage entriesLaw read view selected found goes placed
         exact ⟨_, run⟩
 
-theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+theorem udpSockets_send_written_returns {im : IpMemory} (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {table : UdpSocks} (queues : UdpQueuesRead udp table) (handle : sockets.UdpHandle)
-    {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
-    (path : ∀ remote, ∃ mtu, Stack.path_mtu lm.mem i.stack remote = ok mtu)
-    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
-    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
+    (i : ifaceOn! lm im)
+    (path : ∀ remote, ∃ mtu, Stack.path_mtu lm.mem im.mem i.stack remote = ok mtu)
+    (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem im.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem im.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
-    ∃ answer, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok answer := by
+    ∃ answer, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
   · exact ⟨_, udpSockets_send_written_of_stale refused⟩
   obtain ⟨entries, _, readEs, _, _⟩ := entriesLaw table.entries

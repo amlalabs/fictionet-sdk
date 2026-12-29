@@ -15,6 +15,7 @@ A call that ends no lookup and starts no wait keeps this (`PutOffWaits.link`, `P
 takes and a notice end what waits. Here are the frames, the pulls and the turns of the transports. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop IpLayerTop
 open StackEffect.Tx (ipMem)
 
@@ -24,10 +25,10 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {medium : fictionet_layer_link.Medium} {l l' : lm.State} {i i' : StackEffect.StackIp R MB}
+variable {im : IpMemory} {medium : fictionet_layer_link.Medium} {l l' : lm.State} {i i' : StackEffect.StackIp im}
 
 /-- `off`: a lookup is put off. IP hears of it when the lookups have their turn, and until then Link need not know of the hop. -/
-structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : lm.State) (ip : StackEffect.StackIp R MB)
+structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : lm.State) (ip : StackEffect.StackIp im)
     (off : Prop := False) : Prop where
   named : ¬ PutOffUnnamed ip
   ethernet : ∀ {t hop}, PutOff ip t hop → medium = .Ethernet
@@ -43,10 +44,10 @@ structure PutOffWaits (medium : fictionet_layer_link.Medium) (link : lm.State) (
     Unresolved6 link (core.num.U128.from_be_bytes hop)
 
 /-- IP's calls outside a configuration keep what a call that starts no wait keeps, where it holds once IP waits for nothing. -/
-theorem putOffKeeper {P : StackEffect.StackIp R MB → Prop} (keeps : ∀ {i i'}, PutOffKept i i' → P i → P i')
+theorem putOffKeeper {P : StackEffect.StackIp im → Prop} (keeps : ∀ {i i'}, PutOffKept i i' → P i → P i')
     (idle : ∀ {i}, NoWait i → P i) : IpKeeper P where
   arrive ran := keeps (.arrive StackDriven.ipMem_laws ran)
-  unblocked ran _ := idle (unblocked_no_wait (mem := ipMem R MB) ran)
+  unblocked ran _ := idle (unblocked_no_wait (mem := ipMem im) ran)
   lower_progress ran := keeps (.lower_progress ran)
   set_acquiring4 ran := keeps (.set_acquiring4 ran)
   emit ran := keeps (.emit ran)
@@ -58,11 +59,11 @@ theorem putOffKeeper {P : StackEffect.StackIp R MB → Prop} (keeps : ∀ {i i'}
   path_too_big ran := keeps (.path_too_big ran)
   refused ran := keeps (.refused ran)
   release ran := keeps (.release ran)
-  take_failed_v6 ran := keeps (.take_failed_v6 (mem := ipMem R MB) ran)
+  take_failed_v6 ran := keeps (.take_failed_v6 (mem := ipMem im) ran)
   path_mtu_clock _ := keeps (.host _)
 
 /-- `PutOffWaits` on the stack in a poll. -/
-abbrev PutOffHeld (medium : fictionet_layer_link.Medium) (s : stackOn! lm R MB) : Prop :=
+abbrev PutOffHeld (medium : fictionet_layer_link.Medium) (s : stackOn! lm im) : Prop :=
   PutOffWaits medium s.link s.ip (s.lookups = .PutOff)
 
 namespace PutOffWaits
@@ -97,8 +98,8 @@ theorem idle (nothing : NoWait i) : PutOffWaits medium l i off :=
     fun _ _ _ _ put => (none_ put).elim, (none_ · |>.elim)⟩
 
 /-- IP waits for nothing once Link took a frame. -/
-theorem unblocked (ran : (StackDriven.Prepare.ipTakes R MB).LayerInst.unblocked i = ok i') : PutOffWaits medium l i' off :=
-  .idle (unblocked_no_wait (mem := ipMem R MB) ran)
+theorem unblocked (ran : (StackDriven.Prepare.ipTakes im).LayerInst.unblocked i = ok i') : PutOffWaits medium l i' off :=
+  .idle (unblocked_no_wait (mem := ipMem im) ran)
 
 /-- A call that ends every wait without a time. -/
 theorem timed (held : PutOffWaits medium l i off) (kept : PutOffKept i i')
@@ -119,14 +120,14 @@ theorem timed (held : PutOffWaits medium l i off) (kept : PutOffKept i i')
 /-- A notice that Link hands up ends a wait without a time. -/
 theorem notice (held : PutOffWaits medium l i off) {now : U64} {notice answer}
     (pulled : lm.takes.pull l now = ok (.Up notice, l'))
-    (ran : (StackDriven.Prepare.ipTakes R MB).arrive i now notice = ok (answer, i')) : PutOffWaits medium l' i' off :=
+    (ran : (StackDriven.Prepare.ipTakes im).arrive i now notice = ok (answer, i')) : PutOffWaits medium l' i' off :=
   held.timed (.arrive StackDriven.ipMem_laws ran)
     (notice_put_off StackDriven.ipMem_laws (pull_no_packet pulled) ran) (·.pull pulled) (fun {hop _} put waits =>
       (waits.pull pulled).resolve_right fun ⟨_, is, failed⟩ => by
         subst is
         exact unreachable_put_off ran (failed ▸ put)) (.pull pulled)
 
-theorem ipKeeper : IpKeeper (R := R) (MB := MB) (PutOffWaits medium l · off) := putOffKeeper (fun kept held => held.ip kept) .idle
+theorem ipKeeper : IpKeeper (im := im) (PutOffWaits medium l · off) := putOffKeeper (fun kept held => held.ip kept) .idle
 
 theorem linkKeeps : LinkSendKeeps (lm := lm) fun _ link => PutOffWaits medium link i off where
   send_to held ran := held.link (.send_to ran)
@@ -135,10 +136,10 @@ theorem linkKeeps : LinkSendKeeps (lm := lm) fun _ link => PutOffWaits medium li
 
 section Upper
 
-variable {V : Type} {upper : Upper V} {a b : stackOn! lm R MB} {u u' : V}
+variable {V : Type} {upper : Upper V} {a b : stackOn! lm im} {u u' : V}
 
 theorem deliver_frame {octets} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.deliver_frame lm.mem upper a u octets = ok (b, u')) : PutOffWaits medium b.link b.ip off := by
+    (ran : Stack.deliver_frame lm.mem im.mem upper a u octets = ok (b, u')) : PutOffWaits medium b.link b.ip off := by
   obtain ⟨answer, arrived, _, took⟩ := deliver_frame_link ran
   by_cases done : answer = .Done
   · exact .unblocked (took done)
@@ -146,8 +147,8 @@ theorem deliver_frame {octets} (held : PutOffWaits medium a.link a.ip off)
       (.arrive arrived done)
 
 theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.poll_maintenance_now lm.mem upper a u = ok (changed, b, u')) : PutOffWaits medium b.link b.ip off := by
-  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (lm := lm) (R := R) (MB := MB) upper now l i w r →
+    (ran : Stack.poll_maintenance_now lm.mem im.mem upper a u = ok (changed, b, u')) : PutOffWaits medium b.link b.ip off := by
+  have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (lm := lm) (im := im) upper now l i w r →
       PutOffWaits medium l i off → PutOffWaits medium r.1 r.2.1 off := by
     intro l i w r now run
     induction run with
@@ -155,7 +156,7 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip off)
     | taken pulled => exact (LinkLayerTop.pull_ne_taken _ _ _ pulled).elim
     | up pulled told read _ _ _ ih =>
       exact fun held => ih ((held.notice pulled (deliver_link_up_notice_true_to_arrive told)).ip
-        (.take_failed_v6 (mem := ipMem R MB) read))
+        (.take_failed_v6 (mem := ipMem im) read))
   obtain ⟨_, _, _, pulled, link, ip, _⟩ := maintenance_now_pulls ran
   rw [link, ip]
   rcases pull_drains pulled with ⟨_, drained⟩ | ⟨rfl, -⟩
@@ -163,7 +164,7 @@ theorem maintenance {changed} (held : PutOffWaits medium a.link a.ip off)
   · exact held
 
 theorem set_acquiring4 {active : Bool} (held : PutOffWaits medium a.link a.ip off)
-    (ran : Stack.set_acquiring4 lm.mem a active = ok b) : PutOffWaits medium b.link b.ip off := by
+    (ran : Stack.set_acquiring4 lm.mem im.mem a active = ok b) : PutOffWaits medium b.link b.ip off := by
   rw [acquiring_link ran]
   exact set_acquiring4_keeps_ip_property ipKeeper.toIpQuietKeeper ran held
 

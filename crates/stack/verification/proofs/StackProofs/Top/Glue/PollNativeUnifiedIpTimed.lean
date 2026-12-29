@@ -13,6 +13,7 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 between IP and its rules. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -26,7 +27,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem latest_all_some_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
@@ -52,12 +53,12 @@ theorem IpNativeUnifiedAt.timed_tail
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    {now : U64} {s3 : StackDriven.IpState R MB} {st2 : IpEvolvedState} {E : List IpNativeRoutedEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {now : U64} {s3 : StackDriven.IpState im} {st2 : IpEvolvedState} {E : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now)
     (fitted : SameFitted s s3)
-    (ready : Readied (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st E s3 st2) :
+    (ready : Readied (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st E s3 st2) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es st_fin,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧

@@ -8,6 +8,7 @@ it had and stays in its family, and an IPv6 one goes to the first hop of its pat
 static IPv6 route is installed. `any_ip` may be on or off. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core.addresses (Address)
 open fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerV6 IpLayerReroute IpLayerDropTo
@@ -106,19 +107,19 @@ theorem native_recheck6_kept {clock : U64} {frame : StackBoundary.Frame} {hop : 
 
 end Decision
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
-private theorem owed6_answers {ip : StackDriven.IpState R MB} (ring) (bounds : IpLiveBounds ip)
+private theorem owed6_answers {ip : StackDriven.IpState im} (ring) (bounds : IpLiveBounds ip)
     (clock : U64) (packet : Slice U8) : ∃ answer,
-      nativeOwedPacketHop6 (StackEffect.Tx.ipMem R MB) { ip.host with icmp := ring } packet clock = ok answer :=
+      nativeOwedPacketHop6 (StackEffect.Tx.ipMem im) { ip.host with icmp := ring } packet clock = ok answer :=
   native_owed_hop6_answers _ _ ip.host.v6.to_slice ip.host.routes6.to_slice rfl
     (by simpa [Array.to_slice, Slice.length] using bounds.v6Len) rfl packet clock
 
 /-- An IPv6 message the recheck keeps is an IPv6 packet, and goes where the host sends
 its destination now. -/
-theorem native_recheck6_route {ip : StackDriven.IpState R MB} (ring)
+theorem native_recheck6_route {ip : StackDriven.IpState im} (ring)
     (bounds : IpLiveBounds ip) {clock : U64} {frame : StackBoundary.Frame} {hop : Address}
-    (kept : nativeObservedHop (StackEffect.Tx.ipMem R MB) { ip.host with icmp := ring } .V6 clock frame = some hop)
+    (kept : nativeObservedHop (StackEffect.Tx.ipMem im) { ip.host with icmp := ring } .V6 clock frame = some hop)
     (six : frame.nextHop.length ≠ 4) :
     40 ≤ frame.bytes.length ∧ v6Version frame.bytes = 6 ∧
       ∃ (destination : U128) (staticGateway : Option U128) (next : U128),
@@ -147,7 +148,7 @@ theorem native_recheck6_route {ip : StackDriven.IpState R MB} (ring)
 
 section Configuration
 
-variable {before out : stackOn! lm R MB}
+variable {before out : stackOn! lm im}
   {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {addrs6 : Array Cidr6 8#usize} {len6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 
@@ -156,9 +157,9 @@ IPv6 recheck gave it or left. -/
 private theorem rechecked_origin (stages : NativeStackConfigureStages before addrs4 len4 addrs6 len6 routing out)
     {frames : List StackBoundary.Frame} {frame : StackBoundary.Frame} (owed : frame ∈ stages.rechecked frames) :
     ∃ old ∈ frames, ∃ first last,
-      nativeObservedHop (StackEffect.Tx.ipMem R MB) stages.gw.kept .V4
+      nativeObservedHop (StackEffect.Tx.ipMem im) stages.gw.kept .V4
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now) old = some first ∧
-      nativeObservedHop (StackEffect.Tx.ipMem R MB) { out.ip.host with icmp := stages.gatewaySet.host.icmp } .V6
+      nativeObservedHop (StackEffect.Tx.ipMem im) { out.ip.host with icmp := stages.gatewaySet.host.icmp } .V6
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now) { old with nextHop := addrOf first } =
           some last ∧
       frame = { old with nextHop := addrOf last } := by

@@ -20,6 +20,7 @@ every path. And where no lookup of Link ended up to `a` since some state before 
 A frame does this, or the transports are told on the way (`Heard`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerTop
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipTakes)
@@ -30,19 +31,19 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- IP picks the next hops it picked before. -/
-abbrev HopsKept (a b : StackEffect.StackIp R MB) : Prop := Keeps IpHostView.Routed (ipMem R MB) a b
+abbrev HopsKept (a b : StackEffect.StackIp im) : Prop := Keeps IpHostView.Routed (ipMem im) a b
 
-theorem HopsKept.refl (ip : StackEffect.StackIp R MB) : HopsKept ip ip := .of_reads (fun _ => rfl) fun _ => id
+theorem HopsKept.refl (ip : StackEffect.StackIp im) : HopsKept ip ip := .of_reads (fun _ => rfl) fun _ => id
 
-theorem HopsKept.trans {a b c : StackEffect.StackIp R MB} (first : HopsKept a b) (second : HopsKept b c) : HopsKept a c :=
+theorem HopsKept.trans {a b c : StackEffect.StackIp im} (first : HopsKept a b) (second : HopsKept b c) : HopsKept a c :=
   Keeps.trans IpHostView.Routed.trans first second
 
 /-- What IP does for a send keeps its routing. -/
-private theorem routing_sends (start : StackEffect.StackIp R MB) :
-    IpSendKeeper fun ip : StackEffect.StackIp R MB => routing ip.host = routing start.host where
+private theorem routing_sends (start : StackEffect.StackIp im) :
+    IpSendKeeper fun ip : StackEffect.StackIp im => routing ip.host = routing start.host where
   lower_progress ran := (congrArg routing (lower_progress_host ran)).trans
   emit ran := (emit_keeps_routing ran).routing.trans
   unsent {_ _ now why} ran := (unsent_keeps_routing (now := now) (why := why) ran).routing.trans
@@ -65,7 +66,7 @@ private theorem settled_sends {start : lm.State} :
   wrap := LinkLayerArp.wrap_preserves LinkSettled.keeper
   pull kept ran := (kept.pull ran).1
 
-structure Untold (a b : stackOn! lm R MB) : Prop where
+structure Untold (a b : stackOn! lm im) : Prop where
   link : LookupsKept a.link b.link
   ip : HopsKept a.ip b.ip
   clock : b.last_now = a.last_now
@@ -76,9 +77,9 @@ structure Untold (a b : stackOn! lm R MB) : Prop where
 
 namespace Untold
 
-variable {a b c : stackOn! lm R MB}
+variable {a b c : stackOn! lm im}
 
-theorem refl (a : stackOn! lm R MB) : Untold a a := ⟨.refl _, .refl _, rfl, id, rfl, id⟩
+theorem refl (a : stackOn! lm im) : Untold a a := ⟨.refl _, .refl _, rfl, id, rfl, id⟩
 
 theorem trans (first : Untold a b) (second : Untold b c) : Untold a c :=
   ⟨first.link.trans second.link, first.ip.trans second.ip, second.clock.trans first.clock, second.lookups ∘ first.lookups,
@@ -95,7 +96,7 @@ theorem of_routing (link : LookupsKept a.link b.link) (ip : routing b.ip.host = 
     (settled : ∀ {start}, LinkSettled a.last_now start a.link → LinkSettled b.last_now start b.link) : Untold a b :=
   ⟨link, keeps_routed StackDriven.ipMem_laws ip, clock, lookups, congrArg (·.2.2.2.2.2.1) ip, settled⟩
 
-theorem sync6 {changed : Bool} (ran : Stack.sync6 lm.mem a = ok (changed, b)) : Untold a b := by
+theorem sync6 {changed : Bool} (ran : Stack.sync6 lm.mem im.mem a = ok (changed, b)) : Untold a b := by
   unfold Stack.sync6 at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   split at ran
@@ -105,7 +106,7 @@ theorem sync6 {changed : Bool} (ran : Stack.sync6 lm.mem a = ok (changed, b)) : 
     have same := copied_preserves_layers copied
     exact .copy same.1 same.2.1 same.2.2.2.1 same.2.2.2.2.2.1
 
-theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 lm.mem a active = ok b) : Untold a b := by
+theorem set_acquiring4 {active : Bool} (ran : Stack.set_acquiring4 lm.mem im.mem a active = ok b) : Untold a b := by
   unfold Stack.set_acquiring4 at ran
   cases medium : a.link.medium <;>
     (rw [medium] at ran
@@ -117,8 +118,8 @@ section Frame
 
 variable {V : Type} {upper : Upper V} {u u' : V}
 
-private theorem error_taken {ip ip' : StackDriven.IpState R MB} {now : U64}
-    (ran : fictionet_stack.error_taken upper ip u now = ok (ip', u')) : routing ip'.host = routing ip.host := by
+private theorem error_taken {ip ip' : StackDriven.IpState im} {now : U64}
+    (ran : fictionet_stack.error_taken upper im.mem ip u now = ok (ip', u')) : routing ip'.host = routing ip.host := by
   unfold fictionet_stack.error_taken at ran
   obtain ⟨⟨path, _⟩, -, ran⟩ := Library.bind_ok_inv ran
   cases path with
@@ -137,8 +138,8 @@ private theorem Heard.told {Kept : Prop} {last : V} (before : ReceiveUpperRun up
     Heard upper u u' Kept := ⟨u', .inr ⟨last, before, told⟩, .same⟩
 
 /-- A packet that IP does not refuse. -/
-private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
-    (ran : deliver_ip_packet upper ip u now packet = ok (none, ip', u')) : Heard upper u u' (routing ip'.host = routing ip.host) := by
+private theorem packet {ip ip' : StackDriven.IpState im} {now : U64} {packet}
+    (ran : deliver_ip_packet upper im.mem ip u now packet = ok (none, ip', u')) : Heard upper u u' (routing ip'.host = routing ip.host) := by
   have whole := ran
   unfold deliver_ip_packet at ran
   obtain ⟨told, first, ran⟩ := StackEffect.RouteTold.of_run ran
@@ -181,12 +182,12 @@ private theorem packet {ip ip' : StackDriven.IpState R MB} {now : U64} {packet}
       exact (error_taken error).trans second
 
 /-- **A frame**, whatever it is. -/
-theorem deliver_frame {octets} (ran : Stack.deliver_frame lm.mem upper a u octets = ok (b, u')) : Heard upper u u' (Untold a b) := by
+theorem deliver_frame {octets} (ran : Stack.deliver_frame lm.mem im.mem upper a u octets = ok (b, u')) : Heard upper u u' (Untold a b) := by
   have clock := (deliver_frame_keeps_fields upper ran).1
   have lookups : LookupsStayPutOff a b := (deliver_frame_keeps_config_gen upper ran).2.trans
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, linked⟩, arrived, ran⟩ := Library.bind_ok_inv ran
-  have heard {ip' : StackDriven.IpState R MB} (more : arrival ≠ .Done) (link : b.link = linked) (ip : b.ip = ip')
+  have heard {ip' : StackDriven.IpState im} (more : arrival ≠ .Done) (link : b.link = linked) (ip : b.ip = ip')
       (kept : routing ip'.host = routing a.ip.host) : Untold a b := by
     subst link ip
     exact .of_routing (.arrive arrived more) kept clock lookups fun held =>
@@ -234,7 +235,7 @@ private theorem linkKeeper (start : lm.State) : LinkSendKeeps fun _ => LookupsKe
   wrap_resolved kept ran := kept.trans (.wrap_resolved ran)
 
 /-- IP ends its reassemblies. -/
-theorem expire {ip} (ran : fictionet_layer_ip.Ip.expire (ipMem R MB) a.ip a.last_now = ok ip) : Untold a { a with ip } :=
+theorem expire {ip} (ran : fictionet_layer_ip.Ip.expire (ipMem im) a.ip a.last_now = ok ip) : Untold a { a with ip } :=
   .of_routing (.refl _) (expire_keeps_routing ran).routing rfl id id
 
 section Egress
@@ -243,18 +244,18 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- A step of a transport asks Link and IP to send, and starts lookups. -/
-theorem tcp_step {s s' : ifaceOn! lm R MB} {dev dev' : D} {isIp : Bool}
+theorem tcp_step {s s' : ifaceOn! lm im} {dev dev' : D} {isIp : Bool}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went} (ready : LowerStackReady s.stack)
-    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     Untold s.stack s'.stack :=
   .of_routing (tcp_step_keeps_link (linkKeeper _) ran (.refl _))
     ((tcp_step_keeps_ip_property (routing_sends _) isIp driver tcp udp ran).1 rfl)
     (tcp_step_keeps_ready isIp driver tcp udp ran ready).2.2 (tcp_step_lookups_left ran).put_off
     (tcp_step_keeps_link settled_sends.toLinkSendKeeps ran)
 
-theorem udp_step {s s' : ifaceOn! lm R MB} {dev dev' : D} {isIp : Bool}
+theorem udp_step {s s' : ifaceOn! lm im} {dev dev' : D} {isIp : Bool}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went} (ready : LowerStackReady s.stack)
-    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     Untold s.stack s'.stack :=
   .of_routing (udp_step_keeps_link (linkKeeper _) ran (.refl _))
     ((udp_step_keeps_ip_property (routing_sends _) isIp driver tcp udp ran).1 rfl)
@@ -264,9 +265,9 @@ theorem udp_step {s s' : ifaceOn! lm R MB} {dev dev' : D} {isIp : Bool}
 end Egress
 
 /-- A step below the transports sends for Link or IP. -/
-theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.R p.MB} {now : time.Instant}
+theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : time.Instant}
     {dev dev' : p.D} {went : iface.Went} (reached : PublicLowerReached p i m)
-    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.driver i.stack now dev = ok (went, stack, dev')) :
+    (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     Untold i.stack stack := by
   refine .of_routing ?_ (native_lower_step_keeps_ip_property (routing_sends _).toIpLowerKeeper
       (fun _ _ _ _ _ ran => (deferred_for_routing ran).trans) run rfl)

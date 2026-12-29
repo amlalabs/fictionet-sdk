@@ -9,6 +9,7 @@ import LinkLayer.Top.WantRetry
 /-! # The native branch of one lower preparation -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls IpLayerTop
 open StackDriven.Prepare (ipTakes)
 
@@ -18,11 +19,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `prepare_link` is Link's own preparation and the cached deadline. -/
-theorem prepare_link_native {s mid : stackOn! lm R MB} {plan : Option tx.LinkPlan}
-    (run : tx.Stack.prepare_link lm.mem s = ok (plan, mid)) :
+theorem prepare_link_native {s mid : stackOn! lm im} {plan : Option tx.LinkPlan}
+    (run : tx.Stack.prepare_link lm.mem im.mem s = ok (plan, mid)) :
     ∃ next, lm.takes.LayerInst.prepare s.link s.last_now = ok (next, mid.link) ∧
       plan = next.map (fun hd => { len := hd.len, frame_len := hd.len }) ∧
       mid = { s with link := mid.link, link_due := mid.link_due } := by
@@ -63,17 +64,17 @@ private theorem want_retry_after {before link headed waiting : lm.State} {now ta
   · cases answer
 
 /-- The IP half, once Link's own preparation had nothing. -/
-private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan : Option tx.LowerStep}
+private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm im} {plan : Option tx.LowerStep}
     (idle : lm.takes.LayerInst.prepare s.link s.last_now = ok (none, from_.link))
     (start : from_ = { s with link := from_.link, link_due := from_.link_due })
-    (run : tx.Stack.prepare_lower_ip lm.mem from_ = ok (plan, mid)) :
+    (run : tx.Stack.prepare_lower_ip lm.mem im.mem from_ = ok (plan, mid)) :
     (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
       mid = { s with
         link := mid.link, ip := mid.ip, link_due := mid.link_due, lookups := mid.lookups } := by
   have ipEq : from_.ip = s.ip := by rw [start]
   have nowEq : from_.last_now = s.last_now := by rw [start]
-  have settle : ∀ {link ip lookups} {after : stackOn! lm R MB},
-      Stack.sync_link_due lm.mem { from_ with link, ip, lookups } = ok after →
+  have settle : ∀ {link ip lookups} {after : stackOn! lm im},
+      Stack.sync_link_due lm.mem im.mem { from_ with link, ip, lookups } = ok after →
       after.link = link ∧ after.ip = ip ∧ after.lookups = lookups ∧ after = { s with
         link := after.link, ip := after.ip, link_due := after.link_due, lookups := after.lookups } := by
     intro link ip lookups after sync
@@ -87,13 +88,13 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
   rw [StackEffect.Tx.prepare_ip_eq] at prepareIp
   obtain ⟨⟨unit, ip⟩, ipRun, prepareIp⟩ := Library.bind_ok_inv prepareIp
   simp only [uncurry_apply_pair] at prepareIp
-  change (ipTakes R MB).LayerInst.prepare from_.ip from_.last_now = _ at ipRun
+  change (ipTakes im).LayerInst.prepare from_.ip from_.last_now = _ at ipRun
   rw [ipEq, nowEq] at ipRun
   cases unit with
   | none =>
     cases Library.ok_inj prepareIp
     cases Library.ok_inj run
-    exact ⟨⟨_, _, .idle idle ipRun⟩, congrArg (fun x : stackOn! lm R MB => { x with ip, lookups := from_.lookups }) start⟩
+    exact ⟨⟨_, _, .idle idle ipRun⟩, congrArg (fun x : stackOn! lm im => { x with ip, lookups := from_.lookups }) start⟩
   | some unit =>
     obtain ⟨⟨sending, headed⟩, header, prepareIp⟩ := Library.bind_ok_inv prepareIp
     simp only [uncurry_apply_pair] at prepareIp
@@ -122,7 +123,7 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
       cases Library.ok_inj branch
       obtain ⟨linkEq, ipEq', -, afterShape⟩ := settle sync
       have afterNow : after.last_now = s.last_now := by rw [afterShape]
-      change (ipTakes R MB).LayerInst.unsent ip from_.last_now why = _ at unsent
+      change (ipTakes im).LayerInst.unsent ip from_.last_now why = _ at unsent
       rw [nowEq] at unsent
       dsimp only at run
       obtain ⟨⟨linkPlan, last⟩, again, run⟩ := Library.bind_ok_inv run
@@ -131,7 +132,7 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
       rw [linkEq, afterNow] at second
       have lastIp : last.ip = dropped := (congrArg (·.ip) lastShape).trans ipEq'
       have whole := lastShape.trans
-        (congrArg (fun x : stackOn! lm R MB => { x with link := last.link, link_due := last.link_due }) afterShape)
+        (congrArg (fun x : stackOn! lm im => { x with link := last.link, link_due := last.link_due }) afterShape)
       have done : mid = last ∧ plan = next.map (fun hd => .Link { len := hd.len, frame_len := hd.len }) := by
         subst planEq
         cases next <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
@@ -163,7 +164,7 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
       have lastIp : last.ip = ip := (congrArg (·.ip) lastShape).trans ipEq'
       have lastNow : last.last_now = s.last_now := (congrArg (·.last_now) lastShape).trans afterNow
       have whole := lastShape.trans
-        (congrArg (fun x : stackOn! lm R MB => { x with link := last.link, link_due := last.link_due }) afterShape)
+        (congrArg (fun x : stackOn! lm im => { x with link := last.link, link_due := last.link_due }) afterShape)
       obtain ⟨held, keep, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨same, retry⟩, choose, hold⟩ := Library.bind_ok_inv keep
       clear keep
@@ -193,7 +194,7 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
       subst sameEq
       obtain ⟨ip₂, kept, hold⟩ := Library.bind_ok_inv hold
       cases Library.ok_inj hold
-      change (ipTakes R MB).LayerInst.deferred_for same.ip same.last_now retry = _ at kept
+      change (ipTakes im).LayerInst.deferred_for same.ip same.last_now retry = _ at kept
       rw [lastIp, lastNow] at kept
       have done : mid = { same with ip := ip₂ } ∧
           plan = next.map (fun hd => .Link { len := hd.len, frame_len := hd.len }) := by
@@ -203,18 +204,18 @@ private theorem prepare_lower_ip_native {s from_ mid : stackOn! lm R MB} {plan :
       replace turnEq : same.lookups = turn := (congrArg (·.lookups) lastShape).trans turnEq
       exact ⟨⟨_, _, .deferred idle ipRun header (wanted.imp_right fun off => ⟨off.1, off.2.1, turnEq.trans off.2.2⟩)
           second kept retry_after chosen (congrArg (·.lookups) start ▸ spares)⟩,
-        congrArg (fun x : stackOn! lm R MB => { x with ip := ip₂, lookups := same.lookups }) whole⟩
+        congrArg (fun x : stackOn! lm im => { x with ip := ip₂, lookups := same.lookups }) whole⟩
 
 /-- Link's preparation had nothing, and IP is asked or only its clock moves. -/
-private theorem prepare_after_link_native {s from_ mid : stackOn! lm R MB} {plan : Option tx.LowerStep}
+private theorem prepare_after_link_native {s from_ mid : stackOn! lm im} {plan : Option tx.LowerStep}
     (ready : LowerStackReady s)
     (idle : lm.takes.LayerInst.prepare s.link s.last_now = ok (none, from_.link))
     (start : from_ = { s with link := from_.link, link_due := from_.link_due })
     (run : (do
-      let b ← tx.Stack.needs_ip_drain lm.mem from_
-      if b then tx.Stack.prepare_lower_ip lm.mem from_
+      let b ← tx.Stack.needs_ip_drain lm.mem im.mem from_
+      if b then tx.Stack.prepare_lower_ip lm.mem im.mem from_
       else
-        let h ← fictionet_layer_ip.Host.path_mtu_clock (StackEffect.Tx.ipMem R MB) from_.ip.host from_.last_now
+        let h ← fictionet_layer_ip.Host.path_mtu_clock (StackEffect.Tx.ipMem im) from_.ip.host from_.last_now
         ok (none, { from_ with ip := { from_.ip with host := h } })) = ok (plan, mid)) :
     (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
       mid = { s with
@@ -234,12 +235,12 @@ private theorem prepare_after_link_native {s from_ mid : stackOn! lm R MB} {plan
     refine ⟨⟨_, _, .idle idle ?_⟩, ?_⟩
     · rw [← ipEq] at skips ⊢
       exact skips
-    · exact congrArg (fun x : stackOn! lm R MB => { x with ip := { from_.ip with host }, lookups := from_.lookups }) start
+    · exact congrArg (fun x : stackOn! lm im => { x with ip := { from_.ip with host }, lookups := from_.lookups }) start
 
 /-- Every returned `prepare_lower` took one of the branches, and changed only
 Link, IP and the cached Link deadline. -/
-theorem coldWildcardLowerPrepared_of_run {s mid : stackOn! lm R MB} {plan : Option tx.LowerStep}
-    (ready : LowerStackReady s) (run : tx.Stack.prepare_lower lm.mem s = ok (plan, mid)) :
+theorem coldWildcardLowerPrepared_of_run {s mid : stackOn! lm im} {plan : Option tx.LowerStep}
+    (ready : LowerStackReady s) (run : tx.Stack.prepare_lower lm.mem im.mem s = ok (plan, mid)) :
     (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
       mid = { s with
         link := mid.link, ip := mid.ip, link_due := mid.link_due, lookups := mid.lookups } := by
@@ -258,7 +259,7 @@ theorem coldWildcardLowerPrepared_of_run {s mid : stackOn! lm R MB} {plan : Opti
       cases Library.ok_inj run
       have ipEq : mid.ip = s.ip := congrArg (·.ip) start
       exact ⟨⟨_, _, .link prepared ipEq⟩, by
-        rw [ipEq]; exact congrArg (fun x : stackOn! lm R MB => { x with lookups := mid.lookups }) start⟩
+        rw [ipEq]; exact congrArg (fun x : stackOn! lm im => { x with lookups := mid.lookups }) start⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
     have skips := StackDriven.Prepare.link_prepare_when_stack_skips s needs ready.linkDue ready.linkClock

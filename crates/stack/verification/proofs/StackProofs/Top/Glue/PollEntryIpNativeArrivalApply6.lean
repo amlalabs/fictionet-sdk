@@ -16,6 +16,7 @@ import IpLayer.Top.LaterClock
   addresses are configured. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
 open IpLayerSix IpLayerDropTo IpLayerReconfig
@@ -29,19 +30,19 @@ namespace StackGlue.Poll
 
 section NativeApply6
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 theorem IpNativeEvolvedInv.lower_progress
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      (ipMem R MB) s = ok s' ∧ s'.host = s.host ∧
+      (ipMem im) s = ok s' ∧ s'.host = s.host ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  obtain ⟨next, ran⟩ := lower_progress_returns (ipMem R MB) s
+  obtain ⟨next, ran⟩ := lower_progress_returns (ipMem im) s
   refine ⟨next, ran, ?_⟩
-  rw [lower_progress_shape (ipMem R MB) ran]
+  rw [lower_progress_shape (ipMem im) ran]
   exact ⟨rfl, h.with_retry _ _⟩
 
 theorem kept_native_evolved_append
@@ -77,13 +78,13 @@ routes `r6`, across the entire native `68..65535` device MTU range. -/
 theorem ipNativeEvolvedInv_reconfig_static
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hfit : SixFitBounds { s with host := { s.host with six := six1 } })
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
-    (now : U64) {s' : StackDriven.IpState R MB}
+    (now : U64) {s' : StackDriven.IpState im}
     (post : Apply6StaticPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
     IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩
         r4 r6 g4 g6 s'
@@ -95,10 +96,10 @@ theorem ipNativeEvolvedInv_reconfig_static
   generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
   have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
     IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
-  have howes : Owes (StackEffect.Tx.ipMem R MB) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
   clear hCheck
   obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, hcount, hsize, -, -⟩, whole6⟩ := post
-  have addrs : ∃ s6', (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
+  have addrs : ∃ s6', (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
       s'.host.v6 = ok s6' ∧ s'.host.v6_len.val ≤ s6'.length ∧
       s6'.val.take s'.host.v6_len.val = assignedFrom six1 0 := ⟨held6, read6, fits6, take6.trans whole6⟩
   clear read6 fits6 take6
@@ -168,13 +169,13 @@ theorem ipNativeEvolvedInv_reconfig_static
 theorem ipNativeEvolvedInv_link_parameters
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (p : fictionet_interface_packets.LinkParameters) :
     let seen := RfcFormIpReading.ipLinkParametersOf p
     let q' := { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 seen }
     ∃ host,
-      Host.link_parameters (ipMem R MB) s.host p = ok host ∧
+      Host.link_parameters (ipMem im) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧
       host.address_limits = s.host.address_limits ∧ host.config = s.host.config ∧
       redirOf host = redirOf s.host ∧ host.ident4 = s.host.ident4 ∧
@@ -182,7 +183,7 @@ theorem ipNativeEvolvedInv_link_parameters
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
   intro seen q'
   obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem R MB) s.host p
+  obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem im) s.host p
     (by rw [hinv.cfgEq]; exact lo) (by rw [hinv.cfgEq]; exact hi)
   have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' := rfl
   by_cases valid : 1280 ≤ p.link_mtu.val
@@ -219,7 +220,7 @@ theorem ipNativeEvolvedInv_link_parameters
 
 /-- When no IPv6 addresses are configured (`s.host.six.len = 0#usize`),
 `SixFitBounds s` holds automatically at any native MTU `68..65535`. -/
-theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState R MB}
+theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState im}
     (hZero : s.host.six.len = 0#usize) :
     SixFitBounds s where
   limit := by rw [hZero]; exact Nat.zero_le _
@@ -232,10 +233,10 @@ when the clock was not ahead of the call or was fresh before. -/
 theorem IpNativeEvolvedInv.with_set_now_later
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ h',
-      Host.set_now (ipMem R MB) s.host now = ok h' ∧
+      Host.set_now (ipMem im) s.host now = ok h' ∧
       h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
       (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
@@ -251,12 +252,12 @@ theorem IpNativeEvolvedInv.with_set_now_later
   let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
   let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
   let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
-  let h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+  let h' : Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
     { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
-  have hrun : Host.set_now (ipMem R MB) s.host now = ok h' := by
+  have hrun : Host.set_now (ipMem im) s.host now = ok h' := by
     unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
     by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
       simp [h4, h6, h', p4, u4, p6, u6]

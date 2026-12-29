@@ -10,6 +10,7 @@ of the reassemblies past their deadline when a drain stops at a full device: `Eg
 Between two phases, a pull phase keeps `Q`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,48 +18,48 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-structure TurnStepsKeep (Q : ifaceOn! lm R MB → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+structure TurnStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop where
-  tcp_step : ∀ {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went},
-    iface.egress.InterfaceOf.tcp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
+  tcp_step : ∀ {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks} {went : iface.Went},
+    iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
-  udp_step : ∀ {s s' : ifaceOn! lm R MB} {dev dev' : D} {set set' : Socks} {went : iface.Went},
-    iface.egress.InterfaceOf.udp_step isIp lm.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
+  udp_step : ∀ {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks} {went : iface.Went},
+    iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
 
-structure EgressStepsKeep (Q : ifaceOn! lm R MB → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+structure EgressStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
     extends TurnStepsKeep Q isIp driver now tcp udp where
-  lower_step : ∀ {s : ifaceOn! lm R MB} {stack : stackOn! lm R MB} {dev dev' : D} {went : iface.Went},
-    iface.egress.InterfaceOf.lower_step lm.mem driver s.stack now dev = ok (went, stack, dev') →
+  lower_step : ∀ {s : ifaceOn! lm im} {stack : stackOn! lm im} {dev dev' : D} {went : iface.Went},
+    iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack now dev = ok (went, stack, dev') →
       Q s dev → Q { s with stack } dev'
 
 /-- The turn of the lookups at the end of a phase keeps `Q` too. -/
-structure EgressPhaseKeep (Q : ifaceOn! lm R MB → D → Prop) (isIp : Bool) (driver : device.Device D)
+structure EgressPhaseKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D)
     (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
     extends EgressStepsKeep Q isIp driver now tcp udp where
-  lookups : ∀ {s s' : ifaceOn! lm R MB} {dev : D}, LookupsTold s s' → Q s dev → Q s' dev
+  lookups : ∀ {s s' : ifaceOn! lm im} {dev : D}, LookupsTold s s' → Q s dev → Q s' dev
 
 /-- `Q` holds, or held before the one end of the reassemblies past their deadline that follows a drain into a
 full device and ends the loop. -/
-def EgressEndsWith (Q : ifaceOn! lm R MB → D → Prop) (s : ifaceOn! lm R MB) (dev : D) : Prop :=
-  Q s dev ∨ ∃ (before : ifaceOn! lm R MB) (ip : StackEffect.StackIp R MB), Q before dev ∧
-    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) before.stack.ip before.stack.last_now = ok ip ∧
+def EgressEndsWith (Q : ifaceOn! lm im → D → Prop) (s : ifaceOn! lm im) (dev : D) : Prop :=
+  Q s dev ∨ ∃ (before : ifaceOn! lm im) (ip : StackEffect.StackIp im), Q before dev ∧
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem im) before.stack.ip before.stack.last_now = ok ip ∧
     LookupsTold { before with stack := { before.stack with ip } } s
 
-variable {Q : ifaceOn! lm R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+variable {Q : ifaceOn! lm im → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 namespace TurnStepsKeep
 
-theorem tcpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm R MB}
+theorem tcpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm im}
     {dev dev' : D} {set set' : Socks} {udpMay before changed : Bool} {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.tcp_turn isIp lm.mem driver tcp udp s now dev set udpMay before =
+    (ran : iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s now dev set udpMay before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
   obtain ⟨_, _, _, run, -⟩ := tcp_turn_to_run ran
   generalize false = sent at run
@@ -67,9 +68,9 @@ theorem tcpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn
   | stop _ step | sentIdle step | sentYield step | sentYieldWake step => exact keep.tcp_step step holds
   | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih => exact ih (keep.tcp_step step holds)
 
-theorem udpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm R MB}
+theorem udpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm im}
     {dev dev' : D} {set set' : Socks} {tcpDue before changed : Bool} {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.udp_turn isIp lm.mem driver tcp udp s now dev set tcpDue before =
+    (ran : iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s now dev set tcpDue before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
   obtain ⟨_, run, -⟩ := udp_turn_to_run ran
   generalize false = sent at run
@@ -78,9 +79,9 @@ theorem udpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn
   | stop _ step | sentYield step => exact keep.udp_step step holds
   | sentMore step _ _ ih => exact ih (keep.udp_step step holds)
 
-theorem turn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm R MB}
+theorem turn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm im}
     {dev dev' : D} {set set' : Socks} {tcpDue udpMay before changed : Bool} {went : iface.Went}
-    (ran : iface.egress.InterfaceOf.turn isIp lm.mem driver tcp udp s now dev set (tcpDue, udpMay) before =
+    (ran : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s now dev set (tcpDue, udpMay) before =
       ok (went, s', dev', set', changed)) (holds : Q s dev) : Q s' dev' := by
   unfold iface.egress.InterfaceOf.turn at ran
   obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
@@ -106,7 +107,7 @@ end TurnStepsKeep
 
 namespace EgressStepsKeep
 
-theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : ifaceOn! lm R MB} {stack : stackOn! lm R MB}
+theorem drain (keep : EgressStepsKeep Q isIp driver now tcp udp) {s : ifaceOn! lm im} {stack : stackOn! lm im}
     {dev dev' : D} {before continues changed : Bool}
     (run : LowerDrain driver now s.stack dev before stack dev' continues changed) (holds : Q s dev) :
     Q { s with stack } dev' := by
@@ -185,9 +186,9 @@ theorem phase (keep : EgressPhaseKeep Q isIp driver now tcp udp) {start out : St
 section Loop
 
 variable (keep : EgressPhaseKeep Q isIp driver now tcp udp)
-  (pull : ∀ {s s' : ifaceOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+  (pull : ∀ {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {quiet : Bool} {dev : D},
-    iface.InterfaceOf.pull_phase lm.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+    iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
 include keep pull
 
 /-- The phases taken again, when a pull phase keeps `Q` too. -/
@@ -212,19 +213,19 @@ end Loop
 end EgressPhaseKeep
 
 /-- The steps and the end of the reassemblies past their deadline each keep `Q`: a whole loop keeps it. -/
-structure EgressLoopKeep (Q : ifaceOn! lm R MB → D → Prop) (isIp : Bool) (driver : device.Device D)
+structure EgressLoopKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D)
     (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
     extends EgressPhaseKeep Q isIp driver now tcp udp where
-  expire : ∀ {s : ifaceOn! lm R MB} {ip : StackEffect.StackIp R MB} {dev : D},
-    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.stack.ip s.stack.last_now = ok ip →
+  expire : ∀ {s : ifaceOn! lm im} {ip : StackEffect.StackIp im} {dev : D},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem im) s.stack.ip s.stack.last_now = ok ip →
       Q s dev → Q { s with stack := { s.stack with ip } } dev
 
 namespace EgressLoopKeep
 
-variable {Q : ifaceOn! lm R MB → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+variable {Q : ifaceOn! lm im → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : ifaceOn! lm R MB} {dev : D}
+private theorem ends (keep : EgressLoopKeep Q isIp driver now tcp udp) {s : ifaceOn! lm im} {dev : D}
     (ended : EgressEndsWith Q s dev) : Q s dev := by
   rcases ended with holds | ⟨_, _, holds, ran, told⟩
   exacts [holds, keep.lookups told (keep.expire ran holds)]
@@ -236,18 +237,18 @@ theorem phase (keep : EgressLoopKeep Q isIp driver now tcp udp) {start out : Sta
 
 /-- The phases taken again, when a pull phase keeps `Q` too. -/
 theorem resume (keep : EgressLoopKeep Q isIp driver now tcp udp)
-    (pull : ∀ {s s' : ifaceOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (pull : ∀ {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {quiet : Bool} {dev : D},
-      iface.InterfaceOf.pull_phase lm.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+      iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
     {start out : State} (run : ResumeRun driver now tcp udp isIp start out)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=
   keep.ends (keep.toEgressPhaseKeep.resume pull run holds)
 
 /-- The whole loop, when a pull phase keeps `Q` too. -/
 theorem loop (keep : EgressLoopKeep Q isIp driver now tcp udp)
-    (pull : ∀ {s s' : ifaceOn! lm R MB} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (pull : ∀ {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {quiet : Bool} {dev : D},
-      iface.InterfaceOf.pull_phase lm.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
+      iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, s', set') → Q s dev → Q s' dev)
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
     (holds : Q start.ifaceState start.dev) : Q out.ifaceState out.dev :=

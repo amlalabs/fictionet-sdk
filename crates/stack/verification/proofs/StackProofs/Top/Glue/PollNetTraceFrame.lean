@@ -16,7 +16,7 @@ variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 
 /-- A run that shows nothing: the same model, and a device without a call. -/
 theorem PublicStepValid.nothing {onDevice : List (PublicDeviceEvent p.D) → Prop}
-    {onIp : List (IpStepMade p.R p.MB p.TransportTurn) → Prop} (device : onDevice []) (ip : onIp []) :
+    {onIp : List (IpStepMade p.ip p.TransportTurn) → Prop} (device : onDevice []) (ip : onIp []) :
     PublicStepValid p before onDevice onIp model model [] :=
   .stepless (.refl model) device ip rfl rfl rfl rfl List.prefix_rfl rfl rfl (fun _ here => nomatch here)
     (fun _ here => nomatch here) (fun _ here => nomatch here)
@@ -82,8 +82,8 @@ theorem PublicReached.sameStack (reached : PublicReached p before model) {next :
   linkLeft := reached.linkLeft
 
 /-- Setting the receive limit moves nothing that a reached state reads. -/
-theorem PublicReached.receiveLimit (reached : PublicReached p before model) {limit : Usize} {next : stackOn! p.link p.R p.MB}
-    (ran : Stack.set_receive_limit p.link.mem before.ifaceState.stack limit = ok next) :
+theorem PublicReached.receiveLimit (reached : PublicReached p before model) {limit : Usize} {next : stackOn! p.link p.ip}
+    (ran : Stack.set_receive_limit p.link.mem p.ip.mem before.ifaceState.stack limit = ok next) :
     PublicReached p (before.withStack next) model := by
   have called := StackStep.keeps_linkCalled (.set_receive_limit ran) reached.lower.called
   rw [StackEffect.set_receive_limit_eq] at ran

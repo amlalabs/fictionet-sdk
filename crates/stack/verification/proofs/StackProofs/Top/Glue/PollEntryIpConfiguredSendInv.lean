@@ -12,6 +12,7 @@ and `hop4Routed`/`hop6Of`), route-cache refresh/lifetime tracking
 (`last4`/`last6`/`last6_until`), bare-IP offer fit without frozen `IpInv`, and PMTU6 lifts. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
@@ -28,7 +29,7 @@ namespace StackGlue.Poll
 
 section ConfiguredSendInv
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Convert live IPv4 route rows to the RFC static-route representation used by
 `LongestPrefixRoute4`. -/
@@ -91,7 +92,7 @@ the exact `last6_until` expiry bound, so monotonic ticks (`Host.tick`, IPv4
 `wrap`) clears expired entries and certifies freshness `now < last6_until`. -/
 structure IpSendRouteCache (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (s : StackDriven.IpState R MB) : Prop where
+    (s : StackDriven.IpState im) : Prop where
   last4Cache : ∀ d nh, s.host.last4 = (d, some nh) →
     r4 = [] ∧ s.host.redirect4_set = false ∧
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
@@ -106,13 +107,13 @@ structure IpSendRouteCache (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 /-- Boundary freshness predicate for reading `s.host.last6` during IPv6 header
 selection: vacuously true when `r6 = []` or `last6` is empty, and established
 automatically by `Host.set_now` whenever `r6 ≠ []`. -/
-def IpSendLast6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState R MB) : Prop :=
+def IpSendLast6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState im) : Prop :=
   r6 ≠ [] → s.host.last6.2.2 = none ∨ s.host.now.val < s.host.last6_until.val
 
 theorem IpSendRouteCache.last6_hop_at_now
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB}
+    {s : StackDriven.IpState im}
     (hc : IpSendRouteCache c e4 e6 r4 r6 s)
     (hFresh : IpSendLast6Fresh r6 s)
     {src dst nh : U128} (hHit : s.host.last6 = (src, dst, some nh)) :
@@ -138,8 +139,8 @@ structure IpConfiguredSendInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  memLaws : MemLaws (ipMem R MB)
+    (s : StackDriven.IpState im) (q : Whole.State) : Prop where
+  memLaws : MemLaws (ipMem im)
   cfgEq : s.host.config = c
   /-- The RFC state's loopback setting is the configuration's. -/
   loopback : q.loopback = c.loopback
@@ -151,9 +152,9 @@ structure IpConfiguredSendInv
   timeoutHalf : c.reassembly_timeout_ms.val ≤ U64.max / 2
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
+  addr4 : ∃ s4, (ipMem im).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
+  addr6 : ∃ s6, (ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
     s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6.held
   groups4Len : s.host.groups4_len.val ≤ 8
   groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
@@ -163,8 +164,8 @@ structure IpConfiguredSendInv
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
   redirGateway : s.host.redirect4_set = true →
     RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
-  reasm : ∃ cfg : HostConfig, ReasmInv (ipMem R MB) cfg s.reasm q.reasm
-  owed : Owes (ipMem R MB) s.host.icmp q.owed
+  reasm : ∃ cfg : HostConfig, ReasmInv (ipMem im) cfg s.reasm q.reasm
+  owed : Owes (ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
@@ -192,8 +193,8 @@ structure IpConfiguredSendInv
   reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
-  pmtu : Pmtu6Related (ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
-  pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4
+  pmtu : Pmtu6Related (ipMem im) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
+  pmtu4 : Pmtu4Related (ipMem im) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
   six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
@@ -205,7 +206,7 @@ namespace IpConfiguredSendInv
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState R MB} {q : Whole.State}
+  {s : StackDriven.IpState im} {q : Whole.State}
 
 /-- Embed any `IpConfiguredInv` whose static-route caches are clear (which holds
 automatically for every `IpInv` and every post-`Stack.configure` state). -/
@@ -225,7 +226,7 @@ theorem of_configured (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
           have hnone := hL6 hne; rw [heq] at hnone; cases hnone⟩ } }
 
 /-- Every frozen `IpInv` embeds unconditionally into `IpConfiguredSendInv`. -/
-theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) (off : c.any_ip = false) :
+theorem of_ipInv (h : IpInv (ipMem im) c e4 e6 g4 g6 s q) (off : c.any_ip = false) :
     IpConfiguredSendInv c e4 e6 [] [] g4 g6 s q :=
   of_configured (IpConfiguredInv.of_ipInv h off) (fun hne => absurd rfl hne) (fun hne => absurd rfl hne)
 
@@ -300,7 +301,7 @@ establishes `IpSendLast6Fresh r6` at the resulting state. -/
 theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
     ∃ host',
-      Host.set_now (ipMem R MB) s.host (callNow now) = ok host' ∧
+      Host.set_now (ipMem im) s.host (callNow now) = ok host' ∧
       host'.now = callNow now ∧
       host'.now.val = Machines.callTime now ∧
       IpSendLast6Fresh r6 { s with host := host' } ∧
@@ -311,9 +312,9 @@ theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     omega
   have hcall_id : callNow (callNow now) = callNow now := callNow_of_lt hnow1_lt
   have hge : s.host.now.val ≤ (callNow now).val := by rw [hnow1_val]; exact hMono
-  let host' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+  let host' : Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 16#usize) (Array U8 MB)
+      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
     { s.host with
       now := callNow now
@@ -321,8 +322,8 @@ theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
       last4_until := if s.host.last4_until ≤ callNow now then core.num.U64.MAX else s.host.last4_until
       last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
       last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
-  have hrun : Host.set_now (ipMem R MB) s.host (callNow now) = ok host' := by
-    simpa only [hcall_id] using set_now_route_cache_eq_of_le (ipMem R MB) s.host (callNow now)
+  have hrun : Host.set_now (ipMem im) s.host (callNow now) = ok host' := by
+    simpa only [hcall_id] using set_now_route_cache_eq_of_le (ipMem im) s.host (callNow now)
       (by rw [hcall_id]; exact hge)
   have hfresh : IpSendLast6Fresh r6 { s with host := host' } := by
     intro _
@@ -360,7 +361,7 @@ theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64) :
     ∃ hop : Option U32,
       ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hop ∧
-      Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop := by
+      Host.next_hop4_for_at (ipMem im) s.host src dst tos now = ok hop := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup h.bounds src dst tos now
     (.of_off _ (by rw [h.cfgEq]; exact h.anyIpOff) _)
   have he4 : liveAddrs4 s = e4 := by
@@ -377,7 +378,7 @@ theorem next_hop6_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (dst : U128) (now : U64) :
     ∃ hop : Option U128,
       ConfiguredHop6 c e6 r6 now dst hop ∧
-      Host.next_hop6_at (ipMem R MB) s.host dst now =
+      Host.next_hop6_at (ipMem im) s.host dst now =
         ok (hop.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup h.bounds dst now
   have he6 : liveAddresses6 s = e6 := by
@@ -396,17 +397,17 @@ end ConfiguredSendInv
 
 section BareIp
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- On bare IP, any ready IP header under `IpConfiguredSendInv` fits the link
 MTU without requiring frozen `IpInv` or empty static routes. -/
 theorem bare_ip_offer_fits_link_configured
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm im T B G C O X U P Rows Addr}
     {c e4 e6 r4 r6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s.stack.ip q)
-    (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
+    (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
     ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop := by
   obtain ⟨mtu4, mtu6⟩ := own.ip_fits_link medium
   have mtu : (LinkEffect.sendMtu s.stack.link header.requested.next_hop).val = c.mtu.val := by
@@ -430,11 +431,11 @@ theorem bare_ip_offer_fits_link_configured
 /-- Bare-IP offer fit directly on `IpConfiguredInv`. -/
 theorem bare_ip_offer_fits_link_of_ipConfiguredInv
     {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State lm R MB T B G C O X U P Rows Addr}
+    {s : StackDriven.State lm im T B G C O X U P Rows Addr}
     {c e4 e6 r4 r6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (ip : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s.stack.ip q)
-    (ready : (ipLayer R MB).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
+    (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
     ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop := by
   obtain ⟨mtu4, mtu6⟩ := own.ip_fits_link medium
   have mtu : (LinkEffect.sendMtu s.stack.link header.requested.next_hop).val = c.mtu.val := by
@@ -459,18 +460,18 @@ end BareIp
 
 section Pmtu6
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Read the exact IPv6 path payload limit from the native MTU, payload cap and cache. -/
 theorem ip_payload_max6_of_readback
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (mtu : 68 ≤ c.mtu.val) (pmax : PayloadMax c e4 e6 g4 g6 s q)
-    (pmtu : Pmtu6Related (ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths)
+    (pmtu : Pmtu6Related (ipMem im) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
-    ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
+    ∃ r : U32, Host.payload_max6 (ipMem im) { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) := by
   obtain ⟨entries, view, sameCount, records, bounds⟩ := pmtu
@@ -493,7 +494,7 @@ theorem ip_payload_max6_of_readback
         (expiry := s.host.config.path_mtu_expiry_ms.2) unlearned
       rw [h2, ← h1]; simpa [t, sameCount] using records
     · simpa [t', t, sameCount, aged learned] using records
-  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native (ipMem R MB) { s.host with now := T } entries view d
+  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native (ipMem im) { s.host with now := T } entries view d
   refine ⟨r, hr, ?_⟩
   rw [sendLimit6_entry q size' width records' rfl]
   dsimp only at hrv ⊢
@@ -525,11 +526,11 @@ empty-route precondition). -/
 theorem ipConfiguredSendInv_payload_max6_at
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState im} {q : Whole.State}
     (hinv : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
-    ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
+    ∃ r : U32, Host.payload_max6 (ipMem im) { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
   ip_payload_max6_of_readback

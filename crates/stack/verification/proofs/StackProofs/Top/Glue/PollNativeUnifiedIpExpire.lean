@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 `Ip.expire` keeps the relation: each reassembly it ends is a silent event at the clock it is given. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -17,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- `Ip.expire` at a clock not before IP's own keeps the relation, by quiet events at the clock of the call. -/
 theorem ipNativeUnifiedAt_expire
@@ -25,11 +26,11 @@ theorem ipNativeUnifiedAt_expire
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64)
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now) :
-    ∃ s' es st', Ip.expire (ipMem R MB) s now = ok s' ∧
+    ∃ s' es st', Ip.expire (ipMem im) s now = ok s' ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
       (∀ e ∈ es, IpEvQuiet e) ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
@@ -42,10 +43,10 @@ theorem ipNativeUnifiedAt_expire
 theorem ipNativeUnifiedRel_expireAt_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) :
-    ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
+    ∃ s' es, Ip.expire (ipMem im) s now = ok s' ∧
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, reached⟩, tail⟩ := rel
   obtain ⟨s', es, st', ran, after, quiet, -⟩ := ipNativeUnifiedAt_expire now reached clock
@@ -54,10 +55,10 @@ theorem ipNativeUnifiedRel_expireAt_quiet
 theorem ipNativeUnifiedRel_expireAt
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) :
-    ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
+    ∃ s' es, Ip.expire (ipMem im) s now = ok s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h := by
   obtain ⟨s', es, ran, after, _⟩ := ipNativeUnifiedRel_expireAt_quiet now ⟨rel, .refl⟩ clock
   exact ⟨s', es, ran, after⟩
@@ -66,9 +67,9 @@ theorem ipNativeUnifiedRel_expireAt
 theorem ipNativeUnifiedRel_expired
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s s' : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {now : U64}
+    {s s' : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {now : U64}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (clock : s.host.now.val ≤ callTime now)
-    (ran : Ip.expire (ipMem R MB) s now = ok s') :
+    (ran : Ip.expire (ipMem im) s now = ok s') :
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧ s'.host.now.val ≤ callTime now ∧
       (∀ e ∈ es, IpEvQuiet e) ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by

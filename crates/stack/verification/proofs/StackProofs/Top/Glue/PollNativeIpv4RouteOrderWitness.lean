@@ -12,6 +12,7 @@ and proving both orders' actual selected hops, header/wrap packet behavior,
 and ICMPv4 Time Exceeded owed-frame behavior through the native operations. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerReassemble
@@ -28,7 +29,7 @@ namespace StackGlue.Poll
 
 section OrderedIpv4RouteWitness
 
-variable {R MB : Usize} {n6 : List Cidr6}
+variable {im : IpMemory} {n6 : List Cidr6}
 
 def orderWitnessSrc4 : U32 := 167772161#u32          -- 10.0.0.1
 def orderWitnessCidr4 : Cidr4 := ⟨orderWitnessSrc4, 24#u8⟩
@@ -147,7 +148,7 @@ private theorem orderWitness_array_take_slice {α : Type} {arr : Array α 8#usiz
   subst hEq; simpa [List.slice, Array.val_to_slice] using hslv
 
 /-- With no IPv6 address asked for, none is held or configured. -/
-private theorem orderWitness_no_addrs6 {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize}
+private theorem orderWitness_no_addrs6 {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
     liveAddresses6 out.ip = ⟨[], []⟩ := by
   have held : liveAddrs6 out.ip = [] := by
@@ -163,7 +164,7 @@ private theorem orderWitness_no_addrs6 {before out : stackOn! lm R MB} {addrs6 :
   rw [held, configured]
 
 /-- Without a Redirect before a configuration there is none after it. -/
-private theorem orderWitness_redirect {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize}
+private theorem orderWitness_redirect {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize}
     {len6 : Usize} {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 len6 routing out)
     (off : before.ip.host.redirect4_set = false) : out.ip.host.redirect4_set = false := by
   rcases post.redirect with same | same
@@ -175,7 +176,7 @@ private theorem orderWitness_redirect {before out : stackOn! lm R MB} {addrs6 : 
 /-- Native `Ip.addrs_valid` returns `ok true` on `[10.0.0.1/24]` and `[]`. -/
 theorem orderWitness_addrs_valid_true (s4 : Slice Cidr4) (s6 : Slice Cidr6)
     (hs4 : s4.val = [orderWitnessCidr4]) (hs6 : s6.val = []) :
-    Ip.addrs_valid (ipMem R MB) s4 s6 = ok true := by
+    Ip.addrs_valid (ipMem im) s4 s6 = ok true := by
   have hlen4 : Slice.len s4 = 1#usize := UScalar.eq_of_val_eq (by simp [Slice.len, hs4])
   have hlen6 : Slice.len s6 = 0#usize := UScalar.eq_of_val_eq (by simp [Slice.len, hs6])
   have hidx0 : Slice.index_usize s4 0#usize = ok orderWitnessCidr4 := by
@@ -230,8 +231,8 @@ theorem orderWitness_addrs_valid_true (s4 : Slice Cidr4) (s6 : Slice Cidr6)
 `addrs4_len = 1#usize`, `addrs6_len = 0#usize`, and arbitrary `routing`
 is necessarily accepted (`applied = true`). -/
 theorem orderWitness_stack_configure_accepts
-    {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing} {applied : Bool}
-    (hcfg : Stack.configure lm.mem before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (applied, out)) :
+    {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing} {applied : Bool}
+    (hcfg : Stack.configure lm.mem im.mem before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (applied, out)) :
     applied = true := by
   cases applied with
   | true => rfl
@@ -253,9 +254,9 @@ theorem orderWitness_stack_configure_accepts
     exact absurd (Library.ok_pair_inj hcfg).1 (by decide)
 
 private theorem orderWitness_liveAddrs4_eq
-    {before out : stackOn! lm R MB} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing}
+    {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize} {routing : fictionet_layer_ip.given.Routing}
     (bounds : IpNativeLiveBounds before.ip) (hlim4 : 1 ≤ before.ip.host.address_limits.1.val)
-    (hcfg : Stack.configure lm.mem before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (true, out)) :
+    (hcfg : Stack.configure lm.mem im.mem before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (true, out)) :
     liveAddrs4 out.ip = [orderWitnessCidr4] := by
   rw [native_configure_installs4 bounds.toLiveBounds hcfg]
   have room : 1 ≤ room4 before.ip := by unfold room4; omega
@@ -273,16 +274,16 @@ theorem orderWitness_configure_both_orders_accepted
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before outA outB : stackOn! lm R MB} {appliedA appliedB : Bool}
+    {before outA outB : stackOn! lm im} {appliedA appliedB : Bool}
     {addrs6 : Array Cidr6 8#usize} {exp : U64}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st)
     (hlimA4 : 1 ≤ before.ip.host.address_limits.1.val)
     (hlimR4 : 2 ≤ before.ip.host.route_limits.1.val)
     (hnow : before.ip.host.now.val < exp.val)
-    (hcfgA : Stack.configure lm.mem before orderWitnessAddrs4 1#usize addrs6 0#usize
+    (hcfgA : Stack.configure lm.mem im.mem before orderWitnessAddrs4 1#usize addrs6 0#usize
       (orderWitnessRoutingBcastFirst exp) = ok (appliedA, outA))
-    (hcfgB : Stack.configure lm.mem before orderWitnessAddrs4 1#usize addrs6 0#usize
+    (hcfgB : Stack.configure lm.mem im.mem before orderWitnessAddrs4 1#usize addrs6 0#usize
       (orderWitnessRoutingUnicastFirst exp) = ok (appliedB, outB)) :
     appliedA = true ∧ appliedB = true ∧
     liveAddrs4 outA.ip = [orderWitnessCidr4] ∧

@@ -53,7 +53,7 @@ variable {p : PublicProfile} {flow : Flow} {seq : Nat}
 /-- A SYN in the frame of a transport's step is in the unit that TCP gave IP in it. -/
 private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) {during : List (PublicObservation p)}
     (follows : row.before.Follows during row.after) {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn)
-    {now : time.Instant} {call : IpCallAt p.R p.MB} {write : DeviceTransmitFrame p.D}
+    {now : time.Instant} {call : IpCallAt p.ip} {write : DeviceTransmitFrame p.D}
     (wrote : WroteBy p now (row.step.kind, call) write) (among : call ∈ row.step.calls)
     (syn : CarriesSyn row.before.base.medium write.operation.emitted.val flow seq) :
     GaveSyn (PublicObservation.tcpSteps during) flow seq
@@ -76,7 +76,7 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
 /-- No frame of a lower step carries a SYN. -/
 private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicModel p}
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : time.Instant}
-    {calls : List (IpCallAt p.R p.MB)} {went : iface.Went} {write : DeviceTransmitFrame p.D}
+    {calls : List (IpCallAt p.ip)} {went : iface.Went} {write : DeviceTransmitFrame p.D}
     (writes : ipCallsWriting calls ≠ [])
     (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went [.wrote at_ write]) :
     ¬ CarriesSyn turn.iface.stack.link.medium write.operation.emitted.val flow seq := by
@@ -104,7 +104,7 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
-    have owes : IpLayerQueue.Owes (ipMem p.R p.MB) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
+    have owes : IpLayerQueue.Owes (ipMem p.ip) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
     obtain ⟨f, plain, -, bytes⟩ :=
       owes.next StackDriven.ipMem_laws (IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit) front (asked.trans size) ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
@@ -131,7 +131,7 @@ variable {before after : p.State} {call : PublicCall p before after} {m next : P
 private theorem syn_of_transport (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step)
     (wrote : frame ∈ step.wrote) (syn : CarriesSyn m.base.medium frame flow seq) :
     ∃ (row : PublicStepRow p) (turn : p.TransportTurn) (part during : List (PublicObservation p)) (now : time.Instant)
-      (by_ : IpCallAt p.R p.MB) (write : DeviceTransmitFrame p.D), row.Stands ∧ part ++ during <+: seen ∧
+      (by_ : IpCallAt p.ip) (write : DeviceTransmitFrame p.D), row.Stands ∧ part ++ during <+: seen ∧
       m.Follows part row.before ∧ row.before.Follows during row.after ∧ row.step.kind.turn = some turn ∧
       WroteBy p now (row.step.kind, by_) write ∧ by_ ∈ row.step.calls ∧ write.operation.emitted.val = frame := by
   obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps

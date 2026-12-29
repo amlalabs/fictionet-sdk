@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollUdpSizesUnread
 /-! # Two sockets bound through the interface, on owned storage -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -14,14 +15,14 @@ namespace StackGlue.Poll
 
 /-- The binds of the two sockets, while the interface has no address: each is the bind of the table, and leaves the
 interface's sizes there. -/
-theorem standard_owned_udp_pair_public_bind {R MB : Usize} {fresh : ifaceOn! lm R MB} {id : U32}
+theorem standard_owned_udp_pair_public_bind {im : IpMemory} {fresh : ifaceOn! lm im} {id : U32}
     {tcpKey udpKey : Array U8 32#usize} {ss s₁ s₂ s₃ s₄ : AppVecSockets} {a b : sockets.UdpHandle} {portA portB : U16}
     (start : StandardOwnedSocketStart id tcpKey udpKey 0#u32 ss) (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB) (none_ : Unaddressed fresh.stack)
     (bindA : ownedUdpBind s₂ a portA = ok (.Ok (), s₃)) (bindB : ownedUdpBind s₃ b portB = ok (.Ok (), s₄)) :
-    iface.InterfaceOf.bind_udp lm.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) fresh s₂ a ⟨none, portA⟩ =
+    iface.InterfaceOf.bind_udp lm.mem im.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) fresh s₂ a ⟨none, portA⟩ =
         ok (.Ok (), { s₂ with udp := sized s₃.udp fresh.stack.sizes }) ∧
-      iface.InterfaceOf.bind_udp lm.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) fresh
+      iface.InterfaceOf.bind_udp lm.mem im.mem vecTcpSocketsMemory (vecUdpSocketsMemory .Off) fresh
           { s₂ with udp := sized s₃.udp fresh.stack.sizes } b ⟨none, portB⟩ =
         ok (.Ok (), { s₂ with udp := sized s₄.udp fresh.stack.sizes }) := by
   obtain ⟨_, _, rowA, _, bindA', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows₂, _, rows₃,

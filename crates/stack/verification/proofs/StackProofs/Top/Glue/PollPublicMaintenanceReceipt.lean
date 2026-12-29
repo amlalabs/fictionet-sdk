@@ -10,6 +10,7 @@ import StackProofs.Effect.Time.TotalMicros
 The clock step, and the configuration an interface owes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open StackEffect
 
 set_option autoImplicit false
@@ -18,12 +19,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- The clock part: nothing for the timestamp the interface already has, else
 the native clamp, whose milliseconds become the stack's clock. -/
-inductive MaintenanceClock (before : ifaceOn! lm R MB) (timestamp : time.Instant) :
-    ifaceOn! lm R MB → Prop
+inductive MaintenanceClock (before : ifaceOn! lm im) (timestamp : time.Instant) :
+    ifaceOn! lm im → Prop
   | same (eq : timestamp.micros = before.now.micros) : MaintenanceClock before timestamp before
   | clamped {clamped : facade.ClampedTime} (moved : timestamp.micros ≠ before.now.micros)
       (clamp : facade.clamp_micros before.now.micros before.stack.last_now timestamp.micros = ok clamped) :
@@ -32,18 +33,18 @@ inductive MaintenanceClock (before : ifaceOn! lm R MB) (timestamp : time.Instant
 
 /-- The pending address change: none, or the literal `Stack.configure` call.
 The mark is cleared when `configure` refuses too. -/
-inductive MaintenanceRoutes (timed : ifaceOn! lm R MB) : ifaceOn! lm R MB → Prop
+inductive MaintenanceRoutes (timed : ifaceOn! lm im) : ifaceOn! lm im → Prop
   | none (unchanged : timed.changed = false) : MaintenanceRoutes timed timed
-  | configured {applied : Bool} {out : stackOn! lm R MB} (pending : timed.changed = true)
-      (configure : Stack.configure lm.mem timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4
+  | configured {applied : Bool} {out : stackOn! lm im} (pending : timed.changed = true)
+      (configure : Stack.configure lm.mem im.mem timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4
         timed.cx.addressing.v6 timed.cx.addressing.n6 timed.cx.addressing.routing = ok (applied, out)) :
       MaintenanceRoutes timed { timed with changed := false, stack := out }
 
 /-- The clamped milliseconds are the stack's clock also when they did not advance. -/
-private theorem clamped_stack {stack : stackOn! lm R MB} {prev raw : I64} {clamped : facade.ClampedTime}
+private theorem clamped_stack {stack : stackOn! lm im} {prev raw : I64} {clamped : facade.ClampedTime}
     (clamp : facade.clamp_micros prev stack.last_now raw = ok clamped) :
     (if clamped.ms_advanced then do
-        let (_, next) ← Stack.advance_clock lm.mem stack clamped.ms
+        let (_, next) ← Stack.advance_clock lm.mem im.mem stack clamped.ms
         ok next
       else ok stack) = ok { stack with last_now := clamped.ms } := by
   obtain ⟨found, ran, value, advanced, _⟩ := clamp_micros_spec prev stack.last_now raw
@@ -59,8 +60,8 @@ private theorem clamped_stack {stack : stackOn! lm R MB} {prev raw : I64} {clamp
       omega
     simp only [↓reduceIte, StackEffect.advance_clock_eq, StackEffect.clampedNow, later, Std.bind_ok, Std.uncurry_apply_pair]
 
-theorem maintenanceClock_iff {before timed : ifaceOn! lm R MB} {timestamp : time.Instant} :
-    (∃ eff, iface.InterfaceOf.advance_time lm.mem before timestamp = ok (eff, timed)) ↔
+theorem maintenanceClock_iff {before timed : ifaceOn! lm im} {timestamp : time.Instant} :
+    (∃ eff, iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed)) ↔
       MaintenanceClock before timestamp timed := by
   constructor
   · rintro ⟨eff, run⟩
@@ -85,8 +86,8 @@ theorem maintenanceClock_iff {before timed : ifaceOn! lm R MB} {timestamp : time
     | @clamped clamped moved clamp =>
       exact ⟨⟨clamped.micros⟩, by rw [ite_eq_right moved, clamp, Std.bind_ok, clamped_stack clamp, Std.bind_ok]⟩
 
-theorem maintenanceRoutes_iff {timed configured : ifaceOn! lm R MB} :
-    (if timed.changed then iface.InterfaceOf.routes_due lm.mem timed else ok timed) = ok configured ↔
+theorem maintenanceRoutes_iff {timed configured : ifaceOn! lm im} :
+    (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok configured ↔
       MaintenanceRoutes timed configured := by
   constructor
   · intro run

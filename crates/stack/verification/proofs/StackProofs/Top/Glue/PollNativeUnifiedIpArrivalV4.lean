@@ -8,6 +8,7 @@ malformed, unaddressed, acquiring and fragmented packets, with the delivery,
 the held datagram and every refusal. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerFrontFitting
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -19,19 +20,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Every native reading of an IPv4 packet at a local routed state, by the parser, address
 class, fragmentation and ICMP handler the native call takes. -/
 private theorem routed_v4_read
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (entered : r4 = [] ∨ (callNow now).val ≤ s.host.now.val)
     (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
-    ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
+    ∃ a s', v4.arrive (ipMem im) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   classical
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
@@ -82,11 +83,11 @@ call takes. -/
 theorem routed_v4_arrival
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   obtain ⟨hE, q1, pre, entered, ready1, reasm1, suffix, obs, later, left, set⟩ := routed_v4_enter base ready now
   obtain ⟨a, s', run, arrival⟩ := routed_v4_read (st := { st with q := q1 }) (base.at_state q1) ready1
@@ -99,11 +100,11 @@ section
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+  {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
 /-- A local state one or more calls reached is the state of the relation, with the settings it has. -/
 theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {a : StackDriven.IpState R MB} {q : Whole.State} {l' : List IpNativeRoutedEv} {h' : List IpEv}
+    {a : StackDriven.IpState im} {q : Whole.State} {l' : List IpNativeRoutedEv} {h' : List IpEv}
     (settled : SameSettled s a)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q)
     (runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds a.host) l' { st with q := q })
@@ -130,7 +131,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
 theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
-      (IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀)
+      (IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀)
       (SameSettled s) where
   arrive := fun settled run =>
     settled.trans (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).settled
@@ -144,7 +145,7 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
 theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
-      (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor)
       (SameSettled s) :=
   let v := atSt.routedV4View_quiet (l₀ := l₀)
   { v with close := fun reads ready runs kept latest errors control left redirect tail =>
@@ -169,7 +170,7 @@ address limits, and the exact suffix of routed events. -/
 theorem ipNativeUnifiedAt_v4_receipt
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
-    ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
+    ∃ a s', (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       s'.host.address_limits = s.host.address_limits ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by

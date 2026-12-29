@@ -10,6 +10,7 @@ The host holds that source (`UdpSourceFor.held4`), so the send check passes (`Ud
 -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open _root_.Ip.Calls (IpMemory)
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -18,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {st : stackOn! lm R MB}
+variable {im : IpMemory} {st : stackOn! lm im}
 
 /-- The IPv4 source IP answers is an address the host holds, when the count of its addresses fits
 their four places. -/
@@ -33,11 +34,11 @@ theorem UdpSourceFor.held4 {remote : Array U8 4#usize} {source : addresses.Addre
   obtain rfl := Library.ok_inj (run.symm.trans again)
   obtain ⟨⟨_, member, _, same⟩, _⟩ := chosen
   obtain ⟨cidr, inside, rfl⟩ := List.mem_map.mp member
-  have held : fictionet_layer_ip.Host.holds4 (ipMem R MB) st.ip.host a = ok true := by
-    rw [IpLayerRoutes.holds4_local (ipMem R MB) st.ip.host rfl (by simpa using fits) rfl
+  have held : fictionet_layer_ip.Host.holds4 (ipMem im) st.ip.host a = ok true := by
+    rw [IpLayerRoutes.holds4_local (ipMem im) st.ip.host rfl (by simpa using fits) rfl
       st.ip.host.config ⟨[], []⟩ [] [] a]
     exact congrArg ok ((IpLayerV4.local4_hostOf_iff _ _ _ _ _ _).mpr ⟨cidr, inside, congrArg BitVec.toNat same⟩)
-  have holds : Stack.holds_source lm.mem st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
+  have holds : Stack.holds_source lm.mem im.mem st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
     simp only [Stack.holds_source, lift, Std.bind_ok, UdpLayerRfc.from_to_u32, held, ↓reduceIte]
   unfold udpStackHolds
   simp [nonzero, holds]
@@ -55,7 +56,7 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
     (remote : remoteGiven (.V4 ip)) (small : len.val ≤ (udpLimits st).1.val)
     (fits : st.ip.host.v4_len.val ≤ 4) (picked : UdpSourceFor st (.V4 ip) (some (.V4 src)))
     (given : (if core.num.U32.from_be_bytes src = table.udp.source4 then row.checked4 else .Unchecked) = check)
-    (judged : check ≠ .Unspecified) (reaches : Stack.reaches lm.mem st (.V4 src) (.V4 ip) = ok true) :
+    (judged : check ≠ .Unspecified) (reaches : Stack.reaches lm.mem im.mem st (.V4 src) (.V4 ip) = ok true) :
     UdpEndsNow udp table st slot mode ⟨⟨.V4 ip, port⟩, none⟩ len (.Ok (.V4 src, check)) := by
   refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_)
     judged (picked.held4 fits) reaches

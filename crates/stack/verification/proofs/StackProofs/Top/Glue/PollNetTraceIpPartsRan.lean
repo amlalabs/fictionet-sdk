@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollReceiveLoop
 /-! # The steps before the egress loop make the calls listed for them -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -17,21 +18,21 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem ipCallsOf_append {R MB : Usize} {T : Type} (a b : List (IpStepMade R MB T)) :
+theorem ipCallsOf_append {im : IpMemory} {T : Type} (a b : List (IpStepMade im T)) :
     ipCallsOf (a ++ b) = ipCallsOf a ++ ipCallsOf b :=
   List.flatMap_append
 
-theorem IpCallsRan.steps {R MB : Usize} {T : Type} {a b : List (IpStepMade R MB T)}
-    {ip middle after : StackEffect.StackIp R MB}
+theorem IpCallsRan.steps {im : IpMemory} {T : Type} {a b : List (IpStepMade im T)}
+    {ip middle after : StackEffect.StackIp im}
     (first : IpCallsRan (ipCallsOf a) ip middle) (then_ : IpCallsRan (ipCallsOf b) middle after) :
     IpCallsRan (ipCallsOf (a ++ b)) ip after := by rw [ipCallsOf_append]; exact first.trans then_
 
-theorem IpCallsRan.step {R MB : Usize} {T : Type} {kind : IpStepKind T} {calls : List (IpCallAt R MB)}
-    {ip after : StackEffect.StackIp R MB} (ran : IpCallsRan calls ip after) : IpCallsRan (ipCallsOf [⟨kind, calls⟩]) ip after := by
+theorem IpCallsRan.step {im : IpMemory} {T : Type} {kind : IpStepKind T} {calls : List (IpCallAt im)}
+    {ip after : StackEffect.StackIp im} (ran : IpCallsRan calls ip after) : IpCallsRan (ipCallsOf [⟨kind, calls⟩]) ip after := by
   simpa only [ipCallsOf, List.flatMap_cons, List.flatMap_nil, List.append_nil] using ran
 
 /-- The copy of IP's addresses is no call of IP. -/
-theorem sync6_ip {R MB : Usize} {s s' : stackOn! lm R MB} {changed : Bool} (run : Stack.sync6 lm.mem s = ok (changed, s')) :
+theorem sync6_ip {im : IpMemory} {s s' : stackOn! lm im} {changed : Bool} (run : Stack.sync6 lm.mem im.mem s = ok (changed, s')) :
     s'.ip = s.ip := by
   rw [StackGlue.sync6_readback_eq] at run
   obtain ⟨conf, _, run⟩ := Library.bind_ok_inv run
@@ -42,7 +43,7 @@ theorem sync6_ip {R MB : Usize} {s s' : stackOn! lm R MB} {changed : Bool} (run 
     exact (copied_preserves_layers copied).2.1
 
 theorem pull_phase_steps {s next : p.Iface} {set set' : p.Sockets} {quiet : Bool}
-    (run : iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s set = ok (quiet, next, set')) :
+    (run : iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s set = ok (quiet, next, set')) :
     ∃ steps, PullSteps p s.stack set steps ∧ IpCallsRan (ipCallsOf steps) s.stack.ip next.stack.ip := by
   unfold iface.InterfaceOf.pull_phase at run
   obtain ⟨⟨changed, stack, pulled⟩, maintained, run⟩ := Library.bind_ok_inv run
@@ -70,7 +71,7 @@ theorem pull_phase_steps {s next : p.Iface} {set set' : p.Sockets} {quiet : Bool
   exact ⟨_, ⟨calls, made, rfl⟩, ran.step⟩
 
 theorem routes_steps {timed cfg : p.Iface}
-    (run : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem timed else ok timed) = ok cfg) :
+    (run : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     ∃ steps, RoutesSteps p timed cfg steps ∧ IpCallsRan (ipCallsOf steps) timed.stack.ip cfg.stack.ip := by
   unfold RoutesSteps
   by_cases owed : timed.changed = true
@@ -84,7 +85,7 @@ theorem routes_steps {timed cfg : p.Iface}
     obtain rfl := Library.ok_inj run
     exact ⟨[], rfl, .none _⟩
 
-theorem acquiring_steps {on : Bool} {s s' : stackOn! p.link p.R p.MB} (run : Stack.set_acquiring4 p.link.mem s on = ok s') :
+theorem acquiring_steps {on : Bool} {s s' : stackOn! p.link p.ip} (run : Stack.set_acquiring4 p.link.mem p.ip.mem s on = ok s') :
     IpCallsRan (ipCallsOf [acquiringStep p on s s']) s.ip s'.ip := by
   refine IpCallsRan.step (IpCallsRan.one ?_)
   unfold Stack.set_acquiring4 at run
@@ -96,7 +97,7 @@ theorem acquiring_steps {on : Bool} {s s' : stackOn! p.link p.R p.MB} (run : Sta
 /-- The receive loop, on the branch of its medium. -/
 theorem receive_frames_steps {isIp acquiring received : Bool} {now : time.Instant} {start after : p.State}
     (medium : acquiring = false → isIp = isIpMediumBool start.ifaceState.stack.link.medium)
-    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.driver p.tcp p.udp start.ifaceState now
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now
       start.dev start.sockets = ok (received, after.toTuple)) :
     ∃ steps, FrameSteps p isIp acquiring now start steps ∧
       IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip after.ifaceState.stack.ip := by

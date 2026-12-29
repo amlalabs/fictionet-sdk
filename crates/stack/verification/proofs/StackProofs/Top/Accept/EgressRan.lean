@@ -17,7 +17,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State}
 
 /-- The egress loop of a poll ran from `start` to `out`, and no step of it answered Full. `steps` are those of the poll. -/
-structure EgressRan (before after : p.State) (steps : List (IpStepMade p.R p.MB p.TransportTurn)) (timestamp : time.Instant)
+structure EgressRan (before after : p.State) (steps : List (IpStepMade p.ip p.TransportTurn)) (timestamp : time.Instant)
     (isIp udpEmpty : Bool) (now : time.Instant) (start out : p.State) : Prop where
   loop : ∃ received changed first egress, LoopBegun p before timestamp isIp udpEmpty received now start ∧
     steps = first ++ egress ∧ NoTurns first ∧ EgressSteps p isIp udpEmpty now start received egress ∧
@@ -46,7 +46,7 @@ private theorem egress_once {timestamp eff eff' : time.Instant} {timed cfg timed
 
 /-- **The egress loop of a poll whose frames the device all took.** -/
 theorem RunStepOf.egress_ran {call : PublicCall p before after} {step : Step} (run : RunStepOf call step)
-    (sending : sends step.call = true) (took : step.refused = []) {steps : List (IpStepMade p.R p.MB p.TransportTurn)}
+    (sending : sends step.call = true) (took : step.refused = []) {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : call.IpSteps steps) :
     ∃ timestamp isIp udpEmpty now start out, EgressRan before after steps timestamp isIp udpEmpty now start out := by
   rw [run.shown.said] at sending

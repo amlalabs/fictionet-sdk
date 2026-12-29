@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycle
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
-import StackProofs.Lemmas.StandardMessages
 
 /-! # Six octets there and back, as one trace
 

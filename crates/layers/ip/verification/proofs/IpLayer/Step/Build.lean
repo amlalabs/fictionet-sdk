@@ -183,6 +183,7 @@ theorem ip_build_spec
       len_le := by rw [rI.lenEq]; simp
       arena_bound := by
         rw [rI.countEq, rI.sizeEq, hneed_msg]; scalar_tac
+      size_ge := by rw [rI.sizeEq, hneed_mbytes]; scalar_tac
       size_le := by
         rw [rI.sizeEq, hneed_mbytes]
         scalar_tac

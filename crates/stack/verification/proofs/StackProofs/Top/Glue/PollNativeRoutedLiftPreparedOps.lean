@@ -17,6 +17,7 @@ import IpLayer.Top.Error4.TimeExceeded
 /-! Native prepared-frame emission and an unsent prepared frame on the routed IP invariant. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams fictionet_interface_packets
 open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
@@ -31,14 +32,14 @@ namespace StackGlue.Poll
 
 section RoutedLiftPreparedOps
 
-variable {R MB : Usize}
+variable {im : IpMemory}
 
 /-- Emitting a queued frame leaves the Redirect in force. -/
-theorem ip_emit_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {out out' : Slice U8}
-    (ran : (ipTakes R MB).LayerInst.emit s now out = ok (s', out')) : redirOf s'.host = redirOf s.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem R MB) s now out = _ at ran
+theorem ip_emit_keeps_redirect {s s' : StackDriven.IpState im} {now : U64} {out out' : Slice U8}
+    (ran : (ipTakes im).LayerInst.emit s now out = ok (s', out')) : redirOf s'.host = redirOf s.host := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem im) s now out = _ at ran
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
-  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem im) s.host now
   rw [tick.run, bind_ok, tick.host_eq] at ran
   iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, _, last⟩ := Library.bind_ok_inv ran
@@ -46,9 +47,9 @@ theorem ip_emit_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {ou
   rfl
 
 /-- Dropping a queued frame leaves the Redirect in force. -/
-theorem ip_unsent_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {why : SendRefusal}
-    (ran : (ipTakes R MB).LayerInst.unsent s now why = ok s') : redirOf s'.host = redirOf s.host := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem R MB) s now why = _ at ran
+theorem ip_unsent_keeps_redirect {s s' : StackDriven.IpState im} {now : U64} {why : SendRefusal}
+    (ran : (ipTakes im).LayerInst.unsent s now why = ok s') : redirOf s'.host = redirOf s.host := by
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem im) s now why = _ at ran
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at ran
   obtain ⟨_, _, last⟩ := Library.bind_ok_inv ran
   rw [← Library.ok_inj last]
@@ -57,11 +58,11 @@ theorem ip_unsent_keeps_redirect {s s' : StackDriven.IpState R MB} {now : U64} {
 theorem ipNativeRoutedInv_prepared_emit
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st.addrs4 = e4) (hinv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd))
     (length : out.length = hd.len.val)
     (hfit6 : ∀ frame rest, st.q.owed = frame :: rest →
       decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
@@ -69,7 +70,7 @@ theorem ipNativeRoutedInv_prepared_emit
       frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 frame.bytes)) :
     let effVal := max (Machines.callTime now) s.host.now.val
     ∃ s' out' frame keep4 keep6 q',
-      (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
+      (ipTakes im).LayerInst.emit s now out = ok (s', out') ∧
       RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) ∧
       RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host)
         [.evolved (.configuredOut effVal frame), .evolved (.normal (.age effVal keep4 keep6))]
@@ -78,24 +79,24 @@ theorem ipNativeRoutedInv_prepared_emit
       q'.paths.routes = st.q.paths.routes ∧ q'.reasm = st.q.reasm ∧
       s'.host.now.val = effVal ∧ q'.aged = effVal := by
   intro effVal
-  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed hinv.owed
+  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem im) s.host.icmp st.q.owed hinv.owed
   have candidateEq := Library.ok_inj (read.symm.trans front)
   cases queue : st.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
   | cons frame rest =>
     obtain ⟨actual, actualEq, size, hop, _, tos, -⟩ := nonempty frame rest queue
     cases Option.some.inj (actualEq.symm.trans candidateEq)
-    obtain ⟨icmp', out', pop⟩ := pop_into_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp frame rest out (queue ▸ hinv.owed) (length.trans size)
-    obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+    obtain ⟨icmp', out', pop⟩ := pop_into_spec (ipMem im) StackDriven.ipMem_laws s.host.icmp frame rest out (queue ▸ hinv.owed) (length.trans size)
+    obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem im) s.host now
     have heff : eff.val = effVal := by rw [tick.eff_val]; simp only [effVal, Machines.callTime]; exact Nat.max_comm _ _
     have effGe : s.host.now.val ≤ eff.val := by omega
     have effLt : eff.val < U64.max := by
       rw [heff]; simp only [effVal, Machines.callTime]; have := hinv.nowBelowMax; omega
-    obtain ⟨life, lifetime, lasts⟩ := identification_lifetime_spec (ipMem R MB) { s.host with now := eff }
+    obtain ⟨life, lifetime, lasts⟩ := identification_lifetime_spec (ipMem im) { s.host with now := eff }
     obtain ⟨ident4, hold, key, same, held⟩ := IpLayerId4.left_spec s.host.ident4 eff life
-    let s' : StackDriven.IpState R MB := { s with host := { s.host with now := eff, icmp := icmp', ident4 } }
-    have ran : (ipTakes R MB).LayerInst.emit s now out = ok (s', out') := by
-      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem R MB) s now out = _
+    let s' : StackDriven.IpState im := { s with host := { s.host with now := eff, icmp := icmp', ident4 } }
+    have ran : (ipTakes im).LayerInst.emit s now out = ok (s', out') := by
+      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit (ipMem im) s now out = _
       unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
       rw [tick.run, bind_ok, tick.host_eq]
       simp only [Std.uncurry_apply_pair, lifetime, hold, pop.run, bind_ok]
@@ -139,13 +140,13 @@ theorem ipNativeRoutedInv_prepared_emit
 theorem ipNativeRoutedInv_prepared_unsent
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {s : StackDriven.IpState im} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
-    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
+    (front : icmp.Icmp.front (ipMem im) s.host.icmp = ok (some hd)) :
     ∃ s' frame q',
-      (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
+      (ipTakes im).LayerInst.unsent s now why = ok s' ∧
       RfcFormIpReading.ipReading.down (.request hd.requested) (.request frame.nextHop frame.bytes.length frame.tos) ∧
       RoutedIdsRun c₀ st (IpLayerId4.hostIds s.host)
         [.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))]
@@ -153,18 +154,18 @@ theorem ipNativeRoutedInv_prepared_unsent
       IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' ∧
       q'.paths.routes = st.q.paths.routes ∧ q'.reasm = st.q.reasm ∧
       s'.host.now = s.host.now ∧ q'.aged = st.q.aged := by
-  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed hinv.owed
+  obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem im) s.host.icmp st.q.owed hinv.owed
   have candidateEq := Library.ok_inj (read.symm.trans front)
   cases queue : st.q.owed with
   | nil => rw [empty queue] at candidateEq; cases candidateEq
   | cons frame rest =>
     obtain ⟨actual, actualEq, _, hop, bytes, tos, -⟩ := nonempty frame rest queue
     cases Option.some.inj (actualEq.symm.trans candidateEq)
-    obtain ⟨icmp', pop⟩ := pop_spec (ipMem R MB) StackDriven.ipMem_laws s.host.icmp frame rest (queue ▸ hinv.owed)
-    let s' : StackDriven.IpState R MB := { s with host := { s.host with icmp := icmp' } }
+    obtain ⟨icmp', pop⟩ := pop_spec (ipMem im) StackDriven.ipMem_laws s.host.icmp frame rest (queue ▸ hinv.owed)
+    let s' : StackDriven.IpState im := { s with host := { s.host with icmp := icmp' } }
     let q' : Whole.State := { st.q with owed := rest }
-    have ran : (ipTakes R MB).LayerInst.unsent s now why = ok s' := by
-      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem R MB) s now why = _
+    have ran : (ipTakes im).LayerInst.unsent s now why = ok s' := by
+      change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem im) s now why = _
       unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent; rw [pop.run, bind_ok]
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)

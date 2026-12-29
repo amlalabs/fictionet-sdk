@@ -14,6 +14,7 @@ where a transport's datagram has to wait for a lookup (`PathWaits4.refused`), an
 to go on (`PathWaits4.untold`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerTop
 open StackDriven.Prepare (ipTakes)
 open StackEffect.Tx (ipMem)
@@ -28,12 +29,12 @@ namespace StackGlue.Poll
 def Away4 (destination : U32) : Prop := destination.val / 2 ^ 24 ≠ 0 ∧ destination.val / 2 ^ 24 ≠ 127
 
 /-- An address the host does not hold has no path here. -/
-def PathWaits4 {R MB : Usize} (s : stackOn! lm R MB) (t : U64) (source destination : U32) (tos : U8) : Prop :=
-  ∀ view hop, IpReads (ipMem R MB) s.ip view → view.holds4 source = true →
+def PathWaits4 {im : IpMemory} (s : stackOn! lm im) (t : U64) (source destination : U32) (tos : U8) : Prop :=
+  ∀ view hop, IpReads (ipMem im) s.ip view → view.holds4 source = true →
     view.nextHop4 t source destination tos = some hop →
       StillAsks s.link hop t ∨ s.lookups = .PutOff
 
-theorem PathWaits4.untold {R MB : Usize} {a b : stackOn! lm R MB} {t : U64} {source destination : U32} {tos : U8}
+theorem PathWaits4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source destination : U32} {tos : U8}
     (waits : PathWaits4 a t source destination tos) (untold : Untold a b) : PathWaits4 b t source destination tos := by
   intro view hop reads held route
   obtain ⟨before, read⟩ := IpReads.exists StackDriven.ipMem_laws a.ip
@@ -51,14 +52,14 @@ structure AsksPath4 (source destination : U32) (tos : U8) (request : fictionet_i
   tos : request.tos = tos
   lives : request.hop_limit ≠ some 0#u8
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.R p.MB} {source destination : U32} {tos : U8}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.ip} {source destination : U32} {tos : U8}
   {request : fictionet_interface_datagrams.IpSend U32 Unit}
 
 /-- IP's answer to a transport is the hop of the path. -/
 private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
-    (reads : IpReads (ipMem p.R p.MB) i.stack.ip view) (held : view.holds4 source = true)
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip)) {view}
+    (reads : IpReads (ipMem p.ip) i.stack.ip view) (held : view.holds4 source = true)
     (carried : answer ≠ .Never .Arguments ∨ Away4 destination) :
     AnswersHop4 (view.nextHop4 i.stack.last_now source destination tos) answer := by
   obtain ⟨_, carries⟩ := at_.ip_carries request
@@ -74,7 +75,7 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
 /-- **A path without a hop.** IP does not carry the datagram, and not because it is too large. -/
 theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) {answer ip}
-    (ran : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (answer, ip))
+    (ran : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (answer, ip))
     (carried : answer ≠ .Never .Arguments ∨ Away4 destination) (no : ∀ header, answer ≠ .Now header)
     (small : ∀ most, answer ≠ .Never (.TooLarge most)) : PathWaits4 i.stack i.stack.last_now source destination tos := by
   intro view hop reads held route
@@ -112,7 +113,7 @@ asks Link for it, as a transport's step does. -/
 theorem PathWaits4.refused (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)
     (asks : AsksPath4 source destination tos request) {header : layer.Header (fictionet_interface_packets.Frame U32)}
-    {ip} (ready : (ipTakes p.R p.MB).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
+    {ip} (ready : (ipTakes p.ip).LayerInst.header i.stack.ip request = ok (.Now header, ip)) {headed asked link token}
     (hop : p.link.takes.LayerInst.header i.stack.link header.requested = ok (.Later, headed))
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
     (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link))

@@ -154,6 +154,7 @@ structure Part
   start_lt : q.start.val < q.count.val
   len_le : q.len.val ≤ q.count.val
   arena_bound : q.count.val * q.size.val ≤ Usize.max
+  size_ge : 40 ≤ q.size.val
   size_le : q.size.val ≤ 65576
   pre_le : pre.length ≤ i
   cursor_end : i + post.length = q.len.val
@@ -168,7 +169,7 @@ theorem _root_.IpLayerQueue.Holds.part {held : List OwedMessage} (holds : Holds 
   obtain ⟨ms, bs, slices⟩ := holds.slices
   exact {
     count_pos := holds.count_pos, start_lt := holds.start_lt, len_le := holds.len_le, arena_bound := holds.arena_bound
-    size_le := holds.size_le, pre_le := le_rfl, sound := holds.sound
+    size_ge := holds.size_ge, size_le := holds.size_le, pre_le := le_rfl, sound := holds.sound
     cursor_end := (Nat.zero_add _).trans holds.held_len
     arenas := ⟨ms, bs, {
       messages_ref := slices.queue_ref, bytes_ref := slices.bytes_ref, message_room := slices.message_room
@@ -184,7 +185,8 @@ theorem Part.done {i : Nat} {pre : List OwedMessage} (part : Part mem q i pre []
   have last := part.cursor_end
   have room := part.len_le
   exact {
-    count_pos := part.count_pos, start_lt := part.start_lt, arena_bound := part.arena_bound, size_le := part.size_le
+    count_pos := part.count_pos, start_lt := part.start_lt, arena_bound := part.arena_bound
+    size_ge := part.size_ge, size_le := part.size_le
     len_le := by simp only [List.length_nil] at last ⊢; omega
     held_len := length.symm
     sound := by simpa using part.sound
@@ -281,7 +283,7 @@ theorem part_write_last_hop_spec
   have sameLength := hwritePost.same_length; have metadata := hwritePost.slots_eq
   refine ⟨queue', write,
       { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
-        size_le := size, pre_le := by simpa using kept, cursor_end := cursorEnd,
+        size_ge := part.size_ge, size_le := size, pre_le := by simpa using kept, cursor_end := cursorEnd,
         sound := fun m there => by
           simp only [List.mem_append, List.mem_singleton] at there
           rcases there with (early | rfl) | late
@@ -518,7 +520,7 @@ theorem compact_front_spec
   have otherMetadata := moved.messages_kept; have otherBytes := moved.packets_kept
   refine ⟨moved.metadata, moved.bytes, moved.run,
       { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
-        size_le := size, pre_le := by simp; omega,
+        size_ge := part.size_ge, size_le := size, pre_le := by simp; omega,
         cursor_end := by change index.val + 1 + post.length = q.len.val; omega,
         sound := by simpa using part.sound,
         arenas := ⟨moved.ms', moved.bs',

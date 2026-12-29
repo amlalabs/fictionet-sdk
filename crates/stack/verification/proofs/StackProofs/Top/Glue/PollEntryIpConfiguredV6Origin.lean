@@ -4,6 +4,7 @@ import IpLayer.Top.Join.V6UpFromBelow
 /-! IPv6 packet provenance across the evolving IP configuration and native MTU range. -/
 
 open Aeneas Aeneas.Std
+open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip fictionet_interface_packets fictionet_interface_datagrams
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls IpLayerTop
@@ -170,9 +171,9 @@ theorem ipNativeEvolved_kept_v6_transport_from_below
 /-- An IPv6 transport datagram in a native evolved IP history has a corresponding
 IPv6 packet from the link. -/
 theorem IpNativeEvolvedRel.v6_transport_from_below
-    {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {im : IpMemory} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {log : List IpEvolvedEv} {h : List IpEv}
     (rel : IpNativeEvolvedRel c e4 g4 g6 six ctor s log h)
     {pr : U8} {dg : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
@@ -183,9 +184,9 @@ theorem IpNativeEvolvedRel.v6_transport_from_below
 /-- An IPv6 transport datagram in an evolved IP history has a corresponding
 IPv6 packet from the link. -/
 theorem IpEvolvedRel.v6_transport_from_below
-    {R MB : Usize} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {im : IpMemory} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {log : List IpEvolvedEv} {h : List IpEv}
+    {s : StackDriven.IpState im} {log : List IpEvolvedEv} {h : List IpEv}
     (rel : IpEvolvedRel c e4 g4 g6 six ctor s log h)
     {pr : U8} {dg : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
