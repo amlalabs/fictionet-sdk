@@ -8,8 +8,17 @@ use crate::flows::{self, Flow};
 use crate::queue::END;
 use crate::{Hop, Origin, Refusal};
 
-/// Room for one packet of up to `MTU` octets. A program gives the router
-/// these to work in.
+/// Memory for one packet of up to `MTU` bytes, for [`Router::new`](crate::Router::new).
+///
+/// `MTU` is the largest IP packet of any of your devices, without the 14 bytes of Ethernet:
+/// 1500 for most. A slot takes about 140 bytes more than that.
+///
+/// ```
+/// use fictionet_router::Slot;
+///
+/// let slots = vec![Slot::<1500>::EMPTY; 64];
+/// # let _ = slots;
+/// ```
 #[derive(Clone)]
 pub struct Slot<const MTU: usize> {
     octets: [u8; MTU],
@@ -55,7 +64,7 @@ pub struct Held {
 }
 
 impl<const MTU: usize> Slot<MTU> {
-    /// Room with nothing in it.
+    /// A slot with no packet in it.
     pub const EMPTY: Self = Self {
         octets: [0; MTU],
         len: 0,

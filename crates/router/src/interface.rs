@@ -17,12 +17,34 @@ use crate::message::Neighbor;
 use crate::places::{self, Places};
 use crate::{Counts, Error, Origin};
 
-/// The secrets of a [`Port`]. Each field needs its own 32 fresh random
-/// octets, which the program draws from its platform's secure randomness.
+/// Two random values that a [`Port`] needs, so that others can't guess when it sends and
+/// what it puts in some messages.
+///
+/// Draw 32 bytes for each from a secure random source, new at every start:
+///
+/// ```
+/// use fictionet_router::LinkSecrets;
+///
+/// fn secrets() -> Result<LinkSecrets, getrandom::Error> {
+///     let random = || {
+///         let mut bytes = [0; 32];
+///         getrandom::fill(&mut bytes).map(|()| bytes)
+///     };
+///     Ok(LinkSecrets {
+///         neighbor_times: random()?,
+///         duplicate_address_nonces: random()?,
+///     })
+/// }
+/// # secrets()?;
+/// # Ok::<(), getrandom::Error>(())
+/// ```
+///
+/// Never use the same value for two fields or two ports.
 pub struct LinkSecrets {
-    /// Picks Neighbor Discovery's random times (RFC 4861).
+    /// Picks the random waits of IPv6 neighbor discovery (RFC 4861).
     pub neighbor_times: [u8; 32],
-    /// Makes the nonces of duplicate address detection (RFC 7527).
+    /// Makes the marks by which the port knows its own test for an IPv6 address already in use
+    /// (RFC 7527).
     pub duplicate_address_nonces: [u8; 32],
 }
 
@@ -42,11 +64,12 @@ impl fmt::Debug for LinkSecrets {
     }
 }
 
-/// One port of a router: a device, with the router's addresses on its link.
+/// A place for one network on a [`Router`](crate::Router): a device, and the router's addresses there.
 ///
-/// The device lives in its port, so no frame of one link can be taken for
-/// another's. All ports of a router have devices of one type `D`: where they
-/// differ, an enum of them that is a [`Device`].
+/// All ports of a router have devices of one type. If yours are of different types, make an
+/// enum of them and implement [`Device`] for it, as the example
+/// [without a heap](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/examples/src/no_heap.rs)
+/// does.
 pub struct Port<D> {
     pub(crate) used: Option<Used<D>>,
 }
@@ -223,17 +246,38 @@ type Split = (
 );
 
 impl<D> Port<D> {
-    /// A port that is not in use.
+    /// A port with no network, for a place that [`Router::set_port`](crate::Router::set_port)
+    /// can fill later.
     pub const UNUSED: Self = Self { used: None };
 }
 
 impl<D: Device> Port<D> {
-    /// The port on `device`, with `secrets` the program drew. `hardware_addr`
-    /// and `ip_addrs` are as for a `Net`; each address's prefix is a network on this link.
+    /// A port on `device`. Each of `ip_addrs` is an address of the router there, with the length
+    /// of the prefix that all machines on this network share.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let device = Loopback::new(Medium::Ip);
+    /// // The router is 10.0.1.1, and all of 10.0.1.* is on this network.
+    /// let network = Cidr::new(Address::V4([10, 0, 1, 1]), 24)?;
+    /// let port = Port::new(device, HardwareAddress::Ip, secrets()?, &[network])?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// `hardware_addr` is the card's address for a device that carries Ethernet packets, and
+    /// [`HardwareAddress::Ip`] for one that carries bare IP packets. On an Ethernet
+    /// network with IPv6, add a link-local address too, such as `fe80::1/64`: from it the
+    /// router tells a machine of a shorter way.
     ///
     /// # Errors
     ///
-    /// `Device`, `HardwareAddress` or `Address`, for one it may not have.
+    /// - [`Error::HardwareAddress`]: the hardware address is of another kind than the device's
+    ///   packets, or not one that a single machine can have.
+    /// - [`Error::Device`]: the device takes less than 68 bytes.
+    /// - [`Error::Address`]: an address is not one that a router can have, or there are more
+    ///   than four IPv4 or four IPv6 addresses.
     pub fn new(
         device: D,
         hardware_addr: HardwareAddress,

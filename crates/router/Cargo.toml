@@ -30,3 +30,4 @@ fictionet-proto-link = { path = "../protocols/link" }
 [dev-dependencies]
 fictionet-net = { path = "../net" }
 fictionet-router-examples = { path = "examples" }
+getrandom = "0.4"

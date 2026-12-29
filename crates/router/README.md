@@ -1,8 +1,8 @@
 # fictionet-router
 
-A router between two or more networks, IPv4 and IPv6. It forwards packets
-between ports, answers ARP and neighbor discovery, sends the ICMP errors a
-router owes, and runs a rule you write as a Rust function on each packet.
+A router between networks, for IPv4 and IPv6, that runs inside your program. It
+sends the packets that arrive on one network out on the right other one, and a
+Rust function of yours decides which may pass:
 
 ```rust
 use fictionet_router::{Hop, Origin, Packet, Refusal};

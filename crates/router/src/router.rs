@@ -21,15 +21,27 @@ use crate::table::{self, End, Fate, Table};
 use crate::view::Packet;
 use crate::{Counts, Error, Hop, Origin, Refusal, Rule};
 
-/// An IPv4 and IPv6 router.
+/// A router between networks. The [page of the crate](crate) has whole programs.
 ///
-/// `Ports`, `Routes` and `Slots` are containers of [`Port`], of
-/// `(usize, Route)` and of [`Slot`]: arrays, `&mut` slices or `Vec`s. A
-/// port's number is its place in its container, and a route is with the
-/// number of the port it leaves by.
+/// Call [`poll`](Self::poll) with the present time when a device has a packet, and at the
+/// time that [`poll_at`](Self::poll_at) names. The router keeps its devices, so you hand
+/// them in once, inside the [`Port`]s.
 ///
-/// It is a [`Device`] too, for a `Net` of its own: see
-/// [`attach`](Self::attach).
+/// # Memory
+///
+/// `Ports`, `Routes` and `Slots` are arrays, `&mut` slices or `Vec`s of [`Port`], of
+/// `(port number, Route)` and of [`Slot`]. The router allocates nothing itself.
+///
+/// A slot holds one packet. One is always in use for the packet the router works on. In the
+/// others packets wait: while the router asks for the hardware address of the next
+/// machine, or while a device can take no more. Two are the least, and 64 are a good
+/// start for a few networks. When all are taken, a new packet takes the place of an old
+/// one, and [`Counts::full`] grows.
+///
+/// # Sockets on the router
+///
+/// A router is itself a [`Device`], for a `Net` that makes the router a computer with
+/// sockets: see [`attach`](Self::attach).
 pub struct Router<Ports, Routes, Slots, R = ()> {
     pub(crate) table: Table<Ports, Routes>,
     pub(crate) queue: Queue<Slots>,
@@ -60,7 +72,8 @@ impl<Ports, Routes, Slots, R> core::fmt::Debug for Router<Ports, Routes, Slots, 
     }
 }
 
-/// A router on the heap.
+/// A [`Router`] whose ports, routes and slots are `Vec`s, so their number is chosen when
+/// the program runs. `D` is the type of its devices, `R` its [`Rule`].
 #[cfg(feature = "alloc")]
 pub type OwnedRouter<D, R = (), const MTU: usize = 1500> = Router<
     alloc::vec::Vec<Port<D>>,
@@ -138,15 +151,30 @@ where
     R: Rule,
     D: Device,
 {
-    /// A router with these ports, routes and rule. One slot is for the packet
-    /// at hand; in the others packets wait. When all are taken, a new packet
-    /// takes the slot of the oldest one of the port that has the most.
+    /// Makes a router from its ports, routes, rule and memory. A port's number is its place in
+    /// `ports`, from 0. Pass `()` as the rule to let every packet pass.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let (lan, wan) = (port([198, 51, 100, 1])?, port([192, 0, 2, 2])?);
+    /// use fictionet_net::Route;
+    ///
+    /// const WAN: usize = 1;
+    /// let provider = Route::new_ipv4_gateway([192, 0, 2, 1].into());
+    /// let mut router = Router::new([lan, wan], [(WAN, provider)], (), vec![Slot::<1500>::EMPTY; 64])?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// The networks on the ports themselves need no route.
     ///
     /// # Errors
     ///
-    /// `Slots`, for fewer than two or for ones too small for the largest
-    /// packet of a device. `NoPort` or `Address`, for a route by no port or
-    /// to no address.
+    /// - [`Error::Slots`]: there are fewer than two slots, or a device has larger packets than
+    ///   a slot has room for.
+    /// - [`Error::NoPort`]: a route names a port that `ports` does not have.
+    /// - [`Error::Address`]: a route leads to an address that is not one machine's.
     pub fn new(ports: Ports, routes: Routes, rule: R, slots: Slots) -> Result<Self, Error> {
         table::are_sound(routes.all(), ports.all().len())?;
         if slots.all().len() < 2 || !all_fit(ports.all(), MTU) {
@@ -172,9 +200,12 @@ where
         })
     }
 
-    /// Takes what every device has received, and sends what may go. It takes
-    /// at most as many frames of one device as the router has slots; when
-    /// there may be more, [`poll_at`](Self::poll_at) says to poll at once.
+    /// Takes the packets that have arrived at every port and sends them on.
+    ///
+    /// `now` is the present time of any clock that starts when you like and never goes back.
+    /// One call takes at most as many packets of a port as there are slots, so that a busy
+    /// network can't hold up the others. [`poll_at`](Self::poll_at) then says to call again at
+    /// once.
     pub fn poll(&mut self, now: Instant) {
         self.is_lent = false;
         self.free_read();
@@ -197,8 +228,20 @@ where
         }
     }
 
-    /// When to poll again if no device receives anything: `now` when there is
-    /// more to do at once, `None` when only a frame changes something.
+    /// When to call [`poll`](Self::poll) again if no packet arrives before: `now` when there is
+    /// more to do at once, `None` when there is nothing to wait for but a packet.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// let now = Instant::from_millis(20);
+    /// router.poll(now);
+    /// let sleep_until = router.poll_at(now);
+    /// assert!(sleep_until.is_none_or(|t| t >= now));
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn poll_at(&self, now: Instant) -> Option<Instant> {
         let ports = self.table.ports.all();
@@ -219,13 +262,30 @@ where
         Some(Instant::from_millis(earliest as i64))
     }
 
-    /// Replaces a port, also with [`Port::UNUSED`]. What came in at the old
-    /// one, or was to leave by it, is dropped, and its neighbors are gone.
+    /// Puts a new port in the place of an old one, for a network that comes or goes while the
+    /// router runs. [`Port::UNUSED`] takes a port away and drops its device.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// // A machine starts: it gets the free port 2.
+    /// router.set_port(2, port([10, 0, 3, 1])?)?;
+    /// // It stops.
+    /// router.set_port(2, Port::UNUSED)?;
+    /// assert!(router.device_mut(2).is_none());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// The number of ports is fixed by the list given to [`new`](Self::new), so put as many
+    /// [`Port::UNUSED`] there as you may need. Packets that came in at the old port or were to
+    /// leave by it are dropped.
     ///
     /// # Errors
     ///
-    /// `NoPort`, or `Slots` for a device with larger packets than a slot has
-    /// room for.
+    /// - [`Error::NoPort`]: the list has no place with that number.
+    /// - [`Error::Slots`]: the new device has larger packets than a slot has room for.
     pub fn set_port(&mut self, port: usize, new: Port<D>) -> Result<(), Error> {
         if port >= self.table.ports.all().len() {
             return Err(Error::NoPort);
@@ -239,11 +299,23 @@ where
         Ok(())
     }
 
-    /// Replaces the addresses of a port, which keeps its neighbors.
+    /// Replaces the router's addresses on a port, and with them the networks that are there.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// let address = Cidr::new(Address::V4([10, 0, 7, 1]), 24)?;
+    /// router.set_ip_addrs(0, &[address])?;
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `NoPort` or `Address`.
+    /// - [`Error::NoPort`]: no port in use has that number.
+    /// - [`Error::Address`]: an address is not one that a router can have, or there are more
+    ///   than four IPv4 or four IPv6 addresses.
     pub fn set_ip_addrs(&mut self, port: usize, ip_addrs: &[Cidr]) -> Result<(), Error> {
         let now = self.table.now_ms();
         let Some(used) = self.table.port_mut(port) else {
@@ -256,11 +328,27 @@ where
         Ok(())
     }
 
-    /// Replaces the routes.
+    /// Replaces all routes. Each stands with the number of the port it leaves by.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// use fictionet_net::Route;
+    ///
+    /// // Everything but the router's own networks goes to 10.0.1.2, out of port 0.
+    /// router.set_routes(vec![(0, Route::new_ipv4_gateway([10, 0, 1, 2].into()))])?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Where several routes lead to an address, the most specific one is taken. The network of
+    /// a port wins over a route that is just as specific.
     ///
     /// # Errors
     ///
-    /// `NoPort` or `Address`, as [`new`](Self::new).
+    /// - [`Error::NoPort`]: a route names a port that the router does not have.
+    /// - [`Error::Address`]: a route leads to an address that is not one machine's.
     pub fn set_routes(&mut self, routes: Routes) -> Result<(), Error> {
         table::are_sound(routes.all(), self.table.ports.all().len())?;
         self.table.routes = routes;
@@ -269,7 +357,11 @@ where
         Ok(())
     }
 
-    /// Replaces the rule.
+    /// Replaces the rule. The new one is of the same type, such as the same struct with other
+    /// values. To change a rule without a new one, let it share what it reads with your
+    /// program, in an `Rc<Cell<..>>` for example.
+    ///
+    /// The packets that wait are dropped, since the new rule has not seen them.
     pub fn set_rule(&mut self, rule: R) {
         self.rule = rule;
         let mut next = self.queue.first();
@@ -282,13 +374,15 @@ where
         }
     }
 
-    /// The rule, to read what it keeps.
+    /// The rule, to read what it has counted or remembered.
     #[must_use]
     pub const fn rule(&self) -> &R {
         &self.rule
     }
 
-    /// The device of a port in use.
+    /// The device of a port, or `None` when no port in use has that number.
+    ///
+    /// Use it to reach the device you handed in, for example to put a packet into its queue.
     pub fn device_mut(&mut self, port: usize) -> Option<&mut D> {
         match self.table.port_mut(port) {
             Some(used) => Some(&mut used.device),
@@ -296,7 +390,20 @@ where
         }
     }
 
-    /// What became of the packets that came in at a port in use.
+    /// How many packets that came in at this port were sent on, and how many were dropped for
+    /// which reason. `None` when no port in use has that number.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// let counts = router.counts(0).ok_or("port 0 is not in use")?;
+    /// println!("{} sent on, {} refused by the rule", counts.forwarded, counts.refused);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// The counts start again at 0 when [`set_port`](Self::set_port) replaces the port.
     #[must_use]
     pub fn counts(&self, port: usize) -> Option<Counts> {
         match self.table.port(port) {

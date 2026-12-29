@@ -12,10 +12,10 @@ use crate::Refusal;
 use crate::header::ipv4_header_len;
 use crate::kinds::{same, same_family};
 
-/// The two ends of a conversation, as one packet of it names them.
+/// The two ends of a conversation as one packet names them, from [`Packet::flow`](crate::Packet::flow).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flow {
-    /// TCP, UDP, `Icmp` or `Icmpv6`.
+    /// TCP, UDP, or for a `ping` ICMP.
     pub protocol: IpProtocol,
     /// Who sent the packet.
     pub source: Endpoint,

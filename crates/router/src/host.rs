@@ -81,17 +81,56 @@ where
     R: Rule,
     D: Device,
 {
-    /// Makes `net`, built on this router, the router's own host: it gets the
-    /// router's addresses and sends everything to the router. Call it again
-    /// after a change of addresses.
+    /// Gives the router sockets of its own: `net` gets the router's addresses, and sends
+    /// everything by it.
     ///
-    /// The router answers echo requests itself; `net` gets everything else
-    /// that is for the router. It has no link-local address, since it cannot
-    /// say on which port.
+    /// Make the `Net` with the router as its device, then attach it. In your loop, poll both:
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let mut router = router()?;
+    /// use fictionet_net::{Limits, Net};
+    /// # let secrets = fictionet_net::Secrets {
+    /// #     tcp_sequence_numbers: [1; 32],
+    /// #     tcp_ports: [2; 32],
+    /// #     udp_ports: [3; 32],
+    /// #     ipv4_identifications: [4; 32],
+    /// #     neighbor_times: [5; 32],
+    /// #     duplicate_address_nonces: [6; 32],
+    /// # };
+    ///
+    /// let limits = Limits::new().tcp_sockets(4);
+    /// let mut net = Net::builder(HardwareAddress::Ip, secrets, limits)
+    ///     .build(&mut router, Instant::ZERO)?;
+    /// router.attach(&mut net)?;
+    /// let mut listener = net.listen(80)?;
+    ///
+    /// # for ms in 0..3 {
+    /// # let now = Instant::from_millis(ms);
+    /// // One turn of the loop:
+    /// router.poll(now);
+    /// net.poll(now, &mut router);
+    /// if let Some(stream) = net.accept(&mut listener)? {
+    ///     net.tcp_mut(&stream).send(b"hello")?;
+    ///     net.close(stream)?;
+    /// }
+    /// net.poll(now, &mut router); // hands what was sent to the router
+    /// let sleep_until = [router.poll_at(now), net.poll_at(now)].into_iter().flatten().min();
+    /// # let _ = sleep_until;
+    /// # }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Call `attach` again after a change of the router's addresses. The router goes on
+    /// answering `ping` itself. The `Net` does not get the router's link-local addresses,
+    /// because it could not say at which port they are.
     ///
     /// # Errors
     ///
-    /// `Address`, when the router has more addresses than `net` has room for.
+    /// [`Error::Address`]: the router has more addresses than one `Net` takes, four of IPv4 and
+    /// four of IPv6.
     pub fn attach<TM: TcpMemory, UM: UdpMemory, const RB: usize, const MB: usize>(
         &self,
         net: &mut Net<TM, UM, RB, MB>,
@@ -145,7 +184,8 @@ where
     }
 }
 
-/// The router as the device of its own `Net`: it carries bare IP packets.
+/// The router as the device of its own `Net`, which carries bare IP packets: see
+/// [`attach`](Self::attach).
 impl<Ports, Routes, Slots, R, D, const MTU: usize> Device for Router<Ports, Routes, Slots, R>
 where
     Ports: Room<Item = Port<D>>,

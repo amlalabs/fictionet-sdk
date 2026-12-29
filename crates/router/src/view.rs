@@ -8,8 +8,8 @@ use crate::flows::{self, Flow};
 use crate::memory::Slot;
 use crate::{Origin, Refusal};
 
-/// A packet, as a [`Rule`](crate::Rule) sees it. A rule may change its flow,
-/// and nothing else of it.
+/// A packet, as a [`Rule`](crate::Rule) sees it. A rule can read all of it, and change its
+/// addresses and TCP or UDP ports with [`set_flow`](Self::set_flow).
 #[derive(Debug)]
 pub struct Packet<'a> {
     octets: &'a [u8],
@@ -35,61 +35,75 @@ impl<'a> Packet<'a> {
         self.changed
     }
 
-    /// Where it came from. For a message the router wrote about a packet, it
-    /// is where that packet came from.
+    /// The port it came in at, or the router itself.
+    ///
+    /// An error or a `ping` answer that the router writes has the origin of the packet it is
+    /// about.
     #[must_use]
     pub const fn origin(&self) -> Origin {
         self.origin
     }
 
-    /// When it came in, or was written.
+    /// When it came in: the time given to [`Router::poll`](crate::Router::poll).
     #[must_use]
     pub const fn time(&self) -> Instant {
         self.time
     }
 
-    /// Its source address.
+    /// The address that sent it.
     #[must_use]
     pub fn source(&self) -> Address {
         flows::addresses_with(self.octets, self.changed).0
     }
 
-    /// Its destination address.
+    /// The address it is for.
     #[must_use]
     pub fn destination(&self) -> Address {
         flows::addresses_with(self.octets, self.changed).1
     }
 
-    /// What it carries, after any IPv6 extension headers: also for a fragment
-    /// other than the first.
+    /// What it carries: TCP, UDP, ICMP or another protocol. This also works for every fragment
+    /// of an IPv4 packet.
     ///
     /// # Errors
     ///
-    /// `Drop` for an IPv6 packet that does not show it, since its extension
-    /// headers go on in another fragment. No sender should send one (RFC
-    /// 7112), and with `?` a rule lets none pass.
+    /// [`Refusal::Drop`] for a malformed IPv6 packet whose headers go on in another fragment.
+    /// Passing it on with `?` is right: no machine should send one (RFC 7112).
     pub fn protocol(&self) -> Result<IpProtocol, Refusal> {
         flows::protocol(self.octets)
     }
 
-    /// The conversation it is part of; `None` where that has no ports: its
-    /// protocol is not TCP, UDP or ICMP, or it is another ICMP message than
-    /// these.
+    /// The two ends of the conversation it is part of, with their ports. `None` when it has no
+    /// ports: it is not TCP, UDP or `ping`.
     ///
-    /// An echo request or reply has its identifier as the port of the side
-    /// that asked, and 0 as the other. An ICMP error is part of the
-    /// conversation it is about, as an answer: its flow is that of the packet
-    /// it quotes, turned round.
+    /// ```
+    /// use fictionet_net::wire::IpProtocol;
+    /// use fictionet_router::{Hop, Packet, Refusal};
+    ///
+    /// fn no_mail(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {
+    ///     // Ask for the protocol first: see "Errors".
+    ///     if packet.protocol()? != IpProtocol::Tcp {
+    ///         return Ok(());
+    ///     }
+    ///     match packet.flow()? {
+    ///         Some(flow) if flow.destination.port == 25 => Err(Refusal::Reject),
+    ///         _ => Ok(()),
+    ///     }
+    /// }
+    /// ```
     ///
     /// # Errors
     ///
-    /// `Drop` for a packet that has ports and does not show them: every
-    /// fragment but the first, and what [`protocol`](Self::protocol) refuses.
-    /// With `?` a rule lets none pass, so a datagram that its sender or a
-    /// router on the way cut does not arrive whole through a rule on ports or
-    /// through address translation: the router does not put fragments
-    /// together. A rule about one protocol asks for that first, and so leaves
-    /// the fragments of the others alone.
+    /// [`Refusal::Drop`] for a fragment other than the first. Only the first has the ports, and
+    /// the router does not put fragments together. With `?` such a fragment is dropped, so a
+    /// large UDP message that was cut on its way does not arrive. A rule about TCP alone asks
+    /// for [`protocol`](Self::protocol) first, as above, and leaves other fragments alone.
+    ///
+    /// # ICMP
+    ///
+    /// A `ping` has its identifier as the port of the side that asked, and 0 as the other. An ICMP
+    /// error counts as an answer in the conversation it is about: its flow is that of the packet
+    /// it quotes, turned round.
     pub fn flow(&self) -> Result<Option<Flow>, Refusal> {
         if self.changed.is_some() {
             return Ok(self.changed);
@@ -97,25 +111,26 @@ impl<'a> Packet<'a> {
         flows::read(self.octets)
     }
 
-    /// Makes it part of `flow`, and changes its checksums with it. This is
-    /// how a program translates addresses.
+    /// Gives it other addresses or ports, and corrects its checksums. With this a rule translates
+    /// addresses, so that many machines share one public address: the example
+    /// [`translation`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/examples/src/translation.rs)
+    /// does that.
     ///
-    /// An ICMP error has the packet it quotes changed to match, and its own
-    /// source and destination where the flow's address on that side changes.
+    /// In an ICMP error, the packet that it quotes is changed to match.
     ///
     /// # Errors
     ///
-    /// `Drop`, with nothing changed, for a packet that has no flow or can't
-    /// say this one: of another protocol or IP version, or of an echo with a
-    /// port on the side that did not ask.
+    /// [`Refusal::Drop`], and nothing is changed, for a packet that has no flow or can't have this
+    /// one: it is of another protocol or IP version, or it is a `ping` and the flow has a port on
+    /// the side that did not ask.
     pub fn set_flow(&mut self, flow: Flow) -> Result<(), Refusal> {
         flows::may_say(self.octets, flow)?;
         self.changed = Some(flow);
         Ok(())
     }
 
-    /// All its octets, as they were before this rule. The flow a rule sets
-    /// is not in them yet.
+    /// All its bytes, from the IP header on. They are as they were before this rule: a flow that
+    /// the rule sets is not in them yet.
     #[must_use]
     pub const fn octets(&self) -> &[u8] {
         self.octets

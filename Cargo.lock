@@ -1607,6 +1607,7 @@ dependencies = [
  "fictionet-proto-link",
  "fictionet-router-examples",
  "fictionet-stack",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
