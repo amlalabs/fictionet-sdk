@@ -1,3 +1,4 @@
+import FictionetEngineHttp1.Groups.Http1_rest
 import Http1Engine.Effect.Http1.PortIntake
 import Http1Engine.Effect.Http1.RetryQueues
 
@@ -72,7 +73,8 @@ def IntakeRoomRetryReturns : Prop :=
               (∃ time command, read = stateOf (Http1.take_above aR aM cB hH kK cC before time command)) ∨
               (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
               read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
-              read = stateOf (Http1.give_below aR aM cB hH kK cC before)) ∧
+              read = stateOf (Http1.give_below aR aM cB hH kK cC before) ∨
+              read = stateOf (Http1.rest aR aM cB hH kK cC before)) ∧
             states (i + 1) = match read.match with
               | .ok after => some after
               | _ => none) ∧
