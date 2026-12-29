@@ -1,3 +1,4 @@
+import NetProofs.Acceptance.HeapProfile
 import NetProofs.Acceptance.LentMemory
 import StackProofs.Top.Glue.PollNetTraceStart
 
@@ -185,17 +186,19 @@ structure OnSettings {p : PublicProfile} {A : Type} {acquire : Bool} {R MB : Usi
 def stateOf {p : PublicProfile} (n : Network p) (dev : p.D) : p.State :=
   { ifaceState := n.iface.core, dev := dev, sockets := n.sockets }
 
-/-- A run of `Builder::build` from the state `h` of the heap: it answers, with the device as it was, as `Answers`
-says, and a network it gives stands on new memory, its link's and its sockets', which owns all that the heap gave, and
-is a start of the whole-stack statement on the settings asked for. -/
-def Builds {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
-    (log : H → List Event) (b : Builder A acquire R MB) (caps : device.DeviceCapabilities) (h : H) (dev : D)
-    (now : time.Instant) (run : Result (Answer (heapOf acquire R MB driver) × H × D)) : Prop :=
+/-- A run of `Builder::build` from the state `h` of the heap, and `g` of the heap for later: it answers, with the
+device as it was, as `Answers` says, and a network it gives stands on new memory, its link's and its sockets', which
+owns all that the heap gave, and is a start of the whole-stack statement on the settings asked for. The heap for later
+is in the network as it was given. -/
+def Builds {A B G D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
+    {later : fictionet_net.iface.heap.Heap G B} (grows : Grows later) (log : H → List Event) (b : Builder A acquire R MB)
+    (caps : device.DeviceCapabilities) (h : H) (g : G) (dev : D) (now : time.Instant)
+    (run : Result (Answer B G R MB × H × D)) : Prop :=
   ∃ answer h' events, run = ok (answer, h', dev) ∧ log h' = log h ++ events ∧ Answers caps b events answer ∧
     ∀ net, answer = .Ok net →
-      ∃ (link : HeapLink) (memory : MemoryOf (heapOf acquire R MB driver)), NewLinkMemory b.limits link ∧
-        NewMemory (sizesOf b.limits) memory ∧ Owns (link, (memory : HeapMemory)) (blocks events) ∧
-        ∃ start : PublicNetStart (heapOf acquire R MB driver) (stateOf net dev),
+      ∃ (link : HeapLink) (memory : HeapMemory B G), NewLinkMemory b.limits link ∧
+        NewMemory (sizesOf b.limits) g memory ∧ Owns (link, memory) (blocks events) ∧
+        ∃ start : PublicNetStart (heapOf acquire R MB driver grows) (stateOf (p := heapOf acquire R MB driver grows) net dev),
           OnSettings b link memory dev now start
 
 /-- A run of `Builder::build_in` from the state `h` of a heap with `octets` to give, when `sized` is what
@@ -204,7 +207,8 @@ the error, and the heap is asked nothing. With none wrong it is a run that would
 request was refused. -/
 def BuildsIn {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
     (log : H → List Event) (b : Builder A acquire R MB) (caps : device.DeviceCapabilities) (octets : Usize) (h : H)
-    (dev : D) (now : time.Instant) (run : Result (Answer (heapOf acquire R MB driver) × H × D)) :
+    (dev : D) (now : time.Instant)
+    (run : Result (Answer fictionet_block.region.Borrowed fictionet_net.iface.heap.NoHeap R MB × H × D)) :
     core.result.Result Usize sockets.layout.LayoutError → Prop :=
   let device := Serves R MB caps b.hardware
   let refused why := run = ok (.Err why, h, dev)
@@ -212,17 +216,19 @@ def BuildsIn {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver :
     | .Err why => refused (.Layout why)
     | .Ok needed =>
       if octets < needed then refused (.TooSmall needed)
-      else Builds driver log b caps h dev now run ∧ ∀ h' dev', run ≠ ok (.Err .Allocation, h', dev'))
+      else Builds driver (noHeap_grows _) log b caps h () dev now run ∧ ∀ h' dev', run ≠ ok (.Err .Allocation, h', dev'))
 
 /-- The statement, for the makers `make`. -/
 structure NewNetworkMeets (make : Makers.{u}) : Prop where
   settings : SettingsKept make
-  /-- `Builder::build`, on any device that tells what it can do, on any heap that keeps its promise, at any time. -/
-  build : ∀ {A D : Type} {H : Type u} {acquire : Bool} (R MB : Usize) (driver : device.Device D)
+  /-- `Builder::build`, on any device that tells what it can do, on any heap that keeps its promise, with any to
+  grow from that keeps its own, at any time. -/
+  build : ∀ {A G D : Type} {H : Type u} {acquire : Bool} (R MB : Usize) (driver : device.Device D)
     (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event), Keeps heap log →
-    ∀ (b : Builder A acquire R MB) (h : H) (dev : D) (caps : device.DeviceCapabilities),
+    ∀ (later : fictionet_net.iface.heap.Heap G A) (grows : Grows later) (b : Builder A acquire R MB) (h : H) (g : G)
+      (dev : D) (caps : device.DeviceCapabilities),
       driver.capabilities dev = ok caps → ∀ (now : time.Instant),
-        Builds driver log b caps h dev now (make.build driver heap b h dev now)
+        Builds driver grows log b caps h g dev now (make.build driver heap later b h g dev now)
   /-- `Limits::try_memory_bytes`. -/
   sizes : ∀ limits, ∃ sized, make.tryMemoryBytes limits = ok sized ∧ Sizes limits sized
   /-- `Limits::memory_bytes` gives that number, and panics when there is none. -/

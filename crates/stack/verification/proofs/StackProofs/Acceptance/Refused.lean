@@ -136,12 +136,20 @@ def waiting (slot : Usize) : List (Nat × Datagram) :=
   ((acceptedIn r.udpLog).zipIdx.map fun x => (x.2, x.1)).filter fun x =>
     x.2.slot = slot ∧ x.1 ∉ r.ended.map Prod.fst
 
-/-- Every place for a UDP socket is taken: by a socket the program has, by a queued datagram of one
+/-- How many places UDP made since the start, each at an event of its own. -/
+def Records.udpMade : Nat := UdpLayerTop.rowsMade r.udpRun
+
+/-- The places for UDP sockets: those of the start, and those made since. -/
+def udpPlacesNow : Nat := s.udpPlaces + r.udpMade
+
+/-- The place for a UDP socket is taken: by a socket the program has, by a queued datagram of one
 it closed, or for good. -/
-def NoUdpPlace : Prop :=
-  ∀ row : U32, row.val < s.udpPlaces →
-    (∃ h ∈ g.udps, h.row = row) ∨ (∃ slot : Usize, slot.val = row.val ∧ waiting r slot ≠ []) ∨
-      U32.max ≤ g.udpRows.count row
+def UdpPlaceTaken (row : U32) : Prop :=
+  (∃ h ∈ g.udps, h.row = row) ∨ (∃ slot : Usize, slot.val = row.val ∧ waiting r slot ≠ []) ∨
+    U32.max ≤ g.udpRows.count row
+
+/-- Every place for a UDP socket is taken. -/
+def NoUdpPlace : Prop := ∀ row : U32, row.val < udpPlacesNow s r → UdpPlaceTaken r g row
 
 /-! ## TCP -/
 

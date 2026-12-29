@@ -523,6 +523,12 @@ def packetsTaken (events : List LinkEv) : List (List U8) :=
 /-- Nothing passed TCP but the calls of its user and their answers. -/
 def CallsOnly (more : Records) : Prop := ∀ x ∈ more.tcpEvents, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)
 
+/-- A place for a UDP socket is made only when the program adds one and every place is taken: that one place,
+for the new socket. -/
+def MakesPlace (s : Settings) (r more : Records) (g : Program) (call : ProgramCall) : Prop :=
+  more.udpMade = 0 ∨ more.udpMade = 1 ∧ ∃ h, call = .udpAdd (.Ok h) ∧ h.row.val = udpPlacesNow s r ∧
+    ∀ row : U32, row.val < h.row.val → UdpPlaceTaken r g row
+
 /-- What came on record in the call, `more`, is what the program, the device and the clock saw.
 `r` is the record before it and `g` what the program knew; `tcpNow` is the time TCP has after it. -/
 structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) (tcpNow : Nat) : Prop where
@@ -558,6 +564,7 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   /-- Link's record has a frame of its own as refused only when the device refused one in this call. So every address
   that Link asked for on record it asked for on the device, or tried to. -/
   refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog
+  places : MakesPlace s r more g step.call
   clock : Clocked g step
   tcpClock : TcpClock g step tcpNow
   /-- In a call that leaves TCP its clock only calls and answers pass between the program and TCP. A notice that the program refuses

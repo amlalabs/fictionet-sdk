@@ -8,12 +8,15 @@ import StackProofs.Lemmas.StandardMessages
 wrong one is another instance. `native` has the ones that run: each field is the translated public
 function itself, and nothing is written by hand over them.
 
-`Builder::build` and `Builder::build_in` are not translated themselves. Both only call `build_on`: `build` with the
-heap of the builder's allocator (`HeapOf`), `build_in` with the heap on the program's memory (`Region`) and how many
-octets that has. `Makers.build` and `Makers.buildIn` are `build_on` so called, for any heap. -/
+`Builder::build` and `Builder::build_in` are not translated themselves. Both only call `build_on`. `build` gives it
+the heap of the builder's allocator (`HeapOf`) twice: for the new network, and for the tables of the network, which
+keep it and grow from it later. `build_in` gives it the heap on the program's memory (`Region`), how many octets that
+has, and for later `NoHeap`, which refuses every request. `Makers.build` and `Makers.buildIn` are `build_on` so
+called, for any heaps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
+open _root_.Link.Calls (LinkMemory)
 
 set_option autoImplicit false
 
@@ -36,12 +39,19 @@ abbrev Network (p : PublicProfile) : Type :=
     (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize) p.link.Notices p.R p.MB
 
-/-- What a builder answers. -/
-abbrev Answer (p : PublicProfile) : Type := core.result.Result (Network p) NetError
+/-- A network on the heap of an allocator `A`, whose tables of UDP sockets grow from a heap `G`. -/
+abbrev HeapNet (A G : Type) (R MB : Usize) : Type :=
+  fictionet_net.net.Net Unit Unit LinkMemory.owned.M (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
+    (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec HeapTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed)
+    (fictionet_block.table.Table sockets.UdpEntry A) (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
+    (fictionet_net.iface.heap.OnHeap HeapUdpRow A G) StackEffect.StorageSliceVec.UdpAddresses
+    (Std.Array U32 4#usize) LinkMemory.owned.Neighbours (Std.Array fictionet_layer_link.nd.Own 4#usize)
+    LinkMemory.owned.Neighbours6 (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+    (Std.Array fictionet_layer_link.nd.Dest6 8#usize) (Std.Array fictionet_layer_link.Owed 8#usize)
+    LinkMemory.owned.Notices R MB
 
-/-- A network on the heap; `acquire` is whether its UDP sockets may acquire an address. -/
-abbrev heapOf {D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D) : PublicProfile :=
-  .owned R MB driver (if acquire then .Acquiring else .Off)
+/-- What a builder answers. -/
+abbrev Answer (A G : Type) (R MB : Usize) : Type := core.result.Result (HeapNet A G R MB) NetError
 
 /-- The sizes of the socket set that `limits` asks for. -/
 abbrev sizesOf (limits : NetLimits) : sockets.layout.SocketConfig := ⟨0#u32, limits.tcp, limits.udp⟩
@@ -70,14 +80,14 @@ structure Makers where
   ipArenas : ∀ {A : Type} {acquire R MB} (R2 MB2 : Usize), Builder A acquire R MB → Result (Builder A acquire R2 MB2)
   tryMemoryBytes : NetLimits → Result (core.result.Result Usize sockets.layout.LayoutError)
   memoryBytes : NetLimits → Result Usize
-  /-- `Builder::build`: the builder, the heap, the device and the time, and nothing else. -/
-  build : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D),
-    fictionet_net.iface.heap.Heap H A → Builder A acquire R MB → H → D → time.Instant →
-      Result (Answer (heapOf acquire R MB driver) × H × D)
+  /-- `Builder::build`: the builder, the heap, the heap for later, the device and the time, and nothing else. -/
+  build : ∀ {A G D : Type} {H : Type u} {acquire : Bool} {R MB : Usize}, device.Device D →
+    fictionet_net.iface.heap.Heap H A → fictionet_net.iface.heap.Heap G A → Builder A acquire R MB → H → G → D →
+      time.Instant → Result (Answer A G R MB × H × D)
   /-- `Builder::build_in`: the same, on lent octets, and how many they are. -/
-  buildIn : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D),
+  buildIn : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize}, device.Device D →
     fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed → Builder A acquire R MB → Usize → H → D → time.Instant →
-      Result (Answer (heapOf acquire R MB driver) × H × D)
+      Result (Answer fictionet_block.region.Borrowed fictionet_net.iface.heap.NoHeap R MB × H × D)
 
 /-- The calls that run, as translated. -/
 def native : Makers.{u} where
@@ -91,7 +101,7 @@ def native : Makers.{u} where
   udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
   udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
   neighbors := fictionet_net.net.limits.Limits.impl.neighbors
-  builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed717224320.builder
+  builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowed717224320.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   allocator := fictionet_net.net.builder.Builder.impl.allocator
@@ -99,8 +109,9 @@ def native : Makers.{u} where
   ipArenas := fictionet_net.net.builder.Builder.ip_arenas
   tryMemoryBytes := fictionet_net.net.limits.Limits.try_memory_bytes
   memoryBytes := fictionet_net.net.limits.Limits.memory_bytes
-  build := fun driver heap b h device now => fictionet_net.net.builder.Builder.build_on driver heap b none h device now
+  build := fun driver heap later b h g device now =>
+    fictionet_net.net.builder.Builder.build_on driver heap later b none h g device now
   buildIn := fun driver heap b octets h device now =>
-    fictionet_net.net.builder.Builder.build_on driver heap b (some octets) h device now
+    fictionet_net.net.builder.Builder.build_on driver heap (noHeap _) b (some octets) h () device now
 
 end NetAccept

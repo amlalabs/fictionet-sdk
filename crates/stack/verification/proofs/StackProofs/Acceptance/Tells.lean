@@ -225,7 +225,7 @@ structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) 
 def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (now : Nat) (sends : List Datagram)
     (calls : List UdpCall) (g g' : Program) : ProgramCall → Prop
   | .udpAdd (.Ok h) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ (∀ k ∈ g.udps, k.row ≠ h.row) ∧
-      h.row.val < s.udpPlaces ∧ g' = { g.withoutUdp h with udps := h :: g.udps, udpRows := h.row :: g.udpRows }
+      h.row.val < udpPlacesNow s r ∧ g' = { g.withoutUdp h with udps := h :: g.udps, udpRows := h.row :: g.udpRows }
   | .udpAdd (.Err _) => sends = [] ∧ calls = [] ∧ g' = g ∧ NoUdpPlace s r g
   | .udpBind h at_ (.Ok ()) => sends = [] ∧ h ∈ g.udps ∧ g.port h = none ∧ ∃ port slot, slot.val = h.row.val ∧
       calls = [.bound ⟨at_.address, at_.port, none⟩ port slot] ∧ port.port ≠ 0#u16 ∧

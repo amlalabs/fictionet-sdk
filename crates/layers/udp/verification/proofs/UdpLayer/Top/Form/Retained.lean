@@ -32,12 +32,15 @@ inductive RetainedUdpEvent where
   | retainedRefuse (fNow : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
       (rep : Option Udp.Host.Address) (ended : Bool) (reason : Udp.Host.SendRefusal)
 
+/-- How many rows the events of a run made. -/
+def rowsMade (run : List RetainedUdpEvent) : Nat := run.countP fun | .configured .grow => true | _ => false
+
 /-- One step of `RetainedUdpEvent` over `RunWithConfig`. -/
 def RetainedUdpEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : RunWithConfig)
     (ev : RetainedUdpEvent) (after : RunWithConfig) : Prop :=
   match ev with
   | .configured e => UdpConfiguredEvent.step facts₀ c₀ before e after
-  | .refresh lv => after = { before with live := some lv }
+  | .refresh lv => lv.slotCount = (cfgWithLive c₀ before.live).slotCount ∧ after = { before with live := some lv }
   | .retainedSend fNow req src out =>
       after.live = before.live ∧
       before.res.agrees ∧ after.res.agrees ∧

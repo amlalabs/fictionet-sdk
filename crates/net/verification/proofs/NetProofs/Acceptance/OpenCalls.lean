@@ -424,7 +424,7 @@ def Unopened (n : NetOf p) (r : Nat) : Prop :=
     row.generation = 0#u64 ∧ row.incarnation.state = .Closed ∧ row.reset = .None ∧ row.reports.pending = false
 
 /-- One row was used and is free again, a generation on, with nothing owed behind it; every other row has
-the state, tag and generation it had. Of UDP only the first and the rows that sockets have are said. A UDP row whose closed socket had datagrams left may have been the one, since they may have gone. -/
+the state, tag and generation it had. Of UDP only the first and the rows that sockets have are said. A UDP row whose closed socket had datagrams left may have been the one, since they may have gone. Where the table of the UDP sockets grew for the call, the row is the new one, at its end, and it was an empty one. -/
 structure TcpFreed (n left : NetOf p) : Prop where
   row : ∃ (before after : Slice sockets.TcpEntry) (r : Nat) (old new : sockets.TcpEntry),
     TcpEntries n before ∧ TcpEntries left after ∧ before.val[r]? = some old ∧ after.val[r]? = some new ∧ old.state = .Free ∧ new.state = .Free ∧ new.generation.val = old.generation.val + 1 ∧
@@ -433,7 +433,7 @@ structure TcpFreed (n left : NetOf p) : Prop where
   noReset : left.sockets.tcp.host.owed_len = n.sockets.tcp.host.owed_len
 structure UdpFreed (n left : NetOf p) : Prop where
   row : ∃ (before after : Slice sockets.UdpEntry) (r : Nat) (old new : sockets.UdpEntry),
-    UdpEntries n before ∧ UdpEntries left after ∧ before.val[r]? = some old ∧ after.val[r]? = some new ∧ old.state ≠ .Named ∧ new.state = .Free ∧ new.generation.val = old.generation.val + 1 ∧
+    UdpEntries n before ∧ UdpEntries left after ∧ r ≤ before.val.length ∧ before.val[r]?.getD .EMPTY = old ∧ after.val[r]? = some new ∧ old.state ≠ .Named ∧ new.state = .Free ∧ new.generation.val = old.generation.val + 1 ∧
     ∀ (i : Nat) e, before.val[i]? = some e → e.state = .Named →
       ∃ e', after.val[i]? = some e' ∧ e'.state = .Named ∧ e'.tag = e.tag
 

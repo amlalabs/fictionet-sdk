@@ -17,11 +17,15 @@ namespace NetAccept
 /-- `v` is `n` times `x`. -/
 def Times {α : Type} (n : Usize) (x : α) (v : alloc.vec.Vec α) : Prop := v.slice.val = List.replicate n.val x
 
+/-- `table` is full with `n` times `x`. -/
+def TimesFull {A α : Type} (n : Usize) (x : α) (table : fictionet_block.table.Table α A) : Prop :=
+  Times n x table.written ∧ table.size = n
+
 /-- New heap memory for `cfg`: a CLOSED connection and an unbound UDP socket in each row, on
 zeroed buffers of the sizes asked for, and as many rows as asked for. The table of a connection's
-sent packets' boundaries has two empty places for each 17 octets of the send buffer and four more. -/
-structure NewMemory {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
-    (cfg : sockets.layout.SocketConfig) (memory : MemoryOf (heapOf acquire R MB driver)) : Prop where
+sent packets' boundaries has two empty places for each 17 octets of the send buffer and four more. The tables of the
+UDP sockets have no place to spare, and grow from `later`. -/
+structure NewMemory {A G : Type} (cfg : sockets.layout.SocketConfig) (later : G) (memory : HeapMemory A G) : Prop where
   tcpRows : ∃ rx tx early sacked flights row, Times cfg.tcp.receive_bytes 0#u8 rx ∧ Times cfg.tcp.send_bytes 0#u8 tx ∧
     Times cfg.tcp.early_runs fictionet_layer_tcp.assemble.Run.EMPTY early ∧
     Times cfg.tcp.runs fictionet_layer_tcp.assemble.Run.EMPTY sacked ∧
@@ -34,9 +38,10 @@ structure NewMemory {D : Type} {acquire : Bool} {R MB : Usize} {driver : device.
     Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY rxMeta ∧ Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY txMeta ∧
     Times cfg.udp.payload_bytes 0#u8 rx ∧ Times cfg.udp.payload_bytes 0#u8 tx ∧
     newQueue rxMeta rx = ok rxQueue ∧ newQueue txMeta tx = ok txQueue ∧
-    Times cfg.udp.sockets (unboundRow rxQueue txQueue) memory.udp_rows
+    TimesFull cfg.udp.sockets (unboundRow rxQueue txQueue) memory.udp_rows.table
+  later : memory.udp_rows.heap = later
   udpAddresses : memory.udp_addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-  udpEntries : Times cfg.udp.sockets sockets.UdpEntry.EMPTY memory.udp_entries
+  udpEntries : TimesFull cfg.udp.sockets sockets.UdpEntry.EMPTY memory.udp_entries
 
 /-! ## The places for neighbours -/
 

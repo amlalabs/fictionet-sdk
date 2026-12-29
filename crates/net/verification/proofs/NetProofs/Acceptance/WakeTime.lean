@@ -70,7 +70,7 @@ structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (aske
   tcp : ∀ t, Deadline (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey
       m.base.cookieKey) m.tcpLog t → Before (readMicros state.ifaceState.stack.last_now asked) due t
   udp : ∀ i sock, UdpLayerSim.BusyRow p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp.rows
-      m.base.udpRows i sock →
+      m.udpRows i sock →
     sock.waiting.val < sock.tx.len.val →
     ∃ at_, due = some at_ ∧ at_.micros.val = readMicros state.ifaceState.stack.last_now asked
   notEarly : ∃ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake ∧
