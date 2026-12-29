@@ -94,8 +94,9 @@ def responder.stream.serve_loop
           let i4 ← length + 2#usize
           let out1 := index_mut_back s2
           ok (i, i1, responder.stream.Stop.OutFull i4, server1, out1, buffer1)
-      | responder.Outcome.Missing length =>
-        ok (i, i1, responder.stream.Stop.Missing length, server1, out, buffer1)
+      | responder.Outcome.Missing «name» =>
+        ok (i, i1, responder.stream.Stop.Missing «name», server1, out,
+          buffer1)
   else ok (i, i1, responder.stream.Stop.Incomplete, server, out, buffer)
 partial_fixpoint
 

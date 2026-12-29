@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::names::{fictionet_engine_dns::names::Name}::valid]:
-    Source: 'crates/engines/dns/src/names.rs'
-    Visibility: public -/
+    Source: 'crates/engines/dns/src/names.rs' -/
 def names.Name.valid (self : names.Name) : Result Bool := do
   let i ← lift (UScalar.cast .Usize self.len)
   names.valid_from self.wire i 0#usize

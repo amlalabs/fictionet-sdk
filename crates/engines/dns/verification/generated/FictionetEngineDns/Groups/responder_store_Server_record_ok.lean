@@ -3,13 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_names_valid
+public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.zones_below
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_zone
 public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 public import FictionetEngineDns.Groups.responder_store_storable
-public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Server_ttl_ok_loop
 public import FictionetEngineDns.Groups.responder_store_Server_rules_ok
 public section
@@ -43,34 +42,30 @@ def responder.store.Server.record_ok
   :
   Result (core.result.Result Unit responder.Refusal)
   := do
-  let b ← responder.names.valid owner
-  if b
-  then
-    let b1 ← responder.store.storable kind
-    if (¬ b1) || (ttl >= 2147483648#u32)
-    then ok (core.result.Result.Err responder.Refusal.Data)
-    else
-      let z ← responder.store.Server.zone MemoryInst self zone
-      let s ← responder.store.Server.octets MemoryInst self
-      let b2 ← zones.below owner 0#usize s z.origin
+  let b ← responder.store.storable kind
+  if (¬ b) || (ttl >= 2147483648#u32)
+  then ok (core.result.Result.Err responder.Refusal.Data)
+  else
+    let z ← responder.store.Server.zone MemoryInst self zone
+    let s ← responder.store.Server.octets MemoryInst self
+    let b1 ← zones.below owner 0#usize s z.origin
+    if b1
+    then
+      let b2 ←
+        responder.store.Server.is_blocked MemoryInst self owner 0#usize
       if b2
-      then
-        let b3 ←
-          responder.store.Server.is_blocked MemoryInst self owner 0#usize
-        if b3
-        then ok (core.result.Result.Err responder.Refusal.Blocked)
-        else
-          let r ←
-            responder.store.Server.rules_ok MemoryInst self zone owner kind
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            responder.store.Server.ttl_ok MemoryInst self z.class owner kind
-              ttl data
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame responder.Refusal) residual
-      else ok (core.result.Result.Err responder.Refusal.Outside)
-  else ok (core.result.Result.Err responder.Refusal.Name)
+      then ok (core.result.Result.Err responder.Refusal.Blocked)
+      else
+        let r ←
+          responder.store.Server.rules_ok MemoryInst self zone owner kind
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          responder.store.Server.ttl_ok MemoryInst self z.class owner kind ttl
+            data
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame responder.Refusal) residual
+    else ok (core.result.Result.Err responder.Refusal.Outside)
 
 end fictionet_engine_dns

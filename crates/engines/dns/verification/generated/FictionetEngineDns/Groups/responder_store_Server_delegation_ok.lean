@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
+public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_names_strictly_below
 public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_zone
 public import FictionetEngineDns.Groups.responder_store_DS
-public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Server_ds_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_is_cut
 public import FictionetEngineDns.Groups.responder_store_Server_dname_at_cut

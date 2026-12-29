@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
+public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_DNAME
 public import FictionetEngineDns.Groups.responder_store_Server_first_at_loop
 public import FictionetEngineDns.Groups.responder_store_CNAME
 public import FictionetEngineDns.Groups.responder_store_NXT
-public import FictionetEngineDns.Groups.responder_Refusal
 public import FictionetEngineDns.Groups.responder_store_Server_other_than_cname_loop
 public import FictionetEngineDns.Groups.responder_store_Server_below_owner_loop
 public section

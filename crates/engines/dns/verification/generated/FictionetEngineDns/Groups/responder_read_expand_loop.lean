@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
-public import FictionetEngineDns.Groups.responder_names_octet
 public import FictionetEngineDns.Groups.responder_names_copy_loop
+public import FictionetEngineDns.Groups.responder_names_octet
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -9,7 +9,7 @@ public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_WriteMessage_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.names_Name_valid
-public import FictionetEngineDns.Groups.names_Name_bytes
+public import FictionetEngineDns.Groups.names_Name_impl_wire
 public import FictionetEngineDns.Groups.query_FLAGS_RD
 public import FictionetEngineDns.Groups.query_OPT
 public import FictionetEngineDns.Groups.query_offered
@@ -43,7 +43,7 @@ def query.query_wire
   let b ← names.Name.valid question.name
   if b
   then
-    let qbytes ← names.Name.bytes question.name
+    let qbytes ← names.Name.impl.wire question.name
     let qlen := Slice.len qbytes
     let i ← qlen - 1#usize
     let i1 ← query.offered opt
