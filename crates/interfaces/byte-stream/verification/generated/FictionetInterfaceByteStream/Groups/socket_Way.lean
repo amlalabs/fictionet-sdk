@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers
+public import FictionetInterfaceByteStream.Groups.socket_Notices
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,19 +28,21 @@ structure socket.Way (B : Type _) (N : Std.Usize) where
   ended : Bool
   failed : Bool
 
-/-- [fictionet_interface_byte_stream::socket::{fictionet_interface_byte_stream::socket::Way<B, N>}::new]:
+/-- [fictionet_interface_byte_stream::socket::State]
     Source: 'crates/interfaces/byte-stream/src/socket.rs' -/
-def socket.Way.new
-  {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)
-  (segment : Std.Usize) (backing : Std.Usize) :
-  Result (Option (socket.Way B N))
-  := do
-  let o ←
-    buffers.Buffers.new N coreconvertAsRefBSliceU8Inst capacity segment backing
-  match o with
-  | none => ok none
-  | some buffers =>
-    ok (some { buffers, sealed := false, ended := false, failed := false })
+structure socket.State (B : Type _) (N : Std.Usize) where
+  send : socket.Way B N
+  recv : socket.Way B N
+  notices : socket.Notices
+  send_offset : Std.Usize
+  segment : Std.Usize
+  backing : Std.Usize
+  abort_pending : Bool
+
+/-- [fictionet_interface_byte_stream::socket::SocketStream]
+    Source: 'crates/interfaces/byte-stream/src/socket.rs'
+    Visibility: public -/
+structure socket.SocketStream (B : Type _) (N : Std.Usize) where
+  state : socket.State B N
 
 end fictionet_interface_byte_stream

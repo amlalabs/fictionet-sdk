@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Octets_bytes
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_front
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_pop
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_SendOutcome
 public import FictionetInterfaceByteStream.Groups.socket_TcpSocketFacade
-public import FictionetInterfaceByteStream.Groups.socket_Notices
 public import FictionetInterfaceByteStream.Groups.socket_State_fail
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

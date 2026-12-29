@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Octets_new
 public import FictionetCore.Groups.byte_stream_octets_Octets_part
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_push
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_RecvOutcome
 public import FictionetInterfaceByteStream.Groups.socket_TcpSocketFacade
 public import FictionetInterfaceByteStream.Groups.socket_MakeBuffer
-public import FictionetInterfaceByteStream.Groups.socket_Notices
 public import FictionetInterfaceByteStream.Groups.socket_State_fail
 public import FictionetInterfaceByteStream.Groups.socket_StepOutcome
 public section

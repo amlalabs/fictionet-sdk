@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_room
-public import FictionetInterfaceByteStream.Groups.socket_Notices
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

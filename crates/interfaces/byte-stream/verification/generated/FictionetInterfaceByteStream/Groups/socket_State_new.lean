@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_Way
-public import FictionetInterfaceByteStream.Groups.socket_Notices
+public import FictionetInterfaceByteStream.Groups.socket_Notices_new
+public import FictionetInterfaceByteStream.Groups.socket_Way_new
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,28 +29,24 @@ def socket.State.new
   (segment : Std.Usize) (backing : Std.Usize) :
   Result (Option (socket.State B N))
   := do
-  if ((capacity = 0#usize) || (segment = 0#usize)) || (N = 0#usize)
-  then ok none
-  else
-    let o ←
-      socket.Way.new N coreconvertAsRefBSliceU8Inst capacity segment backing
+  let o ←
+    socket.Way.new N coreconvertAsRefBSliceU8Inst capacity segment backing
+  match o with
+  | none => ok none
+  | some send =>
     match o with
     | none => ok none
-    | some send =>
-      match o with
-      | none => ok none
-      | some recv =>
-        let n ← socket.Notices.new
-        ok (some
-          {
-            send,
-            recv,
-            notices := n,
-            send_offset := 0#usize,
-            segment,
-            backing,
-            abort_pending := false,
-            invalid_input := false
-          })
+    | some recv =>
+      let n ← socket.Notices.new
+      ok (some
+        {
+          send,
+          recv,
+          notices := n,
+          send_offset := 0#usize,
+          segment,
+          backing,
+          abort_pending := false
+        })
 
 end fictionet_interface_byte_stream

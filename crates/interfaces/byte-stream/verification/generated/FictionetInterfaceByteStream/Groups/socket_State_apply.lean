@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_pop
 public import FictionetInterfaceByteStream.Groups.ReceiveEnd
 public import FictionetInterfaceByteStream.Groups.Event
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_Give
 public import FictionetInterfaceByteStream.Groups.socket_Way_clear_loop_body
-public import FictionetInterfaceByteStream.Groups.socket_Notices
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

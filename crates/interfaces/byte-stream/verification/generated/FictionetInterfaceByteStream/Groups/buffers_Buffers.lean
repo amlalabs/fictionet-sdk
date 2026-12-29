@@ -21,7 +21,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_byte_stream
-
 /-- [fictionet_interface_byte_stream::buffers::Buffers]
     Source: 'crates/interfaces/byte-stream/src/buffers.rs'
     Visibility: public -/

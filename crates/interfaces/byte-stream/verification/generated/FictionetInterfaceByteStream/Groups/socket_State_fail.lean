@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.Failure
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_Way_clear_loop_body
-public import FictionetInterfaceByteStream.Groups.socket_Notices
 public import FictionetInterfaceByteStream.Groups.socket_State_clear_send
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

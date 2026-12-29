@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.Control
 public import FictionetInterfaceByteStream.Groups.Command
-public import FictionetInterfaceByteStream.Groups.socket_Notices
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_State_take
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

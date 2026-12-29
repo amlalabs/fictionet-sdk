@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.Command
+public import FictionetInterfaceByteStream.Groups.refused_Refused
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_State_take
-public import FictionetInterfaceByteStream.Groups.socket_SocketStream
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,7 +29,8 @@ def socket.SocketStream.take
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (self : socket.SocketStream B N) (c : Command B) :
-  Result ((core.result.Result Unit (Command B)) × (socket.SocketStream B N))
+  Result ((core.result.Result Unit (refused.Refused B)) × (socket.SocketStream
+    B N))
   := do
   let (r, s) ← socket.State.take coreconvertAsRefBSliceU8Inst self.state c
   ok (r, { state := s })

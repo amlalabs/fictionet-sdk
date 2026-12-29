@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.Event
-public import FictionetInterfaceByteStream.Groups.socket_Notices
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_State_choose
 public import FictionetInterfaceByteStream.Groups.socket_State_apply
 public section

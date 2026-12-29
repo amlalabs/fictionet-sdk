@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.buffers_Buffers_push
+public import FictionetInterfaceByteStream.Groups.refused_Refusal
 public import FictionetInterfaceByteStream.Groups.Command
+public import FictionetInterfaceByteStream.Groups.refused_Refused
+public import FictionetInterfaceByteStream.Groups.socket_Way
 public import FictionetInterfaceByteStream.Groups.socket_Way_clear_loop_body
-public import FictionetInterfaceByteStream.Groups.socket_Notices
 public import FictionetInterfaceByteStream.Groups.socket_State_clear_send
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,12 +31,14 @@ def socket.State.take
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (self : socket.State B N)
   (c : Command B) :
-  Result ((core.result.Result Unit (Command B)) × (socket.State B N))
+  Result ((core.result.Result Unit (refused.Refused B)) × (socket.State B N))
   := do
   match c with
   | Command.Write span =>
     if (self.notices.closed || self.send.failed) || self.send.sealed
-    then ok (core.result.Result.Err c, self)
+    then
+      ok (core.result.Result.Err
+        { command := c, why := refused.Refusal.Ended }, self)
     else
       let (r, b) ←
         buffers.Buffers.push coreconvertAsRefBSliceU8Inst self.send.buffers
@@ -44,7 +48,9 @@ def socket.State.take
         ok (core.result.Result.Ok (),
           { self with send := { self.send with buffers := b } })
       | core.result.Result.Err span1 =>
-        ok (core.result.Result.Err (Command.Write span1),
+        let r1 ← buffers.Buffers.refusal coreconvertAsRefBSliceU8Inst b span1
+        ok (core.result.Result.Err
+          { command := (Command.Write span1), why := r1 },
           { self with send := { self.send with buffers := b } })
   | Command.FinishWrite =>
     if self.notices.closed
