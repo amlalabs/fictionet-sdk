@@ -22,5 +22,5 @@ fn port(address: [u8; 4]) -> Result<Port<Loopback>, Box<dyn std::error::Error>> 
 /// A router between two networks, with a third port that is not in use.
 fn router() -> Result<OwnedRouter<Loopback>, Box<dyn std::error::Error>> {
     let ports = vec![port([10, 0, 1, 1])?, port([10, 0, 2, 1])?, Port::UNUSED];
-    Ok(Router::new(ports, vec![], (), vec![Slot::EMPTY; 16])?)
+    Ok(Router::builder(ports, vec![Slot::EMPTY; 16]).routes(vec![]).build()?)
 }

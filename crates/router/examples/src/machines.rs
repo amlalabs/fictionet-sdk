@@ -18,7 +18,7 @@ impl<D: Device> Machines<D> {
     pub fn new(most: usize) -> Result<Self, Error> {
         let ports = (0..most).map(|_| Port::UNUSED).collect();
         let slots = vec![Slot::EMPTY; 4 * most + 1];
-        let router = Router::new(ports, vec![], (), slots)?;
+        let router = Router::builder(ports, slots).routes(vec![]).build()?;
         Ok(Self { router })
     }
 

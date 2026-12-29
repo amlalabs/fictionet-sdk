@@ -113,20 +113,19 @@ where
     let far_end = Ipv4Address::new(192, 0, 2, 1);
     let mut now = Instant::ZERO;
 
-    let mut router = Router::new(
-        [
-            Port::new(Side::Tap(tap), tap_mac, tap_secrets, &[machines])?,
-            Port::new(
-                Side::Tunnel(tunnel),
-                HardwareAddress::Ip,
-                tunnel_secrets,
-                &[near_end],
-            )?,
-        ],
-        [(TUNNEL, Route::new_ipv4_gateway(far_end))],
-        (only_tcp_from_the_tunnel, no_mail),
-        slots,
-    )?;
+    let ports = [
+        Port::new(Side::Tap(tap), tap_mac, tap_secrets, &[machines])?,
+        Port::new(
+            Side::Tunnel(tunnel),
+            HardwareAddress::Ip,
+            tunnel_secrets,
+            &[near_end],
+        )?,
+    ];
+    let mut router = Router::builder(ports, slots)
+        .routes([(TUNNEL, Route::new_ipv4_gateway(far_end))])
+        .rule((only_tcp_from_the_tunnel, no_mail))
+        .build()?;
 
     let mut memory = [MaybeUninit::uninit(); SOCKETS.memory_bytes()];
     let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS)

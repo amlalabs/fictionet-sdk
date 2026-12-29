@@ -8,7 +8,7 @@ use crate::flows::{self, Flow};
 use crate::queue::END;
 use crate::{Hop, Origin, Refusal};
 
-/// Memory for one packet of up to `MTU` bytes, for [`Router::new`](crate::Router::new).
+/// Memory for one packet of up to `MTU` bytes, for [`Router::builder`](crate::Router::builder).
 ///
 /// `MTU` is the largest IP packet of any of your devices, without the 14 bytes of Ethernet:
 /// 1500 for most. A slot takes about 140 bytes more than that.

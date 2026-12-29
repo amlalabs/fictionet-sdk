@@ -121,15 +121,14 @@ pub fn translation<D: Device>(
     let provider = Ipv4Address::new(192, 0, 2, 1);
     let translate = Translate::<256>::new(WAN, outside.address());
 
-    let mut router = Router::new(
-        [
-            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
-            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
-        ],
-        [(WAN, Route::new_ipv4_gateway(provider))],
-        translate,
-        vec![Slot::<1500>::EMPTY; 64],
-    )?;
+    let ports = [
+        Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+        Port::new(wan, wan_mac, wan_secrets, &[outside])?,
+    ];
+    let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 64])
+        .routes([(WAN, Route::new_ipv4_gateway(provider))])
+        .rule(translate)
+        .build()?;
 
     let mut now = Instant::ZERO;
     loop {

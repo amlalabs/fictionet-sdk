@@ -12,7 +12,7 @@ use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_router::{LinkSecrets, OwnedRouter, Port, Slot};
+use fictionet_router::{LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 use crate::vm::{Vm, VmConfig};
 
@@ -162,12 +162,9 @@ impl Ours {
             };
             (port, route)
         };
-        let router = OwnedRouter::new(
-            vec![port(0), port(1)],
-            ROUTES.iter().map(route).collect(),
-            (),
-            vec![Slot::EMPTY; 64],
-        );
+        let router = Router::builder(vec![port(0), port(1)], vec![Slot::EMPTY; 64])
+            .routes(ROUTES.iter().map(route).collect())
+            .build();
         Self {
             router: router.expect("a router"),
             now_ms: 0,

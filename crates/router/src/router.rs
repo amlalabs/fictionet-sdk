@@ -21,6 +21,10 @@ use crate::table::{self, End, Fate, Table};
 use crate::view::Packet;
 use crate::{Counts, Error, Hop, Origin, Refusal, Rule};
 
+mod builder;
+
+pub use builder::Builder;
+
 /// A router between networks. The [page of the crate](crate) has whole programs.
 ///
 /// Call [`poll`](Self::poll) with the present time when a device has a packet, and at the
@@ -151,31 +155,8 @@ where
     R: Rule,
     D: Device,
 {
-    /// Makes a router from its ports, routes, rule and memory. A port's number is its place in
-    /// `ports`, from 0. Pass `()` as the rule to let every packet pass.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let (lan, wan) = (port([198, 51, 100, 1])?, port([192, 0, 2, 2])?);
-    /// use fictionet_net::Route;
-    ///
-    /// const WAN: usize = 1;
-    /// let provider = Route::new_ipv4_gateway([192, 0, 2, 1].into());
-    /// let mut router = Router::new([lan, wan], [(WAN, provider)], (), vec![Slot::<1500>::EMPTY; 64])?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// The networks on the ports themselves need no route.
-    ///
-    /// # Errors
-    ///
-    /// - [`Error::Slots`]: there are fewer than two slots, or a device has larger packets than
-    ///   a slot has room for.
-    /// - [`Error::NoPort`]: a route names a port that `ports` does not have.
-    /// - [`Error::Address`]: a route leads to an address that is not one machine's.
-    pub fn new(ports: Ports, routes: Routes, rule: R, slots: Slots) -> Result<Self, Error> {
+    /// The router of [`Builder::build`], whose page has the errors.
+    fn new(ports: Ports, routes: Routes, rule: R, slots: Slots) -> Result<Self, Error> {
         table::are_sound(routes.all(), ports.all().len())?;
         if slots.all().len() < 2 || !all_fit(ports.all(), MTU) {
             return Err(Error::Slots);
@@ -278,9 +259,9 @@ where
     /// # }
     /// ```
     ///
-    /// The number of ports is fixed by the list given to [`new`](Self::new), so put as many
-    /// [`Port::UNUSED`] there as you may need. Packets that came in at the old port or were to
-    /// leave by it are dropped.
+    /// The number of ports is fixed by the list given to [`builder`](Router::builder), so put as
+    /// many [`Port::UNUSED`] there as you may need. Packets that came in at the old port or were
+    /// to leave by it are dropped.
     ///
     /// # Errors
     ///

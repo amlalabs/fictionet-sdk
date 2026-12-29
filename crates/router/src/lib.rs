@@ -44,18 +44,15 @@
 //!     // The router's own address on each network.
 //!     let inside = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
 //!     let outside = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
-//!     let mut router = Router::new(
-//!         [
-//!             Port::new(lan, lan_address, lan_secrets, &[inside])?,
-//!             Port::new(wan, wan_address, wan_secrets, &[outside])?,
-//!         ],
+//!     let ports = [
+//!         Port::new(lan, lan_address, lan_secrets, &[inside])?,
+//!         Port::new(wan, wan_address, wan_secrets, &[outside])?,
+//!     ];
+//!     // Memory for 64 packets of up to 1500 bytes. There is no rule, so every packet passes.
+//!     let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 64])
 //!         // Everything else goes to the provider's router, out of port 1.
-//!         [(WAN, Route::new_ipv4_gateway([192, 0, 2, 1].into()))],
-//!         // No rule: every packet may pass.
-//!         (),
-//!         // Memory for 64 packets of up to 1500 bytes.
-//!         vec![Slot::<1500>::EMPTY; 64],
-//!     )?;
+//!         .routes([(WAN, Route::new_ipv4_gateway([192, 0, 2, 1].into()))])
+//!         .build()?;
 //!
 //!     let mut now = Instant::ZERO;
 //!     loop {
@@ -96,7 +93,7 @@
 //! }
 //! ```
 //!
-//! Give it to [`Router::new`] in place of `()`. A pair of rules is a rule too:
+//! Give it to [`Builder::rule`]. Without a rule every packet passes. A pair of rules is a rule too:
 //! `(guests_stay_out, no_mail)` asks the first, then the second.
 //!
 //! A rule sees packets, not connections. With this one the local network can't open a
@@ -171,7 +168,9 @@
 //!
 //! fn main() -> Result<(), Box<dyn Error>> {
 //!     let ports = [port([10, 0, 1, 1])?, port([10, 0, 2, 1])?];
-//!     let mut router = Router::new(ports, [], only_web, vec![Slot::<1500>::EMPTY; 16])?;
+//!     let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 16])
+//!         .rule(only_web)
+//!         .build()?;
 //!     let mut office = computer([10, 0, 1, 9], [10, 0, 1, 1])?;
 //!     let mut guest = computer([10, 0, 2, 9], [10, 0, 2, 1])?;
 //!
@@ -342,7 +341,7 @@ pub use interface::{LinkSecrets, Port};
 pub use memory::Slot;
 #[cfg(feature = "alloc")]
 pub use router::OwnedRouter;
-pub use router::Router;
+pub use router::{Builder, Router};
 pub use rules::{Hop, Origin, Refusal, Rule};
 pub use view::Packet;
 

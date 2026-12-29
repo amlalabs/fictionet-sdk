@@ -58,16 +58,15 @@ pub fn limit<D: Device>(
         dropped: 0,
     };
 
-    let mut router = Router::new(
-        [
-            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
-            Port::new(guests, guests_mac, guests_secrets, &[visitors])?,
-            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
-        ],
-        [(WAN, Route::new_ipv4_gateway(provider))],
-        limit,
-        vec![Slot::<1500>::EMPTY; 64],
-    )?;
+    let ports = [
+        Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+        Port::new(guests, guests_mac, guests_secrets, &[visitors])?,
+        Port::new(wan, wan_mac, wan_secrets, &[outside])?,
+    ];
+    let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 64])
+        .routes([(WAN, Route::new_ipv4_gateway(provider))])
+        .rule(limit)
+        .build()?;
 
     let mut now = Instant::ZERO;
     loop {

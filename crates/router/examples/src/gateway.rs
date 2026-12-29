@@ -23,15 +23,13 @@ pub fn gateway<D: Device>(
     let outside = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let provider = Ipv4Address::new(192, 0, 2, 1);
 
-    let mut router = Router::new(
-        [
-            Port::new(lan, lan_mac, lan_secrets, &[inside])?,
-            Port::new(wan, wan_mac, wan_secrets, &[outside])?,
-        ],
-        [(WAN, Route::new_ipv4_gateway(provider))],
-        (),
-        vec![Slot::<1500>::EMPTY; 64],
-    )?;
+    let ports = [
+        Port::new(lan, lan_mac, lan_secrets, &[inside])?,
+        Port::new(wan, wan_mac, wan_secrets, &[outside])?,
+    ];
+    let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 64])
+        .routes([(WAN, Route::new_ipv4_gateway(provider))])
+        .build()?;
 
     let mut now = Instant::ZERO;
     loop {
