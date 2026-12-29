@@ -238,7 +238,7 @@ fn main() -> Result<(), Error> {
 
 | lwIP | Fictionet |
 |---|---|
-| `netif_add`, `netif_set_up` | `Net::builder(hardware, secrets, limits).build(..)`, or `.build_in(..)` on static memory |
+| `netif_add`, `netif_set_up` | `Net::builder(hardware, secrets, limits).build(..)`, or `.build_in(..)` in an array of yours |
 | `netif_set_addr` | `net.set_ip_addrs(&[address])?` and `net.set_routes(&[route])?` |
 | the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
 | `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `fill_buf`) |

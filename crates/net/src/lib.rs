@@ -105,6 +105,7 @@
 //! - [Devices](guide::devices): joining a real network, Ethernet or not, routes
 //!   and packet sizes.
 //! - [Copies](guide::copies): copying a network with its open connections.
+//! - [Without a heap](guide::no_heap): a network in an array that you set aside.
 //! - [Coming from smoltcp or lwIP](guide::porting): each of their calls and the
 //!   one here.
 //!
@@ -118,7 +119,7 @@
 //! | `small` | no | Makes the code smaller. |
 //!
 //! With `default-features = false` the crate needs neither the standard library
-//! nor a heap.
+//! nor a heap: see [Without a heap](guide::no_heap).
 
 #[cfg(feature = "alloc")]
 extern crate alloc;

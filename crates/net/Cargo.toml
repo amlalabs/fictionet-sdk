@@ -80,6 +80,7 @@ fictionet-engine-dns = { path = "../engines/dns" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }
 getrandom = "0.4"
+static_cell = "2"
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 fictionet-engine-http1 = { path = "../engines/http1" }
 fictionet-proto-http1 = { path = "../protocols/http1" }

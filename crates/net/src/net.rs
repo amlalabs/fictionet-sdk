@@ -95,7 +95,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::D
 
 /// A network on memory it owns, from the allocator `A`: [`Builder::build`].
 pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>>;
-/// A network on memory borrowed for `'a`: [`Builder::build_in`].
+/// A network on memory borrowed for `'a`: [`Builder::build_in`]. The guide
+/// [Without a heap](crate::guide::no_heap) shows how to make one.
 pub type BorrowedNet<'a> = OwnedNet<Borrowed<'a>>;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].

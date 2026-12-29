@@ -4,6 +4,7 @@
 pub mod copies;
 pub mod devices;
 pub mod main_loop;
+pub mod no_heap;
 #[doc = include_str!("../docs/porting.md")]
 pub mod porting {}
 pub mod tcp;

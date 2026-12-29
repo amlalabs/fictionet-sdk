@@ -14,7 +14,8 @@ This is the stack alone. The crate `fictionet` has it as `fictionet::net`,
 beside the router and the protocols.
 
 `cargo doc -p fictionet-net --open` starts with a first program. Its guides
-explain the main loop, TCP servers, UDP, devices and copies of a network.
+explain the main loop, TCP servers, UDP, devices, copies of a network and a
+network without a heap.
 
 ## What you give it
 
