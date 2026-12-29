@@ -47,7 +47,7 @@ theorem retry_validation :
 answer other than Room when the caller's operations return. -/
 theorem intake_room_retry_returns :
     IntakeRoomRetryReturns (HEAD := HEAD) (LINES := LINES) (PENDING := PENDING)
-      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC :=
+      (USER := USER) (WIRE := WIRE) aR aM cB hH kK cC (Http1.take_above aR aM cB hH kK cC) :=
   (intake_room_retry_iff_validation aR aM cB hH kK cC).mpr (retry_validation aR aM cB hH kK cC)
 
 end Http1EnginePorts

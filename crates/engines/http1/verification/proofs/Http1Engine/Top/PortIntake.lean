@@ -49,37 +49,47 @@ theorem intake_room {cmd returned : Command B H} {needed : Usize}
   refine ⟨count.old, count.replace, count.octets, ?_⟩
   exact ⟨count.buffer, count.readable, count.short, retry⟩
 
+local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
+
+variable (take : Http1 B H K C HEAD LINES PENDING USER WIRE → fictionet_core.Time → Command B H →
+  Result (core.result.Result Unit (CommandRefused B H) × Http1 B H K C HEAD LINES PENDING USER WIRE))
+
+/-- A public call, including a refusal, takes one turn. A call without
+a returned state ends the run. -/
+def RetryPublicTurn (states : Nat → Option Engine) (i : Nat) : Prop :=
+  match states i with
+  | none => states (i + 1) = none
+  | some before =>
+    let stateOf := fun {A : Type}
+        (call : Result (A × Engine)) => do
+      let (_, after) ← call
+      ok after
+    ∃ read,
+      ((∃ time event, read = stateOf (Http1.take_below aR aM cB hH kK cC before time event)) ∨
+        (∃ time command, read = stateOf (take before time command)) ∨
+        (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
+        read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
+        read = stateOf (Http1.give_below aR aM cB hH kK cC before) ∨
+        read = stateOf (Http1.rest aR aM cB hH kK cC before)) ∧
+      states (i + 1) = match read.match with
+        | .ok after => some after
+        | _ => none
+
+/-- The same intake is used throughout the history and at the retry. -/
+def RetryReachedWith (s : Engine) : Prop :=
+  ∃ (states : Nat → Option Engine) (turns : Nat)
+      (config : Config) (server : Bool) (knowledge : K) (clock : C) (initial : Engine),
+    Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+      ok (some initial) ∧ states 0 = some initial ∧
+    (∀ i, i < turns → RetryPublicTurn aR aM cB hH kK cC take states i) ∧ states turns = some s
+
 /-- A retry with enough room from an engine reached through public calls
-returns an answer other than `Room` when the caller operations return.
-Refusals occupy a turn. A call without a returned state ends the run. -/
+returns an answer other than `Room` when the caller operations return. -/
 def IntakeRoomRetryReturns : Prop :=
   ∀ (s next : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
     (cmd returned : Command B H) (needed : Usize),
-    (∃ (states : Nat → Option (Http1 B H K C HEAD LINES PENDING USER WIRE))
-        (turns : Nat) (config : Config) (server : Bool) (knowledge : K) (clock : C)
-        (initial : Http1 B H K C HEAD LINES PENDING USER WIRE),
-      Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
-        ok (some initial) ∧ states 0 = some initial ∧
-      (∀ i, i < turns →
-        match states i with
-        | none => states (i + 1) = none
-        | some before =>
-          let stateOf := fun {A : Type}
-              (call : Result (A × Http1 B H K C HEAD LINES PENDING USER WIRE)) => do
-            let (_, after) ← call
-            ok after
-          ∃ read,
-            ((∃ time event, read = stateOf (Http1.take_below aR aM cB hH kK cC before time event)) ∨
-              (∃ time command, read = stateOf (Http1.take_above aR aM cB hH kK cC before time command)) ∨
-              (∃ time, read = stateOf (Http1.step aR aM cB hH kK cC before time)) ∨
-              read = stateOf (Http1.give_above aR aM cB hH kK cC before) ∨
-              read = stateOf (Http1.give_below aR aM cB hH kK cC before) ∨
-              read = stateOf (Http1.rest aR aM cB hH kK cC before)) ∧
-            states (i + 1) = match read.match with
-              | .ok after => some after
-              | _ => none) ∧
-      states turns = some s) →
-    Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err (.Room returned needed), next) →
+    RetryReachedWith aR aM cB hH kK cC take s →
+    take s now cmd = ok (.Err (.Room returned needed), next) →
     ∃ old replace, commandBuffer cmd = some (old, replace) ∧
       let returns := fun {A : Type} (call : Result A) => ∃ value, call = ok value
       ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
@@ -100,7 +110,7 @@ def IntakeRoomRetryReturns : Prop :=
           (∀ below above, returns (kK.layer_below knowledge below above)) ∧
           (∀ actual offered, returns (kK.prefers knowledge actual offered))) →
         ∃ answer after,
-          Http1.take_above aR aM cB hH kK cC s now (replace buffer) = ok (answer, after) ∧
+          take s now (replace buffer) = ok (answer, after) ∧
           ∀ rejected again, answer ≠ .Err (.Room rejected again)
 
 end
