@@ -77,7 +77,7 @@ open DhcpEngineCheck
 #rfc_acceptance DhcpEngineRfc.client_message_must_rfc
   (witness := by
     obtain ⟨send, hsend⟩ := DhcpEngineClient.message_ok sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
-    exact ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
+    exact ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
       sampleAckMsg, send, ⟨emptySlice U8, (fun _ _ _ h => by cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
     { kind := .Request, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := 0#u32,
@@ -86,7 +86,7 @@ open DhcpEngineCheck
       link_broadcast := true })
   (refutes := by
     intro h
-    have hv := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
+    have hv := h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
       sampleAckMsg _ (emptySlice U8) (fun _ _ _ hc => by cases hc) rfl
     obtain ⟨_, _, _, hv1⟩ := hv
     obtain ⟨_, _, _, hv2⟩ := hv1
@@ -95,12 +95,12 @@ open DhcpEngineCheck
     have hmt : Dhcp.Message.msgType _ = some Dhcp.MessageType.discover := hmt
     revert hmt
     decide +kernel)
-  (pin := 13687444499902808371)
+  (pin := 10399222143578256426)
 
 #rfc_acceptance DhcpEngineRfc.client_message_dest_rfc
   (witness := by
     obtain ⟨send, hsend⟩ := DhcpEngineClient.message_ok sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
-    exact ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
+    exact ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
       sampleAckMsg, send, ⟨(fun _ ha => by cases ha),
       (fun _ _ h => by rcases h with h | h <;> cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
@@ -110,17 +110,17 @@ open DhcpEngineCheck
       link_broadcast := false })
   (refutes := by
     intro h
-    have hv := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
+    have hv := h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
       sampleAckMsg _ (fun _ ha => by cases ha) (fun _ _ hc => by rcases hc with hc | hc <;> cases hc) rfl
     obtain ⟨_, _, _, hsrc⟩ := hv
     revert hsrc
     decide)
-  (pin := 16724400587716442778)
+  (pin := 11741358171240347369)
 
 #rfc_acceptance DhcpEngineRfc.client_message_should_rfc
   (witness := by
     obtain ⟨send, hsend⟩ := DhcpEngineClient.message_ok sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
-    exact ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
+    exact ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
       sampleAckMsg, send, ⟨emptySlice U8, (fun _ h => by cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
     { kind := .Discover, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := 0#u32,
@@ -129,34 +129,34 @@ open DhcpEngineCheck
       link_broadcast := true })
   (refutes := by
     intro h
-    have hv := (h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
+    have hv := (h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory (sampleClient .Init) .Discover
       sampleAckMsg _ (emptySlice U8) (fun _ hc => by cases hc) rfl).1
     have h57 := hv.2.2.1 (Or.inl rfl)
     revert h57
     decide)
-  (pin := 8054681415719486998)
+  (pin := 3536108272232983949)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
 #rfc_acceptance DhcpEngineRfc.client_times_rfc
-  (witness := ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Requesting,
+  (witness := ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Requesting,
     ⟨clientIp, sampleFacts, sampleAckMsg, ⟨by decide, rfl,
       ⟨sampleFacts_match.server_id, sampleFacts_match.lease_time, sampleFacts_match.renewal,
         ⟨sampleFacts_match.rebinding, sampleFacts_match.mask⟩⟩, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.times := fun _ _ _ _ _ _ => ok none)
   (refutes := by
     intro h
-    obtain ⟨r, hr, hv⟩ := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨r, hr, hv⟩ := h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       (sampleClient .Requesting) clientIp sampleFacts sampleAckMsg (by decide) rfl
       ⟨sampleFacts_match.server_id, sampleFacts_match.lease_time, sampleFacts_match.renewal,
         ⟨sampleFacts_match.rebinding, sampleFacts_match.mask⟩⟩
     rw [Result.ok.injEq] at hr
     subst hr
     exact hv ⟨sampleSpecLease, (Dhcp.leaseFromWithMin_zero_iff _ _ _).mpr sampleAck_leaseFrom⟩)
-  (pin := 7595618942533963683)
+  (pin := 17876565283330172952)
 
 #rfc_acceptance DhcpEngineRfc.client_fuzz_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
     sampleClient .Requesting, (), ⟨clientIp, sampleFacts, sampleTimes, ⟨1000, sampleAckMsg,
     (fun _ => ⟨0#u64, rfl⟩), ⟨⟨sampleFacts_match.server_id, sampleFacts_match.lease_time,
       sampleFacts_match.renewal, ⟨sampleFacts_match.rebinding, sampleFacts_match.mask⟩⟩,
@@ -166,7 +166,7 @@ open DhcpEngineCheck
     { server := serverIp, t1 := some 5000000#u64, t2 := some 3151000#u64, expires := some 3601000#u64 })
   (refutes := by
     intro h
-    obtain ⟨fuzzed, hfz, -, ⟨hok, -⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨fuzzed, hfz, -, ⟨hok, -⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       zeroEntropy (sampleClient .Requesting) () clientIp sampleFacts sampleTimes 1000 sampleAckMsg
       (fun _ => ⟨0#u64, rfl⟩)
       ⟨sampleFacts_match.server_id, sampleFacts_match.lease_time, sampleFacts_match.renewal,
@@ -178,15 +178,15 @@ open DhcpEngineCheck
     unfold Dhcp.LeaseTimesOk at hok
     revert hok
     decide)
-  (pin := 14569386222471788214)
+  (pin := 10987562797231012816)
 
 #rfc_acceptance DhcpEngineRfc.client_backoff_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
     sampleClient .Selecting, (), ⟨by decide, by decide, ⟨0#u64, rfl⟩, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.schedule_retry := fun _ _ _ _ self _ => ok { self with next_at := some self.now })
   (refutes := by
     intro h
-    obtain ⟨self', t, hr, ⟨hnext, hbo⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', t, hr, ⟨hnext, hbo⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       zeroEntropy (sampleClient .Selecting) () (by decide) (by decide) ⟨0#u64, rfl⟩
     rw [Result.ok.injEq] at hr
     subst hr
@@ -194,15 +194,15 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.BackoffShould at hbo
     simp [sampleClient] at hbo)
-  (pin := 694004978605017078)
+  (pin := 6991383302026220744)
 
 #rfc_acceptance DhcpEngineRfc.client_random_must_rfc
-  (witness := ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory,
+  (witness := ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory,
     sampleClient .Selecting, ⟨by decide, by decide, rfl, trivial⟩⟩⟩⟩⟩)
   (mutant Client.schedule_retry := fun _ _ _ _ self _ => ok { self with next_at := some self.now })
   (refutes := by
     intro h
-    obtain ⟨pol, xidOf, hsched, ⟨_, hrand⟩⟩ := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨pol, xidOf, hsched, ⟨_, hrand⟩⟩ := h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       (sampleClient .Selecting) (by decide) (by decide) rfl
     obtain ⟨s', t, hs', ⟨ht, hdiff⟩⟩ := hsched 0 0
     rw [Result.ok.injEq] at hs'
@@ -224,15 +224,15 @@ open DhcpEngineCheck
     dsimp only at h0
     rw [hmean0, hpol0] at h0
     omega)
-  (pin := 13834378586711083460)
+  (pin := 10115490183867948612)
 
 #rfc_acceptance DhcpEngineRfc.client_renewal_wait_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory, zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, zeroEntropy,
     sampleClient .Renewing, (), ⟨3151000#u64, by rw [U64.max_eq]; decide, trivial⟩⟩⟩⟩⟩)
   (mutant Client.schedule_renewal := fun _ _ _ _ self _ _ => ok { self with next_at := some self.now })
   (refutes := by
     intro h
-    obtain ⟨self', t, hr, ⟨hnext, hrw⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', t, hr, ⟨hnext, hrw⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       zeroEntropy (sampleClient .Renewing) () 3151000#u64 (by rw [U64.max_eq]; decide)
     rw [Result.ok.injEq] at hr
     subst hr
@@ -240,17 +240,17 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.RenewWaitShould at hrw
     simp [sampleClient] at hrw)
-  (pin := 4022516944345478282)
+  (pin := 5693199414968493525)
 
 #rfc_acceptance DhcpEngineRfc.client_restart_delay_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
     sampleClient .Init, (), ⟨by rw [U64.max_eq]; decide, by rw [U64.max_eq]; decide,
     ⟨0#u64, rfl⟩, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.restart := fun _ _ _ _ self _ _ => ok { self with next_at := some self.now })
   (refutes := by
     intro h
-    obtain ⟨⟨self0, t0, hr, ⟨hnext, hsd⟩⟩, -⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef
-      sliceClone sampleMemory zeroEntropy (sampleClient .Init) () (by rw [U64.max_eq]; decide)
+    obtain ⟨⟨self0, t0, hr, ⟨hnext, hsd⟩⟩, -⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values sliceAsRef
+      sliceClone sampleMemory (block_lawful _) zeroEntropy (sampleClient .Init) () (by rw [U64.max_eq]; decide)
       (by rw [U64.max_eq]; decide) ⟨0#u64, rfl⟩
     rw [Result.ok.injEq] at hr
     subst hr
@@ -258,12 +258,12 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.StartDelayShould at hsd
     simp [sampleClient] at hsd)
-  (pin := 11046641207088434677)
+  (pin := 15464757712481791155)
 
 /-! ## 4. Client state-machine transitions -/
 
 #rfc_acceptance DhcpEngineRfc.client_expiry_must_rfc
-  (witness := ⟨Slice U8, Unit, Slice U8, ⟨Slice Parameter, Slice server.config.Span, Slice U8, ⟨4#usize, 8#usize, sliceAsRef, ⟨sliceClone, sampleMemory,
+  (witness := ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory,
     { sampleClient .Bound with now := 3601000#u64, lease := some sampleLease },
     ⟨sampleClientState .bound (some sampleSpecLease), sampleAckMsg, Timer.Expire,
     ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩,
@@ -273,39 +273,39 @@ open DhcpEngineCheck
   (mutant Client.timer := fun _ _ _ _ => ok (some Timer.Renew))
   (refutes := by
     intro h
-    have hexp := h (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    have hexp := h (Slice U8) Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
       { sampleClient .Bound with now := 3601000#u64, lease := some sampleLease }
       (sampleClientState .bound (some sampleSpecLease)) sampleAckMsg Timer.Renew
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩ rfl
     have hcontra := hexp sampleSpecLease 3601000 rfl rfl rfl (by decide)
     cases hcontra)
-  (pin := 11188073631651219282)
+  (pin := 12764224561941852935)
 
 #rfc_acceptance DhcpEngineRfc.client_tick_expire_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Bound with lease := some sampleLease }, (), ⟨3600000#u64,
-    sampleLease, 3601000#u64, ⟨[], emptyQueue_holds _, by decide, ⟨rfl, rfl,
+    sampleLease, 3601000#u64, ⟨[], emptyQueue_holds, by decide, ⟨rfl, rfl,
     by decide, ⟨by decide, by decide, by decide, ⟨0#u64, rfl,
     sampleClientState .bound (some sampleSpecLease),
     ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩, Or.inl rfl, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
   (mutant Client.tick := fun _ _ _ _ self _ _ => ok (true, self))
   (refutes := by
     intro h
-    obtain ⟨self', -, -, ⟨htick, -, hp', -⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', -, -, ⟨htick, -, hp', -⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _) (block_lawful _)
       zeroEntropy { sampleClient .Bound with lease := some sampleLease } () 3600000#u64
-      sampleLease 3601000#u64 [] (emptyQueue_holds _) (by decide) rfl rfl
+      sampleLease 3601000#u64 [] emptyQueue_holds (by decide) rfl rfl
       (by decide) (by decide) (by decide) (by decide) 0#u64 rfl
       (sampleClientState .bound (some sampleSpecLease))
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩ (Or.inl rfl)
     rw [Result.ok.injEq, Prod.mk.injEq] at htick
     obtain ⟨-, rfl⟩ := htick
     cases hp')
-  (pin := 4905622564548931475)
+  (pin := 3030006285772794118)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_renew_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Bound with now := 1801000#u64, lease := some sampleLease }, (),
-    ⟨sampleLease, 1801000#u64, [], ⟨emptyQueue_holds _, by decide, rfl, ⟨rfl, rfl,
+    ⟨sampleLease, 1801000#u64, [], ⟨emptyQueue_holds, by decide, rfl, ⟨rfl, rfl,
     emptySlice U8, ⟨(fun _ ha => by cases ha), (by decide +kernel),
     by decide, ⟨by decide, by decide, rfl, ⟨by decide,
     (fun t ht => by cases ht; decide), (fun t ht => by cases ht; decide),
@@ -315,9 +315,9 @@ open DhcpEngineCheck
   (refutes := by
     intro h
     obtain ⟨self', -, -, ⟨s', hfire, href', ⟨-, -, -, ⟨-, -, -, ⟨htimers, -⟩⟩⟩⟩⟩ :=
-      h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+      h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _)
         zeroEntropy { sampleClient .Bound with now := 1801000#u64, lease := some sampleLease } ()
-        sampleLease 1801000#u64 [] (emptyQueue_holds _) (by decide) rfl rfl rfl
+        sampleLease 1801000#u64 [] emptyQueue_holds (by decide) rfl rfl rfl
         (emptySlice U8) (fun _ ha => by cases ha) (by decide +kernel)
         (by decide) (by decide) (by decide) rfl (by decide)
         (fun t ht => by cases ht; decide) (fun t ht => by cases ht; decide)
@@ -326,12 +326,12 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.1 sampleSpecLease 1801000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 4106272766639493705)
+  (pin := 15857175060656424003)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_rebind_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Renewing with now := 3151000#u64, lease := some sampleLease }, (),
-    ⟨sampleLease, 3151000#u64, [], ⟨emptyQueue_holds _, by decide, rfl, ⟨rfl, rfl,
+    ⟨sampleLease, 3151000#u64, [], ⟨emptyQueue_holds, by decide, rfl, ⟨rfl, rfl,
     emptySlice U8, ⟨(fun _ ha => by cases ha),
     by decide, by decide, ⟨by decide, rfl, by decide,
     ⟨(fun t ht => by cases ht; decide), (fun t ht => by cases ht; decide),
@@ -341,9 +341,9 @@ open DhcpEngineCheck
   (refutes := by
     intro h
     obtain ⟨self', -, -, ⟨s', hfire, href', ⟨-, -, -, ⟨-, -, -, ⟨htimers, -⟩⟩⟩⟩⟩ :=
-      h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+      h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _)
         zeroEntropy { sampleClient .Renewing with now := 3151000#u64, lease := some sampleLease } ()
-        sampleLease 3151000#u64 [] (emptyQueue_holds _) (by decide) rfl rfl rfl
+        sampleLease 3151000#u64 [] emptyQueue_holds (by decide) rfl rfl rfl
         (emptySlice U8) (fun _ ha => by cases ha)
         (by decide) (by decide) (by decide) rfl (by decide)
         (fun t ht => by cases ht; decide) (fun t ht => by cases ht; decide)
@@ -352,14 +352,14 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.2 sampleSpecLease 3151000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 14612462604508720169)
+  (pin := 7040664629974275668)
 
 #rfc_acceptance DhcpEngineRfc.client_input_nak_rfc
   (witness := by
     obtain ⟨m, hm, hkind, hxid⟩ := nak_decoded
-    refine ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+    refine ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
       sampleClient .Requesting, (), ⟨{ payload := nakWire, reading := m }, nakWire, [],
-      ⟨emptyQueue_holds _, by decide, rfl, ⟨hm, slice_lawful U8, nakWire_fits _, ⟨slice_lawful U8, Or.inl rfl, hkind, ⟨hxid,
+      ⟨emptyQueue_holds, by decide, rfl, ⟨hm, block_lawful _, nakWire_fits _, ⟨block_lawful _, Or.inl rfl, hkind, ⟨hxid,
       by decide, ⟨by decide, by decide, ⟨0#u64, rfl, sampleClientState .requesting,
       ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩, ?_, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
     intro rd hrd
@@ -373,9 +373,9 @@ open DhcpEngineCheck
   (refutes := by
     intro h
     obtain ⟨m, hm, hkind, hxid⟩ := nak_decoded
-    obtain ⟨rd, self', t, ⟨s', -, hin, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨rd, self', t, ⟨s', -, hin, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _) (block_lawful _)
       zeroEntropy (sampleClient .Requesting) () { payload := nakWire, reading := m } nakWire []
-      (emptyQueue_holds _) (by decide) rfl hm (slice_lawful U8) (nakWire_fits _) (slice_lawful U8) (Or.inl rfl) hkind hxid
+      emptyQueue_holds (by decide) rfl hm (block_lawful _) (nakWire_fits _) (block_lawful _) (Or.inl rfl) hkind hxid
       (by decide) (by decide) (by decide) 0#u64 rfl (sampleClientState .requesting)
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩
       (fun rd hrd => by
@@ -387,12 +387,12 @@ open DhcpEngineCheck
     rw [Result.ok.injEq] at hin
     subst hin
     cases hp')
-  (pin := 5772838617165352816)
+  (pin := 14676714717720436117)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_clear_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Requesting with candidate := some sampleLease }, (), ⟨sampleLease, [],
-    (fun _ => rfl), ⟨emptyQueue_holds _, by decide, by decide, ⟨by decide, by decide, by decide,
+    (fun _ => rfl), ⟨emptyQueue_holds, by decide, by decide, ⟨by decide, by decide, by decide,
     ⟨rfl, by decide, by decide, ⟨by decide,
     sampleClientState .requesting none (some sampleAckMsg), sampleAckMsg,
     ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩,
@@ -401,9 +401,9 @@ open DhcpEngineCheck
   (mutant Client.probe := fun _ _ _ _ self _ _ _ => ok (.Consumed, self))
   (refutes := by
     intro h
-    obtain ⟨self', -, -, ⟨hpr, -, hp', -⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', -, -, ⟨hpr, -, hp', -⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _) (block_lawful _)
       zeroEntropy { sampleClient .Requesting with candidate := some sampleLease } () sampleLease []
-      (fun _ => rfl) (emptyQueue_holds _) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (fun _ => rfl) emptyQueue_holds (by decide) (by decide) (by decide) (by decide) (by decide)
       rfl (by decide) (by decide) (by decide)
       (sampleClientState .requesting none (some sampleAckMsg)) sampleAckMsg
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩
@@ -411,12 +411,12 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 11743264052353942266)
+  (pin := 4187764107282637914)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_in_use_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Requesting with candidate := some sampleLease }, (), ⟨sampleLease, [],
-    emptyQueue_holds _, ⟨by decide, by decide, emptySlice U8, ⟨(fun _ ha => by cases ha),
+    emptyQueue_holds, ⟨by decide, by decide, emptySlice U8, ⟨(fun _ ha => by cases ha),
     by decide, by decide, ⟨by decide,
     rfl, 0#u32, ⟨rfl, 0#u64, (fun _ _ => rfl), ⟨sampleClientState .requesting none (some sampleAckMsg), sampleAckMsg,
     ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩,
@@ -425,9 +425,9 @@ open DhcpEngineCheck
   (mutant Client.probe := fun _ _ _ _ self _ _ _ => ok (.Consumed, self))
   (refutes := by
     intro h
-    obtain ⟨self', -, -, ⟨-, -, hpr, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', -, -, ⟨-, -, hpr, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _) (block_lawful _)
       zeroEntropy { sampleClient .Requesting with candidate := some sampleLease } () sampleLease []
-      (emptyQueue_holds _) (by decide) (by decide) (emptySlice U8) (fun _ ha => by cases ha)
+      emptyQueue_holds (by decide) (by decide) (emptySlice U8) (fun _ ha => by cases ha)
       (by decide) (by decide) (by decide)
       rfl 0#u32 rfl 0#u64 (fun _ _ => rfl) (sampleClientState .requesting none (some sampleAckMsg)) sampleAckMsg
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩
@@ -435,32 +435,32 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 13208766112430746344)
+  (pin := 14432311682866619802)
 
 #rfc_acceptance DhcpEngineRfc.client_command_release_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
     { sampleClient .Bound with lease := some sampleLease }, (), ⟨sampleLease, [],
-    emptyQueue_holds _, ⟨by decide, by decide, emptySlice U8, ⟨(fun _ ha => by cases ha),
+    emptyQueue_holds, ⟨by decide, by decide, emptySlice U8, ⟨(fun _ ha => by cases ha),
     (by decide +kernel), by decide, ⟨by decide, by decide,
     rfl, ⟨0#u32, rfl, sampleClientState .bound (some sampleSpecLease),
     ⟨⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun h => by cases h⟩⟩, Or.inl rfl, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
   (mutant Client.command := fun _ _ _ _ self _ _ => ok (.Consumed, self))
   (refutes := by
     intro h
-    obtain ⟨self', -, -, ⟨-, hcmd, -, ⟨hp', -⟩⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
+    obtain ⟨self', -, -, ⟨-, hcmd, -, ⟨hp', -⟩⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _)
       zeroEntropy { sampleClient .Bound with lease := some sampleLease } () sampleLease []
-      (emptyQueue_holds _) (by decide) (by decide) (emptySlice U8) (fun _ ha => by cases ha)
+      emptyQueue_holds (by decide) (by decide) (emptySlice U8) (fun _ ha => by cases ha)
       (by decide +kernel) (by decide) (by decide) (by decide)
       rfl 0#u32 rfl (sampleClientState .bound (some sampleSpecLease))
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩ (Or.inl rfl)
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 16123081428752542505)
+  (pin := 2201759790529044845)
 
 #rfc_acceptance DhcpEngineRfc.client_command_inform_rfc
-  (witness := ⟨Slice U8, Unit, Unit, ⟨Slice U8, Slice Parameter, Slice server.config.Span, ⟨Slice U8, 4#usize, 8#usize, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
-    sampleClient .Stopped, (), ⟨clientIp, [], emptyQueue_holds _, ⟨by decide, by decide,
+  (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
+    sampleClient .Stopped, (), ⟨clientIp, [], emptyQueue_holds, ⟨by decide, by decide,
     emptySlice U8, ⟨(fun _ ha => by cases ha),
     by decide, by decide, ⟨by decide, rfl, rfl, ⟨rfl, by decide +kernel, 0#u32, ⟨rfl,
     (fun _ _ => ⟨0#u64, rfl⟩), sampleClientState .init,
@@ -468,8 +468,8 @@ open DhcpEngineCheck
   (mutant Client.command := fun _ _ _ _ self _ _ => ok (.Consumed, self))
   (refutes := by
     intro h
-    obtain ⟨self', -, -, ⟨-, -, hcmd, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) 4#usize 8#usize sliceAsRef sliceClone sampleMemory
-      zeroEntropy (sampleClient .Stopped) () clientIp [] (emptyQueue_holds _) (by decide) (by decide)
+    obtain ⟨self', -, -, ⟨-, -, hcmd, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _)
+      zeroEntropy (sampleClient .Stopped) () clientIp [] emptyQueue_holds (by decide) (by decide)
       (emptySlice U8) (fun _ ha => by cases ha)
       (by decide) (by decide) (by decide) rfl rfl rfl (by decide +kernel) 0#u32 rfl
       (fun _ _ => ⟨0#u64, rfl⟩) (sampleClientState .init)
@@ -477,7 +477,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 9791312913626946675)
+  (pin := 2660324223173049993)
 
 /-! ## 5. The server (`Server::new`, `receive`, `tick`)
 
@@ -595,21 +595,41 @@ length octet) breaks the statement. -/
 
 `DhcpEngineRfc.client_meets_rfc_rfc` is `DhcpClientTop.client_meets_rfc`
 written against the RFC spec alone (`DhcpEngineClientRfc`): every run of the
-translated client from `Client::new`, on every configuration it accepts,
-every lawful memory and every entropy source, is cut into stages whose trace
+translated client from `Builder::build_in`, for every builder whose settings it
+accepts, every lawful memory and every entropy source, is cut into stages whose trace
 `Dhcp.ClientRunOk` allows (RFC 2131 Figure 5, sections 4.1 and 4.4), with the
 strategy meeting `Dhcp.ClientRandomMust`, and after every call no deadline of
 the spec is overdue. Its witness, `DhcpClientCheck.witness`, is the run of
-no calls from the client `Client::new` makes on `sampleConfig`;
-`DhcpClientCheck.refutes_drain` shows that a `step` answering `Consumed` to
-a drain with no output, which no cut of the code's stages explains, breaks
-the statement on the one-call run. -/
+no calls from the client `Builder::build_in` makes on the memory `Builder::build`
+takes. `DhcpClientCheck.one_address` shows that a builder that copies another
+hardware address into the client breaks the statement on a run of one
+DHCPINFORM. `DhcpClientCheck.refutes_drain` shows the same of a `step` that
+answers `Consumed` to a drain with no output, which no cut of the code's stages
+explains. -/
 
 #rfc_acceptance DhcpEngineRfc.client_meets_rfc_rfc
   (witness := DhcpClientCheck.witness)
-  (mutant Client.step := @DhcpClientCheck.mutStep)
-  (refutes := DhcpClientCheck.refutes_drain)
-  (pin := 8359637010793451063)
+  (mutant builder.Builder.build_in := @DhcpClientCheck.wrongCopy)
+  (refutes := fun claim => by
+    obtain ⟨c, made, queue⟩ := DhcpClientCheck.build_ok 2#u8
+    obtain ⟨c', run⟩ := DhcpClientCheck.inform_runs made queue
+    obtain ⟨-, stages, cut, allowed, -⟩ := claim DhcpEngineCheck.sliceAsRef
+      DhcpEngineCheck.sliceClone DhcpEngineCheck.sampleMemory DhcpEngineCheck.zeroEntropy
+      (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
+      (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
+      (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
+      (DhcpClientCheck.sampleBuilder 1#u8) DhcpClientCheck.builderArenas c made () 1
+      (fun i => Nat.casesOn i c fun _ => c') (fun _ => .Command (.Inform 167772162#u32))
+      (fun _ => .Consumed) rfl
+      (fun i first => by obtain rfl := Nat.lt_one_iff.mp first; exact run) (fun _ _ => trivial)
+      (fun _ _ _ received => by cases received)
+    exact DhcpClientCheck.other_address (DhcpClientCheck.one_address
+      (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
+      (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
+      (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
+      (b' := DhcpClientCheck.sampleBuilder 1#u8) (st := fun i => Nat.casesOn i c fun _ => c') made run
+      (cut 0 Nat.one_pos) allowed))
+  (pin := 3570839754127225269)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 

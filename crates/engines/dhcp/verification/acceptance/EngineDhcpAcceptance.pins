@@ -1,9 +1,9 @@
 theorem DhcpEngineRfc.client_backoff_rfc
-statement 3860287986
+statement 1663343798
 spec DhcpBehavior Dhcp.BackoffShould 138387402264052435
 
 theorem DhcpEngineRfc.client_command_inform_rfc
-statement 410944885
+statement 2749745114
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -57,8 +57,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -302,9 +302,10 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 270982458059
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease._sparseCasesOn_1 6501968634803244344
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease.match_1 7317810701285530307
 spec DhcpProtoSpec Dhcp.ClientSend.type.match_1 12541101000973561873
@@ -330,7 +331,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_command_release_rfc
-statement 2017969889
+statement 811377428
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -384,8 +385,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -629,9 +630,10 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 270982458059
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease._sparseCasesOn_1 6501968634803244344
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease.match_1 7317810701285530307
 spec DhcpProtoSpec Dhcp.ClientSend.type.match_1 12541101000973561873
@@ -657,7 +659,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_expiry_must_rfc
-statement 2881782788
+statement 3920657857
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
 spec DhcpBehavior Dhcp.ClientExpiryMust 9619201230255469441
@@ -717,11 +719,11 @@ spec DhcpBehavior Dhcp.instDecidableEqClientPhase._proof_1 8002793180761338119
 spec DhcpBehavior Dhcp.instDecidableEqClientPhase._proof_2 6187195006662921429
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 2709824580595105047
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_3 12708559886692823151
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 spec DhcpBehavior Dhcp.ClientEvent.time.match_1 5689479187553132112
 
 theorem DhcpEngineRfc.client_fire_rebind_rfc
-statement 3615645234
+statement 892546062
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -776,8 +778,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -1024,9 +1026,10 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 270982458059
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientEvent.time.match_1 5689479187553132112
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease._sparseCasesOn_1 6501968634803244344
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease.match_1 7317810701285530307
@@ -1053,7 +1056,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_fire_renew_rfc
-statement 4114142541
+statement 2993200794
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -1108,8 +1111,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -1356,9 +1359,10 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 270982458059
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientEvent.time.match_1 5689479187553132112
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease._sparseCasesOn_1 6501968634803244344
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease.match_1 7317810701285530307
@@ -1385,7 +1389,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_fuzz_rfc
-statement 3494137314
+statement 3671803872
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.Duration 6035238736193591011
 spec DhcpProtoSpec Dhcp.FieldContent 8088417351748433322
@@ -1545,7 +1549,7 @@ spec DhcpProtoSpec Dhcp.MessageType.ofCode.match_1 10406794647135424627
 spec DhcpBehavior Dhcp.ServerDb.previous._sparseCasesOn_1 6659370951090924265
 
 theorem DhcpEngineRfc.client_input_nak_rfc
-statement 3235051230
+statement 4253776351
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
@@ -1619,8 +1623,8 @@ spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.usesFile 6054529992289106123
 spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -1882,7 +1886,7 @@ spec DhcpProtoSpec Dhcp.sortedNondecreasing.match_1 8107151688031446965
 spec DhcpProtoSpec Dhcp.u16sOf._f 16997253934713575155
 spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 2709824580595105047
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientState.requested._sparseCasesOn_1 5205653560750607333
 spec DhcpBehavior Dhcp.ClientState.requested.match_1 15416742827385741935
@@ -1906,7 +1910,7 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.client_meets_rfc_rfc
-statement 3654022150
+statement 1683959541
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Backoff 7460476991838215034
@@ -2006,8 +2010,7 @@ spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.usesFile 6054529992289106123
 spec DhcpProtoSpec Dhcp.usesSname 7424221755142547184
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.clBufferFits 9919836624323111219
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.clNilFits 6454309632308238951
+own DhcpEngine.Top.Client.Statement DhcpEngineRfc.clBufferFits 9919836624323111219
 framework Queue QueueProofs.pos 8729858300022330050
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
@@ -2334,13 +2337,13 @@ spec DhcpProtoSpec Dhcp.sortedNondecreasing._f 6184517409397285075
 spec DhcpProtoSpec Dhcp.sortedNondecreasing.match_1 8107151688031446965
 spec DhcpProtoSpec Dhcp.u16sOf._f 16997253934713575155
 spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets._sparseCasesOn_1 13032496456191846215
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets._sparseCasesOn_6 794709869368544300
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets.match_1 14621964411436138001
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets.match_11 1469385439607557209
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets.match_4 7028002577146997455
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets.match_6 13117267786960469797
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_rfc_of_meets.match_9 2151498462431926978
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc._sparseCasesOn_1 13032496456191846215
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc._sparseCasesOn_6 794709869368544300
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_1 6605909912038041146
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_11 1469385439607557209
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_4 7028002577146997455
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_6 2386156126369948622
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_9 2151498462431926978
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientEvent.isRetransmit._sparseCasesOn_1 3523819479987925271
 spec DhcpBehavior Dhcp.ClientEvent.isRetransmit.match_1 5487619220585324602
@@ -2373,6 +2376,13 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.Same.match_1 4005116191075157039
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.Same.match_3 1770742756325387330
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.event_eq._sparseCasesOn_5 18307846654052326022
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.event_eq.match_1 12482192064192560565
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.event_eq.match_3 7665752391353504381
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.event_eq.match_5 16485660540764775901
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.event_eq.match_8 12708559886692823151
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_1 1119116762412531601
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_10 2517554607421319379
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq._sparseCasesOn_6 3583767427918581128
@@ -2381,28 +2391,25 @@ own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_1 8663172
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_10 5883330750684045035
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_4 9540610621393252283
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.ghost_eq.match_6 6392822858840632081
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_1 4288271925775407407
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_10 11931723916430591100
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_13 9010396024769161066
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_22 6659370951090924265
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_1 12173920949787845542
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_10 10909965899390239035
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_13 5841308292898998751
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_16 3677572708575615345
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_18 18314783234427203747
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_20 7290330104975858635
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_22 6744181232818626621
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_25 11729898984461664151
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_27 6666273776784612754
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_4 17543749929052235683
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_6 3258241793710392012
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_8 13337068439860105888
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq._sparseCasesOn_3 18307846654052326022
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_1 5491639155066876021
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_3 13054108068999677093
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.pumped_eq.match_6 12708559886692823151
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.message_eq.match_1 3677572708575615345
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.message_eq.match_3 18314783234427203747
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.message_eq.match_5 7290330104975858635
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.message_eq.match_7 11729898984461664151
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.message_eq.match_9 6666273776784612754
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_12 11931723916430591100
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_15 9010396024769161066
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_18 6659370951090924265
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq._sparseCasesOn_3 4288271925775407407
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_1 17739708534599356216
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_10 13337068439860105888
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_12 4716687735255147054
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_15 17782278772391146821
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_18 1620795222287315504
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_3 917608071316163306
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_6 17543749929052235683
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_8 3258241793710392012
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_1 9872143231743330248
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_3 123712458974474724
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_3 9755373741995268526
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_5 7315963239346019145
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_7 17855742350068796651
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_11 18211038500547704467
@@ -2410,14 +2417,13 @@ own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq._sparseCasesOn_8 7512917414901939828
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_1 2709824580595105047
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_11 11617373524833642075
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_14 11112913789886565449
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_3 3384146140997056504
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_5 15034184316145241253
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.state_eq.match_8 3668822547527537889
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.steps_eq.match_1 13900758644084797072
 
 theorem DhcpEngineRfc.client_message_dest_rfc
-statement 979638717
+statement 1038606663
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpProtoSpec Dhcp.ClientSend 10376829676666331722
@@ -2454,7 +2460,7 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_7 11298596344
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_9 11667648903750181484
 
 theorem DhcpEngineRfc.client_message_must_rfc
-statement 4104917125
+statement 1672394295
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientSend 10376829676666331722
 spec DhcpProtoSpec Dhcp.ClientSendMust 250935235418313002
@@ -2623,7 +2629,7 @@ spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_7 11298596344546595492
@@ -2648,7 +2654,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_message_should_rfc
-statement 3559357313
+statement 271677700
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientSend 10376829676666331722
 spec DhcpProtoSpec Dhcp.ClientSendShould 7849251632013875859
@@ -2711,7 +2717,7 @@ spec DhcpProtoSpec Dhcp.clientOptionRule.match_7 3068852896725871870
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_7 11298596344546595492
@@ -2726,7 +2732,7 @@ spec DhcpProtoSpec Dhcp.Req.shouldHold._sparseCasesOn_1 7207905560086394065
 spec DhcpProtoSpec Dhcp.Req.shouldHold.match_1 14773607329289245253
 
 theorem DhcpEngineRfc.client_probe_clear_rfc
-statement 1997977847
+statement 983433659
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientAnnounceShould 17973158923766847551
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -2775,8 +2781,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -2978,7 +2984,8 @@ spec DhcpProtoSpec Dhcp.sortedNondecreasing.match_1 8107151688031446965
 spec DhcpProtoSpec Dhcp.u16sOf._f 16997253934713575155
 spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 2709824580595105047
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientState.requested._sparseCasesOn_1 5205653560750607333
 spec DhcpBehavior Dhcp.ClientState.requested.match_1 15416742827385741935
 spec DhcpProtoSpec Dhcp.Kind.decode.match_1 7080748502899786836
@@ -2998,7 +3005,7 @@ spec DhcpProtoSpec Dhcp.Message.value.match_1 2025608856169652752
 spec DhcpProtoSpec Dhcp.MessageType.ofCode.match_1 10406794647135424627
 
 theorem DhcpEngineRfc.client_probe_in_use_rfc
-statement 679262053
+statement 2409842492
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -3053,8 +3060,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -3298,9 +3305,10 @@ own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 270982458059
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_1 3677572708575615345
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_11 11729898984461664151
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_13 6666273776784612754
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_3 18314783234427203747
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_5 7290330104975858635
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease._sparseCasesOn_1 6501968634803244344
 spec DhcpProtoSpec Dhcp.ClientSend.declineOrRelease.match_1 7317810701285530307
 spec DhcpProtoSpec Dhcp.ClientSend.type.match_1 12541101000973561873
@@ -3326,7 +3334,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_random_must_rfc
-statement 2938207657
+statement 764849291
 spec DhcpBehavior Dhcp.Backoff 7460476991838215034
 spec DhcpBehavior Dhcp.BackoffMust 568051331544229353
 spec DhcpBehavior Dhcp.ClientRandomMust 5197683045709422501
@@ -3335,16 +3343,17 @@ spec DhcpBehavior Dhcp.backoffMass 12057143204233698935
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_random_must_rfc.match_1 10035301712002147663
 
 theorem DhcpEngineRfc.client_renewal_wait_rfc
-statement 4174155155
+statement 2942366199
 spec DhcpBehavior Dhcp.RenewWaitShould 3768799624188710894
 
 theorem DhcpEngineRfc.client_restart_delay_rfc
-statement 359613669
+statement 2657129448
 spec DhcpBehavior Dhcp.DeclineRestartShould 4392482214830298571
 spec DhcpBehavior Dhcp.StartDelayShould 16503501830844174241
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 
 theorem DhcpEngineRfc.client_tick_expire_rfc
-statement 1619011576
+statement 1673431546
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
 spec DhcpBehavior Dhcp.ClientPhase 3928500100486479281
@@ -3392,8 +3401,8 @@ spec DhcpProtoSpec Dhcp.u16sOf 2484956860809276610
 spec DhcpProtoSpec Dhcp.unsubnettedMask 3849762238585255781
 spec DhcpProtoSpec Dhcp.usableAddress 8018960305754704231
 spec DhcpProtoSpec Dhcp.word32 12231646601400388357
-framework Queue QueueProofs.Holds 8673158229279171368
 framework Queue QueueProofs.pos 8729858300022330050
+framework CoreProofs.Effect.Ring RingProofs.Holds 14044572101142952995
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
@@ -3595,7 +3604,8 @@ spec DhcpProtoSpec Dhcp.sortedNondecreasing.match_1 8107151688031446965
 spec DhcpProtoSpec Dhcp.u16sOf._f 16997253934713575155
 spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
 own DhcpEngine.Top.Rfc DhcpEngineRfc.client_expiry_must_rfc.match_1 2709824580595105047
-own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 11112913789886565449
+own DhcpEngine.Top.Rfc DhcpEngineRfc.client_message_must_rfc.match_15 10606484921862163225
+framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientState.requested._sparseCasesOn_1 5205653560750607333
 spec DhcpBehavior Dhcp.ClientState.requested.match_1 15416742827385741935
 spec DhcpProtoSpec Dhcp.Kind.decode.match_1 7080748502899786836
@@ -3615,7 +3625,7 @@ spec DhcpProtoSpec Dhcp.Message.value.match_1 2025608856169652752
 spec DhcpProtoSpec Dhcp.MessageType.ofCode.match_1 10406794647135424627
 
 theorem DhcpEngineRfc.client_times_rfc
-statement 3675361538
+statement 1460975552
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.Duration 6035238736193591011
 spec DhcpProtoSpec Dhcp.FieldContent 8088417351748433322
