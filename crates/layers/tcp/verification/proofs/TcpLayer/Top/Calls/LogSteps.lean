@@ -225,7 +225,11 @@ theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu 
     have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept
       after.toRel.only_logged quiet rows.holders
       (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
+    have stable := (RowsRel.of_pull laws made).mono
+      (S := fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      (fun _ _ _ ⟨_, same⟩ => by subst same; rfl)
     have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows
+      (.of_stable stable)
       ((TcpLayerNoHangs.keeps_fixed s).pull ⟨_, _, base.1⟩ (.refl _) made).runs (by cases p <;> simp [pulled])
       (by cases p <;> rfl)
     dsimp only [tcpTakes] at made
