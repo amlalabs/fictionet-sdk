@@ -239,7 +239,7 @@ theorem wake_rejects_always_now :
     exact ⟨.owned, s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
   (mutant discovery.Link.request := fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok s)
   (refutes := fun claim => LinkRequested.deaf_refuted (claim .owned))
-  (pin := 0)
+  (pin := 9634502528866100816)
 
 #rfc_acceptance LinkLayerTop.owned_link_meets_rfc
   (witness := ⟨Unit, memory.Config.DEFAULT, ownedArenas, .Ethernet, defaultMac, defaultSources, MTU,
@@ -251,7 +251,7 @@ theorem wake_rejects_always_now :
     obtain ⟨_, start, meets⟩ := claim Unit memory.Config.DEFAULT ownedArenas .Ethernet defaultMac defaultSources MTU _ made
     rw [← LinkMemory.owned_is_translated] at meets
     exact deaf_call_refused (m := .owned) start meets)
-  (pin := 0)
+  (pin := 4966966522491881464)
 
 #print axioms owned_link_starts
 #print axioms LinkLayerTop.owned_link_meets_rfc

@@ -9,9 +9,9 @@ pin goes in with the commit that changes the text. -/
 
 /--
 info: CallTime 11396238558034782148
-LayerLinkAcceptance.Calls 315129884915745081
-LayerLinkAcceptance.InUse 7222909219776849060
-LayerLinkAcceptance.InUseShipped 16648524702294130689
+LayerLinkAcceptance.Calls 17503234827510363194
+LayerLinkAcceptance.InUse 11134287385426972740
+LayerLinkAcceptance.InUseShipped 13310611126485842633
 LayerRfc.Form 8369752706388573354
 LayerRfc.Items 14464241584339073237
 Link.Spec.Core 13955663919962830554
@@ -21,23 +21,24 @@ Link.Spec.NdHost 190848382570042879
 Link.Spec.Wire 11749062046679367933
 Link.Spec.Wire.NoVlan 1111731513047887366
 LinkLayer.Effect.ForgetFailure 14150567860293802423
-LinkLayer.Inv.State.Memory 12002160019594967246
-LinkLayer.Inv.State.Ring 11714128227475128776
 LinkLayer.Lemmas.Driven.Broadcasts 1223479944648940980
+LinkLayer.Lemmas.Octets 12421297389511129655
 LinkLayer.Top.Deps.Crossed 4235331773081552231
-LinkLayer.Top.Form.Address 8579743631941802221
 LinkLayer.Top.Form.Broadcasts 10154608601501972898
-LinkLayer.Top.Form.Rule 2372132719863765822
+LinkLayer.Top.Form.Requests 16997828014148756153
+LinkLayer.Top.Form.Rule 1960922545294956403
 LinkLayer.Top.Form.Station 7223902292782521839
-LinkLayer.Top.Learned 1698186478741338737
+LinkLayer.Top.Learned 3738253438134194642
 LinkLayer.Top.StationAddress 2644779382484273909
 RfcFormLinkCalls.Events 14467921045347726295
+RfcFormLinkCalls.Memory 1779766958197460865
 RfcFormLinkCalls.State 8485240364358717237
 RfcFormLinkCalls.Step 15210452048801579434
-RfcFormLinkReading 76539168861484980
+RfcFormLinkReading 9472727260940435080
 RfcFormLinkStation 16470787428265433295
 RfcRefines 9823237689947494023
 StackBoundary 5990384164226214221
+StorageLaws 2801115541096138724
 WirePrelude 8682289981323848320
 -/
 #guard_msgs in
@@ -45,22 +46,25 @@ WirePrelude 8682289981323848320
 
 /--
 info: CallTime 11396238558034782148
-LayerLinkAcceptance.Calls 2232841555398279913
-LayerLinkAcceptance.Install 14293484407929443524
-LayerLinkAcceptance.InstallShipped 15228713466346695348
-LinkLayer.Inv.State.Memory 15424889828637563997
+LayerLinkAcceptance.Calls 14720281526951769114
+LayerLinkAcceptance.Install 17460748322764713149
+LayerLinkAcceptance.InstallShipped 7962555296523135079
+RfcFormLinkCalls.Memory 1194448997830135860
+StorageLaws 2801115541096138724
 -/
 #guard_msgs in
 #statement_pin LinkInstall.installRule_shipped
 
 /--
 info: CallTime 11396238558034782148
-LayerLinkAcceptance.Calls 2232841555398279913
-LayerLinkAcceptance.Learn 6470981299002157911
-LayerLinkAcceptance.LearnShipped 2312458251082027253
+LayerLinkAcceptance.Calls 14720281526951769114
+LayerLinkAcceptance.Learn 264063538333459944
+LayerLinkAcceptance.LearnShipped 10405695108073331421
 LinkLayer.Effect.ForgetFailure 14150567860293802423
-LinkLayer.Inv.State.Memory 15424889828637563997
-LinkLayer.Top.Learned 1698186478741338737
+LinkLayer.Top.Learned 3738253438134194642
+RfcFormLinkCalls.Memory 1779766958197460865
+RfcFormLinkReading 603344019658529579
+StorageLaws 2801115541096138724
 -/
 #guard_msgs in
 #statement_pin LinkLearn.learnRule_shipped

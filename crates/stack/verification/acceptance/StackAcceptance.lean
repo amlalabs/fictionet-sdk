@@ -357,7 +357,7 @@ theorem ready_owed_prepares :
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 1084300352080124747)
+  (pin := 11796797528329501958)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -372,7 +372,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 12743677120978062671)
+  (pin := 4759966447309837273)
 
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
@@ -386,7 +386,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDueDeferred, stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 8774402675157059946)
+  (pin := 14795659999045614810)
 
 /-- The base stack two seconds on, with a link that takes no frame: any
 frame it is offered is over its receive limit, and the offer still moves
@@ -437,7 +437,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim (m := .owned) quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
     exact dropping_entrance_refuted arp42 (by decide) same)
-  (pin := 13071873790193894844)
+  (pin := 2191730485814154392)
 
 /-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (a 41B ARP runt never offered to the link) -/
 
@@ -447,7 +447,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim (m := .owned) quietUpper stackOverLimit () arp41
     exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
-  (pin := 2127776443748961306)
+  (pin := 15923706548252588136)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
 def stackWithWantWake : StdStack :=
@@ -496,7 +496,7 @@ example : tx.Stack.needs_ip_drain LinkMem stackWithWantWake = ok true :=
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 8447334452634378368)
+  (pin := 458878112891864347)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
