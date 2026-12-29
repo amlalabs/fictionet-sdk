@@ -20,30 +20,33 @@ use super::{
 };
 use crate::time::Duration;
 
-/// The connection states of RFC 9293 section 3.3.2.
+/// Where a connection is in its life, in the names of RFC 9293 section 3.3.2.
+///
+/// [`TcpStatus::may_send`] and [`TcpStatus::may_recv`] answer most questions without it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    /// No connection.
+    /// There is no connection, or it has ended.
     Closed,
-    /// Waiting for a connection request.
+    /// A listener waits for a client.
     Listen,
-    /// A connection request sent.
+    /// You have asked for a connection, and the other side has not answered yet.
     SynSent,
-    /// A connection request received and answered.
+    /// A client asks for a connection, and it is not open yet.
     SynReceived,
-    /// Open.
+    /// The connection is open.
     Established,
-    /// Closed by this end, the FIN not yet acknowledged.
+    /// You closed your side, and the other side has not confirmed it yet.
     FinWait1,
-    /// Closed by this end and acknowledged.
+    /// You closed your side, and the other side may still send.
     FinWait2,
-    /// Closed by the peer.
+    /// The other side sends no more, and you may still send.
     CloseWait,
-    /// Closed by both ends at once.
+    /// Both sides closed at the same time.
     Closing,
-    /// Closed by the peer, then by this end.
+    /// Both sides have closed, the other one first. Its last confirmation is missing.
     LastAck,
-    /// Waiting out old segments.
+    /// Both sides have closed, yours first. The socket stays in use for four minutes, so
+    /// that late packets are not taken for those of a new connection.
     TimeWait,
 }
 
@@ -64,13 +67,12 @@ pub(super) const fn state_of(state: Option<TcpState>) -> State {
     }
 }
 
-/// Which congestion control a connection runs: RFC 5681 Reno with RFC 6582
-/// `NewReno` fast recovery (the default), or RFC 9438 CUBIC.
+/// How a connection finds out how fast it may send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Algorithm {
-    /// Reno with `NewReno` fast recovery.
+    /// The standard one, and the default (RFC 5681, RFC 6582).
     Reno,
-    /// CUBIC.
+    /// CUBIC, which gets faster sooner on fast connections over long ways (RFC 9438).
     #[cfg(feature = "cubic")]
     Cubic,
 }
@@ -88,49 +90,60 @@ const fn is_cubic(algorithm: Algorithm) -> bool {
     }
 }
 
-/// A TCP socket as its user reads it: a copy, made at the call.
+/// What state a TCP connection is in, and how much data waits, at the moment you asked.
 #[derive(Clone, Copy, Debug)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is one of RFC 9293's questions about the connection"
 )]
 pub struct TcpStatus {
-    /// The connection state.
+    /// Where the connection is in its life.
     pub state: State,
-    /// Neither CLOSED nor TIME-WAIT.
+    /// Whether the socket listens or has a connection that has not ended.
     pub is_open: bool,
-    /// In LISTEN.
+    /// Whether it is a listener that waits for a client.
     pub is_listening: bool,
-    /// Neither CLOSED, LISTEN nor TIME-WAIT.
+    /// Whether there is a connection, open or not yet, that has not ended.
     pub is_active: bool,
-    /// The connection may queue octets to send.
+    /// Whether the connection is open for sending: the other side has answered, and you
+    /// have not closed your side.
+    ///
+    /// You can give data to send before that. It waits.
     pub may_send: bool,
-    /// The connection may receive octets, or holds some unread, as it may
-    /// once it is CLOSED.
+    /// Whether data may still come, or some is left to read.
     pub may_recv: bool,
-    /// It may queue octets and the send buffer has room.
+    /// Whether the connection is open for sending and there is room now.
     pub can_send: bool,
-    /// Octets are ready to read.
+    /// Whether data has arrived that you have not read.
     pub can_recv: bool,
-    /// Octets of the receive buffer.
+    /// The size of the receive buffer, in bytes.
     pub recv_capacity: usize,
-    /// Octets of the send buffer.
+    /// The size of the send buffer, in bytes.
     pub send_capacity: usize,
-    /// Octets ready to read.
+    /// How many bytes have arrived that you have not read.
     pub recv_queue: usize,
-    /// Octets in the send buffer, sent and not acknowledged or not yet sent.
+    /// How many bytes the other side has not confirmed yet, those that are still to be sent
+    /// included.
     pub send_queue: usize,
-    /// The local end of the connection, once it has one.
+    /// The address and port on this side, if there is a connection.
     pub local: Option<Endpoint>,
-    /// The remote end of the connection, once it has one.
+    /// The address and port of the other side, if there is a connection.
     pub remote: Option<Endpoint>,
-    /// What the socket listens on, or listened on for its connection.
+    /// What the listener listens on, or the one that this connection was made to.
     pub listen: ListenEndpoint,
 }
 
-/// A TCP socket's settings, a value to open a socket with or to set on one.
+/// The settings of a TCP connection or listener. Those you leave out keep their default.
 ///
-/// Each has its default until its method sets it.
+/// ```
+/// # use fictionet_stack::sockets::TcpOptions;
+/// # use fictionet_stack::time::Duration;
+///
+/// let options = TcpOptions::new()
+///     .timeout(Some(Duration::from_secs(20)))
+///     .nagle(false);
+/// assert_eq!(options.get_keep_alive(), None); // the default
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -149,110 +162,133 @@ pub struct TcpOptions {
 }
 
 impl TcpOptions {
-    /// The default of every setting: what a new socket has.
+    /// The default of every setting.
     pub const fn new() -> Self {
         Settings::NEW.options()
     }
 
-    /// The user timeout (RFC 9293 section 3.9.1.1), `None` for none, the
-    /// default. It is read back in whole milliseconds, rounded down.
+    /// Ends the connection when the other machine does not answer `connect`, or does not
+    /// confirm your data, for this long.
+    ///
+    /// By default there is no such limit, and a connection gives up after about three
+    /// minutes. An open connection with nothing to send is not affected: see
+    /// [`keep_alive`](Self::keep_alive). Nor is one whose other machine answers that it has
+    /// no room, because its program does not read (RFC 9293 section 3.8.6.1).
+    ///
+    /// This is the user timeout of RFC 9293 section 3.9.1.1. It is read back in whole
+    /// milliseconds, rounded down.
     pub const fn timeout(mut self, timeout: Option<Duration>) -> Self {
         self.timeout = timeout;
         self
     }
 
-    /// The keep-alive interval (RFC 9293 section 3.8.4), `None` for off, the
-    /// default: both the idle time before the first keep-alive and the time
-    /// between unanswered ones. It is kept in whole milliseconds.
+    /// Asks the other side after this much silence whether it is still there, and again after
+    /// the same time if it does not answer. After nine questions without an answer the
+    /// connection ends. By default it is off.
+    ///
+    /// It counts in whole milliseconds. RFC 9293 section 3.8.4 calls the question a
+    /// keep-alive.
     pub const fn keep_alive(mut self, interval: Option<Duration>) -> Self {
         self.keep_alive = interval;
         self
     }
 
-    /// The delayed-ACK time, `None` for immediate ACKs. The default is 10 ms;
-    /// a time above 200 ms counts as 200 ms. It is kept in whole
-    /// milliseconds.
+    /// How long the connection may wait before it confirms data that has arrived, so that one
+    /// packet confirms more, or carries your answer too. `None`: not at all.
+    ///
+    /// The default is 10 milliseconds, and the most is 200. It counts in whole milliseconds.
     pub const fn ack_delay(mut self, delay: Option<Duration>) -> Self {
         self.ack_delay = delay;
         self
     }
 
-    /// Nagle's algorithm (RFC 9293 section 3.7.4). By default it is on.
+    /// Whether small pieces of data wait until the other side has confirmed the ones before, so
+    /// that they travel in fewer packets. The default is `true`.
+    ///
+    /// Turn it off where every short message has to go at once, as in a game or a terminal.
+    /// Other systems call that `TCP_NODELAY`. The rule is Nagle's algorithm (RFC 9293 section
+    /// 3.7.4).
     pub const fn nagle(mut self, on: bool) -> Self {
         self.nagle_enabled = on;
         self
     }
 
-    /// The hop limit, `None` for the interface's, the default. The call that
-    /// takes these settings refuses zero with `InvalidOption`.
+    /// Through how many routers a packet may go before it is dropped. `None`, the default,
+    /// leaves it to the network.
+    ///
+    /// Zero is refused by the call that takes these settings.
     pub const fn hop_limit(mut self, hops: Option<u8>) -> Self {
         self.hop_limit = hops;
         self
     }
 
-    /// The Diffserv / TOS field. The default is 0. Its two low bits are ECN's
-    /// (RFC 3168) and go out as TCP sets them.
+    /// Marks the packets for routers that treat some traffic differently. The default is 0,
+    /// no mark.
+    ///
+    /// This is the byte of the Diffserv field. TCP sets its two low bits itself (RFC 3168).
     pub const fn tos(mut self, tos: u8) -> Self {
         self.tos = tos;
         self
     }
 
-    /// The congestion control. The default is Reno.
+    /// How the connection finds out how fast it may send. The default is [`Algorithm::Reno`].
     pub const fn congestion_control(mut self, algorithm: Algorithm) -> Self {
         self.congestion_control = algorithm;
         self
     }
 
-    /// Whether the socket offers TCP timestamps (RFC 7323) in its handshake.
-    /// By default it does not.
+    /// Whether to offer the other side to put the time into each packet, by which both measure
+    /// the delay better. The default is `false`.
+    ///
+    /// It is agreed when the connection is made, so later changes do nothing (RFC 7323).
     pub const fn timestamps(mut self, on: bool) -> Self {
         self.timestamps = on;
         self
     }
 
-    /// The user timeout.
+    /// What [`timeout`](Self::timeout) is set to.
     #[must_use]
     pub const fn get_timeout(&self) -> Option<Duration> {
         self.timeout
     }
 
-    /// The keep-alive interval.
+    /// What [`keep_alive`](Self::keep_alive) is set to.
     #[must_use]
     pub const fn get_keep_alive(&self) -> Option<Duration> {
         self.keep_alive
     }
 
-    /// The delayed-ACK time.
+    /// What [`ack_delay`](Self::ack_delay) is set to.
     #[must_use]
     pub const fn get_ack_delay(&self) -> Option<Duration> {
         self.ack_delay
     }
 
-    /// Whether Nagle's algorithm is on.
+    /// What [`nagle`](Self::nagle) is set to.
     #[must_use]
     pub const fn get_nagle(&self) -> bool {
         self.nagle_enabled
     }
 
-    /// The hop limit, `None` for the interface's.
+    /// What [`hop_limit`](Self::hop_limit) is set to.
     #[must_use]
     pub const fn get_hop_limit(&self) -> Option<u8> {
         self.hop_limit
     }
 
-    /// The Diffserv / TOS field.
+    /// What [`tos`](Self::tos) is set to.
     #[must_use]
     pub const fn get_tos(&self) -> u8 {
         self.tos
     }
 
-    /// The congestion control.
+    /// What [`congestion_control`](Self::congestion_control) is set to.
     #[must_use]
     pub const fn get_congestion_control(&self) -> Algorithm {
         self.congestion_control
     }
 
-    /// Whether the socket offers TCP timestamps.
+    /// What [`timestamps`](Self::timestamps) is set to.
     #[must_use]
     pub const fn get_timestamps(&self) -> bool {
         self.timestamps
@@ -289,61 +325,63 @@ pub enum ConnectError {
     Unaddressable,
 }
 
-/// Why a close of this end was refused.
+/// Why this side of a connection could not be closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// No connection is left (RFC 9293 section 3.10.4, CLOSED: "error:
-    /// connection does not exist"; Linux's `ENOTCONN`).
+    /// The connection has already ended, or there never was one. (Linux: `ENOTCONN`.)
     InvalidState,
 }
 
-/// Why a send call was refused.
+/// Why nothing could be sent on a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The connection takes no data in its state.
+    /// You said that you send no more, or the connection has ended.
     InvalidState,
-    /// The send buffer has no room now.
+    /// There is no room now. Try again after a later poll.
     WouldBlock,
-    /// More octets were said written than the room last given held, or
-    /// no room was given since the last poll or change of the socket.
+    /// You said you wrote more bytes than you had room for, or there was a poll since
+    /// you got the room.
     InvalidCount,
 }
 
-/// Why a receive call was refused.
+/// Why a connection gives no data.
+///
+/// `WouldBlock` and `Finished` are not failures: the first means "not now", and the
+/// second is the normal end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecvError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The connection gives no data in its state.
+    /// You closed this side before the connection was open.
     InvalidState,
-    /// No octet is ready now.
+    /// Nothing has arrived. Try again after a later poll. Only the calls without a copy
+    /// give this: the others answer with 0 bytes.
     WouldBlock,
-    /// The peer closed its side and every octet was read.
+    /// The other side sends no more, and you have read everything.
     Finished,
-    /// The peer reset the connection and every octet received before was
-    /// read (Linux's `ECONNRESET`).
+    /// The other side cut the connection, and you have read everything that arrived
+    /// before. (Linux: `ECONNRESET`.)
     Reset,
-    /// The connection was refused: a reset or a hard ICMP error ended it
-    /// before its handshake finished (Linux's `ECONNREFUSED`).
+    /// The other side did not take the connection, most often because the port is not
+    /// open there. (Linux: `ECONNREFUSED`.)
     Refused,
-    /// The connection gave up, by the user timeout, the retransmission limit
-    /// or unanswered keep-alives, and every octet received before was read
-    /// (Linux's `ETIMEDOUT`).
+    /// The other side stopped answering, and you have read everything that arrived
+    /// before. (Linux: `ETIMEDOUT`.)
     TimedOut,
-    /// More octets were said read than the current run holds.
+    /// You said you read more bytes than you were shown.
     InvalidCount,
 }
 
-/// Why `set_options` was refused.
+/// Why the settings of a TCP socket were refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptionsError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// A hop limit of zero (RFC 1122 section 3.2.1.7).
+    /// A hop limit of zero.
     InvalidOption,
 }
 

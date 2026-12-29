@@ -10,9 +10,9 @@ use crate::entropy::Generator;
 use crate::siphash::{fold_key, siphash24, siphash24_2blocks, siphash24_5blocks};
 use crate::table::{Matches, Table};
 
-/// What a transport or the IP layer reads of an address. Written here,
-/// after the rest of the crate, so the translation of everything before
-/// keeps its groups.
+// What a transport or the IP layer reads of an address. Written here,
+// after the rest of the crate, so the translation of everything before
+// keeps its groups.
 impl Address {
     /// Whether this address belongs to IPv4.
     #[must_use]

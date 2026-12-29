@@ -16,16 +16,16 @@ pub struct Listening {
     pub options: TcpOptions,
 }
 
-/// Why `accept` refused.
+/// Why a listener could not be asked for a client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AcceptError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The row has a connection.
+    /// The socket of the listener is used for a connection.
     InvalidState,
-    /// The port is zero.
+    /// The port of the listener is 0.
     Unaddressable,
-    /// A hop limit of zero (RFC 1122 section 3.2.1.7).
+    /// A hop limit of zero.
     InvalidOption,
 }
 

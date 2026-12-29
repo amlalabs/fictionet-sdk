@@ -1,36 +1,32 @@
 //! The device under an interface.
-//!
-//! A [`Device`] lends the interface its own frame storage: [`Device::receive`]
-//! borrows the next received frame in place until [`Device::release`], and
-//! [`Device::transmit`] lends `len` octets to fill, which [`Device::send`]
-//! then sends. Neither copies a frame or takes a closure.
 
 use crate::time::Instant;
 
-/// What the medium carries.
+/// What kind of packets a device carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Medium {
-    /// Ethernet frames.
+    /// Ethernet packets, as a network card or a TAP interface has them.
     #[default]
     Ethernet,
-    /// IP packets with no link header (a TUN device).
+    /// Bare IP packets, as a TUN interface has them.
     Ip,
 }
 
-/// What a device can do.
+/// What a device carries: the answer of [`Device::capabilities`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DeviceCapabilities {
-    /// What the medium carries.
+    /// The kind of its packets.
     pub medium: Medium,
-    /// The largest packet, link header included, the device sends or
-    /// receives.
+    /// The longest packet it takes, in bytes. For Ethernet its header of 14
+    /// bytes counts, so an ordinary card has 1514.
     pub max_transmission_unit: usize,
-    /// Whether the device carries this host's own transmissions back to it.
+    /// Whether it hands the network's own packets back to it. `false` for
+    /// anything that leads to other machines.
     pub loopback: bool,
 }
 
 impl DeviceCapabilities {
-    /// The largest IP packet the device carries.
+    /// The longest IP packet the device takes: without the Ethernet header.
     #[must_use]
     pub const fn ip_mtu(&self) -> usize {
         match self.medium {
@@ -40,40 +36,110 @@ impl DeviceCapabilities {
     }
 }
 
-/// A device: lends the bytes of each frame received and of each frame to
-/// send, from its own storage.
+/// Carries packets between a network and the outside. Write one for your network
+/// card, a TUN or TAP interface, or a queue.
 ///
-/// Receiving: [`receive`](Device::receive) gives the oldest received frame,
-/// borrowed in place; the interface reads it, then calls
-/// [`release`](Device::release) once, which frees it. `None` means nothing
-/// was received, and no `release` follows.
+/// The network calls it during a poll. The device keeps the packets and lends
+/// them out, so nothing is copied on the way:
 ///
-/// Sending: [`transmit`](Device::transmit) gives exactly `len` octets of
-/// storage to fill, or `None` when the device cannot take a frame now
-/// (backpressure). A device returns `Some` only once it can certainly send
-/// the frame. The interface fills every octet, then calls
-/// [`send`](Device::send) once, which sends it. A `transmit` not followed by
-/// `send` sends nothing: the interface sends nothing when the storage lent
-/// is shorter than `len`. The octets lent may hold any earlier contents.
+/// - **Receiving.** [`receive`](Self::receive) lends the oldest packet that has
+///   arrived. The network reads it and calls [`release`](Self::release), and the
+///   device forgets it.
+/// - **Sending.** [`transmit`](Self::transmit) lends an empty buffer. The network
+///   writes a packet into it and calls [`send`](Self::send), and the device sends
+///   it.
+///
+/// An Ethernet packet starts with its header and has no checksum at the end. Short
+/// ones need no filling up: the network does that.
+///
+/// No call may wait. With nothing to give, `receive` and `transmit` answer `None`.
+///
+/// # Example
+///
+/// A TUN interface of Linux: a file from which each read gives one packet, and to
+/// which each write sends one. Open it so that a read does not wait.
+///
+/// ```
+/// use std::io::{Read, Write};
+///
+/// # use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
+/// # use fictionet_stack::time::Instant;
+/// // `Device`, `DeviceCapabilities` and `Medium` are in `phy`, `Instant` is in `time`.
+///
+/// const MTU: usize = 1500;
+///
+/// struct Tun<F> {
+///     file: F,
+///     /// The packet that `receive` lends, and its length. 0: none.
+///     arrived: [u8; MTU],
+///     arrived_len: usize,
+///     /// The buffer that `transmit` lends, and its length.
+///     leaving: [u8; MTU],
+///     leaving_len: usize,
+/// }
+///
+/// impl<F: Read + Write> Device for Tun<F> {
+///     fn capabilities(&self) -> DeviceCapabilities {
+///         DeviceCapabilities {
+///             medium: Medium::Ip,
+///             max_transmission_unit: MTU,
+///             loopback: false,
+///         }
+///     }
+///
+///     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+///         if self.arrived_len == 0 {
+///             self.arrived_len = self.file.read(&mut self.arrived).unwrap_or(0);
+///         }
+///         match self.arrived_len {
+///             0 => None,
+///             n => Some(&self.arrived[..n]),
+///         }
+///     }
+///
+///     fn release(&mut self) {
+///         self.arrived_len = 0;
+///     }
+///
+///     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+///         self.leaving_len = len;
+///         self.leaving.get_mut(..len)
+///     }
+///
+///     fn send(&mut self) {
+///         // A packet that can't be sent is lost, as on any network.
+///         let _ = self.file.write(&self.leaving[..self.leaving_len]);
+///     }
+/// }
+/// # let packets = std::io::Cursor::new(vec![7; 20]);
+/// # let mut tun = Tun { file: packets, arrived: [0; MTU], arrived_len: 0, leaving: [0; MTU], leaving_len: 0 };
+/// # assert_eq!(tun.receive(Instant::ZERO), Some(&[7; 20][..]));
+/// # tun.release();
+/// # assert_eq!(tun.receive(Instant::ZERO), None);
+/// # tun.transmit(Instant::ZERO, 3).unwrap().fill(1);
+/// # tun.send();
+/// # assert_eq!(tun.file.get_ref()[20..], [1; 3]);
+/// ```
 pub trait Device {
-    /// What the device can do. The interface reads this once, when it is
-    /// made, and the device keeps to that answer from then on: it takes every
-    /// frame up to that size and changes neither its medium nor its MTU under
-    /// the interface. A device with another MTU gets a new interface, made
-    /// over the same sockets.
+    /// What the device carries. The network asks once, when it is made, and the
+    /// answer has to stay true.
     fn capabilities(&self) -> DeviceCapabilities;
 
-    /// The oldest received frame, borrowed until [`release`](Device::release),
-    /// or `None`.
+    /// Lends the oldest packet that has arrived, or answers `None`. It gives the
+    /// same packet until [`release`](Self::release).
     fn receive(&mut self, timestamp: Instant) -> Option<&[u8]>;
 
-    /// Frees the frame the last [`receive`](Device::receive) gave.
+    /// Forgets the packet that the last [`receive`](Self::receive) lent.
     fn release(&mut self);
 
-    /// `len` octets to fill with a frame to send, or `None` when the device
-    /// cannot take one now.
+    /// Lends exactly `len` bytes to write a packet into. They may hold anything.
+    ///
+    /// Answer `None` when the device can't take a packet now: the network tries
+    /// again at a later poll. After `Some`, the device has to be able to send
+    /// the packet. If [`send`](Self::send) does not follow, nothing is sent.
     fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]>;
 
-    /// Sends the frame the last [`transmit`](Device::transmit) gave.
+    /// Sends the packet written into the buffer that the last
+    /// [`transmit`](Self::transmit) lent.
     fn send(&mut self);
 }

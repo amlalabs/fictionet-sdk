@@ -6,7 +6,8 @@
 
 use core::ops;
 
-/// A moment, in microseconds since an arbitrary start.
+/// A moment: so many microseconds after a start that you choose, such as the
+/// start of your program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Instant {
     micros: i64,
@@ -150,7 +151,8 @@ impl ops::SubAssign<Duration> for Instant {
 
 impl ops::Sub<Self> for Instant {
     type Output = Duration;
-    /// The distance between the two moments, whichever is later.
+    /// The time between the two moments. It is never negative: `a - b` and `b - a`
+    /// are the same, so compare them first if you need to know which is later.
     #[inline]
     fn sub(self, rhs: Self) -> Duration {
         let (late, early) = if self.micros >= rhs.micros {
@@ -162,7 +164,7 @@ impl ops::Sub<Self> for Instant {
     }
 }
 
-/// A span of time, in microseconds.
+/// A length of time, in microseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Duration {
     micros: u64,

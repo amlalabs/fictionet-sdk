@@ -30,34 +30,34 @@ impl PartialEq for UdpTo {
 
 impl Eq for UdpTo {}
 
-/// A UDP socket as its user reads it: a copy, made at the call.
+/// Whether a datagram waits in a UDP socket, and how much room there is, at the moment you
+/// asked.
 #[derive(Clone, Copy, Debug)]
 pub struct UdpStatus {
-    /// What it is bound to; port zero when unbound.
+    /// The port and address that the socket is bound to.
     pub endpoint: ListenEndpoint,
-    /// It is bound.
+    /// Whether the socket is bound.
     pub is_open: bool,
-    /// The send queue has room for another datagram's entry.
+    /// Whether one more datagram can wait to be sent. It may still be too long for the room
+    /// that is left.
     pub can_send: bool,
-    /// A datagram waits to be read, possibly of no octets.
+    /// Whether a datagram has arrived. It may be empty.
     pub can_recv: bool,
-    /// Datagrams the receive queue holds.
+    /// How many datagrams can wait to be read.
     pub packet_recv_capacity: usize,
-    /// Datagrams the send queue holds.
+    /// How many datagrams can wait to be sent.
     pub packet_send_capacity: usize,
-    /// Octets the receive queue holds.
+    /// How many bytes can wait to be read.
     pub payload_recv_capacity: usize,
-    /// Octets the send queue holds.
+    /// How many bytes can wait to be sent.
     pub payload_send_capacity: usize,
-    /// Octets queued to send.
+    /// How many bytes wait to be sent.
     pub send_queue: usize,
-    /// Octets queued to read.
+    /// How many bytes wait to be read.
     pub recv_queue: usize,
 }
 
-/// A UDP socket's settings, a value to open a socket with or to set on one.
-///
-/// Each has its default until its method sets it.
+/// The settings of a UDP socket. Those you leave out keep their default.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct UdpOptions {
@@ -66,7 +66,7 @@ pub struct UdpOptions {
 }
 
 impl UdpOptions {
-    /// The default of every setting: what a new socket has.
+    /// The default of every setting.
     pub const fn new() -> Self {
         Self {
             hop_limit: None,
@@ -74,26 +74,29 @@ impl UdpOptions {
         }
     }
 
-    /// The hop limit, `None` for the interface's, the default. The call that
-    /// takes these settings refuses zero with `InvalidOption`.
+    /// Through how many routers a datagram may go before it is dropped. `None`, the default,
+    /// leaves it to the network.
+    ///
+    /// Zero is refused by the call that takes these settings.
     pub const fn hop_limit(mut self, hops: Option<u8>) -> Self {
         self.hop_limit = hops;
         self
     }
 
-    /// How the Don't Fragment bit is set. The default is [`DfMode::Want`].
+    /// Whether routers may cut a datagram that is too long for the way. The default is
+    /// [`DfMode::Want`].
     pub const fn df_mode(mut self, mode: DfMode) -> Self {
         self.df_mode = mode;
         self
     }
 
-    /// The hop limit, `None` for the interface's.
+    /// What [`hop_limit`](Self::hop_limit) is set to.
     #[must_use]
     pub const fn get_hop_limit(&self) -> Option<u8> {
         self.hop_limit
     }
 
-    /// How the Don't Fragment bit is set.
+    /// What [`df_mode`](Self::df_mode) is set to.
     #[must_use]
     pub const fn get_df_mode(&self) -> DfMode {
         self.df_mode
@@ -123,51 +126,51 @@ pub enum BindError {
     NotLocal,
 }
 
-/// Why a send was refused.
+/// Why a datagram was not taken to be sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpSendError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The socket is unbound, an address or port is unspecified, the local
-    /// address is of the other family, or the remote is IPv6 on a link whose
-    /// MTU is under 1280 (RFC 8200 section 5).
+    /// The port is 0, the address names no machine, or the network has no such address to
+    /// send from.
     Unaddressable,
-    /// The send queue has no room for the datagram now.
+    /// Too many datagrams wait to be sent. Try again after a later poll.
     WouldBlock,
-    /// The datagram is larger than the interface sends.
+    /// The datagram is longer than can be sent whole.
     TooLarge,
-    /// No datagram was placed since the last send or close of the socket,
-    /// or the queue moved its place since.
+    /// No place for a datagram is reserved.
     InvalidCount,
 }
 
-/// Why a receive was refused.
+/// Why a UDP socket gives no datagram.
+///
+/// `WouldBlock` is not a failure: it means "not now".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpRecvError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// No datagram waits.
+    /// Nothing has arrived. Try again after a later poll.
     WouldBlock,
-    /// The datagram is larger than the buffer given: nothing is copied, and
-    /// it stays in the queue.
+    /// The datagram is longer than your buffer. It is still there: read it with a larger
+    /// one.
     Truncated,
 }
 
-/// Why IPv4 acquisition was not permitted.
+/// Why a UDP socket may not ask for the network's own IPv4 address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BootstrapError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// The UDP layer's refusal.
+    /// The socket or the network is not made for it.
     Refused(BootstrapRefusal),
 }
 
-/// Why `set_options` was refused.
+/// Why the settings of a UDP socket were refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpOptionsError {
-    /// The handle names no live socket of this set.
+    /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
-    /// A hop limit of zero (RFC 1122 section 3.2.1.7).
+    /// A hop limit of zero.
     InvalidOption,
 }
 
@@ -204,21 +207,15 @@ pub const fn payload_max(size: usize, length_max: usize) -> usize {
     most.saturating_sub(fictionet_layer_udp::HEADER)
 }
 
-/// What a UDP socket's error reads: an ICMP error about a datagram it
-/// queued, or IP's refusal of one that never went (Linux's error queue, of
-/// ICMP or of local origin).
+/// Why a datagram that you sent did not arrive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UdpError {
-    /// An ICMP error about a datagram the socket sent (RFC 1122 section
-    /// 4.1.3.3), or Address Unreachable for one whose IPv6 next hop did not
-    /// answer (RFC 4861 section 7.2.2).
+    /// A machine on the way, or the other side, sent it back. On IPv6 this also says that the
+    /// machine did not answer on the cable (RFC 4861 section 7.2.2).
     Icmp(IcmpMessage),
-    /// IP refused a datagram the socket queued: `TooLarge` when it is longer
-    /// than its path takes, with the most octets that go, the UDP header's
-    /// eight among them (Linux's `EMSGSIZE`), and the rest of IP's refusals.
-    /// A datagram UDP drops itself reads as IP would answer its SEND:
-    /// `Arguments` for a source the host does not hold, `TooLarge` for one
-    /// that does not fit.
+    /// The network itself did not send it, for example because no route leads there. For
+    /// [`SendRefusal::TooLarge`], the number counts the 8 bytes of the UDP header. (Linux:
+    /// `EMSGSIZE`.)
     Refused(SendRefusal),
 }
 

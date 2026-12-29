@@ -52,7 +52,10 @@ pub trait UdpMemory: fictionet_layer_udp::Memory {
     fn set_addresses(held: &mut Self::Addresses, addresses: UdpAddresses);
 }
 
-/// An address and a port.
+/// An address and a port: the other side of a connection or a datagram.
+///
+/// Most calls also take the pair `(address, port)`, so you rarely write it. `{}` prints
+/// `10.0.0.1:80` or `[fd00::1]:80`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Endpoint {
     /// The address.
@@ -62,7 +65,7 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// `address:port`.
+    /// The address and the port together.
     #[inline]
     #[must_use]
     pub const fn new(address: Address, port: u16) -> Self {
@@ -86,12 +89,10 @@ impl fmt::Display for Endpoint {
     }
 }
 
-/// The local end of a socket: a port, and an address or none.
+/// Where a listener listens: a port, and an address if it is for that one only.
 ///
-/// Without an address, a listener or a UDP socket takes what comes to any
-/// address of the interface, and `connect` takes the interface's source
-/// address for the remote. Port 0 is refused by `listen`, while `connect` and
-/// a UDP bind choose a free port for it.
+/// A port alone, or the pair `(address, port)`, turns into one. A port alone takes IPv4
+/// and IPv6 clients.
 #[derive(Clone, Copy, Debug)]
 pub struct ListenEndpoint {
     /// The address, or none.
@@ -271,7 +272,7 @@ pub struct UdpHandle {
     row: u32,
 }
 
-/// The handle names no live socket of this set.
+/// The handle's socket was closed. A clone of a handle can outlive its socket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidHandle;
 

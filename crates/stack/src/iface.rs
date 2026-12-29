@@ -30,7 +30,8 @@ mod settings;
 
 pub(crate) use context::Context;
 
-/// What a poll changed.
+/// Whether a poll changed anything for your sockets. You may ignore it and look
+/// at the sockets after every poll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollResult {
     /// No socket changed.
@@ -39,15 +40,15 @@ pub enum PollResult {
     SocketStateChanged,
 }
 
-/// What a poll of one received frame did.
+/// What [`poll_ingress_single`](InterfaceOf::poll_ingress_single) did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollIngressSingleResult {
-    /// No frame was received. If a socket changed, the next poll that takes
-    /// a frame, or else the next `poll` or `poll_egress`, says so.
+    /// No packet had arrived. If a socket changed, the next poll that takes
+    /// a packet, or else the next `poll` or `poll_egress`, says so.
     None,
-    /// A frame was taken; no socket changed.
+    /// A packet was taken; no socket changed.
     PacketProcessed,
-    /// A frame was taken and a socket may have changed.
+    /// A packet was taken and a socket may have changed.
     SocketStateChanged,
 }
 

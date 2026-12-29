@@ -41,14 +41,12 @@ pub struct SocketLayout {
     pub udp_bytes: usize,
 }
 
-/// Why a configuration has no layout.
+/// Why a network can't have these limits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutError {
-    /// A limit the layers refuse: no reset place, a TCP buffer over
-    /// `MAX_HALF`, no UDP queue entry, or a UDP queue under
-    /// `MIN_RECEIVE_BUFFER` octets.
+    /// A limit is too small or too large. `Limits` says the least of each.
     InvalidConfig,
-    /// An arena's length does not fit a `usize`.
+    /// They need more memory than the machine can address.
     Overflow,
 }
 

@@ -452,15 +452,18 @@ pub struct TransportError<B, M> {
     pub message: M,
 }
 
-/// IPv4 Don't Fragment policy for a transport send.
+/// Whether IPv4 routers may cut a datagram that is too long for the way.
+///
+/// The names are those of Linux's `IP_MTU_DISCOVER`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum DfMode {
-    /// Allow IP fragmentation.
+    /// They may.
     Dont,
-    /// Set DF unless the path estimate is held at the IPv4 minimum.
+    /// They may not, and the sender learns the size that fits, unless even the smallest one
+    /// does not.
     Want,
-    /// Set DF even when the path estimate is held at the IPv4 minimum.
+    /// They never may. What is too long is refused.
     Do,
 }
 
@@ -611,26 +614,21 @@ pub enum Reply<A> {
     },
 }
 
-/// Why IP refused a SEND, `StackBoundary.SendRefusal`.
-///
-/// RFC 791 3.3: "result = response OK = datagram sent ok Error = error in
-/// arguments or local network error".
+/// Why the network did not send a packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendRefusal {
-    /// `arguments`: the request breaks one of IP's send rules.
+    /// It can't be sent from or to such an address, or with such an option.
     Arguments,
-    /// `noRoute`: its destination has no first hop.
+    /// No route leads there.
     NoRoute,
-    /// `tooLarge`: the most octets the called layer accepts for this unit.
-    /// A transport request counts its transport header and payload. A link
-    /// request counts its network packet, including the network header.
+    /// It is too long. The number is the most bytes that go, with the header of the layer
+    /// that asked, such as the 8 bytes of UDP.
     TooLarge(u32),
-    /// `localNetwork`: the host could not hand the datagram to the link, a
-    /// "local network error" (RFC 791 3.3: "Error = error in arguments or
-    /// local network error").
+    /// The device did not take it, or the machine did not answer on the cable (IPv4 on
+    /// Ethernet).
     LocalNetwork,
-    /// IPv6 neighbour address resolution failed for this waiting datagram
-    /// (RFC 4861 section 7.2.2).
+    /// The machine, or the router to it, did not answer on the cable (IPv6, RFC 4861 section
+    /// 7.2.2).
     AddressUnreachable6,
 }
 
@@ -991,9 +989,10 @@ impl<'a> Errored<&'a [u8]> {
     }
 }
 
-/// The fields of a received ICMP message after its checksum, as a transport
-/// reads them: its type, code and the four type-specific octets (RFC 792;
-/// RFC 4443 2.1). The `M` of [`TransportError`].
+/// What a machine on the way reported about a packet, in the numbers of ICMP.
+///
+/// The most common: for IPv4 kind 3 with code 0 or 1 is "no way there", and code 3 "the port
+/// is not open"; for IPv6 it is kind 1 with codes 0 and 3, and code 4 (RFC 792, RFC 4443).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IcmpMessage {
     /// The ICMP type.

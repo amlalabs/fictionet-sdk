@@ -814,17 +814,16 @@ pub enum Bootstrap {
     Acquiring,
 }
 
-/// Why [`Udp::permit_bootstrap`] refused.
+/// What a UDP socket or its network lacks to ask for an IPv4 address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BootstrapRefusal {
-    /// No such socket, or it is not bound.
+    /// The socket has no port.
     NotBound,
-    /// It is bound to an address or to a remote: the acquiring binding
-    /// takes every destination of its port.
+    /// The socket is bound to an address, or to one other side. It needs a port alone.
     NotAnyIpv4,
-    /// Another socket holds its port: the binding must be the port's alone.
+    /// Another socket has the same port.
     PortShared,
-    /// No socket in the layer's memory may hold it (`Memory::BOOTSTRAP`).
+    /// The network was not made for it. In `fictionet-net`, build it with `acquiring`.
     NotHere,
 }
 

@@ -4,13 +4,19 @@
 use core::fmt;
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// An IPv4 or IPv6 address, as the octets an IP header carries.
+/// An IPv4 or IPv6 address.
 ///
-/// The octets are in header order, most significant first (RFC 791 3.1:
-/// "Addresses are fixed length of four octets (32 bits)"; RFC 4291 2:
-/// "IPv6 addresses are 128-bit identifiers"). Every part of Fictionet that
-/// names a host by its IP address uses this one type. It prints as the
-/// standard library's addresses do, and is made from them with `from`.
+/// Write the bytes in the order in which they are read, or start from an address
+/// of the standard library:
+///
+/// ```
+/// use fictionet_core::Address;
+/// use std::net::Ipv4Addr;
+///
+/// let address = Address::V4([10, 0, 0, 1]);
+/// assert_eq!(address, Address::from(Ipv4Addr::new(10, 0, 0, 1)));
+/// assert_eq!(address.to_string(), "10.0.0.1");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum Address {
@@ -120,7 +126,7 @@ impl Cidr {
         self.length
     }
 
-    /// Whether `address` is in this network.
+    /// Whether `address` is in this network. An address of the other family never is.
     #[must_use]
     pub const fn contains(&self, address: Address) -> bool {
         let equal_bits = match (self.address, address) {
