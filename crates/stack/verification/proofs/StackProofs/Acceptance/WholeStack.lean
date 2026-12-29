@@ -151,7 +151,7 @@ take every IPv6 address shown. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
 open TcpProtoSpec.HostForm (names)
-open TcpProtoSpec.HostCalls (toHostLog tcpNameId)
+open TcpProtoSpec.HostCalls (tcpHostConfig tcpNameId toHostLog)
 
 set_option autoImplicit false
 
@@ -604,7 +604,8 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   one and a half of 30 s (RFC 4861 6.3.2). -/
   link : ∃ (address : Std.Array U8 6#usize) (reachable : Nat), s.link = linkSettings s.medium address s.mtu.val reachable ∧
     15000 ≤ reachable ∧ reachable ≤ 45000 ∧ (s.medium = .Ethernet → start.address = some address)
-  tcp : s.tcp = start.tcpCfg
+  /-- The rows are the ones given: each has as many places for runs of reported text as its run table. -/
+  tcp : s.tcp = tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
   tcpKey : s.tcpKey = start.tcpKey
   cookieKey : s.cookieKey = start.cookieKey
   udp : s.udp = start.udpCfg

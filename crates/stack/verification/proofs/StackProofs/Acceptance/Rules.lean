@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.ExceptIds4
+import RfcFormTcpRowRuns
 import StackProofs.Acceptance.Answered
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Acceptance.LinkRules
@@ -43,7 +44,8 @@ structure Settings where
   medium : fictionet_layer_link.Medium
   link : _root_.Link.Calls.Config
   ip : fictionet_layer_ip.Config
-  tcp : fictionet_layer_tcp.memory.Config
+  /-- TCP's configuration, and the places each row has for runs of reported text. -/
+  tcp : TcpHostConfig
   /-- The rows of TCP's table: as many sockets as it has places for. -/
   tcpPlaces : Nat
   tcpKey : Secret
@@ -187,7 +189,7 @@ def tcpHost (o : Offsets) (s : Settings) (secret : Secret) : LocalConfig where
 /-- The rules of one TCP host. `settled i nm`: the program had given the connection `nm` up, and its
 row was cleared, before entry `i`. -/
 def tcpBase (o : Offsets) (s : Settings) (settled : Nat → Nat → Prop := fun _ _ => False) :=
-  formWithResolution fictionet_interface_datagrams.IcmpMessage (tcpHost o s) s.tcpKey 0 tcpEndpointConfig s.tcp.runs.val (s.cookieKey.map o.cookie) settled
+  formWithResolution fictionet_interface_datagrams.IcmpMessage (tcpHost o s) s.tcpKey 0 tcpEndpointConfig s.tcp.rowRuns (s.cookieKey.map o.cookie) settled
 
 open TcpLayerTopJoin in
 /-- TCP's rules, with the two calls that carry nothing of the protocol: a row is cleared, and a

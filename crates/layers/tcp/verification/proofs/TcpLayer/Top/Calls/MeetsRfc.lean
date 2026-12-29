@@ -103,7 +103,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             | .inr _ => True }
         (formWithSettle fun settled => formWithResolution fictionet_interface_datagrams.IcmpMessage
           (tcpLocalConfigOf config.receive_bytes deviceMtu.val) key 0 tcpEndpointConfig
-          config.runs.val (cookieKey.map TcpLayerCookieTag.keyTag) settled)
+          (rowRuns mem arenas.rows) (cookieKey.map TcpLayerCookieTag.keyTag) settled)
         tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
         (Rel (config, arenas, key, cookieKey, deviceMtu))
         (arrivalEvidence := some (tcpArrivalEvidence deviceMtu.val)) :=

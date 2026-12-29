@@ -848,19 +848,19 @@ def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secre
     ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs cookies →
       sizeRefusalOk (cfgOf secret) cs (toHostLog (log.take i)) x
 
-/-- RFC 2018 §5, RFC 6675 §4 (`SackedSkipOk`): no connection of the host sends again text its
-peer has reported since the last retransmission timeout and the host holds, under every reading
-of the log. `sackRuns` is the number of runs of reported text the host has places for on each
-connection. -/
-def HostSackedSkipOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat) (log : List (CallsEv Message))
-    (cookies : Option Cookie.Tag) : Prop :=
-  ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
-    ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk sackRuns c.agreed (entries c.log)
-
 /-- The host's row a local connection name is for: a name is a row and the
 count of its OPENs (RFC 9293 §3.9.1.1, `tcpNameId`). -/
 def nameRow (nm : Nat) : Nat := nm / 2 ^ 64
+
+/-- RFC 2018 §5, RFC 6675 §4 (`SackedSkipOk`): no connection of the host sends again text its
+peer has reported since the last retransmission timeout and the host holds, under every reading
+of the log. `sackRuns` is the number of runs of reported text each row of the host has places
+for; a connection has those of its own row. -/
+def HostSackedSkipOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat → Nat) (log : List (CallsEv Message))
+    (cookies : Option Cookie.Tag) : Prop :=
+  ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
+    ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk (sackRuns (nameRow nm)) c.agreed (entries c.log)
 
 /-- The application gave the record of the events `log` up and did not open it
 again: an event that gives it up (`Entry.discards`: its ABORT, its RELEASE, the
@@ -988,10 +988,10 @@ def resolutions (log : List (CallsEv Message)) : List ResolutionEvent :=
 
 /-- TCP's call form when the lower layer delivers resolution callbacks.
 The report queue can change only on a trace with the corresponding waits.
-`sackRuns` is the host's own number of places for runs of reported text
-(`HostSackedSkipOk`). -/
+`sackRuns` is the number of places for runs of reported text that each of the
+host's own rows has (`HostSackedSkipOk`). -/
 def formWithResolution {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig)
-    (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat)
+    (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat → Nat)
     (cookies : Option Cookie.Tag := none) (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down :=
   let base := form Message cfgOf secret tolPpm cfg cookies settled

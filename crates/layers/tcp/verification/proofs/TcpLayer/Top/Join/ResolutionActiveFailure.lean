@@ -1,3 +1,4 @@
+import RfcFormTcpRowRuns
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Lemmas.Timers.RowUnsent.LossesDue
 import TcpLayer.Top.Join.ResolutionFailed
@@ -280,11 +281,11 @@ abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     (deviceMtu : U32) : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
   OpenResolutionRelOf mem laws config key cookieKey deviceMtu fun _ _ => False
 
-noncomputable def openResolutionForm (config : memory.Config) (deviceMtu : U32)
+noncomputable def openResolutionForm (config : TcpHostConfig) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (settled : Nat → Nat → Prop := fun _ _ => False) :=
   formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-    config.runs.val (tcpCookieTags cookieKey) settled
+    config.rowRuns (tcpCookieTags cookieKey) settled
 
 section
 

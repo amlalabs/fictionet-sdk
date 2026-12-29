@@ -1057,8 +1057,10 @@ Kinds:
 ## Reported text a sender does not hold may go again
 
 - **Does:** a connection holds the text its peer reported since the last
-  retransmission timeout in at most `Config::runs` runs and never sends that
-  text again (`SackedSkipOk`, `sackedRuns`). Three cases leave reported text
+  retransmission timeout in at most as many runs as its row's run table has
+  places (`rowRuns`), and never sends that text again (`SackedSkipOk`,
+  `sackedRuns`). `Tcp::new` takes a run table of `Config::runs` places or
+  more. Three cases leave reported text
   unheld, so that it may go again. A block that touches no held run when
   every place is taken is not held; a later block that finds a place is. A
   block that begins at or below the SND.UNA its own ACK sets marks nothing.
