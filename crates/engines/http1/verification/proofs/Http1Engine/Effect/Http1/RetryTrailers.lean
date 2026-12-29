@@ -67,7 +67,7 @@ private theorem fields_return (t : Headers) (names : TrailerNames t) (i : Usize)
 termination_by t.count.val - i.val
 decreasing_by scalar_tac
 
-private theorem connections_return (calls : TrailerCalls api) (h t : Headers)
+theorem connections_return (specific : ∀ nm, ∃ b, api.connection_specific k nm = ok b) (h t : Headers)
     (options : HeaderOptions h) (i : Usize) (valid : Bool) :
     ∃ b, http1.send.connection_fields_loop api k h.bytes h.rows h.count h.section
       t.bytes t.rows t.count t.section i valid = ok b := by
@@ -76,10 +76,10 @@ private theorem connections_return (calls : TrailerCalls api) (h t : Headers)
   · rename_i test
     simp at test
     obtain ⟨nm, read⟩ := name_returns t i
-    obtain ⟨_, query⟩ := calls.specific k nm
+    obtain ⟨_, query⟩ := specific nm
     obtain ⟨_, option⟩ := options nm
     obtain ⟨j, inc, size⟩ := usize_add_ok i 1#usize (by scalar_tac)
-    have again := connections_return calls h t options j
+    have again := connections_return specific h t options j
     cases h
     cases t
     simp only [read, lift, send_same_spec, query, option, bind_ok, inc]
@@ -150,7 +150,7 @@ theorem trailers_return (calls : TrailerCalls api) {h t : Headers} {head tail : 
     ∃ b, http1.send.trailers_ok api k h head t tail (request, trace, clock) = ok b := by
   obtain ⟨_, fields⟩ := fields_return t names 0#usize true
   obtain ⟨_, repeats⟩ := repeats_return api k calls h t head tail good indexed.1 0#usize true
-  obtain ⟨_, connections⟩ := connections_return api k calls h t options 0#usize true
+  obtain ⟨_, connections⟩ := connections_return api k (calls.specific k) h t options 0#usize true
   simp only [http1.send.trailers_ok, http1.send.fields_ok, http1.send.repeats_across,
     http1.send.connection_options_across, http1.send.connection_fields,
     fields, repeats, connections, bind_ok]

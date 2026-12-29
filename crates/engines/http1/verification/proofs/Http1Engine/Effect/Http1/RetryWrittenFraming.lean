@@ -10,7 +10,7 @@ namespace Http1EnginePorts.Sender
 
 variable {h : Headers} {src : Slice http1.lines.Row} {fs : List Http1Spec.Field}
 
-private theorem joined (c : Chained h src fs) (key : U8) (j : Nat) (nmKey : Bytes)
+theorem joined (c : Chained h src fs) (key : U8) (j : Nat) (nmKey : Bytes)
     (eq : key.val = j) (pos : j ≠ 0) (lt : j < 8)
     (known : ∀ nm, (Http1Bridge.Field.knownRef nm).val = j ↔ ciEq nm nmKey = true) :
     ∃ i, http1.head.first_of h.section key = ok i ∧

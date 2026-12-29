@@ -67,11 +67,11 @@ structure Chained (h : Headers) (src : Slice http1.lines.Row) (fs : List Field) 
 
 def Prepared (h : Headers) : Prop := ∃ src fs, Chained h src fs
 
-theorem prepare {sec rows bytes h} (written : Clean e out)
+theorem prepare_counted {sec rows bytes h} (written : Clean e out)
     (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
     (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
-    Prepared h := by
+    ∃ src fs, Chained h src fs ∧ h.count.val = fs.length := by
   obtain ⟨fs, hw, valid⟩ := written
   have len : e.count.val ≤ L.val := hw.cnt.symm ▸ hw.tbl
   refine (written_section_spec e.rows.to_slice e.count (by simpa using len)
@@ -97,7 +97,7 @@ theorem prepare {sec rows bytes h} (written : Clean e out)
     lines := { length := fun _ _ => rfl, known := fun i hi => (hw.rows i hi).1
                next := fun i hi => (hw.rows i hi).2.1
                le := fun i hi => And.left (And.right (And.right (And.right (hw.rows i hi))))
-               fits := ?_, value := ?_ } }⟩
+               fits := ?_, value := ?_ } }, hw.cnt⟩
   · intro i hi
     change _ ≤ bytes.val.length
     rw [prefixEq, List.length_take, Nat.min_eq_left hw.fit]
@@ -105,5 +105,13 @@ theorem prepare {sec rows bytes h} (written : Clean e out)
   · intro i hi
     simp only [prefixEq]
     exact And.right (And.right (And.right (And.right (And.right (hw.rows i hi)))))
+
+theorem prepare {sec rows bytes h} (written : Clean e out)
+    (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (part : http1.class.part out 0#usize e.filled = ok bytes)
+    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
+    Prepared h := by
+  obtain ⟨src, fs, chain, _⟩ := prepare_counted written run part made
+  exact ⟨src, fs, chain⟩
 
 end Http1EnginePorts.Sender
