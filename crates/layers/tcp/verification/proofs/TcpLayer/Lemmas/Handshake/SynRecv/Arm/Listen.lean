@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -58,7 +59,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopJoin
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate)
@@ -196,7 +197,8 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs final (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs final (l ++ es) ∧
+      ClearsWaits mem s final es := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -206,6 +208,20 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   let listeningRow : conn.Conn Bf Rn :=
     { listenRow { row with now := eff } rs' with
       incarnation.cold_mask := cm, changed := ch, reports := reports }
+  let endEvent := TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip
+  have cleared {final : Tcp M Bf Rn Rw Ow} {selected : conn.Conn Bf Rn} {es : List (CallsEv Msg)}
+      (obs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { final with flows := s2.flows }
+        { s2 with rows := back2 (some selected)
+                  reports_owed := selected.reports.pending || s2.reports_owed })
+      (member : endEvent ∈ es) : ClearsWaits mem s final es := by
+    obtain ⟨count, counted, inside, read⟩ := hslot
+    have last : SlotSome mem final at_ selected :=
+      ⟨count, (obs.2.1.trans (F.back_count _)).trans counted, inside,
+        (obs.2.2 at_).trans (F.back_at _)⟩
+    refine .of_slot ⟨count, counted, inside, read⟩ last (fun j other => (obs.2.2 j).trans (F.back_other _ j other)) ?_
+    intro id _ _
+    rw [id]
+    exact ⟨⟨some inc.pair, none, .entry (.received x segIn.ip)⟩, member, .reset hx_act⟩
   rw [passive_reset_reports_eq] at hreport
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have hspec := (F.take_spec hsr false present ecr hmarks hwr).2 (fun h0 => by cases h0.2)
@@ -256,25 +272,27 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       · rw [clock, ← listenerEq]
         exact disposition
     obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
-    refine ⟨_, _, htake_arr _ _ take, TcpLayerFlow.relStep_of_flowsObs hobsT <| finish _ listeningRow F.clock2
-      (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
-      F.advice_owed ?_ rfl⟩
-    exact { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-            key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, device_mtu := F.device_mtu2, turn := F.turn,
-            deferred_mask := F.deferred_mask, deferred_at := F.deferred_at,
-            count := F.back_count _, other := F.back_other _, at_row := F.back_at _ }
+    have landed := TcpLayerFlow.relStep_of_flowsObs hobsT <| finish _ listeningRow F.clock2
+      (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed]) F.advice_owed
+      { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
+        key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2,
+        device_mtu := F.device_mtu2, turn := F.turn, deferred_mask := F.deferred_mask, deferred_at := F.deferred_at,
+        count := F.back_count _, other := F.back_other _, at_row := F.back_at _ } rfl
+    exact ⟨_, _, htake_arr _ _ take, landed.1, landed.2.1, landed.2.2.1, landed.2.2.2,
+      cleared hobsT (by change endEvent ∈ endEvent :: _; exact List.mem_cons_self)⟩
   have reportsEq : reports = row.reports := by
     simpa only [reportsNew, ↓reduceIte] using hreport
   clear hreport
   subst reports
   obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none waits hrm).1 rfl
-  refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
-    htake_arr _ _ htk, TcpLayerFlow.relStep_of_flowsObs hobsT ?_⟩
-  exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2) rs' hrel hR hRows hNB
+  have landed := TcpLayerFlow.relStep_of_flowsObs hobsT <|
+    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2) rs' hrel hR hRows hNB
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
-    clean
+      clean
+  exact ⟨_, [endEvent], htake_arr _ _ htk, landed.1, landed.2.1, landed.2.2.1, landed.2.2.2,
+    cleared hobsT (by simp)⟩
 
 /-- `arm_toListen_passive_records` without the records step. -/
 theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -338,7 +356,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
+  obtain ⟨final, es, run, rel, atClock, onTime, _, _⟩ :=
     arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
   exact ⟨final, es, run, rel, atClock, onTime⟩

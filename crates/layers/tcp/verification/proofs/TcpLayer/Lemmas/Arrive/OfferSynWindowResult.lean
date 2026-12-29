@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ListenAgain
 import TcpSegment
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -638,9 +639,7 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 theorem listen_again_state (y d : conn.Conn B E) (h : arrive.Conn.listen_again iR iM eR eM y = ok d) :
     d.incarnation.state = .Listen := by
-  unfold arrive.Conn.listen_again at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  simp only [lift, bind_ok] at h
+  rw [TcpEffect.listen_again_eq] at h
   rw [← ok_inj h]
 
 theorem passive_back_to_listen_state (y d : conn.Conn B E)

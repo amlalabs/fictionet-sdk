@@ -66,12 +66,15 @@ theorem RowsRel.of_marked {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (la
   | some row => exact .of_write laws select rfl (fun _ => refl) (marked row)
 
 /-- A deferral of the prepared output. -/
-theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
-    (held : RowsKept mem origin before)
+theorem RowsRel.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
     (chosen : before.prepared = .Reset ∨ ∃ i row, before.prepared = .Row i ∧ SlotSome mem before i row)
-    (run : Tcp.deferred_chosen mem before now = ok after) : RowsKept mem origin after := by
+    (run : Tcp.deferred_chosen mem before now = ok after) :
+    RowsRel mem (fun _ old row => SameHolder old row ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      before after := by
+  have refl := fun (_ : Usize) (row : conn.Conn Bf Rn) => And.intro (SameHolder.refl row)
+    (rfl : row.incarnation.wait_v6 = row.incarnation.wait_v6)
   rcases chosen with reset | ⟨i, row, selected, count, counted, inside, observed⟩
-  · exact held.of_same_rows (deferred_chosen_reset_frame mem before now reset run).1
+  · exact .of_rows refl (deferred_chosen_reset_frame mem before now reset run).1
   · obtain ⟨armed, arm, shaped⟩ := TcpEffect.arm_deferred_first_cases
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -81,14 +84,21 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
         selected counted inside observed arm
     have tableEq : after.rows = table :=
       congrArg (fun t : Tcp M Bf Rn Rw Ow => t.rows) (Library.ok_inj (run.symm.trans native))
-    have kept : TcpEffect.Keeps (deferRow armed) row := by
-      rcases shaped with shape | ⟨_, shape⟩ <;> (rw [shape]; keeps_row)
-    refine held.trans (.of_reads (by rw [tableEq, countAfter, counted]) fun j => ?_)
+    have kept : SameHolder row (deferRow armed) ∧ (deferRow armed).incarnation.wait_v6 = row.incarnation.wait_v6 := by
+      rcases shaped with shape | ⟨_, shape⟩ <;>
+        (rw [shape]; exact ⟨.of_waiter (by keeps_row), rfl⟩)
+    refine .of_reads refl (by rw [tableEq, countAfter, counted]) fun j => ?_
     rw [tableEq, readBack j]
     by_cases here : j = i
     · subst here
-      exact .inr ⟨row, deferRow armed, observed, ite_eq_left rfl, .of_waiter kept⟩
+      exact .inr ⟨row, deferRow armed, observed, ite_eq_left rfl, kept⟩
     · exact .inl (ite_eq_right here)
+
+theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
+    (held : RowsKept mem origin before)
+    (chosen : before.prepared = .Reset ∨ ∃ i row, before.prepared = .Row i ∧ SlotSome mem before i row)
+    (run : Tcp.deferred_chosen mem before now = ok after) : RowsKept mem origin after :=
+  held.trans ((RowsRel.of_deferred_chosen laws chosen run).mono fun _ _ _ step => step.1)
 
 /-- The output that waits for a lookup: its row gets the marker and is deferred. -/
 theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn Rw Ow} {now : U64} {token : U128}

@@ -207,7 +207,9 @@ private theorem deferred_ready_receipt
       ⟨_, rel', atNow', own_of_timerMade own'⟩ htick, ?_, fun reached => (hr2 reached).elim⟩
     rw [tick_row_for_take_spec mem s at_ now row row1 back hmut run] at htick
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    exact ⟨_, rel', atNow', own', records', reads', rows'.1, notBefore', due', fun n other => (off' n
+    have current := slotSome_of_slotUpdate (slotUpdate_raise (laws := laws) (row1 := row1) hmut) hslot
+    exact ⟨_, .of_stayed current (ne_listen_of_ft hft) (step.state.imp (·.trans state) id),
+      rel', atNow', own', records', reads', rows'.1, notBefore', due', fun n other => (off' n
       (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other)).trans (off n other), timed', fun _ => rows'.2⟩
 
 end UnifiedBranches

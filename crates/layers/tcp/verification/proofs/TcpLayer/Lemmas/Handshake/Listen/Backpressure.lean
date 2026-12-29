@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitRecords
 import TcpLayer.Step.Handshake.Arrive.Cookie.ListenSeatedWith
 import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
@@ -169,8 +170,7 @@ theorem arrive_listen_reset_full_of_guard_with
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu host cs s' l')
+      (TcpLayerTopJoin.WaitRecords mem laws config key cookieKey deviceMtu host cs log)
       host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -364,11 +364,14 @@ theorem arrive_listen_reset_full_of_guard_with
     TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with startRel reads1 startRowsInv startNb
       startDue startSelected update rfl rfl rowLe (by rw [startClock])
   have owe := prepare (by rw [full]; exact rel.clock_inv.owed_cap_pos)
-  exact ⟨.Done, next, arrive, trivial, Or.inr ⟨rfl, owe, control, [event],
-    TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump
-      ⟨nextRel, reads1, nextRowsInv, nextNb, nextDue, update.count.trans startCount, slot, row, eff,
-        selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
-    timing, onTime⟩⟩
+  have bump : TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey deviceMtu host cs next
+      (log ++ [event]) (events ++ [.offered (.Upward (.Transport proto dg))]) :=
+    ⟨nextRel, reads1, nextRowsInv, nextNb, nextDue, update.count.trans startCount, slot, row, eff,
+      selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩
+  exact ⟨.Done, next, arrive, trivial, .inr ⟨rfl, owe, control, [event],
+    ⟨TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump,
+      TcpLayerTopJoin.RetiresWaits.of_stable ((TcpLayerTopJoin.rowMarkers_of_bump bump).mono
+        (fun _ _ _ stable => stable.2))⟩, timing, onTime⟩⟩
 
 #print axioms arrive_listen_reset_full_of_guard_with
 

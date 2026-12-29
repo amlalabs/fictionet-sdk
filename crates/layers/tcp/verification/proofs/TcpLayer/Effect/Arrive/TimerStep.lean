@@ -564,7 +564,7 @@ theorem passive_back_to_listen_timer {row next : conn.Conn B E}
   | mk listen =>
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
-    unfold TcpLayerPassiveBackToListen.abandon
+    unfold TcpLayerPassiveBackToListen.abandon listenAgainRow
     split <;> exact .of_ended (by unfold conn.Timers.NONE; exact ⟨rfl, rfl⟩) (fun live => live.2.1 rfl) nofun
       fun old => ⟨old.1, old.2.1, old.2.2.1, fun _ _ => .inr rfl⟩
 

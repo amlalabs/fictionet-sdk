@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.ResolutionTakeGeneral
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
@@ -136,7 +137,10 @@ theorem listen_tick_records
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        RecordsStep mem laws config key cookieKey deviceMtu after cs s' l')
+        RecordsStep mem laws config key cookieKey deviceMtu after cs s' l' ∧
+        (∃ suffix, l' = l ++ events ++ suffix) ∧
+        ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j)
       s l h now (.Upward (.Transport proto dg)) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -156,6 +160,10 @@ theorem listen_tick_records
   have effective : eff.val = max after.clock.val (Machines.callTime eff) := by
     rw [hafter_clk]; clock_max
   -- Lift a taken arrival on `after` back to `s`.
+  have staysOutside {r : Arrived} {final : Tcp M Bf Rn Rw Ow}
+      (run : Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final)) :=
+    TcpLayerTopJoin.take_other_of_retained_tick laws hs0_clk hdec hseg hign_seg hfind_s0' htick'
+      hslot_after (fun timeWait => conn.State.noConfusion (hlistens.symm.trans timeWait)) run
   have finish (r : Arrived) (final : Tcp M Bf Rn Rw Ow) (suffix : List (CallsEv Msg))
       (run : Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final))
       (related : TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
@@ -165,9 +173,12 @@ theorem listen_tick_records
       (onSuf : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix eff.val eff.val) :
       ArriveOblOver mem config key cookieKey deviceMtu
         (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-          RecordsStep mem laws config key cookieKey deviceMtu after cs s' l')
+          RecordsStep mem laws config key cookieKey deviceMtu after cs s' l' ∧
+          (∃ suffix, l' = l ++ events ++ suffix) ∧
+        ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j)
         s l h now (.Upward (.Transport proto dg)) := by
-    refine ⟨.Done, final, hpublic r final run, trivial, .inl ⟨events ++ suffix, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
+    refine ⟨.Done, final, hpublic r final run, trivial, .inl ⟨events ++ suffix, ⟨?_, ?_, ⟨suffix, (List.append_assoc l events suffix).symm⟩, staysOutside run⟩, ?_, ?_, ?_, ?_⟩⟩
     · simpa only [answer, ← List.append_assoc] using related
     · simpa only [← List.append_assoc] using step
     · rw [← heff_clk]
@@ -248,7 +259,7 @@ theorem listen_tick_records
   rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg)
       (syns := sy) (eff := eff) readRow with quietRun | seated
   rotate_left
-  · obtain ⟨r, final, suffix, run, related, atSuf, onSuf, step⟩ :=
+  · obtain ⟨r, final, suffix, run, related, atSuf, onSuf, step, _⟩ :=
       TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') hslot_after
         hlistens htakes_after hafter_clk hRel_after reads0 rows0 nb0 due0 seated
@@ -346,7 +357,7 @@ theorem listen_tick_records
         · simpa only [downs_append, show downs ([.offered (.Upward (.Transport proto dg))] : List LayerEv) = []
             from rfl, List.append_nil] using hRel_after.kept.down
       refine ⟨.Done, after, hpublic _ _ take, trivial, Or.inr ⟨rfl, hprepare positive,
-        hcontrol (by simp [noRst]), events, ⟨offeredRel, cs, reads0, rows0, nb0, due0, id⟩, ?_, ?_⟩⟩
+        hcontrol (by simp [noRst]), events, ⟨offeredRel, ⟨cs, reads0, rows0, nb0, due0, id⟩, ⟨[], (List.append_nil _).symm⟩, fun _ _ => rfl⟩, ?_, ?_⟩⟩
       · rw [← heff_clk]; exact hAt
       · rw [← heff_clk]; exact hOT
     · have roomOf (owes : Owes) :
@@ -481,7 +492,7 @@ theorem listen_tick_records
         by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net current decoded
         · -- An accepted SYN (or dropped if from a mapped peer).
           by_cases hmap : TcpEffect.mappedOf net = true
-          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec⟩ :=
+          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec, _⟩ :=
               TcpLayerListenMappedAfterTimeout.listener_mapped_run_of_lookup eff eff proto dg haddr hnet
                 hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') htakes_after
                 hslot_after hlistens noRst noAck synSet noFin hmap (.inr usable) hafter_clk hRel_after
@@ -595,7 +606,7 @@ theorem listen_tick_records
         · -- A SYN whose MSS leaves no room: a queued reset (or dropped if from a mapped peer).
           have room := roomOf (.inr ⟨synSet, noFin, usable⟩)
           by_cases hmap : TcpEffect.mappedOf net = true
-          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec⟩ :=
+          · obtain ⟨final, suffix, run, related, atSuf, onSuf, rec, _⟩ :=
               TcpLayerListenMappedAfterTimeout.listener_mapped_run_of_lookup eff eff proto dg haddr hnet
                 hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') htakes_after
                 hslot_after hlistens noRst noAck synSet noFin hmap (.inl room) hafter_clk hRel_after

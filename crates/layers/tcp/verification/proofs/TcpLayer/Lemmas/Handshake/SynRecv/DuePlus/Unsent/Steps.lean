@@ -165,12 +165,12 @@ theorem synRecv_unsent_deferred_retry_tick_plus
   subst eff
   have receipt : TickRowOut mem laws config key cookieKey deviceMtu s l h slot row s.clock closed after ∧
       TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey deviceMtu after cs l h
-        (slotRecordId slot row) s.clock := by
+        slot (slotRecordId slot row) s.clock := by
     rcases synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout with
       unheld | held
     · exact deferred.unheld s after cs l h slot row closed rel reads rows nb due selected unheld tick
     · exact deferred.heldExpiry s after cs l h slot row closed rel reads rows nb due selected held tick
-  obtain ⟨out, es, kept, atTime, _, cs', reads', rows', nb', due', _, onTime⟩ := receipt
+  obtain ⟨out, es, _, kept, atTime, _, cs', reads', rows', nb', due', _, onTime⟩ := receipt
   exact ⟨out, es, cs',
     ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', rows', nb', due'⟩,
       kept.only_logged, kept.opened⟩, reads', rows', nb', due', atTime, onTime⟩

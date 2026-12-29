@@ -19,9 +19,9 @@ variable {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.
 
 private theorem handed_over_kept (run : handedOver iR iM eR eM row floor = ok out) :
     Keeps out row ∧ out.incarnation.state = row.incarnation.state ∧
-      (out = row ∨ row.incarnation.state = .SynReceived) := by
+      out.incarnation.wait_v6 = row.incarnation.wait_v6 ∧ (out = row ∨ row.incarnation.state = .SynReceived) := by
   cases floor with
-  | none => exact Library.ok_inj run ▸ ⟨.refl _, rfl, .inl rfl⟩
+  | none => exact Library.ok_inj run ▸ ⟨.refl _, rfl, rfl, .inl rfl⟩
   | some previousMax =>
     by_cases opening : TcpLayerStateRead.synReceived row.incarnation.state
     · simp only [handedOver, opening, ↓reduceIte] at run
@@ -29,9 +29,9 @@ private theorem handed_over_kept (run : handedOver iR iM eR eM row floor = ok ou
         { row with reopen := { from_tw := true, prev_max := previousMax } }
       rw [shaped] at run
       obtain rfl := Library.ok_inj run
-      exact ⟨by keeps_row, rfl, .inr (TcpLayerStateRead.synReceived_of opening)⟩
+      exact ⟨by keeps_row, rfl, rfl, .inr (TcpLayerStateRead.synReceived_of opening)⟩
     · simp only [handedOver, opening, Bool.false_eq_true, ↓reduceIte] at run
-      exact Library.ok_inj run ▸ ⟨.refl _, rfl, .inl rfl⟩
+      exact Library.ok_inj run ▸ ⟨.refl _, rfl, rfl, .inl rfl⟩
 
 theorem settle_taken_syn_waiter (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :
     Keeps out row := by
@@ -39,11 +39,19 @@ theorem settle_taken_syn_waiter (run : settle_taken_syn iR iM eR eM row before f
   · exact (handed_over_kept handed).1
   · exact (seat_syn_iss_waiter seat).trans (handed_over_kept handed).1
 
+/-- Settling a taken SYN neither ends the row nor changes its lookup marker. -/
+theorem settle_taken_syn_marker (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :
+    out.incarnation.state = row.incarnation.state ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  obtain ⟨_, handed, rfl | ⟨_, _, seat⟩⟩ := settle_taken_syn_run run
+  · exact ⟨(handed_over_kept handed).2.1, (handed_over_kept handed).2.2.1⟩
+  · obtain ⟨_, state, marker, _⟩ := handed_over_kept handed
+    exact ⟨(seat_syn_iss_state seat).trans state, (seat_syn_iss_marker seat).trans marker⟩
+
 /-- The row stays, or it is one whose handshake is under way and keeps its state. -/
 theorem settle_taken_syn_opening (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :
     out = row ∨ out.incarnation.state = .SynSent ∨ out.incarnation.state = .SynReceived := by
   obtain ⟨_, handed, rfl | ⟨_, unsent, seat⟩⟩ := settle_taken_syn_run run
-  · obtain ⟨_, state, same⟩ := handed_over_kept handed
+  · obtain ⟨_, state, _, same⟩ := handed_over_kept handed
     exact same.imp_right fun opening => .inr (state.trans opening)
   · rw [seat_syn_iss_state seat]
     exact .inr ((synUnsent_true _).mp unsent).2.1

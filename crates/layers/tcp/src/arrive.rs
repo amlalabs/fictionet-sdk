@@ -952,6 +952,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.ended = None;
+        self.incarnation.wait_v6 = 0;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.send_buffer.clear();
         self.recv_buffer.clear();

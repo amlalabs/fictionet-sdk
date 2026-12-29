@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitRecords
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
@@ -62,6 +64,7 @@ open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeArriveListenSyn TcpLayerTopHandshakeListenBackpressure
 open TcpLayerTopRowsInvPlus TcpLayerTopArriveOver TcpLayerTopRowReads
+open TcpLayerTopJoin (WaitRecords ArriveWithWaits rowMarkers_of_bump RetiresWaits)
 open TcpLayerTopRowRecovery TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
@@ -139,8 +142,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
     TakenOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
+      (WaitRecords mem laws config key cookieKey deviceMtu s cs l)
       s l h now (.Upward (.Transport proto dg)) := by
   have front : TcpLayerCookieListenSplit.ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg
       srcA dstA net bytes syns ce segIn decoded seg at_ row :=
@@ -367,8 +369,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧
         (seg.header.flags.syn = false ∨ seg.header.flags.fin = true))) →
       TakenOver mem config key cookieKey deviceMtu
-        (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-          RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
+        (WaitRecords mem laws config key cookieKey deviceMtu s cs l)
         s l h now (.Upward (.Transport proto dg)) := by
     intro hcase
     have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -449,10 +450,11 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := replace_listen_row_now_with (s := s) (s_a := s2) (s_b := s1)
       at_ eff row hlis ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       hcnt2 rfl hother2 hat2 hslot hRel1 hreads1 hrows1 hnb1 hdue1
-    exact ⟨s2, [.host he], harr,
-      recordsStep_of_rowBump
-        ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩,
-      hAt, hOT⟩
+    have bump : RowBumpAt mem laws config key cookieKey deviceMtu s cs s2
+        (l ++ [.host he]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
+      ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩
+    exact ⟨s2, [.host he], harr, ⟨recordsStep_of_rowBump bump,
+      RetiresWaits.of_stable ((rowMarkers_of_bump bump).mono (fun _ _ _ stable => stable.2))⟩, hAt, hOT⟩
   cases hrst : seg.header.flags.rst with
   | true => exact hfinish_none (Or.inl hrst)
   | false =>
@@ -584,10 +586,11 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := replace_listen_row_now_with (s := s) (s_a := s2) (s_b := s2_base)
         at_ eff row hlis rfl rfl rfl rfl rfl rfl rfl rfl rfl hs2_clk hs2_clk
         hcnt2 rfl hother2 hat2 hslot hRel_base hreads1 hrows_base hnb_base hdue_base
-      exact ⟨s2, [ev], harr,
-        recordsStep_of_rowBump
-          ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩,
-        hAt, hOT⟩
+      have bump : RowBumpAt mem laws config key cookieKey deviceMtu s cs s2
+          (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
+        ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩
+      exact ⟨s2, [ev], harr, ⟨recordsStep_of_rowBump bump,
+        RetiresWaits.of_stable ((rowMarkers_of_bump bump).mono (fun _ _ _ stable => stable.2))⟩, hAt, hOT⟩
 
 theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -645,10 +648,11 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
-  (arrive_transport_listen_non_syn_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded seg
+  ArriveOblOver.mono (fun _ _ _ kept => kept.1)
+    ((arrive_transport_listen_non_syn_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded seg
       at_ row hRel hnet_of hdec hsyns hign hfind hslot hlis hnon_syn hnot_full hrec_raw hseg_hdr
       hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr hreads
-      hrows hnb hdue).over
+      hrows hnb hdue).over)
 
 theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -701,8 +705,8 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
+  TcpLayerTopJoin.arrive_with_waits_of_records H fun _ reads rows notBefore due =>
     (arrive_transport_listen_non_syn_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded seg
       at_ row H.toRel hnet_of hdec hsyns hign hfind hslot hlis hnon_syn hnot_full hrec_raw hseg_hdr
       hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr

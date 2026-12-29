@@ -1,3 +1,5 @@
+import TcpLayer.Top.Join.WaitersReturn
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenTick.Records
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -41,7 +43,8 @@ The arrival's tick on `s0` returned the row at `slot` to `LISTEN` beside any oth
 listener on its port (`htick`, `ListenerTakes`). `listen_tick_plus` is
 `listen_tick_records` at the witness of the carried relation on the ticked host `after`:
 each state the arrival reaches is a records step from that witness, so its records follow
-(`TcpTopInvPlus.of_step`).
+(`TcpTopInvPlus.of_step`). The result retains the prefix where the ticked
+row was in LISTEN, before an arriving SYN can give the same record a TCB.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -101,11 +104,28 @@ theorem listen_tick_plus
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblOver mem config key cookieKey deviceMtu
+      (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
+        ∃ suffix csCut, log = l ++ events ++ suffix ∧
+          HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+            (toHostLog (l ++ events)) csCut (tcpCookieTags cookieKey) ∧
+          (recordAt csCut (toHostLog (l ++ events)) (slotRecordId slot current)).tcbs = [] ∧
+          (∀ nm, TcpLayerTopJoin.ReturnedToListen nm events →
+            TcpLayerTopJoin.ReturnedToListen nm (log.drop l.length)) ∧
+          ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows j =
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows j)
+      s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads0, rows0, nb0, due0, records0⟩ := hPlus_after.witness_records
-  exact ArriveOblOver.mono (fun _ _ _ related => TcpTopInvPlus.of_step related.1 related.2 records0)
+  have empty := congrArg (·.tcbs)
+    (TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads0 rows0 hslot_after hlistens)
+  refine ArriveOblOver.mono (fun _ _ _ related => ?_)
     (listen_tick_records (v6ev := v6ev) hprepare haddr hnet hbytes hdec hseg hsy hign hign_seg hunicast hcontrol
       hs0_clk_eq sameLen hfind_s0 htick htakes_after hslot_after hlistens hafter_clk heff_clk
       hPlus_after.toRel reads0 rows0 nb0 due0 hAt hOT hpublic)
+  obtain ⟨rel, records, ⟨suffix, split⟩, outside⟩ := related
+  refine ⟨TcpTopInvPlus.of_step rel records records0, suffix, cs, split, reads0, empty, ?_, outside⟩
+  intro nm returned
+  simpa only [split, List.append_assoc, List.drop_left] using
+    (returned.of_left (es := suffix))
 
 end TcpLayerTopRowsInvPlusArriveListenTick

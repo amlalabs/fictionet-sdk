@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Top.Join.WaitersReturn
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -175,8 +176,11 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
         Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final)) ∧
       SynRecvDueTickOutcome row (effNow s now) closed current ∧
+      SameRows mem s0.rows s.rows ∧
       (current.state = .Closed ∨
-        (current.state = .Listen ∧ TcpLayerReturnsToListen.returnsToListen row = true)) := by
+        (current.state = .Listen ∧ TcpLayerReturnsToListen.returnsToListen row = true ∧
+          slotRecordId slot current = slotRecordId slot row ∧
+          TcpLayerTopJoin.ReturnedToListen (slotRecordId slot current) events)) := by
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, _, _, _, _, _, _, _, _⟩ := arrive_transport_setup mem proto dg h
@@ -280,11 +284,20 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synRecv_sent_controlOnly (proto := proto) rel hslot hsr hsent haddr hnet hbytes hdec hsg
       hfind notReset
-  exact ⟨sg, wireSeg, ce, cs, s0, after, current, closed, clockEvents ++ tickEvents, hsg, hign_sg,
+  refine ⟨sg, wireSeg, ce, cs, s0, after, current, closed, clockEvents ++ tickEvents, hsg, hign_sg,
     ceRead, hrec_raw, hseg_hdr, hcontrol, by rw [heff_val]; exact Nat.le_max_left _ _, heff_clk,
     hs0_clk_eq, hs0_owed, hs0_owed_len, s0RowsPlus.1, steppedReads, hfind_s0, hslot_s0, htick, hframe,
     hslot_after, hafter_clk, by simpa only [List.append_assoc] using afterPlus, hAt, hOT, hpublic,
-    outcome, branch ⟨hnoIdle, hret, hr2⟩⟩
+    outcome, hrowsSame0, ?_⟩
+  refine (branch ⟨hnoIdle, hret, hr2⟩).imp_right fun ⟨state, passive, generation, tag, member, ended⟩ => ?_
+  have sameRecord : slotRecordId slot current = slotRecordId slot row := by
+    unfold slotRecordId
+    rw [generation]
+  refine ⟨state, passive, sameRecord, ?_⟩
+  have returned : TcpLayerTopJoin.ReturnedToListen (slotRecordId slot row) tickEvents :=
+    ⟨tag, member, ended.symm ▸ TcpLayerTopJoin.ReturnsToListenEv.timeout _⟩
+  rw [sameRecord]
+  exact returned.of_right
 
 /-- A due tick that left the row CLOSED: the second lookup over the carried relation
 (`finish_synSent_due_closed_plus`: a redispatched listener, or the CLOSED-port arms). -/
@@ -314,7 +327,6 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hcontrol : ((sg.flags &&& arrive.RST) != 0#u8) = false →
       MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (hnow_le : Machines.callTime now ≤ (effNow s now).val)
     (heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hs0_clk_eq : s0.clock = effNow s now) (hs0_owed : s0.owed = s.owed)
     (hs0_owed_len : s0.owed_len = s.owed_len)
@@ -336,7 +348,10 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (outcome : SynRecvDueTickOutcome row (effNow s now) closed current)
     (hcl : current.state = .Closed)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
@@ -347,7 +362,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     | synRecv _ hst => rw [hst] at hcl; cases hcl
   subst closedTrue
   exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev) H.toRel prepare haddr
-    hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast hcontrol (by rw [hsr]; trivial) hnow_le
+    hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast hcontrol (by rw [hsr]; trivial)
     hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0 hslot_s0 htick hframe hslot_after hcl
     hafter_clk heff_clk hPlus_after hAt hOT hpublic
 
@@ -385,18 +400,27 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         RtoR2Hit row (effNow s now) ∧
         ¬ TcpLayerReturnsToListen.returnsToListen row = true) →
       TcpEffect.V6Device net deviceMtu →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+        (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+          TcpLayerTopJoin.RetiresWaits mem s final (log.drop l.length))
+        s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotBack⟩ v6ev
   obtain ⟨sg, _, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead, _, _,
-    hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _, hfind_s0, hslot_s0,
-    htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic, outcome, branch⟩ :=
+    hcontrol, _, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _, hfind_s0, hslot_s0,
+    htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic, outcome, startRows, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
       hnoIdle hret hr2
-  rcases branch with hcl | ⟨_, hpassive⟩
-  · exact synRecv_due_r2_closed (v6ev := v6ev) H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
-      hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
-      hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic outcome hcl
+  rcases branch with hcl | ⟨_, hpassive, _⟩
+  · have priorSlot {j old} (other : j ≠ slot) (present : SlotSome mem s j old) : SlotSome mem after j old := by
+      obtain ⟨n, counted, inside, read⟩ := present
+      exact (hframe.slotSome_iff_of_ne other).mpr
+        ⟨n, startRows.1.trans counted, inside, (startRows.2 j).trans read⟩
+    exact TcpLayerTopArriveOver.ArriveOblOver.mono
+      (fun _ _ _ related => ⟨related.1, related.2.after_closed_tick hslot_after hcl (fun _ _ => priorSlot)⟩)
+      (synRecv_due_r2_closed (v6ev := v6ev) H prepareTotal haddr hnet hbytes hdec hunicast hsy hign hsr hsg
+        hign_sg ceRead hcontrol heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
+        hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic outcome hcl)
   · exact absurd hpassive hnotBack
 
 end TcpLayerTopRowsInvPlusArriveSynRecvDueR2

@@ -1,3 +1,5 @@
+import TcpLayer.Top.Join.RowsKept
+import TcpLayer.Effect.Arrive.HandshakeWaiter
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
@@ -150,7 +152,9 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) := by
+      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6)
+        after final := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -350,7 +354,10 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rw [← prior.clock_inv.clock_eq, clockAfter]
     exact max_eq_right (TcpLayerStepClock.callTime_le clock)
   rw [suffixClock] at atTime onTime
-  exact ⟨_, suffix, run, related, atTime, onTime, records⟩
+  have marker : stamped.incarnation.wait_v6 = row.incarnation.wait_v6 :=
+    congrArg (·.2.1) (TcpEffect.accept_syn_with_mtu_same_waiter acceptRun).1
+  exact ⟨_, suffix, run, related, atTime, onTime, records,
+    .of_write laws mutate rfl (fun _ _ => rfl) ((TcpEffect.seat_syn_iss_marker numbered.run).trans marker)⟩
 
 #print axioms listener_accept_run_after_timeout
 

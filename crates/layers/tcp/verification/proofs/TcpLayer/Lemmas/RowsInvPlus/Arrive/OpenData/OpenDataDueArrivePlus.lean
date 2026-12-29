@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.ResolutionArrival
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -102,7 +103,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveNonProcessStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.Host.TickEnds
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -247,10 +247,11 @@ theorem openData_due_arrive_plus
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
     (goRecords : (OpenGoRowRecords cookieKey deviceMtu))
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) ∨
       TickEnds mem row (effNow s now) ∧
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+        TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now
+          (.Upward (.Transport proto dg)) := by
   let b : Bl := .Upward (.Transport proto dg)
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
@@ -271,7 +272,7 @@ theorem openData_due_arrive_plus
   -- 1. Unify `ce = true` (direct) and `ce = false` (`take_route` + `fold`) into a single start state.
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
-      startFind, startSlot, sameOwedStart, effEq, startAt, startOnTime, publicRun⟩ :
+      startFind, startSlot, sameOwedStart, startFrame, effEq, startAt, startOnTime, publicRun⟩ :
       ∃ (start : Tcp M Bf Rn Rw Ow) (startNow : U64),
         TcpTopRel mem laws config key cookieKey deviceMtu start (l ++ prelude) h ∧
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -283,6 +284,7 @@ theorem openData_due_arrive_plus
           ok (some at_) ∧
         SlotSome mem start at_ row ∧
         (start.owed = s.owed ∧ start.owed_len = s.owed_len) ∧
+        TcpLayerTopJoin.ReadsAs mem s.rows start.rows ∧
         effNow start startNow = effNow s now ∧
         r.At t prelude ∧
         OnTime r l prelude t t ∧
@@ -297,7 +299,7 @@ theorem openData_due_arrive_plus
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using rowsPlus0,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using nb0,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using due0,
-        hfind, hslot, ⟨rfl, rfl⟩, rfl,
+        hfind, hslot, ⟨rfl, rfl⟩, ⟨rfl, fun _ => rfl⟩, rfl,
         by simp [prelude, hce_val, Rfc.At],
         by intro hrec; simp [prelude, hce_val, hrec],
         fun res final htake => ⟨final, ?_, TcpObsEq.refl mem final⟩⟩
@@ -377,7 +379,7 @@ theorem openData_due_arrive_plus
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using baseRowsPlus,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using baseNb,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using baseDue,
-        baseFind, baseSlot, baseOwed, baseEff,
+        baseFind, baseSlot, baseOwed, ⟨sameCount, sameRow⟩, baseEff,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockAt,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockOnTime,
         fun res final htake => ⟨final, ?_, TcpObsEq.refl mem final⟩⟩
@@ -448,12 +450,13 @@ theorem openData_due_arrive_plus
     have sTarget : TargetsRow mem s b at_ row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, hfin⟩
-    obtain ⟨-, sameRows, -, -, steppedRel, -⟩ :=
+    obtain ⟨-, sameRows, -, -, -, -⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads startNow startRel startReads startRowsPlus.1 startNb startDue
     have steppedSlot : SlotSome mem (stepped start startNow) at_ row := by
       unfold SlotSome; rw [sameRows]; exact startSlot
     refine .inr ⟨effEq ▸ tickEnds_of_closed laws steppedSlot htick, ?_⟩
-    exact arrive_open_tick_closed_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet) hrel0 prepare offerRead hopen hunicast_fn sameOwedStart sFind_fn
+    exact arrive_open_tick_closed_plus (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet)
+      hrel0 prepare offerRead hopen hunicast_fn sameOwedStart startFrame sFind_fn
       hslot reads0 rowsPlus0 sTarget startRel effEq startObserved startTarget publicRun hstep htick frame curSlot
       (isClosed.mp rfl) keptPlus' fullAt fullOnTime
       (rowsPlus0.finPast hslot) deferredControl
@@ -659,8 +662,16 @@ theorem openData_due_arrive_plus
     have hplusS' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' ((l ++ fullEvents) ++ es)
         (h ++ .below b :: answer .Done) :=
       TcpTopInvPlus.of_step hRel' hStep' keptRowsPlus'.2
-    exact .inl <| taken_after_events now now1 b hnow1_t fullAt fullOnTime
-      arrived obsTotal hplusS' hAt' hOT'
+    have synced : TcpEffect.Synchronized row.incarnation.state := by
+      cases state : row.incarnation.state <;> simp [TcpEffect.Synchronized, conn.Conn.state, state, IsOpenDataState] at hopen ⊢
+    have stayed := (TcpLayerTopJoin.RowsKept.refl s).of_arrive_ready (laws := laws) arrived
+    obtain ⟨final, events, finished, related, timed, onTime⟩ :=
+      taken_after_events now now1 b hnow1_t fullAt fullOnTime arrived obsTotal hplusS' hAt' hOT'
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (finished.symm.trans arrived))
+    refine .inl ⟨_, events, arrived, ⟨related, ?_⟩, timed, onTime⟩
+    exact TcpLayerTopJoin.RetiresWaits.of_synchronized_slot hslot synced stayed fun j other =>
+      (obsTotal.2.2 j).trans ((hother_f j other).trans
+        ((frame.other j other).trans (by rw [hstepped]; exact startFrame.2 j)))
 
 #print axioms openData_due_arrive_plus
 

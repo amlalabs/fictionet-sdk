@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitRecords
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -195,7 +197,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       unsent_progress := fun inc ha => hinv.unsent_progress inc ((hact_iff inc).mp ha)
       pending_report_pullable := fun inc ha => hinv.pending_report_pullable inc ((hact_iff inc).mp ha) }
 
-theorem arrive_closed_port_untaken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_closed_port_untaken_waits {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -228,8 +230,9 @@ theorem arrive_closed_port_untaken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_rowsSame H fun _ =>
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now
+      (.Upward (.Transport proto dg)) :=
+  TcpLayerTopJoin.arrive_with_waits_of_rows_same H fun _ =>
     arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
       (hans := hans)
@@ -271,7 +274,9 @@ theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
-    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
+    ArriveOblOver mem config key cookieKey deviceMtu
+      (TcpLayerTopJoin.WaitRecords mem laws config key cookieKey deviceMtu s cs l)
+      s l h now (.Upward (.Transport proto dg)) :=
   arrive_listen_reset_full_of_guard_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hbytes_eq hbelow_eq
     (Or.inl ⟨hrst, hack, addresses, data, synsRead, unicast⟩)
@@ -309,8 +314,8 @@ theorem arrive_listen_reset_full_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ =>
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
+  TcpLayerTopJoin.arrive_with_waits_of_records H fun _ =>
     arrive_listen_reset_full_with (v6ev := v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
       at_ row H.toRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack addresses data synsRead
       unicast hbytes_eq hbelow_eq htake_arr

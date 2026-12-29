@@ -19,7 +19,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
 
 include laws in
-theorem PrepareSteps.offer_reset (steps : PrepareSteps mem R)
+theorem OfferPlanSteps.offer_reset (steps : OfferPlanSteps mem R)
     {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now : U64} {length : Option Usize}
     (held : RowsRel mem (fun _ => R) origin before)
@@ -64,7 +64,7 @@ theorem PrepareSteps.offer_reset (steps : PrepareSteps mem R)
         exact (Library.ok_inj kept).symm
 
 include laws in
-private theorem PrepareSteps.offer_plan (steps : PrepareSteps mem R)
+theorem OfferPlanSteps.offer_plan (steps : OfferPlanSteps mem R)
     {before after : Tcp M Bf Rn Rw Ow} {origin : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {now : U64} {length : Option Usize}
     {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -147,7 +147,7 @@ private theorem PrepareSteps.offer_after_tick (steps : PrepareSteps mem R)
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       exact steps.rows written_ (laws.rows.2.2.2 _ _ _ read)
     | some row =>
-      exact steps.offer_plan (laws := laws) written_ read run
+      exact steps.toOfferPlanSteps.offer_plan (laws := laws) written_ read run
 
 include laws in
 theorem PrepareSteps.offer (steps : PrepareSteps mem R)
@@ -170,8 +170,8 @@ theorem PrepareSteps.offer (steps : PrepareSteps mem R)
     · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run
       · exact steps.offer_after_tick (laws := laws) (steps.write laws held read rfl (steps.refl row)) run
-      · exact steps.offer_plan (laws := laws) held read run
-    · exact steps.offer_plan (laws := laws) held read run
+      · exact steps.toOfferPlanSteps.offer_plan (laws := laws) held read run
+    · exact steps.toOfferPlanSteps.offer_plan (laws := laws) held read run
 
 #print axioms PrepareSteps.offer
 

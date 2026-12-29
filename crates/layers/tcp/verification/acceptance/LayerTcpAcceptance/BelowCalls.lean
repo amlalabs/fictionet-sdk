@@ -81,26 +81,36 @@ theorem Waiting.last {token : Nat} (waits : Waiting cs l nm token) :
   rw [split]
   exact open_ after [] (List.append_nil _).symm
 
+/-- A wait accounted for by a reading stays with its own incarnation. -/
+private theorem Waiting.live
+    (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
+    (reads : Reads c l cs) {token : Nat} (waits : Waiting cs l nm token) :
+    LiveWait (project l) nm token := by
+  obtain ⟨-, _, base, -, _, _, -, -, held, -⟩ := given.1
+  obtain ⟨_, _, split, noWait, noFail, noSent, open_⟩ := waits
+  exact held.live_of_continuous base.toRel reads.tags split ⟨noWait, noFail, noSent⟩ open_
+
 theorem row_of_waiting
     (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
     (waits : Waiting cs l nm token.val) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
       row.incarnation.wait_v6 = token := by
   obtain ⟨-, _, base, -, _, -, -, -, held, -⟩ := given.1
-  obtain ⟨last, open_⟩ := waits.last
-  exact held.row base.toRel reads.tags last open_
+  exact held.row base.toRel reads.tags (waits.live given reads) waits.last.2
 
 /-- An open connection whose last segment did not go for want of `token` is told that the lookup failed, if its
 reports are on. Its settings are the same in every reading. -/
 theorem told_of_lastWait (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (reads : Reads c l cs) {told : List Nat} (from_ : ToldFrom mem s token told) {last : Inc Msg}
-    (wait : LastWait (project l) nm token.val) (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ [])
+    (waiting : Waiting cs l nm token.val)
     (is : lastLog (cs nm) = some last) (on : reportsOn tcpEndpointConfig (entries last.log) = true) :
     nm ∈ told := by
+  have wait := waiting.live given reads
+  have open_ := waiting.last.2
   obtain ⟨-, _, base, -, _, -, -, -, held, -⟩ := given.1
   have rel := base.toRel
   obtain ⟨own, ownReads, rows, -, -⟩ := rel.witness
-  have named := held.named nm _ wait.logged
+  have named := held.named nm _ wait.last.logged
   have ownOpen := recordAt_same_reading rel ownReads rows reads.tags named ▸ open_
   obtain ⟨i, row, slot, rfl, four, -⟩ := held.row rel ownReads wait ownOpen
   obtain ⟨inc, ownLast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
@@ -113,7 +123,7 @@ theorem told_of_lastWait (given : GivesRel mem laws (c.host mem) c.key c.cookieK
 
 theorem toldOk (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
     {told : List Nat} (from_ : ToldFrom mem s token told) : ToldOk cs l token.val told := fun _ _ waits is on =>
-  told_of_lastWait given reads from_ waits.last.1 waits.last.2 is on
+  told_of_lastWait given reads from_ waits is on
 
 end waiting
 

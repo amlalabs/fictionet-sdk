@@ -25,16 +25,16 @@ theorem WaitersHeld.of_done {before after : Tcp M Bf Rn Rw Ow} {log es : List (C
     (rows : RowsRel mem (SegmentDone before.prepared) before after)
     (told : ∀ at_, before.prepared = .Row at_ → SegmentTold mem at_ before after es) :
     WaitersHeld mem after (log ++ es) :=
-  held.of_rel quiet rows fun i old row prior slot how live => by
-    rcases how with same | ⟨here, same, _⟩
-    · exact ⟨same.toHeldAs, (same.told i live).2.2⟩
+  held.of_rel quiet rows fun i _ _ prior slot how _ => by
+    rcases how with ⟨same, sameMark⟩ | ⟨here, same, _⟩
+    · exact ⟨same.toHeldAs, .kept sameMark⟩
     · refine ⟨same, ?_⟩
       obtain ⟨was, first, outcome⟩ := told i here
       obtain rfl := SlotSome.unique first prior
       rcases outcome with ⟨next, there, mark⟩ | sent
       · obtain rfl := SlotSome.unique there slot
-        exact .inl mark
-      · exact .inr (.inr (by rwa [same.id_eq i]))
+        exact .kept mark
+      · exact .sent (by rwa [same.id_eq i])
 
 variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}

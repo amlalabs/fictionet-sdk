@@ -151,6 +151,13 @@ abbrev retListenEvs (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) (fresh : B
   (TcpLayerTopTimersTickReturnEnded.retListenAll now.val fresh (passiveReturnAbandon row)).map
     (closeEv (slotRecordId at_ row) (endsToPair row.ends))
 
+/-- The timeout names the same record that the passive timer returns to LISTEN. -/
+theorem retListenEvs_timeout {Bf Rn : Type} (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) (fresh : Bool) :
+    ∃ tag, CallsEv.host (.conn (slotRecordId at_ row) tag) ∈ retListenEvs at_ row now fresh ∧
+      tag.ev = .entry (.wire (.closed now.val .toListenTimeout)) := by
+  refine ⟨tickTag (endsToPair row.ends) (closedTL now.val), List.mem_map.mpr ⟨closedTL now.val, ?_, rfl⟩, rfl⟩
+  simp [TcpLayerTopTimersTickReturnEnded.retListenAll, retAll]
+
 /-- The selected SYN retry's native clock and saturated count agree with
 the current incarnation before processing the due expiry. -/
 def SynRetryMatches {cs : Nat → List (Inc Msg)} (at_ : Usize) (row : conn.Conn Bf Rn) : Prop :=

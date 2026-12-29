@@ -368,13 +368,16 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     hrecs hretry
   rw [List.append_nil] at hstep
   obtain ⟨cs', reads', rows', nb', due', -⟩ := id hstep
-  refine ⟨.Row at_, final, evs, htake, ?_, ?_, ?_, ?_⟩
+  refine ⟨.Row at_, final, evs, htake, ?_, ?_, ?_, hstep, ?_⟩
   · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, logged, openFirst⟩
   · rw [← hRclock]; exact hAt
   · have h0 := hOnTime hrows'
     rw [hRclock] at h0
     exact h0
-  · exact hstep
+  · refine TcpLayerTopJoin.RetiresWaits.of_listener_action F.slot hs2_ne (.inr ?_)
+    refine ⟨⟨some p, none, .rebuilt (.received r rm)⟩, r, rm, ?_, rfl⟩
+    change rebuiltRxEv nm p r rm ∈ evs
+    exact List.mem_cons_self
 
 #print axioms probe_seatOut
 

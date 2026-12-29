@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Tcp.PlanRowWaiter
+import TcpLayer.Effect.Arrive.HandshakeWaiter
+import TcpLayer.Top.Join.RowsKept
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenSynAcceptPlusOf
 import FictionetLayerTcp
@@ -630,7 +633,8 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
-      ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) s' := by
+      ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) s' ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6) s s' := by
   obtain ⟨eff, ts_off, s2, row', sg, ends, s', heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
@@ -646,6 +650,17 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt
     finalClock finalCount finalSelected finalOther finalGeneration pre
-  exact ⟨s', harr, TcpLayerTopRowsInvPlusArrive.listenSynAccept_numbered pre.2.1 hslot hlis accepted numbered⟩
+  obtain ⟨_, _, _, readTaken⟩ := numbered.slot
+  obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj (readTaken.symm.trans finalSelected))
+  have marker : row'.incarnation.wait_v6 = row.incarnation.wait_v6 :=
+    congrArg (·.2.1) (TcpEffect.accept_syn_with_mtu_same_waiter hacc).1
+  refine ⟨s', harr, TcpLayerTopRowsInvPlusArrive.listenSynAccept_numbered pre.2.1 hslot hlis accepted numbered,
+    .of_reads (fun _ _ => rfl) (numbered.update.count.trans finalCount) fun i => ?_⟩
+  by_cases chosen : i = at_
+  · subst i
+    obtain ⟨_, _, _, read⟩ := hslot
+    exact .inr ⟨row, _, read, numbered.update.at_row,
+      (TcpEffect.seat_syn_iss_marker numbered.run).trans marker⟩
+  · exact .inl ((numbered.update.other i chosen).trans (finalOther i chosen))
 
 end TcpLayerTopHandshakeArriveListenSyn

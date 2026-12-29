@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.OpenGeneralWaiter
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -62,7 +64,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits clears_waits_of_write waitedRow_marker)
 
 set_option autoImplicit false
 
@@ -267,7 +269,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hseg : SegRel sg seg)
     -- The processed row's records.
     (goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -401,7 +403,16 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
         ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
       hretry
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
+  have marker (live : c'.incarnation.state ≠ .Closed) : c'.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+    rcases TcpEffect.arrive_open_general_with_syn_received_marker hgen hsr with equal | listening | closed
+    · exact equal
+    · change c'.state = .Listen at listening
+      rcases kept.state with (state | state | state) | ⟨_, state | state⟩ <;>
+        exact conn.State.noConfusion (state.symm.trans listening)
+    · exact (live closed).elim
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT,
+    clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at _))
+      (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne)) (waitedRow_marker marker)⟩
 
 #print axioms synRecv_arm_process_taken_plus
 end TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet

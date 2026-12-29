@@ -24,24 +24,24 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- After the segment chosen in `chosen` went or was refused: the row is held as it was, or it is the row
 of that segment, whoever held it holds it, and it waits for nothing. -/
 def SegmentDone {B E : Type} (chosen : Prepared) (i : Usize) (old row : conn.Conn B E) : Prop :=
-  SameHolder old row ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u128)
+  (SameHolder old row ∧ row.incarnation.wait_v6 = old.incarnation.wait_v6) ∨ (chosen = .Row i ∧ HeldAs old row ∧ row.incarnation.wait_v6 = 0#u128)
 
 theorem SegmentDone.held {B E : Type} {chosen : Prepared} {i : Usize} {old row : conn.Conn B E}
     (done : SegmentDone chosen i old row) : HeldAs old row :=
-  done.elim (·.toHeldAs) (·.2.1)
+  done.elim (·.1.toHeldAs) (·.2.1)
 
 theorem SegmentDone.trans {B E : Type} {chosen : Prepared} {i : Usize} {a b c : conn.Conn B E}
     (first : SegmentDone chosen i a b) (second : SegmentDone chosen i b c) : SegmentDone chosen i a c := by
-  rcases second with same | ⟨here, held, none_⟩
-  · refine first.imp (·.trans same) fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, ?_⟩
-    exact same.marker.elim (·.2) (·.trans none_)
+  rcases second with ⟨same, mark⟩ | ⟨here, held, none_⟩
+  · exact first.imp (fun ⟨earlier, oldMark⟩ => ⟨earlier.trans same, mark.trans oldMark⟩)
+      (fun ⟨here, held, none_⟩ => ⟨here, held.trans same.toHeldAs, mark.trans none_⟩)
   · exact .inr ⟨here, first.held.trans held, none_⟩
 
 theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow}
     (rows : RowsRel mem (SegmentDone chosen) before after) : WaiterKept mem before after := by
   intro i row present marked
-  obtain ⟨old, slot, same | ⟨_, _, gone⟩⟩ := rows.back i row present
-  · exact ⟨old, slot, same.generation, same.same_wait marked⟩
+  obtain ⟨old, slot, ⟨same, mark⟩ | ⟨_, _, gone⟩⟩ := rows.back i row present
+  · exact ⟨old, slot, same.generation, mark⟩
   · exact (marked gone).elim
 
 /-- The rows after an emit of the segment that `prepare` chose at the same time. -/
@@ -60,14 +60,14 @@ theorem RowsRel.of_emit
   change Tcp.write_chosen mem prepared now out = ok (after, out') at run
   obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
   rcases chosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
-  · exact .of_rows (fun _ _ => .inl (.refl _)) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
+  · exact .of_rows (fun _ _ => .inl ⟨.refl _, rfl⟩) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
   · obtain ⟨_, _, _, observed⟩ := present
     obtain ⟨_, sentRow, read, _, sent, _, write, _⟩ :=
       write_chosen_row_spec mem laws.rows prepared after now out out' i row selected observed
         (fun written bytes native => write_ok_of_built _ _ _ _ row prepared.built.plan
           prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
           (by rw [len, ready.len_eq]) native) run
-    refine .of_write laws read write (fun _ _ => .inl (.refl _)) (.inr ⟨selected, ?_⟩)
+    refine .of_write laws read write (fun _ _ => .inl ⟨.refl _, rfl⟩) (.inr ⟨selected, ?_⟩)
     exact ⟨{ (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
@@ -175,9 +175,9 @@ theorem RowsRel.of_unsent_sent (lost : ¬ TcpEffect.PutsOff prepared why)
 theorem RefusedSent.refused {s : Tcp M Bf Rn Rw Ow} {i : Usize} {old row : conn.Conn Bf Rn}
     (sent : RefusedSent mem s i old row) : SegmentDone s.prepared i old row := by
   rcases sent with rfl | ⟨_, limited⟩ | ⟨selected, _, _, sent, rfl⟩
-  · exact .inl (.refl _)
+  · exact .inl ⟨.refl _, rfl⟩
   · obtain ⟨_, _, _, _, rfl, _⟩ := segment_limit_written limited
-    exact .inl (.of_waiter (by keeps_row))
+    exact .inl ⟨.of_waiter (by keeps_row), rfl⟩
   · exact .inr ⟨selected, { HeldFront.of_sent sent with }, rfl⟩
 
 /-- The rows after a refusal of the segment that `prepare` chose at the same time. -/
@@ -188,7 +188,7 @@ theorem RowsRel.of_unsent
     (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
     RowsRel mem (SegmentDone prepared.prepared) prepared after := by
   by_cases waits : TcpEffect.PutsOff prepared why
-  · exact ((RowsKept.refl prepared).of_deferred laws
+  · exact (RowsRel.of_prepared_deferred rel prep
       ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans run)).mono fun _ _ _ => .inl
   · exact (RowsRel.of_unsent_sent waits rel prep nextRel run).mono fun _ _ _ => RefusedSent.refused
 

@@ -6,6 +6,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.FlushResets
 import TcpLayer.Lemmas.RowsInvPlus.Host.TickFound
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Top.Answers.ResetsOnRecord
+import TcpLayer.Top.Join.ArriveSteps
+import TcpLayer.Top.Join.FlushedRows
 
 /-! # The step of the host before it answers a segment that asks to open
 
@@ -17,6 +19,7 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Hos
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusPrepare
 open TcpLayerStepClock (effNow effNow_val stepped stepped_eq step_clock_eq)
 open TcpLayerTopTimersProgressWrap (OwesReset)
+open TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -49,6 +52,7 @@ structure BeforeAnswer (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   record : (∃ l₁, toHostLog l₁ = toHostLog l ∧
       FoundMayEnd mem laws config key cookieKey deviceMtu { s with clock := effNow s now } l₁ found) ∨
     if ready then toHostLog (l ++ es) = toHostLog l ∨ FoundLives mem s t found (effNow s now) else NoRoom laws s l ends
+  retired : RetiresWaits mem s t es
 
 private theorem owes_of_step {count at_ : Usize} {time : Nat} {e : CallsEv Msg}
     (laws : TcpStorageLaws mem) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -107,6 +111,9 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
   generalize (if TcpLayerStepClock.clockAt now > s.clock then _ else _ : List (CallsEv Msg)) = es1 at H1 at1 fine1 quiet1
   rw [stepped_eq] at H1
   obtain ⟨ticked, es2, tick, step⟩ := step_tick_found H1 deferred found
+  have retired : RetiresWaits mem s ticked (es1 ++ es2) := by
+    intro i old row first last id live changed
+    exact step.retired.of_suffix i old row first last id live changed
   have clock2 : ticked.clock = effNow s now := step.clock
   have at2 := step.at_
   have fine2 := step.fine
@@ -150,7 +157,7 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
         rw [← named, TcpLayerTopJoin.slotRecordId_row]
         omega
     refine ⟨_, _, _, rfl, H2, at12, fine12, fun _ => owes (.inr (by omega)), clock2, fun _ => List.append_assoc .. ▸ noRoom,
-      step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) fun ⟨state, _⟩ => ?_⟩
+      step.record.imp (fun ends => ⟨_, quiet1.1, ends⟩) (fun ⟨state, _⟩ => ?_), retired⟩
     obtain ⟨st, first, there, some_, sub, pair, over⟩ := noRoom
     exact ⟨st, first, by rw [← quiet1.2, ← state, there], some_, sub, pair, step.owed ▸ over⟩
   rw [ite_eq_right full]
@@ -169,8 +176,14 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
   rw [show ({ ticked with clock := effNow s now } : Tcp M Bf Rn Rw Ow) = ticked by rw [← clock2],
     show ({ s' with clock := effNow s now } : Tcp M Bf Rn Rw Ow) = s' by rw [← clock3]] at moved
   rw [moved, bind_ok]
+  have flushed := RowsRel.of_resetsTaken taken
+  have flushKept : RowsKept mem ticked s' := flushed.mono fun _ old _ same =>
+    same.elim (· ▸ SameHolder.refl old) (· ▸ (ArriveSteps.holders (mem := mem)).flushed old)
+  have flushStable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      ticked s' := flushed.mono fun _ _ _ same => same.elim (fun eq => eq ▸ rfl) (fun eq => eq ▸ rfl)
   refine ⟨_, _, _, rfl, by rwa [List.append_assoc] at H3, at_append at12 fun e there time is => ?_, fun known => by
-    simpa [List.append_assoc] using fine3 (fine12 known), ?_, clock3, nofun, ?_⟩
+    simpa [List.append_assoc] using fine3 (fine12 known), ?_, clock3, nofun, ?_,
+    retired.append (.of_stable flushStable) flushKept⟩
   · obtain ⟨_, rfl⟩ := flushAbort_of_mem_resetsFirst there
     exact (Option.some.inj is).symm
   · intro some_

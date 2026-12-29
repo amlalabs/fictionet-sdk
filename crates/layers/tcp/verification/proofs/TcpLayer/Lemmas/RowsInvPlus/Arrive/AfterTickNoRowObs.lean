@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Reset.TcpTopInvPlusOfObsEq
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
@@ -68,7 +69,10 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
       OwesReply mem s now ∧
       MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due, records⟩ := prior.witness_records
   have at' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
@@ -83,8 +87,14 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
   · obtain ⟨sf, arrived, obs⟩ := resume r next run
     have plus := TcpTopInvPlus.of_step same.1 (recordsStep_of_rowsSame same.2.1 same.2.2.1
       same.2.2.2.1 same.2.2.2.2.1 same.2.2.2.2.2.1 same.2.2.2.2.2.2) records
+    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf :=
+      .of_reads (obs.2.1.trans same.2.1) fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j))
+    have retired : TcpLayerTopJoin.RetiresWaits mem after sf (events ++ suffix) :=
+      .of_stable (.of_reads (fun _ _ => rfl) (obs.2.1.trans same.2.1)
+        fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j)))
     refine ⟨.Done, sf, arrived, trivial, .inl ⟨events ++ suffix,
-      by simpa only [answer, ← List.append_assoc] using plus_of_obs obs plus, ?_, ?_,
+      ⟨by simpa only [answer, ← List.append_assoc] using plus_of_obs obs plus,
+        ⟨rowsKept, by simpa only [List.drop_left] using retired⟩⟩, ?_, ?_,
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
     · rw [← clockBefore]
       intro e member t time
@@ -98,8 +108,14 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     obtain ⟨sf, arrived, obs⟩ := resume .Untaken next run
     have plus := TcpTopInvPlus.of_step same.1 (recordsStep_of_rowsSame same.2.1 same.2.2.1
       same.2.2.2.1 same.2.2.2.2.1 same.2.2.2.2.2.1 same.2.2.2.2.2.2) records
+    have rowsKept : TcpLayerTopJoin.RowsKept mem after sf :=
+      .of_reads (obs.2.1.trans same.2.1) fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j))
+    have retired : TcpLayerTopJoin.RetiresWaits mem after sf events :=
+      .of_stable (.of_reads (fun _ _ => rfl) (obs.2.1.trans same.2.1)
+        fun j => .inl ((obs.2.2 j).trans (same.2.2.1 j)))
     exact ⟨.Done, sf, arrived, trivial,
-      .inr ⟨rfl, prepare, control, events, plus_of_obs obs plus, at', on'⟩⟩
+      .inr ⟨rfl, prepare, control, events, ⟨plus_of_obs obs plus,
+        ⟨rowsKept, by simpa only [List.drop_left] using retired⟩⟩, at', on'⟩⟩
 
 #print axioms finish_after_tick_no_row_plus_obs
 

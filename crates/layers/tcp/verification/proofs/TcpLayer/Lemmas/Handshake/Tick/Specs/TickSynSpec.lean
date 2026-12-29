@@ -400,6 +400,7 @@ theorem tick_syn_spec {B E : Type}
                 (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
                   (fun h1 => absurd hop h1))⟩
               rw [hs2_eq]
+              unfold TcpEffect.listenAgainRow
               unfold synR1Row at hm0_z ⊢
               rw [hLS] at hm0_z ⊢
               exact ⟨rfl, hs1_owes, rfl, hrst1, rfl, hm0_z, hs1_now, hs1_gen, hs1_ends, hs1_bnd,

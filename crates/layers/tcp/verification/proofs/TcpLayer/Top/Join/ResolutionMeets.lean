@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import RfcFormTcpInPlace
 import TcpLayer.Effect.Tcp.ArriveAnswer
 import TcpLayer.Effect.Tcp.TakesRefused
@@ -77,41 +78,44 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     wake := ?_
     progress := ?_ }
   · intro s log h now b rel evidence
-    obtain ⟨answer, next, result, hands, steps⟩ := base.arrive now b rel.named evidence
-    have done := TcpEffect.takes_arrive_answer_done result
-    subst answer
-    refine ⟨.Done, next, result, hands, ?_⟩
-    rcases steps with delivered | untaken
-    · obtain ⟨es, step⟩ := delivered
-      have active := step.1 (by intro held; cases held)
-      have nextRel := rel.of_rowsKept active rfl ((RowsKept.refl s).of_arrive (laws := laws) result)
-        ((TcpLayerNoHangs.keeps_fixed s).arrive ⟨_, _, rel.1⟩ (.refl _) result).runs (by simp [answer])
-      refine Or.inl ⟨es, fun _ => nextRel, ?_, ?_, ?_, ?_⟩
-      · rw [clock]; exact step.2.1
-      · rw [clock]; exact nextRel.onTime step.2.2.1
-      · intro held
-        cases held
-      · intro x up
-        cases up
-    · obtain ⟨_, owes, control, es, related, atTime, onTime⟩ := untaken
-      have nextRel := rel.of_rowsKept related rfl ((RowsKept.refl s).of_arrive (laws := laws) result)
-        ((TcpLayerNoHangs.keeps_fixed s).arrive ⟨_, _, rel.1⟩ (.refl _) result).runs (by simp)
-      refine Or.inr ⟨rfl, owes, control, es, nextRel, ?_, ?_⟩
-      · rw [clock]; exact atTime
-      · rw [clock]; exact nextRel.onTime onTime
+    obtain ⟨next, es, ev, result, ⟨after, retired⟩, atTime, onTime, how⟩ :=
+      TcpLayerTopAssemblyDischarges.arrive_taken_or_left now b rel.1 evidence
+    have rows := (RowsKept.refl s).of_arrive (laws := laws) result
+    have places := ((TcpLayerNoHangs.keeps_fixed s).arrive ⟨_, _, rel.1⟩ (.refl _) result).runs
+    have nextRel (shape : ev = .below b ∨ ev = .offered b) :
+        OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ [ev]) := by
+      have none_ : ∀ a ∈ tookAbove tcpReading h [ev], a = .call 0 .abort := by
+        rcases shape with rfl | rfl <;> simp [tookAbove]
+      have named := rel.named.of_quiet (·.toRel) lasting after none_ rows.holders atTime
+      refine rel.of_retired named ?_ rows retired places ?_ ?_
+      all_goals rcases shape with rfl | rfl <;> simp [crossedResolution, downs]
+    refine ⟨.Done, next, result, trivial, ?_⟩
+    rcases how with rfl | ⟨rfl, held, control, _⟩
+    · have related := nextRel (.inl rfl)
+      exact .inl ⟨es, fun _ => related, by rw [clock, strict_clock]; exact atTime,
+        by simpa only [clock, strict_clock] using related.onTime (onTime_strict related.named.2.refused onTime),
+        nofun, nofun⟩
+    · have related := nextRel (.inr rfl)
+      exact .inr ⟨rfl, .inr held, control, es, related,
+        by rw [clock, strict_clock]; exact atTime,
+        by simpa only [clock, strict_clock] using related.onTime (onTime_strict related.named.2.refused onTime)⟩
   · intro s log h now q admits rel
     obtain ⟨answer, next, es, result, kept, atTime, onTime⟩ := base.call now q admits rel.named
     obtain ⟨_, _, inv, _⟩ := rel.1.witness
-    have rows := callRows_in_place laws (inv.1.count_ok.imp fun _ found => found.1) result
+    obtain ⟨rows, markers⟩ := callRows_in_place_with_markers laws (inv.1.count_ok.imp fun _ found => found.1) result
     have nextRel := rel.of_ordinary kept rfl (·.of_waiterKept (.of_callRows rows))
-      (·.of_callRows · inv.1.gen_mono rows)
+      (·.of_callRows · inv.1.gen_mono rows markers)
       (.of_crossed rfl rel.1.kept kept.1.kept (by simp)) (rel.skips_of_silent kept.1)
       (TcpLayerNoHangs.call_fixed rel.1 result (.refl s)).runs
     simp only [clock]
     exact ⟨answer, next, es, result, nextRel, atTime, nextRel.onTime onTime⟩
   · intro s log h now rel
     obtain ⟨p, next, es, run, kept, atTime, onTime, refused⟩ := base.pull now rel.named
+    have stable := (RowsRel.of_pull laws run).mono
+      (S := fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      (fun _ _ _ ⟨_, same⟩ => by subst same; rfl)
     have nextRel := rel.of_rowsKept kept (by cases p <;> rfl) ((RowsKept.refl s).of_pull laws run)
+      (.of_stable stable)
       ((TcpLayerNoHangs.keeps_fixed s).pull ⟨_, _, rel.1⟩ (.refl _) run).runs
       (by cases p <;> simp [pulled]) (by cases p <;> rfl)
     simp only [clock]
@@ -125,6 +129,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
       simp only [pulled, List.append_assoc, List.singleton_append]
     rw [split] at kept' ⊢
     have lastRel := nextRel.of_rowsKept kept' rfl (.of_rows (congrArg Tcp.rows same))
+      (.of_rows (congrArg Tcp.rows same))
       (congrArg (fun t : Tcp M Bf Rn Rw Ow => TcpLayerSackInv.tablePlaces mem t.rows) same)
     exact ⟨last, es', run', lastRel, atTime', lastRel.onTime onTime'⟩
   · intro s log h rq _
@@ -132,17 +137,23 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
   · intro s log h now rq _
     cases rq
   · intro s log h now rel
-    obtain ⟨o, prepared, es, read, kept, atTime, send, quiet⟩ := base.prepare now rel.named
+    obtain ⟨o, prepared, es, read, after, made, cleared, send, quiet⟩ :=
+      TcpLayerTopAssemblyDischarges.phaseFourTimersPlus.prepare_step now rel.1
+    have rows := (RowsKept.refl s).of_prepare (laws := laws) read
+    have kept : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+        prepared (log ++ es) h := by
+      simpa only [List.append_nil] using rel.named.of_quiet (xs := []) (·.toRel) lasting
+        (by simpa only [List.append_nil] using after) (by simp [tookAbove]) rows.holders made.at
     have preparedRel := rel.of_rowsKept (es := es) (crossed := [])
-      (by simpa only [List.append_nil] using kept) rfl ((RowsKept.refl s).of_prepare (laws := laws) read)
+      (by simpa only [List.append_nil] using kept) rfl rows cleared
       ((TcpLayerNoHangs.keeps_fixed s).prepare ⟨_, _, rel.1⟩ (.refl _) read).runs
     simp only [List.append_nil] at preparedRel
-    simp only [clock]
-    refine ⟨o, prepared, es, read, preparedRel, atTime, ?_, ?_⟩
+    simp only [clock, strict_clock]
+    refine ⟨o, prepared, es, read, preparedRel, made.at, ?_, ?_⟩
     · intro hd selected
       subst o
       obtain ⟨bound, sized, onTime, -, -, deferred⟩ := send hd rfl
-      refine ⟨bound, sized, preparedRel.onTime onTime, ?_, ?_, ?_⟩
+      refine ⟨bound, sized, preparedRel.onTime (onTime_strict kept.2.refused onTime), ?_, ?_, ?_⟩
       · intro out len
         obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime', told, skips⟩ :=
           emitted_told lasting rel.1 read kept out len
@@ -150,27 +161,39 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told)
           (.of_crossed rfl kept.1.kept kept'.1.kept (by simp)) (preparedRel.skips_of_kept skips)
           ((TcpLayerNoHangs.keeps_fixed prepared).emit ⟨_, _, preparedRel.1⟩ (.refl _) run).runs
-        exact ⟨next, out', es', run, sameLen, nextRel, atTime', nextRel.onTime onTime'⟩
+        exact ⟨next, out', es', run, sameLen, nextRel,
+          by rw [strict_clock] at atTime'; exact atTime',
+          nextRel.onTime (by simpa only [strict_clock] using onTime')⟩
       · intro why
         obtain ⟨next, es', ⟨run, kept', atTime', onTime'⟩, told, due, skips⟩ :=
           refused_told (why := why) lasting rel.1 read kept
         have rows := RowsRel.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run
         have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told) due
           (preparedRel.skips_of_kept skips) ((TcpLayerNoHangs.keeps_fixed prepared).unsent ⟨_, _, preparedRel.1⟩ (.refl _) run).runs
-        exact ⟨next, es', run, nextRel, atTime', nextRel.onTime onTime'⟩
-      · obtain ⟨next, es', run, ⟨kept', defers⟩, atTime', onTime'⟩ := deferred
-        have nextRel := preparedRel.of_rowsKept kept' rfl
-          ((RowsKept.refl prepared).of_deferred laws run)
+        exact ⟨next, es', run, nextRel,
+          by rw [strict_clock] at atTime'; exact atTime',
+          nextRel.onTime (by simpa only [strict_clock] using onTime')⟩
+      · obtain ⟨next, es', run, after', atTime', onTime'⟩ := deferred
+        have stable := RowsRel.of_prepared_deferred (laws := laws) rel.1.toRel read run
+        have keptRows : RowsKept mem prepared next := stable.mono fun _ _ _ step => step.1
+        have kept' := kept.of_quiet (·.toRel) lasting (recordDeferred now after') (by simp [tookAbove])
+          keptRows.holders atTime'
+        have nextRel := preparedRel.of_rowsKept kept' rfl keptRows
+          (.of_stable (stable.mono fun _ _ _ step => step.2))
           (TcpLayerNoHangs.deferred_fixed laws (.refl prepared) run).runs
-        exact ⟨next, es', run, ⟨nextRel, by rw [clock]; exact defers⟩, atTime', nextRel.onTime onTime'⟩
+        exact ⟨next, es', run, DeferredThen.plain (fun _ bad => bad) nextRel, atTime',
+          nextRel.onTime (onTime_strict kept'.2.refused onTime')⟩
     · intro none
       obtain ⟨onTime, wake⟩ := quiet none
-      refine ⟨preparedRel.onTime onTime, fun done => ?_⟩
+      refine ⟨preparedRel.onTime (onTime_strict kept.2.refused onTime), fun done => ?_⟩
       obtain ⟨due, finish⟩ := wake done
       refine ⟨due, fun w read last recovered => ?_⟩
       obtain ⟨suffix, own, time, finished, _⟩ := recovered
-      rw [latest] at time
-      exact ⟨finish w read last ⟨suffix, own, time, finished⟩, (open_resolution_kept preparedRel).allowed.2⟩
+      rw [latest, strict_latest] at time
+      obtain ⟨reads, owed, reports, ordered, icmp, throttle, path, _, closes⟩ :=
+        finish w read last (form_recoverable_weaken (settled := settled) ⟨suffix, own, time, finished⟩)
+      exact ⟨⟨reads, owed, reports, ordered, icmp, throttle, path, kept.2.refused, closes⟩,
+        (open_resolution_kept preparedRel).allowed.2⟩
   · intro s log h rel
     obtain ⟨w, run, deadline⟩ := base.wake rel.named
     refine ⟨w, run, ?_⟩

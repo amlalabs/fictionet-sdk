@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -78,7 +79,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshak
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopHandshakeSynRecvDispatchProc
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits QuietArrive)
 
 set_option autoImplicit false
 
@@ -173,7 +174,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hchallenge := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_challenge_of_rowsInvPlus hRowsPlus
     hslot hsr (by rw [hcs_nm]; simp) hm
@@ -237,13 +238,14 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hrecv hcold hm0
   | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
-    obtain ⟨final, es, run, rel', at', on', step⟩ :=
+    obtain ⟨final, es, run, rel', at', on', step, cleared⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRows hNB hDue hslot
         hsr sendMax hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
         (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
         (hrecvAll hrecv) (by exact hrow)
-    exact ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
+    exact ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on',
+      cleared⟩
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply
     subst hrow
@@ -321,7 +323,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (pending : row.incarnation.send_cold.crossing ≠ .Awaited)
     (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey deviceMtu)) (goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -435,7 +437,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         hloc_eq hret hbelow_eq hnet_pair htake_arr
         wr hrw hU env hseg hopen hce' hceOn hgen classified go goRecords hsent
         (fun crossing => pending crossing.awaited)
-        hdisc).toArriveOblPlus
+        hdisc).toQuietArrive
     · exact (pending crossing.awaited).elim
 
 /-! ## Route 14 -/
@@ -468,7 +470,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     (cond : row.send.iss.val < row.send.max.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing ≠ .Awaited) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, pending⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesReply mem s now :=

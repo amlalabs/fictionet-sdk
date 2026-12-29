@@ -112,7 +112,7 @@ open TcpLayerTopArriveOver (TakenOver)
 open TcpLayerTopRowsInvPlusArrive (recordsStep_of_rowBump
   arrive_transport_listen_non_syn_with arrive_transport_listener_zero_mss_records
   selected_listener_dispatch_arrive listenSynAcceptPlus arrive_listen_syn_usable_plus
-  arrive_transport_decoded_plus)
+  arrive_transport_decoded_over)
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopHandshakeSynRecvDuePlus
 open TcpLayerArrive (ok_inj)
@@ -190,7 +190,7 @@ theorem listen_room_or_rst_taken_plus
       (Flags.ofNat decoded.fields.flags.val).syn = true ∧
       (Flags.ofNat decoded.fields.flags.val).fin = false
   · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net row decoded
-    · obtain ⟨after, evs, arrived, plus, atTime, onTime⟩ :=
+    · obtain ⟨after, evs, arrived, plus, _, atTime, onTime⟩ :=
         listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
           datagram decode unicast syns ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable v6ev
       exact ⟨after, evs, arrived, plus, atTime, onTime⟩
@@ -199,14 +199,15 @@ theorem listen_room_or_rst_taken_plus
       have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected
         state reads rows).1
       exact TakenOver.plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H fun _ reads0 rows0 nb0 due0 =>
-        arrive_transport_listener_zero_mss_records (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded
+        TakenOver.mono (fun _ _ _ related => ⟨related.1, related.2.1⟩)
+        (arrive_transport_listener_zero_mss_records (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded
           slot row rel network decode ignored find selected state port room usable syns inputBytes
           (broadcast.trans unicast) broadcast sourceValid
           (fun _ incoming r0 w0 => (selected_listener_dispatch_arrive src dst net _ _ slot row
             network find selected state r0 w0).2 incoming)
           (fun _ r0 w0 => TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback slot
             row selected state r0 w0 (fun _ hm => hm.settings_reads.1))
-          pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 inputLocal pairNet below finishUnicast reads0 rows0 nb0 due0
+          pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 inputLocal pairNet below finishUnicast reads0 rows0 nb0 due0)
   · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
         seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
       rw [flags]
@@ -222,10 +223,10 @@ theorem listen_room_or_rst_taken_plus
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)
     exact TakenOver.plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H fun _ reads0 rows0 nb0 due0 =>
-      (arrive_transport_listen_non_syn_with (v6ev := fun _ => v6ev) (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded seg
+      ((arrive_transport_listen_non_syn_with (v6ev := fun _ => v6ev) (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
-        finishUnicast reads0 rows0 nb0 due0)
+        finishUnicast reads0 rows0 nb0 due0).mono (fun _ _ _ kept => kept.1))
 
 /-! ## Route 4 -/
 
@@ -265,7 +266,10 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) →
       TcpEffect.V6Device net deviceMtu →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+        (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
+          TcpLayerTopJoin.RetiresWaits mem s next (log.drop l.length))
+        s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, noTimeout, reached, notPacingOnly, threshold⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
@@ -388,7 +392,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have result : TickRowOut mem laws config key cookieKey deviceMtu s0 (l ++ clockEvents) h slot row s0.clock closed
         after ∧
       TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey deviceMtu after cs (l ++ clockEvents) h
-        (slotRecordId slot row) s0.clock ∧
+        slot (slotRecordId slot row) s0.clock ∧
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s0.clock closed ∧
       row.retrans.first_handoff = .Deferred := by
     rw [← hs0_clk_eq] at guard hit
@@ -402,7 +406,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨_, _, _, _, hframe, _, _, _, _, _⟩ := out
   rw [hs0_clk_eq] at installed
   obtain ⟨current, hslot_after, outcome, _⟩ := synRecv_due_outcome_of_deferred_r2 (cookieKey := cookieKey) (deviceMtu := deviceMtu) installed
-  obtain ⟨tickEvents, kept, atTick, _, cs', afterReads, afterPlus, afterNB, afterDue, _, timed⟩ :=
+  obtain ⟨tickEvents, tickReturn, kept, atTick, _, cs', afterReads, afterPlus, afterNB, afterDue, _, timed⟩ :=
     keep
   rw [hs0_clk_eq] at atTick timed
   -- The ticked host.
@@ -452,12 +456,18 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [← hsg_fl]
     exact (ok_inj test).symm
   cases outcome with
-  | closed _ hcl =>
+  | closed current hcl =>
     have hstep0 : stepped s0 (effNow s now) = s0 :=
       TcpLayerStepClock.stepped_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)
     have heff0 : effNow s0 (effNow s now) = effNow s now :=
       (TcpLayerStepClock.effNow_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)).trans hs0_clk_eq
-    refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+    have priorSlot {j old} (other : j ≠ slot) (present : SlotSome mem s j old) : SlotSome mem after j old := by
+      obtain ⟨n, counted, inside, read⟩ := present
+      exact (hframe.slotSome_iff_of_ne other).mpr
+        ⟨n, hrowsSame0.1.trans counted, inside, (hrowsSame0.2 j).trans read⟩
+    refine TcpLayerTopArriveOver.ArriveOblOver.mono
+      (fun _ _ _ related => ⟨related.1, related.2.after_closed_tick hslot_after hcl (fun _ _ => priorSlot)⟩)
+      (TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
       (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet)
       (start := s0) (startNow := effNow s now) (L0 := l ++ clockEvents)
       rel prepare hofferRead hfour_s hunicast_b ⟨hs0_owed, hs0_owed_len⟩ s0Rel
@@ -466,11 +476,11 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         ceRead⟩
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind_s0, hslot_s0, rfl⟩
-      (fun r final run => ⟨final, hpublic r final run, TcpLayerTopDataGeneralDefs.TcpObsEq.refl mem final⟩)
+      (fun r final run => ⟨final, hpublic r final run, ⟨by cases final; rfl, rfl, fun _ => rfl⟩⟩)
       (by rw [hstep0, heff0]; exact hs0_clk)
       (by rw [hstep0, heff0]; exact htick)
       (by rw [hstep0]; exact hframe)
-      hslot_after hcl hPlus_after (by rw [heff0]; exact hAt) (by rw [heff0]; exact hOT) ?_
+      hslot_after hcl hPlus_after (by rw [heff0]; exact hAt) (by rw [heff0]; exact hOT) ?_)
     intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' _ noRst
     injection input' with hu; injection hu with hp hd; subst proto'; subst dg'
     rw [haddr] at addr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj addr')
@@ -478,12 +488,21 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [hsg] at segOf'; obtain rfl := ok_inj segOf'
     exact hcontrol noRst
   | listen _ hlis _ _ hport hbound hpassive _ =>
-    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
-      hsy hign hign_sg hunicast hcontrol hs0_clk_eq
-      (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
-      (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe
-        hslot_s0 hsr hpassive hslot_after hlis hport hbound hfind_s0)
-      hslot_after hlis hafter_clk heff_clk hPlus_after hAt hOT hpublic
+    obtain ⟨tag, member, event⟩ := tickReturn _ hslot_after hlis
+    have returned : TcpLayerTopJoin.ReturnedToListen (slotRecordId slot row) events :=
+      (show TcpLayerTopJoin.ReturnedToListen (slotRecordId slot row) tickEvents from
+        ⟨tag, member, event.symm ▸ TcpLayerTopJoin.ReturnsToListenEv.timeout _⟩).of_right
+    refine TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => ?_)
+      (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (v6ev := v6ev) prepare haddr hnet hbytes hdec hsg
+        hsy hign hign_sg hunicast hcontrol hs0_clk_eq
+        (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
+        (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe
+          hslot_s0 hsr hpassive hslot_after hlis hport hbound hfind_s0)
+        hslot_after hlis hafter_clk heff_clk hPlus_after hAt hOT hpublic)
+    obtain ⟨inv, _, _, _, _, _, keepsReturn, otherSlots⟩ := related
+    exact ⟨inv, (TcpLayerTopJoin.ClearsWaits.of_slot_return hslot
+      (fun j other => (otherSlots j other).trans ((hframe.other j other).trans (hrowsSame0.2 j)))
+      (keepsReturn _ returned)).toRetiresWaits⟩
   | synRecv _ hsr1 _ _ _ _ _ =>
     exfalso
     cases installed with

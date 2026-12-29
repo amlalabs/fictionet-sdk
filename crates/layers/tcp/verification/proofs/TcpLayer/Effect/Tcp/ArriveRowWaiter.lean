@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 import TcpLayer.Effect.Arrive.HandshakeWaiter
+import TcpLayer.Effect.Arrive.SynSentWaiter
 import TcpLayer.Effect.Arrive.AckWaiter
 
 /-! Timer entry and dispatch of a received segment to the row's TCP state. -/
@@ -84,6 +85,48 @@ theorem arrive_row_with_mtu_waiter_of_states
   | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     simp only [state] at run
     exact (opened run).trans tickedWaiter
+
+/-- An ingress on a SYN-SENT row retains its address lookup while the row is live. -/
+theorem arrive_row_with_mtu_syn_sent_marker
+    (textKeeps : ∀ {row next : conn.Conn B E} {seg bytes},
+      arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok next → Keeps next row)
+    {row next : conn.Conn B E} {key micros decoded seg bytes network src dst ce tw now mtu reply}
+    (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes network src dst ce tw now mtu =
+      ok (reply, next)) (opening : row.incarnation.state = .SynSent)
+    (live : next.incarnation.state ≠ .Closed) : next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  rw [arrive_row_with_mtu_eq] at run
+  obtain ⟨handled, run, wait⟩ := thenWaits_inv run
+  have alive : handled.incarnation.state ≠ .Closed := by simpa only [wait] using live
+  rw [wait]
+  change handled.incarnation.wait_v6 = row.incarnation.wait_v6
+  obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
+  have tickedMarker : ticked.incarnation.state = .Closed ∨
+      (ticked.incarnation.state = .SynSent ∧ ticked.incarnation.wait_v6 = row.incarnation.wait_v6) := by
+    split at tick
+    · exact tick_syn_sent_marker (row := { row with now := clock }) tick opening
+    · obtain rfl := Library.ok_inj tick
+      exact .inr ⟨opening, rfl⟩
+  rcases tickedMarker with closed | ⟨state, mark⟩
+  · simp only [closed] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+    exact (alive closed).elim
+  · simp only [state] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
+    have seatedMarker : seated.incarnation.state = .SynSent ∧
+        seated.incarnation.wait_v6 = ticked.incarnation.wait_v6 := by
+      split at seat
+      · exact ⟨(seat_syn_iss_state seat).trans state, seat_syn_iss_marker seat⟩
+      · obtain rfl := Library.ok_inj seat
+        exact ⟨state, rfl⟩
+    have kept := (arrive_syn_sent_keeps_marker textKeeps run seatedMarker.1).2 alive
+    exact kept.trans (seatedMarker.2.trans mark)
 
 #print axioms arrive_row_with_mtu_waiter_of_states
 

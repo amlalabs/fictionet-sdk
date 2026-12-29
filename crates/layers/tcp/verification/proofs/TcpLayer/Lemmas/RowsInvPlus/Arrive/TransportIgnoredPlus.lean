@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -302,12 +303,15 @@ theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
-      (.Upward (.Transport proto dg)) :=
-  .plus H fun _ reads rows notBefore due =>
-    arrive_transport_ignored_records now proto dg srcA dstA net bytes syns ce segIn decoded seg
-      H.toRel hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq
-      hnet_pair hbelow_eq htake_arr reads rows notBefore due
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
+      (.Upward (.Transport proto dg)) := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  refine (arrive_transport_ignored_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+    H.toRel hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq
+    hnet_pair hbelow_eq htake_arr reads rows notBefore due).mono ?_
+  intro _ _ _ kept
+  exact ⟨TcpTopInvPlus.of_step kept.1 kept.records.2 records,
+    TcpLayerTopJoin.RetiresWaits.of_stable (.of_rows (fun _ _ => rfl) kept.2.1)⟩
 
 private theorem bind_ok_congr {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (Std.bind x f) = r := by
@@ -316,7 +320,6 @@ private theorem bind_ok_congr {α β : Type} {x : Result α} {a : α} {f : α �
 end
 
 #print axioms arrive_transport_ignored_with
-#print axioms arrive_transport_ignored_records
 #print axioms arrive_transport_ignored_plus
 
 end TcpLayerTopRowsInvPlusArrive

@@ -48,6 +48,19 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
+theorem path_mtu_wait_marker {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row reduced : conn.Conn B E} {mtu : U32} {total ihl : U16}
+    (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
+    reduced.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  obtain ⟨computed, read, observed⟩ := path_mtu_exact_spec bR bM eR eM row mtu total ihl
+  obtain rfl := ok_inj (run.symm.trans read)
+  rcases observed with rfl | ⟨_, _, wrote⟩
+  · rfl
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := wrote
+    rw [shape]
+
 /-- Read the selected native PMTU write and separate it from the optional congestion window rescale.
 The row after the step is the path-MTU row with its `owes` and flight table as
 the retry arm left them (`IcmpPathRowFrame`). -/

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.HardReads.PassiveHardIcmpHostReads
 import RfcFormTcpCalls.LastRules
 import FictionetLayerTcp
@@ -352,7 +353,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ logs) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ logs) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ logs) ∧
+      TcpLayerTopJoin.ClearsWaits mem s s' logs := by
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -538,11 +540,24 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       TcpLayerTopDataRfc.proj_append]
     change inc.proto ++ proj (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)) = _
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
+  have cleared : TcpLayerTopJoin.ClearsWaits mem s s' logs := by
+    obtain ⟨count, counted, inside, read⟩ := active.1
+    refine .of_slot ⟨count, counted, inside, read⟩
+      ⟨count, update.count.trans counted, inside, update.at_row⟩ update.other ?_
+    intro id _ _
+    rw [id]
+    let ended : Entry Msg := .wire (.closed s.clock.val (.hardIcmp true))
+    have member : ended ∈ es := by
+      change ended ∈ openingHardIcmpEntries s.clock.val ie true reported ++ _
+      refine List.mem_append_left _ ?_
+      cases reported <;> simp [ended, openingHardIcmpEntries]
+    exact ⟨TcpLayerTopTimersTickReads.tickTag inc.pair ended,
+      List.mem_map.mpr ⟨ended, member, rfl⟩, .refused _⟩
   refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_,
     ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
         (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_not_four (by
-          rw [listening]; exact id))⟩⟩
+          rw [listening]; exact id))⟩, cleared⟩
   intro recoverable
   obtain ⟨oldDeadlines, _, oldFresh⟩ :=
     TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable

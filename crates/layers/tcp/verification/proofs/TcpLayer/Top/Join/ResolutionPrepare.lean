@@ -23,10 +23,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {R : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
 
 include laws in
-theorem PrepareSteps.clear_if_needed (steps : PrepareSteps mem R) {before after : Tcp M Bf Rn Rw Ow}
-    {now : U64} (held : RowsRel mem (fun _ => R) origin before)
+/-- Clearing deferred sends writes only the fields described by its row walk. -/
+theorem RowsRel.of_clear_if_needed {before after : Tcp M Bf Rn Rw Ow} {now : U64}
+    (refl : ∀ row, R row row)
+    (walked : ∀ marked row, R row (TcpLayerTopTimersDeferred.walkRow marked row))
     (run : (if before.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem before now
-      else ok before) = ok after) : RowsRel mem (fun _ => R) origin after := by
+      else ok before) = ok after) : RowsRel mem (fun _ => R) before after := by
   split at run
   · rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at run
     split at run
@@ -35,13 +37,25 @@ theorem PrepareSteps.clear_if_needed (steps : PrepareSteps mem R) {before after 
       simp only [lift, bind_ok] at run
       split at run
       · obtain ⟨_, count, _⟩ := Library.bind_ok_inv run
-        exact steps.then_ held (.of_clear_deferred laws steps.walked count cleared)
+        exact .of_clear_deferred laws walked count cleared
       · obtain rfl := Library.ok_inj run
-        exact steps.rows held rfl
+        exact .of_rows (fun _ row => refl row) rfl
     · obtain rfl := Library.ok_inj run
-      exact held
+      exact .of_rows (fun _ row => refl row) rfl
   · obtain rfl := Library.ok_inj run
-    exact held
+    exact .of_rows (fun _ row => refl row) rfl
+
+include laws in
+theorem PrepareSteps.clear_if_needed (steps : PrepareSteps mem R) {before after : Tcp M Bf Rn Rw Ow}
+    {now : U64} (held : RowsRel mem (fun _ => R) origin before)
+    (run : (if before.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem before now
+      else ok before) = ok after) : RowsRel mem (fun _ => R) origin after :=
+  steps.then_ held (.of_clear_if_needed (laws := laws) steps.refl steps.walked run)
+
+theorem wait_marker_of_walkRow {row : conn.Conn Bf Rn} {marked : Bool} :
+    (TcpLayerTopTimersDeferred.walkRow marked row).incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  rcases TcpLayerTopTimersDeferred.walkRow_eq marked row with ⟨_, _, shape⟩
+  rw [shape]
 
 include laws in
 private theorem PrepareSteps.choose_walk (steps : PrepareSteps mem R) {now : U64} {count first : Usize}

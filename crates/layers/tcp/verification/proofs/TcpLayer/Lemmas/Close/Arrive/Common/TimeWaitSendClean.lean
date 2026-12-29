@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 
+import TcpLayer.Top.Join.WaitersHeld
+
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -103,14 +105,15 @@ def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
   ∃ final es, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ es) (h ++ [.below b]) ∧
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs final (l ++ es) ∧
-    form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
+    form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) ∧
+    TcpLayerTopJoin.RetiresWaits mem s final es
 
 theorem TimeWaitTakenRecords.toTaken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
     TimeWaitTaken mem laws config key cookieKey deviceMtu s l h now b := by
-  obtain ⟨final, es, run, related, _, atTime, onTime⟩ := taken
+  obtain ⟨final, es, run, related, _, atTime, onTime, _⟩ := taken
   exact ⟨final, es, run, related, atTime, onTime⟩
 
 theorem TimeWaitTakenRecords.toArriveOblRecords
@@ -119,7 +122,7 @@ theorem TimeWaitTakenRecords.toArriveOblRecords
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
-  obtain ⟨final, es, run, related, step, atTime, onTime⟩ := taken
+  obtain ⟨final, es, run, related, step, atTime, onTime, _⟩ := taken
   exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_done run related step atTime onTime
 
 /-- Pure `EndpointTraceUntimed` helper: when `sendStream tr = []` (`written tr = 0`),

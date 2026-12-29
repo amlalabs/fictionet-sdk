@@ -168,7 +168,7 @@ theorem row_taken (laws : TcpStorageLaws mem)
     simp only [OneConnection, TcpLayerFindFor.Answers, SlotSome, count, reads]
     exact ⟨one, slot⟩
   cases segmentRoute_of_take laws run with
-  | @general host final _ _ _ _ _ start named run rows =>
+  | @general host final _ _ _ _ start named run rows =>
     obtain ⟨one, slot⟩ := onHost start
     have look : lookOf mem host net _ _ _ = _ := named decoded i row decode one slot matched
     simp only [SlotSome, ← rows]
@@ -180,7 +180,7 @@ theorem row_taken (laws : TcpStorageLaws mem)
     | kept again seg _ found =>
       cases Library.ok_inj (decode.symm.trans again)
       exact row_found laws seg slot other (look ▸ found)
-  | @predicted host final j _ _ _ _ _ _ _ _ _ _ _ start named words run rows =>
+  | @predicted host final j _ _ _ _ _ _ _ _ _ _ start named words run rows =>
     obtain ⟨one, slot⟩ := onHost start
     obtain rfl := Option.some.inj (Library.ok_inj (named decoded i row decode one slot matched))
     obtain ⟨next, left, -⟩ := ((RowsKept.refl host).of_take_predicted (laws := laws) run).forth _ row slot

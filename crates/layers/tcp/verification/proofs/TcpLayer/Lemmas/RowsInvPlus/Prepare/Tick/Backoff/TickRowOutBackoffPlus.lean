@@ -266,6 +266,7 @@ def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) ∧
   SlotSome mem s' i row ∧
+  row.state = r.state ∧
   TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ suffix) h ∧
   (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val suffix ∧
   (∀ e ∈ suffix, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
@@ -849,7 +850,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (fun _ => .of_timeout backoffRun.effects (kept .sendUna (by decide)) (kept .sendIss (by decide))
           (kept .sendMax (by decide)) state branch.outstanding (rows.1.syn_una_iss_sync i r present four).1)
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
-    containsAfter, ?_, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
+    containsAfter, ?_, state, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step
   · simpa only [installedEq] using framed.1
   · rw [installedEq]; exact TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl

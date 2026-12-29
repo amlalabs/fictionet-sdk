@@ -101,7 +101,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveNonProcessStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.Host.TickEnds
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -223,10 +222,11 @@ theorem arrive_openData_plus
     (hslot : SlotSome mem s slot row)
     (hopen : IsOpenDataState row.state)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) ∨
       TickEnds mem row (effNow s now) ∧
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+        TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now
+          (.Upward (.Transport proto dg)) := by
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   by_cases hq : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true
   · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=

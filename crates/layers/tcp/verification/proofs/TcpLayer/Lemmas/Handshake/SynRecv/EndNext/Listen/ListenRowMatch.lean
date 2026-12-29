@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ListenAgain
 import TcpLayer.Lemmas.OurSynsWs
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -87,27 +88,7 @@ theorem ttlNow_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l :
 
 /-- The row `arrive.Conn.listen_again` makes (`listen_again_spec`). -/
 def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : conn.Conn Bf Rn :=
-  { row with
-    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-    early := { row.early with len := 0#usize, dropped := 0#u64 },
-    reopen := rs,
-    recovery_exit := none,
-    flight := TcpEffect.flightCleared row.flight,
-    incarnation := { row.incarnation with
-      state := conn.State.Listen,
-      ended := none,
-      ack_owed := false,
-      keep_alive_owed := conn.KeepAlive.No,
-      cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
-      timers := conn.Timers.NONE,
-      send := { row.send with fin := conn.Fin.None },
-      retrans := { row.retrans with first_handoff := .None },
-      recv := { row.recv with fin := false },
-      keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR,
-      tw_at_far := false,
-      challenge := { row.challenge with count := 0#u32 } } }
+  { TcpEffect.listenAgainRow row with reopen := rs }
 
 /-- What the next log carries, entry by entry, when it goes back to LISTEN. -/
 private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}

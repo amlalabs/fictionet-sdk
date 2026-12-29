@@ -76,6 +76,6 @@ theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bou
     obtain rfl := Library.ok_inj listen
     refine ⟨(fun _ h => by simp at h), (fun _ => ?_)⟩
     have kept := refresh_cold_mask_same_waiter refresh
-    exact congrArg (fun w : Nat × U128 × Bool => (generation.val, w.2)) kept
+    exact congrArg (fun w : Nat × U128 × Bool => (generation.val, 0#u128, w.2.2)) kept
 
 end TcpEffect

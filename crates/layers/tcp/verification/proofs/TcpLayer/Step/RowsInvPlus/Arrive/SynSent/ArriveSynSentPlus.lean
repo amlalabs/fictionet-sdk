@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSent.WaitReceipt
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RfcFormTcpReading
@@ -197,7 +198,7 @@ theorem arrive_synSent_due_sent_plus_obl
     (hdue : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, _, _, _, _, _, _, _, _⟩ := arrive_transport_setup mem proto dg h
@@ -225,7 +226,6 @@ theorem arrive_synSent_due_sent_plus_obl
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now; rw [hstep_s] at hs1; exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
@@ -284,14 +284,17 @@ theorem arrive_synSent_due_sent_plus_obl
   have hfour_s : HasFourTuple row.state := by rw [hss]; trivial
   cases outcome with
   | closed _ hcl =>
+    refine TcpLayerTopJoin.synSent_waits_redispatch hslot_after hcl (hframe.count.trans hrowsSame0.1)
+      (fun j other => (hframe.other j other).trans (hrowsSame0.2 j)) ?_
     exact finish_synSent_due_closed_plus (v6ev := v6ev) rel (prepare now H) haddr hnet hbytes hdec hsg
       hsy ceRead hign hign_sg hunicast
       (fun noRst => synSent_sent_controlOnly (proto := proto) rel hslot hss hsent
         haddr hnet hbytes hdec hsg hfind noRst) hfour_s
-      (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0RowsPlus.1
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hPlus_after hAt hOT hpublic
   | synSent _ hss1 hnowEq hsent1 hends hnotWake hnotFar =>
+    refine TcpLayerTopJoin.synSent_waits_retained H haddr hnet hbytes hdec hunicast hfind hslot hss
+      (TcpLayerTopJoin.tick_run_of_slots laws hslot_s0 hslot_after htick) hss1 ?_
     have hfour_ss1 : HasFourTuple current.state := by rw [hss1]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_ss1
       hends hfind_s0
@@ -402,7 +405,7 @@ theorem arrive_synSent_plus
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   classical
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
@@ -410,7 +413,9 @@ theorem arrive_synSent_plus
     · exact arrive_synSent_due_sent_plus_obl (v6ev := v6ev) H prepare
         addresses network datagram decode unicast
         syns admitted find selected state sent due
-    · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
+    · obtain ⟨_, tick, kept⟩ := TcpLayerTopJoin.synSent_quiet_tick H selected state due
+      refine TcpLayerTopJoin.synSent_waits_retained H addresses network datagram decode unicast find selected state tick kept ?_
+      obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
       have tuple : HasFourTuple row.state := by rw [state]; trivial
       have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
       have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max

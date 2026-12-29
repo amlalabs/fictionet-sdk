@@ -150,6 +150,35 @@ theorem arrive_open_with_waiter {row next : conn.Conn B E}
       exact Keeps.of_same rfl rfl rfl id (fun _ => id)
         (received_of_recv rfl (by dsimp only [crossingSettled]; split <;> rfl))
 
+/-- An arrival on a SYN-RECEIVED row clears its lookup only when the handshake ends. -/
+theorem arrive_open_with_syn_received_marker {row next : conn.Conn B E}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {bytes : Slice U8} {ce twOffers : Bool} {reply : arrive.Reply}
+    (run : arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers = ok (reply, next))
+    (opening : row.incarnation.state = .SynReceived) : next.incarnation.wait_v6 = row.incarnation.wait_v6 ∨
+      next.incarnation.state = .Listen ∨ next.incarnation.state = .Closed := by
+  have pathMarker {mid : conn.Conn B E}
+      (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply mid) :
+      mid.incarnation.wait_v6 = row.incarnation.wait_v6 ∨ mid.incarnation.state = .Listen ∨ mid.incarnation.state = .Closed := by
+    cases path with
+    | options _ general => exact arrive_open_general_with_syn_received_marker general opening
+    | plain _ arrive =>
+      have notEstablished : row.incarnation.state ≠ .Established := by rw [opening]; nofun
+      rw [arrive_open_eq_general_of_not_established iR iM eR eM row seg bytes notEstablished,
+        arrive_open_general_eq] at arrive
+      exact arrive_open_general_with_syn_received_marker arrive opening
+  cases (arrive_open_with_effect iR iM eR eM row decoded seg bytes ce twOffers reply next).mp run with
+  | discarded => exact .inl rfl
+  | opened _ _ _ path => exact pathMarker path
+  | crossed _ _ _ path cross =>
+    have marker := pathMarker path
+    cases (crossing_syn_ack_effect iR iM eR eM _ _ _).mp cross with
+    | kept => exact marker
+    | settled _ _ _ _ refresh =>
+      have same := congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+      have state := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ refresh).2.1
+      exact marker.imp (same.trans ·) (fun ended => ended.imp (state.trans ·) (state.trans ·))
+
 #print axioms arrive_open_with_waiter
 
 end TcpEffect

@@ -67,7 +67,10 @@ theorem heldFuturePlus :
     (Or.inl guard.1.1.wake_due) step (probe.state.imp (·.trans state) id) ⟨_, rel', atNow', own_of_timerMade own'⟩ tick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row1 back mutable step] at tick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
-  exact ⟨out, _, rel', atNow', own', cs'', reads'', rows'', nb'', due'', fun n other => (off' n
+  have current := TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate
+    (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) mutable) present
+  exact ⟨out, _, .of_stayed current (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four)
+    (probe.state.imp (·.trans state) id), rel', atNow', own', cs'', reads'', rows'', nb'', due'', fun n other => (off' n
     (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other)).trans (off n other), timed'⟩
 
 end TcpLayerTopRowsInvPlusPrepare

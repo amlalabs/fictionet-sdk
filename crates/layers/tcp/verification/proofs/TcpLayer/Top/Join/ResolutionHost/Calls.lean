@@ -186,6 +186,7 @@ theorem RowsRel.of_host_close (laws : TcpStorageLaws mem) (all : ∀ row, R row 
 /-- An ABORT first moves the row to the clock, and one at the end of its TIME-WAIT past it. One that is taken had its name. -/
 theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row row)
     (one : ∀ {old row : conn.Conn Bf Rn} {answer}, TcpEffect.Keeps row old →
+      (row.incarnation.state ≠ .Closed → row.incarnation.wait_v6 = old.incarnation.wait_v6) →
       user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok answer → R old answer.2)
@@ -204,15 +205,21 @@ theorem RowsRel.of_host_abort (laws : TcpStorageLaws mem) (all : ∀ row, R row 
     obtain ⟨_, named, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨due, readDue, run⟩ := Library.bind_ok_inv run
       obtain ⟨row1, ticked, run⟩ := Library.bind_ok_inv run
-      have first : TcpEffect.Keeps row1 row := by
-        split at ticked
-        · exact (TcpEffect.tick_waiter ticked).trans (.refl _)
-        · obtain rfl := Library.ok_inj ticked
-          keeps_row
+      have first : TcpEffect.Keeps row1 row ∧
+          (row1.incarnation.state ≠ .Closed → row1.incarnation.wait_v6 = row.incarnation.wait_v6) := by
+        cases due with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at ticked
+          obtain rfl := Library.ok_inj ticked
+          exact ⟨by keeps_row, fun _ => rfl⟩
+        | true =>
+          simp only [↓reduceIte] at ticked
+          exact ⟨(TcpEffect.tick_waiter ticked).trans (.refl _),
+            fun live => (live (TcpEffect.due_time_wait_tick_closed readDue ticked)).elim⟩
       obtain ⟨⟨res, c⟩, aborted, run⟩ := Library.bind_ok_inv run
-      have kept := one first aborted
+      have kept := one first.1 first.2 aborted
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases res with
@@ -299,13 +306,57 @@ theorem rowsKept_host_abort (laws : TcpStorageLaws mem) (run : Tcp.host_abort me
         old.generation = nm.generation) ∧ ∀ row, SlotSome mem s' nm.row row →
       row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize) :=
   RowsRel.of_host_abort laws .refl
-    (fun first aborted => .of_waiter ((TcpEffect.abort_keeps_waiter aborted).trans first)) run
+    (fun first _ aborted => .of_waiter ((TcpEffect.abort_keeps_waiter aborted).trans first)) run
 
 theorem rowsKept_host_set (laws : TcpStorageLaws mem) {setting : fictionet_interface_streams.tcp.TcpSetting}
     (run : Tcp.host_set mem s now nm setting = ok (x, s')) : RowsKept mem s s' :=
   .of_host_set laws .refl (fun _ _ applied =>
     have kept := TcpEffect.apply_setting_keeps_waiter applied
     ⟨.of_waiter kept, .of_waiter kept⟩) run
+
+theorem send_room_markers (laws : TcpStorageLaws mem) {room : Option (Slice U8 × Slice U8)}
+    {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
+    (run : stream.Tcp.send_room mem s nm = ok (room, back)) (written : Option (Slice U8 × Slice U8)) :
+    StableWaiters mem s (back written) :=
+  (RowsRel.of_send_room laws run written).mono fun _ _ _ ⟨_, _, same⟩ => by
+    subst same
+    rfl
+
+theorem host_send_markers (laws : TcpStorageLaws mem) {count : Usize} {urgent : Bool}
+    (run : Tcp.host_send mem s now nm count urgent = ok (x, s')) : StableWaiters mem s s' := by
+  refine RowsRel.of_host_send (now := now) (nm := nm) (x := x) (count := count) (urgent := urgent)
+    (R := fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+    laws (fun _ => rfl) ?_ run
+  intro old at_ answer _ sent _
+  exact TcpEffect.send_written_urgent_marker (row := { old with now := at_ }) (answer := answer) sent
+
+theorem host_receive_markers (laws : TcpStorageLaws mem) {count : Usize}
+    (run : Tcp.host_receive mem s now nm count = ok (x, s')) : CallWaitersKept mem s s' := by
+  apply StableWaiters.call
+  refine RowsRel.of_host_receive (now := now) (nm := nm) (x := x) (count := count)
+    (R := fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+    laws (fun _ _ => rfl) ?_ (fun _ => rfl) run
+  intro old row at_ taken _ _ consumed
+  exact TcpEffect.consume_marker (row := { old with now := at_ }) (out := row) (count := taken) consumed
+
+theorem host_close_markers (laws : TcpStorageLaws mem)
+    (run : Tcp.host_close mem s now nm = ok (x, s')) : CallWaitersKept mem s s' :=
+  .of_live_rows (.of_host_close laws (fun _ _ => rfl) (fun _ closed => (TcpEffect.close_waiter_frame closed).2) run)
+
+theorem host_abort_markers (laws : TcpStorageLaws mem)
+    (run : Tcp.host_abort mem s now nm = ok (x, s')) : CallWaitersKept mem s s' :=
+  .of_live_rows ((RowsRel.of_host_abort laws (R := fun old row =>
+    row.incarnation.state ≠ .Closed → row.incarnation.wait_v6 = old.incarnation.wait_v6)
+    (fun _ _ => rfl) (fun _ first aborted live =>
+      (TcpEffect.abort_marker aborted live).trans
+        (first (fun closed => live ((TcpEffect.abort_keeps_waiter aborted).closed closed)))) run).1)
+
+theorem host_set_markers (laws : TcpStorageLaws mem) {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (run : Tcp.host_set mem s now nm setting = ok (x, s')) : CallWaitersKept mem s s' :=
+  (show StableWaiters mem s s' from .of_host_set laws (fun _ => rfl)
+    (fun _ _ applied =>
+      have marker := TcpEffect.apply_setting_marker applied
+      ⟨marker, marker⟩) run).call
 
 end walks
 

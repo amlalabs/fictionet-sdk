@@ -180,7 +180,14 @@ theorem arrive_synSent_synAck_bare_records_of
       R { r with now := t } inc)
     (facts : SynSentFactsAt mem laws config key cookieKey deviceMtu R) (react : SynAckBareReact deviceMtu mem laws config key cookieKey R) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
-  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
+  refine TcpLayerTopArriveOver.ArriveOblOver.mono
+    (Rel := fun next after crossed =>
+      (TcpTopRel mem laws config key cookieKey deviceMtu next after crossed ∧
+        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs next after) ∧ True)
+    (fun _ _ _ kept => kept.1) ?_
+  apply TcpLayerTopArriveOver.TakenOver.over
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_frame
+    (Frame := fun _ => True) (fun _ _ => trivial) (fun _ _ _ _ => trivial) rel reads0
     rows0 notBefore0 due0 target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row rel target
       (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
       (fun e => nomatch state.symm.trans e) quiet
@@ -792,7 +799,7 @@ theorem arrive_synSent_synAck_bare_records_of
           rw [heq] at low
           omega))
   rw [clock] at atTime onTime
-  exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
+  exact ⟨at_, afterHost, _, take, related, atTime, onTime, records, trivial⟩
 
 #print axioms arrive_synSent_synAck_bare_records_of
 

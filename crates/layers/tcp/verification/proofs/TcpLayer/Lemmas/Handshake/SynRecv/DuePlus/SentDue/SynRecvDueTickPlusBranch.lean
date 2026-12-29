@@ -168,7 +168,10 @@ theorem synRecv_due_tick_plus_branch
         (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row eff →
         current.state = .Closed ∨
-        (current.state = .Listen ∧ TcpLayerReturnsToListen.returnsToListen row = true)) := by
+        (current.state = .Listen ∧ TcpLayerReturnsToListen.returnsToListen row = true ∧
+          current.generation = row.generation ∧
+          ∃ tag, CallsEv.host (.conn (slotRecordId slot row) tag) ∈ events ∧
+            tag.ev = .entry (.wire (.closed eff.val .toListenTimeout)))) := by
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -214,11 +217,11 @@ theorem synRecv_due_tick_plus_branch
             hRowsPlus hslot hft houtstanding
         by_cases hpassive : TcpLayerReturnsToListen.returnsToListen row = true
         · -- Branch 2: R2 passive return to LISTEN (keeps `.Listen` or closes on conflict).
-          obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
+          obtain ⟨out, events, kept, atNow, _, logged, cs', reads', rows', nb', due', off, onTime'⟩ :=
             TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
               hRel hR hRows hNB hDue rfl hslot ⟨hretDue, hpassive⟩ hsynRetry htick
           obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
-          obtain ⟨_, _, _, _, _, hends, hstCases, cur', hslot', _, hkeep, _, _⟩ :=
+          obtain ⟨_, _, _, _, generation, hends, hstCases, cur', hslot', _, hkeep, _, _⟩ :=
             TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing
               hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hretDue, hpassive⟩
               hsynRetry htick
@@ -274,7 +277,8 @@ theorem synRecv_due_tick_plus_branch
               .listen cur hlis hnowEq hwakeFar hportEq hboundEq
                 ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hpassive).1
                 (by rw [hcurEq, hr1eq, hrow']; exact hfromTw),
-              fun _ => Or.inr ⟨hlis, hpassive⟩⟩
+              fun _ => .inr ⟨hlis, hpassive, (congrArg (·.generation) hcurEq).trans generation,
+                logged.symm ▸ TcpLayerTopTimersTickReturnListenStep.retListenEvs_timeout slot row s0.clock _⟩⟩
         · -- Branch 3: R2 active abort (`closed = true`).
           have hnsr : ¬ (row.state = .SynReceived ∧
               TcpLayerReturnsToListen.returnsToListen row = true) := by

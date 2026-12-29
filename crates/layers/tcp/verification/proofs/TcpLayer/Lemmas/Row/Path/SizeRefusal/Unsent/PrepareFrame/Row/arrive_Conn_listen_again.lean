@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Read
-import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+import TcpLayer.Effect.Arrive.ListenAgain
 
 /-! # `arrive.Conn.listen_again` keeps the path MSS
 
@@ -20,8 +20,7 @@ theorem arrive_Conn_listen_again_pf {B E : Type} (iR : core.convert.AsRef B (Sli
     (pm : U64) (self : conn.Conn B E)  :
     arrive.Conn.listen_again iR iM eR eM (setPath pm self) =
       setPath pm <$> arrive.Conn.listen_again iR iM eR eM self := by
-  unfold arrive.Conn.listen_again
-  repeat frame_sim pm
+  rw [TcpEffect.listen_again_eq, TcpEffect.listen_again_eq, map_ok']
 
 theorem arrive_Conn_listen_again_sm {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}

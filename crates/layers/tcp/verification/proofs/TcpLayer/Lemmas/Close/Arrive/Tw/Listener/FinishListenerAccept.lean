@@ -147,7 +147,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
-  · obtain ⟨r, final, suffix, run, related, atTime, onTime, records⟩ :=
+  · obtain ⟨r, final, suffix, run, related, atTime, onTime, records, _⟩ :=
       TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) seat addresses network data syns
         decode segment admitted unicast advance (.moved find tick next) slot listens
         (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) clockAfter prior
@@ -441,7 +441,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) := by
   by_cases hmap : TcpEffect.mappedOf net = true
-  · obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+  · obtain ⟨final, suffix, run, related, atTime, onTime, records, _⟩ :=
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout now clock proto dg addresses network
         data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin
         hmap (.inl room) clockAfter prior reads rows notBefore due
@@ -779,13 +779,13 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) := by
   by_cases hmap : TcpEffect.mappedOf net = true
-  · obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+  · obtain ⟨final, suffix, run, related, atTime, onTime, records, _⟩ :=
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout now clock proto dg addresses network
         data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin
         hmap (.inr usable) clockAfter prior reads rows notBefore due
     exact ⟨final, suffix, publicRun _ final run, related, atTime, onTime, records⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
-  obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+  obtain ⟨final, suffix, run, related, atTime, onTime, records, _⟩ :=
     TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) now clock proto dg unmapped
       addresses network
       data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin

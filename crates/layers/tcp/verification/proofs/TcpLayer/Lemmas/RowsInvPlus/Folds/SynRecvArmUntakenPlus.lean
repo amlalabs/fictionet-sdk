@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -131,6 +132,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerArrive (ok_inj)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive
 open TcpLayerTopHandshakeSynRecvArmOtherUntaken
+open TcpLayerTopRowsInvPlusArriveSynRecv (QuietArrive clears_waits_of_write)
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -215,9 +217,14 @@ theorem synRecv_arm_untaken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+  have base := arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     synRecv_arm_untaken_records F H.toRel hslot hsr hprep hfull hwould hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr reads rows notBefore due
+  obtain ⟨present, echo, marks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+  obtain ⟨_, take, observed⟩ := (F.take_spec hsr true present echo marks (fun _ => hwould)).1 ⟨hfull, rfl⟩
+  exact QuietArrive.of_run base (htake_arr _ _ take) fun _ =>
+    clears_waits_of_write hslot ((observed.2.2 at_).trans F.at2)
+      (fun j ne => (observed.2.2 j).trans (F.other2 j ne)) (fun _ => rfl)
 
 end
 

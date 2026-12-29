@@ -90,7 +90,7 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
   case Close =>
     exact .of_host_close laws .refl
       (fun later closed => ((SameSend.resting { kept := .of_clock later }).trans (.of_close closed)).called) run
-  case Abort => exact (RowsRel.of_host_abort laws .refl (fun _ aborted => (Resting.of_abort aborted).called) run).1
+  case Abort => exact (RowsRel.of_host_abort laws .refl (fun _ _ aborted => (Resting.of_abort aborted).called) run).1
   case Set => exact .of_host_set laws .refl (fun offset later applied => setting_kept offset later applied) run
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

@@ -56,17 +56,28 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
 passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
 witness, whose every reached state is a records step from it. -/
+theorem arrive_icmp_receipt {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun next log crossings => TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
+        TcpLayerTopJoin.ClearsWaits mem s next (log.drop l.length)) s l h now (.Upward (.Error p e)) := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := carried.witness_records
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono
+    (fun _ _ _ hr => ⟨TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2.1 records, hr.2.2⟩)
+    (arrive_icmp_records now p e carried.toRel reads rows notBefore due records)
+
 theorem arrive_icmp_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Error p e)) := by
-  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := carried.witness_records
-  exact TcpLayerTopArriveOver.ArriveOblOver.mono
-    (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)
-    (arrive_icmp_records now p e carried.toRel reads rows notBefore due records)
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Error p e)) :=
+  TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ step => step.1) (arrive_icmp_receipt now p e carried)
 
+#print axioms arrive_icmp_receipt
 #print axioms arrive_icmp_plus
 
 end TcpLayerTopHandshakeArriveIcmpEnd

@@ -284,7 +284,8 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (plain : TcpLayerTopTimersTickCalm.TickPlain row now)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+    ∃ es, TcpLayerTopTimersTickRelOut.TickReturnLogged mem s' at_ (slotRecordId at_ row) now es ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       ∃ cs',
@@ -332,7 +333,10 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (probe.state.imp (·.trans state) id) ⟨_, rel', atNow, own_of_timerMade own⟩ tick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back read ticked] at tick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
-  exact ⟨result, _, rel', atNow, own, cs', reads', rows', notBefore', due', fun n other => off n
+  have current := TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate
+    (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) read) slot
+  exact ⟨result, _, .of_stayed current (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four)
+    (probe.state.imp (·.trans state) id), rel', atNow, own, cs', reads', rows', notBefore', due', fun n other => off n
     (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other), timed, probed.owedState⟩
 
 /-- A due tick that logs nothing (`TickCalm`), with the row records. -/

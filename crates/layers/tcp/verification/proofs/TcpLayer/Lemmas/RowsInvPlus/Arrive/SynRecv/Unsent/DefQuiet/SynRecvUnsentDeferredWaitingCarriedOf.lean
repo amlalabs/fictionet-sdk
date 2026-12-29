@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietTick
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
@@ -116,11 +117,11 @@ open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus synRecv_connRst_step_plus)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits QuietArrive WaitMarkedRows quiet_arrive_after_tick
+  clears_waits_of_write synRecv_connRst_step_plus)
 open TcpLayerTopRowsInvPlusArriveSynRecvArms
 open TcpLayerTopRowsInvPlusArrive (tcpTopRel_of_owed_view_eq_with arriveOblRecords_of_rowBump)
-open TcpLayerTopRowsInvPlusArriveSynSent (arriveOblPlus_of_open_tick_taken
-  arriveOblPlus_of_open_tick_owed_pos)
+open TcpLayerTopRowsInvPlusArriveSynSent (public_take_of_open_tick)
 open TcpLayerTopHandshakeSynRecvDuePlus
 open TcpLayerTopHandshakeSynRecvDue
 open TcpLayerTopCloseArriveCommon
@@ -217,7 +218,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   rw [← hack0] at hopen
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -362,7 +363,9 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4,
+    clears_waits_of_write (next := c1') hslot ((hobsT.2.2 at_).trans (by rw [h4rows]; exact F.back_at c1'))
+      (fun j ne => (hobsT.2.2 j).trans (by rw [h4rows]; exact F.back_other c1' j ne)) (fun _ => rfl)⟩
 
 /-! ## The dispatch -/
 
@@ -441,11 +444,11 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) ∨
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
-       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))) := by
+       QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))) := by
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
@@ -497,14 +500,15 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hnet_pair htake_arr wr hrw hnot uenv hopen hrecv hcold hm0)
   | toListenPassive hnone hrecv hpassive hrow =>
     subst hnone
-    obtain ⟨final, es, run, rel', at', on', step⟩ :=
+    obtain ⟨final, es, run, rel', at', on', step, cleared⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRowsPlus.1 hNB hDue
         hslot hsr (unsent.trans (Nat.le_succ _))
         hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
         (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
         (hrecvAll hrecv) (by exact hrow)
-    exact Or.inl ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
+    exact Or.inl ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on',
+      cleared⟩
   | replyRst0 hreply hrecv hrow hack hrst0 hack0 =>
     subst hreply
     subst hrow
@@ -564,11 +568,11 @@ theorem synRecv_unsent_quiet_selected_plus
     SlotSome mem s slot row → row.state = .SynReceived →
     (row.send.max.val ≤ row.send.iss.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) →
-    (TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) ∨
+    (TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
-       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))) := by
+       QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
@@ -746,7 +750,7 @@ theorem unsent_quiet_tick_carried
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         condition row) →
       TcpEffect.V6Device net deviceMtu →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, hwake, conditionRow⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
@@ -873,15 +877,20 @@ theorem unsent_quiet_tick_carried
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
   have afterPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ (clockEvents ++ events)) h := by
     simpa only [List.append_assoc] using afterInv
-  rcases quietArrival with taken | ⟨positive, notReset, ack, offered⟩
-  · exact arriveOblPlus_of_open_tick_taken hs0_clk clockAfter heff_clk
-      haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
-      hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
+  have marker := (WaitMarkedRows.of_reads hrowsSame0.1 hrowsSame0.2).trans
+    (WaitMarkedRows.of_handshake_tick laws tick selected state)
+  have clockSuffix : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
+      (l ++ (clockEvents ++ events)) (effNow s now) = (effNow s now).val := by
+    unfold Rfc.clock
+    rw [← afterPlus.toRel.clock_inv.clock_eq, clockAfter]
+    clock_max
+  have finish := quiet_arrive_after_tick (laws := laws) (h := h) heff_clk clockSuffix atAll onTimeAll marker
+    (fun _ run => public_take_of_open_tick afterPlus.toRel hs0_clk clockAfter haddr hnet hunicast hbytes hdec
+      hsg hsy ceRead hign_sg hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
       (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
-      (fun far => by rw [noFar] at far; cases far.2) rowClock afterPlus atAll onTimeAll hpublic (by
-        obtain ⟨final, suffix, arrived, plus, atNow, onTime⟩ := taken
-        exact ⟨final, suffix, arrived, by simpa only [List.append_assoc, answer] using plus,
-          by simpa only [List.append_assoc] using atNow, by simpa only [List.append_assoc] using onTime⟩)
+      (fun far => by rw [noFar] at far; cases far.2) rowClock hpublic run)
+  rcases quietArrival with taken | ⟨positive, notReset, ack, offered⟩
+  · exact finish (.inl (by simpa only [List.append_assoc] using taken))
   · obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := id out
     have owed : 0 < s.owed_len.val := by
       rwa [frame.owed_len.trans hs0_owed_len] at positive
@@ -893,12 +902,7 @@ theorem unsent_quiet_tick_carried
       rw [← TcpLayerHas.has_eq, TcpLayerArrive.has_rst, hsg_fl, notReset]
     have control := synRecv_controlOnly_of_sent_or_ack (proto := proto) rel hslot hsr
       haddr hnet hbytes hdec hsg hfind (Or.inr nativeAck) nativeNotReset
-    exact arriveOblPlus_of_open_tick_owed_pos owed prepare control hs0_clk clockAfter heff_clk
-      haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
-      hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
-      (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
-      (fun far => by rw [noFar] at far; cases far.2) rowClock afterPlus atAll onTimeAll hpublic
-      (by simpa only [List.append_assoc] using offered)
+    exact finish (.inr ⟨by simpa only [List.append_assoc] using offered, prepare owed, control⟩)
 
 /-- **Route 5** (unsent, deferred retry below R2): the tick, then the carried arrival. -/
 theorem synRecv_unsent_deferred_waiting_carried_of
@@ -935,7 +939,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val)) →
       TcpEffect.V6Device net deviceMtu →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine unsent_quiet_tick_carried H prepare prepareTotal _ ?_

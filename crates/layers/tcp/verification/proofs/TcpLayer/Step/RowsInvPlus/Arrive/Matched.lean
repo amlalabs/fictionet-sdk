@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
-import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Listen.UndecodedRoute
@@ -54,7 +54,7 @@ open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshake
 open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeDiscardedHelpers
 open TcpLayerTopRowsInvPlus TcpLayerTopArriveOver
-open TcpLayerTopRowsInvPlusArrive
+open TcpLayerTopRowsInvPlusArrive TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -100,8 +100,10 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
     TakenOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now (.Upward (.Transport proto dg)) := by
+      (fun next after crossed =>
+        (TcpTopRel mem laws config key cookieKey deviceMtu next after crossed ∧
+          RecordsStep mem laws config key cookieKey deviceMtu s cs next after) ∧
+        RetiresWaits mem s next (after.drop l.length)) s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
@@ -127,7 +129,9 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     have rowsEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_out.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := same.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     exact ⟨s_out, [.host he], finish .Dropped s_out took,
-      ⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩, atNow, onTime⟩
+      ⟨⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩,
+        RetiresWaits.of_stable (.of_reads (fun _ _ => rfl) count (fun i => .inl (rowsEq i)))⟩,
+      atNow, onTime⟩
   · subst out
     let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
     obtain ⟨count2, rows2⟩ := laws.rows.2.1 s.rows at_ row back rowMut row2
@@ -146,14 +150,23 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       at_ row r_buf early0 bufLen bufStart bufLive bufBytes
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count2 other atRow slot rel1 reads1 rows1
       notBefore1 due1
+    have stable :
+        RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6)
+          s { s1 with rows := back (some row2) } := by
+      refine RowsRel.of_reads (fun _ _ => rfl) count2 fun i => ?_
+      by_cases selected : i = at_
+      · subst i
+        obtain ⟨_, _, _, read⟩ := slot
+        exact .inr ⟨row, row2, read, atRow, rfl⟩
+      · exact .inl (other i selected)
     exact ⟨{ s1 with rows := back (some row2) }, [.host he], finish .Dropped _ took,
-      ⟨rel', ⟨cs, reads1, rows', notBefore', due',
+      ⟨⟨rel', ⟨cs, reads1, rows', notBefore', due',
         fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow bufLive
           (fun k lt => by
             unfold ringByteAt
             dsimp only
             rw [bufStart, bufLen, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-              bufBytes k lt])⟩⟩,
+              bufBytes k lt])⟩⟩, (ClearsWaits.of_stable stable).toRetiresWaits⟩,
       atNow, onTime⟩
 
 /-- **A unicast segment that does not decode, carried.** The type of
@@ -181,8 +194,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
-      (.Upward (.Transport proto dg)) := by
+    TakenWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   -- The segment does not decode, so every route of `take_with_mtu` answers what
   -- `take_with_ce` answers (`take_with_mtu_of_take_with_ce_undecoded`).
   have finishCe : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
@@ -201,15 +213,20 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       rw [TcpLayerTakeWithCe.take_with_ce_eq]
       simp only [↓reduceIte]
       exact TcpLayerTakeGeneral.of_run mem (.dropped clock decode)
-    exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H
-      effVal hostTime (finishCe .Dropped { s with clock := eff } took) inputBytes localAddress pairNet
-      below wire
+    have arrived := finishCe .Dropped { s with clock := eff } took
+    obtain ⟨final, events, run, kept, atTime, onTime⟩ :=
+      arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H
+        effVal hostTime arrived inputBytes localAddress pairNet below wire
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (run.symm.trans arrived))
+    exact ⟨_, events, arrived,
+      ⟨kept, RetiresWaits.of_stable (.of_rows (fun _ _ => rfl) rfl)⟩, atTime, onTime⟩
   | false =>
-    exact .plus H fun _ reads rows notBefore due =>
-      arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy input decErr
-        H.toRel hostTime decode inputBytes localAddress pairNet below wire
-        (fun r s' took => finishCe r s' (by rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using took))
-        reads rows notBefore due
+    obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+    refine (arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy input decErr
+      H.toRel hostTime decode inputBytes localAddress pairNet below wire
+      (fun r s' took => finishCe r s' (by rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using took))
+      reads rows notBefore due).mono ?_
+    exact fun _ _ _ kept => ⟨TcpTopInvPlus.of_step kept.1.1 kept.1.2 records, kept.2⟩
 
 end
 

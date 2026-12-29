@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -66,7 +67,7 @@ open TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus synRecv_nonProcess_step_plus
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits clears_waits_of_write waitedRow_marker synRecv_nonProcess_step_plus
   nonProcExtra_of_unsent_run synRecv_reset_step_plus synRecv_connRst_step_plus)
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvClassifyEnv
@@ -178,7 +179,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -238,7 +239,9 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT,
+    clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at _))
+      (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne)) (waitedRow_marker (fun _ => rfl))⟩
 
 /-! ## An <RST> that resets the actively opened unsent row -/
 
@@ -290,7 +293,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
@@ -329,7 +332,9 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [uenv.rcv] at read; cases read; rfl)
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT,
+    clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at _))
+      (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne)) (waitedRow_marker (fun live => (live rfl).elim))⟩
 
 /-! ## An <RST> that resets the actively opened sent row -/
 
@@ -383,7 +388,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
@@ -424,7 +429,9 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [env.rcv] at read; cases read; rfl)
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT,
+    clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at _))
+      (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne)) (waitedRow_marker (fun live => (live rfl).elim))⟩
 
 set_option linter.unusedSimpArgs false in
 /-- **Carried replyRst on a sent row**: `arrive_replyRst_synRecv_arm` through
@@ -486,7 +493,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : crossingSynAck inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none) = false) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hrel.clock_inv
@@ -656,7 +663,9 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4,
+    clears_waits_of_write (next := c1') hslot ((hobsT.2.2 at_).trans (by rw [h4rows]; exact F.back_at c1'))
+      (fun j ne => (hobsT.2.2 j).trans (by rw [h4rows]; exact F.back_other c1' j ne)) (fun _ => rfl)⟩
 
 #print axioms unsent_arm_nonProc_taken_plus
 #print axioms synRecv_arm_replyRst_taken_plus

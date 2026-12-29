@@ -9,6 +9,9 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Conn.V6Arrival
 
+import TcpLayer.Effect.Arrive.HandshakeWaiter
+import TcpLayer.Effect.Tcp.PlanRowWaiter
+
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -85,6 +88,9 @@ theorem public_handoff_of_selected_decoded
     (prefixAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
     (prefixRecords : RecordsInv deviceMtu laws original cs → RecordsInv deviceMtu laws stepped cs)
+    (prefixOther : ∀ j, j ≠ donor →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row original.rows j)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu original cs l h now input := by
   have unmapped : TcpEffect.mappedOf net = false := by
@@ -211,8 +217,39 @@ theorem public_handoff_of_selected_decoded
         (endsToPair accepted.ends).localSocket.address (rx.input more)) := by
     rw [receiverPair, donorPair]
     exact below
+  have marker : seated.incarnation.wait_v6 = next.incarnation.wait_v6 := by
+    have acceptedMarker := congrArg (fun w : Nat × U128 × Bool => w.2.1)
+      (TcpEffect.refresh_cold_mask_same_waiter run.listener_refresh)
+    have initMarker := congrArg (fun w : Nat × U128 × Bool => w.2.1)
+      (TcpEffect.accept_syn_with_mtu_same_waiter listenerRun.accept).1
+    calc
+      seated.incarnation.wait_v6 = accepted.incarnation.wait_v6 := TcpEffect.seat_syn_iss_marker numbered.run
+      _ = prepared.incarnation.wait_v6 := acceptedMarker
+      _ = initial.incarnation.wait_v6 := by rw [listenerRun.prepared]
+      _ = next.incarnation.wait_v6 := initMarker
+  have retired (es : List (CallsEv Msg)) : TcpLayerTopJoin.RetiresWaits mem original whole es := by
+    intro j old current early late _ liveRow changed
+    obtain ⟨_, _, _, oldRead⟩ := early
+    obtain ⟨_, _, _, currentRead⟩ := late
+    by_cases listenerRow : j = listener
+    · subst j
+      obtain ⟨_, _, _, priorRead⟩ := listenerSlot
+      rw [prefixOther listener run.distinct, oldRead] at priorRead
+      obtain rfl := Option.some.inj (Library.ok_inj priorRead)
+      rw [numbered.update.at_row] at currentRead
+      obtain rfl := Option.some.inj (Library.ok_inj currentRead)
+      exact (changed marker).elim
+    · rw [numbered.update.other j listenerRow] at currentRead
+      by_cases donorRow : j = donor
+      · subst j
+        rw [run.donor_read] at currentRead
+        obtain rfl := Option.some.inj (Library.ok_inj currentRead)
+        exact (liveRow run.donor_closed).elim
+      · rw [run.unchanged j donorRow listenerRow, prefixOther j donorRow, oldRead] at currentRead
+        obtain rfl := Option.some.inj (Library.ok_inj currentRead)
+        exact (changed rfl).elim
   exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run native numbered
-    rx more prefixTime belowRead rfl readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
+    rx more prefixTime belowRead rfl retired readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
     prefixAt prefixOnTime onTime received (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 
 /-- The original receive reached its live TIME-WAIT donor and the native
@@ -308,7 +345,7 @@ theorem public_time_wait_handoff_or_donor
     ⟨startSlot, active.live, active.latest, active.matched⟩
   have far := active.matched.tw_retransmit_clear state
   obtain ⟨ticked, stepped, clockRead, tick, atClock, live, kept, atTick, readTick, rowsTick,
-    nbTick, dueTick, recordsTick, atEvents, onTimeEvents⟩ :=
+    nbTick, dueTick, recordsTick, atEvents, onTimeEvents, otherRows⟩ :=
     TcpLayerTopCloseArriveTimeWait.live_timeWait_before_handoff now startRel reads startState startTiming
       startDue startActive state notDue notIdle far
   have donorFour : HasFourTuple row.state := by rw [state]; trivial
@@ -429,6 +466,7 @@ theorem public_time_wait_handoff_or_donor
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)
       (fun records => recordsTick (recordsInv_of_rows records sameRows.1 sameRows.2))
+      (fun j other => (otherRows j other).trans (sameRows.2 j))
 
 #print axioms public_handoff_of_selected_decoded
 #print axioms public_time_wait_handoff_or_donor

@@ -58,15 +58,15 @@ structure ReadWords (bytes : Slice U8) (w0 seqWire ackWire w3 w4 i1 i3 i4 : U32)
 variable (mem) in
 /-- How a segment comes to its row. -/
 inductive SegmentRoute (before : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (after : Tcp M Bf Rn Rw Ow) : Prop
+    (syns : Syns) (now : U64) (after : Tcp M Bf Rn Rw Ow) : Prop
   /-- By the general path. -/
-  | general {host final : Tcp M Bf Rn Rw Ow} {looked : Lookup} {ce : Bool} {now : U64} {mtu : U32} {out : Arrived}
+  | general {host final : Tcp M Bf Rn Rw Ow} {looked : Lookup} {ce : Bool} {mtu : U32} {out : Arrived}
       (start : ReadsAs mem before.rows host.rows)
       (named : NamesRow mem host net bytes fun sp dp => lookOf mem host net sp dp looked)
       (run : Tcp.take_general_looked mem host net bytes syns ce now mtu looked = ok (out, final))
       (rows : final.rows = after.rows)
   /-- By header prediction. -/
-  | predicted {host final : Tcp M Bf Rn Rw Ow} {i headerLen : Usize} {now : U64} {out : Arrived}
+  | predicted {host final : Tcp M Bf Rn Rw Ow} {i headerLen : Usize} {out : Arrived}
       {w0 seqWire ackWire w3 w4 i1 i3 i4 : U32} (start : ReadsAs mem before.rows host.rows)
       (named : NamesRow mem host net bytes fun _ _ => ok (some i))
       (words : ReadWords bytes w0 seqWire ackWire w3 w4 i1 i3 i4 headerLen)
@@ -90,12 +90,12 @@ theorem namesRow_find_for (laws : TcpStorageLaws mem) :
 private theorem of_unlooked (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
     (start : ReadsAs mem before.rows host.rows)
     (run : Tcp.take_general_looked mem host net bytes syns ce now mtu .Unlooked = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after :=
+    SegmentRoute mem before net bytes syns now after :=
   .general start (namesRow_find_for laws) run rfl
 
 private theorem of_general (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
     (run : Tcp.take_general_with_mtu mem before net bytes syns ce now mtu = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpLayerTakeGeneralLooked.general_stepped] at run
   exact of_unlooked laws (by unfold TcpLayerStepClock.stepped; split <;> exact ⟨rfl, fun _ => rfl⟩) run
 
@@ -121,7 +121,7 @@ private theorem of_declined (laws : TcpStorageLaws mem) {next : Tcp M Bf Rn Rw O
     (declined : Tcp.take_predicted mem host i bytes seqWire ackWire w3 w4 offset headerLen flags window now =
       ok (none, next))
     (run : Tcp.take_general_looked mem next net bytes syns false now 0#u32 (.Found i) = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns now after := by
   obtain ⟨-, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws.rows host i bytes
     seqWire ackWire w3 w4 offset headerLen flags window now next declined
   refine .general ⟨count.trans start.1, fun j => (reads j).trans (start.2 j)⟩ ?_ run rfl
@@ -131,7 +131,7 @@ private theorem of_declined (laws : TcpStorageLaws mem) {next : Tcp M Bf Rn Rw O
 
 private theorem of_unfiled (laws : TcpStorageLaws mem) (start : ReadsAs mem before.rows host.rows)
     (run : Tcp.take_unfiled mem host net bytes syns now = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns now after := by
   rw [TcpEffect.Tcp.take_unfiled_eq] at run
   simp only [lift, bind_ok] at run
   obtain ⟨w0, w0Run, run⟩ := Library.bind_ok_inv run
@@ -173,7 +173,7 @@ private theorem of_unfiled (laws : TcpStorageLaws mem) (start : ReadsAs mem befo
 
 private theorem of_take (laws : TcpStorageLaws mem)
     (run : Tcp.take mem before net bytes syns now = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpEffect.Tcp.take_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at run
   simp only [uncurry_apply_pair] at run
   have start : ReadsAs mem before.rows (TcpLayerStepClock.stepped before now).rows := by
@@ -209,7 +209,7 @@ private theorem of_take (laws : TcpStorageLaws mem)
 
 private theorem of_take_with_ce (laws : TcpStorageLaws mem) {ce : Bool}
     (run : Tcp.take_with_ce mem before net bytes syns ce now = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpLayerTakeWithCe.take_with_ce_eq] at run
   split at run
   · exact of_general laws run
@@ -217,7 +217,7 @@ private theorem of_take_with_ce (laws : TcpStorageLaws mem) {ce : Bool}
 
 private theorem of_take_cookie_ack (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
     (run : Tcp.take_cookie_ack mem before net bytes syns ce now mtu = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpEffect.Tcp.take_cookie_ack_eq] at run
   split at run
   · exact of_take_with_ce laws run
@@ -237,7 +237,7 @@ private theorem of_take_cookie_ack (laws : TcpStorageLaws mem) {ce : Bool} {mtu 
 /-- **Every segment that TCP takes comes to its row by one of the two ways.** -/
 theorem segmentRoute_of_take (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
     (run : Tcp.take_with_mtu mem before net bytes syns ce now mtu = ok (out, after)) :
-    SegmentRoute mem before net bytes syns after := by
+    SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpEffect.Tcp.take_with_mtu_eq] at run
   split at run
   · exact of_take_with_ce laws run

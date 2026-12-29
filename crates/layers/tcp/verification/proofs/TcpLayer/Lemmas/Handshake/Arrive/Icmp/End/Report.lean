@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -58,6 +59,36 @@ open TcpLayerScoreboard (ok_inj)
 
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_records`, `arrive_icmp_plus`) -/
 
+/-- A report keeps the record witness and accounts for a cleared wait marker. -/
+def IcmpArrivalRecords {M B E W O : Type}
+    (mem : memory.Memory M B E W O) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
+    (s : Tcp M B E W O) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
+  TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+    (fun next log crossings => TcpTopRel mem laws config key cookieKey deviceMtu next log crossings ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs next log ∧
+      TcpLayerTopJoin.ClearsWaits mem s next (log.drop l.length)) s l h now b
+
+/-- A report that always preserves markers can use the same native run as its records proof. -/
+theorem IcmpArrivalRecords.of_native {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s next : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (run : Tcp.arrive_ready mem s now b = ok (.Done, next))
+    (clears : ∀ es, TcpLayerTopJoin.ClearsWaits mem s next es)
+    (step : TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
+    IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
+  obtain ⟨answer, after, actual, hands, taken | offered⟩ := step
+  all_goals
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (actual.symm.trans run))
+  · obtain ⟨es, ⟨rel, records⟩, atTime, onTime, _, _⟩ := taken
+    exact ⟨_, _, run, hands, .inl ⟨es, ⟨rel, records, clears _⟩, atTime, onTime,
+      (fun eq => nomatch eq), (fun _ eq => nomatch eq)⟩⟩
+  · obtain ⟨done, owes, control, es, ⟨rel, records⟩, atTime, onTime⟩ := offered
+    exact ⟨_, _, run, hands, .inr ⟨done, owes, control, es, ⟨rel, records, clears _⟩, atTime, onTime⟩⟩
+
 /-- Compose the native call's clock step with the selected ICMP report step. -/
 theorem arrive_icmp_clocked_report {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
@@ -86,8 +117,8 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
             (h ++ [.below (.Upward (.Error p e))]) ∧
           r.At t es ∧ OnTime r clockedLog es t t ∧
           TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu { s with clock := eff } cs s'
-            (clockedLog ++ es)) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now
+            (clockedLog ++ es) ∧ TcpLayerTopJoin.ClearsWaits mem s s' es) :
+    IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now
       (.Upward (.Error p e)) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
@@ -99,7 +130,7 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl rel reads rows timers due
   simp only [List.append_nil, advance] at clockRel clockRows clockTimers clockDue
-  obtain ⟨es, final, atReport, onReport, records⟩ :=
+  obtain ⟨es, final, atReport, onReport, records, cleared⟩ :=
     reportStep clockRel clockReads clockRows clockTimers clockDue
   have ran : Tcp.arrive_ready mem s now (.Upward (.Error p e)) = ok (.Done, s') := by
     simp only [tcpTakes,
@@ -107,13 +138,15 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
       clock, bind_ok, uncurry_apply_pair]
     rw [report, bind_ok]
   have logs : l ++ ([.clockTick t] ++ es) = (l ++ [.clockTick t]) ++ es := by simp
-  refine ⟨.Done, s', ran, trivial, Or.inl ⟨[.clockTick t] ++ es, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨.Done, s', ran, trivial, Or.inl ⟨[.clockTick t] ++ es, ⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
   · rw [logs]
     exact final
   · obtain ⟨cs', reads', rows', timers', due', step⟩ := records
     rw [logs]
     exact ⟨cs', reads', rows', timers', due', fun hold =>
       step (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold rfl)⟩
+  · simpa only [List.drop_left] using (show TcpLayerTopJoin.ClearsWaits mem s s' ([.clockTick t] ++ es) from
+      fun i old row first last id live changed => (cleared i old row first last id live changed).of_right)
   · intro event present stamped he
     rcases List.mem_append.mp present with tick | localReport
     · exact atTick event tick stamped he

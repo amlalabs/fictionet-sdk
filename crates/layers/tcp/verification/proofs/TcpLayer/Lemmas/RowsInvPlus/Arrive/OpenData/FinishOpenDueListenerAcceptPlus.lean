@@ -102,7 +102,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveNonProcessStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
@@ -231,26 +230,31 @@ theorem finish_open_due_listener_accept_plus
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu =
         ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final)
+        TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
   by_cases hmap : TcpEffect.mappedOf net = true
-  · obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+  · obtain ⟨final, suffix, run, related, atTime, onTime, records, stable⟩ :=
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout startNow clock proto dg
         addresses network data syns decode segment admitted unicast advance find tick next slot listens
         noRst noAck synSet noFin hmap (.inr usable) clockAfter prior.toRel reads0 rows0 nb0 due0
-    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
-    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+    obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun _ _ run
+    exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
       arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
+      ⟨rowsKept, retiresWaits_of_observed_markers stable obs⟩
   · have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
-    obtain ⟨final, suffix, run, related, atTime, onTime, records⟩ :=
+    obtain ⟨final, suffix, run, related, atTime, onTime, records, stable⟩ :=
       TcpLayerListenAcceptAfterTimeout.listener_accept_run_after_timeout (v6ev := v6ev) startNow clock proto dg
         unmapped addresses network data syns decode segment admitted unicast advance find tick next slot listens
         noRst noAck synSet noFin usable clockAfter prior.toRel reads0 rows0 nb0 due0
-    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
-    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+    obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun _ _ run
+    exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
       arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
+      ⟨rowsKept, retiresWaits_of_observed_markers stable obs⟩
 
 #print axioms finish_open_due_listener_accept_plus
 

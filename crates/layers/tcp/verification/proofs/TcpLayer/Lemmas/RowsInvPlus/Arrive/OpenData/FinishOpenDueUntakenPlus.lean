@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -744,8 +745,56 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
   conv_rhs => rw [← e2]
   conv_rhs => rw [← e1]
 
+theorem keep_observed_rows {before seen actual : Tcp M Bf Rn Rw Ow} {f : TcpLayerTopInv.FlowTable}
+    (kept : TcpLayerTopJoin.RowsKept mem before seen)
+    (obs : TcpObsEq mem { actual with flows := f } seen) : TcpLayerTopJoin.RowsKept mem before actual :=
+  kept.trans (.of_reads obs.2.1 fun j => .inl (obs.2.2 j))
+
+theorem retiresWaits_of_observed_markers
+    {before seen actual : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {f : TcpLayerTopInv.FlowTable}
+    (stable : TcpLayerTopJoin.RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      before seen)
+    (obs : TcpObsEq mem { actual with flows := f } seen) :
+    TcpLayerTopJoin.RetiresWaits mem before actual events := by
+  have same : TcpLayerTopJoin.RowsRel mem (fun _ prior next => prior = next) seen actual :=
+    .of_reads (fun _ _ => rfl) obs.2.1 fun j => .inl (obs.2.2 j)
+  exact .of_stable (stable.comp same (fun _ _ _ _ marker eq => eq ▸ marker))
+
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
+theorem compose_arriveOblPlus_after_events_with
+    {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
+    (now clock : U64) (b : Bl)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
+    (arrived : Tcp.arrive_ready mem s now b = ok (.Done, sf))
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
+    (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    ∀ {Evidence : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop},
+      Evidence sf (events ++ suffix) →
+      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+        (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
+          Evidence next (log.drop l.length)) s l h now b := by
+  intro Evidence attached
+  have relatedSf : TcpTopInvPlus mem laws config key cookieKey deviceMtu sf (l ++ (events ++ suffix))
+      (h ++ .below b :: answer .Done) := by
+    simpa only [List.append_assoc] using
+      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
+  refine ⟨.Done, sf, arrived, trivial, .inl ⟨events ++ suffix, ⟨relatedSf, by simpa only [List.drop_left] using attached⟩, ?_, ?_, ?_, ?_⟩⟩
+  · rw [← clockBefore]
+    intro event member time recorded
+    rcases List.mem_append.mp member with earlier | later
+    · exact priorAt event earlier time recorded
+    · exact atTime event later time recorded
+  · rw [← clockBefore]
+    intro recoverable
+    simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
+  · intro impossible; cases impossible
+  · intro _ impossible; cases impossible
+
 theorem taken_after_events
     {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
@@ -807,7 +856,9 @@ theorem finish_open_due_untaken_plus
     (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length)) s l h now b := by
   have positive : 0 < s.owed_len.val := by
     have cap := rel.clock_inv.owed_cap_pos
     rw [full, Slice.len_val]
@@ -822,7 +873,9 @@ theorem finish_open_due_untaken_plus
     exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.only_logged, kept.opened⟩
   exact ⟨.Done, sf, arrived, trivial,
     Or.inr ⟨rfl, prepare positive, control, events,
-      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows, atTime, onTime⟩⟩
+      ⟨TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows,
+        ⟨keep_observed_rows (TcpLayerTopJoin.RowsKept.refl after) obs,
+          retiresWaits_of_observed_markers (.of_rows (fun _ _ => rfl) rfl) obs⟩⟩, atTime, onTime⟩⟩
 
 end ClosingTickSecondLookup
 

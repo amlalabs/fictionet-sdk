@@ -111,7 +111,7 @@ open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus PrepareStepPlus Phase4Time
   progress_step_of_prepare_step_plus idleRestartReceiptPlus
   heldFuturePlus offerRowPlusInputs_of_residual)
 open TcpLayerTopRowsInvPlusArrive (arrive_probe_due_plus arrive_transport_of_decoded_plus
-  arrive_transport_decoded_plus)
+  arrive_transport_decoded_over)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
@@ -252,7 +252,7 @@ theorem arriveMatchedLeaves : ArriveMatchedLeaves mem laws config key cookieKey 
         TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
     selectedDeferredTickReceiptsPlus.2 tickDeferredReceiptPlus
 
-/-- **One arrival at a related host**: it is taken, or it is left by a host with a reset or a reply to send. -/
+/-- A taken or left arrival, including the waits retired by its log suffix. -/
 theorem arrive_taken_or_left {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64) (b : Bl)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)

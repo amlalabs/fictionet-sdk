@@ -6,7 +6,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 
 `RowsKept mem before after`: every place holds a row after the step exactly when it held
 one before, and the row is held as it was (`SameHolder`): in the same generation, released
-or not as before, with its IPv6 resolution marker unless the step closed it, its send side over
+or not as before, with its IPv6 resolution marker unless the step ended its incarnation, its send side over
 if it was over (`TcpEffect.SendShut`), CLOSED if it was, with nothing unread if it had
 nothing unread, with nothing to send in LISTEN (`TcpEffect.ListenEmpty`), and with the start of its receive ring
 no further up. Every step of the host is such a step but a RECEIVE, an OPEN, a RELEASE, a settlement, the marking of
@@ -40,8 +40,9 @@ structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
 
 /-- `HeldAs`, and `row` waits as `old` did. -/
 structure HeldStill {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
-  /-- The row waits as before, or it is CLOSED and waits for nothing. -/
-  marker : (row.incarnation.state = .Closed ∧ row.incarnation.wait_v6 = 0#u128) ∨
+  /-- The mark survives or is cleared when the incarnation ends. -/
+  marker : row.incarnation.wait_v6 = 0#u128 ∨ row.incarnation.wait_v6 = old.incarnation.wait_v6
+  active_waits : TcpEffect.Synchronized old.incarnation.state → row.incarnation.state ≠ .Closed →
     row.incarnation.wait_v6 = old.incarnation.wait_v6
 
 /-- `HeldAs`, and the start of the receive ring stayed or the ring was cleared. -/
@@ -76,7 +77,7 @@ theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c whe
   forward := fun past => (first.forward past).elim (.inl ∘ second.closed) fun ⟨mid, early⟩ =>
     (second.forward mid).imp_right (.imp_right early.trans)
 
-theorem HeldStill.refl (row : conn.Conn B E) : HeldStill row row := ⟨.refl row, .inr rfl⟩
+theorem HeldStill.refl (row : conn.Conn B E) : HeldStill row row := ⟨.refl row, .inr rfl, fun _ _ => rfl⟩
 
 theorem HeldFront.refl (row : conn.Conn B E) : HeldFront row row := ⟨.refl row, le_rfl⟩
 
@@ -87,10 +88,11 @@ theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨.refl r
 
 theorem HeldStill.trans (first : HeldStill a b) (second : HeldStill b c) : HeldStill a c where
   toHeldAs := first.toHeldAs.trans second.toHeldAs
-  marker := by
-    rcases second.marker with gone | kept
-    · exact .inl gone
-    · rw [kept]; exact first.marker.imp_left fun gone => ⟨second.closed gone.1, gone.2⟩
+  marker := second.marker.elim Or.inl fun same => first.marker.imp (same.trans ·) (same.trans ·)
+  active_waits active live :=
+    have midLive : b.incarnation.state ≠ .Closed := fun gone => live (second.closed gone)
+    have midActive := ((first.forward active).resolve_left midLive).1
+    (second.active_waits midActive live).trans (first.active_waits active midLive)
 
 theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : SameHolder a c :=
   ⟨first.toHeldStill.trans second.toHeldStill, second.front.trans first.front⟩
@@ -98,10 +100,8 @@ theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : Sa
 theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   generation := UScalar.eq_of_val_eq same.generation
   orphaned := same.orphaned
-  marker := by
-    by_cases gone : b.incarnation.state = .Closed
-    · exact (same.ended gone).imp (⟨gone, ·⟩) (·.2)
-    · exact .inr (same.waits gone)
+  marker := same.marker
+  active_waits := same.active_waits
   shut := same.shut
   closed := same.closed
   drained := same.drained
@@ -112,7 +112,7 @@ theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
 /-- A row that still waits after the step waited for the same address before it. -/
 theorem HeldStill.same_wait (same : HeldStill a b) (waiting : b.incarnation.wait_v6 ≠ 0#u128) :
     b.incarnation.wait_v6 = a.incarnation.wait_v6 :=
-  same.marker.resolve_left fun gone => waiting gone.2
+  same.marker.resolve_left waiting
 
 theorem HeldAs.id_eq (same : HeldAs a b) (i : Usize) : slotRecordId i b = slotRecordId i a := by
   unfold slotRecordId

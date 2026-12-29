@@ -24,49 +24,68 @@ theorem step_clock_rows {s s1 : Tcp M Bf Rn Rw Ow} {now t : U64}
   rw [TcpLayerStepClock.step_clock_ite] at run
   split at run <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact ⟨rfl, rfl⟩)
 
-private theorem rowsKept_send_call (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+private theorem send_call_rows_and_markers (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm count urgent} {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_call mem s now (.SendWritten nm count urgent) = ok (x, s')) : RowsKept mem s s' := by
+    (run : Tcp.host_call mem s now (.SendWritten nm count urgent) = ok (x, s')) :
+    RowsKept mem s s' ∧ StableWaiters mem s s' := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨now1, s1⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  exact (RowsKept.of_rows (step_clock_rows clock).1).trans (rowsKept_host_send laws run)
+  have same := (step_clock_rows clock).1
+  have stable : StableWaiters mem s s1 := .of_rows (fun _ _ => rfl) same
+  exact ⟨(RowsKept.of_rows same).trans (rowsKept_host_send laws run),
+    StableWaiters.trans stable (host_send_markers laws run)⟩
 
-theorem callRows_host_call (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem callRows_host_call_with_markers (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {c : fictionet_interface_streams.tcp.TcpHostCall}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (run : Tcp.host_call mem s now c = ok (x, s')) : CallRows mem s s' c x := by
+    (run : Tcp.host_call mem s now c = ok (x, s')) : CallRows mem s s' c x ∧ CallWaitersKept mem s s' := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨now1, s1⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   obtain ⟨rows, generation⟩ := step_clock_rows clock
   have counted' : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
     rw [rows]; exact counted
-  refine .after_rowsKept rows generation ?_
+  suffices CallRows mem s1 s' c x ∧ CallWaitersKept mem s1 s' by
+    exact ⟨this.1.after_rowsKept rows generation,
+      .after_stable (.of_rows (fun _ _ => rfl) rows) generation this.2⟩
   cases c <;> dsimp only at run
-  case OpenActive => exact callRows_host_open_active laws counted' run
-  case OpenPassive => exact callRows_host_open_passive laws counted' run
-  case SendWritten => exact .of_rowsKept (rowsKept_host_send laws run) (fun opens => by cases opens) (fun _ same => by cases same)
-  case ReceiveRead => exact .kept (rowsTaken_host_receive laws run) (fun opens => by cases opens) (fun _ same => by cases same)
-  case Close => exact .of_rowsKept (rowsKept_host_close laws run) (fun opens => by cases opens) (fun _ same => by cases same)
-  case Release => exact callRows_host_release laws counted' run
+  case OpenActive => exact callRows_host_open_active_with_markers laws counted' run
+  case OpenPassive => exact callRows_host_open_passive_with_markers laws counted' run
+  case SendWritten => exact ⟨.of_rowsKept (rowsKept_host_send laws run)
+      (fun opens => by cases opens) (fun _ same => by cases same), (host_send_markers laws run).call⟩
+  case ReceiveRead => exact ⟨.kept (rowsTaken_host_receive laws run)
+      (fun opens => by cases opens) (fun _ same => by cases same), host_receive_markers laws run⟩
+  case Close => exact ⟨.of_rowsKept (rowsKept_host_close laws run)
+      (fun opens => by cases opens) (fun _ same => by cases same), host_close_markers laws run⟩
+  case Release => exact callRows_host_release_with_markers laws counted' run
   case Abort =>
     obtain ⟨rows, over⟩ := rowsKept_host_abort laws run
-    exact .of_rowsKept rows (fun opens => by cases opens) fun who same => by cases same; exact fun taken =>
-      ⟨rfl, (over taken).imp_left fun ⟨old, read, named⟩ => ⟨old, slotSome_of_read laws counted' read, named⟩⟩
+    refine ⟨.of_rowsKept rows (fun opens => by cases opens) ?_, host_abort_markers laws run⟩
+    intro who same taken
+    cases same
+    exact ⟨rfl, (over taken).imp_left fun ⟨old, read, named⟩ => ⟨old, slotSome_of_read laws counted' read, named⟩⟩
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .of_rowsKept (.refl _) (fun opens => by cases opens) (fun _ same => by cases same)
-  case Set => exact .of_rowsKept (rowsKept_host_set laws run) (fun opens => by cases opens) (fun _ same => by cases same)
+    exact ⟨.of_rowsKept (.refl _) (fun opens => by cases opens) (fun _ same => by cases same), .of_rows rfl⟩
+  case Set => exact ⟨.of_rowsKept (rowsKept_host_set laws run)
+      (fun opens => by cases opens) (fun _ same => by cases same), host_set_markers laws run⟩
 
-theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+theorem callRows_host_call (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    {c : fictionet_interface_streams.tcp.TcpHostCall}
+    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (run : Tcp.host_call mem s now c = ok (x, s')) : CallRows mem s s' c x :=
+  (callRows_host_call_with_markers laws counted run).1
+
+theorem callRows_in_place_with_markers (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
     (call : TcpProtoSpec.HostCalls.inPlaceCall mem before now q = ok (answer, after)) :
-    CallRows mem before after q.1 answer.1 := by
+    CallRows mem before after q.1 answer.1 ∧ CallWaitersKept mem before after := by
   obtain ⟨c, data⟩ := q
   unfold TcpProtoSpec.HostCalls.inPlaceCall at call
   cases c <;> dsimp only at call
@@ -75,21 +94,28 @@ theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf R
     simp only [uncurry_apply_pair] at call
     obtain ⟨⟨_, s2⟩, hostRun, call⟩ := Library.bind_ok_inv call
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj call
-    have written := rowsKept_send_room laws roomRun
-    refine .of_rowsKept (RowsKept.trans (b := match room with
-      | none => back none
-      | some (a, b) => back (some (TcpProtoSpec.HostCalls.writtenOver a data.val,
-          TcpProtoSpec.HostCalls.writtenOver b (data.val.drop a.length)))) ?_ (rowsKept_send_call laws hostRun))
-      (fun opens => by cases opens) (fun _ same => by cases same)
-    split <;> exact written _
+    obtain ⟨later, laterMarks⟩ := send_call_rows_and_markers laws hostRun
+    refine ⟨.of_rowsKept (RowsKept.trans ?_ later)
+      (fun opens => by cases opens) (fun _ same => by cases same),
+      (StableWaiters.trans ?_ laterMarks).call⟩
+    · split <;> exact rowsKept_send_room laws roomRun _
+    · split <;> exact send_room_markers laws roomRun _
   case ReceiveRead =>
     obtain ⟨_, _, call⟩ := Library.bind_ok_inv call
     obtain ⟨⟨_, s2⟩, hostRun, call⟩ := Library.bind_ok_inv call
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj call
-    exact callRows_host_call laws counted hostRun
+    exact callRows_host_call_with_markers laws counted hostRun
   all_goals
     obtain ⟨⟨_, s2⟩, hostRun, call⟩ := Library.bind_ok_inv call
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj call
-    exact callRows_host_call laws counted hostRun
+    exact callRows_host_call_with_markers laws counted hostRun
+
+theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
+    {now : U64} {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
+    {answer : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
+    (call : TcpProtoSpec.HostCalls.inPlaceCall mem before now q = ok (answer, after)) :
+    CallRows mem before after q.1 answer.1 :=
+  (callRows_in_place_with_markers laws counted call).1
 
 end TcpLayerTopJoin

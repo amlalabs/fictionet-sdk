@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -67,12 +68,12 @@ classifier's outcome: `outcomeTaken`), as in the awaited branch of
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
+open TcpLayerTopRowsInvPlusArriveSynRecv (QuietArrive)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 
@@ -138,7 +139,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hawaited : row.incarnation.send_cold.crossing = .Awaited)
     (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey deviceMtu))
     (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey deviceMtu)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -281,7 +282,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       exact (outcomeTaken F H hR hRowsPlus hNB
         hDue hslot hsr1 hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast)
         hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg hopen hce' hceOn general classified hsent notCross hdisc).toArriveOblPlus
+        wr hrw hU env hseg hopen hce' hceOn general classified hsent notCross hdisc).toQuietArrive
     · exact (crossingTaken
         F H hR hRowsPlus hNB hDue hslot hsr1
         hcs_nm hm (hRowsPlus.reads hslot hgl)
@@ -291,7 +292,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         hopen hce' general crossing final
         ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
           ((hRowsPlus.reads hslot hgl).challenge_sync hft).2
-            config.receive_bytes key⟩).toArriveOblPlus
+            config.receive_bytes key⟩).toQuietArrive
 
 /-- **Route 15** (`synRecv_sent_crossing_carried`): the awaited sent row, no timer due. -/
 theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
@@ -320,7 +321,7 @@ theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     (cond : row.send.iss.val < row.send.max.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing = .Awaited) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, awaited⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesReply mem s now :=

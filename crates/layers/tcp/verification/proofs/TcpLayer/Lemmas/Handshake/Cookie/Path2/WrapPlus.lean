@@ -44,12 +44,17 @@ theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : 
     (publicRun : ∀ r final,
       Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨r, final, suffix, run, related, atTime, onTime, step⟩ := out
-  obtain ⟨sf, arrived, obs⟩ := publicRun r final run
-  exact TcpLayerTopRowsInvPlusArriveOpenData.compose_arriveOblPlus_after_events now clock _
+        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨r, final, suffix, run, related, atTime, onTime, step, retired⟩ := out
+  obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun r final run
+  have explained : TcpLayerTopJoin.RetiresWaits mem after sf (events ++ suffix) :=
+    (retired.after_reads obs.2.1 obs.2.2).of_suffix
+  exact TcpLayerTopRowsInvPlusArriveOpenData.compose_arriveOblPlus_after_events_with now clock _
     clockBefore priorAt priorOnTime arrived obs (TcpTopInvPlus.of_step related step records)
-    atTime onTime
+    atTime onTime ⟨rowsKept, explained⟩
 
 end TcpLayerCookieListenSplit

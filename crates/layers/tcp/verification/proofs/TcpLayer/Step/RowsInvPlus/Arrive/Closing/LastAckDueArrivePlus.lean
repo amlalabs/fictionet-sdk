@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -145,13 +146,14 @@ theorem closing_due_unicast_plus
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
-        TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b ∨
-          TickEnds mem row (effNow s now) ∧ ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
+        TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b ∨
+          TickEnds mem row (effNow s now) ∧
+            TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b) := by
   have rel := relPlus.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
-  obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
+  obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, startFrame, observed,
     startTarget, publicRunMtu⟩ :=
     phase3_public_take_flows now b rel reads rowsPlus notBefore dueBefore selected.target unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -182,13 +184,20 @@ theorem closing_due_unicast_plus
       have notTw : row.state ≠ .TimeWait := by rcases state with h0 | h0 <;> rw [h0] <;> nofun
       have closes := tick_closes steppedRel (TcpLayerStepClock.stepped_clock start now) steppedSlot
         four notTw tick
-      have plus : ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-        refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus (v6ev := v6ev)
+      have untouched j old (elsewhere : j ≠ i) (early : SlotSome mem s j old) : SlotSome mem after j old := by
+        apply (frame.slotSome_iff_of_ne elsewhere).mpr
+        obtain ⟨count, counted, inside, read⟩ := early
+        exact ⟨count, by rw [sameRows]; exact startFrame.1.trans counted, inside,
+          by rw [sameRows]; exact (startFrame.2 j).trans read⟩
+      have plus : TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
+        refine TcpLayerTopArriveOver.ArriveOblOver.mono
+          (fun _ _ _ step => ⟨step.1, step.2.after_closed_tick currentSlot currentClosed untouched⟩)
+          (TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus (v6ev := v6ev)
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
           startRel (TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv) observed
           startTarget publicRunMtu
-          step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
+          step tick frame currentSlot currentClosed keptPlus atTime onTime ?_)
         intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
         have sameRun := dec0.symm.trans dec'
         injection (Result.ok_injective sameRun) with sameDec
@@ -209,11 +218,11 @@ theorem closing_due_unicast_plus
         · exact control (.inl (.inl outstanding))
         · exact deferredControl defDue full proto' dg' net bytes _ seg' input' data' dec' segOf' noRst'
         · exact control (.inr (.inr ⟨unanswered, notTw, finPast⟩))
-      exact ⟨plus.toArriveObl, fun _ => .inr ⟨tickEnds_of_closed laws steppedSlot tick, plus⟩⟩
+      exact ⟨plus.toPlus.toArriveObl, fun _ => .inr ⟨tickEnds_of_closed laws steppedSlot tick, plus⟩⟩
     | false =>
       have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
       have sameState : current.state = row.state := stateOf.resolve_right notClosed
-      exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
+      exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget startFrame publicRunMtu
         step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
         atTime onTime closeGoInputs).imp
         (·.toArriveObl) (fun taken records => .inl (taken @records))
@@ -283,7 +292,7 @@ theorem closing_due_unicast_plus
     have rec1 : RecordsInv deviceMtu laws after1 cs :=
       TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
         hup.count hup.other hup.at_row
-    exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget publicRunMtu
+    exact (closing_due_kept_plus (v6ev := v6ev) now b state unicast startRel observed startTarget startFrame publicRunMtu
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
       atClock onTimeClock closeGoInputs).imp
         (·.toArriveObl) (fun taken records => .inl (taken @records))

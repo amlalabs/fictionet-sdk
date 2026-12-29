@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -52,7 +53,7 @@ open TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus synRecv_nonProcess_step_plus
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits clears_waits_of_write waitedRow_marker synRecv_nonProcess_step_plus
   nonProcExtra_of_unsent_run nonProcExtra_of_sr_run)
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvClassifyEnv
@@ -166,7 +167,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
   have hft0 : HasFourTuple row.state := by rw [hsr]; trivial
@@ -255,7 +256,9 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have h6 := hts.2.2.2.2.2.2 tc0 htc0
     exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT,
+    clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at _))
+      (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne)) (waitedRow_marker (fun _ => rfl))⟩
 
 #print axioms synRecv_arm_nonProc_taken_plus
 end TcpLayerTopRowsInvPlusArriveSynRecvArms

@@ -202,7 +202,9 @@ theorem live_timeWait_before_handoff
       RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ events) ∧
       NotBeforeInv deviceMtu mem laws stepped cs (l ++ events) ∧ DueInv deviceMtu mem laws stepped cs (l ++ events) ∧
       (RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws stepped cs) ∧
-      form.At t events ∧ OnTime form l events t t := by
+      form.At t events ∧ OnTime form l events t t ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
   intro form t events clock clocked
   have advanced := TcpLayerStepClock.step_clock_eq mem s now
   rw [TcpLayerStepClock.stepped_eq] at advanced
@@ -230,7 +232,7 @@ theorem live_timeWait_before_handoff
     · rw [rel.host_queue.advice_owed_sound owed i row active.slot] at pending
       cases pending
     · rfl
-  obtain ⟨ticked, rowStorage, tick, kept, _, _, _, _, _, _, _, countAfter, readAfter, _,
+  obtain ⟨ticked, rowStorage, tick, kept, _, _, _, _, _, _, _, countAfter, readAfter, otherAfter,
     back, write, storage, run⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws clocked i row clock read state rowLe
       notDue idleFuture idleEq keepAlive farRto (timeWait_not_probing reads rows notBefore active state) reports advice
@@ -253,7 +255,7 @@ theorem live_timeWait_before_handoff
     ⟨tickedSlot, by rw [kept.state]; nofun, tickedLast, matched⟩
   exact ⟨ticked, stepped, advanced, tick, rfl, tickedActive, kept,
     by simpa only [List.append_nil] using related, afterReads, afterRows, afterNotBefore, afterDue,
-    afterRecords, atTime, onTime⟩
+    afterRecords, atTime, onTime, otherAfter⟩
 
 #print axioms live_timeWait_tick_with_records
 

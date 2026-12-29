@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitRecords
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
 import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
@@ -129,14 +131,15 @@ theorem arrive_transport_listener_zero_mss_records
     (hnb : NotBeforeInv deviceMtu mem laws host cs log) (hdue : DueInv deviceMtu mem laws host cs log) :
     TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        RecordsStep mem laws config key cookieKey deviceMtu host cs s' l')
+        RecordsStep mem laws config key cookieKey deviceMtu host cs s' l' ∧
+        TcpLayerTopJoin.RetiresWaits mem host s' (l'.drop log.length))
       host log events now (.Upward (.Transport proto dg)) := by
   by_cases hmap : TcpEffect.mappedOf net = true
-  · obtain ⟨final, suffix, taken, rel', atTime, onTime, rec⟩ :=
+  · obtain ⟨final, suffix, taken, rel', atTime, onTime, rec, stable⟩ :=
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_direct_core (ce := ce) now proto dg
         network synsRead decode admit inputBytes inputLocal unicast broadcast sourceValid pairNet below
         find selected listen rst ack syn fin hmap (.inl room) rel hreads hrows hnb hdue
-    exact ⟨final, suffix, finish _ final taken, ⟨rel', rec⟩, atTime, onTime⟩
+    exact ⟨final, suffix, finish _ final taken, ⟨rel', rec, .of_stable stable⟩, atTime, onTime⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨seg, rawReceive, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
@@ -346,10 +349,13 @@ theorem arrive_transport_listener_zero_mss_records
     (show SlotSome mem base slot row from selected) listen (endsLocal.trans localPort) nextClock
     (by simpa only [stepped] using accepts) restore shape cold clear replaced rfl rfl
   refine ⟨next, [ev], finish (.Row slot) next (takeEq.trans taken),
-    ⟨related, cs, hreads', hrows_next, hnb_next, hdue_next, fun hold => ?_⟩, atTime, onTime⟩
-  exact recordsInv_gone hold replaced.count replaced.other selected replaced.at_row
-    (by change ¬ HasFourTuple listener.incarnation.state; rw [hlis_next]; exact id)
-    (fun _ _ => rfl) (fun _ => .of_listen hlis_next)
+    ⟨related, ⟨cs, hreads', hrows_next, hnb_next, hdue_next, fun hold => ?_⟩, ?_⟩, atTime, onTime⟩
+  · exact recordsInv_gone hold replaced.count replaced.other selected replaced.at_row
+      (by change ¬ HasFourTuple listener.incarnation.state; rw [hlis_next]; exact id)
+      (fun _ _ => rfl) (fun _ => .of_listen hlis_next)
+  · rw [List.drop_left]
+    exact .of_listener_action selected replaced.other
+      (.inl ⟨t, incoming, reply, wireReply, List.mem_singleton_self ev⟩)
 
 theorem arrive_transport_listener_zero_mss_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -397,12 +403,16 @@ theorem arrive_transport_listener_zero_mss_plus
     (finish : ∀ r next,
       Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    ArriveOblOver mem config key cookieKey deviceMtu
+      (fun after grown crossed => TcpTopInvPlus mem laws config key cookieKey deviceMtu after grown crossed ∧
+        TcpLayerTopJoin.RetiresWaits mem host after (grown.drop log.length)) host log events now
+      (.Upward (.Transport proto dg)) := by
+  obtain ⟨_, reads, rows, notBefore, due, prior⟩ := H.witness_records
+  exact (TakenOver.mono (fun _ _ _ related => ⟨TcpTopInvPlus.of_step related.1 related.2.1 prior, related.2.2⟩)
     (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
       slot row H.toRel network decode admit find selected listen localPort room rejected synsRead
       inputBytes unicast broadcast sourceValid dispatch offer rst ack syn fin inputLocal pairNet below
-      finish reads rows notBefore due).over
+      finish reads rows notBefore due)).over
 
 /-- A rejected zero-MSS SYN when the host's reset queue is full (`ArriveOblRecords`). -/
 theorem arrive_listener_zero_mss_full_records
@@ -449,7 +459,9 @@ theorem arrive_listener_zero_mss_full_records
     (notBefore : NotBeforeInv deviceMtu mem laws host cs log) (due : DueInv deviceMtu mem laws host cs log)
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
-    ArriveOblRecords mem laws config key cookieKey deviceMtu host cs log events now (.Upward (.Transport proto dg)) := by
+    ArriveOblOver mem config key cookieKey deviceMtu
+      (TcpLayerTopJoin.WaitRecords mem laws config key cookieKey deviceMtu host cs log)
+      host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -539,8 +551,8 @@ theorem arrive_listener_zero_mss_full_plus
       Tcp.arrive_ready mem host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem host now proto dg net bytes decoded deviceMtu →
       TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
+  TcpLayerTopJoin.arrive_with_waits_of_records H fun _ reads rows notBefore due =>
     arrive_listener_zero_mss_full_records (v6ev := v6ev) now proto dg src dst net bytes decoded sy ce input slot row
       H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin
       timestampOffer inputBytes inputLocal unicast broadcast sourceValid pairNet below finish

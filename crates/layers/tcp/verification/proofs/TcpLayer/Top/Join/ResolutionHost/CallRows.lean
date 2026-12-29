@@ -18,6 +18,64 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
+/-- An application call preserves the marker on a live row of an existing
+record. A successful OPEN gives a generation beyond the old host's. -/
+def CallWaitersKept (mem : memory.Memory M Bf Rn Rw Ow)
+    (before after : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i old row, SlotSome mem before i old → SlotSome mem after i row →
+    row.generation.val ≤ before.generation.val → row.incarnation.state ≠ .Closed →
+    row.incarnation.wait_v6 = old.incarnation.wait_v6
+
+/-- A row read at the same place with the same marker. -/
+abbrev StableWaiters (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
+  RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) before after
+
+theorem CallWaitersKept.of_live_rows {before after : Tcp M Bf Rn Rw Ow}
+    (rows : RowsRel mem (fun _ old row => row.incarnation.state ≠ .Closed →
+      row.incarnation.wait_v6 = old.incarnation.wait_v6) before after) :
+    CallWaitersKept mem before after := by
+  intro i old row prior slot _ live
+  obtain ⟨old', found, marker⟩ := rows.back i row slot
+  obtain rfl := SlotSome.unique prior found
+  exact marker live
+
+theorem StableWaiters.trans {before mid after : Tcp M Bf Rn Rw Ow}
+    (first : StableWaiters mem before mid) (second : StableWaiters mem mid after) :
+    StableWaiters mem before after :=
+  first.comp second fun _ _ _ _ early late => late.trans early
+
+theorem StableWaiters.call {before after : Tcp M Bf Rn Rw Ow}
+    (rows : StableWaiters mem before after) : CallWaitersKept mem before after :=
+  .of_live_rows (rows.mono fun _ _ _ marker _ => marker)
+
+theorem CallWaitersKept.of_rows {before after : Tcp M Bf Rn Rw Ow}
+    (same : after.rows = before.rows) : CallWaitersKept mem before after :=
+  (show StableWaiters mem before after from .of_rows (fun _ _ => rfl) same).call
+
+theorem CallWaitersKept.after_stable {before mid after : Tcp M Bf Rn Rw Ow}
+    (first : StableWaiters mem before mid) (generation : mid.generation = before.generation)
+    (second : CallWaitersKept mem mid after) : CallWaitersKept mem before after := by
+  intro i old row prior slot older live
+  obtain ⟨middle, there, mark⟩ := first.forth i old prior
+  exact (second i middle row there slot (generation.symm ▸ older) live).trans mark
+
+/-- A call writes one slot, with a marker frame for the row it writes there. -/
+theorem CallWaitersKept.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
+      ok (some old, back)) (written : after.rows = back (some row))
+    (marker : row.generation.val ≤ before.generation.val → row.incarnation.state ≠ .Closed →
+      row.incarnation.wait_v6 = old.incarnation.wait_v6) : CallWaitersKept mem before after := by
+  have slots := slot_write laws select written
+  intro i prior next first last oldName live
+  by_cases here : i = at_
+  · subst i
+    obtain ⟨rfl, found⟩ := slots.2.1 next last
+    obtain rfl := SlotSome.unique found first
+    exact marker oldName live
+  · obtain rfl := SlotSome.unique first ((slots.1 i next here).mp last)
+    rfl
+
 /-- The call is an OPEN, the one call answered with a name. -/
 def opensCall : fictionet_interface_streams.tcp.TcpHostCall → Bool
   | .OpenActive .. | .OpenPassive .. => true

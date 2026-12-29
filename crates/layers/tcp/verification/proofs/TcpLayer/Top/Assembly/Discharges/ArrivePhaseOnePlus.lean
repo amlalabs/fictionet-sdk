@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Close.TimeWaitDueWaits
 import TcpLayer.Lemmas.Close.Call.Records.CallClose
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -295,7 +296,7 @@ open TcpLayerTopTimersRowUnsentCond (rowMatchesInc_unsent_of_emit
 open TcpLayerTopRowsInvPlusPrepare (PrepareStepPlus Phase4TimersPlus phase_four_timers_plus
   TickDeferredReceiptPlus IdleRestartReceiptPlus prepareStepPlus_of_plus_inputs)
 open TcpLayerTopRowsInvPlusArrive (arrive_probe_due_plus arrive_transport_of_decoded_plus
-  arrive_transport_decoded_plus)
+  arrive_transport_decoded_over)
 open TcpLayerTopHandshakeArriveBase (netSwap netOf decodeErrorOf)
 open TcpLayerTopHandshakeArriveListenSyn (ListenSynMssUsable)
 open TcpLayerTopAssembly
@@ -383,7 +384,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
   icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Error p e))
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Error p e))
   discardedUnicast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -403,8 +404,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
-      (.Upward (.Transport proto dg))
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -427,7 +427,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).fin = false →
     ListenSynMssUsable deviceMtu net row decoded →
     TcpEffect.V6Device net deviceMtu →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -445,7 +445,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
     TcpEffect.V6Device net deviceMtu →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   synReceived : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -463,7 +463,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
     TcpEffect.V6Device net deviceMtu →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   openData : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -481,10 +481,10 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsOpenDataState row.state →
     TcpEffect.V6Device net deviceMtu →
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) ∨
       TickEnds mem row (effNow s now) ∧
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+        TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   closing : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -502,16 +502,16 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsClosingState row.state →
     TcpEffect.V6Device net deviceMtu →
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) ∨
       TickEnds mem row (effNow s now) ∧
-        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+        TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- Route ANY arrival `b : Bl` over `TcpTopInvPlus` through `TcpLayerTopRowsInvPlusArrive`,
 discharging `ProbeDue`, group decoded/decode-error, ignored SYN, closed-port stateless RST,
 `LISTEN` non-SYN / RST / ACK / full-queue / zero-MSS, and `listenerTimestamp` unconditionally
 and leaving only `ArriveMatchedLeaves`. -/
-theorem arriveOblPlus_of_matched_leaves
+theorem arriveWithWaits_of_matched_leaves
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
@@ -520,9 +520,9 @@ theorem arriveOblPlus_of_matched_leaves
     (now : U64) (b : Bl)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
   cases b with
-  | ProbeDue p pn => exact arrive_probe_due_plus now p pn H
+  | ProbeDue p pn => exact TcpLayerTopRowsInvPlusArrive.arrive_probe_due_waits now p pn H
   | Upward up =>
     cases up with
     | Error p e => exact leaves.icmp now p e H
@@ -535,13 +535,14 @@ theorem arriveOblPlus_of_matched_leaves
         (fun src dst net bytes d addresses network datagram decode unicast => ?_) (·.over)
       have v6ev : TcpEffect.V6Device net deviceMtu :=
         TcpEffect.v6Device_of_arrival v6ev addresses network
-      exact arrive_transport_decoded_plus (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H
+      exact arrive_transport_decoded_over (carry := fun _ _ _ kept => kept) (v6ev := fun _ => v6ev) now proto dg src dst net bytes d H
         addresses network datagram decode unicast
         (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
           mem now H.toRel pos (prepareTotalPlus now H))
         (listenerTimestamp_of_rowMatchesInc H.toRel)
-        (leaves.listenSynUsable now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
-          · · · · · · · · · · v6ev)
+        (fun sy slot row syns ignored find selected listens rst ack syn fin usable =>
+          (leaves.listenSynUsable now proto dg src dst net bytes d sy slot row H addresses network datagram
+            decode unicast syns ignored find selected listens rst ack syn fin usable v6ev).over)
         (leaves.synSent now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
           · · · · · v6ev)
         (leaves.synReceived now proto dg src dst net bytes d · · · H addresses network datagram decode unicast
@@ -561,7 +562,7 @@ theorem taken_of_lives (leaves : ArriveMatchedLeaves mem laws config key cookieK
     (ports : TcpEffect.portsOf bytes = ok (source, destination))
     (find : Tcp.find_for mem s (TcpEffect.endpointsNetwork dg.endpoints) source destination = ok (some slot))
     (selected : SlotSome mem s slot row) (lives : Lives row (effNow s now)) :
-    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now
+    TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now
       (.Upward (.Transport proto dg)) := by
   refine arrive_transport_of_decoded_plus now proto dg H
     (fun src dst net bytes sy ce input decErr => leaves.discardedUnicast now proto dg src dst net bytes sy ce input decErr H)
@@ -614,11 +615,10 @@ theorem arriveMatchedLeaves_of_producers
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
     ArriveMatchedLeaves mem laws config key cookieKey deviceMtu := by
   exact
-    { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
-      discardedUnicast := fun now proto dg src dst net bytes sy ce input decErr H time decode same address pair below
-          wire finish =>
-        TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus now proto dg src dst net bytes sy
-          ce input decErr H time decode same address pair below wire finish
+    { icmp := fun now p e H => TcpLayerTopJoin.ArriveWithWaits.of_cleared
+        (TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_receipt now p e H)
+      discardedUnicast :=
+        TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus
       listenSynUsable := TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus
       synSent := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst v6ev =>
@@ -630,7 +630,7 @@ theorem arriveMatchedLeaves_of_producers
           a1 a2 a3 a4 a5 a6 a7 a8 hslot hst
       synReceived := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst v6ev =>
-        TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus prepareTotalPlus unheld
+        TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_retires prepareTotalPlus unheld
           heldExpiry tickDeferred now H proto dg src dst net bytes d sy slot row
           a1 a2 a3 a4 a5 a6 a7 a8 hslot hst trivial v6ev
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -659,7 +659,7 @@ theorem arriveMatchedLeaves_of_producers
           obtain rfl := Option.some.inj (Result.ok_injective network)
           exact a5
         by_cases timeWait : row.state = .TimeWait
-        · exact .inr ⟨.inl timeWait, TcpLayerTopRowsInvPlusClose.arrive_time_wait_plus (v6ev := v6ev) now _ H target timeWait
+        · exact .inr ⟨.inl timeWait, TcpLayerTopRowsInvPlusClose.arrive_time_wait_with_waits (v6ev := v6ev) now _ H target timeWait
             unicast (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
               mem now H.toRel pos (prepareTotalPlus now H))⟩
         · have closing : row.state = .Closing ∨ row.state = .LastAck := by
@@ -693,8 +693,10 @@ theorem arrive_taken_or_left_of_leaves
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (evidence : tcpArrivalEvidence deviceMtu b) :
     TcpLayerAnswers.TakenOrLeft mem laws config key cookieKey deviceMtu s l h now b :=
   TcpLayerAnswers.arrive_taken_or_left
-    (arriveOblPlus_of_matched_leaves (v6ev := evidence) prepareTotalPlus leaves now b)
-    (fun H is data ports find slot lives => by subst is; exact taken_of_lives leaves H evidence data ports find slot lives)
+    (fun H => arriveWithWaits_of_matched_leaves prepareTotalPlus leaves now b H evidence)
+    (fun H is data ports find slot lives => by
+      subst is
+      exact taken_of_lives leaves H evidence data ports find slot lives)
     tickDeferred H fun owes => TcpLayerTopTimersProgressWrap.held_back_of_owes H.toRel owes fun s₁ unblocked => by
       obtain ⟨_, run₁, rel₁⟩ := TcpLayerTopRowsInvPlusPrepare.unblocked_step_plus H
       cases Library.ok_inj (run₁.symm.trans unblocked)
@@ -763,7 +765,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
   exact
     { kept := fun hRel => hRel.toRel.kept
       arrive := fun now b hRel v6ev => by
-        obtain ⟨s', es, _, run, rel, at_, fine, rfl | ⟨rfl, held, control, -⟩⟩ :=
+        obtain ⟨s', es, _, run, ⟨rel, _⟩, at_, fine, rfl | ⟨rfl, held, control, -⟩⟩ :=
           arrive_taken_or_left_of_leaves hprepTotalPlus arriveLeaves tickDeferred now b hRel v6ev
         · exact ⟨.Done, s', run, trivial, .inl ⟨es, fun _ => rel, at_, fine, nofun, nofun⟩⟩
         · exact ⟨.Done, s', run, trivial, .inr ⟨rfl, .inr held, control, es, rel, at_, fine⟩⟩
@@ -794,7 +796,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       prepare := fun now hRel => Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True)
         (fun _ h => h) (fun _ _ _ _ r => { r with kept := r.kept.deferred (fun _ => rfl) })
         (by
-          obtain ⟨o, s', es, run, kept, made, rest⟩ := p4.prepare_step now hRel
+          obtain ⟨o, s', es, run, kept, made, _, rest⟩ := p4.prepare_step now hRel
           exact ⟨o, s', es, run, kept, made.at, rest⟩)
       unblocked := fun hRel => p4.unblocked_step hRel
       wake := fun hRel => p4.wake_step hRel
@@ -805,7 +807,7 @@ end MatchedArriveLeaves
 #print axioms closeGoStep_of_inputs_live
 #print axioms prepareStepPlus_of_minimal
 #print axioms phaseFourTimersPlus_of_minimal
-#print axioms arriveOblPlus_of_matched_leaves
+#print axioms arriveWithWaits_of_matched_leaves
 #print axioms arriveMatchedLeaves_of_producers
 #print axioms tcp_meets_rfc_plus_of_matched_arrive_leaves
 end TcpLayerTopAssemblyDischarges

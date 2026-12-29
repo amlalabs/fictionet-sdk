@@ -56,7 +56,10 @@ theorem tcp_resolution_unblocked
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
   have frame : RowsKept mem s next := (RowsKept.refl s).of_unblocked laws counted run
-  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame, lost, skips.1,
+  have stable : ClearsWaits mem s next [] := .of_stable (.of_unblocked laws (fun _ => rfl) (fun marked row => by
+    obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
+    rw [shaped]) run)
+  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips.1,
     (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.unblocked_kept laws ⟨_, counted⟩ run).table.runs).trans skips.2⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
@@ -237,7 +240,8 @@ theorem waiting_v6_extends_resolution_trace
   | Reset =>
     have same : next.rows = offered.rows := by simpa only [selected] using effect
     have stillHeld : WaitersHeld mem next (log ++ events ++ [.resolution (.waiting token.val none)]) :=
-      (held.of_rowsKept unwaiting (.of_rows same)).of_rowsKept (by simp) (.refl next)
+      (held.of_rowsKept unwaiting (.of_rows same) (.of_rows same)).of_rowsKept (by simp)
+        (.refl next) (.of_rows rfl)
     have keptWait := recordWait none (WaitersAccounted.of_same_rows same accounted) stillHeld
     exact ⟨marked, next, events, none, waited, deferred,
       ⟨(fun _ eq => by cases eq), noResolution, by simp⟩, keptWait, timed none keptWait⟩

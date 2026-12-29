@@ -68,6 +68,7 @@ def arrive.Conn.listen_again
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
               recv := { self.incarnation.recv with fin := false },
+              wait_v6 := 0#u128,
               tw_at_far := false,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,

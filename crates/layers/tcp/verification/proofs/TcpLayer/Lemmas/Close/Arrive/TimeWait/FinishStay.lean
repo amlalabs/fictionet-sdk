@@ -169,6 +169,7 @@ theorem finish_tw_stay
       (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hq : x.d.queued = rs.queued) (hdone : rs.finDone = true)
     (hstay : TwStayRel deviceMtu row c' now1 inc x)
+    (marker : c'.incarnation.wait_v6 = row.incarnation.wait_v6)
     (hports : ∀ y ∈ inc.proto.filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -820,7 +821,8 @@ theorem finish_tw_stay
         · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt_t)
         · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨s', es, harr, hrel', ⟨cs', hR', hRows', hNb', hDue', fun hold => ?_⟩, ?_, honTime⟩
+  refine ⟨s', es, harr, hrel', ⟨cs', hR', hRows', hNb', hDue', fun hold => ?_⟩, ?_, honTime,
+    TcpLayerTopJoin.RetiresWaits.of_slot_stable hslot hcnt_f hget_fi hget_fne marker⟩
   · have hnow_le : row.now.val ≤ now1.val := Nat.le_trans (hClk.row_now_le i row hslot) hclk_le
     have hchal : c'.challenge = row.challenge ∨
         (c'.challenge.window_ms.val ≤ c'.now.val ∧

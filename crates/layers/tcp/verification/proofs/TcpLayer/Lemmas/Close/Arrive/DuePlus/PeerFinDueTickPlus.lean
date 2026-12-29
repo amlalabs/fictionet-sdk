@@ -73,7 +73,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
   obtain ⟨_, _, closed, after, -, -, tick, -, -⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock
       (slotInv_of_invs hRel.clock_inv hRel.host_queue hRowsPlus.1 hNB hDue hslot) hslot due
-  obtain ⟨out, events, kept, atNow, made, cs', reads', rows', notBefore', due', off, onTime⟩ :=
+  obtain ⟨out, events, _, kept, atNow, made, cs', reads', rows', notBefore', due', off, onTime⟩ :=
     TcpLayerTopRowsInvPlusPrepare.tick_row_due_records_plus hRel hR hRowsPlus hNB hDue hslot tick due
       (hRowsPlus.2.records slot row hslot).orphan_deadline hdeferred
   obtain ⟨_, _, _, _, frame, _, current, present, isClosed, stateOf⟩ := id out

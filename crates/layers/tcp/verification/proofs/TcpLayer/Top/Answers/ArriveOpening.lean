@@ -4,7 +4,9 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Survive.TickTimed
 import TcpLayer.Lemmas.Close.Arrive.Common.RecordOwes
 import TcpLayer.Lemmas.Handshake.Specs.AsksToOpen
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import TcpLayer.Lemmas.RowsInvPlus.Host.ResetsBeforeAnswer
+import TcpLayer.Top.Join.ResolutionArrival
 
 /-! # Every arrival is taken, or left for want of room for a reset
 
@@ -15,6 +17,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusHost TcpLayerTopAssembly TcpLayerTopCloseArriveCommon
 open TcpLayerTopRowsInvPlusPrepare TcpLayerTopArriveOver TcpLayerTopRowsInvPlusArriveSynSent
+open TcpLayerTopJoin
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersProgressWrap (OwesReset)
 open fictionet_interface_datagrams (DatagramSharedASliceU8.datagram DatagramSharedASliceU8.addresses)
@@ -74,6 +77,7 @@ structure LeftAt (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
       (tcpCookieTags cookieKey) (l ++ es) (tcpReading.below (downs h) (.record b)) ∨
     ∃ st first, SynBehindResets (l ++ es) (tcpReading.below (downs h) (.record b)) st first ∧
       ((owedLaw laws).view t.owed).length < st.replies.length + first.length
+  retired : RetiresWaits mem s t es
 
 /-- An arrival taken, or left by a host that has a reply or a reset to send. -/
 def TakenOrLeft (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -81,7 +85,7 @@ def TakenOrLeft (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) 
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   ∃ s' es ev, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [ev]) ∧
+    (TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [ev]) ∧ RetiresWaits mem s s' es) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
     (ev = .below b ∨ ev = .offered b ∧ HeldBack (tcpTakes mem) s now ∧
       r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
@@ -92,13 +96,13 @@ def TakenOrLeft (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) 
 reset to send holds something back. -/
 theorem arrive_taken_or_left {b : Bl}
     (ready : ∀ {s l}, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b)
+      ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b)
     (live : ∀ {s l protocol d bytes source destination i row},
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h → b = .Upward (.Transport protocol d) →
       DatagramSharedASliceU8.datagram d = ok bytes → TcpEffect.portsOf bytes = ok (source, destination) →
       Tcp.find_for mem s (TcpEffect.endpointsNetwork d.endpoints) source destination = ok (some i) →
       SlotSome mem s i row → Lives row (effNow s now) →
-      TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now b)
+      TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (back : 0 < s.owed_len.val ∨ OwesReset mem s (effNow s now) → HeldBack (tcpTakes mem) s now) :
@@ -106,12 +110,14 @@ theorem arrive_taken_or_left {b : Bl}
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   have plain (run : (tcpTakes mem).arrive s now b = Tcp.arrive_ready mem s now b) :
       TakenOrLeft mem laws config key cookieKey deviceMtu s l h now b := by
-    obtain ⟨a, s', arrived, -, ⟨es, rel, at_, fine, -⟩ | ⟨-, owes, control, es, rel, at_, fine⟩⟩ := ready H <;>
+    obtain ⟨a, s', arrived, -, ⟨es, ⟨rel, retired⟩, at_, fine, -⟩ | ⟨-, owes, control, es, ⟨rel, retired⟩, at_, fine⟩⟩ :=
+      ready H <;>
       obtain rfl := TcpEffect.arrive_ready_answer_done mem arrived
-    · exact ⟨s', es, _, run.trans arrived, rel, at_, fine, .inl rfl⟩
-    · exact ⟨s', es, _, run.trans arrived, rel, at_, fine, .inr ⟨rfl, back (.inl owes.1), .inl control, s, [], es, rfl, .inl rfl,
+    · exact ⟨s', es, _, run.trans arrived, ⟨rel, by simpa only [List.drop_left] using retired⟩, at_, fine, .inl rfl⟩
+    · exact ⟨s', es, _, run.trans arrived, ⟨rel, by simpa only [List.drop_left] using retired⟩, at_, fine,
+        .inr ⟨rfl, back (.inl owes.1), .inl control, s, [], es, rfl, .inl rfl,
         (List.append_nil l).symm ▸ H, fun _ there => absurd there List.not_mem_nil,
-        .inl ⟨owes.1, (List.append_nil l).symm ▸ control⟩⟩⟩
+        .inl ⟨owes.1, (List.append_nil l).symm ▸ control⟩, .of_stable (.of_rows (fun _ _ => rfl) rfl)⟩⟩
   match b with
   | .ProbeDue _ _ | .Upward (.Error _ _) => exact plain rfl
   | .Upward (.Transport protocol d) =>
@@ -140,9 +146,10 @@ theorem arrive_taken_or_left {b : Bl}
     simpa only [MayOweReset, same] using this
   cases go with
   | false =>
-    refine ⟨t, es₁, _, run, tcpTopInvPlus_of_offered step.rel, step.at_, step.fine, .inr ⟨rfl, back (step.owes (.inl rfl)),
+    refine ⟨t, es₁, _, run, ⟨tcpTopInvPlus_of_offered step.rel, step.retired⟩, step.at_, step.fine,
+      .inr ⟨rfl, back (step.owes (.inl rfl)),
       step.record.imp ended fun ⟨st, first, state, some_, sub, pairs, _⟩ => ⟨st, first, behind state some_ sub pairs⟩,
-      t, es₁, [], (List.append_nil es₁).symm, .inr ⟨_, _, _, before⟩, step.rel, step.at_, .inr ?_⟩⟩
+      t, es₁, [], (List.append_nil es₁).symm, .inr ⟨_, _, _, before⟩, step.rel, step.at_, .inr ?_, step.retired⟩⟩
     obtain ⟨st, first, state, some_, sub, pairs, over⟩ := step.noRoom rfl
     exact ⟨st, first, behind state some_ sub pairs, over⟩
   | true =>
@@ -150,6 +157,7 @@ theorem arrive_taken_or_left {b : Bl}
   have after {s' : Tcp M Bf Rn Rw Ow} {es₂ : List (CallsEv Msg)} {ev : LayerEv}
       (arrived : Tcp.arrive_ready mem t now (.Upward (.Transport protocol d)) = ok (.Done, s'))
       (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es₁ ++ es₂) (h ++ [ev]))
+      (retired : RetiresWaits mem t s' es₂)
       (at_ : r.At (r.clock (l ++ es₁) now) es₂)
       (fine : OnTime r (l ++ es₁) es₂ (r.clock (l ++ es₁) now) (r.clock (l ++ es₁) now))
       (is : ev = .below (.Upward (.Transport protocol d)) ∨ ev = .offered (.Upward (.Transport protocol d)) ∧
@@ -159,7 +167,9 @@ theorem arrive_taken_or_left {b : Bl}
           LeftAt mem laws config key cookieKey deviceMtu s t l before h now (.Upward (.Transport protocol d))) :
       TakenOrLeft mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport protocol d)) := by
     rw [clock_append_at step.at_] at at_ fine
-    exact ⟨s', es₁ ++ es₂, ev, run.trans arrived, by rwa [← List.append_assoc], at_append step.at_ at_,
+    exact ⟨s', es₁ ++ es₂, ev, run.trans arrived,
+      ⟨by rwa [← List.append_assoc], step.retired.append retired
+        ((RowsKept.refl t).of_arrive_ready (laws := laws) arrived)⟩, at_append step.at_ at_,
       fun known => by simpa [List.append_assoc] using fine (step.fine known),
       is.imp_right fun ⟨same, held, control, left⟩ => ⟨same, held, control, t, left⟩⟩
   have answered (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -167,21 +177,23 @@ theorem arrive_taken_or_left {b : Bl}
       MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport protocol d))))) :
       TakenOrLeft mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport protocol d)) := by
-    obtain ⟨a, s', arrived, -, ⟨es, rel, at_, fine, -⟩ | ⟨-, owes, may, es, rel, at_, fine⟩⟩ := ready step.rel <;>
+    obtain ⟨a, s', arrived, -, ⟨es, ⟨rel, retired⟩, at_, fine, -⟩ | ⟨-, owes, may, es, ⟨rel, retired⟩, at_, fine⟩⟩ :=
+      ready step.rel <;>
       obtain rfl := TcpEffect.arrive_ready_answer_done mem arrived
-    · exact after arrived rel at_ fine (.inl rfl)
-    · exact after arrived rel at_ fine (.inr ⟨rfl, back (step.owes (.inr owes.1)), .inl (control may), es₁, es, rfl,
-        .inr ⟨_, _, _, before⟩, step.rel, step.at_, .inl ⟨owes.1, may⟩⟩)
+    · exact after arrived rel (by simpa only [List.drop_left] using retired) at_ fine (.inl rfl)
+    · exact after arrived rel (by simpa only [List.drop_left] using retired) at_ fine
+        (.inr ⟨rfl, back (step.owes (.inr owes.1)), .inl (control may), es₁, es, rfl,
+        .inr ⟨_, _, _, before⟩, step.rel, step.at_, .inl ⟨owes.1, may⟩, step.retired⟩)
   rcases step.record with ends | same | ⟨i, row, row₁, rfl, slot, four, slot₁, sameEnds, lives⟩
   · exact answered fun _ => ended ends
   · exact answered fun may => by simpa only [MayOweReset, same] using may
   · obtain ⟨_, _, rows₁, -⟩ := step.rel.witness
     have time : effNow t now = effNow s now := UScalar.eq_of_val_eq (by
       rw [effNow_val, step.clock, effNow_val]; omega)
-    obtain ⟨s', es, arrived, rel, at_, fine⟩ := live step.rel rfl data ports
+    obtain ⟨s', es, arrived, ⟨rel, retired⟩, at_, fine⟩ := live step.rel rfl data ports
       (TcpLayerTopCloseArriveClosingDueSurvive.find_for_after_same_ends rows₁.1 slot four slot₁ lives.state.four sameEnds lookup)
       slot₁ (time ▸ lives)
-    exact after arrived rel at_ fine (.inl rfl)
+    exact after arrived rel (by simpa only [List.drop_left] using retired) at_ fine (.inl rfl)
 
 /-- An arrival returns at a host if what comes after the resets does. -/
 theorem arrive_returns_of_ready {b : Bl}

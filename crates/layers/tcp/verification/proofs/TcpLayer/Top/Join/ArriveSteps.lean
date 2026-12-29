@@ -22,7 +22,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop
+structure TransportSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop
     extends RowSteps Ready where
   weaken : ∀ {a b}, Ready a b → Taken a b
   after : ∀ {a b c}, Ready a b → Taken b c → Taken a c
@@ -50,6 +50,10 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
     RowsKept mem before after →
     Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (some answer, after) →
     RowsRel mem (fun _ => Taken) before after
+
+/-- Steps for a segment, a path probe or an ICMP report. -/
+structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop) : Prop
+    extends TransportSteps mem Ready Taken where
   /-- An ICMP error, after which the row may be closed or back in LISTEN. -/
   reported : ∀ {row next last message v6 quoted total ihl effect}, SameHolder row last →
     icmp.Conn.icmp_error_with_quote mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -57,11 +61,11 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
       row message v6 quoted total ihl = ok (effect, next) → (effect ≠ .Abort → last = next) →
     (effect = .Abort → ¬ TcpEffect.Opened last.incarnation.state) → Taken row last
 
-namespace ArriveSteps
+namespace TransportSteps
 
 variable {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} {origin before after : Tcp M Bf Rn Rw Ow}
 
-theorem then_taken (steps : ArriveSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before)
+theorem then_taken (steps : TransportSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before)
     (step : RowsRel mem (fun _ => Taken) before after) : RowsRel mem (fun _ => Taken) origin after :=
   held.comp step fun _ _ _ _ => steps.after
 
@@ -70,17 +74,17 @@ theorem taken_rows (held : RowsRel mem (fun _ => Taken) origin before) (same : a
     RowsRel mem (fun _ => Taken) origin after :=
   held.comp (.of_rows (R := fun _ => Eq) (fun _ _ => rfl) same) fun _ _ _ _ taken same => same ▸ taken
 
-theorem write (steps : ArriveSteps mem Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize} {old row : conn.Conn Bf Rn}
+theorem write (steps : TransportSteps mem Ready Taken) (laws : TcpStorageLaws mem) {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} (held : RowsRel mem (fun _ => Ready) origin before)
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some old, back))
     (written : after.rows = back (some row)) (one : Taken old row) : RowsRel mem (fun _ => Taken) origin after :=
   steps.then_taken held (.of_write laws select written (fun _ row => steps.weaken (steps.refl row)) one)
 
 /-- No row takes the segment. -/
-theorem none_taken (steps : ArriveSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before) :
+theorem none_taken (steps : TransportSteps mem Ready Taken) (held : RowsRel mem (fun _ => Ready) origin before) :
     RowsRel mem (fun _ => Taken) origin before := held.mono fun _ _ _ => steps.weaken
 
-end ArriveSteps
+end TransportSteps
 
 /-- The holders over the steps of `arrive`. -/
 theorem ArriveSteps.holders : ArriveSteps mem SameHolder SameHolder where

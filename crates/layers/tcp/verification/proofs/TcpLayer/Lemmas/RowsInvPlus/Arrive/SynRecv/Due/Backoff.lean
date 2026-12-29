@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietTick
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
@@ -112,7 +113,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits QuietArrive WaitMarkedRows quiet_arrive_after_tick)
 open TcpLayerStepClock (effNow)
 
 open TcpLayerTopHandshakeSynRecvDispatchProc
@@ -227,7 +228,7 @@ def OutcomeTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false),
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- Over the carried relation: a run
 that marked the awaited crossing SYN,ACK, then `crossing_syn_ack`, meets `TakenArriveOblPlus`. -/
@@ -301,7 +302,7 @@ def CrossingTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
@@ -367,7 +368,7 @@ theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
 hit: the tick backs the RTO off (`synRecv_due_tick_plus`, `backoff_tick_state`) and the
 arrival on the ticked row is untaken (`synRecv_arm_untaken_plus`), the classifier's outcome
 (`OutcomeTakenPlus`) or the marked crossing (`CrossingTakenPlus`), lifted back through the
-tick (`arriveOblPlus_of_open_tick_owed_pos` / `_taken`). -/
+tick (`quiet_arrive_after_tick`). -/
 theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
@@ -396,7 +397,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hret : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hr2 : ¬ RtoR2Hit row (effNow s now)) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
@@ -540,6 +541,17 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hneCl : current.state ≠ .Closed := by rw [hsr1]; exact conn.State.noConfusion
     have hnotWakeVal : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧
         current.timers.wake.val < seq.FAR.val) := fun hw => hnotWake ⟨hw.1, hw.2⟩
+    have marker := (WaitMarkedRows.of_reads hrowsSame0.1 hrowsSame0.2).trans
+      (WaitMarkedRows.of_handshake_tick laws htick hslot_after hsr1)
+    have clockSuffix : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
+        (l ++ events) (effNow s now) = (effNow s now).val := by
+      unfold Rfc.clock
+      rw [← hRel_after.clock_inv.clock_eq, hafter_clk]
+      clock_max
+    have finish := quiet_arrive_after_tick (laws := laws) (h := h) heff_clk clockSuffix hAt hOT marker
+      (fun _ run => TcpLayerTopRowsInvPlusArriveSynSent.public_take_of_open_tick
+        hRel_after hs0_clk hafter_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg
+        hfind_s0 htick hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hpublic run)
     have hnotWakeMax : ¬ (current.timers.wake.val ≤ max (Machines.callTime (effNow s now)) after.clock.val ∧
         current.timers.wake < seq.FAR) := by rw [hafter_clk]; clock_max; exact hnotWake
     let metadata : CallsBelow Msg → Prop
@@ -602,11 +614,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         have hflEq : sg'.flags = sg.flags := F.sg_fields.2.2.1.trans hsg_fl.symm
         rw [← hflEq]
         exact TcpLayerRowWouldOweReset.noRst_of_owes mem hwr_ok
-      exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_owed_pos hpos_s prepare
-        (hcontrol hnoRst') hs0_clk
-        hafter_clk heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
-        hfind_s0 htick hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hPlus_after
-        hAt hOT hpublic huntaken
+      exact finish (.inr ⟨huntaken, prepare hpos_s, hcontrol hnoRst'⟩)
     ·
       have hn' : current.now.val ≤ eff'.val := by
         rw [F.eff_eq]; exact Nat.le_trans (hRel_after.clock_inv.row_now_le slot current hslot_after)
@@ -632,7 +640,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         rw [F.disc, Bool.false_or]
         have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
         rw [localUnicast, Bool.and_false]
-      have htaken : TakenArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h (effNow s now)
+      have htaken : TakenQuietWaits mem laws config key cookieKey deviceMtu after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
         · obtain ⟨sack, sackLen, ce', run, hce', hceOn⟩ :=
@@ -736,9 +744,6 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
               wr hrw hU env' hsegRel' hopen' hce' hceOn hgen' classified hsent1 notCross hdisc'
           · exact (hawaited crossing.awaited).elim
-      exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk
-        heff_clk haddr hnet hunicast hbytes hdec
-        hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
-        hnotWakeVal hnotFar hnowEq hPlus_after hAt hOT hpublic htaken
+      exact finish (.inl htaken)
 
 end TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff

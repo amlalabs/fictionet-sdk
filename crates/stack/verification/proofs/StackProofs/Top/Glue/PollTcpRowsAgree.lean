@@ -101,8 +101,10 @@ theorem openResolutionRel_of_rowsAgree
   obtain ⟨base, names, waits, trace, agrees, accounted, held, due, skips, runs⟩ := H
   have kept : TcpLayerTopJoin.RowsKept mem s { s with rows := rows' } :=
     .of_reads hAgree.count fun i => .inl (hAgree.row i)
+  have stable : TcpLayerTopJoin.ClearsWaits mem s { s with rows := rows' } [] :=
+    .of_stable (.of_reads (fun _ _ => rfl) hAgree.count fun i => .inl (hAgree.row i))
   exact ⟨tcpTopInvPlus_of_rowsAgree hAgree base, names.of_same_log kept.holders, waits, trace, agrees,
-    accounted.of_rowsKept kept, held.of_same_log kept, due, skips,
+    accounted.of_rowsKept kept, held.of_same_log kept stable, due, skips,
     (TcpTop.rowRuns_of_reads laws hAgree.row).trans runs⟩
 
 /-- Row-agreement transfer of `OpenResolutionRelWithSettle`. -/

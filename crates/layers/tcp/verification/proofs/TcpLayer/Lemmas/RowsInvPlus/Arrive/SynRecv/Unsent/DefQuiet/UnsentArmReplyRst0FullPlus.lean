@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -50,7 +51,8 @@ open TcpLayerTopHandshakeSynRecvArmOtherRx
 open TcpLayerTopHandshakeSynRecvArmRstItem
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps
-open TcpLayerTopRowsInvPlusArrive (tcpTopRel_of_owed_view_eq_with arriveOblRecords_of_rowBump)
+open TcpLayerTopRowsInvPlusArrive (tcpTopRel_of_owed_view_eq_with recordsStep_of_rowBump)
+open TcpLayerTopRowsInvPlusArriveSynRecv (QuietArrive clears_waits_of_write)
 open TcpLayerTopHandshakeSynRecvDuePlus
 open TcpLayerTopHandshakeSynRecvDue
 open TcpLayerTopCloseArriveCommon
@@ -108,9 +110,9 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    QuietArrive mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
-  refine arriveOblPlus_of_records H fun cs hreads hrows hnb hdue => arriveOblRecords_of_rowBump ?_
+  obtain ⟨_, hreads, hrows, hnb, hdue, records⟩ := H.witness_records
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hRel.clock_inv
   have hle : row.now.val ≤ eff.val := by
@@ -204,10 +206,14 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hRel4, rows4, nb4, due4⟩ := tcpTopRel_of_owed_view_eq_with
     (s0 := { s3' with owed := o }) (s := s3') hview rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) hRel3 rows3 nb3 due3
+  have bumped := TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
+    ⟨hRel4, reads1, rows4, nb4, due4, F.back_count c1', at_, row, eff, hslot, hle, F.back_other c1',
+      F.back_at c1'⟩
+  obtain ⟨related, step⟩ := recordsStep_of_rowBump bumped
   exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
-      ⟨hRel4, reads1, rows4, nb4, due4, F.back_count c1', at_, row, eff, hslot, hle, F.back_other c1',
-        F.back_at c1'⟩, hAt, hOT⟩⟩
+    ⟨TcpTopInvPlus.of_step related step records,
+      clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at c1'))
+        (fun j ne => (hobsT.2.2 j).trans (F.back_other c1' j ne)) (fun _ => rfl)⟩, hAt, hOT⟩⟩
 
 /-! ## Routes 7 and 5 -/
 

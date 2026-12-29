@@ -96,16 +96,27 @@ theorem tcp_settle_keeps_open_resolution
   have hClockLe : s.clock.val ≤ r.clock log now := by
     rw [topInv.clock_inv.clock_eq, hlatest]
     exact Nat.le_max_right _ _
-  have rows : RowsKept mem s next ∨ Cleared mem at_ s next := by
+  have changeRows : next.rows = s.rows ∨ Cleared mem at_ s next := by
     obtain ⟨_, -, rows, -⟩ := topInv.witness
     rcases settle_rows laws (rows.1.count_ok.imp fun _ found => found.1) hrun with
-      ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
-    · exact .inl (.refl _)
+      ⟨-, unchanged, -⟩ | ⟨-, cleared, -⟩
+    · exact .inl unchanged
     · exact .inr cleared
+  have rows : RowsKept mem s next ∨ Cleared mem at_ s next :=
+    changeRows.imp RowsKept.of_rows id
   have heldAfter {es : List (CallsEv Msg)} (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) :
       WaitersHeld mem next (project log ++ es) := by
     obtain ⟨_, -, rows', -⟩ := topInv.witness
-    exact held.of_settle quiet rows'.1.gen_mono rows
+    refine held.of_settle quiet rows'.1.gen_mono rows ?_
+    rcases changeRows with same | cleared
+    · exact .of_rows same
+    · intro i old row prior slot _ live changed
+      by_cases here : i = at_
+      · subst i
+        exact (live (cleared.closed row slot)).elim
+      · have previous := (cleared.elsewhere i row here).mp slot
+        obtain rfl := SlotSome.unique prior previous
+        exact (changed rfl).elim
   have numbered : ∀ i, tcpNameId { row := i, generation := 0#u64 } ∉
       HostForm.names (toHostLog (project log ++ es₀)) := by
     obtain ⟨_, -, rows', -⟩ := topInv'.witness

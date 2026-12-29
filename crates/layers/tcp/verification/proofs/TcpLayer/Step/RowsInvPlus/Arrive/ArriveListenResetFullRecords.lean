@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -71,6 +72,15 @@ theorem arrive_probe_due_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.ProbeDue p pn) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_probe_due_records now p pn H.toRel reads rows notBefore due
+
+theorem arrive_probe_due_waits {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.ProbeDue p pn) :=
+  TcpLayerTopJoin.arrive_with_waits_of_rows_same H fun _ reads rows notBefore due =>
+    TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ ⟨related, same, rest⟩ => ⟨related, by rw [same],
+      fun _ => by rw [same], rest⟩)
+      (TcpLayerTopHandshakeRowSpecs.arrive_probe_due_with now p pn H.toRel reads rows notBefore due)
 
 /-- Closed-port untaken arrival (`s.owed_len = cap`) at a named witness `cs`. -/
 theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -152,9 +162,10 @@ theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) :=
-  arrive_listen_reset_full_with (v6ev := fun _ => v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
+  TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ kept => kept.1)
+    (arrive_listen_reset_full_with (v6ev := fun _ => v6ev) now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack addresses data synsRead
-    unicast hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue
+    unicast hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue)
 
 end
 

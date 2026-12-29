@@ -624,7 +624,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+    ∃ es, TcpLayerTopTimersTickRelOut.TickReturnLogged mem s' at_ (slotRecordId at_ row) now es ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
@@ -657,9 +658,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     step (probe.state.imp (·.trans state) id) ⟨_, rel', atNow', own_of_timerMade own'⟩ tick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
-  exact ⟨result, _, rel', atNow', own', timed',
-    TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate
-      (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) read) rfl rfl,
+  have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) read
+  have current := TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate update slot
+  exact ⟨result, _, .of_stayed current (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft (release.four inv))
+    (probe.state.imp (·.trans state) id), rel', atNow', own', timed',
+    TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl,
     cs', reads', rows', notBefore', due', fun n other => (off' n
       (TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen ▸ other)).trans (off n other),
     fun open_ => by rw [← List.append_assoc, probed.owedState open_, owed]⟩

@@ -66,7 +66,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopJoin
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
@@ -103,7 +103,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnbW : NotBeforeInv deviceMtu mem laws s cs l) (hdueW : DueInv deviceMtu mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
+    IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
@@ -117,7 +117,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
           ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog l)).tcbs) →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now
+      IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now
         (.Upward (.Error p e)) := by
     intro hrep unmatched
     let s1' : Tcp M Bf Rn Rw Ow := { s1 with too_big := none }
@@ -133,6 +133,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       (by simp [ev, CallsEv.above, tookAbove])
       (by simp [ev, CallsEv.up, ups])
       (by simp [ev, CallsEv.down, downs]) hreadsW hrows hnbW hdueW
+    refine IcmpArrivalRecords.of_native harr (fun _ => .of_rows rfl) ?_
     exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
       ⟨.Done, s1', harr, trivial, Or.inl ⟨[ev], ⟨hRel'.with_too_big none, rfl, hr', hrows'.with_too_big none, hnb'.with_too_big none, hdue'.with_too_big none⟩, hAt, hOT, (fun h0 => by cases h0),
         (fun _ h0 => by cases h0)⟩⟩
@@ -165,6 +166,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
           have hlt : (Slice.len quoted).val < 8 := hlen8
           simpa [Slice.len_val, Slice.length, tcpOcts] using hlt
         have report := fun s' => report_discards_incomplete_tcp_quote mem s' e hshort
+        refine IcmpArrivalRecords.of_native (harr_of _ (report s1).1) (fun _ => .of_rows rfl) ?_
         refine TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
           (arrive_icmp_unmatched_with now p e hRel ?_ (fun _ => (report _).1) hreadsW hrows hnbW hdueW)
         apply append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1
@@ -328,6 +330,16 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some r_new)) j =
                     if j = at_ then ok (some r_new) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
                 fun r_new => laws.rows.2.1 s.rows at_ row row_mut_back hrmut r_new
+              have clearWrite (selected : conn.Conn Bf Rn) {after : Tcp M Bf Rn Rw Ow}
+                  (written : after.rows = row_mut_back (some selected))
+                  (stable : selected.incarnation.state ≠ .Closed →
+                    selected.incarnation.wait_v6 = row.incarnation.wait_v6)
+                  (events : List (CallsEv Msg)) : ClearsWaits mem s after events := by
+                obtain ⟨count, rows⟩ := hback_of selected
+                have last : SlotSome mem after at_ selected :=
+                  ⟨n_cnt, (by rw [written]; exact count.trans hcnt'), hat_lt, by rw [written, rows, ite_eq_left rfl]⟩
+                exact .of_slot hslot last (fun j other => by rw [written, rows, ite_eq_right other])
+                  fun _ live changed => (changed (stable live)).elim
               have hwf_i := hrows.slot_wf at_ row hslot
               have hf_i := hwf_i.connected hft
               have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
@@ -367,6 +379,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   else { s1 with rows := row_mut_back (some row), too_big := tb }
                 have hrep_ok : Tcp.report mem s1 e = ok s' := by
                   dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, bind_ok, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
+                refine IcmpArrivalRecords.of_native (harr_of s' hrep_ok)
+                  (clearWrite row (by dsimp [s']; split <;> rfl) (fun _ => rfl)) ?_
                 refine arrive_icmp_matched_quiet
                     (hs'_gen := by dsimp only [s']; split <;> rfl)
                     (hs'_ck := by dsimp only [s']; split <;> rfl) (hs'_am := by dsimp only [s']; split <;> rfl) (hs'_dev := by dsimp only [s']; split <;> rfl)
@@ -462,7 +476,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       have atClock : s1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
                         change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
                         rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
-                      exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
+                      exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records,
+                        clearWrite closed (by dsimp [final]; split <;> rfl) (fun live => (live rfl).elim) _⟩
                     · obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff row).mp
                         (by simpa using back)
                       obtain ⟨oldInc, _, oldMatch, _⟩ := slot_tcb_inc hrows hslot hft
@@ -508,7 +523,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
                           (listening : after.state = .Listen)
                           (shape : after = listener) :
-                          TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now
+                          IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now
                             (.Upward (.Error p e)) := by
                         let final := if listener.reports.pending then { writeback with reports_owed := true }
                           else writeback
@@ -630,7 +645,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             hlift ⟨huna_le, hpos_lt⟩
                         have beforeSlot := TcpLayerTopTimersTickSlot.slotInv_of_invs
                           clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
-                        obtain ⟨relation, eventsAt, timely, records⟩ :=
+                        obtain ⟨relation, eventsAt, timely, records, cleared⟩ :=
                           passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
                             clockedRel reads rows timers due active received passive noFin sendMax
                             update reportFlag adviceFlag
@@ -648,7 +663,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have atClock : s1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
                           change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
-                        exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
+                        exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records,
+                          cleared.before_rows rfl⟩
                       have written := hback_of listener
                       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 writeback at_ listener := by
                         refine { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, turn := rfl,
@@ -692,6 +708,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         { s1 with rows := row_mut_back (some r), reports_owed := true, too_big := tb }
                         else { s1 with rows := row_mut_back (some r), too_big := tb }
                       have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
+                      refine IcmpArrivalRecords.of_native (harr_of s' (keptRun r shape))
+                        (clearWrite r (by dsimp [s']; split <;> rfl) (fun _ => rfl)) ?_
                       refine arrive_icmp_matched_quiet
                           (hs'_gen := by dsimp only [s']; split <;> rfl)
                           (hs'_ck := by dsimp only [s']; split <;> rfl) (hs'_am := by dsimp only [s']; split <;> rfl) (hs'_dev := by dsimp only [s']; split <;> rfl)
@@ -709,6 +727,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true, too_big := tb }
                       have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                       have hrep : Tcp.report mem s1 e = ok s' := keptRun r shape
+                      refine IcmpArrivalRecords.of_native (harr_of s' hrep) (clearWrite r rfl (fun _ => rfl)) ?_
                       refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel hreadsW hrows hnbW hdueW heff
                         (harr_of s' hrep) hslot hft
                         (sentSyn (Nat.lt_of_le_of_lt huna_le hpos_lt)) hproto6 hqpair_row hqseq_spec rfl hkind_eq
@@ -742,6 +761,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hq_val, ite_eq_right invalid] at hq_ge8
                       simp at hq_ge8
                     have controlBounds : 2 ≤ (tcpErroredOf e).messageLength := hcontrol
+                    have marker := path_mtu_wait_marker _ _ _ _ path
                     have cases := too_big_run_cases _ _ _ _ hreading hlift ⟨huna_le, hpos_lt⟩ path run
                     have belowFloor (below : if v6 then mtu < icmp.MTU_MIN_V6
                         else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) : reduced = row :=
@@ -757,6 +777,19 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     · obtain ⟨arms, _, begins⟩ := cases.resolve_left fun quiet => nomatch quiet.2.1
                       have reports : row1.reports = row.reports := (selected_too_big_native_effect _ _ _ _
                         (TcpLayerTopAdviceEntry.path_mtu_advised path) frame.afterShape frame.keepsOwed).2.1
+                      have stableMarker : row1.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+                        rw [frame.afterShape]
+                        exact marker
+                      let advisedHost : Tcp M Bf Rn Rw Ow := { s1 with
+                        rows := row_mut_back (some row1), reports_owed := row.reports.pending || s.reports_owed,
+                        advice_owed := true, too_big := tb }
+                      have advisedRun : Tcp.report mem s1 e = ok advisedHost := by
+                        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+                          ↓reduceIte, reports] at hrep_prefix
+                        rw [hrep_prefix]
+                        cases row.reports.pending <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> rfl
+                      refine IcmpArrivalRecords.of_native (harr_of advisedHost advisedRun)
+                        (clearWrite row1 rfl (fun _ => stableMarker)) ?_
                       exact arrive_icmp_too_big_advised now eff p e hRel hreadsW hrows hnbW hdueW hrec heff
                         hproto6 at_ row reduced row1 row_mut_back hslot hft hqpair_row qseq hqseq_spec
                         msg hmsg hback_of mtu qtl qihl pos hlift huna_le hpos_lt hreading path flightAfter
@@ -764,11 +797,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         (fun below => by
                           rw [belowFloor below] at arms
                           exact Nat.lt_irrefl _ arms.1)
-                        frame arms begins (harr_of _ (by
-                          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-                            reports] at hrep_prefix
-                          rw [hrep_prefix]
-                          cases row.reports.pending <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> rfl))
+                        frame arms begins (harr_of advisedHost advisedRun)
                     have nativeEffect := selected_too_big_native_effect _ _ _ _ path
                       frame.afterShape frame.keepsOwed
                     let final : Tcp M Bf Rn Rw Ow :=
@@ -780,6 +809,11 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         ↓reduceIte, nativeEffect.2.1] at hrep_prefix
                       cases pending : row.reports.pending <;>
                         simpa only [final, pending, bind_ok, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
+                    have stableMarker : row1.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+                      rw [frame.afterShape]
+                      exact marker
+                    refine IcmpArrivalRecords.of_native (harr_of final reportRun)
+                      (clearWrite row1 (by dsimp [final]; split <;> rfl) (fun _ => stableMarker)) ?_
                     by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
                         else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
                     · have rowEq : row1 = row := frame.unchanged (belowFloor below)

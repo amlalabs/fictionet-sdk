@@ -42,17 +42,36 @@ theorem seat_syn_iss_state {row out : conn.Conn B E}
   obtain rfl := Library.ok_inj run
   cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> rfl
 
+theorem seat_syn_iss_marker {row out : conn.Conn B E}
+    {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) :
+    out.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  rw [seat_syn_iss_eq] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
+  obtain rfl := Library.ok_inj run
+  cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> rfl
+
+private def PlanKeeps (out row : conn.Conn B E) : Prop :=
+  Keeps out row ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6
+
+private theorem PlanKeeps.trans {first mid last : conn.Conn B E}
+    (late : PlanKeeps last mid) (early : PlanKeeps mid first) : PlanKeeps last first :=
+  ⟨late.1.trans early.1, late.2.trans early.2⟩
+
 private theorem restart_after_idle_waiter {row out : conn.Conn B E} {now : U64} {reduced : Bool}
     (run : output.Conn.restart_after_idle iR iM eR eM row now = ok (reduced, out)) :
-    Keeps out row := by
+    PlanKeeps out row := by
   obtain ⟨_, _, _, rfl⟩ := restart_after_idle_shape iR iM eR eM run
-  keeps_row
+  exact ⟨by keeps_row, rfl⟩
 
 private theorem hold_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.hold iR iM eR eM row now = ok out) :
-    Keeps out row := by
+    PlanKeeps out row := by
   cases (hold_effect iR iM eR eM row now out).mp run with
-  | mk arm _ _ => cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> keeps_row
+  | mk arm _ _ =>
+    cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> exact ⟨by keeps_row, rfl⟩
 
 open Lean Elab Tactic Meta in
 elab "plan_waiter_step " h:ident : tactic => withMainContext do
@@ -92,27 +111,28 @@ elab "plan_waiter_step " h:ident : tactic => withMainContext do
   setGoals (← (← getGoals).mapM fun goal => goal.withContext do
     if (← getLCtx).contains decl.fvarId then goal.tryClear decl.fvarId else pure goal)
 
-theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
+private theorem plan_row_keeps {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
     {built next : output.Built} {now : U64} {result : U8}
     (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
-    Keeps out row := by
+    PlanKeeps out row := by
   rw [plan_row_eq] at run
   obtain ⟨clock, readClock, run⟩ := Library.bind_ok_inv run
   obtain ⟨want, _, seatRun⟩ := Library.bind_ok_inv run
   clear run readClock
   obtain ⟨seated, seat, planRun⟩ := Library.bind_ok_inv seatRun
   clear seatRun
-  have seatedWaiter : Keeps seated row := by
+  have seatedWaiter : PlanKeeps seated row := by
     cases want
     · simp only [Bool.false_eq_true, ↓reduceIte] at seat
       obtain rfl := Library.ok_inj seat
-      keeps_row
+      exact ⟨by keeps_row, rfl⟩
     · simp only [↓reduceIte] at seat
       have kept := seat_syn_iss_waiter seat
-      exact kept.trans (by keeps_row)
+      have marker := seat_syn_iss_marker (row := { row with now := clock }) seat
+      exact ⟨kept.trans (by keeps_row), marker⟩
   obtain ⟨resumed, resume, choiceRun⟩ := Library.bind_ok_inv planRun
   clear planRun
-  have resumedWaiter : Keeps resumed row := by
+  have resumedWaiter : PlanKeeps resumed row := by
     obtain ⟨_, _, rfl⟩ := resume_wait_shape resume
     exact seatedWaiter
   clear seatedWaiter
@@ -135,6 +155,19 @@ theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize} {mic
     repeat' plan_waiter_step run
     all_goals contradiction
 
+theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
+    {built next : output.Built} {now : U64} {result : U8}
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
+    Keeps out row :=
+  (plan_row_keeps run).1
+
+theorem plan_row_marker {row out : conn.Conn B E} {key : Array U8 32#usize} {micros : Std.U64}
+    {built next : output.Built} {now : U64} {result : U8}
+    (run : plan_row iR iM eR eM row key micros built now = ok (result, out, next)) :
+    out.incarnation.wait_v6 = row.incarnation.wait_v6 :=
+  (plan_row_keeps run).2
+
 #print axioms plan_row_waiter
+#print axioms plan_row_marker
 
 end TcpEffect

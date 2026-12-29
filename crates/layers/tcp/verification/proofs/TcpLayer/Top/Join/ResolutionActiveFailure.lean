@@ -347,17 +347,30 @@ theorem OpenResolutionRelOf.skips_of_kept
   obtain ⟨_, _, _, _, _, _, _, _, skips, runs⟩ := before
   exact (runs ▸ kept) skips
 
-/-- An ordinary step that keeps the rows, hands nothing down and takes no refusal from IP. -/
+/-- An ordinary step that keeps the rows and takes no refusal from IP. -/
+theorem OpenResolutionRelOf.of_retired
+    (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
+    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
+      (log ++ es) (h ++ crossed))
+    (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
+    (retired : RetiresWaits mem s next es)
+    (places : tablePlaces mem next.rows = tablePlaces mem s.rows)
+    (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
+    OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
+  before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_retired · rows retired)
+    (.of_crossed rfl before.1.kept after.1.kept whole) (before.skips_of_silent after.1 silent) places
+
+/-- An ordinary step that keeps the rows and takes no refusal from IP. -/
 theorem OpenResolutionRelOf.of_rowsKept
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
       (log ++ es) (h ++ crossed))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
+    (cleared : ClearsWaits mem s next es)
     (places : tablePlaces mem next.rows = tablePlaces mem s.rows)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
-  before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_rowsKept · rows)
-    (.of_crossed rfl before.1.kept after.1.kept whole) (before.skips_of_silent after.1 silent) places
+  before.of_retired after quiet rows cleared.toRetiresWaits places whole silent
 
 /-- What can be finished in the strict form can be finished in the open one. -/
 theorem recoverable_open {t : Nat} (base : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
@@ -401,8 +414,8 @@ theorem OpenResolutionRelOf.failed
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token
-  · exact .inr (.inl ⟨names, by rw [ended]; exact List.mem_singleton_self _⟩)
-  · exact .inl (mark.trans (ite_eq_right ended))
+  · exact .failed names (by rw [ended]; exact List.mem_singleton_self _)
+  · exact .kept (mark.trans (ite_eq_right ended))
 
 /-- The local failure records an untimed event and keeps the TCP log
 finishable at the same call. -/

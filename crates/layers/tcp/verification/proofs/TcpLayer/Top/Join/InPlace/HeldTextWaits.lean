@@ -32,6 +32,17 @@ theorem heldRow_holder {key : Array U8 32#usize} {micros clock : U64} {row next 
     exact .of_waiter (by keeps_row)
   | opens _ _ seat => exact (SameHolder.of_waiter (by keeps_row)).trans (.of_waiter (TcpEffect.seat_syn_iss_waiter seat))
 
+/-- Setting the time of held text and seating its SYN keep the next-hop marker. -/
+theorem heldRow_marker {key : Array U8 32#usize} {micros clock : U64} {row next : conn.Conn Bf Rn}
+    (held : TcpEffect.HeldRow mem key micros clock row next) :
+    next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  cases held with
+  | still => rfl
+  | waits =>
+    obtain ⟨_, _, shape, -⟩ := TcpEffect.waitedRow_shape (TcpEffect.clockedRow clock row)
+    rw [shape]
+  | opens _ _ seat => exact TcpEffect.seat_syn_iss_marker seat
+
 /-- One turn of the walk, at the place `at_`. -/
 private theorem held_turn (laws : TcpStorageLaws mem) {key : Array U8 32#usize} {micros clock : U64} {at_ : Usize}
     {s : Tcp M Bf Rn Rw Ow} {rows : Rw} (turn : TcpEffect.HeldTextStep mem key micros clock at_ s.rows rows) :

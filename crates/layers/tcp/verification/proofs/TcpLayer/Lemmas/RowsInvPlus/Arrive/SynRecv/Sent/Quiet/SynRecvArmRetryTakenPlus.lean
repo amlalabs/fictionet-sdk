@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
 import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.HeardRecords
@@ -27,7 +28,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopRowsInvPlus TcpLayerTopRowRecovery
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus rowRecords_heard unrefused_of_on)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenQuietWaits clears_waits_of_write rowRecords_heard unrefused_of_on)
 open TcpLayerTopHandshakeSynRecvHeard (heardRow HeardMask)
 
 set_option autoImplicit false
@@ -99,7 +100,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .replyAck false rs.queued none) = false) :
-    TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TakenQuietWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyAck false rs.queued none
   let nm := slotRecordId at_ row
@@ -176,7 +177,9 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             sndKept).of_silent_one rfl rfl rfl rfl rfl id rfl hent2 rfl))
     exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-      hR1.only_logged, hR1.opened⟩, hAt, hOT⟩
+      hR1.only_logged, hR1.opened⟩, hAt, hOT,
+      clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at row'))
+        (fun j ne => (hobsT.2.2 j).trans (F.back_other row' j ne)) (fun _ => rfl)⟩
   · -- Below R1: the arrival only.
     have silent : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
       unfold TcpEffect.passiveSynRetryReply
@@ -230,6 +233,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             sndKept))
     exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-      hR1.only_logged, hR1.opened⟩, hAt, hOT⟩
+      hR1.only_logged, hR1.opened⟩, hAt, hOT,
+      clears_waits_of_write hslot ((hobsT.2.2 at_).trans (F.back_at row'))
+        (fun j ne => (hobsT.2.2 j).trans (F.back_other row' j ne)) (fun _ => rfl)⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Listen.RowReadsMtu
 import TcpLayer.Lemmas.Handshake.Listen.MappedAfterTimeout
@@ -105,7 +106,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveNonProcessStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
@@ -235,9 +235,12 @@ theorem finish_open_due_listener_reset_ack_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final)
+        TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
   rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
@@ -341,7 +344,7 @@ theorem finish_open_due_listener_reset_ack_plus
       (by unfold TcpLayerTopCloseSpec.resetTimestampValue
           rw [show ready.incarnation.state = .Listen from listens]
           exact enqueue)
-  obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
+  obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun _ _ run
   have finalClock : final.clock = clock := (owe_with_ts_clock enqueue).trans clockAfter
   obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemMss, itemReply⟩ :=
     queued (by intro impossible; cases impossible)
@@ -413,8 +416,10 @@ theorem finish_open_due_listener_reset_ack_plus
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
      rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
-  exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+  exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
+    ⟨rowsKept, TcpLayerTopJoin.RetiresWaits.of_slot_stable slot (obs.2.1.trans hcnt) ((obs.2.2 index).trans hat)
+      (fun j other => (obs.2.2 j).trans (hother j other)) rfl⟩
 
 /-- Second-lookup listener zero-MSS SYN reset arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_listener_zero_mss_plus
@@ -452,23 +457,22 @@ theorem finish_open_due_listener_zero_mss_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final)
+        TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   by_cases hmap : TcpEffect.mappedOf net = true
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
-    obtain ⟨final, suffix, run, related, atTime, onTime, cs', reads', rows', nb', due', recStep⟩ :=
+    obtain ⟨final, suffix, run, related, atTime, onTime, records, stable⟩ :=
       TcpLayerListenMappedAfterTimeout.listener_mapped_run_after_timeout startNow clock proto dg addresses network
         data syns decode segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin
         hmap (.inl room) clockAfter prior.toRel reads0 rows0 nb0 due0
-    obtain ⟨final', arrived, obs⟩ := publicRun _ final run
-    have hplus2 : TcpTopInvPlus mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
-        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
-      ⟨related.kept, related.clock_inv, related.host_queue,
-       ⟨cs', reads', ⟨rows', recStep rec0⟩, nb', due'⟩,
-       related.only_logged, related.opened⟩
-    exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
-      arrived obs hplus2 atTime onTime
+    obtain ⟨final', arrived, obs, rowsKept⟩ := publicRun _ final run
+    exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
+      arrived obs (TcpTopInvPlus.of_step related records rec0) atTime onTime
+      ⟨rowsKept, retiresWaits_of_observed_markers stable obs⟩
   have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -570,7 +574,7 @@ theorem finish_open_due_listener_zero_mss_plus
         (.moved find tick next) quiet atRow) stampMarks mutate readEnds room
       prior.clock_inv.owed_cap_ok prior.clock_inv.owed_start_lt localTime wakeFar listens rowOpen
       ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn wireNoFin
-  obtain ⟨sf, arrived, obs⟩ := publicRun _ _ taken
+  obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun _ _ taken
   let writes : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
   obtain ⟨queued, enqueueRun, _, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
@@ -675,8 +679,11 @@ theorem finish_open_due_listener_zero_mss_plus
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
      rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
-  exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+  exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
+    ⟨rowsKept, TcpLayerTopJoin.RetiresWaits.of_listener_action slot
+      (fun j other => (obs.2.2 j).trans (replaced.other j other))
+      (.inl ⟨t, arriving, reply, replyBytes, List.mem_append_right _ List.mem_cons_self⟩)⟩
 
 #print axioms finish_open_due_listener_reset_ack_plus
 #print axioms finish_open_due_listener_zero_mss_plus

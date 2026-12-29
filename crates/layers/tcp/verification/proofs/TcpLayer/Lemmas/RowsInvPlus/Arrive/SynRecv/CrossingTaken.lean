@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.QuietWaits
 import TcpLayer.Lemmas.Data.EcnRefused
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -533,7 +534,10 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (TcpLayerTopHandshakeSynRecvCrossingRetry.crossing_retry (hRows.slot_wf at_ row hslot).flight
         hft env.una_iss (hreads.synrecv_max hsr) env.fin
         (by show RxAction.replyAck ≠ .process; decide))
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT,
+    TcpLayerTopRowsInvPlusArriveSynRecv.clears_waits_of_write hslot
+      ((hobsT.2.2 at_).trans (F.back_at _)) (fun j ne => (hobsT.2.2 j).trans (F.back_other _ j ne))
+      (TcpLayerTopRowsInvPlusArriveSynRecv.waitedRow_marker (fun _ => rfl))⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 

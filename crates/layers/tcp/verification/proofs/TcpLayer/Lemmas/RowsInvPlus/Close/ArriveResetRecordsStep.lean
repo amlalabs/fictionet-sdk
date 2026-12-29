@@ -55,8 +55,8 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.Scoreboard
@@ -492,7 +492,7 @@ theorem arrive_time_wait_due_records
       quietMtu | seated
     rotate_left
     · obtain ⟨middle, reads, rows, nb, due, recs⟩ := recStep
-      obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, records⟩ :=
+      obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, records, _⟩ :=
         TcpLayerCookieListenSplit.seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep
           addresses network data syns decode segment keepSegment broadcastFree step
           (.moved findBefore tick foundNext) listenerSlot listening
@@ -613,6 +613,40 @@ theorem arrive_time_wait_due_plus
     (arrive_time_wait_due_records (v6ev := v6ev) now b H.toRel hR hRowsPlus.1 hNB hDue
       target deadline unicast prepare)
 
+/-- A live TIME-WAIT arrival accounts for waits on the donor and any accepting listener. -/
+theorem arrive_time_wait_live_waits
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (now : U64) (b : Bl) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
+    (unicast : DestinationUnicast b)
+    (due : ¬ TcpLayerTopCloseArrivalRoute.TimeWaitArrivalDue s row now)
+    (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
+  have selected := TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target
+    (four_of_timeWait state)
+  have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val) := by
+    rw [TcpLayerTopCloseArrivalRoute.timeWaitUserTimeout selected state]
+    exact fun expired => Nat.lt_irrefl _ expired.1
+  obtain ⟨_, _, _, _, _, _, active⟩ := selected.active
+  obtain ⟨cs, reads, rows, notBefore, hDue⟩ := H.witness
+  have stayed := time_wait_stay_of_recordsInv (b := b) rows.1 rows.2
+    i row hasFin selected state due
+  obtain ⟨final, es, run, related, records, atTime, onTime, retired⟩ :=
+    TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live_taken (v6ev := v6ev)
+      mem laws config key now b H.toRel target state (Bool.eq_false_of_not_eq_true due) userTimeout unicast
+      (active.2.2.2.tw_retransmit_clear state)
+      (fun _ _ matched => matched.2.2.2.settings_reads.1)
+      reads rows.1 notBefore hDue
+      (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2.1,
+        ((rows.reads matched.1 matched.2.2.1).challenge_sync (four_of_timeWait state)).2
+          config.receive_bytes key⟩)
+      stayed
+  exact ⟨.Done, final, run, trivial, .inl ⟨es,
+    ⟨TcpTopInvPlus.of_step related records rows.2, by simpa only [List.drop_left] using retired⟩,
+    atTime, onTime, (fun held => by cases held), fun _ up => by cases up⟩⟩
+
 /-- A selected TIME-WAIT row carries its records through either expiry or the live take. -/
 theorem arrive_time_wait_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -625,27 +659,7 @@ theorem arrive_time_wait_plus
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   by_cases due : TcpLayerTopCloseArrivalRoute.TimeWaitArrivalDue s row now
   · exact arrive_time_wait_due_plus (v6ev := v6ev) now b H target due unicast prepare
-  have selected := TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target
-    (four_of_timeWait state)
-  have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val) := by
-    rw [TcpLayerTopCloseArrivalRoute.timeWaitUserTimeout selected state]
-    exact fun expired => Nat.lt_irrefl _ expired.1
-  obtain ⟨_, _, _, _, _, _, active⟩ := selected.active
-  obtain ⟨cs, reads, rows, notBefore, hDue⟩ := H.witness
-  have stayed := time_wait_stay_of_recordsInv (b := b) rows.1 rows.2
-    i row hasFin selected state due
-  have records := TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live_records (v6ev := v6ev) mem laws config key now b H.toRel
-    target state (Bool.eq_false_of_not_eq_true due) userTimeout unicast
-    (active.2.2.2.tw_retransmit_clear state)
-    (fun _ _ matched => matched.2.2.2.settings_reads.1)
-    reads rows.1 notBefore hDue
-    (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2.1,
-      ((rows.reads matched.1 matched.2.2.1).challenge_sync (four_of_timeWait state)).2
-        config.receive_bytes key⟩)
-    stayed
-  exact TcpLayerTopArriveOver.ArriveOblOver.mono
-    (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 rows.2) records
+  exact (arrive_time_wait_live_waits now b H target state unicast due v6ev).toPlus
 
 end TwLeaves
 

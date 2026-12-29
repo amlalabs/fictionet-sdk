@@ -74,7 +74,7 @@ theorem phase3_public_take_flows
       TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu start cs l ∧
       NotBeforeInv deviceMtu mem laws start cs l ∧
-      DueInv deviceMtu mem laws start cs l ∧
+      DueInv deviceMtu mem laws start cs l ∧ SameRows mem rows s.rows ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -105,7 +105,7 @@ theorem phase3_public_take_flows
         TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu start cs l ∧
         NotBeforeInv deviceMtu mem laws start cs l ∧
-        DueInv deviceMtu mem laws start cs l ∧
+        DueInv deviceMtu mem laws start cs l ∧ SameRows mem rows s.rows ∧
         (∃ proto dg src dst decoded,
           b = .Upward (.Transport proto dg) ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -134,7 +134,7 @@ theorem phase3_public_take_flows
     have startSlot : SlotSome mem start i row := by
       obtain ⟨count, counted, inside, readRow⟩ := slot
       exact ⟨count, same.1.trans counted, inside, (same.2 i).trans readRow⟩
-    refine ⟨net, bytes, sy, ce, rows, startRel, ⟨startRows, startRec⟩, startNb, startDue,
+    refine ⟨net, bytes, sy, ce, rows, startRel, ⟨startRows, startRec⟩, startNb, startDue, same,
       ⟨proto, dg, src, dst, decoded, input, addresses, network, datagram, decode, syns,
         keep, found, startSlot, readCe⟩,
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,

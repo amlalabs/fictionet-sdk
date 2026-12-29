@@ -60,21 +60,6 @@ theorem read_bare (dec : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegme
     by rw [header], by rw [header], by rw [header, seq], by rw [header, ack], by rw [header, flags],
     by rw [header], text, data⟩
 
-/-- Header prediction answers no segment for a row in SYN-SENT. -/
-private theorem predicted_past {t after : Tcp M Bf Rn Rw Ow} {i offset header : Usize} {put}
-    {seqWire ackWire w3 w4 : U32} {flags : U8} {window : U16} {now : U64} {out : Arrived}
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t.rows i = ok (some row, put))
-    (run : Tcp.take_predicted mem t i bytes seqWire ackWire w3 w4 offset header flags window now =
-      ok (some out, after)) : row.incarnation.state ≠ .SynSent := by
-  intro opening
-  rw [TcpEffect.Tcp.take_predicted_eq, read, bind_ok] at run
-  simp only [uncurry_apply_pair, opening, bind_ok] at run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  simp at run
-
 /-- The answer owes no reset. -/
 private theorem answer_wanted {s : Tcp M Bf Rn Rw Ow} {i : Usize} {mss : Option U16} {mtu : U32}
     (answer : NextAnswer row sg)
@@ -121,7 +106,7 @@ theorem RowTaken.answered (taken : RowTaken mem net bytes syns decoded row next)
     obtain ⟨_, _, read, edit⟩ := laws.rows.1 _ _
     obtain ⟨_, _, _, there⟩ := slot
     cases Library.ok_inj (there.symm.trans read)
-    exact (predicted_past edit run answer.state).elim
+    exact (take_predicted_past_syn_sent edit run answer.state).elim
 
 /-- **Text at RCV.NXT at its row.** -/
 theorem RowTaken.text_taken (taken : RowTaken mem net bytes syns decoded row next) (timed : Timed (bufLaw laws) row)

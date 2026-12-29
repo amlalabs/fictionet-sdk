@@ -138,7 +138,10 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           row.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now))) →
     TcpEffect.V6Device net deviceMtu →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RetiresWaits mem s final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨⟨hwake_le, hwake_lt⟩, hidle⟩ v6ev
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
@@ -273,7 +276,11 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have hclockMatch : (effNow s0 (effNow s now)).val =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     rw [heff0]; exact heff_clk
-  exact TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+  have priorSlot {j old} (other : j ≠ slot) (present : SlotSome mem s j old) : SlotSome mem after j old := by
+    obtain ⟨n, counted, inside, read⟩ := present
+    exact (hframe.slotSome_iff_of_ne other).mpr
+      ⟨n, hrowsSame0.1.trans counted, inside, (hrowsSame0.2 j).trans read⟩
+  have receipt := TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
     (v6ev := TcpEffect.arrival_of_v6Device v6ev haddr hnet)
     (start := s0) (startNow := effNow s now) (hasFin := (decoded.fields.flags.val &&& arrive.FIN.val) != 0)
     rel hprep offerRead hfour hunicast_b ⟨hs0_owed, hs0_owed_len⟩ s0Rel hclockMatch
@@ -281,7 +288,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       ceRead⟩
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
       hfind_s0, hslot_s0, rfl⟩
-    (fun r final run => ⟨final, hpublic r final run, TcpLayerTopDataGeneralDefs.TcpObsEq.refl mem final⟩)
+    (fun r final run => ⟨final, hpublic r final run, ⟨by cases final; rfl, rfl, fun _ => rfl⟩⟩)
     hstep0 htick0 hframe0 hslot_after currentClosed hPlus_after hAt0 hOT0
     (by
       intro proto' dg' src' dst' decoded' seg' input' addr' _ _ dec' segOf' _ noRst'
@@ -294,6 +301,8 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       have segment := TcpLayerTopHandshakeOpening.opening_timeout_waits rowsPlus nb hslot (.inr hsr) hidle
       exact synRecv_controlOnly_of_rto_or_ack (proto := proto) reads hslot hsr last matched haddr hnet hbytes
         hdec segOf' hfind (.inl ⟨_, (waits.waiting segment).1⟩) noRst')
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ step =>
+    ⟨step.1, step.2.after_closed_tick hslot_after currentClosed (fun _ _ => priorSlot)⟩) receipt
 
 #print axioms synRecv_due_idle_close_plus
 

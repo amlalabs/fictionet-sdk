@@ -8,17 +8,17 @@ import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookieWith
 
 A segment for which the first lookup finds no row: `take` steps the clock and
 asks `cookie_overflow` on the clocked host, which answers one of four things
-(`overflow_cases`). `arrive_transport_no_row_plus` takes them over `TcpTopInvPlus`:
+(`overflow_cases`). `arrive_transport_no_row_waits` takes them over `TcpTopInvPlus`:
 
-* nothing: the CLOSED path (`arrive_transport_closed_plus`) when the owed ring
-  has room, else `Untaken` (`arrive_closed_port_untaken_plus`);
+* nothing: the CLOSED path (`arrive_transport_closed_waits`) when the owed ring
+  has room, else `Untaken` (`arrive_closed_port_untaken_waits`);
 * a queued cookie <SYN,ACK>: `arrive_transport_cookie_with`;
 * a held confirmation: `arrive_transport_cookie_held_with`;
 * the owed ring full at a cookie: `Untaken` with the arena written back
-  (`arrive_closed_port_untaken_plus`).
+  (`arrive_closed_port_untaken_waits`).
 
 No outcome changes a row, so each is a records step from the rows-same
-lemmas (`arriveOblPlus_of_rowsSame`). No premise on the cookie key.
+lemmas (`TcpLayerTopJoin.arrive_with_waits_of_rows_same`). No premise on the cookie key.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -41,7 +41,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_no_row_waits {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -85,7 +85,8 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now
+      (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   obtain ⟨eff, s0, hclk, heq0, -⟩ := TcpLayerCookieStash.take_with_mtu_route_none now net bytes syns ce decoded seg hRel hdec hfind
     hrec_raw hseg_hdr
@@ -127,16 +128,16 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   · subst hr; rw [hs2] at hov
     have hnone := TcpLayerCookieCongr.overflowNone_of_one hclk heq0' hsg hov
     by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
-    · exact arrive_transport_closed_plus now proto dg srcA dstA net bytes syns ce segIn decoded seg H
+    · exact arrive_transport_closed_waits now proto dg srcA dstA net bytes syns ce segIn decoded seg H
         hnet_of hdec hsyns hign hfind room hrec_raw hseg_hdr hbytes_eq hloc_eq hnot_broadcast
         hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr hnone
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
         have := hci.owed_len_le; omega
-      exact arrive_closed_port_untaken_plus now proto dg srcA dstA net bytes syns ce segIn decoded seg H
+      exact arrive_closed_port_untaken_waits now proto dg srcA dstA net bytes syns ce segIn decoded seg H
         hprep hnet_of hdec hign full hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
         (TcpLayerCookieCongr.overflowUntaken_of_none hnone)
   · subst hr
-    refine arriveOblPlus_of_rowsSame H fun _ reads rows notBefore due => ?_
+    refine TcpLayerTopJoin.arrive_with_waits_of_rows_same H fun _ reads rows notBefore due => ?_
     obtain ⟨next, events, arrived, _, same, atTime, onTime⟩ :=
       arrive_transport_cookie_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
         hnet_of hdec hsyns hign hfind hrec_raw hseg_hdr hrep hbytes_eq hloc_eq hnot_broadcast
@@ -144,7 +145,7 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     exact ⟨.Done, next, arrived, trivial, .inl ⟨events, same, atTime, onTime,
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · subst hr
-    refine arriveOblPlus_of_rowsSame H fun _ reads rows notBefore due => ?_
+    refine TcpLayerTopJoin.arrive_with_waits_of_rows_same H fun _ reads rows notBefore due => ?_
     obtain ⟨next, events, arrived, _, same, atTime, onTime⟩ :=
       TcpLayerStepCookieHeld.arrive_transport_cookie_held_with now proto dg srcA dstA net bytes syns ce
         segIn decoded seg hRel hnet_of hdec hsyns hign hfind hrec_raw hseg_hdr hbytes_eq hloc_eq
@@ -176,9 +177,9 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       · cases h1
       · cases h1
       · exact .inr ⟨t2', ht2', hv', hs'⟩
-    exact arrive_closed_port_untaken_plus now proto dg srcA dstA net bytes syns ce segIn decoded seg H
+    exact arrive_closed_port_untaken_waits now proto dg srcA dstA net bytes syns ce segIn decoded seg H
       hprep hnet_of hdec hign full hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr hans
 
-#print axioms arrive_transport_no_row_plus
+#print axioms arrive_transport_no_row_waits
 
 end TcpLayerTopRowsInvPlusArrive

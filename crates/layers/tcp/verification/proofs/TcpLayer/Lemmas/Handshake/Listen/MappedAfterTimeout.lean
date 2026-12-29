@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.RowsKept
 import TcpLayer.Lemmas.Handshake.Listen.Still
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
@@ -82,7 +83,9 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) := by
+      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6)
+        after final := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -215,7 +218,8 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
           reports_owed := row1.reports.pending || after.reports_owed } := by
     rw [clockAfter]
   rw [sameFinal] at related records
-  exact ⟨_, suffix, run, by simpa only [answer] using related, atTime, onTime, records⟩
+  exact ⟨_, suffix, run, by simpa only [answer] using related, atTime, onTime, records,
+    .of_write laws mutate rfl (fun _ _ => rfl) rfl⟩
 
 /-- The listener selected after a timeout drops a lone SYN from a mapped peer. -/
 theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
@@ -261,7 +265,9 @@ theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) :=
+      RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6)
+        after final :=
   listener_mapped_run_of_lookup now clock proto dg addresses network data syns decode segment
     admitted unicast advance (.moved find tick next)
     (listenerTakes_of_find_for laws.rows slot listens next) slot listens noRst noAck synSet noFin
@@ -321,7 +327,9 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-      RecordsStep mem laws config key cookieKey deviceMtu host cs final (l ++ suffix) := by
+      RecordsStep mem laws config key cookieKey deviceMtu host cs final (l ++ suffix) ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+        host final := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -542,7 +550,12 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
   have formClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = eff.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, heff, Nat.max_comm]
   rw [← formClock] at atTime onTime
-  exact ⟨_, suffix, run, by simpa only [answer] using related, atTime, onTime, records⟩
+  refine ⟨_, suffix, run, by simpa only [answer] using related, atTime, onTime, records, ?_⟩
+  refine TcpLayerTopJoin.RowsRel.of_reads (fun _ _ => rfl) sameCount fun j => ?_
+  by_cases selected : j = index
+  · subst j
+    exact .inr ⟨row, row1, readRow, by rw [rowsRead index, ite_eq_left rfl], rfl⟩
+  · exact .inl (by simpa only [ite_eq_right selected] using rowsRead j)
 
 /-- A listener selected directly on `host` (without a prior timeout) drops a
 lone SYN from a mapped peer, unpacking `arrive_transport_setup`. -/
@@ -588,7 +601,8 @@ theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-      RecordsStep mem laws config key cookieKey deviceMtu host cs final (l ++ suffix) := by
+      RecordsStep mem laws config key cookieKey deviceMtu host cs final (l ++ suffix) ∧
+      TcpLayerTopJoin.RowsRel mem (fun _ old next => next.incarnation.wait_v6 = old.incarnation.wait_v6) host final := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -598,9 +612,11 @@ theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
   obtain rfl := Option.some.inj (Result.ok_injective network')
   rw [data] at data'
   obtain rfl := Result.ok_injective data'
-  exact listener_mapped_run_direct_core now proto dg network syns decode admitted inputBytes
-    inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below find slot listens
-    rst ack syn fin mapped fits prior reads rows notBefore due
+  obtain ⟨next, suffix, run, rel, atTime, onTime, records, stable⟩ :=
+    listener_mapped_run_direct_core now proto dg network syns decode admitted inputBytes
+      inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below find slot listens
+      rst ack syn fin mapped fits prior reads rows notBefore due
+  exact ⟨next, suffix, run, rel, atTime, onTime, records, stable⟩
 
 #print axioms listener_mapped_run_of_lookup
 #print axioms listener_mapped_run_after_timeout

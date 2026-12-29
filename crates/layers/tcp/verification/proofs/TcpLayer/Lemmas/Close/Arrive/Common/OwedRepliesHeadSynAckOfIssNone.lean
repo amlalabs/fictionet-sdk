@@ -349,6 +349,7 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
   { state := h2.state, now := h2.now,
     reports := h2.reports.trans h1.reports,
     generation := h2.generation.trans h1.generation,
+    marker := h2.marker.trans h1.marker,
     bound := h2.bound.trans h1.bound,
     ends := h2.ends.trans h1.ends,
     send := h2.send.trans h1.send,

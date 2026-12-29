@@ -139,7 +139,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         (fun src dst net bytes sy ce input decErr =>
           fun time decode same address pair below wire finish =>
             (TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus now proto dg
-              src dst net bytes sy ce input decErr H time decode same address pair below wire finish).over)
+              src dst net bytes sy ce input decErr H time decode same address pair below wire finish).over.toPlus)
         (fun src dst net bytes d addresses network datagram decode unicast => by
           have offNet : ¬ TcpEffect.V6Device net deviceMtu := fun device =>
             off (TcpEffect.arrival_of_v6Device device addresses network)
@@ -149,8 +149,8 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
             obtain ⟨s', arrived⟩ := TcpLayerCookieListenSplit.listen_seated_returns H.toRel decode
               reads rowsPlus.1 notBefore due seats
             exact stuck ⟨_, s', arrived⟩
-          · obtain ⟨a, s', arrived, -⟩ := TcpLayerTopRowsInvPlusArrive.arrive_transport_decoded_plus
-              (v6ev := fun seated => absurd seated seats) now proto dg src dst net bytes d H
+          · obtain ⟨a, s', arrived, -⟩ := TcpLayerTopRowsInvPlusArrive.arrive_transport_decoded_over
+              (carry := fun _ _ _ kept => kept.1) (v6ev := fun seated => absurd seated seats) now proto dg src dst net bytes d H
               addresses network datagram decode unicast
               (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
                 mem now H.toRel pos (prepareTotal now))
@@ -172,7 +172,7 @@ theorem tcp_arrive_returns_off_device {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
                 (no_row_off_device H offNet find selected (by
                   revert state; cases row.state <;> simp [IsClosingState, HasFourTuple])))
             exact stuck ⟨a, s', arrived⟩)
-        (·.over)
+        (fun taken => taken.over.toPlus)
       exact stuck ⟨a, s', arrived⟩
 
 /-- The translated arrival returns on every record under the TCP invariant. -/

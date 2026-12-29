@@ -37,7 +37,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv
+open TcpLayerTopInv TcpLayerTopJoin
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
@@ -77,6 +77,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
         MadeAt r (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
+        RowsKept mem current next ∧ ClearsWaits mem current next events ∧
         ∀ len, length = some len → Selected len next ((l ++ prior) ++ events)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -84,16 +85,18 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
       MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
+      ClearsWaits mem s after events ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
   intro m r
   let time := r.clock l now
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
     ∃ events, TcpTopInvPlus mem laws config key cookieKey deviceMtu state (l ++ events) h ∧
       MadeAt r time events ∧ OnTime r l events time time ∧
+      ClearsWaits mem s state events ∧
       (state.deferred_mask ≠ 0#u8 → state.deferred_at = effNow s now) ∧
       ∀ len, length = some len → Selected len state (l ++ events)
   have initial (clear : s.deferred_mask = 0#u8) : Ready none s := by
-    refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
+    refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, .of_rows rfl, fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
     · intro _ member; cases member
     · intro recoverable; simpa only [List.append_nil] using recoverable
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -101,6 +104,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
   replace clockAt := MadeAt.of_clock clockAt
   have clocked (same : s.deferred_at = effNow s now) : Ready none (stepped s now) :=
     ⟨clockEvents, clockPlus, clockAt, clockOnTime,
+      .of_rows (by rw [TcpLayerStepClock.stepped_eq]),
       fun _ => (congrArg Tcp.deferred_at (TcpLayerStepClock.stepped_eq s now)).trans same, fun _ impossible => nomatch impossible⟩
   have cleared (next : Tcp M Bf Rn Rw Ow)
       (run : Tcp.clear_deferred mem (stepped s now) = ok next) :
@@ -114,15 +118,16 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows)
             (TcpLayerStepClock.stepped_eq s now)).trans counted⟩
       rw [ok_inj (run.symm.trans table)]
-    exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
+    exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, clearsWaits_of_prepare_clear (laws := laws) counted run,
+      fun late => absurd clear late, fun _ impossible => nomatch impossible⟩
   have advance (current : Tcp M Bf Rn Rw Ow) (i : Usize)
       (ready : Ready none current) (inside : i < count) :
       ∃ length next, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧ Ready length next := by
-    obtain ⟨prior, priorPlus, priorAt, priorOnTime, putOff, _⟩ := ready
-    obtain ⟨length, next, events, run, kept, timed, onTime, selected⟩ :=
+    obtain ⟨prior, priorPlus, priorAt, priorOnTime, priorCleared, putOff, _⟩ := ready
+    obtain ⟨length, next, events, run, kept, timed, onTime, rows, cleared, selected⟩ :=
       offer current prior i priorPlus priorAt putOff inside
     have frame := TcpLayerColdWalk.offer_frame mem current i _ _ _ run
-    refine ⟨length, next, run, prior ++ events, ?_, ?_, ?_, fun late => frame.at_eq.trans (putOff (frame.mask ▸ late)), ?_⟩
+    refine ⟨length, next, run, prior ++ events, ?_, ?_, ?_, priorCleared.append cleared rows, fun late => frame.at_eq.trans (putOff (frame.mask ▸ late)), ?_⟩
     · simpa only [List.append_assoc] using kept
     · intro e member
       exact (List.mem_append.1 member).elim (priorAt e) (timed e)
@@ -130,14 +135,14 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
       simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
     · intro len chosen
       simpa only [List.append_assoc] using selected len chosen
-  obtain ⟨header, after, run, events, kept, timed, onTime, _, selected⟩ :=
+  obtain ⟨header, after, run, events, kept, timed, onTime, cleared, _, selected⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_of_row_offers_when_empty mem now H.toRel count counted
       empty Ready initial clocked cleared advance
   cases header with
   | none =>
-    exact ⟨none, _, events, run, kept.with_unread _ _ _ _, timed, onTime, fun _ impossible => nomatch impossible⟩
+    exact ⟨none, _, events, run, kept.with_unread _ _ _ _, timed, onTime, cleared, fun _ impossible => nomatch impossible⟩
   | some hd =>
-    exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
+    exact ⟨some hd, after, events, run, kept, timed, onTime, cleared, fun _ same =>
       by cases (Option.some.inj same); exact selected hd.len rfl⟩
 
 /-- `prepare` keeps `TcpTopInvPlus`, given that each row's offer does. -/
@@ -153,22 +158,24 @@ theorem prepare_records_of_offers_at_prior_plus
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
         MadeAt r (r.clock l now) events ∧
-        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
+        RowsKept mem current next ∧ ClearsWaits mem current next events) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      MadeAt r (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
+      MadeAt r (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) ∧
+      ClearsWaits mem s after events := by
   intro r
   by_cases empty : s.owed_len = 0#usize
-  · obtain ⟨header, after, events, run, kept, timed, onTime, _⟩ :=
+  · obtain ⟨header, after, events, run, kept, timed, onTime, cleared, _⟩ :=
       prepare_records_of_empty_queue_offers_at_prior_plus now H count counted empty (fun _ _ _ => True)
         (by
           dsimp only
           intro current prior i sound priorAt putOff inside
-          obtain ⟨length, next, events, run, kept, timed, onTime⟩ :=
+          obtain ⟨length, next, events, run, kept, timed, onTime, rows, cleared⟩ :=
             offer (TcpLayerStepClock.clockAt now) current prior i (Or.inl rfl) sound priorAt putOff inside
-          exact ⟨length, next, events, run, kept, timed, onTime, fun _ _ => trivial⟩)
-    exact ⟨header, after, events, run, kept, timed, onTime⟩
+          exact ⟨length, next, events, run, kept, timed, onTime, rows, cleared, fun _ _ => trivial⟩)
+    exact ⟨header, after, events, run, kept, timed, onTime, cleared⟩
   · exact prepare_records_of_owed_plus now H
       (Nat.pos_of_ne_zero fun zero => empty (UScalar.eq_of_val_eq zero)) count counted
       fun current prior i => offer _ current prior i (Or.inr rfl)

@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -102,7 +103,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveNonProcessStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ClassifyGeneralPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.RecordsPreservedArriveOfLeaves
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
@@ -217,7 +217,10 @@ theorem finish_open_due_closed_rst_plus
     (arrived : Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf))
     (obs : TcpObsEq mem { sf with flows := ({ after with owed := owed } : Tcp M Bf Rn Rw Ow).flows }
       { after with owed := owed }) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -288,8 +291,11 @@ theorem finish_open_due_closed_rst_plus
      ⟨cs0, reads1, ⟨rows2, rec0⟩, nb2, due2⟩,
      rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
-  exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+  exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
+    ⟨keep_observed_rows (.of_rows (before := after) (after := { after with owed := owed }) rfl) obs,
+      retiresWaits_of_observed_markers
+        (.of_rows (before := after) (after := { after with owed := owed }) (fun _ _ => rfl) rfl) obs⟩
 
 /-- Second-lookup listener ignored-segment arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_listener_ignored_plus
@@ -326,8 +332,11 @@ theorem finish_open_due_listener_ignored_plus
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu =
         ok (r, final) →
       ∃ sf, Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+        TcpObsEq mem { sf with flows := final.flows } final ∧ TcpLayerTopJoin.RowsKept mem after sf) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
+      (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+        TcpLayerTopJoin.RedispatchWaits mem after final (log.drop l.length))
+      s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -392,7 +401,7 @@ theorem finish_open_due_listener_ignored_plus
   let final : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some { row with now := clock }),
                  reports_owed := row.reports.pending || after.reports_owed }
-  obtain ⟨sf, arrived, obs⟩ := publicRun _ final raw
+  obtain ⟨sf, arrived, obs, rowsKept⟩ := publicRun _ final raw
   have reportsKeep : (row.reports.pending || after.reports_owed) = after.reports_owed := by
     cases owedFlag : after.reports_owed
     · rw [prior.host_queue.reports_owed_sound owedFlag index row slot]; rfl
@@ -439,8 +448,10 @@ theorem finish_open_due_listener_ignored_plus
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
      rel2.only_logged, rel2.opened⟩
   rw [suffixClock] at atTime onTime
-  exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
+  exact compose_arriveOblPlus_after_events_with now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
+    ⟨rowsKept, TcpLayerTopJoin.RetiresWaits.of_slot_stable slot (obs.2.1.trans sameCount) ((obs.2.2 index).trans hat)
+      (fun j other => (obs.2.2 j).trans (hother j other)) rfl⟩
 
 #print axioms finish_open_due_closed_rst_plus
 #print axioms finish_open_due_listener_ignored_plus

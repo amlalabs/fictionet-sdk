@@ -33,7 +33,7 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
   have unchanged (same : ok {before with too_big := none} = ok after) :
       RowsRel mem (fun _ => Taken) origin after := by
     obtain rfl := Library.ok_inj same
-    exact ArriveSteps.taken_rows (steps.none_taken held) rfl
+    exact TransportSteps.taken_rows (steps.toTransportSteps.none_taken held) rfl
   split at run
   · exact unchanged run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -77,7 +77,7 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
     cases entry with
     | none =>
       obtain rfl := Library.ok_inj run
-      exact ArriveSteps.taken_rows (steps.none_taken held) (laws.keep_vacant_row before.rows i back read)
+      exact TransportSteps.taken_rows (steps.toTransportSteps.none_taken held) (laws.keep_vacant_row before.rows i back read)
     | some row =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -100,6 +100,6 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run <;> obtain rfl := Library.ok_inj run <;>
-        exact steps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2.1 same.2.2)
+        exact steps.toTransportSteps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2.1 same.2.2)
 
 end TcpLayerTopJoin

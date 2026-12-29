@@ -47,7 +47,13 @@ theorem receive_in_place_open
       cases ran with
       | given _ _ consumed => exact (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed).runs
       | nothing | refused => rfl)
-  refine related.of_in_place now kept places fun lasting base names => ?_
+  have stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s
+      { s with clock := effNow s now, rows := back (some row') } :=
+    .of_write laws place rfl (fun _ _ => rfl) (by
+      cases ran with
+      | given _ _ consumed => exact TcpEffect.consume_marker consumed
+      | nothing | refused => rfl)
+  refine related.of_in_place now kept places stable fun lasting base names => ?_
   obtain ⟨_, _, rows, _⟩ := base.witness
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_read laws (rows.1.count_ok.imp fun _ is => is.1)

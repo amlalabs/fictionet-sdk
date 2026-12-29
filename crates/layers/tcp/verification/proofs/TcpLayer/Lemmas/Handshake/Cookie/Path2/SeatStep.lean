@@ -1,3 +1,4 @@
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -177,7 +178,8 @@ def SeatOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix
       clock.val clock.val ∧
-    RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix)
+    RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix) ∧
+    TcpLayerTopJoin.RetiresWaits mem after final suffix
 
 /-- **The seated step** (RFC 4987 §3.6), from after the lookup and the tick:
 on a LISTEN row the lookup named, whose confirm hook seats the connection the

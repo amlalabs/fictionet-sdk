@@ -85,6 +85,35 @@ theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
   unfold SlotSome
   rw [frame.count, frame.other j other]
 
+/-- A due tick that leaves the selected row listening logs its return. -/
+def TickReturnLogged (mem : memory.Memory M Bf Rn Rw Ow) (after : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (nm : Nat) (now : U64) (es : List (CallsEv Msg)) : Prop :=
+  ∀ current, SlotSome mem after at_ current → current.state = .Listen →
+    ∃ tag, CallsEv.host (.conn nm tag) ∈ es ∧
+      tag.ev = .entry (.wire (.closed now.val .toListenTimeout))
+
+theorem TickReturnLogged.of_slot {mem : memory.Memory M Bf Rn Rw Ow} {after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {current : conn.Conn Bf Rn} {nm : Nat} {now : U64} {es : List (CallsEv Msg)}
+    (selected : SlotSome mem after at_ current)
+    (event : current.state = .Listen →
+      ∃ tag, CallsEv.host (.conn nm tag) ∈ es ∧
+        tag.ev = .entry (.wire (.closed now.val .toListenTimeout))) :
+    TickReturnLogged mem after at_ nm now es := by
+  intro other there listening
+  obtain ⟨_, _, _, got⟩ := selected
+  obtain ⟨_, _, _, found⟩ := there
+  obtain rfl := Option.some.inj (ok_inj (got.symm.trans found))
+  exact event listening
+
+theorem TickReturnLogged.of_stayed {mem : memory.Memory M Bf Rn Rw Ow} {after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {row current : conn.Conn Bf Rn} {nm : Nat} {now : U64} {es : List (CallsEv Msg)}
+    (selected : SlotSome mem after at_ current) (live : row.state ≠ .Listen)
+    (state : current.state = row.state ∨ current.state = .Closed) :
+    TickReturnLogged mem after at_ nm now es :=
+  .of_slot selected fun listens =>
+    (state.elim (fun same => live (same.symm.trans listens))
+      (fun shut => by cases shut.symm.trans listens)).elim
+
 /-- The conclusion of `tick_row_rel_step` for the arrival tick of the row `row` in slot
 `at_` at the host clock `now`, which answered `(closed, s')`. -/
 def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -102,7 +131,19 @@ def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     ∃ row', SlotSome mem s' at_ row' ∧
       (closed = true ↔ row'.state = .Closed) ∧
       (row'.state = row.state ∨ row'.state = .Closed ∨
-        (row.state = .SynReceived ∧ row'.state = .Listen))
+        (row.state = .SynReceived ∧ row'.state = .Listen ∧
+          ∃ tag, CallsEv.host (.conn (slotRecordId at_ row) tag) ∈ es ∧
+            tag.ev = .entry (.wire (.closed now.val .toListenTimeout))))
+
+theorem TickReturnLogged.of_closed {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {before after : Tcp M Bf Rn Rw Ow}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
+    {closed : Bool} {es : List (CallsEv Msg)} {nm : Nat}
+    (out : TickRowOut mem laws config key cookieKey deviceMtu before l h at_ row now closed after)
+    (shut : closed = true) : TickReturnLogged mem after at_ nm now es := by
+  obtain ⟨_, _, _, _, _, _, current, selected, ended, _⟩ := out
+  exact .of_slot selected fun listens => by cases (ended.mp shut).symm.trans listens
 
 theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row' : conn.Conn Bf Rn}

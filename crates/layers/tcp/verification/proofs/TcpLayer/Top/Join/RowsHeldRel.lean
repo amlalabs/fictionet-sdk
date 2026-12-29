@@ -8,7 +8,7 @@ import TcpLayer.Top.Join.SettleRel
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
-open TcpLayerTopFrameSendHeld (RowsHeld tcpTopRel_of_rowsHeld recordsInv_of_rowsHeld)
+open TcpLayerTopFrameSendHeld (RowsHeld SendHeld tcpTopRel_of_rowsHeld recordsInv_of_rowsHeld)
 
 set_option autoImplicit false
 
@@ -27,10 +27,18 @@ theorem OpenResolutionRelWithSettle.of_rowsHeld
   obtain ⟨cs, reads, ⟨inv, records⟩, notBefore, due⟩ := top.witness
   obtain ⟨after, inv1, notBefore1, due1⟩ := tcpTopRel_of_rowsHeld held top.toRel reads inv notBefore due
   have same := RowsKept.of_rowsHeld held
+  have marks : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      s { s with rows := rows } := by
+    have stable : ∀ {old row : conn.Conn Bf Rn}, SendHeld (bufLaw laws) old row →
+        row.incarnation.wait_v6 = old.incarnation.wait_v6 := by
+      rintro _ _ ⟨_, rfl, _⟩
+      rfl
+    exact ⟨fun _ _ slot => (held.slot_back slot).imp fun _ found => ⟨found.1, stable found.2⟩,
+      fun _ _ slot => (held.slot_fwd slot).imp fun _ found => ⟨found.1, stable found.2⟩, held.count⟩
   exact ⟨kept, crossed,
     ⟨after.kept, after.clock_inv, after.host_queue,
       ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩,
-    names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same, lost, skips,
+    names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same (.of_stable marks), lost, skips,
     (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.TableKept.of_rowsHeld laws held).runs).trans runs⟩
 
 end TcpLayerTopJoin

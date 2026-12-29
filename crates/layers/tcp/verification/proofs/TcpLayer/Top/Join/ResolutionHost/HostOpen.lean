@@ -17,29 +17,50 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
+private theorem flush_row_reset_frame (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    (flush : Tcp.flush_row_reset mem s at_ = ok s1) :
+    RowsKept mem s s1 ∧ s1.generation = s.generation ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧ StableWaiters mem s s1 := by
+  cases (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ s1).mp flush with
+  | vacant slot => exact ⟨.of_vacant laws slot rfl, rfl, congrArg _ (laws.rows.2.2.2 _ _ _ slot),
+      .of_rows (fun _ _ => rfl) (laws.rows.2.2.2 _ _ _ slot)⟩
+  | quiet slot _ => exact ⟨.of_same_back laws slot rfl, rfl, (laws.rows.2.1 _ _ _ _ slot _).1,
+      .of_write laws slot rfl (fun _ _ => rfl) rfl⟩
+  | owed slot _ owe =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
+    exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), rfl, (laws.rows.2.1 _ _ _ _ slot _).1,
+      .of_write laws slot rfl (fun _ _ => rfl) rfl⟩
+
 theorem rowsKept_flush_row_reset (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (flush : Tcp.flush_row_reset mem s at_ = ok s1) :
     RowsKept mem s s1 ∧ s1.generation = s.generation ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
-  cases (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ s1).mp flush with
-  | vacant slot => exact ⟨.of_vacant laws slot rfl, rfl, congrArg _ (laws.rows.2.2.2 _ _ _ slot)⟩
-  | quiet slot _ => exact ⟨.of_same_back laws slot rfl, rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
-  | owed slot _ owe =>
-    obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
-    exact ⟨.of_write laws slot rfl (.of_waiter (by keeps_row)), rfl, (laws.rows.2.1 _ _ _ _ slot _).1⟩
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows :=
+  let frame := flush_row_reset_frame laws flush
+  ⟨frame.1, frame.2.1, frame.2.2.1⟩
+
+theorem flush_resets_first_frame (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
+    (flush : Tcp.flush_resets_first mem s at_ ends = ok s1) :
+    RowsKept mem s s1 ∧ s1.generation = s.generation ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧ StableWaiters mem s s1 :=
+  TcpEffect.flush_resets_first_induct (P := fun s1 => RowsKept mem s s1 ∧ s1.generation = s.generation ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧ StableWaiters mem s s1) flush
+    (fun one ⟨kept, generation, count, stable⟩ =>
+      have ⟨kept', generation', count', stable'⟩ := flush_row_reset_frame laws one
+      ⟨kept.trans kept', generation'.trans generation, count'.trans count,
+        StableWaiters.trans stable stable'⟩)
+    ⟨.refl s, rfl, rfl, .of_rows (fun _ _ => rfl) rfl⟩
 
 theorem rowsKept_flush_resets_first (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
     (flush : Tcp.flush_resets_first mem s at_ ends = ok s1) :
     RowsKept mem s s1 ∧ s1.generation = s.generation ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows :=
-  TcpEffect.flush_resets_first_induct (P := fun s1 => RowsKept mem s s1 ∧ s1.generation = s.generation ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) flush
-    (fun one ⟨kept, generation, count⟩ =>
-      have ⟨kept', generation', count'⟩ := rowsKept_flush_row_reset laws one
-      ⟨kept.trans kept', generation'.trans generation, count'.trans count⟩) ⟨.refl s, rfl, rfl⟩
+  let frame := flush_resets_first_frame laws flush
+  ⟨frame.1, frame.2.1, frame.2.2.1⟩
 
 /-- `Tcp::flush_row_reset` changes no other place. -/
 theorem flush_row_reset_elsewhere (laws : TcpStorageLaws mem) {s s1 : Tcp M Bf Rn Rw Ow} {at_ : Usize}
@@ -80,23 +101,53 @@ theorem CallRows.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn R
   rw [generation] at grown
   exact grown
 
+/-- A new OPEN leaves all markers of existing records alone. -/
+theorem CallWaitersKept.of_open (laws : TcpStorageLaws mem) {s s1 after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {g : U64} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (stable : StableWaiters mem s s1) (generation : s1.generation = s.generation)
+    (next : s1.generation + 1#u64 = ok g)
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ =
+      ok (some old, back))
+    (written : after.rows = back (some row)) (holder : TcpEffect.waiter row = (g.val, 0#u128, false)) :
+    CallWaitersKept mem s after :=
+  .after_stable stable generation (.of_write laws select written fun older _ => by
+    have fresh := TcpLayerScoreboard.add_ok _ _ _ next
+    have number : row.generation.val = g.val := congrArg (·.1) holder
+    rw [number, fresh, generation] at older
+    exact (Nat.not_succ_le_self s.generation.val older).elim)
+
+theorem callRows_host_open_passive_with_markers (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    {at_ : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
+    {x : fictionet_interface_streams.tcp.TcpHostAnswer} {call}
+    (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) :
+    CallRows mem s s' call x ∧ CallWaitersKept mem s s' := by
+  cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound x s').mp run with
+  | vacant | refused | busy =>
+    exact ⟨.of_rowsKept (.refl s) (fun _ _ named => by cases named) (fun _ _ taken => by cases taken), .of_rows rfl⟩
+  | gone _ _ _ flush _ slot =>
+    obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush
+    exact ⟨.of_rowsKept (kept.trans (.of_vacant laws slot rfl))
+      (fun _ _ named => by cases named) (fun _ _ taken => by cases taken),
+      .after_stable stable gen (.of_rows (laws.rows.2.2.2 _ _ _ slot))⟩
+  | opened _ _ _ flush next slot _ opened =>
+    obtain ⟨kept, gen, count, stable⟩ := flush_row_reset_frame laws flush
+    have holder := (TcpEffect.open_passive_waiter opened).2 rfl
+    exact ⟨.of_open laws ⟨kept, gen, count⟩ next slot rfl holder
+      (TcpEffect.open_passive_listening opened).1 (TcpEffect.open_passive_listening opened).2 rfl counted,
+      CallWaitersKept.of_open laws stable gen next slot rfl holder⟩
+  | failed _ _ _ flush _ slot _ failed _ =>
+    obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush
+    have same := (TcpEffect.open_passive_waiter failed).1 _ rfl
+    exact ⟨.of_rowsKept (kept.trans (.of_write laws slot rfl (.of_waiter (TcpEffect.Keeps.of_eq same))))
+      (fun _ _ named => by cases named) (fun _ _ taken => by cases taken),
+      .after_stable stable gen (.of_write laws slot rfl fun _ _ => congrArg (·.incarnation.wait_v6) same)⟩
+
 theorem callRows_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {at_ : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer} {call}
-    (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) : CallRows mem s s' call x := by
-  cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound x s').mp run with
-  | vacant | refused | busy => exact .of_rowsKept (.refl s) (fun _ _ named => by cases named) fun _ _ taken => by cases taken
-  | gone _ _ _ flush _ slot =>
-    exact .of_rowsKept ((rowsKept_flush_row_reset laws flush).1.trans (.of_vacant laws slot rfl))
-      (fun _ _ named => by cases named) fun _ _ taken => by cases taken
-  | opened _ _ _ flush next slot _ opened =>
-    exact .of_open laws (rowsKept_flush_row_reset laws flush) next slot rfl ((TcpEffect.open_passive_waiter opened).2 rfl)
-      (TcpEffect.open_passive_listening opened).1 (TcpEffect.open_passive_listening opened).2 rfl counted
-  | failed _ _ _ flush _ slot _ failed _ =>
-    have same := (TcpEffect.open_passive_waiter failed).1 _ rfl
-    exact .of_rowsKept ((rowsKept_flush_row_reset laws flush).1.trans
-      (.of_write laws slot rfl (.of_waiter (TcpEffect.Keeps.of_eq same))))
-      (fun _ _ named => by cases named) fun _ _ taken => by cases taken
+    (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) : CallRows mem s s' call x :=
+  (callRows_host_open_passive_with_markers laws counted run).1
 
 end TcpLayerTopJoin

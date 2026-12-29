@@ -46,6 +46,15 @@ private theorem past_listen_of_send {row : conn.Conn B E} (taken : user.Conn.sen
   simp only [sendRefusal, listening] at none_
   split at none_ <;> cases none_
 
+theorem send_written_urgent_marker {row : conn.Conn B E} {count : Usize} {urgent : Bool}
+    {answer : core.result.Result Unit user.CallError × conn.Conn B E}
+    (run : user.Conn.send_written_urgent iR iM eR eM row count urgent = ok answer) :
+    answer.2.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  cases (send_written_urgent_effect iR iM eR eM row count urgent answer).mp run
+  case takenUrgent refresh =>
+    exact congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+  all_goals rfl
+
 theorem send_written_urgent_keeps_waiter {row : conn.Conn B E} {count : Usize} {urgent : Bool}
     {answer : core.result.Result Unit user.CallError × conn.Conn B E}
     (run : user.Conn.send_written_urgent iR iM eR eM row count urgent = ok answer) :
@@ -67,6 +76,28 @@ theorem consume_cold_keeps_waiter {row out : conn.Conn B E}
     rename_i refresh
     exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
   case before => keeps_row
+
+theorem consume_marker {row out : conn.Conn B E} {count : Usize}
+    (run : user.Conn.consume iR iM eR eM row count = ok out) :
+    out.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  cases (conn_consume_effect iR iM eR eM row count out).mp run with
+  | @consumed trimmed remembered _ _ _ _ remember _ _ update =>
+    have prior : remembered.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+      unfold consumeRemember at remember
+      simp only [lift, bind_ok] at remember
+      split at remember
+      · cases (consume_cold_effect iR iM eR eM _ _).mp remember
+        case past refresh => exact congrArg (·.2.1) (refresh_cold_mask_same_waiter refresh)
+        case before => rfl
+      · obtain rfl := Library.ok_inj remember
+        rfl
+    unfold consumeWindowUpdate at update
+    obtain ⟨⟨_, _⟩, _, update⟩ := Library.bind_ok_inv update
+    simp only [uncurry_apply_pair] at update
+    repeat' (first
+      | (obtain rfl := Library.ok_inj update; exact prior)
+      | (split at update)
+      | (obtain ⟨_, _, update⟩ := Library.bind_ok_inv update))
 
 /-- A read of a row with nothing unread leaves nothing unread. -/
 private theorem consumeTrim_empty {row : conn.Conn B E} {count : Usize} {trimmed : ring.Ring B}
@@ -158,42 +189,59 @@ private theorem close_prepared_shut {row out : conn.Conn B E}
     cases same
 
 private theorem close_prepared_keeps {row out : conn.Conn B E}
-    (run : closePrepared iR iM eR eM row = ok out) : Keeps out row := by
+    (run : closePrepared iR iM eR eM row = ok out) :
+    Keeps out row ∧ (out.incarnation.state ≠ .Closed → out.incarnation.wait_v6 = row.incarnation.wait_v6) := by
   have shut := close_prepared_shut run
   cases state : row.incarnation.state with
   | Listen =>
     simp only [closePrepared, state] at run
-    exact close_row_waiter run
+    refine ⟨close_row_waiter run, ?_⟩
+    rw [close_row_eq] at run
+    obtain rfl := Library.ok_inj run
+    exact nofun
   | SynSent =>
     simp only [closePrepared, state] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    exact close_row_of run rfl rfl rfl
+    refine ⟨close_row_of run rfl rfl rfl, ?_⟩
+    rw [close_row_eq] at run
+    obtain rfl := Library.ok_inj run
+    exact nofun
   | SynReceived | Established =>
     simp only [closePrepared, state, finQueued, TcpLayerIdleOn.idle_on_eq, bind_ok] at run
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received]), fun _ => rfl⟩
     · obtain rfl := Library.ok_inj run
-      exact .of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received]), fun _ => rfl⟩
   | _ =>
     simp only [closePrepared, state] at run
     obtain rfl := Library.ok_inj run
-    exact .of_state rfl rfl (fun _ => shut) id (fun _ => id) (le_refl _)
+    exact ⟨.of_state rfl rfl (fun _ => shut) id (fun _ => id) (le_refl _), fun _ => rfl⟩
 
 private theorem close_marked_keeps (row : conn.Conn B E) (unsent : U64) :
     Keeps (closeMarked row unsent) row := by
   unfold closeMarked
   split <;> keeps_row
 
-theorem close_keeps_waiter {row : conn.Conn B E}
+theorem close_waiter_frame {row : conn.Conn B E}
     {answer : core.result.Result Unit user.CallError × conn.Conn B E}
-    (run : user.Conn.close iR iM eR eM row = ok answer) : Keeps answer.2 row := by
+    (run : user.Conn.close iR iM eR eM row = ok answer) :
+    Keeps answer.2 row ∧ (answer.2.incarnation.state ≠ .Closed →
+      answer.2.incarnation.wait_v6 = row.incarnation.wait_v6) := by
   have shaped := (close_effect iR iM eR eM row answer).mp run
   cases shaped with
-  | refused => exact .refl _
+  | refused => exact ⟨.refl _, fun _ => rfl⟩
   | closed _ prepared _ =>
-    exact (close_marked_keeps _ _).trans (close_prepared_keeps prepared)
+    obtain ⟨kept, marker⟩ := close_prepared_keeps prepared
+    refine ⟨(close_marked_keeps _ _).trans kept, ?_⟩
+    unfold closeMarked
+    split <;> exact marker
+
+theorem close_keeps_waiter {row : conn.Conn B E}
+    {answer : core.result.Result Unit user.CallError × conn.Conn B E}
+    (run : user.Conn.close iR iM eR eM row = ok answer) : Keeps answer.2 row :=
+  (close_waiter_frame run).1
 
 private theorem close_shut {row : conn.Conn B E}
     {answer : core.result.Result Unit user.CallError × conn.Conn B E} (side : SendSide row)
@@ -212,19 +260,20 @@ private theorem close_shut {row : conn.Conn B E}
     exact (close_marked_keeps _ _).shut (close_prepared_shut prepared)
 
 /-- A release leaves the row released, and else holds it as a CLOSE does. -/
-theorem release_application_waiter {row out : conn.Conn B E} {now : U64}
+theorem release_application_waiter_frame {row out : conn.Conn B E} {now : U64}
     (run : user.Conn.release_application iR iM eR eM row now = ok out) :
-    out.orphaned = true ∧ Keeps { out with orphaned := row.orphaned } row := by
+    out.orphaned = true ∧ Keeps { out with orphaned := row.orphaned } row ∧
+      (out.incarnation.state ≠ .Closed → out.incarnation.wait_v6 = row.incarnation.wait_v6) := by
   rw [release_application_eq] at run
   split at run
   · rename_i released
     obtain rfl := Library.ok_inj run
-    exact ⟨released, .refl _⟩
+    exact ⟨released, .refl _, fun _ => rfl⟩
   · obtain ⟨clock, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, closed⟩, close, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := Library.ok_inj run
-    have kept : Keeps closed { row with now := clock } := close_keeps_waiter close
+    obtain ⟨kept, marker⟩ := close_waiter_frame close
     have owner : closed.orphaned = row.orphaned := kept.orphaned
     have same : (releasedRow closed).orphaned = true ∧
         holder { releasedRow closed with orphaned := row.orphaned } = holder closed := by
@@ -233,10 +282,21 @@ theorem release_application_waiter {row out : conn.Conn B E} {now : U64}
       dsimp only
       repeat' split
       all_goals exact ⟨rfl, rfl⟩
-    refine ⟨same.1, ?_⟩
-    show HolderKept (holder _) (holder row)
-    rw [same.2]
-    exact kept
+    refine ⟨same.1, ?_, ?_⟩
+    · show HolderKept (holder _) (holder row)
+      rw [same.2]
+      exact kept
+    · have shape := congrArg (fun data : Holder => (data.2.1, data.1.2.1)) same.2
+      change ((releasedRow closed).incarnation.state, (releasedRow closed).incarnation.wait_v6) =
+        (closed.incarnation.state, closed.incarnation.wait_v6) at shape
+      rw [(Prod.mk.inj shape).1, (Prod.mk.inj shape).2]
+      exact marker
+
+theorem release_application_waiter {row out : conn.Conn B E} {now : U64}
+    (run : user.Conn.release_application iR iM eR eM row now = ok out) :
+    out.orphaned = true ∧ Keeps { out with orphaned := row.orphaned } row :=
+  let frame := release_application_waiter_frame run
+  ⟨frame.1, frame.2.1⟩
 
 /-- A release leaves the send side over. -/
 theorem release_application_shut {row out : conn.Conn B E} {now : U64} (side : SendSide row)
@@ -271,6 +331,36 @@ theorem abort_keeps_waiter {row : conn.Conn B E}
     rw [ring_clear_eq] at clear
     obtain rfl := Library.ok_inj clear
     exact .of_closed rfl rfl rfl rfl fun _ => rfl
+
+/-- ABORT can leave its marker only on the original row. -/
+theorem abort_marker {row : conn.Conn B E}
+    {answer : core.result.Result Unit user.CallError × conn.Conn B E}
+    (run : user.Conn.abort iR iM eR eM row = ok answer) :
+    answer.2.incarnation.state ≠ .Closed → answer.2.incarnation.wait_v6 = row.incarnation.wait_v6 := by
+  cases (abort_effect iR iM eR eM row answer).mp run with
+  | refused => exact fun _ => rfl
+  | aborted _ _ close _ clear _ =>
+    rw [close_row_eq] at close
+    obtain rfl := Library.ok_inj close
+    rw [ring_clear_eq] at clear
+    obtain rfl := Library.ok_inj clear
+    exact nofun
+
+/-- A tick taken because TIME-WAIT is due closes the row. -/
+theorem due_time_wait_tick_closed {row out : conn.Conn B E} {now : U64}
+    (due : conn.Conn.time_wait_due iR iM eR eM row now = ok true)
+    (run : output.Conn.tick iR iM eR eM row now = ok out) :
+    out.incarnation.state = .Closed := by
+  have read : conn.Conn.time_wait_due iR iM eR eM (tickClocked row now) now = ok true := due
+  cases tick_to_run iR iM eR eM run with
+  | quiet tw _ | fin_wait_2_deleted tw _ _ _ | idle_closed tw _ _ _ | timers tw _ _ _ _ _ =>
+    rw [read] at tw
+    have impossible : true = false := Library.ok_inj tw
+    cases impossible
+  | time_wait_close _ _ close =>
+    rw [close_row_eq] at close
+    obtain rfl := Library.ok_inj close
+    rfl
 
 /-- An ABORT that is taken closes the row and flushes what it has unread. -/
 theorem abort_closed {row next : conn.Conn B E} {done : Unit}

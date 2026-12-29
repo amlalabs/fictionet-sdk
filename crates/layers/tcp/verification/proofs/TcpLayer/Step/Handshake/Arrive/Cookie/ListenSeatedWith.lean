@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitRecords
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatStep
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -36,6 +37,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopRowsInvPlus TcpLayerTopArriveOver
+open TcpLayerTopJoin (WaitRecords)
 open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeRowSpecs
 
 set_option autoImplicit false
@@ -246,6 +248,7 @@ theorem taken_of_seatOut {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {cs cs' : Nat → List (Inc Msg)}
     (out : SeatOut mem laws config key cookieKey deviceMtu s2 cs' l events h s0 eff eff proto dg net bytes syns ce)
+    (bump : RowBumpAt mem laws config key cookieKey deviceMtu s cs s2 (l ++ events) h)
     (kept : RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws s2 cs')
     (clockBefore : eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
@@ -254,16 +257,16 @@ theorem taken_of_seatOut {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     TakenOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
+      (WaitRecords mem laws config key cookieKey deviceMtu s cs l)
       s l h now (.Upward (.Transport proto dg)) := by
-  obtain ⟨r, final, suffix, run, related, atTime, onTime, step⟩ := out
+  obtain ⟨r, final, suffix, run, related, atTime, onTime, step, retired⟩ := out
   have arrived := publicRun r final run
   rw [List.append_assoc] at related step
   obtain ⟨cs'', reads'', rows'', notBefore'', due'', records⟩ := step
   refine ⟨final, events ++ suffix, arrived,
-    ⟨by simpa only [answer] using related,
-      cs'', reads'', rows'', notBefore'', due'', fun hold => records (kept hold)⟩, ?_, ?_⟩
+    ⟨⟨by simpa only [answer] using related,
+      cs'', reads'', rows'', notBefore'', due'', fun hold => records (kept hold)⟩,
+      by simpa only [List.drop_left] using (retired.after_bump bump).of_suffix (early := events)⟩, ?_, ?_⟩
   · rw [← clockBefore]
     intro event member time recorded
     rcases List.mem_append.mp member with earlier | later
@@ -310,8 +313,7 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     TakenOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
+      (WaitRecords mem laws config key cookieKey deviceMtu s cs l)
       s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨events, hRel2, hclk2, hclk0, lookup, hslot2, htakes2, bump, priorAt, priorOnTime, clockBefore⟩ :=
     listenTick_with hRel clock equiv hfind hslot hlis tick reads rows notBefore due
@@ -321,7 +323,7 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (seatOut_of_datagram (v6ev := v6ev) (ce := ce) TcpLayerCookieCompose.cookieSeatStep addresses network data syns
       decode segment admitted unicast hclk0 lookup hslot2 hlis htakes2 hclk2 hRel2 reads' rows'
       notBefore' due' seated)
-    kept clockBefore priorAt priorOnTime publicRun
+    bump kept clockBefore priorAt priorOnTime publicRun
 
 /-- **A seated confirmation on a LISTEN row the first lookup named, at a
 witness** (RFC 4987 §3.6): the confirm hook seats the connection the cookie
@@ -347,8 +349,7 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     TakenOver mem config key cookieKey deviceMtu
-      (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' l')
+      (WaitRecords mem laws config key cookieKey deviceMtu s cs l)
       s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨events, row1, front, bump, priorAt, priorOnTime, clockBefore⟩ :=
     seatFront_of_listen_with F R reads rows notBefore due
@@ -356,6 +357,6 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   exact taken_of_seatOut
     (TcpLayerCookieCompose.cookieSeatStep (ce := ce) front reads' rows' notBefore' due' seated v6ev)
-    kept clockBefore priorAt priorOnTime (fun r final run => F.take_arr r final (R.take r final run))
+    bump kept clockBefore priorAt priorOnTime (fun r final run => F.take_arr r final (R.take r final run))
 
 end TcpLayerCookieListenSplit

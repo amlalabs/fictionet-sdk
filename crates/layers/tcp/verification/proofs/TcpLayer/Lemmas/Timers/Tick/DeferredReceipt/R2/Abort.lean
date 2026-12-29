@@ -601,7 +601,8 @@ theorem deferred_r2_abort_branch
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨hout, keep_of_gone hslot hout
-    ⟨es, hRelPost, hatNow, timerMade_of_closeEvs hownEs, cs', hR', hRows', hnb', hdue',
+    ⟨es, .of_slot (slotSome_of_slotUpdate hup hslot) (fun listens => by cases hstClosed.symm.trans listens),
+      hRelPost, hatNow, timerMade_of_closeEvs hownEs, cs', hR', hRows', hnb', hdue',
       ⟨hother, fun r hr => by rw [slot_after_update hup hr]; exact hfit.2⟩, htimed⟩
     (fun r hr => by rw [slot_after_update hup hr, hstClosed]; exact id),
     by

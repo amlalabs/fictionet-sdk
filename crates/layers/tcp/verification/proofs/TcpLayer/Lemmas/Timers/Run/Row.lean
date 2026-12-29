@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Due
 import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
 import TcpLayer.Lemmas.Timers.Quiet.TickQuietTimers
 import TcpLayer.Lemmas.Timers.Run.HalfOpen
-import TcpLayer.Top.Join.RowsKept
+import TcpLayer.Top.Join.WaitersHeld
 
 /-! # One place of `Tcp::run_timers`
 
@@ -12,7 +12,7 @@ and the log are kept, and neither TIME-WAIT nor the user timeout of the row is o
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusPrepare
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusPrepare
 
 set_option autoImplicit false
 
@@ -34,6 +34,20 @@ def NotOver (now : U64) (row : conn.Conn Bf Rn) : Prop :=
 /-- What is put off was put off at the time of the clock. -/
 def DeferredNow (s : Tcp M Bf Rn Rw Ow) : Prop := s.deferred_mask ≠ 0#u8 → s.deferred_at = s.clock
 
+/-- In a tick frame, only the selected slot can lose a wait marker. -/
+private theorem clears_of_frame {at_ : Usize} {next : Tcp M Bf Rn Rw Ow}
+    {es : List (CallsEv Msg)} (frame : TcpLayerTopTimersTickRelOut.TickFrame mem s next at_)
+    (selected : ∀ old row, SlotSome mem s at_ old → SlotSome mem next at_ row →
+      slotRecordId at_ row = slotRecordId at_ old → row.state ≠ .Closed →
+      row.incarnation.wait_v6 ≠ old.incarnation.wait_v6 → ReturnedToListen (slotRecordId at_ row) es) :
+    ClearsWaits mem s next es := by
+  intro i old row prior there same live changed
+  by_cases atSlot : i = at_
+  · subst i
+    exact selected old row prior there same live changed
+  · obtain rfl := SlotSome.unique prior ((frame.slotSome_iff_of_ne atSlot).mp there)
+    exact (changed rfl).elim
+
 /-- What the pass does at one place: the rest of the host stays, and the deadlines of the row there are ahead. -/
 structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
@@ -45,6 +59,7 @@ structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c
     s.clock.val s.clock.val
   frame : TcpLayerTopTimersTickRelOut.TickFrame mem s next at_
   ahead : ∀ row, SlotSome mem next at_ row → Ahead s.clock row
+  clears : ClearsWaits mem s next es
 
 private theorem ahead_of_idle (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize}
     {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {now : U64}
@@ -89,7 +104,7 @@ private theorem ran_of_same (H : TcpTopInvPlus mem laws config key cookieKey dev
   obtain ⟨rel, rows', notBefore', due'⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus same H.toRel reads rows notBefore due
   obtain ⟨shape, count, places⟩ := same
-  refine ⟨?_, fun _ here => (nomatch here), fun can => by rw [List.append_nil]; exact can, ?_, fun row found => ?_⟩
+  refine ⟨?_, fun _ here => (nomatch here), fun can => by rw [List.append_nil]; exact can, ?_, (fun row found => ?_), ?_⟩
   · rw [List.append_nil]
     exact ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows', notBefore', due'⟩,
       rel.only_logged, rel.opened⟩
@@ -101,19 +116,18 @@ private theorem ran_of_same (H : TcpTopInvPlus mem laws config key cookieKey dev
             prepared := field (·.prepared), built := field (·.built), count, other := fun j _ => places j }
   · obtain ⟨n, counted, inside, there⟩ := found
     exact clean row ⟨n, count ▸ counted, inside, places at_ ▸ there⟩
+  · exact .of_stable (.of_reads (fun _ _ => rfl) count fun i => .inl (places i))
 
 /-- What one place does twice, it does at once. -/
 private theorem Ran.trans {at_ : Usize} {mid next : Tcp M Bf Rn Rw Ow} {es more : List (CallsEv Msg)}
     (one : Ran mem laws config key cookieKey deviceMtu s l h at_ mid es)
-    (two : Ran mem laws config key cookieKey deviceMtu mid (l ++ es) h at_ next more) :
+    (two : Ran mem laws config key cookieKey deviceMtu mid (l ++ es) h at_ next more)
+    (closed : ∀ row, SlotSome mem next at_ row → row.state = .Closed) :
     Ran mem laws config key cookieKey deviceMtu s l h at_ next (es ++ more) := by
-  obtain ⟨kept, atNow, onTime, frame, ahead⟩ := two
+  obtain ⟨kept, atNow, onTime, frame, ahead, _⟩ := two
   rw [one.frame.clock] at atNow onTime ahead
-  refine ⟨by rw [← List.append_assoc]; exact kept,
-    fun e member => (List.mem_append.mp member).elim (one.atNow e) (atNow e), fun can => ?_, ?_, ahead⟩
-  · rw [← List.append_assoc]
-    exact onTime (one.onTime can)
-  · exact { clock := frame.clock.trans one.frame.clock, key_eq := frame.key_eq.trans one.frame.key_eq,
+  have together : TcpLayerTopTimersTickRelOut.TickFrame mem s next at_ :=
+    { clock := frame.clock.trans one.frame.clock, key_eq := frame.key_eq.trans one.frame.key_eq,
             turn := frame.turn.trans one.frame.turn, owed := frame.owed.trans one.frame.owed,
             owed_start := frame.owed_start.trans one.frame.owed_start,
             owed_len := frame.owed_len.trans one.frame.owed_len,
@@ -122,6 +136,13 @@ private theorem Ran.trans {at_ : Usize} {mid next : Tcp M Bf Rn Rw Ow} {es more 
             prepared := frame.prepared.trans one.frame.prepared, built := frame.built.trans one.frame.built,
             count := frame.count.trans one.frame.count,
             other := fun j other => (frame.other j other).trans (one.frame.other j other) }
+
+  refine ⟨by rw [← List.append_assoc]; exact kept,
+    fun e member => (List.mem_append.mp member).elim (one.atNow e) (atNow e), fun can => ?_, ?_, ahead, ?_⟩
+  · rw [← List.append_assoc]
+    exact onTime (one.onTime can)
+  · exact together
+  · exact clears_of_frame together fun _ row _ selected _ live _ => (live (closed row selected)).elim
 
 /-- The tick of a row that is due. -/
 private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (deferred : DeferredNow s)
@@ -146,22 +167,29 @@ private theorem tick_at (H : TcpTopInvPlus mem laws config key cookieKey deviceM
       TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock
         (TcpLayerTopTimersTickSlot.slotInv_of_invs H.clock_inv H.host_queue rows.1 notBefore due slot) slot tickDue
     cases Library.ok_inj (readMut'.symm.trans readMut)
-    obtain ⟨⟨_, _, _, _, frame, _, _⟩, es, rel, atNow, -, cs', reads', rows', notBefore', due', -, onTime⟩ :=
+    obtain ⟨⟨_, _, _, _, frame, _, _⟩, es, returned, rel, atNow, -, cs', reads', rows', notBefore', due', -, onTime⟩ :=
       tick_row_due_records_plus H.toRel reads rows notBefore due slot taken tickDue
         (rows.2.records at_ row slot).orphan_deadline fun _ => receipt
     refine ⟨ticked.reports.pending, ticked.incarnation.retrans.negative_advice_owed, ticked, es, ?_, ?_⟩
     · rw [ite_eq_left wake, TcpEffect.tick_if_not_deferred_eq, ite_eq_left runs, tick, bind_ok]
     · rw [Bool.or_comm s.reports_owed, Bool.or_comm s.advice_owed]
+      have installed := TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate
+        (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := ticked) readMut') slot
       refine ⟨⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', rows', notBefore', due'⟩, rel.only_logged,
-        rel.opened⟩, atNow, onTime, frame, fun row' found => ?_⟩
-      have quiet := TcpLayerTopTimersQuiet.tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock s.clock row ticked
-        (TcpLayerTopTimersQuiet.quietRowWf_of_rel H.toRel slot) le_rfl runs tick
-      obtain rfl : row' = ticked := by
-        have there := (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := ticked) readMut').at_row
-        obtain ⟨_, _, _, there'⟩ := found
-        exact Option.some.inj (Library.ok_inj (there'.symm.trans there))
-      obtain ⟨-, -, timeWait, idle, -⟩ := quiet.2.1 far
-      exact ahead_of_idle rel found timeWait idle
+        rel.opened⟩, atNow, onTime, frame, (fun row' found => ?_), ?_⟩
+      · have quiet := TcpLayerTopTimersQuiet.tick_quiet_timers _ _ _ _ (runsLaw laws) s.clock s.clock row ticked
+          (TcpLayerTopTimersQuiet.quietRowWf_of_rel H.toRel slot) le_rfl runs tick
+        obtain rfl := SlotSome.unique found installed
+        obtain ⟨-, -, timeWait, idle, -⟩ := quiet.2.1 far
+        exact ahead_of_idle rel found timeWait idle
+      · refine clears_of_frame frame fun old current prior final same live changed => ?_
+        obtain rfl := SlotSome.unique slot prior
+        obtain rfl := SlotSome.unique installed final
+        rcases TcpEffect.tick_marker tick with kept | over | listens
+        · exact (changed kept).elim
+        · exact (live over).elim
+        · obtain ⟨tag, event, meaning⟩ := returned ticked final listens
+          exact ⟨tag, same.symm ▸ event, meaning.symm ▸ .timeout _⟩
   · obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows at_ row back readMut row
     have ⟨_, _, _, read⟩ := slot
     refine ⟨false, false, row, [], ?_, ran_of_same H ⟨by simp only [Bool.or_false], sameCount, fun j => ?_⟩ ?_⟩
@@ -192,21 +220,31 @@ private theorem end_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMt
   cases Library.ok_inj (there.symm.trans read)
   obtain ⟨es, kept, atNow, onTime⟩ := half_open_ended H slot readMut over
   have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := timedOut row) readMut
+  have frame := TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl
+  have slotClosed := TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate update slot
   have ended : Ran mem laws config key cookieKey deviceMtu s l h at_ _ es :=
-    ⟨kept, atNow, onTime, TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl, fun row' found => by
-      obtain ⟨_, _, _, left⟩ := found
-      obtain rfl := Option.some.inj (Library.ok_inj (left.symm.trans update.at_row))
-      exact ⟨nofun, H.clock_inv.clock_lt_far⟩⟩
+    ⟨kept, atNow, onTime, frame,
+      (fun _ found => by
+        obtain rfl := SlotSome.unique found slotClosed
+        exact ⟨nofun, H.clock_inv.clock_lt_far⟩),
+      clears_of_frame frame fun _ _ _ found _ live _ => by
+        obtain rfl := SlotSome.unique found slotClosed
+        exact (live rfl).elim⟩
   have advised : (row.incarnation.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases owed : s.advice_owed with
     | true => exact Bool.or_true _
     | false => rw [H.host_queue.advice_owed_sound owed at_ row slot]; rfl
-  refine ⟨es ++ [], ended.trans (ran_of_same kept ⟨?_, sameCount.trans update.count.symm, fun j => ?_⟩ ended.ahead)⟩
+  refine ⟨es ++ [], ended.trans (ran_of_same kept ⟨?_, sameCount.trans update.count.symm, fun j => ?_⟩ ended.ahead) ?_⟩
   · simp only [TcpLayerTickRowForTake.raiseFlags, TcpEffect.timedOutRow, TcpEffect.discardedRow, advised, Bool.true_or]
   · rw [written j]
     split
     · rename_i here; rw [here]; exact update.at_row.symm
     · rename_i other; exact (update.other j other).symm
+  · rintro row' ⟨_, _, _, found⟩
+    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows at_ = ok (some row') at found
+    rw [written at_, ite_eq_left rfl] at found
+    obtain rfl := Option.some.inj (Library.ok_inj found)
+    rfl
 
 /-- One place. The row there is not over after it. -/
 theorem timers_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (deferred : DeferredNow s)
@@ -241,7 +279,15 @@ theorem timers_at (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l
           split
           · rfl
           · rename_i other; exact ((first j).trans (ite_eq_right other)).symm
-      refine ⟨_, es ++ more, ?_, ran.trans ended, fun row' found => ⟨(ran.trans ended).ahead row' found, ?_⟩⟩
+      let final : Tcp M Bf Rn Rw Ow := { s with
+        rows := back (some (timedOut ticked))
+        reports_owed := true }
+      have finalClosed : ∀ row', SlotSome mem final at_ row' → row'.state = .Closed := by
+        rintro _ ⟨_, _, _, there⟩
+        obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans ((second at_).trans (ite_eq_left rfl))))
+        rfl
+      have finished := ran.trans ended finalClosed
+      refine ⟨_, es ++ more, ?_, finished, fun row' found => ⟨finished.ahead row' found, ?_⟩⟩
       · simp only [over, ↓reduceIte, delete_timed_out_run, bind_ok, uncurry_apply_pair, Bool.or_true]
       · obtain ⟨_, _, _, there⟩ := found
         obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans ((second at_).trans (ite_eq_left rfl))))

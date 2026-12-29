@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ListenAgain
 import TcpLayer.Lemmas.Frame.Outer.Run
 
 /-! # `arrive.Conn.listen_again` keeps the row's bound address and listener port
@@ -22,7 +23,7 @@ theorem arrive_Conn_listen_again_out
     (self : conn.Conn B E)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
-  unfold arrive.Conn.listen_again
+  rw [TcpEffect.listen_again_eq]
   outer_run []
 
 end TcpLayerOuter

@@ -273,7 +273,8 @@ theorem public_handoff_of_accepted
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
         (endsToPair accepted.ends).localSocket.address (rx.input more)))
-    (processed : rx.d.action = .process) :
+    (processed : rx.d.action = .process)
+    (retired : ∀ es, TcpLayerTopJoin.RetiresWaits mem original whole es) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
@@ -314,7 +315,7 @@ theorem public_handoff_of_accepted
     exact onTime (onTimeBefore recovery)
   exact ⟨whole, beforeEvents ++ events, publicRun _ _ taken,
     by simpa only [List.append_assoc] using related,
-    by simpa only [List.append_assoc] using records, atTime ▸ atAll, atTime ▸ onTimeAll⟩
+    by simpa only [List.append_assoc] using records, atTime ▸ atAll, atTime ▸ onTimeAll, retired _⟩
 
 #print axioms handoff_final_witness
 #print axioms public_handoff_of_accepted

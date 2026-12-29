@@ -35,7 +35,7 @@ theorem OpenResolutionRelOf.with_too_big {s : Tcp M Bf Rn Rw Ow}
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled { s with too_big := next } log h := by
   obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
   exact ⟨base.with_too_big next, { named with }, waits, trace, agrees,
-    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl), lost, skips⟩
+    WaitersAccounted.of_same_rows rfl accounted, held.of_same_log (.of_rows rfl) (.of_rows rfl), lost, skips⟩
 
 theorem tcp_resolution_failed {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (now : U64) (token : U128) (nonzero : token ≠ 0#u128)

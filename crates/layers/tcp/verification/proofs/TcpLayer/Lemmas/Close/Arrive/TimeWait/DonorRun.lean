@@ -14,6 +14,8 @@ arrival against the host `s` before it: the clock moves to `effNow s now`, slot 
 holds the received row, every other slot is unchanged.
 -/
 
+import TcpLayer.Effect.Arrive.OpenWithWaiter
+
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -158,7 +160,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i =
         ok (some (TcpEffect.waitedRow after)) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+      (after.incarnation.state ≠ .Closed → after.incarnation.wait_v6 = row.incarnation.wait_v6) := by
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,
@@ -287,13 +290,17 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     cases after.reports.pending <;> rfl
   rw [final] at result
   refine ⟨liveRow, after, back (some (TcpEffect.waitedRow after)), hostStep.trans rowStep, arrived, discarded,
-    publicRun _ _ result, ?_, ?_, ?_⟩
+    publicRun _ _ result, ?_, ?_, ?_, ?_⟩
   · exact count2.trans (count1.trans sameRows.1)
   · simpa using read2 i
   · intro j different
     have changed := read2 j
     simp only [different, ↓reduceIte] at changed
     exact changed.trans ((other1 j different).trans (sameRows.2 j))
+  · intro openRow
+    exact ((TcpEffect.arrive_open_with_waiter arrived).active_waits
+      (by rw [show liveRow.incarnation.state = .TimeWait from rowStep.pres.state];
+        exact ⟨nofun, nofun, nofun, nofun⟩) openRow).trans (hostStep.trans rowStep).pres.marker
 
 #print axioms tick_row_for_take_timeWait_live_step
 #print axioms TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run

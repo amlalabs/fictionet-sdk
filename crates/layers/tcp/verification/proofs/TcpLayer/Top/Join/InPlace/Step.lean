@@ -46,6 +46,7 @@ theorem OpenResolutionRelWithSettle.of_rows_step
     (silent : downs crossed = [])
     {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (places : TcpLayerSackInv.tablePlaces mem s'.rows = TcpLayerSackInv.tablePlaces mem s.rows)
+    (stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s s')
     (step : ∀ {l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
       NamesOk mem settled s l →
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -58,7 +59,7 @@ theorem OpenResolutionRelWithSettle.of_rows_step
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, after, timed, onTime, names⟩ := step (lasting_settledBefore log) base.1 base.2.1
   exact ⟨_, step_on_clock kept base
-    (base.of_ordinary ⟨after, names⟩ quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
+    (base.of_ordinary ⟨after, names⟩ quiet (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows (.of_stable stable))
       (.of_crossed rfl base.1.kept after.kept whole) (base.skips_of_silent after silent) places) timed onTime⟩
 
 /-- A step of the rows that the base history reads as one call of the application at the time `now`, which sends nothing. -/
@@ -68,6 +69,7 @@ theorem OpenResolutionRelWithSettle.of_in_place
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
     {taken : Usize → Nat} (rows : RowsTaken mem taken s s')
     (places : TcpLayerSackInv.tablePlaces mem s'.rows = TcpLayerSackInv.tablePlaces mem s.rows)
+    (stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s s')
     (step : ∀ {l hBase settled}, Lasting settled → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l hBase →
       NamesOk mem settled s l →
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -82,7 +84,7 @@ theorem OpenResolutionRelWithSettle.of_in_place
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, after, timed, onTime, names, sends⟩ := step (lasting_settledBefore log) base.1 base.2.1
   obtain ⟨rel, timed, onTime⟩ := step_on_clock kept base
-    (base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows)
+    (base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_taken rows)) (·.of_taken · rows (.of_stable stable))
       (.of_crossed rfl base.1.kept after.kept (by simp)) (base.skips_of_silent after) places) timed onTime
   exact ⟨_, rel, timed, onTime, by rwa [project_map_base]⟩
 

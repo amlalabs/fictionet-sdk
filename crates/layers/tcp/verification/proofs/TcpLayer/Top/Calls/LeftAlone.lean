@@ -63,7 +63,7 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
           LeftBusy config key cookieKey deviceMtu (log ++ before) read) := by
   intro m r Rel read
   obtain ⟨kept, hBase, base⟩ := rel
-  obtain ⟨s', es, ev, run, after, timed, onTime, how⟩ :=
+  obtain ⟨s', es, ev, run, ⟨after, retired⟩, timed, onTime, how⟩ :=
     TcpLayerTopAssemblyDischarges.arrive_taken_or_left now b base.1 evidence
   have clock := (settle_clock_eq (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     kept.allowed.2 now).trans ((resolution_clock _ now).trans (strict_clock _ now))
@@ -72,17 +72,18 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
       (now_ : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu t (project log ++ es)
         (hBase ++ xs))
       (rows : RowsKept mem s t) (places : TcpLayerSackInv.tablePlaces mem t.rows = TcpLayerSackInv.tablePlaces mem s.rows)
+      (retired : RetiresWaits mem s t es)
       (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now) es)
       (plain : xs = [] ∨ xs = [.below b] ∨ xs = [.offered b]) :
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) t (project log ++ es) (hBase ++ xs) := by
     have none_ : ∀ a ∈ tookAbove tcpReading hBase xs, a = .call 0 .abort := by
       rcases plain with rfl | rfl | rfl <;> simp [tookAbove]
-    refine base.of_rowsKept (base.named.of_quiet (·.toRel) (lasting_settledBefore log) now_ none_ rows.holders timed)
-      ?_ rows places ?_ ?_
+    refine base.of_retired (base.named.of_quiet (·.toRel) (lasting_settledBefore log) now_ none_ rows.holders timed)
+      ?_ rows retired places ?_ ?_
     all_goals rcases plain with rfl | rfl | rfl <;> simp [crossedResolution, downs]
   have rows := (RowsKept.refl s).of_arrive (laws := laws) run
-  have last := next after rows (TcpLayerNoHangs.arrive_kept laws run (.refl _)).table.runs timed
+  have last := next after rows (TcpLayerNoHangs.arrive_kept laws run (.refl _)).table.runs retired timed
     (by rcases how with rfl | ⟨rfl, -⟩ <;> simp)
   refine ⟨s', es.map .base, liftEv ev, run, step_base kept base last, ?_, ?_, ?_⟩
   · rw [clock]
@@ -97,7 +98,8 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
     · exact ⟨.refl _, rfl⟩
     · exact ⟨ArriveSteps.holders.resets_before_answer laws (RowsKept.refl s) ran,
         (TcpLayerNoHangs.resets_before_answer_kept laws ran (.refl _)).table.runs⟩
-  have mid := step_base kept base (xs := []) (next ((List.append_nil hBase).symm ▸ left.rel) rows places left.at_ (.inl rfl))
+  have mid := step_base kept base (xs := [])
+    (next ((List.append_nil hBase).symm ▸ left.rel) rows places left.retired left.at_ (.inl rfl))
   rw [List.map_nil, List.append_nil] at mid
   have same : project (log ++ before.map .base) = project log ++ before := by rw [project_append, project_map_base]
   have busy := leftBusy_of_left mid same left

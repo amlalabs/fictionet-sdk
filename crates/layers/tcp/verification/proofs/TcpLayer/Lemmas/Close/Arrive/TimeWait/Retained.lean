@@ -79,7 +79,7 @@ theorem retained_time_wait_taken
     (frame : RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now b i row inc) :
     TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   let now1 : U64 := effNow s now
-  obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne⟩ :=
+  obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne, keepsMarker⟩ :=
     frame.donor_run hrel hR hRows hNb hact htw hnot_tw hnot_ut farRto
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, sy, ce, decoded, seg, offers,
     events, hb_eq, haddr, hnet, hbytes, hsy, hce0, startHost, sameRows, startSlot, quietEvents,
@@ -321,7 +321,8 @@ theorem retained_time_wait_taken
     · exact finish_tw_stay mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
         huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
         hnet_pair (stayRun hstay.reports) hcnt_f (staySlot hstay) hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok
-        offerDropped offerOwn challenge hag_ok hrs hq hdone hstay (hports x hxs)
+        offerDropped offerOwn challenge hag_ok hrs hq hdone hstay
+        (keepsMarker fun ended => by rw [hstay.state] at ended; cases ended) (hports x hxs)
         (by rw [hxt]; exact htw_lt) h2g.crossing_settled (hopen c' x now1 hstay) (ingress x hxarr)
     · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
         rw [hrst.reports]; rfl
@@ -424,7 +425,7 @@ theorem retained_time_wait_taken
       (.inr notProcess) (.inl silent) hrecv_ok
       (fun _ => offered.trans (hostOffer xSynSet))
       (fun kept => by rw [dropped] at kept; cases kept)
-      challenge hag_ok hreceive hq hdone stays (hports x hxs) (by rw [hxt]; exact htw_lt) settled
+      challenge hag_ok hreceive hq hdone stays hst02.pres.marker (hports x hxs) (by rw [hxt]; exact htw_lt) settled
       openFacts (ingress x hxarr)
 
 #print axioms retained_time_wait_taken

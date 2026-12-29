@@ -100,10 +100,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute` over the carried relation: every
 matched `SYN-RECEIVED` transport arrival whose row meets `cond` meets `ArriveOblPlus`. -/
-def SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+def SynRecvRouteOver (mem : memory.Memory M Bf Rn Rw Ow)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
-    (cond : conn.Conn Bf Rn → Prop) : Prop :=
+    (cond : conn.Conn Bf Rn → Prop)
+    (Related : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -118,7 +119,23 @@ def SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived → cond row →
     TcpEffect.V6Device net deviceMtu →
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu Related s l h now
+      (.Upward (.Transport proto dg))
+
+abbrev SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
+    (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (cond : conn.Conn Bf Rn → Prop) : Prop :=
+  SynRecvRouteOver mem config key cookieKey deviceMtu s l h now cond
+    (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+
+abbrev SynRecvRouteRetires (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
+    (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (cond : conn.Conn Bf Rn → Prop) : Prop :=
+  SynRecvRouteOver mem config key cookieKey deviceMtu s l h now cond
+    (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧
+      TcpLayerTopJoin.RetiresWaits mem s final (log.drop l.length))
 
 /-- The prepare totality every route reads (`prepareTotalPlus` of the top theorem). -/
 abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -155,7 +172,7 @@ def SentDue (s : Tcp M Bf Rn Rw Ow) (now : U64) (row : conn.Conn Bf Rn) : Prop :
 theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         IdleCloseDue row (effNow s now)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
@@ -216,7 +233,7 @@ theorem synRecv_due_not_calm {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
@@ -231,7 +248,7 @@ theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
 theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
@@ -253,7 +270,7 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock)) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ IdleCloseDue row (effNow s now) ∧
@@ -273,7 +290,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ IdleCloseDue row (effNow s now) ∧
@@ -287,14 +304,18 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns ignore find selected state quiet v6ev
+  apply TcpLayerTopJoin.ArriveWithWaits.of_cleared
   exact TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_deferred_waiting_carried_of
-    H prepare prepareTotal deferred
+    H prepare prepareTotal deferred proto dg src dst net bytes decoded sy slot row addresses network
+    datagram decode unicast syns ignore find selected state quiet v6ev
 
 /-- Route 6 (unsent, calm): the retransmission timer is not due. -/
 theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ IdleCloseDue row (effNow s now) ∧
@@ -307,7 +328,7 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
 theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
@@ -315,9 +336,10 @@ theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   have prepare : 0 < s.owed_len.val → OwesReply mem s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)
+  refine TcpLayerTopJoin.ArriveWithWaits.of_cleared ?_
   exact (TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_quiet_selected_plus H prepare
     proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast syns ignore
-    find selected state quiet).elim TcpLayerTopRowsInvPlusArriveSynRecv.TakenArriveOblPlus.toArriveOblPlus
+    find selected state quiet).elim (fun taken => taken.toQuietArrive)
     (fun offered => offered.2.2.2)
 
 /-! ## SYN,ACK sent, wake due: the branches of `Tcp.tick_row_for_take` -/
@@ -326,18 +348,18 @@ theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
 theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) :=
-  TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_receipt H prepareTotal
 
 /-- Route 11 (sent, due, branch 4): R2 abort of a row that does not go back to LISTEN. -/
 theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
@@ -375,13 +397,14 @@ theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr cond v6ev
   obtain ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle, hret, hr2⟩ := cond
+  apply TcpLayerTopJoin.ArriveWithWaits.of_cleared
   exact TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.synRecv_due_backoff_route H prepareTotal
     (outcomeTakenPlus goRecords) crossingTakenPlus proto dg src dst net bytes decoded sy slot row
     haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake_le hwake_lt hidle hret hr2
@@ -392,7 +415,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (_prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (_goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         ¬ RetransmitDue row (effNow s now)) := by
   intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond v6ev
@@ -407,13 +430,14 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         row.incarnation.send_cold.crossing ≠ .Awaited) :=
   fun proto dg src dst net bytes decoded sy slot row a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond _ =>
-    TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
-      goRecords proto dg src dst net bytes decoded sy slot row a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond
+    TcpLayerTopJoin.ArriveWithWaits.of_cleared
+      (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
+      goRecords proto dg src dst net bytes decoded sy slot row a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond)
 
 /-- Route 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
 `crossingTakenPlus`; not marked, `outcomeTakenPlus`). -/
@@ -421,19 +445,20 @@ theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (goRecords : (GoRowRecords cookieKey deviceMtu)) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         row.incarnation.send_cold.crossing = .Awaited) :=
   fun proto dg src dst net bytes decoded sy slot row a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond _ =>
-    TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
+    TcpLayerTopJoin.ArriveWithWaits.of_cleared
+      (TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
       (outcomeTakenPlus goRecords) crossingTakenPlus proto dg src dst net bytes decoded sy slot row
-      a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond
+      a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 cond)
 
 /-! ## The composition -/
 
 /-- **The matched `SYN-RECEIVED` arrival over the carried relation**, each route its carried lemma. -/
-theorem synRecv_matched_plus
+theorem synRecv_matched_retires
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
@@ -443,7 +468,7 @@ theorem synRecv_matched_plus
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now (fun _ => True) := by
+    SynRecvRouteRetires mem laws config key cookieKey deviceMtu s l h now (fun _ => True) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state _ v6ev
   have goRecords : (GoRowRecords cookieKey deviceMtu) := (synRecvGoRowRecords (cookieKey := cookieKey) (deviceMtu := deviceMtu))
@@ -464,7 +489,7 @@ theorem synRecv_matched_plus
         selected state ⟨sent, wake, crossing⟩ v6ev
   by_cases idle : IdleCloseDue row (effNow s now)
   · exact synRecv_due_idle_close_carried H prepareTotal proto dg src dst net bytes decoded sy slot
-      row addresses network datagram decode unicast syns ignore find selected state ⟨wake, idle⟩ v6ev
+        row addresses network datagram decode unicast syns ignore find selected state ⟨wake, idle⟩ v6ev
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent
@@ -487,8 +512,8 @@ theorem synRecv_matched_plus
     by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
         row.retrans.retry_since.val + conn.r2SynMs.val ≤ max (callTime now) s.clock.val
     · exact synRecv_unsent_r2_carried H prepareTotal unheld heldExpiry proto dg src dst net bytes
-        decoded sy slot row addresses network datagram decode unicast syns ignore find selected
-        state ⟨unsent, wake, idle, retry, held, retryLimit⟩ v6ev
+          decoded sy slot row addresses network datagram decode unicast syns ignore find selected
+          state ⟨unsent, wake, idle, retry, held, retryLimit⟩ v6ev
     · exact synRecv_unsent_deferred_waiting_carried H prepareTotal deferred proto dg src dst net
         bytes decoded sy slot row addresses network datagram decode unicast syns ignore find
         selected state ⟨unsent, wake, idle, retry, held, retryLimit⟩ v6ev
@@ -510,5 +535,22 @@ theorem synRecv_matched_plus
   · exact synRecv_due_r2_abort_carried H prepareTotal proto dg src dst net bytes decoded sy slot
       row addresses network datagram decode unicast syns ignore find selected state
       ⟨due, idle, ret, r2, passive⟩ v6ev
+/-- The usual matched arrival projects the same carried row and log. -/
+theorem synRecv_matched_plus
+    (prepareTotal : PrepareTotalPlus mem laws config key cookieKey deviceMtu)
+    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
+      TcpLayerTopTimersTickRtoOk.TickDeferredDue)
+    (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
+      (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
+        TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    SynRecvRoutePlus mem laws config key cookieKey deviceMtu s l h now (fun _ => True) := by
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns ignore find selected state cond v6ev
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ step => step.1)
+    (synRecv_matched_retires prepareTotal unheld heldExpiry deferred now H proto dg src dst net bytes decoded
+      sy slot row addresses network datagram decode unicast syns ignore find selected state cond v6ev)
 
 end TcpLayerTopRowsInvPlusArriveSynRecvJoin

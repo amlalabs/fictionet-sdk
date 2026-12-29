@@ -150,11 +150,11 @@ theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     rw [effNow_val, base.1.clock_inv.clock_eq]
     rfl
   obtain ⟨_, -, inv, -⟩ := base.1.witness
-  have rows := callRows_in_place laws (inv.1.count_ok.imp fun _ found => found.1) made
+  obtain ⟨rows, markers⟩ := callRows_in_place_with_markers laws (inv.1.count_ok.imp fun _ found => found.1) made
   have names := base.2.1.of_call (lasting_settledBefore l) base.1.toRel after.toRel rows receive
     (base.2.1.opened.of_call base.1.toRel after.toRel made timed)
   have both := base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_callRows rows))
-    (·.of_callRows · inv.1.gen_mono rows) (.of_crossed rfl base.1.kept after.kept (by simp))
+    (·.of_callRows · inv.1.gen_mono rows markers) (.of_crossed rfl base.1.kept after.kept (by simp))
     (base.skips_of_silent after) (TcpLayerNoHangs.call_fixed base.1 made (.refl s)).runs
   exact ⟨x, rfl, _, by rw [clock], step_on_clock kept base both timed onTime⟩
 

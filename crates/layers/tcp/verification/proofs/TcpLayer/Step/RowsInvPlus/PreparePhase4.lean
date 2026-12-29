@@ -63,7 +63,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv
+open TcpLayerTopInv TcpLayerTopJoin
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
@@ -102,6 +102,7 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
+      ClearsWaits mem s s' es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -239,7 +240,7 @@ theorem prepareStepPlus_of_plus_inputs
   have rel := H.toRel
   obtain ⟨_, _, rowsP, _, _⟩ := H.witness
   obtain ⟨count, counted, _⟩ := rowsP.1.count_ok
-  obtain ⟨o, s', es, run, kept, timed, onTime⟩ :=
+  obtain ⟨o, s', es, run, kept, timed, onTime, cleared⟩ :=
     prepare_records_of_offers_at_prior_plus now H count counted
       (fun asked current prior i hAsked currPlus priorAt putOff _ => by
         obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
@@ -253,12 +254,13 @@ theorem prepareStepPlus_of_plus_inputs
           exact ⟨none, current, [], offerNone,
             by simpa only [List.append_nil] using currPlus,
             (fun _ hmem => nomatch hmem),
-            (fun hrec => by simpa only [List.append_nil] using hrec)⟩
+            (fun hrec => by simpa only [List.append_nil] using hrec),
+            .refl current, .of_rows rfl⟩
         | some row =>
           exact offer_row_records_at_prior_plus now asked H hAsked currPlus priorAt putOff actual
             dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
               offerRowPlusInputs_of_residual now0 plus0 slot0))
-  refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
+  refine ⟨o, s', es, run, kept, timed, cleared, ?_, ?_⟩
   · intro hd eq
     subst o
     obtain ⟨_, hreset | ⟨at_, row, hrow, _, _⟩⟩ :=

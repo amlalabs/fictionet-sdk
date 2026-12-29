@@ -846,7 +846,8 @@ theorem finish_tw_reset
             cases read
             exact TcpLayerTopCloseRowEnd.queued_of_trace receivedTrace hrs hdone)
           ⟨hrst.recv_buf, hrst.recv_fin, hrst.orphaned, hrst.ended⟩ hrst.generation)⟩,
-    ?_, honTime⟩
+    ?_, honTime, (TcpLayerTopJoin.ClearsWaits.of_slot hslot hslot_i' hget_fne
+      (fun _ live _ => (live hrst.state).elim)).toRetiresWaits⟩
   intro y hy t' ht'
   simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hy
   rcases hy with rfl | rfl

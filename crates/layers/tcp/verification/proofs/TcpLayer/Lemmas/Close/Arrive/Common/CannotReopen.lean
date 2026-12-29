@@ -593,6 +593,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   now : r1.now = now1
   reports : r1.reports = r0.reports
   generation : r1.generation = r0.generation
+  marker : r1.incarnation.wait_v6 = r0.incarnation.wait_v6
   bound : r1.bound = r0.bound
   ends : r1.ends = r0.ends
   send : r1.send = r0.send

@@ -39,6 +39,7 @@ theorem held_text_waits_step (rel : TcpRel mem laws config key cookieKey deviceM
     obtain ⟨s', run, kept, -⟩ := held_text_waits_plus now untimed base
     obtain ⟨es, after, timed, onTime⟩ := OpenResolutionRelWithSettle.of_rows_step now rel (crossed := []) rfl nofun rfl
       (kept.taken (taken := 0)) (TcpLayerNoHangs.held_text_waits_kept laws run (.refl s)).table.runs
+      (held_text_waits_rows laws (fun _ _ => rfl) (fun _ _ _ => heldRow_marker) run)
       fun lasting base names => by
         obtain ⟨_, again, _, after, timed, onTime⟩ := held_text_waits_plus now untimed base
         obtain rfl := Library.ok_inj (run.symm.trans again)

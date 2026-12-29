@@ -20,6 +20,28 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {origin : Tcp M Bf Rn Rw Ow}
 
+/-- Prediction keeps a SYN-SENT row exactly as it read it. -/
+private def PredictedRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
+  RowsRel mem (fun _ old row => SameHolder old row ∧ (old.incarnation.state = .SynSent → row = old)) before after
+
+private theorem PredictedRows.trans {before mid after : Tcp M Bf Rn Rw Ow}
+    (first : PredictedRows mem before mid) (second : PredictedRows mem mid after) : PredictedRows mem before after :=
+  RowsRel.comp first second fun _ _ _ _ early late =>
+    ⟨early.1.trans late.1, fun opening =>
+      have unchanged := early.2 opening
+      (late.2 (unchanged ▸ opening)).trans unchanged⟩
+
+private theorem PredictedRows.of_rows {before after : Tcp M Bf Rn Rw Ow} (same : after.rows = before.rows) :
+    PredictedRows mem before after :=
+  RowsRel.of_rows (fun _ row => ⟨.refl row, fun _ => rfl⟩) same
+
+private theorem PredictedRows.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
+    {i : Usize} {row next : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows i = ok (some row, back))
+    (written : after.rows = back (some next)) (kept : Keeps next row)
+    (opening : row.incarnation.state = .SynSent → next = row) : PredictedRows mem before after :=
+  RowsRel.of_write laws read written (fun _ row => ⟨.refl row, fun _ => rfl⟩) ⟨.of_waiter kept, opening⟩
+
 /-- The ring that text was copied into starts where it did: `predict_step` has the fact in the context. -/
 local macro_rules
   | `(tactic| keeps_front) => `(tactic| assumption)
@@ -27,13 +49,12 @@ local macro_rules
 open Lean Elab Tactic Meta in
 /-- Follow the already successful operation at the head of the equation.
 Use the smaller row-effect proof at each native row update. -/
-local elab "predict_step " h:ident " from " source:ident " using " mark:ident
+local elab "predict_step " h:ident " from " source:ident
     " with " save:ident " at " read:ident : tactic => withMainContext do
   let arg : Term := ⟨h.raw⟩
   let decl ← getLocalDeclFromUserName h.getId
   let some (_, lhs, _) := decl.type.eq? | throwError "missing successful prediction equation"
   let head := lhs.consumeMData.getAppFn
-  let markTerm : Term := ⟨mark.raw⟩
   let saveTerm : Term := ⟨save.raw⟩
   let readTerm : Term := ⟨read.raw⟩
   let sourceTerm : Term := ⟨source.raw⟩
@@ -46,7 +67,7 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
            contradiction)
         | (have result := Library.ok_pair_inj $arg
            rw [← result.2]
-           refine RowsKept.of_row_write $saveTerm $markTerm $readTerm rfl (.of_waiter ?_)
+           refine PredictedRows.of_write $saveTerm $readTerm rfl ?_ (fun opening => (by contradiction : False).elim)
            first | assumption |
              (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl; receive_moved; exact le_rfl) |
              (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) |
@@ -142,15 +163,6 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
   setGoals (← (← getGoals).mapM fun goal => goal.withContext do
     if (← getLCtx).contains decl.fvarId then goal.tryClear decl.fvarId else pure goal)
 
-private theorem RowsKept.of_same_reads {before after : Tcp M Bf Rn Rw Ow}
-    (held : RowsKept mem origin before)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
-    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i) :
-    RowsKept mem origin after :=
-  held.trans (.of_reads count fun i => .inl (reads i))
-
 /-- The options of a predicted segment leave what the row agreed on. -/
 private theorem same_agreed {row : conn.Conn Bf Rn} {bytes : Slice U8} {offset : Usize} {flags : U8} {a : conn.Agreed}
     {pass : Bool} {sum : U64} {stamps : Option (U32 × U32)}
@@ -158,27 +170,28 @@ private theorem same_agreed {row : conn.Conn Bf Rn} {bytes : Slice U8} {offset :
   cases options <;> rfl
 
 include laws in
-theorem RowsKept.of_take_predicted_state_ack
+private theorem predictedStateAckRows
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {now : U64}
-    {out : Option Arrived} (held : RowsKept mem origin before)
-    (run : Tcp.take_predicted_state_ack mem before i bytes now = ok (out, after)) :
-    RowsKept mem origin after := by
+    {out : Option Arrived} (run : Tcp.take_predicted_state_ack mem before i bytes now = ok (out, after)) :
+    PredictedRows mem before after := by
   cases out with
   | none =>
     rcases TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_declined
         mem before i bytes now after run with same | ⟨entry, back, read, shape⟩
-    · exact held.of_same_rows (congrArg Tcp.rows same)
+    · exact .of_rows (congrArg Tcp.rows same)
     · rw [shape]
       cases entry with
-      | none => exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
-      | some row => exact held.of_row_write laws read rfl (.of_waiter (.refl _))
+      | none => exact .of_rows (laws.keep_vacant_row before.rows i back read)
+      | some row => exact .of_write laws read rfl (.refl _) (fun _ => rfl)
   | some answer =>
     have written : ∀ {row X : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw},
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows i =
-          ok (some row, back) → Keeps X row → RowsKept mem origin (predictedHost before back X) := by
-      intro row X back read keeps
+          ok (some row, back) → PredictedAckState row.incarnation.state → Keeps X row →
+          PredictedRows mem before (predictedHost before back X) := by
+      intro row X back read state keeps
       unfold predictedHost
-      split <;> exact held.of_row_write laws read rfl (.of_waiter keeps)
+      split <;> refine .of_write laws read rfl keeps (fun opening => ?_)
+      all_goals simp [PredictedAckState, opening] at state
     have opened : ∀ {rowNow row1 : conn.Conn Bf Rn} {seqWire : U32} {window : U16} {ack : U64},
         PredictedOpened mem rowNow seqWire window ack row1 → Keeps row1 rowNow := by
       intro _ _ _ _ _ o
@@ -188,31 +201,30 @@ theorem RowsKept.of_take_predicted_state_ack
     cases (Tcp.take_predicted_state_ack_effect mem before i bytes now _).mp run with
     | bad_sum _ _ read _ _ _ options =>
       obtain rfl := same_agreed options
-      exact held.of_row_write laws read rfl (.of_waiter (.refl _))
-    | taken_go _ _ read _ _ _ options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+      exact .of_write laws read rfl (.refl _) (fun _ => rfl)
+    | taken_go _ _ read _ _ tests options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
       obtain rfl := same_agreed options
-      refine written read (HolderKept.trans ?_ ((after_ack_waiter after_ok).trans
+      refine written read tests.1 (HolderKept.trans ?_ ((after_ack_waiter after_ok).trans
         ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :)))))
       unfold TcpLayerTopDataGeneralPredictedAckState.owedAfter
         TcpLayerTopDataGeneralPredictedSpec.tsAfter
       split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> exact .refl _
-    | taken_other _ _ read _ _ _ options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
+    | taken_other _ _ read _ _ tests options _ _ _ _ _ _ o _ advance_ok window_ok after_ok =>
       obtain rfl := same_agreed options
-      exact written read ((after_ack_waiter after_ok).trans
+      exact written read tests.1 ((after_ack_waiter after_ok).trans
         ((take_window_waiter window_ok).trans ((advance_una_waiter advance_ok :).trans (opened o :))))
 
 include laws in
-theorem RowsKept.of_take_predicted
+private theorem predictedRows
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {seq ack w3 w4 : U32}
     {offset header : Usize} {flags : U8} {window : U16} {now : U64} {out : Option Arrived}
-    (held : RowsKept mem origin before)
     (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now =
-      ok (out, after)) : RowsKept mem origin after := by
+      ok (out, after)) : PredictedRows mem before after := by
   cases out with
   | none =>
     obtain ⟨_, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows
       mem laws.rows before i bytes seq ack w3 w4 offset header flags window now after run
-    exact held.of_same_reads count reads
+    exact RowsRel.of_reads (fun _ row => ⟨.refl row, fun _ => rfl⟩) count fun j => .inl (reads j)
   | some answer =>
     rw [TcpEffect.Tcp.take_predicted_eq] at run
     obtain ⟨⟨entry, back⟩, read, run⟩ := Library.bind_ok_inv run
@@ -220,7 +232,7 @@ theorem RowsKept.of_take_predicted
     cases entry with
     | none =>
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
+      exact .of_rows (laws.keep_vacant_row before.rows i back read)
     | some row =>
       dsimp only at run
       obtain ⟨⟨state, takes⟩, chosen, run⟩ := Library.bind_ok_inv run
@@ -240,22 +252,73 @@ theorem RowsKept.of_take_predicted
           exact (Library.ok_pair_inj finChosen).1
       subst fin
       simp only [uncurry_apply_pair] at run
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨idle, _⟩, idleChosen, run⟩ := Library.bind_ok_inv run
+      have sameIdle : row.incarnation.idle = idle := by
+        cases found : row.incarnation.idle <;> simp only [found] at idleChosen <;>
+          exact (Library.ok_pair_inj idleChosen).1
+      subst idle
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       rcases TcpLayerWalk.ite_cases run with ⟨fast, run⟩ | ⟨_, run⟩
       -- Only an ESTABLISHED row is predicted.
-      · replace live := live (by simp only [Bool.and_eq_true] at fast; exact fast.1.1.1.1.1.1.1.1.2)
+      · have takesTrue : takes = true := by simp only [Bool.and_eq_true] at fast; exact fast.1.1.1.1.1.1.1.1.2
+        replace live := live takesTrue
+        have notOpening : row.incarnation.state ≠ .SynSent := by
+          intro opening
+          rw [opening, takesTrue] at chosen
+          cases (Library.ok_pair_inj chosen).2
         clear chosen fast
         repeat' first
-        | predict_step run from row using held with laws at read
+        | predict_step run from row with laws at read
         | simp only [uncurry_apply_pair] at run
       · repeat' first
-        | predict_step run from row using held with laws at read
-        | apply RowsKept.of_take_predicted_state_ack (laws := laws) (run := run)
-          exact held.of_row_write laws read rfl (.of_waiter (.refl _))
+        | predict_step run from row with laws at read
+        | exact (PredictedRows.of_write laws read rfl (.refl _) (fun _ => rfl)).trans
+            (predictedStateAckRows (laws := laws) run)
+
+include laws in
+theorem RowsKept.of_take_predicted_state_ack
+    {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {now : U64}
+    {out : Option Arrived} (held : RowsKept mem origin before)
+    (run : Tcp.take_predicted_state_ack mem before i bytes now = ok (out, after)) :
+    RowsKept mem origin after :=
+  held.trans ((predictedStateAckRows (laws := laws) run).mono fun _ _ _ keep => keep.1)
+
+include laws in
+theorem RowsKept.of_take_predicted
+    {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {seq ack w3 w4 : U32}
+    {offset header : Usize} {flags : U8} {window : U16} {now : U64} {out : Option Arrived}
+    (held : RowsKept mem origin before)
+    (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now =
+      ok (out, after)) : RowsKept mem origin after :=
+  held.trans ((predictedRows (laws := laws) run).mono fun _ _ _ keep => keep.1)
+
+/-- Prediction leaves every prior SYN-SENT row's address lookup marker in place. -/
+theorem take_predicted_syn_sent_marker (laws : TcpStorageLaws mem)
+    {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {seq ack w3 w4 : U32}
+    {offset header : Usize} {flags : U8} {window : U16} {now : U64} {out : Option Arrived}
+    (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now = ok (out, after)) :
+    RowsRel mem (fun _ old row => old.incarnation.state = .SynSent → row.incarnation.wait_v6 = old.incarnation.wait_v6)
+      before after :=
+  (predictedRows (laws := laws) run).mono fun _ _ _ keep opening => congrArg (·.incarnation.wait_v6) (keep.2 opening)
+
+/-- Header prediction answers no segment for a row in SYN-SENT. -/
+theorem take_predicted_past_syn_sent {row : conn.Conn Bf Rn} {bytes : Slice U8} {t after : Tcp M Bf Rn Rw Ow} {i offset header : Usize} {put}
+    {seqWire ackWire w3 w4 : U32} {flags : U8} {window : U16} {now : U64} {out : Arrived}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t.rows i = ok (some row, put))
+    (run : Tcp.take_predicted mem t i bytes seqWire ackWire w3 w4 offset header flags window now =
+      ok (some out, after)) : row.incarnation.state ≠ .SynSent := by
+  intro opening
+  rw [TcpEffect.Tcp.take_predicted_eq, read, bind_ok] at run
+  simp only [uncurry_apply_pair, opening, bind_ok] at run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  simp at run
 
 #print axioms RowsKept.of_take_predicted_state_ack
 #print axioms RowsKept.of_take_predicted
+#print axioms take_predicted_syn_sent_marker
 
 end TcpLayerTopJoin

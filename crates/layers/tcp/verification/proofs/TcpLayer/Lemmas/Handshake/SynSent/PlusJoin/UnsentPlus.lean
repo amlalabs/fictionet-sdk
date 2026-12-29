@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSent.WaitReceipt
 import RfcFormTcpReading
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RttProofs
@@ -225,7 +226,7 @@ private theorem arrive_synSent_unsent_due_plus
     (hwake : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
-    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨hwake_le, hwake_lt⟩ := hwake
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, _, addrRead, netRead,
@@ -267,8 +268,6 @@ private theorem arrive_synSent_unsent_due_plus
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
-    TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
@@ -331,12 +330,14 @@ private theorem arrive_synSent_unsent_due_plus
         hslot_s0 (.inl hss) timeout).resolve_left (by rw [unaMax]; exact Nat.lt_irrefl _)
     rw [hs0_clk_eq] at htick atTick onTimeTick
     rw [← clockTimeS] at atClock onTimeClock
+    refine TcpLayerTopJoin.synSent_waits_redispatch currentSlot stateCl (hframe.count.trans hrowsSame0.1)
+      (fun j other => (hframe.other j other).trans (hrowsSame0.2 j)) ?_
     exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev)
       (events := clockEvents ++ tickEvents) rel prepare
       haddr hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast
       (fun noRst => synSent_unsent_deferred_controlOnly (proto := proto) H hslot hss notSent
         marker haddr hnet hbytes hdec hsg hfind noRst) four_s
-      (by rw [heff_val]; exact Nat.le_max_left _ _) hs0_clk_eq hs0_owed hs0_owed_len s0Rows
+      hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe currentSlot stateCl (hframe.clock.trans hs0_clk_eq) heff_clk
       (by simpa only [List.append_assoc] using afterPlus)
       (fun e he => (List.mem_append.mp he).elim (atClock e) (atTick e))
@@ -363,7 +364,7 @@ private theorem arrive_synSent_unsent_due_plus
     obtain ⟨out, recPlus, r2Inst, marker⟩ :=
       unheld s0 after cs (l ++ clockEvents) h slot row closed s0Rel steppedReads s0RowsPlus s0NB
         s0Due hslot_s0 defDue htick_ex
-    obtain ⟨tickEvents, relAfter, atTick, _, cs', readsAfter, rowsPlusAfter, nbAfter, dueAfter,
+    obtain ⟨tickEvents, _, relAfter, atTick, _, cs', readsAfter, rowsPlusAfter, nbAfter, dueAfter,
       _, onTimeTick⟩ := recPlus
     let events : List (CallsEv Msg) := clockEvents ++ tickEvents
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (effNow s now).val events := by
@@ -393,11 +394,13 @@ private theorem arrive_synSent_unsent_due_plus
         have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
         have htick_true : Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (true, after) := by
           rw [← hs0_clk_eq]; exact htick_ex
+        refine TcpLayerTopJoin.synSent_waits_redispatch currentSlot stateCl (hframe.count.trans hrowsSame0.1)
+          (fun j other => (hframe.other j other).trans (hrowsSame0.2 j)) ?_
         exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus (v6ev := v6ev) rel prepare
           haddr hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast
           (fun noRst => synSent_unsent_deferred_controlOnly (proto := proto) H hslot hss notSent
             marker haddr hnet hbytes hdec hsg hfind noRst) (by rw [hss]; trivial)
-          (by rw [heff_val]; exact Nat.le_max_left _ _) hs0_clk_eq hs0_owed hs0_owed_len s0Rows
+          hs0_clk_eq hs0_owed hs0_owed_len s0Rows
           hfind_s0 hslot_s0 htick_true hframe currentSlot stateCl hafter_clk heff_clk hPlus_after
           hAt hOT hpublic
       | listen _ _ _ _ _ _ passive _ =>
@@ -413,6 +416,8 @@ private theorem arrive_synSent_unsent_due_plus
       have hnowEq : current.now = effNow s now := hnowEq0.trans hs0_clk_eq
       have htick_false : Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (false, after) := by
         rw [← hs0_clk_eq]; exact htick_ex
+      refine TcpLayerTopJoin.synSent_waits_retained H haddr hnet hbytes hdec hunicast hfind hslot hss
+        (TcpLayerTopJoin.tick_run_of_slots laws hslot_s0 hslot_after htick_false) hss1 ?_
       have hRows_after : RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ events) := by
         simpa only [events, List.append_assoc] using rowsPlusAfter.1
       have hfour1 : HasFourTuple current.state := by rw [hss1]; trivial
@@ -571,6 +576,8 @@ private theorem arrive_synSent_unsent_due_plus
     have hnowEq : current.now = effNow s now := hnowEq0.trans hs0_clk_eq
     have htick_false : Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (false, after) := by
       rw [← hs0_clk_eq]; exact htick_ex
+    refine TcpLayerTopJoin.synSent_waits_retained H haddr hnet hbytes hdec hunicast hfind hslot hss
+      (TcpLayerTopJoin.tick_run_of_slots laws hslot_s0 hslot_after htick_false) hss1 ?_
     have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ clockEvents) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs, steppedReads, rowsPlusAfter, nbAfter, dueAfter⟩,
@@ -753,15 +760,17 @@ theorem arrive_synSent_unsent_plus
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       TcpEffect.V6Device net deviceMtu →
-      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
+      TcpLayerTopJoin.ArriveWithWaits mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns admitted find selected state notSent v6ev
   by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR
   · exact arrive_synSent_unsent_due_plus (v6ev := v6ev) H prepare prepareAfter unheld addresses network
       datagram decode unicast syns admitted find selected state notSent due
-  · exact arrive_synSent_unsent_quiet_plus H prepare addresses network datagram decode
-      unicast syns admitted find selected state notSent due
+  · obtain ⟨_, tick, kept⟩ := TcpLayerTopJoin.synSent_quiet_tick H selected state due
+    exact TcpLayerTopJoin.synSent_waits_retained H addresses network datagram decode unicast find selected state tick kept
+      (arrive_synSent_unsent_quiet_plus H prepare addresses network datagram decode
+        unicast syns admitted find selected state notSent due)
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

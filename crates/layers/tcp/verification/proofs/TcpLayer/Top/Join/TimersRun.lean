@@ -12,7 +12,7 @@ import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.SettleRel
-import TcpLayer.Top.Join.StrictMeets
+import TcpLayer.Top.Join.StrictForm
 import TcpLayer.Top.NoHangs.UnsentWork
 
 /-! # `Tcp::run_timers` keeps the host's relation
@@ -67,20 +67,23 @@ private theorem put_off_firsts_plus {l : List (CallsEv Msg)} {h : List LayerEv} 
     ∃ drained, Tcp.put_off_firsts mem s now = ok drained ∧ ∃ es,
       TcpTopInvPlus mem laws config key cookieKey deviceMtu drained (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ RowsKept mem s drained ∧
-      Fixed mem s drained := by
+      ClearsWaits mem s drained es ∧ Fixed mem s drained := by
   intro r
   obtain ⟨_, _, rows, _⟩ := H.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
   refine TcpEffect.put_off_firsts_walk mem laws.rows (nhWork mem now) counted
-    (fun place ⟨es, kept, atNow, onTime, rows, fixed⟩ =>
-      ⟨es, H.with_turn kept rows.count place, atNow, onTime, rows.of_same_rows rfl, { fixed with }⟩) (fun _ _ => rfl) ?_
-    ⟨[], by rwa [List.append_nil], List.forall_mem_nil _, by rw [OnTime, List.append_nil]; exact id, .refl s, .refl s⟩
-  rintro host ⟨es, kept, atNow, onTime, rows, fixed⟩
+    (fun place ⟨es, kept, atNow, onTime, rows, clears, fixed⟩ =>
+      ⟨es, H.with_turn kept rows.count place, atNow, onTime, rows.of_same_rows rfl, clears.after_rows rfl, { fixed with }⟩) (fun _ _ => rfl) ?_
+    ⟨[], by rwa [List.append_nil], List.forall_mem_nil _, by rw [OnTime, List.append_nil]; exact id, .refl s, .of_rows rfl, .refl s⟩
+  rintro host ⟨es, kept, atNow, onTime, rows, clears, fixed⟩
   have clock := clock_append_at atNow
-  obtain ⟨offer, chosen, made, offered, planned, madeAt, some_, none_⟩ :=
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs laws.rows laws.owed config key).prepare now kept
-  have rows := rows.of_prepare (laws := laws) offered
+  obtain ⟨offer, chosen, made, offered, planned, madeAt, retired, some_, none_⟩ :=
+    TcpLayerTopAssemblyDischarges.phaseFourTimersPlus.prepare_step now kept
+  have step := (RowsKept.refl host).of_prepare (laws := laws) offered
+  have rows := rows.trans step
+  have clears := clears.append retired step
   have fixed := (keeps_fixed s).prepare ⟨_, _, kept⟩ fixed offered
+  have madeAt := madeAt.at
   rw [clock] at madeAt
   have planned' := planned
   rw [List.append_assoc] at planned'
@@ -90,14 +93,16 @@ private theorem put_off_firsts_plus {l : List (CallsEv Msg)} {h : List LayerEv} 
     have last := (none_ rfl).1
     rw [clock] at last
     exact .inl ⟨chosen, offered, _, planned', atNow,
-      fun can => by rw [← List.append_assoc]; exact (last (onTime can)).mono (Nat.le_succ _), rows, fixed⟩
+      fun can => by rw [← List.append_assoc]; exact (last (onTime can)).mono (Nat.le_succ _), rows, clears, fixed⟩
   | some header =>
     have first := (some_ header rfl).2.2.1
     rw [clock] at first
     obtain ⟨next, put, after, putAt, putOn⟩ := deferred_after_prepare_plus now kept offered planned planned
     rw [clock_append_at (clock ▸ madeAt), clock] at putAt putOn
+    have stable := RowsRel.of_prepared_deferred (laws := laws) kept.toRel offered put
+    have step : RowsKept mem chosen next := stable.mono fun _ _ _ same => same.1
     refine .inr ⟨header, chosen, next, offered, put, ⟨_, ?_, List.forall_mem_append.mpr ⟨atNow, putAt⟩, fun can => ?_,
-      rows.of_deferred laws put, deferred_fixed laws fixed put⟩,
+      rows.trans step, clears.append (.of_stable (stable.mono fun _ _ _ same => same.2)) step, deferred_fixed laws fixed put⟩,
       (put_off_workLt now kept offered planned put).nhWork_lt _⟩
     · rw [← List.append_assoc, ← List.append_assoc]; exact after
     · rw [← List.append_assoc, ← List.append_assoc]; exact putOn (first (onTime can))
@@ -115,6 +120,7 @@ private structure Passed (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
   deferred : DeferredNow current
   counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count current.rows = ok n ∧ n.val = count
   notOver : ∀ i row, i.val < at_ → SlotSome mem current i row → NotOver current.clock row
+  clears : ClearsWaits mem s current es
 
 /-- The call returns, and keeps the invariant with what it logged. -/
 theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -123,10 +129,10 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     ∃ after es, Tcp.run_timers mem s now = ok after ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧ RowsKept mem s after ∧
-      Fixed mem s after ∧ after.clock.val = r.clock l now ∧
+      ClearsWaits mem s after es ∧ Fixed mem s after ∧ after.clock.val = r.clock l now ∧
       ∀ i row, SlotSome mem after i row → NotOver after.clock row := by
   intro r
-  obtain ⟨drained, putOff, es₀, drainedKept, drainedAt, drainedOnTime, drainedRows, drainedFixed⟩ :=
+  obtain ⟨drained, putOff, es₀, drainedKept, drainedAt, drainedOnTime, drainedRows, drainedClears, drainedFixed⟩ :=
     put_off_firsts_plus now H
   obtain ⟨ready, told, readyKept⟩ := unblocked_step_plus drainedKept
   have free := TcpEffect.Tcp.layer_unblocked_free told
@@ -138,8 +144,9 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
   set eff := TcpLayerStepClock.effNow ready now
   have countedC : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok n := by
     rw [sameRows]; exact counted
-  have clockedRows : RowsKept mem s clocked :=
-    (drainedRows.trans (RowsRel.of_unblocked laws .refl .of_walk told)).of_step_clock clockRun
+  have unblocked : RowsKept mem drained ready := RowsRel.of_unblocked laws .refl .of_walk told
+  have stable := RowsRel.of_unblocked laws (R := fun old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
+    (fun _ => rfl) (fun _ _ => wait_marker_of_walkRow) told
   have clockedDeferred : DeferredNow clocked := fun mask =>
     absurd (by change (TcpLayerStepClock.stepped ready now).deferred_mask = _; rwa [TcpLayerStepClock.stepped_eq]) mask
   rw [← time] at clockAt clockOnTime
@@ -147,10 +154,10 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
   rw [← time] at drainedAt drainedOnTime ⊢
   obtain ⟨after, run, es, passed⟩ := TcpEffect.run_timers_walk mem
     (fun at_ current =>
-      ∃ es, Passed mem laws config key cookieKey deviceMtu s (l ++ es₀) h eff.val n.val at_ current es)
+      ∃ es, Passed mem laws config key cookieKey deviceMtu drained (l ++ es₀) h eff.val n.val at_ current es)
     putOff told clockRun countedC
-    ⟨_, stepKept, clockAt, clockOnTime, clockedRows, congrArg _ clockIs, clockedDeferred, ⟨n, countedC, rfl⟩,
-      fun _ _ none_ => absurd none_ (Nat.not_lt_zero _)⟩ (by
+    ⟨_, stepKept, clockAt, clockOnTime, unblocked.of_step_clock clockRun, congrArg _ clockIs, clockedDeferred, ⟨n, countedC, rfl⟩,
+      (fun _ _ none_ => absurd none_ (Nat.not_lt_zero _)), (ClearsWaits.of_stable stable).after_rows sameRows⟩ (by
     rintro at_ current - ⟨es, passed⟩
     obtain ⟨m, countedM, sameM⟩ := passed.counted
     have now_ : current.clock = eff := UScalar.eq_of_val_eq passed.clock
@@ -160,8 +167,10 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     have moreAt := ran.atNow
     have moreOnTime := ran.onTime
     rw [passed.clock] at moreAt moreOnTime
-    refine ⟨next, now_ ▸ run, es ++ more, ?_, ?_, ?_, passed.rows.of_timers_at (laws := laws) run,
-      clock' ▸ passed.clock, ?_, ⟨m, ran.frame.count.trans countedM, sameM⟩, ?_⟩
+    have rowStep := (RowsKept.refl current).of_timers_at (laws := laws) run
+    refine ⟨next, now_ ▸ run, es ++ more, ?_, ?_, ?_, passed.rows.trans rowStep,
+      clock' ▸ passed.clock, ?_, ⟨m, ran.frame.count.trans countedM, sameM⟩, ?_,
+      passed.clears.append ran.clears rowStep⟩
     · rw [← List.append_assoc]; exact ran.kept
     · exact fun e member => (List.mem_append.mp member).elim (passed.atNow e) (moreAt e)
     · intro can
@@ -181,7 +190,8 @@ theorem run_timers_plus {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
           ⟨k, ran.frame.count.symm.trans countedK, inside, (ran.frame.other i here).symm.trans there⟩)
   refine ⟨after, es₀ ++ es, run, List.append_assoc .. ▸ passed.kept,
     List.forall_mem_append.mpr ⟨drainedAt, passed.atNow⟩,
-    fun can => by rw [← List.append_assoc]; exact passed.onTime (drainedOnTime can), passed.rows, ?_, passed.clock, ?_⟩
+    fun can => by rw [← List.append_assoc]; exact passed.onTime (drainedOnTime can), drainedRows.trans passed.rows,
+    drainedClears.append passed.clears passed.rows, ?_, passed.clock, ?_⟩
   · obtain ⟨_, _, putOff', told', kept⟩ := run_timers_kept laws run
     cases Library.ok_inj (putOff.symm.trans putOff')
     cases Library.ok_inj (told.symm.trans told')
@@ -202,7 +212,7 @@ theorem run_timers_keeps_settle {log : List TcpSettleEv} {h : List LayerEvSettle
       after.clock.val = r.clock log now ∧ ∀ i row, SlotSome mem after i row → NotOver after.clock row := by
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨after, es, run, kept, atTime, onTime, rows, fixed, clock, notOver⟩ := run_timers_plus now baseRel.1
+  obtain ⟨after, es, run, kept, atTime, onTime, rows, cleared, fixed, clock, notOver⟩ := run_timers_plus now baseRel.1
   have time : r.clock log now =
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now :=
     (settle_clock_eq hk.allowed.2 now).trans ((resolution_clock _ _).trans (strict_clock _ _))
@@ -214,7 +224,7 @@ theorem run_timers_keeps_settle {log : List TcpSettleEv} {h : List LayerEvSettle
   have next : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) after
       (project log ++ es) (hBase ++ []) :=
     baseRel.of_rowsKept ⟨by simpa only [List.append_nil] using kept, by simpa only [List.append_nil] using named⟩
-      rfl rows fixed.runs
+      rfl rows cleared fixed.runs
   rw [time]
   refine ⟨after, es.map TcpSettleEv.base, run, ?_, settle_at_map_base (settled := SettledBefore log) atTime,
     settle_onTime_of_base hk.allowed.2 (next.onTime (onTime_strict named.refused onTime)), rows, clock, notOver⟩

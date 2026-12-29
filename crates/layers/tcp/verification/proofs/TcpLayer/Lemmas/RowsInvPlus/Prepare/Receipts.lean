@@ -80,8 +80,9 @@ def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
 def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
-    (changed : Nat) (clock : U64) : Prop :=
-  ∃ es, TickRowRecordsAfterPlus laws config key cookieKey deviceMtu s' cs l h changed clock es
+    (slot : Usize) (changed : Nat) (clock : U64) : Prop :=
+  ∃ es, TcpLayerTopTimersTickRelOut.TickReturnLogged mem s' slot changed clock es ∧
+    TickRowRecordsAfterPlus laws config key cookieKey deviceMtu s' cs l h changed clock es
 
 /-- A selected native timer branch updates its slot and the timed host records. -/
 def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -95,7 +96,7 @@ def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     SlotSome mem s i r → guard r s.clock →
     Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
-      TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock
+      TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h i (slotRecordId i r) s.clock
 
 /-- A deferred expiry keeps the selected records and exposes its native close outcome. -/
 def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -109,7 +110,7 @@ def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory
     SlotSome mem s slot row → guard row s.clock →
     Tcp.tick_row_for_take mem s slot s.clock = ok (closed, after) →
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h slot row s.clock closed after ∧
-    TickRowRecordsPlus laws config key cookieKey deviceMtu after cs l h (slotRecordId slot row) s.clock ∧
+    TickRowRecordsPlus laws config key cookieKey deviceMtu after cs l h slot (slotRecordId slot row) s.clock ∧
     (TcpLayerTopTimersTickRtoShape.RtoR2Hit row s.clock →
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s.clock closed) ∧
     row.retrans.first_handoff = .Deferred
@@ -131,9 +132,9 @@ theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
     {slot : Usize} {row : conn.Conn Bf Rn} {clock : U64}
     (kept : TcpLayerTopTimersTickDeferredReceipt.TickRowRecordsKeep laws config key cookieKey deviceMtu s after cs l h slot row clock)
     (old : RecordsInv deviceMtu laws s cs) :
-    TickRowRecordsPlus laws config key cookieKey deviceMtu after cs l h (slotRecordId slot row) clock := by
-  obtain ⟨events, rel, atNow, own, next, reads, rows, nb, due, other, onTime, preserve⟩ := kept
-  exact ⟨events, rel, atNow, own, next, reads, ⟨rows, preserve old⟩, nb, due, other, onTime⟩
+    TickRowRecordsPlus laws config key cookieKey deviceMtu after cs l h slot (slotRecordId slot row) clock := by
+  obtain ⟨events, returned, rel, atNow, own, next, reads, rows, nb, due, other, onTime, preserve⟩ := kept
+  exact ⟨events, returned, rel, atNow, own, next, reads, ⟨rows, preserve old⟩, nb, due, other, onTime⟩
 
 /-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
 theorem selectedDeferredTickReceiptsPlus_of_native

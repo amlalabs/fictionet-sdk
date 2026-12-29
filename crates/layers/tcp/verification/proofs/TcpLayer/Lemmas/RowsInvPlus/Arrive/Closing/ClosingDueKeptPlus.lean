@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.WaitReceipt
+import TcpLayer.Top.Join.ResolutionArrival
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Close.Arrive.Fin.LastAckUnacked
 import TcpLayer.Lemmas.Timers.ProbeOwedLate
@@ -200,6 +202,7 @@ theorem closing_due_kept_plus
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (targetS : TargetsRow mem { s with rows := rows } b i row hasFin)
+    (startFrame : SameRows mem rows s.rows)
     {mtu : U32}
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce
         now mtu = ok (r, final) →
@@ -228,7 +231,7 @@ theorem closing_due_kept_plus
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
-        TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
+        TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b) := by
   have v6b := v6ev
   clear v6ev
   have v6ev : TcpEffect.V6Device net deviceMtu := by
@@ -510,6 +513,11 @@ theorem closing_due_kept_plus
       rcases state1 with e | e <;> (change cT0.incarnation.state = _ at e; rw [e]; nofun)
     obtain ⟨-, -, -, readCur⟩ := curSlot
     exact ⟨rfl, cT0, readCur, nl, ntw, TcpLayerArriveSynMtu.arriveFree_of_rowTick mem hrowTick1 nl⟩
+  have nativeTake (afterF : Tcp M Bf Rn Rw Ow)
+      (run : Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF)) :
+      Tcp.take_general_with_mtu mem start net bytes sy (dgCeBit dg) now mtu = ok (.Row i, afterF) :=
+    TcpLayerTakeGeneral.of_run_with_mtu mem
+      (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem run))
   -- one finisher for the plain relation and the carried one
   have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop),
       (∀ {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {l' : List (CallsEv Msg)} {h' : List LayerEv},
@@ -535,6 +543,33 @@ theorem closing_due_kept_plus
     · intro hrec
       rw [← hnow1_t] at hrec ⊢
       simpa only [L1, List.append_assoc] using honF (on1 hrec)
+  have earlierSlot : SlotSome mem s i row := by
+    obtain ⟨count, counted, inside, read⟩ := hslot
+    exact ⟨count, startFrame.1.symm.trans counted, inside, (startFrame.2 i).symm.trans read⟩
+  have synced : TcpEffect.Synchronized row.incarnation.state := by
+    change row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck at state
+    rcases state with equal | equal <;> rw [equal] <;> exact ⟨nofun, nofun, nofun, nofun⟩
+  have finishWithWaits (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg))
+      (htake : Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF))
+      (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu afterF (L1 ++ es') (h ++ [.below b]))
+      (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now1.val es')
+      (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+        L1 es' now1.val now1.val) :
+      TcpLayerTopJoin.TakenWithWaits mem laws config key cookieKey deviceMtu s l h now b := by
+    have run := nativeTake afterF htake
+    obtain ⟨_, arrived, obs⟩ := publicRun _ _ run
+    have other := TcpLayerTopJoin.take_other_of_retained_tick laws hclk0 hdec hseg hign_seg hfind0 htick0
+      curSlot (close_state_ne state1).2.1 run
+    obtain ⟨final, events, finished, related, timed, onTime⟩ :=
+      finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+        TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterF es' htake kept atTime onTime
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (finished.symm.trans arrived))
+    have retired := TcpLayerTopJoin.RetiresWaits.of_synchronized_slot
+      (es := (l ++ events).drop l.length) earlierSlot synced
+      ((TcpLayerTopJoin.RowsKept.refl s).of_arrive_ready (laws := laws) arrived)
+      (fun j different => (obs.2.2 j).trans ((other j different).trans
+        (((frame.other j different).trans (by rw [hstepped])).trans (startFrame.2 j))))
+    exact ⟨_, events, arrived, ⟨related, retired⟩, timed, onTime⟩
   cases outcome with
   | reset _ hrecvR hseq hrst =>
     have hrst' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = true := by rw [← hfl]; exact hrst
@@ -614,7 +649,7 @@ theorem closing_due_kept_plus
       (TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset reads1 rows1 curSlot h4t1 hcs_eq hmatch rfl
         (fun rs' read => by rw [env.rcv] at read; cases read; rfl) ⟨rfl, rfl, rfl, rfl⟩ rfl)
     exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterR _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterR _ htake
+      fun _ => finishWithWaits afterR _ htake
         (TcpTopInvPlus.of_step hR1 recR rowsPlus1.2) hAt hOT⟩
   | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -706,7 +741,7 @@ theorem closing_due_kept_plus
         (congrArg UScalar.val hnow1).symm hinv_at)
     rw [hL1] at hAt hOT
     exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterN _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterN _ htake
+      fun _ => finishWithWaits afterN _ htake
         (TcpTopInvPlus.of_step hR1 recN rowsPlus1.2) hAt hOT⟩
   | ackStage hverd hflags hact hstep _ =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, hnotgo, _⟩ := hstep
@@ -801,7 +836,7 @@ theorem closing_due_kept_plus
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
         (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1.records env hgo hrun hsr hflags
           hverd (by rw [hnow1]; exact hact) (by omega) hout)
-      exact finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterP esP htake
+      exact finishWithWaits afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'
     · -- `step ≠ .Go`: only reachable when `cT0.state = .LastAck` and our FIN is ACKed -> `CLOSED`.
@@ -968,7 +1003,7 @@ theorem closing_due_kept_plus
           have recL := TcpLayerTopRowsInvPlusClose.closed_recordsStep (s' := afterS) hcount hotherF curSlot hrowF
             hclose.state hclose.generation tupleL
           exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterT es htake (by rw [heq]; exact hrel') hat htime,
-            fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterT es htake
+            fun _ => finishWithWaits afterT es htake
               (by rw [heq]; exact TcpTopInvPlus.of_step hrel' recL rowsPlus1.2) hat htime⟩
       · exact absurd (afterFin.1 (Bool.eq_false_iff.mpr finished)).1 hstepGo
 
