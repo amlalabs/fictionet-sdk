@@ -1,9 +1,8 @@
 //! Resets to silent hosts fill TCP's queue of replies. What another host waits
 //! for still goes.
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Endpoint};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
-use fictionet_net::socket::Endpoint;
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress};
