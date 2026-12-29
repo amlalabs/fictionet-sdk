@@ -136,14 +136,23 @@ impl<'a, B, M, const SERVER: bool> Builder<'a, B, M, SERVER> {
     /// handed back. The default is 8,192.
     ///
     /// Each piece is encrypted by itself. A bulk transfer is faster with larger pieces, up to
-    /// the 16,384 that TLS allows in one record, and a short answer with smaller ones.
+    /// the 16,384 that TLS allows in one record, and a short answer with smaller ones. Measured
+    /// on one desktop computer, over a loopback device, with both queues as large as a piece:
+    ///
+    /// | Piece | Bulk transfer | Request with an answer of 100 bytes |
+    /// |---|---|---|
+    /// | 4,096 | 1,189 MB/s | 2.89 µs |
+    /// | 8,192 | 1,361 MB/s | 3.22 µs |
+    /// | 16,384 | 1,475 MB/s | 3.89 µs |
+    ///
     /// [`plaintext_bytes`](Self::plaintext_bytes) and [`record_bytes`](Self::record_bytes) must
     /// each have room for one piece: raise them too for more than 8,192.
     ///
     /// What stands above and below must take pieces, and buffers, of this size: the
     /// `stream_segment` and `stream_backing` of an HTTP/1 engine, the `segment` and `backing`
-    /// of a `SocketStream`. One that takes less refuses the piece, and the connection stands
-    /// still.
+    /// of a `SocketStream`. With a smaller limit, the first longer piece is refused: the
+    /// engine and `SocketStream::command` then fail the connection, and `SocketStream::take`
+    /// hands the piece back.
     pub const fn segment_bytes(mut self, bytes: usize) -> Self {
         self.segment_bytes = bytes;
         self
