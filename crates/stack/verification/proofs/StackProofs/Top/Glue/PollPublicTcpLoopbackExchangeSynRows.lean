@@ -5,6 +5,7 @@ import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.WindowField
 import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartIdle
 
@@ -136,7 +137,9 @@ theorem loopback_listen_row_quiet_fields_from_open
   rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
   have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
   rw [hEq, hRow]
-  exact ⟨by unfold conn.Timers.NONE; rfl, rfl, closedOwes, closedReset, closedNow⟩
+  refine ⟨?_, rfl, closedOwes, ⟨closedReset, closedNow⟩⟩
+  change conn.Timers.NONE.wake = seq.FAR
+  rw [conn.Timers.NONE_eq]
 
 theorem loopback_listen_row_quiet_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
