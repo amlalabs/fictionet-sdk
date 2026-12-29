@@ -52,16 +52,26 @@ virtual machines at once, `--linux-fresh` starts one for every seed, and
 
 ## Other stacks
 
-Each is a feature of `fictionet-difftest`, off by default:
+Linux and smoltcp 0.14 are always there. The others are features of
+`fictionet-difftest`, off by default:
 
-| Feature | Stack | Set |
-|---|---|---|
-| `smoltcp-main` | smoltcp's main branch, in place of 0.14 | |
-| `lwip` | lwIP, commit `a33328d0ee` | `LWIP_SRC` |
-| `freertos` | FreeRTOS-Plus-TCP 4.4.2 on kernel 11.1.0 | `FREERTOS_TCP_SRC`, `FREERTOS_KERNEL_SRC` |
-| `gvisor` | gVisor's network stack, needs Go 1.27.3 or later | |
-| `rattle` | [rattle-network](https://github.com/roflcopterpanda/rattle-network) 0.3.0, built by you | `RATTLE_NETWORK_DIR` |
-| `formal-tcpip` | [Formal-TCPIP](https://github.com/briliant-ben/Formal-TCPIP), commit `c712455af280` | `FORMAL_TCPIP_SRC` |
+| Feature | Stack | Set | Random runs so far |
+|---|---|---|---|
+| | Linux, seven kernels from 5.10 to 7.3 | `--kernel` | 1.7 million |
+| `smoltcp-main` | smoltcp's main branch, commit `7de37764f7`, in place of 0.14 | | 15.9 million, with 0.14 |
+| `lwip` | lwIP, commit `a33328d0ee` | `LWIP_SRC` | 4,400 |
+| `freertos` | FreeRTOS-Plus-TCP 4.4.2 on kernel 11.1.0 | `FREERTOS_TCP_SRC`, `FREERTOS_KERNEL_SRC` | 18,900 |
+| `gvisor` | gVisor's network stack of 2026-11-29, needs Go 1.27.3 or later | | 9,800 |
+| `rattle` | [rattle-network](https://github.com/roflcopterpanda/rattle-network) 0.3.0, built by you | `RATTLE_NETWORK_DIR` | 24,900 |
+| `formal-tcpip` | [Formal-TCPIP](https://github.com/briliant-ben/Formal-TCPIP), commit `c712455af280` | `FORMAL_TCPIP_SRC` | 170,500 |
+
+A random run is one seed with one pair of stacks, counted for both when they
+differ. The numbers are at least so many, from the results kept up to 2026-12-29.
+Every stack is held to the same rules in the parts `tcp`, `probes`, `send`, `net`
+and `dst`. Linux also takes part in `configs` and `router`.
+
+What the difftest found in them, and how to see it, is in
+[other-stacks.md](other-stacks.md).
 
 ```sh
 LWIP_SRC=/path/to/lwip cargo run --release -p fictionet-difftest \
@@ -86,6 +96,29 @@ It adds the columns `formal>ours`, `formal>smol`, `ours>formal` and
 part in `dst`, where a seed may draw it as the simulated peer. `DST_PEER=formal`
 makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor` and `rattle`
 name the others.
+
+## smoltcp issues
+
+We filed these at smoltcp. The difftest found the first three:
+
+- [#1276](https://github.com/smoltcp-rs/smoltcp/issues/1276): when only the
+  FIN is unacknowledged and three duplicate ACKs arrive, the FIN is never sent again.
+- [#1277](https://github.com/smoltcp-rs/smoltcp/issues/1277): when the peer sends
+  old data again together with its FIN, the FIN is dropped.
+- [#1279](https://github.com/smoltcp-rs/smoltcp/issues/1279): data that arrived but
+  was not read yet is lost when the TIME-WAIT timer ends.
+
+Two came from checking smoltcp against a TLA+ model of RFC 9293:
+
+- [#1244](https://github.com/smoltcp-rs/smoltcp/issues/1244): a FIN repeated in
+  TIME-WAIT can go unanswered.
+- [#1245](https://github.com/smoltcp-rs/smoltcp/issues/1245): during the handshake,
+  a wrong ACK that carries PSH or FIN gets no reset.
+
+One came from reading its integer conversions:
+
+- [#1251](https://github.com/smoltcp-rs/smoltcp/issues/1251): with an MTU above
+  65,535, lengths wrap around, and a UDP send panics.
 
 ## packetdrill
 
