@@ -7,18 +7,18 @@
 //! what it names; it is a type of its own, so the calls made many times on
 //! each connection stay small. Up: what the socket layer tells the user
 //! ([`Event`]). The Lean is `Sockets.Opening`, `Sockets.Command` and
-//! `Sockets.Event` in `rfc/sockets/SocketsSpec.lean`, constructor for
-//! constructor, written from
-//! RFC 9293 3.9.1 and 3.10, RFC 1122 4.1.4 and 4.2.4, and RFC 768's User
-//! Interface. Like it, this crate holds types and no rules.
+//! `Sockets.Event` in `rfc/sockets/Sockets/Spec/Core.lean`, constructor for
+//! constructor, written from RFC 9293 3.9.1 and 3.10, RFC 1122 4.1.4 and
+//! 4.2.4, and RFC 768's User Interface. Like it, this crate holds types and no rules.
 //!
 //! A binding is a passive OPEN with a backlog. Each of its connection
 //! records has two buffers, the first given with [`Opening::Bind`], each
 //! further one with [`Opening::Listen`], as smoltcp's `Socket::new(rx, tx)`
 //! takes them. The socket layer completes connections itself and tells the
 //! user with [`Event::NewConnection`]; [`Command::Accept`] gives the user
-//! the connection's [`Name`]. An active [`Opening::Open`] is named at once.
-//! What TCP tells of a connection comes up as the socket layer is stepped.
+//! the connection's [`Name`]. An active [`Opening::Open`] is named when TCP
+//! answers it. What TCP tells of a connection comes up as the socket layer is
+//! stepped.
 //! Buffers come back when a connection closes ([`Event::Closed`]), when an
 //! unbound binding's record closes ([`Event::Released`]), or with the
 //! opening that is refused ([`Event::RefusedOpening`]).
