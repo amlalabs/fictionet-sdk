@@ -300,8 +300,7 @@ theorem zeroPort_refuted : ¬ OpenCallsMeet zeroPort := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
   obtain ⟨_, _, run, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
-    (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := from_ 0#u16)
-    (addressesSet_owned _ _ _ _) reached rfl rfl rfl
+    (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := from_ 0#u16) reached rfl rfl rfl
   simp [zeroPort, asIs, from_, forStack] at run
 
 theorem noBind_refuted : ¬ OpenCallsMeet noBind := by

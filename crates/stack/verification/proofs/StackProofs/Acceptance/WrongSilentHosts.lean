@@ -76,9 +76,9 @@ structure Ready (g : Program) (r : Records) (h : sockets.UdpHandle) : Prop where
   none_ : acceptedIn r.udpLog = []
   bound : g.bound h = some here
 
-theorem interface_sends {s : Settings} {r : Records} {addressing : iface.Addressing} {sends : List Datagram}
+theorem interface_sends {s : Settings} {r : Records} {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram}
     {calls : List UdpCall} {g g' : Program} {call : ProgramCall} (on : onInterface call = true)
-    (tells : TellsUdp s r addressing sends calls g g' call) : sends = [] := by
+    (tells : TellsUdp s r addressing clock sends calls g g' call) : sends = [] := by
   cases call <;> first | exact tells.1 | cases on
 
 theorem accepted_and (r more : Records) : acceptedIn (r.and more).udpLog = acceptedIn r.udpLog ++ acceptedIn more.udpLog :=

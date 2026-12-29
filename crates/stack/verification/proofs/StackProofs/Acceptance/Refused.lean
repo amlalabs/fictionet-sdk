@@ -34,8 +34,25 @@ def NoRemote : addresses.Address → Prop
   | .V6 octets => let a := (core.num.U128.from_be_bytes octets).val
       a = 0 ∨ a = 1 ∨ a / 2 ^ 120 = 255
 
+/-- No datagram goes to it: 0.0.0.0/8, 127.0.0.0/8 (RFC 1122 3.2.1.3 (b) and (g), as for `NoRemote`), the unspecified IPv6 address
+("must not be used as the destination address of IPv6 packets", RFC 4291 2.5.2) or the loopback one ("must never be sent outside of a
+single node", 2.5.3). -/
+def NoDestination : addresses.Address → Prop
+  | .V4 octets => let a := (core.num.U32.from_be_bytes octets).val
+      a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127
+  | .V6 octets => (core.num.U128.from_be_bytes octets).val ≤ 1
+
 /-- An ephemeral port (RFC 6335 6). -/
 def Ephemeral (port : U16) : Prop := 49152 ≤ port.val
+
+/-- The source a send asks for: the address it names, or the one its socket is bound to; `none` leaves it to the host. The unspecified
+address names none. For IPv4 the host then chooses, whatever the socket is bound to (Linux v6.12, `ip_cmsg_send` in
+net/ipv4/ip_sockglue.c and `udp_sendmsg` in net/ipv4/udp.c), but by the permission 0.0.0.0 is the source. For IPv6, "if an address is
+currently bound to the socket, it is used as the source address" (RFC 3542 6.2). -/
+def Program.asksSource (g : Program) (h : sockets.UdpHandle) (to_ : sockets.udp.UdpTo) : Option addresses.Address :=
+  match to_.«local» with
+  | none => g.bound h
+  | some a => if valueOf a ≠ 0 then some a else if isV6 a then g.bound h else if g.permitted h then some a else none
 
 section
 
@@ -81,12 +98,30 @@ def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Add
   ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
     Shares (isV6 remote) c (valueOf remote)
 
+/-- `hop` is where a packet of this path goes first. -/
+def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
+  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop
+
 /-- IP has nowhere to send a packet from `source` to `remote`: it is on no network of the interface, and no route leads
 there, whatever the type of service. -/
 def NoWay (now : Nat) (source remote : addresses.Address) : Prop :=
   ¬ OnNetworkFrom addressing source remote ∧ IpNow s r fun st => ∀ (tos : U8) hop,
     ¬ OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now
       (pathOf (RfcFormIpReading.ipAddrOf source) (RfcFormIpReading.ipAddrOf remote) tos.val) hop
+
+/-- In IP's state `st` a UDP datagram from `source` to `remote` has a first hop at `now`. Its type of service is 0, and is so when
+IP takes it (`AsksIp`): a program can't set another for UDP. An IPv4 source that the host has only through `any_ip`, by a route
+of its own that stands at `now`, counts as an address of the host without a mask (`takenFrom4`): from it every address on a
+network of the host is reached without a router. Linux looks up a way from such a source too, which a socket with
+`IP_TRANSPARENT` may name (v6.12, `ip_route_output_key_hash_rcu` in net/ipv4/route.c). -/
+def HasWay (now : Nat) (source remote : addresses.Address) (st : IpEvolvedState) : Prop :=
+  ∃ clock : U64, clock.val = now ∧ ∃ hop,
+    let host := match source, remote with
+      | .V4 a, .V4 b => hostConfigTaking (st.hostConfig s.ip)
+          (st.takenFrom4 clock (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b))
+      | _, _ => st.hostConfig s.ip
+    OrderedFirstHopWithStatic host st.tried4 st.routes6 st.q.paths now
+      (pathOf (RfcFormIpReading.ipAddrOf source) (RfcFormIpReading.ipAddrOf remote) 0) hop
 
 /-! ## Sockets -/
 
@@ -274,44 +309,52 @@ def PathTakesLess (from_ to_ : addresses.Address) (len : Nat) : Prop :=
     let limit := st.q.paths.sendLimit host path
     (if isV6 to_ then min host.mtu6 limit else st.q.pmtu4.limit limit (Host.addr4 path.destination)) < headers (isV6 to_) + len
 
-inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
+/-- `now`: the time of the call, in milliseconds. -/
+inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
     sockets.udp.UdpSendError → Prop where
-  | handle (unknown : h ∉ g.udps) : DatagramRefused h len to_ .InvalidHandle
-  | unbound (no : g.port h = none) : DatagramRefused h len to_ .Unaddressable
-  | remote (bad : Unspecified to_.remote.address ∨ to_.remote.port = 0#u16) : DatagramRefused h len to_ .Unaddressable
+  | handle (unknown : h ∉ g.udps) : DatagramRefused now h len to_ .InvalidHandle
+  | unbound (no : g.port h = none) : DatagramRefused now h len to_ .Unaddressable
+  | remote (bad : NoDestination to_.remote.address ∨ to_.remote.port = 0#u16) : DatagramRefused now h len to_ .Unaddressable
   | source (a : addresses.Address) (named : to_.«local» = some a ∨ g.bound h = some a)
       (bad : isV6 a ≠ isV6 to_.remote.address ∨ Unspecified a ∨ ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
-      DatagramRefused h len to_ .Unaddressable
+      DatagramRefused now h len to_ .Unaddressable
   /-- The interface has no address of the family, or for IPv6 the host does not have those it was given: "A tentative
   address is not considered "assigned to an interface"" (RFC 4862 5.4). -/
   | noSource (none_ : ∀ c ∈ heldBy addressing (isV6 to_.remote.address), isV6 to_.remote.address = true ∧
-      NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused h len to_ .Unaddressable
+      NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused now h len to_ .Unaddressable
   /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
   1280 octets or greater" (RFC 8200 5). -/
-  | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused h len to_ .Unaddressable
+  | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused now h len to_ .Unaddressable
+  /-- The datagram has no first hop from the source it asks for, or from one the host takes for the remote: the opposite of
+  `QueuedAs.way`. Linux answers `ENETUNREACH`. Where the host may take more than one source and only some have a first hop, both
+  answers are allowed: from 169.254.0.0/16 a datagram goes to the link without a router (RFC 3927 2.7). -/
+  | noRoute (source : addresses.Address)
+      (chosen : g.asksSource h to_ = some source ∨
+        g.asksSource h to_ = none ∧ SourceFor s r addressing to_.remote.address (some source))
+      (none_ : IpNow s r fun st => ¬ HasWay s now source to_.remote.address st) : DatagramRefused now h len to_ .Unaddressable
   | large (more : s.mtu.val < headers (isV6 to_.remote.address) + len ∨ 65535 < headers (isV6 to_.remote.address) + len) :
-      DatagramRefused h len to_ .TooLarge
+      DatagramRefused now h len to_ .TooLarge
   /-- The datagram may not be fragmented and the path is known to take less (RFC 1191 6.1). -/
   | whole (asked : (g.udpOptions h).df_mode = .Do) (from_ : addresses.Address)
-      (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused h len to_ .TooLarge
+      (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused now h len to_ .TooLarge
   /-- The queue holds as many datagrams as it can, or no run of octets as long as this one is free:
   one is, when twice as many are. -/
   | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port))
       (no : s.udp.entries.val ≤ (waiting r slot).length ∨ s.udp.payload_bytes.val < len ∨
         (waiting r slot ≠ [] ∧
           s.udp.payload_bytes.val < ((waiting r slot).map (·.2.data.length)).sum + 2 * len)) :
-      DatagramRefused h len to_ .WouldBlock
+      DatagramRefused now h len to_ .WouldBlock
 
-/-- Which reason `send_written` may have. -/
-inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → Prop where
-  | handle (unknown : h ∉ g.udps) : WrittenRefused h .InvalidHandle
+/-- Which reason `send_written` may have at `now`. -/
+inductive WrittenRefused (now : Nat) (h : sockets.UdpHandle) : sockets.udp.UdpSendError → Prop where
+  | handle (unknown : h ∉ g.udps) : WrittenRefused now h .InvalidHandle
   /-- No datagram was placed, or the queue moved since. -/
-  | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused h .InvalidCount
+  | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused now h .InvalidCount
   /-- The host, the path or the socket's options changed since the datagram was placed, and it is refused now for a reason a send at this
   moment may have, but want of room: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of the
   host" (RFC 1122 4.1.3.6). -/
   | judged (data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (data, to_)) {e : sockets.udp.UdpSendError}
-      (why : DatagramRefused s r g addressing h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused h e
+      (why : DatagramRefused s r g addressing now h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused now h e
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle

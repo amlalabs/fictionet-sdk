@@ -1,6 +1,7 @@
 import IpLayer.Top.AddressesTaken
 import IpLayer.Top.Given.Split
 import NetProofs.Acceptance.Reached
+import NetProofs.Acceptance.RoutesPut
 import NetProofs.Lemmas.Calls.GivenList
 import NetProofs.Lemmas.Calls.ShownList
 
@@ -13,7 +14,8 @@ A clause written as an equation says too that the call returns whenever the stac
 lists say that the read returns, and three say only what a refusal means. What the stack's calls do on the
 wire is `ProgramMeetsRfc`.
 
-`set_ip_addrs` and `learn_neighbor` are two calls of the stack each, and for them `AddressesMeetTheirUse` and
+`set_routes` is two calls of the stack, the second for a list that is taken: the routes count at once, and what waits to be
+sent stays (`RoutesPut.lean`). `set_ip_addrs` and `learn_neighbor` are two calls of the stack each too, and for them `AddressesMeetTheirUse` and
 `NeighbourMeetsItsUse` say what the program sees after the call:
 
 * the program reads the list it gave. From the call on it can bind to and send from each IPv4 address of it, and
@@ -163,6 +165,16 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
     let (answer, core) ← iface.InterfaceOf.poll_delay p.link.mem p.tcp p.udp n.iface.core now n.sockets
     ok (answer, withInterface n core)
 
+/-- The calls of `Net` lead a program to this state. `set_routes` is the only one that gives the stack routes; every other makes calls
+of the stack that give it none. -/
+inductive MadeByNet (calls : NetworkCalls) {p : PublicProfile} : p.State → Prop
+  | start {state : p.State} (first : PublicNetStart p state) : MadeByNet calls state
+  | setRoutes {n next : NetOf p} {dev : p.D} {routes : Slice Route} {answer : Refusable Unit RouteTableFull}
+      (before : MadeByNet calls (stateOf n dev)) (ran : calls.setRoutes p n routes = ok (answer, next)) :
+      MadeByNet calls (stateOf next dev)
+  | other {state next : p.State} (before : MadeByNet calls state) (call : PublicCall p state next)
+      (noRoutes : ∀ list, StackAccept.shownBy call ≠ .routes list true) : MadeByNet calls next
+
 /-- The two lists. `list` is the program's list of routes in the stack's type; there is one for each list. -/
 structure ListsMeet (calls : NetworkCalls) : Prop where
   setIpAddrs : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = do
@@ -176,7 +188,18 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
   setRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route) (list : Slice fictionet_layer_ip.given.GivenRoute),
     routes.length ≤ 8 → list.val = routes.val.map givenRoute → calls.setRoutes p n routes = do
       let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem n.iface.core list
-      ok (accepted taken, withInterface n core)
+      let next ← if taken then routed (withInterface n core) else ok (withInterface n core)
+      ok (accepted taken, next)
+  /-- "The routes count at once, also for what already waits to be sent: it stays". -/
+  routesPut : ∀ {p : PublicProfile} {n next : NetOf p} {routes : Slice Route}, Reached n →
+    calls.setRoutes p n routes = ok (.Ok (), next) →
+      (∃ list core, list.val = routes.val.map givenRoute ∧ iface.InterfaceOf.set_routes p.link.mem n.iface.core list = ok (true, core) ∧
+        RoutesPut (withInterface n core) next) ∧ routed next = ok next
+  /-- So on a network that `Net` made no routes ever wait to be put in force. -/
+  noneWait : ∀ {p : PublicProfile} {n : NetOf p} {dev : p.D}, MadeByNet calls (stateOf n dev) → routed n = ok n
+  /-- It returns, on memory whose own `UdpMemory::set_addresses` does. -/
+  routesReturn : ∀ {p : PublicProfile} {n : NetOf p} {routes : Slice Route}, AddressesSet p → Reached n →
+    ∃ answer, calls.setRoutes p n routes = ok answer
   /-- "with the routes as they were" -/
   tooManyRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route), 8 < routes.length →
     calls.setRoutes p n routes = ok (.Err (), n)

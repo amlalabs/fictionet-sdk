@@ -46,6 +46,24 @@
   that link or beyond it.
 - **Goes away** No.
 
+## A program does not reach its own host at a loopback address
+
+- **Does** The host holds no address in 127.0.0.0/8 and not `::1`, on any
+  device, a loopback device included. A UDP send or a TCP connect to one is
+  refused at the call. Linux delivers such a datagram inside the host on
+  every machine: `lo` holds 127.0.0.1/8 (v6.12, `inetdev_event` in
+  net/ipv4/devinet.c) and `::1` (`init_loopback` in net/ipv6/addrconf.c), and
+  the route of a local address goes out on `lo`
+  (`ip_route_output_key_hash_rcu` in net/ipv4/route.c).
+- **RFC 1122 section 3.2.1.3 (g)** Calls 127.0.0.0/8 the "Internal host
+  loopback address" and forbids it outside a host. RFC 4291 section 2.5.3 says
+  that a node may use `::1` to send an IPv6 packet to itself.
+- **Kind** Leaves out a facility.
+- **Why** The host has one interface, and its addresses are the ones the
+  program gives it. An address that must not appear on a network is none of
+  them.
+- **Goes away** Open.
+
 ## IPv4 source routes are discarded on ingress
 
 - **Does** The host discards an incoming IPv4 datagram carrying a Loose

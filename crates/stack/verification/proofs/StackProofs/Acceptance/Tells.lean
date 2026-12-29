@@ -195,21 +195,13 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
   | .tcpError h (.Err _) | .tcpAbandoned h (.Err _) => calls = [] ∧ h ∉ g.tcps ∧ g' = g
   | _ => calls = []
 
-/-- The source a send asks for: the address it names, or the one its socket is bound to; `none` leaves it to the host. The unspecified
-address names none. For IPv4 the host then chooses, whatever the socket is bound to (Linux v6.12, `ip_cmsg_send` in
-net/ipv4/ip_sockglue.c and `udp_sendmsg` in net/ipv4/udp.c), but by the permission 0.0.0.0 is the source. For IPv6, "if an address is
-currently bound to the socket, it is used as the source address" (RFC 3542 6.2). -/
-def Program.asksSource (g : Program) (h : sockets.UdpHandle) (to_ : sockets.udp.UdpTo) : Option addresses.Address :=
-  match to_.«local» with
-  | none => g.bound h
-  | some a => if valueOf a ≠ 0 then some a else if isV6 a then g.bound h else if g.permitted h then some a else none
-
 /-- `sent` was queued as the program asked, and it is one that can go: to an address and a port that
 name something, no longer than UDP's length can say (RFC 768), and from an address of the host (RFC
 1122 4.1.3.6), from one that is left to the interface, or from 0.0.0.0 by the permission, to the
-limited broadcast address alone. An IPv6 address under test is no source yet (RFC 4862 5.4). -/
-structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) (addressing : iface.Addressing) (h : sockets.UdpHandle) (data : List U8)
-    (to_ : sockets.udp.UdpTo) : Prop where
+limited broadcast address alone. An IPv6 address under test is no source yet (RFC 4862 5.4). `now` is the
+time of the call, in milliseconds. -/
+structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) (addressing : iface.Addressing) (now : Nat)
+    (h : sockets.UdpHandle) (data : List U8) (to_ : sockets.udp.UdpTo) : Prop where
   port : g.port h = some (sent.slot, sent.srcPort)
   dest : sent.to_ = to_
   data : sent.data = data
@@ -220,15 +212,17 @@ structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) 
   choose a source address" (RFC 1122 3.3.4.2). -/
   chosen : to_.«local» ≠ none → g.asksSource h to_ = none → SourceFor s r addressing to_.remote.address (some sent.source)
   held : g.anyIp = true ∨ Unspecified sent.source ∨ (HoldsNow addressing sent.source ∧ ¬ Tentative s r addressing sent.source)
-  remote : ¬ Unspecified to_.remote.address ∧ to_.remote.port ≠ 0#u16 ∧ isV6 sent.source = isV6 to_.remote.address
+  remote : ¬ NoDestination to_.remote.address ∧ to_.remote.port ≠ 0#u16 ∧ isV6 sent.source = isV6 to_.remote.address
+  /-- It has a first hop at the time of the call: the remote itself or a router. Without one it is refused (`noRoute`). -/
+  way : IpNow s r (HasWay s now sent.source to_.remote.address)
   long : (if isV6 to_.remote.address then 8 else 28) + sent.data.length ≤ 65535
   permitted : sent.permitted = true → g.permitted h = true ∧ isV6 to_.remote.address = false ∧
     valueOf to_.remote.address = 2 ^ 32 - 1
   hop : sent.hop = (g.udpOptions h).hop_limit
   df : sent.df = (g.udpOptions h).df_mode
 
-/-- What a UDP call told its caller. `sends` are the datagrams accepted in it. -/
-def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends : List Datagram)
+/-- What a UDP call told its caller at `now`, in milliseconds. `sends` are the datagrams accepted in it. -/
+def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (now : Nat) (sends : List Datagram)
     (calls : List UdpCall) (g g' : Program) : ProgramCall → Prop
   | .udpAdd (.Ok h) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ (∀ k ∈ g.udps, k.row ≠ h.row) ∧
       h.row.val < s.udpPlaces ∧ g' = { g.withoutUdp h with udps := h :: g.udps, udpRows := h.row :: g.udpRows }
@@ -246,17 +240,17 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends
   | .udpOptions h asked (.Err e) => sends = [] ∧ calls = [] ∧ g' = g ∧
       (match e with | .InvalidHandle => h ∉ g.udps | .InvalidOption => asked.hop_limit = some 0#u8)
   | .udpSend h data to_ (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      ∃ sent, sends = [sent] ∧ QueuedAs s r sent g addressing h data to_
+      ∃ sent, sends = [sent] ∧ QueuedAs s r sent g addressing now h data to_
   | .udpSend h data to_ (.Err e) => sends = [] ∧ calls = [] ∧ (g' = g ∨ g' = { g with draft := put g.draft h none }) ∧
-      DatagramRefused s r g addressing h data.length to_ e
+      DatagramRefused s r g addressing now h data.length to_ e
   | .udpRoom h len to_ (.Ok written) => sends = [] ∧ calls = [] ∧ written.length = len.val ∧ (g.port h).isSome ∧
       g' = { g with draft := put g.draft h (some (written, to_)), drafted := put g.drafted h r.ended.length }
   | .udpRoom h len to_ (.Err e) => sends = [] ∧ calls = [] ∧ (g' = g ∨ g' = { g with draft := put g.draft h none }) ∧
-      DatagramRefused s r g addressing h len.val to_ e
+      DatagramRefused s r g addressing now h len.val to_ e
   | .udpWritten h (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing h data to_
+      ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing now h data to_
   | .udpWritten h (.Err e) => sends = [] ∧ calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      WrittenRefused s r g addressing h e
+      WrittenRefused s r g addressing now h e
   | .udpRoomGivenUp h (.Ok ()) => sends = [] ∧ calls = [] ∧ h ∈ g.udps ∧ g' = { g with draft := put g.draft h none }
   | .udpRoomGivenUp h (.Err _) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ g' = g
   | .udpShown h most (.Ok (octets, from_)) => sends = [] ∧ calls = [] ∧ octets.length ≤ most ∧
@@ -299,7 +293,7 @@ def onInterface : ProgramCall → Bool
 call on a socket of TCP does nothing at UDP, and the other way round. -/
 def Tells (o : Offsets) (s : Settings) (r more : Records) (g g' : Program) (step : Step) : Prop :=
   TellsTcp o s r step (userCalls more.tcpEvents) g g' step.call ∧
-  TellsUdp s r step.addressing (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog)) g g' step.call ∧
+  TellsUdp s r step.addressing (msOf step.now) (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog)) g g' step.call ∧
   (onInterface step.call = true → g' = g)
 
 end StackAccept

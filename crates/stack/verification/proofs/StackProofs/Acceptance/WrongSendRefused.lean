@@ -23,8 +23,9 @@ theorem early_refusal_refuted (o : Offsets) (s : Settings) (r : Records) (g : Pr
 
 theorem large_refusal_refuted (s : Settings) (r : Records) (g : Program) (addressing : iface.Addressing) (h : sockets.UdpHandle)
     (len : Nat) (to_ : sockets.udp.UdpTo) (v4 : isV6 to_.remote.address = false) (nothing : r.ipLog = [])
-    (takes : 28 + len ≤ min s.mtu.val s.ip.mtu.val) (size : 28 + len ≤ 65535) : ¬ DatagramRefused s r g addressing h len to_ .TooLarge := by
-  rintro (_ | _ | _ | _ | _ | _ | more | ⟨-, _, st, run, less⟩)
+    (now : Nat) (takes : 28 + len ≤ min s.mtu.val s.ip.mtu.val) (size : 28 + len ≤ 65535) :
+    ¬ DatagramRefused s r g addressing now h len to_ .TooLarge := by
+  rintro (_ | _ | _ | _ | _ | _ | _ | more | ⟨-, _, st, run, less⟩)
   · simp [v4, headers] at more
     omega
   · rw [nothing] at run

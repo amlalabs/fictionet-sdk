@@ -66,8 +66,8 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
       (ran : iface.InterfaceOf.set_routes p.link.mem before.ifaceState routes = ok (answer, next)) :
       PublicCall p before (before.withIface next)
-  /-- The routes set since the last poll, put in force before the next one. No program makes this call alone: `connect` of
-  `net` makes it first, when routes wait. A trace may have it anywhere, so what holds of every trace holds wherever it stands. -/
+  /-- The routes set since the last poll, put in force before the next one. No program makes this call alone: `set_routes` of
+  `net` makes it last. A trace may have it anywhere, so what holds of every trace holds wherever it stands. -/
   | applyRoutes (next : p.Iface) (told : p.Sockets) (waits : before.ifaceState.changed = true)
       (ran : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
       PublicCall p before ((before.withIface next).withSockets told)

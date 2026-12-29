@@ -1,6 +1,6 @@
 import NetProofs.Acceptance.OpenCalls
 import NetProofs.Acceptance.QueuedNetwork
-import NetProofs.Lemmas.Calls.Routed
+import NetProofs.Lemmas.Calls.Live
 import NetProofs.Top.RefusedConnect
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
@@ -45,52 +45,48 @@ def dropsDatagrams (i : Usize) : OpenCalls :=
     ok { ss with udp := { ss.udp with udp := { ss.udp.udp with rows } } }
 
 /-- A refused connect keeps the handles of the UDP sockets, and the datagrams each has queued. -/
-private theorem kept {p : PublicProfile} {n asked left : NetOf p} (put : RoutesPut n asked) (tried : RowTried asked left) :
+private theorem kept {p : PublicProfile} {n left : NetOf p} (tried : RowTried n left) :
     left.sockets.udp.entries = n.sockets.udp.entries ∧
     ∀ i old, p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
         n.sockets.udp.udp.rows i = ok (some old) →
       ∃ new, p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
         left.sockets.udp.udp.rows i = ok (some new) ∧ new.tx.len = old.tx.len := by
   rw [tried.sockets]
-  refine ⟨by rw [put.sockets.rest], fun i old read => ?_⟩
-  obtain ⟨new, read, told⟩ := put.sockets.udpRows.some_ i old read
-  exact ⟨new, read, by rw [told.rest]⟩
+  exact ⟨rfl, fun _ old read => ⟨old, read, rfl⟩⟩
 
 /-- On a real network the refusal of port 0 does the harm, and `connectLeaves` says that it did none. -/
 private theorem harm_seen {harm : ∀ p : PublicProfile, p.Sockets → Result p.Sockets} (meets : OpensMeet (refusedWith harm))
-    {n : NetOf Lo} (reached : Reached n) : ∃ asked before after, harm Lo before.sockets = ok after ∧ Reached asked ∧
-      RoutesPut n asked ∧ RowTried asked before ∧ RowTried asked (withSockets before after) := by
+    {n : NetOf Lo} (reached : Reached n) : ∃ before after, harm Lo before.sockets = ok after ∧
+      RowTried n before ∧ RowTried n (withSockets before after) := by
   let asIs {T : Type} : core.convert.Into T T := ⟨ok⟩
   obtain ⟨_, _, ran, _⟩ := meets.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
     (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 })
-    (from_ := { address := none, port := .Number 0#u16 }) (addressesSet_owned _ _ _ _) reached rfl rfl rfl
-  obtain ⟨_, routes, put, tried⟩ := meets.connectLeaves reached ran
+    (from_ := { address := none, port := .Number 0#u16 }) reached rfl rfl rfl
+  have tried := meets.connectLeaves reached ran
   obtain ⟨⟨answer, before⟩, native, ran⟩ := Library.bind_ok_inv ran
   cases answer with
   | Ok => cases (Library.ok_pair_inj ran).1
   | Err =>
     obtain ⟨after, harms, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-    obtain ⟨_, again, _, first⟩ := connect_with_leaves reached native
-    cases Library.ok_inj (again.symm.trans routes)
-    exact ⟨_, before, after, harms, reached.after_routed routes, put, first, tried⟩
+    exact ⟨before, after, harms, connect_with_leaves reached native, tried⟩
 
 theorem endsSocket_refuted : ∃ h, ¬ OpensMeet (endsSocket h) := by
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
   refine ⟨e.handleA, fun meets => ?_⟩
   have reached : Reached (queuedNet e) := ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩
   obtain ⟨slot, _, named, _⟩ := a_row_may_go start e
-  obtain ⟨asked, before, _, ends, there, put, first, tried⟩ := harm_seen meets reached
+  obtain ⟨before, _, ends, first, tried⟩ := harm_seen meets reached
   obtain ⟨⟨_, after⟩, removes, ends⟩ := Library.bind_ok_inv ends
   cases Library.ok_inj ends
-  obtain ⟨_, _, live, -⟩ := there.live
-  have named_ {last : NetOf Lo} (tried : RowTried asked last) :
+  obtain ⟨_, _, live, -⟩ := reached.live
+  have named_ {last : NetOf Lo} (tried : RowTried (queuedNet e) last) :
       sockets.udp.UdpSockets.row_of Lo.udp last.sockets.udp e.handleA = ok (.Ok slot) := by
-    rw [sockets.udp.UdpSockets.row_of, (kept put tried).1]
+    rw [sockets.udp.UdpSockets.row_of, (kept tried).1]
     exact named
   have outcome := (udpSockets_close_outcome Lo.storage.udpLayer.rows Lo.storage.udpEntries
     (show UdpSocketOccupiedTable Lo.udp before.sockets.udp _ by
-      rw [show before.sockets.udp = asked.sockets.udp by rw [first.sockets]]; exact live.udp.carrier.table)
+      rw [show before.sockets.udp = (queuedNet e).sockets.udp by rw [first.sockets]]; exact live.udp.carrier.table)
     e.mintedA (socketSet_remove_udp_closes removes).1).2
   split at outcome
   · cases Library.ok_inj ((named_ first).symm.trans outcome.1)
@@ -101,15 +97,15 @@ theorem dropsDatagrams_refuted : ∃ i, ¬ OpensMeet (dropsDatagrams i) := by
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
   obtain ⟨i, sock, -, read, waits⟩ := a_row_may_go start e
   refine ⟨i, fun meets => ?_⟩
-  obtain ⟨_, _, _, drops, -, put, first, tried⟩ := harm_seen meets ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩
+  obtain ⟨_, _, drops, first, tried⟩ := harm_seen meets ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩
   obtain ⟨⟨row, back⟩, lent, drops⟩ := Library.bind_ok_inv drops
   cases Library.ok_inj drops
   have laws := Lo.storage.udpLayer.rows
-  obtain ⟨_, here, -⟩ := (kept put first).2 i sock read
+  obtain ⟨_, here, -⟩ := (kept first).2 i sock read
   obtain ⟨_, _, there, again⟩ := laws.1 _ i
   cases Library.ok_inj (there.symm.trans here)
   cases Library.ok_inj (again.symm.trans lent)
-  obtain ⟨_, after, same⟩ := (kept put tried).2 i sock read
+  obtain ⟨_, after, same⟩ := (kept tried).2 i sock read
   cases Library.ok_inj ((((laws.2.1 _ _ _ _ lent _).2 i).trans (ite_eq_left rfl)).symm.trans after)
   rw [← same] at waits
   exact absurd waits (Nat.not_lt_zero _)

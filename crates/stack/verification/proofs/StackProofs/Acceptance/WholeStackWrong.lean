@@ -135,7 +135,7 @@ private theorem first_call {say : ProgramCall → ProgramCall} (meets : MeetsRfc
     (gives : say (shownBy call) = told_) :
     ∃ (o : Offsets) (s : Settings) (step : Step) (r more : Records) (told : Program), MadeAsAsked o start s ∧
       TellsTcp o s r step (userCalls more.tcpEvents) { limit := s.receiveLimit, now := s.started } told told_ ∧
-      TellsUdp s r step.addressing (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog))
+      TellsUdp s r step.addressing (msOf step.now) (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog))
         { limit := s.receiveLimit, now := s.started } told told_ := by
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, allowed⟩ := meets Net start (.cons call (.nil _))

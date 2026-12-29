@@ -117,10 +117,6 @@ IP no hop is asked for. -/
 def Unanswered (since : Nat) (hop : List UInt8) : Prop :=
   s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, ∃ silent, .unreachable hop silent ∈ (linkRules s).up e
 
-/-- `hop` is where a packet of this path goes first. -/
-def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
-  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop
-
 /-- How many ARP requests went for `hop` in the lookup that is open or ended last without an answer. Those before Link said
 that nobody answers, and till that ran out, are not counted, as in `ArpRetriesExhausted` of Link's rules. -/
 def tries (q : _root_.Link.Calls.State) (hop : List UInt8) : Nat :=

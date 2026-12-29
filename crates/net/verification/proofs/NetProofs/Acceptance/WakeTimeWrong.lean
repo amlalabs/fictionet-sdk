@@ -69,7 +69,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, gives, sources, sizes, _, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room keys ports ipv4Ids ⟨0#i64⟩
+  obtain ⟨fresh, next, make, gives, sources, sizes, ip, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room keys ports ipv4Ids ⟨0#i64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
@@ -83,7 +83,8 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
   obtain ⟨u, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ next (by rw [ready.one]; decide)
-    (bare_ip_loopback_picks_own ready.one ready.head _) (loopback_send_fits sizes (by decide)))
+    (bare_ip_loopback_picks_own ready.one ready.head _)
+    (bare_ip_loopback_reaches_own ready.one ready.head (by rw [ip.config]; rfl)) (loopback_send_fits sizes (by decide)))
   exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
     .cons (.addUdp (.Ok a) s₁ (by exact pair.first)) <| .cons (.addUdp (.Ok b) s₂ (by exact pair.second)) <|
     .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ (by exact publicA)) <|
