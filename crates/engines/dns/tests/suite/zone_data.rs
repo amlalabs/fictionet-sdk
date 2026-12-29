@@ -159,6 +159,53 @@ fn data_that_a_record_does_not_hold_is_refused() {
     assert_eq!(add(&mut server, zone, Data::Txt(&[&[b'a'; 255]])), Ok(()));
 }
 
+/// The octets of a type whose data ends in a name are refused when that name
+/// is not a valid one, and an SOA's always: `Soa` is the only way to give it.
+#[test]
+fn octets_with_an_invalid_name_are_refused() {
+    let (mut server, zone) = server(4096);
+    let long = [&[63; 64].repeat(4)[..], &[0]].concat();
+    let invalid = [
+        &b""[..],
+        b"\x01a",     // no root at the end
+        b"\x05ab",    // a label past the end
+        b"\x41a\0",   // a label type that does not exist
+        b"\xc0\x0c",  // a pointer
+        b"\x01a\0\0", // octets after the root
+        &long,        // 257 octets
+    ];
+    for (kind, before) in [
+        (RecordType::CNAME, 0),
+        (RecordType::NS, 0),
+        (RecordType::PTR, 0),
+        (RecordType::MX, 2),
+        (RecordType::SRV, 6),
+        (RecordType::SOA, 0),
+    ] {
+        for name in invalid {
+            let octets = &[&vec![0; before], name].concat();
+            assert_eq!(
+                add(&mut server, zone, Data::Other { kind, octets }),
+                Err(Refusal::Data),
+                "{kind:?} {name:?}"
+            );
+        }
+    }
+    let mut soa = b"\x02ns\0\x05admin\0".to_vec();
+    soa.extend_from_slice(&[0; 20]);
+    let kind = RecordType::SOA;
+    assert_eq!(
+        add(&mut server, zone, Data::Other { kind, octets: &soa }),
+        Err(Refusal::Data)
+    );
+    for (kind, octets) in [
+        (RecordType::MX, &b"\0\x0a\x02mx\0"[..]),
+        (RecordType::SRV, b"\0\0\0\0\0\x35\x02ns\0"),
+    ] {
+        assert_eq!(add(&mut server, zone, Data::Other { kind, octets }), Ok(()));
+    }
+}
+
 /// A record already held takes no room, so a full server takes it again.
 #[test]
 fn a_full_server_takes_a_record_it_holds() {
