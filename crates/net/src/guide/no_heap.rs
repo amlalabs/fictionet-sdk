@@ -88,8 +88,46 @@
 //! | One UDP socket with 2 datagrams and 1500 bytes | about 4,300 |
 //! | 64 [`neighbors`](crate::Limits::neighbors), the default when there are few sockets | about 16,600 |
 //!
-//! The network value itself takes about 28,000 bytes more, wherever you keep it. These
+//! The network value itself takes about 46,800 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
+//!
+//! Of the network value, 24,320 bytes are room for 16 ICMP messages, such as answers to
+//! `ping`, that wait to be sent. While all places are taken, the next `ping` gets no answer.
+//! With room for 4, the least, the value takes about 28,500 bytes.
+//!
+//! Making the network needs more stack for a moment, because the value is copied on its way
+//! to you: 290,000 to 460,000 bytes in a release build, depending on the compiler's flags,
+//! and 170,000 to 270,000 with room for 4 messages. Give the thread that makes it as much.
+//!
+//! To choose the room, write out the type of the network, which has the two sizes in it:
+//!
+//! ```
+//! # use core::mem::MaybeUninit;
+//! # use fictionet_net::phy::{FixedLoopback, Medium};
+//! # use fictionet_net::time::Instant;
+//! # use fictionet_net::address::HardwareAddress;
+//! # use fictionet_net::{Limits, Net};
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_net::memory::{Borrowed, OwnedLink, OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
+//!
+//! const PACKETS: usize = reassembly_arena(1500);
+//! const MESSAGES: usize = message_arena(1500, 4);
+//! type SmallNet<'a> =
+//!     Net<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>, OwnedLink<Borrowed<'a>>, PACKETS, MESSAGES>;
+//!
+//! # const MAX: Limits = Limits::new().udp_sockets(1).udp_datagrams(2).udp_queue_bytes(1500);
+//! # fn main() -> Result<(), fictionet_net::Error> {
+//! # let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
+//! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
+//! let net: SmallNet<'_> = Net::builder(HardwareAddress::Ip, secrets()?, MAX)
+//!     .ip_arenas::<PACKETS, MESSAGES>()
+//!     .build_in(&mut memory, &mut device, Instant::ZERO)?;
+//! # assert!(size_of_val(&net) < 32_000);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! A number under 4 or above 16 is an error of the compiler.
 //!
 //! # In a `static`
 //!

@@ -45,8 +45,8 @@ use fictionet_interface_packets::{Address4Request, AddressRequest, Frame, Taken}
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
-    Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
-    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
+    NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
+    PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
 use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::{
@@ -293,7 +293,7 @@ impl Layers {
             mtu as u32,
         )
         .unwrap();
-        let limits = IpLimits::new(crate::arena_data(STANDARD_REASSEMBLY, STANDARD_MESSAGES));
+        let limits = crate::ip_limits(STANDARD_REASSEMBLY, STANDARD_MESSAGES);
         let arenas = IpArenas {
             addresses4: [NO_CIDR4; IP_ADDRESSES],
             addresses6: [NO_CIDR6; IP_ADDRESSES],

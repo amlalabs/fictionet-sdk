@@ -33,6 +33,13 @@ that a network gets all its memory when it is made.
   `realloc` and `free`, as with `MEM_LIBC_MALLOC`. There is no `pbuf` pool and
   no `MEMP_NUM_*`, and no packet allocates. Listeners and connections share the TCP rows:
   a server with one listener and four open connections needs five.
+- **The room for ICMP messages is fixed.** Every network keeps up to 16
+  messages, such as answers to pings, until they can be sent. That room is
+  24,320 octets of the network's memory, about 19,000 more than for 4
+  messages, and a program in C cannot choose fewer. A program in Rust can.
+- **Making a network takes stack.** `fnet_new` and `fnet_create` need
+  330,000 to 460,000 octets of stack in a release build, depending on the
+  compiler's flags. Call them on a thread that has as much.
 - **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
   `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.
   A handle of a closed socket or a cleared one is refused with

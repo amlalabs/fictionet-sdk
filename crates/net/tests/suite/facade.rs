@@ -1269,7 +1269,7 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096),
     )
-    .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()
+    .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>()
     .build(&mut d, Instant::ZERO)
     .unwrap();
     jumbo.set_ip_addrs(&[address(1)]).unwrap();

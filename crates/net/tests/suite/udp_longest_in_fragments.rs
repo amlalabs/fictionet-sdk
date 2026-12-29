@@ -144,7 +144,7 @@ fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
             .udp_datagrams(1)
             .udp_queue_bytes(1 << 17);
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
-            .ip_arenas::<{ reassembly_arena(65_575) }, { message_arena(65_575) }>()
+            .ip_arenas::<{ reassembly_arena(65_575) }, { message_arena(65_575, 4) }>()
             .build(&mut wire, Instant::ZERO)
             .unwrap();
         net.set_ip_addrs(&[cidr]).unwrap();

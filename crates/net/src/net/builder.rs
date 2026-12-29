@@ -35,6 +35,10 @@ type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
 /// network on memory from an allocator, [`build_in`](Self::build_in) in memory
 /// you declare.
 ///
+/// Either needs 290,000 to 460,000 bytes of stack in a release build, and
+/// 170,000 to 270,000 with room for 4 ICMP messages
+/// ([`ip_arenas`](Self::ip_arenas)), so call it on a thread that has them.
+///
 /// ```
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 /// use fictionet_net::phy::{Loopback, Medium};
@@ -148,14 +152,20 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         self.with_types()
     }
 
-    /// Makes room for IP packets above 1500 bytes. By default a network uses at
-    /// most 1500 of what its device takes.
+    /// Makes room for IP packets above 1500 bytes, or for fewer ICMP messages.
+    /// By default a network uses at most 1500 of what its device takes, and
+    /// keeps up to 16 ICMP messages, such as answers to pings, until they can
+    /// be sent. More are dropped.
     ///
     /// Compute the two sizes with
     /// [`reassembly_arena`](crate::memory::reassembly_arena) and
-    /// [`message_arena`](crate::memory::message_arena):
-    /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()`.
+    /// [`message_arena`](crate::memory::message_arena), which takes the number
+    /// of messages too, 4 to 16:
+    /// `ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>()`.
     /// [The guide](crate::guide::devices#large-packets) has the whole program.
+    ///
+    /// Each message takes as much memory as the largest packet: 1520 bytes for
+    /// packets of up to 1500 bytes.
     ///
     /// Sizes too small for the device make the network send and take shorter
     /// packets. If they are too small for any network, [`build`](Self::build)

@@ -222,13 +222,13 @@ fn a_new_network_is_as_asked() {
     let mut arms = BTreeMap::new();
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for _ in 0..4000 {
-        one_arena::<{ reassembly_arena(1500) }, { message_arena(1500) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(9000) }, { message_arena(9000) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(68) }, { message_arena(68) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(1500) }, { message_arena(100) }>(&mut rng, &mut arms);
+        one_arena::<{ reassembly_arena(1500) }, { message_arena(1500, 16) }>(&mut rng, &mut arms);
+        one_arena::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>(&mut rng, &mut arms);
+        one_arena::<{ reassembly_arena(68) }, { message_arena(68, 16) }>(&mut rng, &mut arms);
+        one_arena::<{ reassembly_arena(1500) }, { message_arena(100, 4) }>(&mut rng, &mut arms);
         one_arena::<{ reassembly_arena(1500) }, 271>(&mut rng, &mut arms);
-        one_arena::<2000, { message_arena(1500) }>(&mut rng, &mut arms);
-        one_arena::<6500, { message_arena(1500) }>(&mut rng, &mut arms);
+        one_arena::<2000, { message_arena(1500, 16) }>(&mut rng, &mut arms);
+        one_arena::<6500, { message_arena(1500, 16) }>(&mut rng, &mut arms);
         one_arena::<0, 0>(&mut rng, &mut arms);
     }
     println!("{arms:#?}");

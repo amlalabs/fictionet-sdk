@@ -63,18 +63,28 @@ pub const fn reassembly_arena(mtu: usize) -> usize {
     reassembly_bytes(reassembly_data(mtu))
 }
 
-/// The octets of the ICMP message arena a stack on a link of `mtu` needs.
+/// The octets of the ICMP message arena a stack on a link of `mtu` needs to
+/// keep `messages` messages, 4 to 16.
 ///
-/// [`QUEUE`] messages, each as long as the longest datagram the arena of
-/// [`reassembly_arena`] reassembles, for its Echo Reply to fit
-/// ([`reply_bytes`]). A smaller arena lowers the MTU ([`arena_mtu`]).
+/// Each place has room for the Echo Reply to the longest datagram the arena
+/// of [`reassembly_arena`] reassembles ([`reply_bytes`]). A smaller arena
+/// keeps fewer messages, and below 4 lowers the MTU ([`arena_mtu`]).
 ///
 /// It is what `MB` of an [`InterfaceOf`](iface::InterfaceOf) is for that
 /// link; `usize::MAX` when they do not fit a `usize`. No stack is made on a
 /// link below 68 octets.
+///
+/// # Panics
+///
+/// If `messages` is less than 4 or more than 16, which no stack keeps. In a
+/// constant that is an error of the compiler.
 #[must_use]
-pub const fn message_arena(mtu: usize) -> usize {
-    sat_mul_usize(QUEUE, reply_bytes(reassembly_data(mtu)))
+pub const fn message_arena(mtu: usize, messages: usize) -> usize {
+    assert!(
+        messages >= SLOTS && messages <= QUEUE,
+        "a stack keeps 4 to 16 ICMP messages"
+    );
+    sat_mul_usize(messages, reply_bytes(reassembly_data(mtu)))
 }
 
 /// The largest link MTU an interface with `reassembly` and `messages` octets
@@ -88,20 +98,42 @@ pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
     if mtu < LENGTH_MAX { mtu } else { LENGTH_MAX }
 }
 
+/// How many ICMP messages a stack with `reassembly` and `messages` octets of
+/// arena keeps: as many as there is room for with the longest reply to what
+/// a slot holds, at least one for each slot and at most [`QUEUE`].
+const fn arena_messages(reassembly: usize, messages: usize) -> usize {
+    let places = messages / reply_bytes(data_in(reassembly, SLOTS));
+    if places < SLOTS {
+        SLOTS
+    } else if places > QUEUE {
+        QUEUE
+    } else {
+        places
+    }
+}
+
 /// The most data octets of a datagram a stack with `reassembly` and
 /// `messages` octets of arena reassembles: what a slot holds, and no more
 /// than it can answer an Echo Request with.
 const fn arena_data(reassembly: usize, messages: usize) -> usize {
     let held = data_in(reassembly, SLOTS);
-    let answered = data_answered(messages, QUEUE);
+    let answered = data_answered(messages, arena_messages(reassembly, messages));
     if held < answered { held } else { answered }
+}
+
+/// The limits of the IP layer on these two arenas.
+const fn ip_limits(reassembly: usize, messages: usize) -> IpLimits {
+    let mut limits = IpLimits::new(arena_data(reassembly, messages));
+    limits.messages = arena_messages(reassembly, messages);
+    limits
 }
 
 /// The reassembly arena of a stack configured for a 1500-octet link.
 pub const STANDARD_REASSEMBLY: usize = reassembly_arena(1500);
 
-/// The ICMP message arena of a stack configured for a 1500-octet link.
-pub const STANDARD_MESSAGES: usize = message_arena(1500);
+/// The ICMP message arena of a stack configured for a 1500-octet link, for
+/// 16 messages.
+pub const STANDARD_MESSAGES: usize = message_arena(1500, QUEUE);
 
 pub use fictionet_layer_ip::{
     GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT,
@@ -204,7 +236,7 @@ fn ip_layer<const R: usize, const MB: usize>(
     mtu: usize,
     ipv4_ids: [u8; 32],
 ) -> Option<Ip<IpArena<R, MB>>> {
-    let limits = IpLimits::new(arena_data(R, MB));
+    let limits = ip_limits(R, MB);
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
@@ -1410,11 +1442,12 @@ mod tests {
     #[test]
     fn stack_footprint_tracks_its_configured_arenas() {
         type Standard = Stack<OwnedLink<Global>, STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
-        type Jumbo = Stack<OwnedLink<Global>, { reassembly_arena(9000) }, { message_arena(9000) }>;
+        type Jumbo =
+            Stack<OwnedLink<Global>, { reassembly_arena(9000) }, { message_arena(9000, 16) }>;
         assert_eq!(size_of::<HostStack>(), size_of::<Standard>());
 
-        let arena_growth =
-            reassembly_arena(9000) - STANDARD_REASSEMBLY + message_arena(9000) - STANDARD_MESSAGES;
+        let arena_growth = reassembly_arena(9000) - STANDARD_REASSEMBLY + message_arena(9000, 16)
+            - STANDARD_MESSAGES;
         let stack_growth = size_of::<Jumbo>() - size_of::<Standard>();
         // Layout padding can vary with the target, but the footprint must
         // grow by the configured arenas rather than a fixed jumbo allocation.
@@ -1432,9 +1465,9 @@ mod tests {
     #[test]
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
         const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
-        const M9: usize = message_arena(9000);
-        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 6080));
-        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 36096));
+        const M9: usize = message_arena(9000, 16);
+        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 24_320));
+        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 144_384));
         assert_eq!(arena_mtu(STANDARD_REASSEMBLY, STANDARD_MESSAGES), 1500);
         assert_eq!(arena_mtu(JUMBO_REASSEMBLY, M9), 9004);
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
@@ -1474,7 +1507,7 @@ mod tests {
     #[test]
     fn ip_layer_answers_as_limits_valid_does() {
         fn check<const R: usize, const MB: usize>() {
-            let limits = IpLimits::new(arena_data(R, MB));
+            let limits = ip_limits(R, MB);
             for mtu in (0..=9100).chain([65_535, 65_536, 70_000]) {
                 let made = ip_layer::<R, MB>(mtu, [3; 32]);
                 assert_eq!(
@@ -1493,8 +1526,8 @@ mod tests {
             }
         }
         check::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>();
-        check::<{ reassembly_arena(9000) }, { message_arena(9000) }>();
-        check::<STANDARD_REASSEMBLY, { message_arena(9000) }>();
+        check::<{ reassembly_arena(9000) }, { message_arena(9000, 16) }>();
+        check::<STANDARD_REASSEMBLY, { message_arena(9000, 16) }>();
         check::<{ reassembly_arena(9000) }, STANDARD_MESSAGES>();
         check::<600, 1200>();
     }
@@ -1508,9 +1541,9 @@ mod tests {
             (stack.ip.reasm.data_max, stack.ip.host.icmp.size)
         }
         const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
-        const JUMBO_MESSAGES: usize = message_arena(9000);
+        const JUMBO_MESSAGES: usize = message_arena(9000, 16);
         assert_eq!(sizes::<JUMBO_REASSEMBLY, JUMBO_MESSAGES>(), (8984, 9024));
-        assert_eq!(sizes::<JUMBO_REASSEMBLY, STANDARD_MESSAGES>(), (1480, 1520));
+        assert_eq!(sizes::<JUMBO_REASSEMBLY, STANDARD_MESSAGES>(), (6040, 6080));
         assert_eq!(sizes::<STANDARD_REASSEMBLY, JUMBO_MESSAGES>(), (1480, 1520));
     }
 
@@ -1614,7 +1647,7 @@ mod tests {
     #[test]
     fn stack_new_accepts_1500_mtu_and_rejects_1501_and_65536() {
         const R: usize = reassembly_arena(65_535);
-        const MB: usize = message_arena(65_535);
+        const MB: usize = message_arena(65_535, 4);
         assert!(
             configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1500)
                 .is_some()
@@ -1732,7 +1765,7 @@ mod tests {
         config.ipv4_id_key = [3; 32];
         config.gateway6 = gateway6;
         config.loopback = stack.ip.loopback();
-        let limits = IpLimits::new(arena_data(STANDARD_REASSEMBLY, STANDARD_MESSAGES));
+        let limits = ip_limits(STANDARD_REASSEMBLY, STANDARD_MESSAGES);
         let arenas = IpArenas {
             addresses4: [NO_CIDR4; IP_ADDRESSES],
             addresses6: [NO_CIDR6; IP_ADDRESSES],

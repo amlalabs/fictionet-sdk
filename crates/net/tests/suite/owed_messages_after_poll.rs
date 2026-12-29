@@ -8,9 +8,11 @@ use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::memory::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
+use fictionet_net::memory::{
+    Borrowed, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena,
+};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{BorrowedNet, Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
@@ -294,7 +296,7 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
 /// the replies it gets.
 fn replies_after_the_lookup<const MB: usize>(v6: bool, requests: i64) -> usize {
     const LIMITS: Limits = Limits::new();
-    let mut memory = [const { MaybeUninit::uninit() }; LIMITS.memory_bytes()];
+    let mut memory = vec![MaybeUninit::uninit(); LIMITS.memory_bytes()];
     let (mut port, mut wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
     let mut net = Net::builder(hardware, super::secrets_of(1, 5), LIMITS)
@@ -335,4 +337,30 @@ fn requests_before_the_arp_reply_are_answered() {
 fn requests_before_the_neighbor_advertisement_are_answered() {
     let answered = replies_after_the_lookup::<STANDARD_MESSAGES>(true, 5);
     assert_eq!(answered, 5);
+}
+
+/// A network keeps as many messages as the program asked for, 16 when it
+/// did not ask, and the requests after those get no reply.
+#[test]
+fn a_network_keeps_as_many_messages_as_asked_for() {
+    for v6 in [false, true] {
+        let four = replies_after_the_lookup::<{ message_arena(1500, 4) }>(v6, 20);
+        let seven = replies_after_the_lookup::<{ message_arena(1500, 7) }>(v6, 20);
+        let default = replies_after_the_lookup::<STANDARD_MESSAGES>(v6, 20);
+        assert_eq!((four, seven, default), (4, 7, 16), "v6 {v6}");
+    }
+}
+
+/// Each message less takes its 1520 octets off the network.
+#[test]
+fn a_network_for_fewer_messages_is_smaller() {
+    type Keeps<const MB: usize> = Net<
+        OwnedTcp<Borrowed<'static>>,
+        OwnedUdp<false, Borrowed<'static>>,
+        OwnedLink<Borrowed<'static>>,
+        STANDARD_REASSEMBLY,
+        MB,
+    >;
+    let less = size_of::<BorrowedNet<'static>>() - size_of::<Keeps<{ message_arena(1500, 4) }>>();
+    assert_eq!(less, 12 * 1520);
 }

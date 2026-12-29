@@ -100,7 +100,7 @@ enum Socket {
 
 /// A network, its device and its sockets.
 pub struct Host {
-    net: HostNet,
+    net: Box<HostNet>,
     /// The config the network was made from, to make it again.
     config: HostConfig,
     /// The network's TCP rows: the most sockets the host opens.
@@ -119,6 +119,9 @@ pub struct Host {
     services: Services,
 }
 
+/// The stack of the thread that builds a network, in octets.
+const BUILD_STACK: usize = 16 << 20;
+
 /// A network on `device` for `config` at `now`, of `rows` TCP rows of
 /// `tcp_bytes` buffers.
 ///
@@ -132,15 +135,26 @@ fn network(
     now: Instant,
     rows: usize,
     tcp_bytes: (usize, usize),
-) -> HostNet {
+) -> Box<HostNet> {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(config.mac));
     let (rx, tx) = tcp_bytes;
-    let mut net: HostNet = net::Net::builder(hardware, secrets_of(config.seed), net::Limits::new().tcp_sockets(rows).tcp_receive_bytes(rx).tcp_send_bytes(tx)
-        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES))
-        .acquiring()
-        .ip_arenas()
-        .build(device, now)
-        .expect("the device and the host's socket limits");
+    let limits = net::Limits::new().tcp_sockets(rows).tcp_receive_bytes(rx).tcp_send_bytes(tx)
+        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES);
+    let build = || -> Box<HostNet> {
+        Box::new(
+            net::Net::builder(hardware, secrets_of(config.seed), limits)
+                .acquiring()
+                .ip_arenas()
+                .build(device, now)
+                .expect("the device and the host's socket limits"),
+        )
+    };
+    // Building a network of large arenas takes more stack than a test's thread has.
+    let mut net = std::thread::scope(|scope| {
+        let builder = std::thread::Builder::new().stack_size(BUILD_STACK);
+        let thread = builder.spawn_scoped(scope, build).expect("a thread");
+        thread.join().expect("the network")
+    });
     let own: Vec<Cidr> = config
         .addresses
         .iter()

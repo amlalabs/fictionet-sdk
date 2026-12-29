@@ -201,7 +201,7 @@ impl Device for Wire {
 }
 
 const REASSEMBLY: usize = crate::reassembly_arena(1500);
-const MESSAGES: usize = crate::message_arena(1500);
+const MESSAGES: usize = crate::message_arena(1500, 16);
 
 /// An interface on that device, with the address `address`.
 fn interface(

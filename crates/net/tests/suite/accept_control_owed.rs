@@ -74,7 +74,7 @@ const PEER4: [u8; 4] = [10, 0, 0, 9];
 const ME6: [u8; 16] = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
 const PEER6: [u8; 16] = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
 /// How many messages the host keeps.
-const RING: usize = 4;
+const RING: usize = 16;
 
 fn network(medium: Medium) -> (Link, OwnedNet) {
     let mut link = Link {
@@ -272,7 +272,7 @@ fn run(kinds: &[u64], crowd: bool, arms: &mut Arms) {
         for _ in 0..60 {
             now += rng.below(3) * rng.below(if seed % 2 == 0 { 700 } else { 60 });
             let mut quiet = Vec::new();
-            for _ in 0..rng.below(if crowd { 7 } else { 5 }) {
+            for _ in 0..rng.below(if crowd { 20 } else { 5 }) {
                 id += 1;
                 let (packet, message, error) =
                     arrival(kinds[rng.below(kinds.len() as u64) as usize], id);
@@ -349,16 +349,16 @@ fn control_errors_not_sent_do_not_count() {
         net.poll(at, &mut link);
         link.tx.borrow_mut().clear();
         link.room = 0;
-        for id in 0..4 {
+        for id in 0..RING as u16 {
             link.rx.borrow_mut().push_back(arrival(request, id).0);
         }
-        for id in 10..20 {
+        for id in 20..30 {
             link.rx.borrow_mut().push_back(arrival(refused, id).0);
         }
         net.poll(at, &mut link);
         link.room = usize::MAX;
         net.poll(at, &mut link);
-        assert_eq!(link.tx.borrow_mut().drain(..).count(), 4);
+        assert_eq!(link.tx.borrow_mut().drain(..).count(), RING);
         link.rx.borrow_mut().push_back(arrival(refused, 99).0);
         net.poll(at, &mut link);
         let sent: Vec<Owed> = link.tx.borrow().iter().map(|p| read(p)).collect();

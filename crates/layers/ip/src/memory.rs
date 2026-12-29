@@ -97,7 +97,8 @@ impl PartialEq for Limits {
 
 impl Limits {
     /// Four addresses and eight static routes of each family, four datagrams
-    /// of `data_max` data octets reassembled at once, four ICMP messages owed.
+    /// of `data_max` data octets reassembled at once, [`QUEUE`](crate::QUEUE)
+    /// ICMP messages owed.
     #[must_use]
     pub const fn new(data_max: usize) -> Self {
         Self {

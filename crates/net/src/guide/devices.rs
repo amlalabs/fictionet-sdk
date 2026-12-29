@@ -79,7 +79,7 @@
 //! # let hardware = HardwareAddress::Ip;
 //! # let limits = Limits::new();
 //! let net = Net::builder(hardware, secrets()?, limits)
-//!     .ip_arenas::<{ reassembly_arena(LARGEST) }, { message_arena(LARGEST) }>()
+//!     .ip_arenas::<{ reassembly_arena(LARGEST) }, { message_arena(LARGEST, 4) }>()
 //!     .build(&mut device, Instant::ZERO)?;
 //! # Ok(())
 //! # }

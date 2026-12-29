@@ -13,9 +13,10 @@ use fictionet_proto_ip::{ipv4, ipv6};
 use crate::memory::{Layout, Memory};
 use crate::{Pmtu6, path_payload6, v4, v6};
 
-/// The default ICMP queue has a place for every reassembly that can expire
-/// together, including when the device can send only one reply at a time.
-pub const QUEUE: usize = crate::reasm::SLOTS;
+/// How many ICMP messages are owed at once by default. A message keeps its
+/// place while the link looks for the address of its next hop, so there are
+/// places for the requests that come in that time.
+pub const QUEUE: usize = 16;
 
 /// One message owed: its length and the next hop. Its octets are in the
 /// place of the same number in the messages' byte arena.

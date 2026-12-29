@@ -8,9 +8,7 @@
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames.
 
 use fictionet_core::Cidr;
-use fictionet_layer_ip::{
-    ADDRESSES, Cidr4, Cidr6, Limits as IpLimits, NO_CIDR4, NO_CIDR6, limits_valid,
-};
+use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, limits_valid};
 use fictionet_layer_link::{
     Arenas as LinkArenas, Link, MIN_DEVICE_MTU, Medium as LinkMedium, Memory as LinkMemory,
     Sources as LinkSources, station_allowed,
@@ -27,8 +25,7 @@ use crate::sockets::{
 };
 use crate::time::{Duration, Instant};
 use crate::{
-    GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_data,
-    arena_mtu,
+    GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu, ip_limits,
 };
 
 mod context;
@@ -185,7 +182,7 @@ pub const fn takes_device<const R: usize, const MB: usize>(
     let mtu = held_mtu(mtu, R, MB);
     station_allowed(medium, address)
         & (mtu >= MIN_DEVICE_MTU as usize)
-        & limits_valid(&IpLimits::new(arena_data(R, MB)), mtu)
+        & limits_valid(&ip_limits(R, MB), mtu)
 }
 
 impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {

@@ -66,7 +66,8 @@ pub struct AddressRefused;
 /// `MB`, and its link's neighbors live in the memory `LM` names: the largest link MTU it uses is
 /// [`arena_mtu(R, MB)`][fictionet_stack::arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
-/// [`message_arena(mtu)`][message_arena].
+/// [`message_arena(mtu, messages)`][message_arena], which keeps `messages`
+/// ICMP messages.
 pub struct InterfaceOf<LM: LinkMemory, const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<LM, R, MB>,
 }

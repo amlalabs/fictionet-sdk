@@ -134,7 +134,7 @@ fn reply4<const R: usize, const MB: usize>(
 fn a_reassembled_echo_longer_than_the_link_carries_is_answered_whole() {
     const MTU: usize = 100;
     const R: usize = reassembly_arena(MTU);
-    const MB: usize = message_arena(MTU);
+    const MB: usize = message_arena(MTU, 16);
     let (data, packets) = reply4::<R, MB>(MTU, 548, 80);
     assert!(packets.iter().all(|p| p.len() <= MTU), "the link\x27s MTU");
     let reply: Vec<u8> = packets.iter().flat_map(|p| p[20..].to_vec()).collect();
@@ -220,9 +220,9 @@ fn answers_each<const R: usize, const MB: usize>(mtu: usize, lengths: RangeInclu
 #[test]
 fn every_ipv6_echo_a_host_reassembles_is_answered_whole() {
     const R: usize = reassembly_arena(1500);
-    const MB: usize = message_arena(1500);
+    const MB: usize = message_arena(1500, 16);
     const JUMBO_R: usize = reassembly_arena(9000);
-    const JUMBO_MB: usize = message_arena(9000);
+    const JUMBO_MB: usize = message_arena(9000, 4);
     answers_each::<R, MB>(1500, 1501..=1520);
     answers_each::<JUMBO_R, JUMBO_MB>(9000, 9001..=9024);
     answers_each::<JUMBO_R, MB>(1500, 1501..=1520);
@@ -234,7 +234,7 @@ fn every_ipv6_echo_a_host_reassembles_is_answered_whole() {
 #[test]
 fn an_ipv6_echo_longer_than_a_host_reassembles_is_not_answered() {
     const R: usize = reassembly_arena(1500);
-    const MB: usize = message_arena(1500);
+    const MB: usize = message_arena(1500, 16);
     let answered: Vec<bool> = replies::<R, MB>(1500, 1519..=1522)
         .iter()
         .map(|(_, packets)| !packets.is_empty())
@@ -259,7 +259,7 @@ fn with_a_large_stack(test: impl FnOnce() + Send + 'static) {
 #[test]
 fn the_longest_ipv4_echo_is_answered_whole() {
     const R: usize = reassembly_arena(65_575);
-    const MB: usize = message_arena(65_575);
+    const MB: usize = message_arena(65_575, 4);
     with_a_large_stack(|| {
         let (data, packets) = reply4::<R, MB>(1500, 65_507, 1480);
         assert!(!packets.is_empty(), "no reply");
@@ -278,7 +278,7 @@ fn the_longest_ipv4_echo_is_answered_whole() {
 #[test]
 fn the_longest_ipv6_echo_is_answered_whole() {
     const R: usize = reassembly_arena(65_575);
-    const MB: usize = message_arena(65_575);
+    const MB: usize = message_arena(65_575, 4);
     with_a_large_stack(|| {
         answers_each::<R, MB>(1500, 65_575..=65_575);
         for (_, packets) in replies::<R, MB>(1500, 65_576..=65_576) {

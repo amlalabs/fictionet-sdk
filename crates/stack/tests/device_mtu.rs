@@ -11,11 +11,11 @@ use fictionet_layer_tcp::{Conn, EARLY_RUNS, NO_RESET, Owed, RESETS, Run, Tcp, ru
 use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, MIN_RECEIVE_BUFFER, Meta, Udp};
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
-use fictionet_stack::reassembly_arena;
 use fictionet_stack::sockets::{
     Capacities, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
+use fictionet_stack::{message_arena, reassembly_arena};
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -36,7 +36,7 @@ const TEXT: usize = 20000;
 type Interface = InterfaceOf<
     fictionet_layer_link::OwnedLink<Global>,
     { reassembly_arena(LARGE) },
-    { LARGE * fictionet_layer_ip::QUEUE },
+    { message_arena(LARGE, 4) },
 >;
 type Sockets = SocketSet<Streams, Datagrams>;
 

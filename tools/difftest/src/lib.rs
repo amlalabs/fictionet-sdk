@@ -91,7 +91,7 @@ pub mod ours {
         net::memory::OwnedUdp<true>,
         net::memory::OwnedLink,
         { net::memory::reassembly_arena(9000) },
-        { net::memory::message_arena(9000) },
+        { net::memory::message_arena(9000, 16) },
     >;
 
     const NAME: &str = "fictionet";

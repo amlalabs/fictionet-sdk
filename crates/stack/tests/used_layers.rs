@@ -294,7 +294,7 @@ impl Device for Wire {
 type Iface = InterfaceOf<
     fictionet_layer_link::OwnedLink<Global>,
     { fictionet_stack::reassembly_arena(1500) },
-    { fictionet_stack::message_arena(1500) },
+    { fictionet_stack::message_arena(1500, 16) },
 >;
 
 fn iface(wire: &mut Wire) -> Iface {

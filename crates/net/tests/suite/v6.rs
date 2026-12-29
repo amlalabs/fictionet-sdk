@@ -22,8 +22,13 @@ use fictionet_net::{
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.
 use fictionet_core::{Address, Cidr, Endpoint};
-type V6Net =
-    Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(9000) }, { message_arena(9000) }>;
+type V6Net = Net<
+    OwnedTcp,
+    OwnedUdp<false>,
+    OwnedLink,
+    { reassembly_arena(9000) },
+    { message_arena(9000, 4) },
+>;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;

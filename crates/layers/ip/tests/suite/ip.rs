@@ -674,14 +674,14 @@ fn the_fragments_of_a_reply_are_refused_one_at_a_time() {
         address: ME,
         prefix: 24,
     }));
-    let p = v4(1, YOU, ME, &echo_request(&[7; 1000]));
+    let p = v4(1, YOU, ME, &echo_request(&[7; 1432]));
     assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
     let mut refused = 0;
     while l.prepare(0).is_some() {
         l.unsent(0, SendRefusal::NoRoute);
         refused += 1;
     }
-    assert_eq!(refused, 1008 / 48);
+    assert_eq!(refused, 1440 / 48);
     assert!(refused > l.reasm.count + l.host.icmp.count + 1);
 }
 

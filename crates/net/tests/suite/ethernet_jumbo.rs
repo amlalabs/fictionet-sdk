@@ -11,7 +11,7 @@ use fictionet_net::{Net, UdpSocket};
 /// A network whose interface is configured for a 9000-octet link.
 use fictionet_core::{Address, Cidr, Endpoint};
 type JumboNet =
-    Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(MTU) }, { message_arena(MTU) }>;
+    Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(MTU) }, { message_arena(MTU, 4) }>;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;

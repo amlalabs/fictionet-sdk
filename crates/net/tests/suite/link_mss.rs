@@ -19,7 +19,7 @@ type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, Own
 
 /// The arenas of an interface configured for a 9000-octet link.
 const JR: usize = reassembly_arena(9000);
-const JM: usize = message_arena(9000);
+const JM: usize = message_arena(9000, 4);
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};

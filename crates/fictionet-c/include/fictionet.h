@@ -195,14 +195,21 @@ typedef struct {
     void (*free)(void *user, void *block, size_t size, size_t align);
 } fnet_allocator_t;
 
-/* A network on the size octets at memory, writing it in *net. */
+/* A network on the size octets at memory, writing it in *net.
+ *
+ * Every network keeps up to 16 ICMP messages, such as answers to pings,
+ * until they can be sent. Their room is 24,320 octets of the memory, and a
+ * program in C cannot choose fewer. The call needs 330,000 to 460,000 octets
+ * of stack in a release build, depending on the compiler's flags: give the
+ * thread that makes it as much. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
                     int64_t now_us, fnet_net_t **net);
 
 /* A network on memory from *allocator, writing it in *net. Every block is
  * asked for in this call: FNET_ERR_ALLOCATION when one is refused, and then
- * the others have gone back. FNET_ERR_ARGUMENT when a function is missing. */
+ * the others have gone back. FNET_ERR_ARGUMENT when a function is missing.
+ * Needs as much stack as fnet_new. */
 fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *config,
                        const fnet_limits_t *limits, const fnet_device_t *device,
                        int64_t now_us, fnet_net_t **net);
