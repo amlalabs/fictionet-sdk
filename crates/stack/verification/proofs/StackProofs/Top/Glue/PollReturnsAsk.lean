@@ -66,7 +66,6 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
   | tcpStatus (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | tcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-  | tcpReadable (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (max : Usize)
   | tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
   | addUdp
@@ -227,9 +226,6 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .tcpOptions handle _ =>
     ∃ (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle),
       sockets.tcp.TcpSockets.options p.tcp before.sockets.tcp handle = ok answer
-  | .tcpReadable handle _ =>
-    ∃ (answer : core.result.Result (Slice U8) sockets.tcp.RecvError), sockets.tcp_data.TcpSockets.readable
-      p.tcp before.sockets.tcp handle = ok answer
   | .tcpPeek handle _ max =>
     ∃ (answer : core.result.Result (Slice U8) sockets.tcp.RecvError), sockets.tcp_data.TcpSockets.peek p.tcp
       before.sockets.tcp handle max = ok answer

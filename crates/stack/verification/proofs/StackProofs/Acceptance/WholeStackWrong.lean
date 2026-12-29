@@ -9,6 +9,8 @@ Each is the stack that runs, but for the answers named here.
 * `refusesEvery`: every call that can be refused is.
 * `refusesGroups`: every group is refused, though the host is in none.
 * `readsZeros`: on an open connection, a read gives as many zeros as the caller has room for.
+* `readsNone`: a read that has room for octets answers that it read none, and not that it would wait.
+* `tookNone`: a send of octets answers that it took none, and not that it would wait.
 * `tookEverything`: a send answers that it took all the octets, whatever happened: here, after the
   program aborted the connection.
 * `queuedEvery`: UDP answers `Ok` for every datagram: here, for one to port 0 on a bound socket.
@@ -70,6 +72,14 @@ def refusesEvery : ProgramCall → ProgramCall
 
 def readsZeros : ProgramCall → ProgramCall
   | .tcpTaken h most _ => .tcpTaken h most (.Ok (List.replicate most 0#u8))
+  | call => call
+
+def readsNone : ProgramCall → ProgramCall
+  | .tcpTaken h most _ => .tcpTaken h most (.Ok [])
+  | call => call
+
+def tookNone : ProgramCall → ProgramCall
+  | .tcpSend h data _ => .tcpSend h data (.Ok 0#usize)
   | call => call
 
 def tookEverything : ProgramCall → ProgramCall
@@ -155,6 +165,42 @@ theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : e
   · cases has
   · cases has
   · simp at many; scalar_tac
+
+section Count
+
+variable {o : Offsets} {s : Settings} {r : Records} {step : Step} {calls : List UserCall} {g g' : Program} {h : sockets.TcpHandle}
+
+/-- Whatever has come, a read with room does not answer that it read none. -/
+theorem read_none {most : Nat} (room : most ≠ 0) : ¬ TellsTcp o s r step calls g g' (.tcpTaken h most (.Ok [])) :=
+  fun ⟨_, _, _, _, _, empty, _⟩ => room (empty rfl).1
+
+/-- Whatever the buffer holds, a full one included, a send of octets does not answer that it took none. -/
+theorem took_none {data : List U8} (some_ : data ≠ []) : ¬ TellsTcp o s r step calls g g' (.tcpSend h data (.Ok 0#usize)) :=
+  fun ⟨_, _, _, count, _⟩ =>
+    count.elim (fun all => some_ (List.length_eq_zero_iff.mp all.symm)) fun part => absurd part.1 (by simp)
+
+/-- While nothing has come, a read without room answers that it would wait, like every other read. -/
+theorem waits_without_room {nm : fictionet_interface_streams.tcp.TcpName} (named : g.nm h = some nm) (none_ : NoneYet o s r g h nm) :
+    TellsTcp o s r step [] g g (.tcpTaken h 0 (.Err .WouldBlock)) :=
+  ⟨by simp [Refusals], rfl, .none_ nm named none_⟩
+
+end Count
+
+theorem readsNone_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (saying readsNone) := by
+  intro meets
+  obtain ⟨_, _, start, run, _⟩ := loopback_run sources ports ipv4Ids
+  obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start (.nil _) (.tcpRecvSlice run.server run.mintedServer hello) trivial
+  obtain ⟨_, _, _, _, _, _, _, tcp, _⟩ := first_call meets start (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) rfl
+  exact read_none (by decide) tcp
+
+theorem tookNone_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
+    ¬ MeetsRfc (saying tookNone) := by
+  intro meets
+  obtain ⟨_, _, start, run, _⟩ := loopback_run sources ports ipv4Ids
+  obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) (.tcpSendSlice run.server run.mintedServer hello) trivial
+  obtain ⟨_, _, _, _, _, _, _, tcp, _⟩ := first_call meets start (.tcpSendSlice run.server run.mintedServer hello answer next ran) rfl
+  exact took_none (by decide) tcp
 
 theorem hello_fits : hello.val.length ≤ Usize.max := by scalar_tac
 
@@ -447,6 +493,9 @@ end StackAccept
 
 #print axioms StackAccept.refusesEvery_refuted
 #print axioms StackAccept.readsZeros_refuted
+#print axioms StackAccept.waits_without_room
+#print axioms StackAccept.readsNone_refuted
+#print axioms StackAccept.tookNone_refuted
 #print axioms StackAccept.tookEverything_refuted
 #print axioms StackAccept.queuedEvery_refuted
 #print axioms StackAccept.closesEvery_refuted

@@ -144,7 +144,8 @@ theorem tcpSockets_send_slice_over (law : SliceLawful EntriesRef EntriesMut) {lo
       · simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
         exact ended rfl
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ended rfl
+      · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+        split at ran <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ended rfl)
     | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ended rfl
 
 end StackGlue.Poll

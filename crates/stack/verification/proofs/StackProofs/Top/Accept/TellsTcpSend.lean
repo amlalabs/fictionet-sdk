@@ -27,7 +27,8 @@ variable {p : PublicProfile} {before : p.State} {m m' : PublicModel p} {n : Nat}
 
 local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- `send_slice` took octets: all, or as many as filled the buffer. The host made one SEND of them, or none for none. -/
+/-- `send_slice` took octets: all, or some, as many as filled the buffer. The host made one SEND of them, or none for
+none. -/
 private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {count at_ : Usize}
     {next : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
@@ -35,6 +36,7 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
     (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data =
       ok (.Ok count, next.host))
     (named : tcpWriteCalls TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data = ok calls)
+    (some_ : count = 0#usize → data.val = [])
     (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (holds' : HoldsSettings s m')
     (step : Step) :
     ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
@@ -51,13 +53,31 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
     refine ⟨_, g_over_none_of_not_ended stands.program has going, fits, rfl, ?_, nm, has, ?_⟩
     · by_cases all : count.val = data.length
       · exact .inl all
-      · exact .inr ⟨nm, has, connectionNow_of_log
+      · refine .inr ⟨Nat.pos_of_ne_zero fun zero => all ?_, nm, has, connectionNow_of_log
           (full (tcpRel_of_reached reached' records' holds') (Nat.lt_of_le_of_ne fits all))⟩
+        rw [zero, Slice.length, some_ (UScalar.eq_of_val_eq zero)]; rfl
     · split
       next zero => exact ⟨[], rfl, by simp [zero]⟩
       next =>
         exact ⟨[data.val.take count.val], congrArg (fun octets => [UserCall.sent nm octets]) (Slice.from_val _ _),
           by simp⟩
+
+/-- `send_slice` took none of the octets: the buffer is full. -/
+private theorem tellsTcp_sendSlice_full (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {at_ : Usize} {next : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ data =
+      ok (.Ok 0#usize, next.host)) (given : data.val ≠ [])
+    (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r) (holds' : HoldsSettings s m')
+    (step : Step) :
+    ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpSend handle data.val (.Err .WouldBlock)) := by
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+  have wrote' := TcpTop.write_send_at_any_mtu wrote s.mtu
+  rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
+  · exact (TcpTop.write_send_at_unnamed rel unnamed wrote').elim
+  · obtain ⟨-, -, full⟩ := TcpTop.write_send_at_ok_log rel owns wrote'
+    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .full ⟨nm, has, connectionNow_of_log
+      (full (tcpRel_of_reached reached' records' holds') (List.length_pos_iff.mpr given))⟩ rfl⟩
 
 /-- `send_slice` took nothing: the connection takes no data, or its sequence numbers are used up. -/
 private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n before m g r)
@@ -89,8 +109,11 @@ theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
-  | taken row wrote named =>
-    exact tellsTcp_sendSlice_taken stands minted row wrote named reached records (stands.holds.same rfl) step
+  | full row wrote given =>
+    rw [Records.and_silent _ silent rfl] at records ⊢
+    exact tellsTcp_sendSlice_full stands minted row wrote given reached records (stands.holds.same rfl) step
+  | taken row wrote named some_ =>
+    exact tellsTcp_sendSlice_taken stands minted row wrote named some_ reached records (stands.holds.same rfl) step
   | refused row wrote =>
     rw [Records.and_silent _ silent rfl]
     exact tellsTcp_sendSlice_refused stands minted row wrote step

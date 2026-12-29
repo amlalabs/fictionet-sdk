@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanConsume
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
@@ -38,7 +37,13 @@ inductive TcpSendSliceCase (ts : TcpSocks) (h : sockets.TcpHandle) (data : Slice
   | taken {at_ count : Usize} {ts' : TcpSocks} {calls : List (TcpSettleCall × TcpSettleAnswer)}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (wrote : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Ok count, ts'.host))
-      (named : tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls) : TcpSendSliceCase ts h data (.Ok count) ts' calls
+      (named : tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls)
+      (some_ : count = 0#usize → data.val = []) : TcpSendSliceCase ts h data (.Ok count) ts' calls
+  /-- Octets were given and none fits. -/
+  | full {at_ : Usize} {ts' : TcpSocks}
+      (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+      (wrote : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Ok 0#usize, ts'.host))
+      (some_ : data.val ≠ []) : TcpSendSliceCase ts h data (.Err .WouldBlock) ts' []
   | refused {at_ : Usize} {why : TcpError} {ts' : TcpSocks}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
       (wrote : stream.Tcp.write_send_at TcpMem ts.host ts.now at_ data = ok (.Err why, ts'.host)) :
@@ -87,36 +92,55 @@ theorem tcp_send_slice_cases {data : Slice U8} {answer : core.result.Result Usiz
       exact ⟨[], made.trans (by simp only [tcpWriteCalls, wrote, read, Std.bind_ok]), .refused row wrote⟩
     | Ok count =>
       dsimp only at run
-      obtain ⟨rfl, rfl⟩ : answer = .Ok count ∧ ts'.host = t := by
-        split at run
-        · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨rfl, by simpa using tcp_mark_input_host mark⟩
-        · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨rfl, rfl⟩
-      obtain ⟨calls, named⟩ : ∃ calls, tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls := by
-        cases there with
-        | none => exact ⟨[], by simp only [tcpWriteCalls, wrote, read, Std.bind_ok, ite_self]⟩
-        | some row => exact ⟨_, tcpWriteCalls_taken wrote read⟩
-      exact ⟨calls, made.trans named, .taken row wrote named⟩
+      by_cases none_ : count = 0#usize
+      · subst none_
+        have quiet : tcpWriteCalls TcpMem ts.host ts.now at_ data = ok [] := by
+          simp only [tcpWriteCalls, wrote, read, Std.bind_ok, ↓reduceIte]
+        rw [ite_eq_right (show ¬ 0#usize > 0#usize by decide)] at run
+        simp only [core.slice.Slice.is_empty, Std.bind_ok] at run
+        split at run <;> rename_i empty <;> obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        · exact ⟨[], made.trans quiet, .taken row wrote quiet fun _ =>
+            List.eq_nil_of_length_eq_zero (of_decide_eq_true empty)⟩
+        · exact ⟨[], made.trans quiet, .full row wrote fun nil => empty (decide_eq_true (congrArg List.length nil))⟩
+      · rw [ite_eq_left (show count > 0#usize from UScalar.lt_equiv _ _ |>.mpr
+          (Nat.pos_of_ne_zero fun zero => none_ (UScalar.eq_of_val_eq zero)))] at run
+        obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        rw [← show marked.host = t by simpa using tcp_mark_input_host mark] at wrote
+        obtain ⟨calls, named⟩ : ∃ calls, tcpWriteCalls TcpMem ts.host ts.now at_ data = ok calls := by
+          cases there with
+          | none => exact ⟨[], by simp only [tcpWriteCalls, wrote, read, Std.bind_ok, ite_self]⟩
+          | some row => exact ⟨_, tcpWriteCalls_taken wrote read⟩
+        exact ⟨calls, made.trans named, .taken row wrote named (absurd · none_)⟩
 
 /-! ## `recv_slice` -/
+
+/-- `recv_name` has one refusal. -/
+theorem tcp_recv_name_refused {at_ : Usize} {e : sockets.tcp.RecvError}
+    (run : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Err e)) : e = .InvalidState := by
+  unfold sockets.tcp_data.TcpSockets.recv_name at run
+  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
+  cases found <;> cases Library.ok_inj run
+  rfl
 
 variable (tcp) in
 inductive TcpRecvSliceCase (ts : TcpSocks) (h : sockets.TcpHandle) (out : Slice U8) :
     core.result.Result Usize sockets.tcp.RecvError → Slice U8 → List (TcpSettleCall × TcpSettleAnswer) → Prop
   | unknown (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
       TcpRecvSliceCase ts h out (.Err .InvalidHandle) out []
-  /-- Nothing is ready, and more may come. -/
-  | waits {at_ : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (ready : stream.Tcp.row_ready TcpMem ts.host at_ = ok false)
-      (may : stream.Tcp.row_may_recv TcpMem ts.host at_ = ok true) : TcpRecvSliceCase ts h out (.Ok 0#usize) out []
-  | listens {at_ : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (listens : sockets.tcp_data.TcpSockets.listens tcp ts at_ = ok true) :
+  /-- The entry opened no connection. -/
+  | unnamed {at_ : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+      (held : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Err .InvalidState)) :
       TcpRecvSliceCase ts h out (.Err .InvalidState) out []
+  | empty {at_ : Usize} {nm : TcpName} {e : sockets.tcp.RecvError}
+      (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+      (ready : stream.Tcp.row_ready TcpMem ts.host at_ = ok false)
+      (held : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Ok nm))
+      (asked : sockets.tcp_data.TcpSockets.recv_empty tcp ts nm = ok e) : TcpRecvSliceCase ts h out (.Err e) out []
   | given {at_ count : Usize} {owes : Bool} {host : Tcp TM B G C O} {written : Slice U8}
       {calls : List (TcpSettleCall × TcpSettleAnswer)}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+      (ready : stream.Tcp.row_ready TcpMem ts.host at_ = ok true)
       (read : stream.Tcp.read_recv_at TcpMem ts.host ts.now at_ out = ok (.Ok (count, owes), host, written))
       (named : tcpReadIntoCalls tcp laws ts at_ out = ok calls) : TcpRecvSliceCase ts h out (.Ok count) written calls
   | refused {at_ : Usize} {why : TcpError} {e : sockets.tcp.RecvError} {host : Tcp TM B G C O} {written : Slice U8}
@@ -149,11 +173,14 @@ theorem tcp_recv_slice_cases {out written : Slice U8} {answer : core.result.Resu
     obtain ⟨-, rfl⟩ := Prod.mk.inj rest
     exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok], .unknown row⟩
   | Ok at_ =>
-    have asked (into : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-        ∃ calls, tcpReadIntoCalls tcp laws ts at_ out = ok calls ∧
-          TcpRecvSliceCase tcp laws ts h out answer written calls := by
-      obtain ⟨said, host, read, -, gave⟩ := tcp_read_into_outcome into
+    dsimp only at run
+    obtain ⟨ready, has, run⟩ := Library.bind_ok_inv run
+    cases ready with
+    | true =>
+      obtain ⟨said, host, read, -, gave⟩ := tcp_read_into_outcome run
       obtain ⟨there, _, held, _⟩ := laws.rows.1 ts.host.rows at_
+      have made : tcpRecvSliceCalls tcp laws ts h out = tcpReadIntoCalls tcp laws ts at_ out := by
+        simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, ↓reduceIte]
       cases said with
       | Ok given =>
         obtain ⟨count, owes⟩ := given
@@ -162,47 +189,29 @@ theorem tcp_recv_slice_cases {out written : Slice U8} {answer : core.result.Resu
           cases there with
           | none => exact ⟨[], by simp only [tcpReadIntoCalls, read, held, Std.bind_ok, ite_self]⟩
           | some row => exact ⟨_, tcpReadIntoCalls_given laws read held⟩
-        exact ⟨calls, named, .given row read named⟩
+        exact ⟨calls, made.trans named, .given row has read named⟩
       | Err why =>
-        unfold sockets.tcp_data.TcpSockets.read_into at into
-        simp only [read, Std.bind_ok, Std.uncurry_apply_pair] at into
-        obtain ⟨e, mapped, into⟩ := Library.bind_ok_inv into
-        obtain ⟨rfl, -⟩ := Library.ok_pair_inj into
-        exact ⟨[], by simp only [tcpReadIntoCalls, read, held, Std.bind_ok], .refused row read mapped⟩
-    dsimp only at run
-    obtain ⟨ready, has, run⟩ := Library.bind_ok_inv run
-    cases ready with
-    | true =>
-      obtain ⟨calls, named, case_⟩ := asked run
-      exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, ↓reduceIte, named], case_⟩
+        simp only [↓reduceIte, sockets.tcp_data.TcpSockets.read_into, read, Std.bind_ok, Std.uncurry_apply_pair] at run
+        obtain ⟨e, mapped, run⟩ := Library.bind_ok_inv run
+        obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
+        exact ⟨[], made.trans (by simp only [tcpReadIntoCalls, read, held, Std.bind_ok]), .refused row read mapped⟩
     | false =>
+      refine ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, Bool.false_eq_true, ↓reduceIte], ?_⟩
       simp only [Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨more, may, run⟩ := Library.bind_ok_inv run
-      cases more with
-      | true =>
-        simp only [↓reduceIte] at run
-        obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
-        obtain ⟨-, rfl⟩ := Prod.mk.inj rest
-        exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, Bool.false_eq_true, ↓reduceIte, may],
-          .waits row has may⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at run
-        rcases tcp_recv_none_cases run with ⟨listens, rfl, -, rfl⟩ | ⟨silent, into⟩
-        · exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, Bool.false_eq_true, ↓reduceIte, may,
-            listens], .listens row listens⟩
-        · obtain ⟨calls, named, case_⟩ := asked into
-          exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, Bool.false_eq_true, ↓reduceIte, may,
-            silent, named], case_⟩
+      obtain ⟨looked, held, run⟩ := Library.bind_ok_inv run
+      cases looked with
+      | Err e =>
+        obtain rfl := tcp_recv_name_refused held
+        simp only [Library.result_branch_err, Library.result_residual_same, Std.bind_ok] at run
+        cases Library.ok_inj run
+        exact .unnamed row held
+      | Ok nm =>
+        simp only [Library.result_branch_ok, Std.bind_ok] at run
+        obtain ⟨e, asked, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        exact .empty row has held asked
 
 /-! ## `consume` -/
-
-/-- `recv_name` has one refusal. -/
-theorem tcp_recv_name_refused {at_ : Usize} {e : sockets.tcp.RecvError}
-    (run : sockets.tcp_data.TcpSockets.recv_name tcp ts at_ = ok (.Err e)) : e = .InvalidState := by
-  unfold sockets.tcp_data.TcpSockets.recv_name at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found <;> cases Library.ok_inj run
-  rfl
 
 variable (tcp) in
 inductive TcpConsumeCase (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize) :

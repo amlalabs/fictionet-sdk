@@ -64,29 +64,17 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
     congrArg (·.now) frame⟩
 
 theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
-    {entry : sockets.TcpEntry} {row : conn.Conn B G} {back : Option (conn.Conn B G) → C} (out : Slice U8)
-    (at_ : TcpLiveAt tcp table handle slot entry row)
-    (place : layer.Rows.row_mut TcpRows table.host.rows slot = ok (some row, back))
-    (same : back (some row) = table.host.rows) (closed : row.incarnation.state = .Closed)
-    (finished : row.incarnation.recv.fin = true) (zero : row.recv_buffer.len = 0#usize) :
+    {entry : sockets.TcpEntry} {row : conn.Conn B G} (out : Slice U8) (at_ : TcpLiveAt tcp table handle slot entry row)
+    (closed : row.incarnation.state = .Closed) (finished : row.incarnation.recv.fin = true)
+    (zero : row.recv_buffer.len = 0#usize) :
     sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Err .Finished, table, out) := by
-  have native : stream.Tcp.read_recv_at tcp.fictionet_layer_tcpmemoryMemoryInst table.host table.now slot out =
-      ok (.Err .ConnectionClosing, table.host, out) := by
-    rw [TcpTop.read_recv_at_nothing place at_.owned zero, TcpTop.readEnd_of_fin finished]
-    simp [same]
-  have ready : stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
-    rw [tcp_row_ready_eq at_.rowAt, zero]; rfl
-  have may : stream.Tcp.row_may_recv tcp.fictionet_layer_tcpmemoryMemoryInst table.host slot = ok false := by
-    rw [TcpTop.row_may_recv_some at_.rowAt, closed, zero]
-    rfl
-  unfold sockets.tcp_data.TcpSockets.recv_slice
-  rw [at_.selected, Std.bind_ok]
-  dsimp only
-  rw [ready, Std.bind_ok, may, Std.bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [tcp_recv_none_eq out (tcp_listens_false at_.rowAt (by rw [closed]; nofun))]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  exact StackEffect.tcpSockets_read_into_effect.mpr (.refused native rfl)
+  obtain ⟨_, read, why⟩ := at_.recv_slice_empty zero out
+  cases why with
+  | finished => exact read
+  | more going => exact (going (.inl finished)).elim
+  | notOpen going => exact (going (.inl finished)).elim
+  | listening listens => cases closed.symm.trans listens
+  | closed going => exact (going (.inl finished)).elim
 
 #print axioms tcpSockets_recv_slice_closed
 #print axioms tcpSockets_recv_slice_finished

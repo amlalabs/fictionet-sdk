@@ -19,7 +19,7 @@ names what the native code of the call did.
 STATED SO FAR: the calls whose native code calls no layer and takes no device (`layerFree`): the reads,
 the peeks, the two wake reads, `addTcp`, `setRoutes`, `setUdpOptions` and the three
 `takeâ€¦` calls. They saw nothing, and the model stays. Most of them call no function of a layer at
-all. The others read a layer through a function that returns no state (`tcpStatus`, `tcpReadable`,
+all. The others read a layer through a function that returns no state (`tcpStatus`,
 `tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekOptions`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
 `readReceiveLimit`, `readHardwareAddr`, `readReassemblyTimeout`, `readAnyIp`, `hasGroup4`, `hasGroup6`),
 or return an interface whose stack is the one before (`pollAt`, `pollDelay`). `tcpPeekSlice` also notes in the
@@ -83,7 +83,7 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after â†
   | .readIpAddrs .. | .readRoutes .. | .readHardwareAddr .. | .readMedium .. | .readReceiveLimit ..
   | .readReassemblyTimeout .. | .readAnyIp .. | .hasGroup4 .. | .hasGroup6 .. | .udpMaxSizes ..
   | .addTcp .. | .takeTcpIcmpError .. | .takeAbandoned ..
-  | .tcpStatus .. | .tcpOptions .. | .tcpReadable .. | .tcpPeek .. | .tcpPeekSlice ..
+  | .tcpStatus .. | .tcpOptions .. | .tcpPeek .. | .tcpPeekSlice ..
   | .setUdpOptions .. | .takeUdpError ..
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekOptions .. | .udpPeekSlice .. => true
   | _ => false

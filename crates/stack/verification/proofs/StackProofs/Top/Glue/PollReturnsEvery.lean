@@ -113,7 +113,6 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | tcpRecvSlice _ minted => exact reached.tcpRecvSlice_returns _ minted _
   | tcpConsume _ minted => exact reached.tcpConsume_returns _ minted _
   | tcpStatus _ minted => exact reached.tcpStatus_returns _ minted
-  | tcpReadable _ minted => exact reached.tcpReadable_returns _ minted
   | tcpPeek _ minted => exact reached.tcpPeek_returns _ minted _
   | tcpPeekSlice _ minted => exact reached.tcpPeekSlice_returns _ minted _
   | addUdp => exact reached.addUdp_returns

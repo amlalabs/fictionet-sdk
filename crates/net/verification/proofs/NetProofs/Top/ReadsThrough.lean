@@ -54,10 +54,6 @@ private theorem through_meets : ReadsThroughMeet nativeReads where
     simp only [stream_through (tcp_view_status_eq (sharedRef _) rfl), showing]
   tcpOptions _ n stream := by
     simp only [stream_through (tcp_view_options_eq (sharedRef _) rfl), showing]
-  fillBuf _ n stream := by
-    obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_fill_buf n stream
-    simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_fill_buf_eq,
-      showing]
   tcpPeek _ n stream max := by
     obtain ⟨view, back, lent, same, reads⟩ := tcp_mut_peek n stream max
     simp only [nativeReads, tcp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, tcp_peek_eq,

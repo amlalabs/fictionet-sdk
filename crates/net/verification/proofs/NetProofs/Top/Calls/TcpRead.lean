@@ -3,10 +3,9 @@ import StackProofs.Effect.SocketViewCalls
 
 /-! # The calls that read a stream are the stack's
 
-`fill_buf` is the stack's `readable`, `peek` its `peek`, `peek_slice` its
-`peek_slice`, `consume` its `consume`, `recv` its `recv_slice`, and `recv_with`
-a `readable` and, when the count `read` gave fits the run, a `consume`
-(otherwise `InvalidCount`). The octets the user sees or receives in `out` are
+`peek` is the stack's `peek`, `peek_slice` its `peek_slice`, `consume` its
+`consume`, `recv` its `recv_slice`, and `recv_with` a `peek` of the whole run
+and, when the count `read` gave fits it, a `consume` (otherwise `InvalidCount`). The octets the user sees or receives in `out` are
 the ones the stack lends or copies.
 
 Each theorem is about a view call composed by hand over `sharedRef` or `mutRef`
@@ -26,44 +25,12 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-! ## `fill_buf` -/
-
-/-- `net.tcp(stream).fill_buf()`. Composed by hand, as the user's line composes
-the two calls. `sharedRef` stands for the `&TcpSockets` that `Net::tcp` puts in
-`Tcp::table`, read through in `Tcp::fill_buf` (`self.table.readable(..)`,
-`crates/net/src/net/view.rs`). -/
-def tcpFillBuf {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
-    Result (core.result.Result (Slice U8) sockets.tcp.RecvError) := do
-  let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
-  fictionet_net.net.view.Tcp.fill_buf p.tcp (sharedRef _) view
-
-/-- It runs the stack's `readable` on the stream's row and nothing else. -/
-theorem tcp_fill_buf_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
-    tcpFillBuf n stream =
-      sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h := by
-  simp only [tcpFillBuf, net_tcp_eq, fictionet_net.net.view.Tcp.fill_buf, sharedRef, Std.bind_ok]
-
-/-- So it is one public `readable`, and the user gets the octets it lends. -/
-theorem tcp_fill_buf {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream}
-    {answer} (minted : stream.h.tag ≠ 0#u64) (ran : tcpFillBuf n stream = ok answer) :
-    ∃ below,
-      Leaves (before := stateOf n dev) (one (.tcpReadable stream.h minted answer below)) (stateOf n dev) := by
-  rw [tcp_fill_buf_eq] at ran
-  exact ⟨ran, rfl⟩
-
-/-- `net.tcp_mut(stream).fill_buf()` reads the same: the view it lends gives what
-`net.tcp(stream).fill_buf()` gives, and, given back, leaves the network as it was.
-`mutRef` stands for the `&mut TcpSockets` that `Net::tcp_mut` puts in `Tcp::table`. -/
-theorem tcp_mut_fill_buf {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) :
-    ∃ view back, fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream = ok (view, back) ∧ back view = n ∧
-      fictionet_net.net.view.Tcp.fill_buf p.tcp (mutRef _).derefInst view = tcpFillBuf n stream := by
-  refine ⟨_, _, net_tcp_mut_eq n stream, rfl, ?_⟩
-  simp only [tcpFillBuf, net_tcp_eq, mutRef, Std.bind_ok]
-
 /-! ## `peek` -/
 
-/-- `net.tcp(stream).peek(max)`, composed as `tcpFillBuf` is; `sharedRef` stands
-for the same reference, read through in `Tcp::peek` (`self.table.peek(..)`). -/
+/-- `net.tcp(stream).peek(max)`. Composed by hand, as the user's line composes
+the two calls. `sharedRef` stands for the `&TcpSockets` that `Net::tcp` puts in
+`Tcp::table`, read through in `Tcp::peek` (`self.table.peek(..)`,
+`crates/net/src/net/view.rs`). -/
 def tcpPeek {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (max : Usize) :
     Result (core.result.Result (Slice U8) sockets.tcp.RecvError) := do
   let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
@@ -148,14 +115,14 @@ def tcpRecvWith {p : PublicProfile} {F R : Type} (call : core.ops.function.FnOnc
   let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.recv_with p.tcp (mutRef _) call view read
   ok (answer, back view)
 
-/-- It runs the stack's `readable`; when that lends octets, `read` on them; when
+/-- It runs the stack's `peek` of the whole run; when that lends octets, `read` on them; when
 the count `read` gave is past the run, `InvalidCount` without calling `consume`,
 otherwise the stack's `consume` of that count. Nothing else. -/
 theorem tcp_recv_with_eq {p : PublicProfile} {F R : Type}
     (call : core.ops.function.FnOnce F (Slice U8) (Usize × R)) (n : NetOf p)
     (stream : fictionet_net.net.handles.TcpStream) (read : F) :
     tcpRecvWith call n stream read = (do
-      let ready ← sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h
+      let ready ← sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h core.num.Usize.MAX
       match ready with
       | .Err e => ok (.Err e, n)
       | .Ok octets => do
@@ -192,24 +159,24 @@ theorem tcp_recv_with_eq {p : PublicProfile} {F R : Type}
       cases given <;> simp [tookAnswer,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
-/-- So it is a public `readable`, and, when that lends octets, `read` on them: if
+/-- So it is a public `peek`, and, when that lends octets, `read` on them: if
 the count `read` gave is past the run, `InvalidCount` with no `consume` and the
 network unchanged; otherwise a public `consume` of that count, giving `read`'s
 result or the error of the call that was refused. -/
 theorem tcp_recv_with {p : PublicProfile} {F R : Type} {call : core.ops.function.FnOnce F (Slice U8) (Usize × R)}
     {n n' : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream} {read : F} {answer}
     (minted : stream.h.tag ≠ 0#u64) (ran : tcpRecvWith call n stream read = ok (answer, n')) :
-    ∃ ready, ∃ lent : sockets.tcp_data.TcpSockets.readable p.tcp n.sockets.tcp stream.h = ok ready, match ready with
+    ∃ ready, ∃ lent : sockets.tcp_data.TcpSockets.peek p.tcp n.sockets.tcp stream.h core.num.Usize.MAX = ok ready, match ready with
       | .Err e => answer = .Err e ∧
-        Leaves (before := stateOf n dev) (one (.tcpReadable stream.h minted (.Err e) lent)) (stateOf n' dev)
+        Leaves (before := stateOf n dev) (one (.tcpPeek stream.h minted core.num.Usize.MAX (.Err e) lent)) (stateOf n' dev)
       | .Ok octets => ∃ count result, call.call_once read octets = ok (count, result) ∧
         if count.val > octets.length then
           answer = .Err .InvalidCount ∧
-          Leaves (before := stateOf n dev) (one (.tcpReadable stream.h minted (.Ok octets) lent)) (stateOf n' dev)
+          Leaves (before := stateOf n dev) (one (.tcpPeek stream.h minted core.num.Usize.MAX (.Ok octets) lent)) (stateOf n' dev)
         else
           ∃ given next below, answer = tookAnswer result given ∧
             Leaves (before := stateOf n dev)
-              (.cons (.tcpReadable stream.h minted (.Ok octets) lent)
+              (.cons (.tcpPeek stream.h minted core.num.Usize.MAX (.Ok octets) lent)
                 (one (.tcpConsume stream.h minted count given next below))) (stateOf n' dev) := by
   rw [tcp_recv_with_eq] at ran
   obtain ⟨ready, lent, ran⟩ := Counted.bind_ok_inv ran

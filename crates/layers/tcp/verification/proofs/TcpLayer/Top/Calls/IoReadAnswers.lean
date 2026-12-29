@@ -297,29 +297,14 @@ theorem read_refusal_none_log (rel : TcpRel mem laws config key cookieKey device
             fun _ _ _ _ _ going _ peerFin _ _ _ => ⟨going, Option.not_isSome_iff_eq_none.mp (peerFin ▸ noFin)⟩⟩
     · cases noRefusal
 
-/-- On an owned row with nothing ready and `row_may_recv = true`, nothing is readable and the RFC
-log is live with no peer FIN yet. -/
-theorem row_may_recv_none_yet (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} (owns : RowOwnsName mem s nm)
-    (notReady : stream.Tcp.row_ready mem s nm.row = ok false)
-    (may : stream.Tcp.row_may_recv mem s nm.row = ok true) :
-    (∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧
-    StillGoing config key cookieKey deviceMtu l nm ∧
-    ConnectionLog config key cookieKey deviceMtu l nm fun c log =>
-      ended (proj (entries log)) = false ∧ peerFinSeq c.agreed (proj (entries log)) = none := by
+/-- A row says it has octets ready exactly when some are readable. -/
+theorem row_ready_readable (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {nm : TcpName} (owns : RowOwnsName mem s nm) {ready : Bool}
+    (told : stream.Tcp.row_ready mem s nm.row = ok ready) {first second : Slice U8}
+    (runs : stream.Tcp.readable mem s nm = ok (first, second)) : ready = true ↔ first.val ++ second.val ≠ [] := by
   obtain ⟨-, row, read, owned⟩ := owns
-  rw [row_ready_some read] at notReady
-  have nothing := of_decide_eq_false (Library.ok_inj notReady)
-  rw [row_may_recv_some read, decide_eq_false nothing, Bool.or_false] at may
-  have receives := Library.ok_inj may
-  have open_ : row.incarnation.state ≠ .Closed := fun closed => by rw [closed] at receives; cases receives
-  refine ⟨no_runs rel read owned (UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos nothing)),
-    open_row_going rel read owned.1 open_,
-    open_connectionLog rel read owned.1 open_ fun _ _ _ _ _ going state _ _ _ _ => ⟨going, ?_⟩⟩
-  unfold StateReads at state
-  refine Option.not_isSome_iff_eq_none.mp (Bool.eq_false_iff.mp ?_)
-  cases at_ : row.incarnation.state <;> rw [at_] at receives state <;>
-    first | exact state.2.2 | exact state.2.2.2 | cases receives
+  rw [row_ready_some read, ← (owned_runs rel read owned runs).2] at told
+  rw [← Library.ok_inj told, decide_eq_true_eq, List.length_pos_iff]
 
 /-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. The host it ran on
 may have another device MTU, which the call does not read. -/

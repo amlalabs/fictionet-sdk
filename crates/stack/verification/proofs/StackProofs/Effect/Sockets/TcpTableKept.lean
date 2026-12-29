@@ -30,7 +30,6 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_retry_ephemeral_loop
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
@@ -344,14 +343,6 @@ theorem read_into_leaves {x1 x2} (kept : TableKept tcp N s) :
     | true => exact .due (.of_touched kept.marks rfl) rfl
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine read_into_leaves ?_); table_same)
-
-/-- `recv_none`. -/
-theorem recv_none_leaves {x1 x2} (kept : TableKept tcp N s) :
-    Answers (sockets.tcp_data.TcpSockets.recv_none tcp s x1 x2) (fun r => TableKept tcp N r.2.1) := by
-  unfold sockets.tcp_data.TcpSockets.recv_none
-  table_run tcp N
-
-macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine recv_none_leaves ?_); table_same)
 
 /-- `recv_slice`. -/
 theorem recv_slice_leaves {x1 x2} (kept : TableKept tcp N s) :

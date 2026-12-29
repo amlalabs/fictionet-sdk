@@ -234,7 +234,7 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
     (fun es read => (tcp_send_slice_left p.storage.tcpEntries selected read ran).2) ?_ is
     (fun _ => (ite_eq_or_eq _ _ _).symm) (fun e named => ?_)
   · cases case_ with
-    | taken _ _ named => exact (tcpWriteCalls_one named).imp_right fun ⟨_, _, _, is⟩ => ⟨_, _, _, _, is⟩
+    | taken _ _ named _ => exact (tcpWriteCalls_one named).imp_right fun ⟨_, _, _, is⟩ => ⟨_, _, _, _, is⟩
     | _ => exact .inl rfl
   cases given : before.sockets.tcp.room_given with
   | true => simp
@@ -304,7 +304,7 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
     selected.selected epoch
   have one : calls = [] ∨ ∃ who count data answer, calls = [(.inl (.ReceiveRead who count, data), .inl answer)] := by
     cases case_ with
-    | given _ _ named => exact tcpReadIntoCalls_one named
+    | given _ _ _ named => exact tcpReadIntoCalls_one named
     | _ => exact .inl rfl
   cases answer with
   | Err _ => exact keeps 0 (left 0 nofun) one (.inl ⟨by cases case_ <;> rfl, told_.2.1, rfl⟩)
@@ -313,8 +313,7 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
     refine keeps _ (left _ fun _ said => ?_) one (.inr ⟨nm, _, has, receives, is, rfl⟩)
     cases said
     cases case_ with
-    | waits => exact Nat.zero_le _
-    | given row read => exact (stands.read_size minted row read).ge
+    | given row _ read => exact (stands.read_size minted row read).ge
 
 theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)

@@ -1,7 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
-import StackProofs.Top.Glue.PollTcpRecvNone
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_icmp_error
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
@@ -479,7 +478,10 @@ theorem send_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle data a
     | Err _ => cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩
     | Ok _ =>
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
+      split at run
+      · cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩
+      · pop run
+        split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
 
 /-- The count of shown octets is no setting. -/
 private theorem shown_moved (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usize}
@@ -504,24 +506,10 @@ theorem peek_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out wr
 
 theorem recv_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out out' answer}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp a handle out = ok (answer, b, out')) (start : I a) : I b := by
-  have into {slot : Usize} {answer}
-      (run : sockets.tcp_data.TcpSockets.read_into tcp a slot out = ok (answer, b, out')) : I b := by
-    obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
+  obtain ⟨_, _, read⟩ | rfl := StackEffect.tcpSockets_recv_slice_reads run
+  · obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp read).moved
     exact frame.same (frame.shown_moved moved start) (by cases owes <;> exact ⟨rfl, rfl, rfl⟩)
-  unfold sockets.tcp_data.TcpSockets.recv_slice at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact start
-  | Ok slot =>
-    pop run
-    split at run
-    · exact into run
-    · pop run
-      split at run
-      · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact start
-      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
-        · exact start
-        · exact into run
+  · exact start
 
 end TcpEntryFrame
 

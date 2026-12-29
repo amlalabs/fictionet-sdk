@@ -68,27 +68,6 @@ private theorem is_empty_eq (octets : Slice U8) :
   unfold core.slice.Slice.is_empty
   simp
 
-theorem PublicReached.tcpReadable_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
-    (minted : handle.tag ≠ 0#u64) : (PublicAsk.tcpReadable handle minted : PublicAsk p).Returns before := by
-  change ∃ answer, sockets.tcp_data.TcpSockets.readable p.tcp before.sockets.tcp handle = ok answer
-  unfold sockets.tcp_data.TcpSockets.readable
-  obtain ⟨found, read⟩ := tcp_row_of_returns before.sockets.tcp handle
-  simp only [read, Std.bind_ok]
-  cases found with
-  | Err _ => answered
-  | Ok slot =>
-    obtain ⟨said, named⟩ := tcp_recv_name_returns before.sockets.tcp slot
-    simp only [named, Std.bind_ok]
-    cases said with
-    | Err _ => answered
-    | Ok nm =>
-      obtain ⟨first, second, runs⟩ := reached.tcpLive.readable nm
-      obtain ⟨ended, ends⟩ := tcp_recv_empty_returns before.sockets.tcp nm
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, runs, uncurry_apply_pair, is_empty_eq, ends]
-      split
-      · cases ended <;> answered
-      · exact ⟨_, rfl⟩
-
 theorem PublicReached.tcpPeek_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (max : Usize) :
     (PublicAsk.tcpPeek handle minted max : PublicAsk p).Returns before := by
@@ -108,7 +87,7 @@ theorem PublicReached.tcpPeek_returns (reached : PublicReached p before m) (hand
       obtain ⟨ended, ends⟩ := tcp_recv_empty_returns before.sockets.tcp nm
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, runs, uncurry_apply_pair, is_empty_eq, ends]
       split
-      · cases ended <;> answered
+      · exact ⟨_, rfl⟩
       · split
         · rename_i less
           have less : max.val < (Slice.len first).val := less
@@ -146,7 +125,6 @@ theorem PublicReached.tcpPeekSlice_returns (reached : PublicReached p before m) 
         exact ⟨_, _, _, run⟩
 
 #print axioms PublicReached.tcpStatus_returns
-#print axioms PublicReached.tcpReadable_returns
 #print axioms PublicReached.tcpPeek_returns
 #print axioms PublicReached.tcpPeekSlice_returns
 

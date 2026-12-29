@@ -17,11 +17,6 @@ variable {TM TE B G C O : Type} (tcp : sockets.TcpMemory TM TE B G C O)
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- The answer of `peek_slice` where no octet is ready. -/
-def tcpNoneShown : core.result.Result Unit sockets.tcp.RecvError → core.result.Result Usize sockets.tcp.RecvError
-  | .Ok _ => .Ok 0#usize
-  | .Err error => .Err error
-
 /-- What `peek_slice` into `out` answers, the table after it and what `out` holds then. -/
 inductive TcpPeekSliceRun (table : TcpSocks) (handle : sockets.TcpHandle) (out : Slice U8) :
     core.result.Result Usize sockets.tcp.RecvError → TcpSocks → Slice U8 → Prop
@@ -32,12 +27,12 @@ inductive TcpPeekSliceRun (table : TcpSocks) (handle : sockets.TcpHandle) (out :
       (named : sockets.tcp_data.TcpSockets.recv_name tcp table slot = ok (.Err error)) :
       TcpPeekSliceRun table handle out (.Err error) table out
   | noneReady {slot : Usize} {nm : fictionet_interface_streams.tcp.TcpName} {first second : Slice U8}
-      {said : core.result.Result Unit sockets.tcp.RecvError}
+      {error : sockets.tcp.RecvError}
       (row : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
       (named : sockets.tcp_data.TcpSockets.recv_name tcp table slot = ok (.Ok nm))
       (runs : stream.Tcp.readable TcpMem table.host nm = ok (first, second)) (none_ : first.length = 0)
-      (ended : sockets.tcp_data.TcpSockets.recv_empty tcp table nm = ok said) :
-      TcpPeekSliceRun table handle out (tcpNoneShown said) table out
+      (ended : sockets.tcp_data.TcpSockets.recv_empty tcp table nm = ok error) :
+      TcpPeekSliceRun table handle out (.Err error) table out
   | copied {slot shown count : Usize} {nm : fictionet_interface_streams.tcp.TcpName} {first second written : Slice U8}
       {after : TcpSocks}
       (row : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot))
@@ -79,10 +74,7 @@ theorem tcpSockets_peek_slice_effect {table after : TcpSocks} {handle : sockets.
         simp only [uncurry_apply_pair, is_empty_eq, Std.bind_ok, decide_eq_true_eq] at run
         split at run
         · rename_i none_
-          obtain ⟨said, ended, run⟩ := Library.bind_ok_inv run
-          have run : ok (tcpNoneShown said, table, out) = ok (answer, after, written) := by
-            cases said <;> simpa [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from, tcpNoneShown] using run
+          obtain ⟨_, ended, run⟩ := Library.bind_ok_inv run
           cases Library.ok_inj run
           exact .noneReady row named runs none_ ended
         · rename_i some_
@@ -106,10 +98,9 @@ theorem tcpSockets_peek_slice_effect {table after : TcpSocks} {handle : sockets.
     | noConnection row named =>
       simp [row, named, core.result.Result.Insts.CoreOpsTry.branch,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
-    | @noneReady _ _ _ _ said row named runs none_ ended =>
+    | noneReady row named runs none_ ended =>
       simp only [row, named, runs, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair,
         is_empty_eq, none_, decide_true, ↓reduceIte, ended]
-      cases said <;> simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from, tcpNoneShown]
     | @copied _ shown count _ _ _ _ _ row named runs some_ copy showed raised =>
       simp only [row, named, runs, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair,
         is_empty_eq, some_, decide_false, Bool.false_eq_true, ↓reduceIte, copy, showed]

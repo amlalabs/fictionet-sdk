@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 import StackProofs.Effect.Sockets.Close
-import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Effect.Sockets.TcpReadInto
@@ -271,7 +270,10 @@ theorem tcp_send_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {
     | Err _ => cases (Library.ok_pair_inj run).2; exact .same rfl rfl
     | Ok count =>
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Library.ok_pair_inj run).2; exact .same rfl rfl)
+      split at run
+      · cases (Library.ok_pair_inj run).2; exact .same rfl rfl
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        split at run <;> (cases (Library.ok_pair_inj run).2; exact .same rfl rfl)
 
 private theorem shown_kept {ts after : TcpSocks} {slot : Usize} (moved : StackEffect.TcpShownMoved tcp slot ts after) :
     TcpTableKept tcp ts after := by
@@ -307,25 +309,10 @@ theorem tcp_peek_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {
 theorem tcp_recv_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts handle out = ok (answer, after, out')) :
     TcpCallKept tcp handle ts after := by
-  have into {slot : Usize} {answer} (run : sockets.tcp_data.TcpSockets.read_into tcp ts slot out = ok (answer, after, out')) :
-      TcpTableKept tcp ts after := by
-    obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
-    exact (shown_kept tcpEntries moved).trans (.same (by cases owes <;> rfl) (by cases owes <;> rfl))
-  unfold sockets.tcp_data.TcpSockets.recv_slice at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact ⟨fun _ => rfl, .refl ts⟩
-  | Ok slot =>
-    refine ⟨fun refused => (by rw [row] at refused; cases Library.ok_inj refused), ?_⟩
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · exact into run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .refl _
-      · rcases tcp_recv_none_cases run with ⟨_, _, rfl, _⟩ | ⟨_, run⟩
-        · exact .refl _
-        · exact into run
+  obtain ⟨_, row, read⟩ | rfl := StackEffect.tcpSockets_recv_slice_reads run
+  · obtain ⟨_, _, _, owes, _, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp read).moved
+    exact ⟨named_not_refused row, (shown_kept tcpEntries moved).trans (.same (by cases owes <;> rfl) (by cases owes <;> rfl))⟩
+  · exact ⟨fun _ => rfl, .refl _⟩
 
 private theorem finish_open_kept {a b : TcpSocks} {slot : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
     {endpoint : sockets.ListenEndpoint} (run : sockets.tcp.TcpSockets.finish_open tcp a slot nm endpoint = ok b) :

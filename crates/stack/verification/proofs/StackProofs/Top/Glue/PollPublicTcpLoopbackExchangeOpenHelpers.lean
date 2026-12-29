@@ -1,6 +1,4 @@
-import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollTcpRowReads
-import StackProofs.Top.Glue.PollTcpRecvNone
 import TcpLayer.Top.Calls.Reads
 import TcpLayer.Top.DeviceMtu.Write
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
@@ -12,8 +10,7 @@ import TcpLayer.Effect.Conn.ApplySetting
 
 Provides the `192.0.2.1` address helpers, public `ownedTcpListen` and
 `ownedTcpConnect` wrappers, two-row `Vec` access lemmas, `give_changed` for
-default `ack_delay_ms = 10`, loopback `active_ends`, and what `recv_slice`
-answers before the connection is open. -/
+default `ack_delay_ms = 10`, and loopback `active_ends`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -391,96 +388,6 @@ theorem loopback_active_ends (cx : iface.context.Context)
     exact thenOk (loopback_is_direct4 stack len head) rfl
   simp [hS, hC, way]
 
-/-- Before the connection is open `recv_slice` refuses a listening row, and a row in SYN-SENT has nothing
-yet (RFC 9293 3.10.3). -/
-theorem loopback_recv_slice_pre_established
-    (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
-      (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
-      (alloc.vec.Vec LoopbackTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed))
-    (r0 r1 : LoopbackTcpRow) (h : sockets.TcpHandle) (at_ : Usize) (buf : Slice U8)
-    (answer : core.result.Result Usize sockets.tcp.RecvError)
-    (hRowOf : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ts h = ok (.Ok at_))
-    (hRows : ts.host.rows = loopbackTwoTcpRows r0 r1)
-    (hSlot : at_ = 0#usize ∨ at_ = 1#usize)
-    (hState : ((if at_ = 0#usize then r0 else r1).incarnation.state = .Listen ∧ answer = .Err .InvalidState) ∨
-              ((if at_ = 0#usize then r0 else r1).incarnation.state = .SynSent ∧ answer = .Ok 0#usize))
-    (hRxEmpty : (if at_ = 0#usize then r0 else r1).recv_buffer.len = 0#usize)
-    (hNoFin : (if at_ = 0#usize then r0 else r1).incarnation.recv.fin = false)
-    (hNoOrph : (if at_ = 0#usize then r0 else r1).orphaned = false) :
-    sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ts h buf =
-      ok (answer, ts, buf) := by
-  let row := if at_ = 0#usize then r0 else r1
-  have hStateRow : row.incarnation.state = .Listen ∨ row.incarnation.state = .SynSent :=
-    hState.imp And.left And.left
-  have hRxRow : row.recv_buffer.len = 0#usize := hRxEmpty
-  have hFinRow : row.incarnation.recv.fin = false := hNoFin
-  have hOrphRow : row.orphaned = false := hNoOrph
-  have hRd : tcpRows.row ts.host.rows at_ = ok (some row) := by
-    rw [hRows, loopback_row_at]; rcases hSlot with rfl | rfl <;> rfl
-  have hReady : fictionet_layer_tcp.stream.Tcp.row_ready vecTcpMemory ts.host at_ = ok false := by
-    rw [tcp_row_ready_eq hRd, hRxRow]; rfl
-  have hMay : fictionet_layer_tcp.stream.Tcp.row_may_recv vecTcpMemory ts.host at_ = ok false := by
-    unfold fictionet_layer_tcp.stream.Tcp.row_may_recv
-    rw [hRd, Std.bind_ok]; dsimp only
-    rcases hStateRow with hSt | hSt <;> rw [hSt] <;> simp [hRxRow]
-  have hMut : tcpRows.row_mut ts.host.rows at_ =
-      ok (some row, fun x => alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_ x)) := by
-    rw [hRows, loopback_row_mut]; rcases hSlot with rfl | rfl <;> rfl
-  have hRestore : alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_ (some row)) =
-      ts.host.rows := by
-    rw [hRows]; rcases hSlot with rfl | rfl <;> rfl
-  have hReadAt (hSt : row.incarnation.state = .SynSent) :
-      fictionet_layer_tcp.stream.Tcp.read_recv_at vecTcpMemory ts.host ts.now at_ buf =
-      ok (.Ok (0#usize, false), ts.host, buf) := by
-    rw [TcpTop.read_recv_at_nothing hMut hOrphRow hRxRow, hRestore,
-      TcpTop.readEnd_before_open (.inr (.inl hSt)) hFinRow]
-    rfl
-  have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
-  unfold sockets.tcp_data.TcpSockets.recv_slice
-  rw [hRowOf, Std.bind_ok]; dsimp only
-  rw [hMem, hReady, Std.bind_ok, ite_eq_right (by decide), hMay, Std.bind_ok, ite_eq_right (by decide)]
-  rcases hState with ⟨hSt, rfl⟩ | ⟨hSt, rfl⟩
-  · rw [tcp_recv_none_eq buf (tcp_listens_true hRd hSt)]; rfl
-  · have hOther : row.incarnation.state ≠ .Listen := by
-      rw [show row.incarnation.state = .SynSent from hSt]; nofun
-    rw [tcp_recv_none_eq buf (tcp_listens_false hRd hOther), ite_eq_right (by decide)]
-    have hShowed := StackEffect.tcpSockets_shown_at_eq (tcp := vecTcpSocketsMemory) (slot := at_)
-      (table := ts) (vec_read ts.entries)
-    refine StackEffect.tcpSockets_read_into_effect.mpr (.given (hReadAt hSt) hShowed ?_)
-    split
-    · rename_i hPos
-      cases hAt : ts.entries.slice[at_]? with
-      | none =>
-        rw [hAt] at hPos
-        exact absurd hPos (by decide)
-      | some e =>
-        refine ⟨ts.entries.slice, alloc.vec.Vec.mk, vec_write ts.entries, ?_⟩
-        have hSub : core.num.Usize.saturating_sub e.shown 0#usize = e.shown := by
-          apply UScalar.eq_of_val_eq
-          change (max 0 (e.shown.val - 0)) % 2 ^ UScalarTy.Usize.numBits = e.shown.val
-          rw [Nat.sub_zero, Nat.zero_max, Nat.mod_eq_of_lt]
-          have := e.shown.hmax
-          scalar_tac
-        have hVal : ts.entries.slice.val[at_.val]? = some e := hAt
-        have hEq : ts.entries.slice.set_opt at_ (some e) = ts.entries.slice := by
-          apply Slice.ext
-          rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
-          apply List.ext_getElem?
-          intro i
-          by_cases hi : i = at_.val
-          · subst hi
-            have hlt : at_.val < ts.entries.slice.val.length := (List.getElem?_eq_some_iff.mp hVal).1
-            rw [List.getElem?_set_self hlt, hVal]
-          · rw [List.getElem?_set_ne (Ne.symm hi)]
-        have hMap : ts.entries.slice[at_]?.map (fun x : sockets.TcpEntry =>
-            { x with shown := (core.num.Usize.saturating_sub ((Option.map (fun x => x.shown) (some e)).getD 0#usize) 0#usize) }) =
-            some e := by
-          rw [hAt]
-          change some { e with shown := core.num.Usize.saturating_sub e.shown 0#usize } = some e
-          rw [hSub]
-        rw [hMap, hEq]
-    · rfl
-
 #print axioms loopback_native_tcp_new_start
 #print axioms loopbackIpv4Octets
 #print axioms loopbackIpv4Addr
@@ -493,6 +400,5 @@ theorem loopback_recv_slice_pre_established
 #print axioms loopback_step_clock_zero
 #print axioms loopback_give_ack_delay_10
 #print axioms loopback_active_ends
-#print axioms loopback_recv_slice_pre_established
 
 end StackGlue.Poll

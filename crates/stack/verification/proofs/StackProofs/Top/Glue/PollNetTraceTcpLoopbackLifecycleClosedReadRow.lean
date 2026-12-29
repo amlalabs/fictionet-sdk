@@ -119,9 +119,8 @@ theorem read (at_ : ClosedRowAt table handle entry row other extra data) {out : 
 /-- Once the buffer is empty a read answers that the peer finished, and leaves everything. -/
 theorem read_finished (at_ : ClosedRowAt table handle entry row other extra []) (out : Slice U8) :
     sockets.tcp_data.TcpSockets.recv_slice Net.tcp table handle out = ok (.Err .Finished, table, out) := by
-  obtain ⟨back, place, put⟩ := loopbackTcpRowsOf_row_mut0 row other extra
-  exact tcpSockets_recv_slice_finished (tcp := Net.tcp) out at_.live (back := back) (by rw [at_.rows]; exact place)
-    ((put row).trans at_.rows.symm) at_.closed at_.finished (UScalar.eq_of_val_eq (by rw [at_.length]; rfl))
+  exact tcpSockets_recv_slice_finished (tcp := Net.tcp) out at_.live at_.closed at_.finished
+    (UScalar.eq_of_val_eq (by rw [at_.length]; rfl))
 
 end ClosedRowAt
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
 import TcpLayer.Effect.Tcp.HostOpenPassive
@@ -12,7 +13,7 @@ Executes public `TcpSockets.listen` on the server handle (`row = 0`) and public
 `TcpSockets.connect` on the client handle (`row = 1`) over `192.0.2.1` starting
 from `BareIpLoopbackTcpPairFixture` with zero caller setup premises, and proves
 explicit pre-poll checks (omitted-poll `recv_slice` returns `InvalidState` on the
-listening handle and zero on the connecting one, RFC 9293 3.10.3, and mismatched
+listening handle and `WouldBlock` on the connecting one, RFC 9293 3.10.3, and mismatched
 handles are rejected with `InvalidHandle`). -/
 
 open Aeneas Aeneas.Std Result
@@ -139,7 +140,7 @@ structure BareIpLoopbackTcpOpenedState
       ok (.Err .InvalidState, ssConnect.tcp, buf)
   omitPollClientRecv : ∀ buf,
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ssConnect.tcp f.client buf =
-      ok (.Ok 0#usize, ssConnect.tcp, buf)
+      ok (.Err .WouldBlock, ssConnect.tcp, buf)
   wrongHandleRecv : ∀ (hBad : sockets.TcpHandle) (buf : Slice U8),
     hBad.tag ≠ f.tag →
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ssConnect.tcp hBad buf =
@@ -621,6 +622,16 @@ theorem bare_ip_loopback_tcp_open_pair
     have hIdx : entriesC.slice[1#usize]? = some eC1 := by
       change entriesC.slice.val[1]? = _; rw [hEntriesCVal]; rfl
     rw [hIdx]; simp [eC1, loopbackNamedTcpEntry]
+  have hServer : TcpLiveAt vecTcpSocketsMemory tsConnect f.server 0#usize eL0 listenRow :=
+    ⟨⟨hRowOfSConn, by rw [f.serverEq]; rfl,
+        ⟨entriesC.slice, vec_read entriesC, by change entriesC.slice.val[0]? = _; rw [hEntriesCVal]; rfl⟩,
+        by rw [f.serverEq]; rfl⟩,
+      congrArg some hRowL0Gen.symm, (loopback_row_at ..).trans rfl, hRowL0Orph⟩
+  have hClient : TcpLiveAt vecTcpSocketsMemory tsConnect f.client 1#usize eC1 synSentRow :=
+    ⟨⟨hRowOfCConn, by rw [f.clientEq]; rfl,
+        ⟨entriesC.slice, vec_read entriesC, by change entriesC.slice.val[1]? = _; rw [hEntriesCVal]; rfl⟩,
+        by rw [f.clientEq]; rfl⟩,
+      congrArg some hRowC0Gen.symm, (loopback_row_at ..).trans rfl, hRowC0Orph⟩
   have hWrongHandle : ∀ (hBad : sockets.TcpHandle) (buf : Slice U8),
       hBad.tag ≠ f.tag →
       sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory tsConnect hBad buf =
@@ -695,12 +706,24 @@ theorem bare_ip_loopback_tcp_open_pair
         rfl,
     openPassiveRow := ⟨rowL0, hOpenPass, rfl⟩,
     openActiveRow := ⟨rowC0, hOpenActCall, rfl⟩,
-    omitPollServerRecv := fun buf =>
-      loopback_recv_slice_pre_established tsConnect listenRow synSentRow f.server 0#usize
-        buf _ hRowOfSConn rfl (Or.inl rfl) (Or.inl ⟨hRowL0State, rfl⟩) hRowL0RxLen hRowL0Fin hRowL0Orph,
-    omitPollClientRecv := fun buf =>
-      loopback_recv_slice_pre_established tsConnect listenRow synSentRow f.client 1#usize
-        buf _ hRowOfCConn rfl (Or.inr rfl) (Or.inr ⟨hRowC0State, rfl⟩) hRowC0RxLen hRowC0Fin hRowC0Orph,
+    omitPollServerRecv := fun buf => by
+      obtain ⟨_, read, why⟩ := hServer.recv_slice_empty hRowL0RxLen buf
+      cases why with
+      | more _ going => rcases going with (h | h | h) | h <;> cases hRowL0State.symm.trans h
+      | notOpen _ before => rcases before with h | h <;> cases hRowL0State.symm.trans h
+      | finished _ other => exact absurd hRowL0State other
+      | closed _ gone => cases hRowL0State.symm.trans gone
+      | listening => exact read,
+    omitPollClientRecv := fun buf => by
+      obtain ⟨_, read, why⟩ := hClient.recv_slice_empty hRowC0RxLen buf
+      cases why with
+      | finished ended =>
+        rcases ended with h | h | h | h
+        · cases hRowC0Fin.symm.trans h
+        all_goals cases hRowC0State.symm.trans h
+      | listening listens => cases hRowC0State.symm.trans listens
+      | closed _ gone => cases hRowC0State.symm.trans gone
+      | more | notOpen => exact read,
     wrongHandleRecv := hWrongHandle }⟩
 
 #print axioms BareIpLoopbackTcpOpenedState

@@ -65,30 +65,21 @@ def tcpEndError : Option user.CallError → sockets.tcp.RecvError
   | _ => .InvalidState
 
 /-- What a read finds when no octet of a connection is unread. -/
-inductive TcpNothingUnread (row : conn.Conn B G) : core.result.Result Unit sockets.tcp.RecvError → Prop
+inductive TcpNothingUnread (row : conn.Conn B G) : sockets.tcp.RecvError → Prop
   /-- CLOSE-WAIT is here for a row with no FIN marked, which native lets wait. -/
   | more (going : ¬ TcpReceiveEnded row) (open_ : TcpReceiveOpen row ∨ row.incarnation.state = .CloseWait) :
-      TcpNothingUnread row (.Ok ())
-  | notOpen (going : ¬ TcpReceiveEnded row) (before : TcpReceiveBefore row) : TcpNothingUnread row (.Ok ())
+      TcpNothingUnread row .WouldBlock
+  | notOpen (going : ¬ TcpReceiveEnded row) (before : TcpReceiveBefore row) : TcpNothingUnread row .WouldBlock
   | finished (ended : TcpReceiveEnded row) (other : row.incarnation.state ≠ .Listen) :
-      TcpNothingUnread row (.Err .Finished)
+      TcpNothingUnread row .Finished
   /-- A listening row has no connection to read. -/
-  | listening (listens : row.incarnation.state = .Listen) : TcpNothingUnread row (.Err .InvalidState)
+  | listening (listens : row.incarnation.state = .Listen) : TcpNothingUnread row .InvalidState
   | closed (going : ¬ TcpReceiveEnded row) (gone : row.incarnation.state = .Closed) :
-      TcpNothingUnread row (.Err (tcpEndError row.incarnation.ended))
+      TcpNothingUnread row (tcpEndError row.incarnation.ended)
 
 section
 variable {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
   (law : PoolProofs.Lawful refB mutB) (row : conn.Conn B G)
-
-/-- What `readable` answers on a connection. -/
-inductive TcpLiveReadable : core.result.Result (Slice U8) sockets.tcp.RecvError → Prop
-  | octets (first second : Slice U8) (unread : row.recv_buffer.len ≠ 0#usize)
-      (runs : TcpUnreadRuns law row.recv_buffer first second) : TcpLiveReadable (.Ok first)
-  | wouldBlock (none_ : row.recv_buffer.len = 0#usize) (why : TcpNothingUnread row (.Ok ())) :
-      TcpLiveReadable (.Err .WouldBlock)
-  | refused (error : sockets.tcp.RecvError) (none_ : row.recv_buffer.len = 0#usize)
-      (why : TcpNothingUnread row (.Err error)) : TcpLiveReadable (.Err error)
 
 /-- What `peek` answers on a connection: at most `max` octets, and of the first
 run only. With `max` zero the answer is empty though octets are unread. -/
@@ -96,10 +87,8 @@ inductive TcpLivePeek (max : Usize) : core.result.Result (Slice U8) sockets.tcp.
   | octets (first second data : Slice U8) (unread : row.recv_buffer.len ≠ 0#usize)
       (runs : TcpUnreadRuns law row.recv_buffer first second) (value : data.val = first.val.take max.val) :
       TcpLivePeek max (.Ok data)
-  | nothing (data : Slice U8) (none_ : row.recv_buffer.len = 0#usize) (why : TcpNothingUnread row (.Ok ()))
-      (empty : data.val = []) : TcpLivePeek max (.Ok data)
   | refused (error : sockets.tcp.RecvError) (none_ : row.recv_buffer.len = 0#usize)
-      (why : TcpNothingUnread row (.Err error)) : TcpLivePeek max (.Err error)
+      (why : TcpNothingUnread row error) : TcpLivePeek max (.Err error)
 
 /-- What `peek_slice` answers on a connection, and the caller's buffer after it.
 It copies from both runs, so it can give more than `peek`. -/
@@ -109,10 +98,8 @@ inductive TcpLivePeekSlice (out : Slice U8) :
       (counted : count.val = min out.length row.recv_buffer.len.val)
       (bytes : written.val = (ringBytes law row.recv_buffer).take count.val ++ out.val.drop count.val) :
       TcpLivePeekSlice out (.Ok count) written
-  | nothing (none_ : row.recv_buffer.len = 0#usize) (why : TcpNothingUnread row (.Ok ())) :
-      TcpLivePeekSlice out (.Ok 0#usize) out
   | refused (error : sockets.tcp.RecvError) (none_ : row.recv_buffer.len = 0#usize)
-      (why : TcpNothingUnread row (.Err error)) : TcpLivePeekSlice out (.Err error) out
+      (why : TcpNothingUnread row error) : TcpLivePeekSlice out (.Err error) out
 
 end
 

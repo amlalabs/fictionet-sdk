@@ -1,8 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
-import StackProofs.Top.Glue.PollTcpRecvNone
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # `recv_slice` as the host's RECEIVE
@@ -85,8 +83,8 @@ theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize socke
   exact named.ran
 
 variable (tcp) in
-/-- The host calls of `recv_slice`, read off its own path: none for a handle the table does not hold,
-for a row that may still receive and has nothing ready, and for a listener; else those of `read_into`. -/
+/-- The host calls of `recv_slice`, read off its own path: none for a handle the table does not hold
+and for a row with nothing ready; else those of `read_into`. -/
 noncomputable def tcpRecvSliceCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     (ts : sockets.tcp.TcpSockets TM TE B G C O) (h : sockets.TcpHandle) (out : Slice U8) :
     Result (List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) := do
@@ -95,13 +93,7 @@ noncomputable def tcpRecvSliceCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fi
   | .Err _ => ok []
   | .Ok at_ =>
     let ready ← stream.Tcp.row_ready tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_
-    if ready then tcpReadIntoCalls tcp laws ts at_ out
-    else
-      let may ← stream.Tcp.row_may_recv tcp.fictionet_layer_tcpmemoryMemoryInst ts.host at_
-      if may then ok []
-      else
-        let listens ← sockets.tcp_data.TcpSockets.listens tcp ts at_
-        if listens then ok [] else tcpReadIntoCalls tcp laws ts at_ out
+    if ready then tcpReadIntoCalls tcp laws ts at_ out else ok []
 
 /-- `recv_slice` makes the host calls `tcpRecvSliceCalls` names. -/
 theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
@@ -126,22 +118,11 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
       obtain ⟨calls, named, ran⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) (ready at_) run
       exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_true yes, ↓reduceIte, named], ran⟩
     next no =>
-      obtain ⟨_, may, run⟩ := Library.bind_ok_inv run
-      split at run
-      next waits =>
-        obtain ⟨_, rest⟩ := Library.ok_pair_inj run
-        obtain ⟨rfl, _⟩ := Prod.mk.inj rest
-        exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_true waits],
-          .refl _⟩
-      next done =>
-        rcases tcp_recv_none_cases run with ⟨listens, _, rfl, _⟩ | ⟨listens, run⟩
-        · exact ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false
-          done,
-            listens], .refl _⟩
-        · obtain ⟨calls, named, ran⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) (ready at_) run
-          exact ⟨calls, by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte, may, eq_false
-            done,
-            listens, Bool.false_eq_true, named], ran⟩
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      refine ⟨[], by simp only [tcpRecvSliceCalls, row, Std.bind_ok, has, eq_false no, ↓reduceIte], ?_⟩
+      split at run <;> obtain ⟨_, _, run⟩ := Library.bind_ok_inv run <;>
+        (obtain ⟨-, rest⟩ := Library.ok_pair_inj run; obtain ⟨rfl, -⟩ := Prod.mk.inj rest; exact .refl _)
 
 /-- `recv_slice` makes one RECEIVE of the octets it gave, or none when it gave none. -/
 theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}

@@ -26,11 +26,13 @@ local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-! ## `recv_slice` -/
 
-/-- TCP read the row: the octets it gave are the next ones, and the host made one RECEIVE of them, or none for none. -/
+/-- TCP read the row: the octets it gave are the next ones, and the host made one RECEIVE of them, or none if none
+was asked for. -/
 private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ count : Usize} {owes : Bool}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (ready : fictionet_layer_tcp.stream.Tcp.row_ready TcpMem before.sockets.tcp.host at_ = ok true)
     (read : fictionet_layer_tcp.stream.Tcp.read_recv_at TcpMem before.sockets.tcp.host before.sockets.tcp.now at_ out =
       ok (.Ok (count, owes), host, filled))
     (named : tcpReadIntoCalls p.tcp p.storage.tcpLayer before.sockets.tcp at_ out = ok calls)
@@ -49,14 +51,13 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
     obtain rfl := Library.ok_inj (named.symm.trans made)
     by_cases zero : count = 0#usize
     · subst zero
+      have some_ := (TcpTop.row_ready_readable rel owns ready runs).mp rfl
       obtain rfl := same (ite_eq_left rfl)
       rw [ite_eq_left rfl]
       refine ⟨_, by simp, nm, has, .inl (by simp), ⟨[], rfl, by simp⟩, fun _ => ?_, rfl⟩
-      rcases Nat.eq_zero_or_pos out.length with noRoom | room
-      · exact .inl noRoom
-      · obtain ⟨quiet, empty⟩ := noOctet owes rfl room
-        exact .inr (noneYet_of_read_refusal_none stands.reached stands.records stands.holds stands.program has runs
-          (empty _ _ runs) quiet)
+      refine ⟨Nat.eq_zero_of_not_pos fun room => ?_, fun none_ =>
+        none_ _ some_ (receivable_of_readable rel runs List.prefix_rfl some_)⟩
+      exact some_ (List.append_eq_nil_iff.mpr ((noOctet owes rfl room).2 _ _ runs))
     · rw [ite_eq_right zero]
       have some_ : 0 < count.val := Nat.pos_of_ne_zero fun none_ => zero (UScalar.eq_of_val_eq none_)
       obtain ⟨fits, gives⟩ := octets count owes rfl some_
@@ -68,25 +69,7 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
       rw [nil] at size
       exact absurd size (Nat.ne_of_lt some_)
 
-/-- Nothing is ready and more may come. -/
-private theorem tellsTcp_recvSlice_waits (stands : StandsWith codeOffsets s n before m g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) (out : Slice U8) {at_ : Usize}
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (ready : fictionet_layer_tcp.stream.Tcp.row_ready TcpMem before.sockets.tcp.host at_ = ok false)
-    (may : fictionet_layer_tcp.stream.Tcp.row_may_recv TcpMem before.sockets.tcp.host at_ = ok true) (step : Step) :
-    ∃ told, TellsTcp codeOffsets s r step [] g told
-      (.tcpTaken handle out.length (.Ok (out.val.take (0#usize).val))) := by
-  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
-  · exact nomatch Library.ok_inj (may.symm.trans (TcpTop.row_may_recv_unnamed
-      (s := tcpAtMtu before.sockets.tcp.host s.mtu) rel unnamed))
-  · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
-    obtain ⟨empty, going, log⟩ := TcpTop.row_may_recv_none_yet rel owns ready may
-    have none_ := noneWaits_of_empty_readable rel owns runs (empty _ _ runs)
-    exact ⟨_, by simp, nm, has, .inl (by simp), ⟨[], rfl, by simp⟩,
-      fun _ => .inr ⟨shown_nil_of_noneWaits stands.program has none_ going, none_, connectionNow_of_log log⟩, rfl⟩
-
-/-- TCP refused to read the row, or it listens. -/
+/-- TCP refused to read the row. -/
 private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {at_ : Usize} {why : TcpError}
     {e : sockets.tcp.RecvError} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
@@ -118,18 +101,22 @@ theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
-  | waits row ready may =>
+  | unnamed row held =>
     rw [Records.and_silent _ silent rfl]
-    exact tellsTcp_recvSlice_waits stands minted _ row ready may step
-  | listens row listens =>
+    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .never (recv_name_says stands.program minted row held)⟩
+  | empty row ready held asked =>
     rw [Records.and_silent _ silent rfl]
-    refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩
-    rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
-    · exact .never none_
-    · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
-      exact receiveRefused_of_listen stands.reached stands.records stands.holds has owns runs listens none
-  | given row read named =>
-    exact tellsTcp_recvSlice_given stands minted row read named (Records.and_silent _ silent) step
+    have has := recv_name_says stands.program minted row held
+    rcases stands.found minted row with ⟨none_, -⟩ | ⟨_, same, rfl, owns⟩
+    · exact nomatch none_.symm.trans has
+    obtain rfl := Option.some.inj (same.symm.trans has)
+    obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds _
+    have none_ := not_not.mp (mt (TcpTop.row_ready_readable
+      (tcpRel_of_reached stands.reached stands.records stands.holds) owns ready runs).mpr Bool.false_ne_true)
+    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
+      receiveRefused_of_empty stands has runs (List.append_eq_nil_iff.mp none_) asked⟩
+  | given row ready read named =>
+    exact tellsTcp_recvSlice_given stands minted row ready read named (Records.and_silent _ silent) step
   | refused row read mapped =>
     rw [Records.and_silent _ silent rfl]
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,

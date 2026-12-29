@@ -70,7 +70,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | pollAt | pollDelay | setRoutes | joinGroup4 | joinGroup6 | leaveGroup4
   | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr | sourceFor | readNow | readAddressing | readIpAddrs | readRoutes | readHardwareAddr
   | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
-  | tcpStatus | tcpOptions | tcpReadable | tcpPeek | closeUdp | setUdpOptions
+  | tcpStatus | tcpOptions | tcpPeek | closeUdp | setUdpOptions
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | giveUpUdpRoom | udpRecv | udpRecvSlice | udpStatus
   | udpOptions | udpPeek | udpPeekOptions | udpPeekSlice => exact .refl _
 

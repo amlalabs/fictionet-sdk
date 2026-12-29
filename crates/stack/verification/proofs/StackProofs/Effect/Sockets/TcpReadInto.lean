@@ -1,4 +1,5 @@
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
+import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 import FictionetCore
 import StackProofs.Effect.Sockets.TcpMarkInput
 import StackProofs.Effect.Sockets.TcpShown
@@ -171,6 +172,27 @@ theorem tcpSockets_read_into_returns
       tcpSockets_set_shown_returns law slot (core.num.Usize.saturating_sub shown count) { table with host := host }
     rw [tcpSockets_set_shown_effect.mpr written]
     split <;> simp only [Std.bind_ok, tcpSockets_mark_input_eq] <;> split <;> exact ⟨_, rfl⟩
+
+/-- `recv_slice` reads the row of a handle that has octets ready. In every other case it changes nothing. -/
+theorem tcpSockets_recv_slice_reads {table after : TcpSocks} {handle : sockets.TcpHandle} {out written : Slice U8}
+    {answer : core.result.Result Usize sockets.tcp.RecvError}
+    (run : sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (answer, after, written)) :
+    (∃ slot, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok slot) ∧
+      sockets.tcp_data.TcpSockets.read_into tcp table slot out = ok (answer, after, written)) ∨ after = table := by
+  have left : ∀ {a b : core.result.Result Usize sockets.tcp.RecvError} {t t' : TcpSocks} {c c' : Slice U8},
+      ok (a, t, c) = ok (b, t', c') → t' = t := fun same => (Prod.mk.inj (Library.ok_pair_inj same).2).1.symm
+  unfold sockets.tcp_data.TcpSockets.recv_slice at run
+  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
+  cases found with
+  | Err _ => exact .inr (left run)
+  | Ok slot =>
+    obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
+    cases ready with
+    | true => exact .inl ⟨slot, row, run⟩
+    | false =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨said, _, run⟩ := Library.bind_ok_inv run
+      cases said <;> obtain ⟨_, _, run⟩ := Library.bind_ok_inv run <;> exact .inr (left run)
 
 #print axioms tcpSockets_read_into_effect
 #print axioms TcpReadIntoRun.moved

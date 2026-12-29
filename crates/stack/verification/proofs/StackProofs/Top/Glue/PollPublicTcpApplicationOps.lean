@@ -128,29 +128,6 @@ private theorem stream_copy_prefix_fitting {src dst : Slice U8}
     rw [hBack]
     simp [List.setSlice!, List.length_drop]
 
-theorem tcpSockets_recv_slice_empty_established
-    {ts : TcpSocks} {handle : sockets.TcpHandle} {at_ : Usize}
-    {row : conn.Conn B G} {out : Slice U8}
-    (lookup : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok at_))
-    (rowRead : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
-    (hEst : row.incarnation.state = .Established)
-    (hEmpty : row.recv_buffer.len = 0#usize) :
-    sockets.tcp_data.TcpSockets.recv_slice tcp ts handle out = ok (.Ok 0#usize, ts, out) := by
-  have hReady : stream.Tcp.row_ready TcpMem ts.host at_ = ok false := by
-    rw [tcp_row_ready_eq rowRead]
-    simp [hEmpty]
-  have hMay : stream.Tcp.row_may_recv TcpMem ts.host at_ = ok true := by
-    unfold stream.Tcp.row_may_recv
-    rw [rowRead, Std.bind_ok]
-    simp [hEst]
-  unfold sockets.tcp_data.TcpSockets.recv_slice
-  rw [lookup, Std.bind_ok]
-  dsimp only
-  rw [hReady, Std.bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [hMay, Std.bind_ok]
-  simp
-
 /-- Native `TcpSockets.recv_slice` on an `Established` row holding a single
 contiguous readable run with sufficient window headroom: copies the exact run
 into `out`, clears `recv_buffer` to `(start := 0, len := 0)`, and preserves
@@ -486,7 +463,6 @@ end TcpApplicationOps
 #print axioms tcpSockets_consume_invalid_handle
 #print axioms tcpSockets_close_invalid_handle
 #print axioms socketSet_release_tcp_invalid_handle
-#print axioms tcpSockets_recv_slice_empty_established
 #print axioms tcpSockets_recv_slice_single_run_clear
 #print axioms tcp_settle_closed_row_spec
 

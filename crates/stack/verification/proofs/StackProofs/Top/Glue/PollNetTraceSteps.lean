@@ -47,7 +47,6 @@ import StackProofs.Top.Glue.PollNetTraceStepTcpRecvSlice
 import StackProofs.Top.Glue.PollNetTraceStepTcpConsume
 import StackProofs.Top.Glue.PollNetTraceStepTcpStatus
 import StackProofs.Top.Glue.PollNetTraceStepTcpOptions
-import StackProofs.Top.Glue.PollNetTraceStepTcpReadable
 import StackProofs.Top.Glue.PollNetTraceStepTcpPeek
 import StackProofs.Top.Glue.PollNetTraceStepTcpPeekSlice
 import StackProofs.Top.Glue.PollNetTraceStepAddUdp
@@ -140,7 +139,6 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | tcpConsume _ _ _ _ _ ran => exact PublicCall.tcpConsume_steps reached (StackEffect.tcp_view_consume p.tcp ▸ ran)
   | tcpStatus _ _ _ ran => exact PublicCall.tcpStatus_steps reached ran
   | tcpOptions _ _ _ ran => exact PublicCall.tcpOptions_steps reached ran
-  | tcpReadable _ _ _ ran => exact PublicCall.tcpReadable_steps reached ran
   | tcpPeek _ _ _ _ ran => exact PublicCall.tcpPeek_steps reached ran
   | tcpPeekSlice _ _ _ _ _ _ ran =>
     exact PublicCall.tcpPeekSlice_steps reached (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)

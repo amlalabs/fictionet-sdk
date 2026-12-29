@@ -3,7 +3,6 @@ import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpReadInto
 import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
-import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendWritten
@@ -84,21 +83,10 @@ theorem tcp_recv_slice_left {out written : Slice U8} {answer : core.result.Resul
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
     (∀ taken, (∀ count, answer = .Ok count → count.val ≤ taken) →
       StackEffect.TcpShownLess tcp at_ taken ts { ts with entries := ts'.entries }) ∧ ts'.epoch = ts.epoch := by
-  unfold sockets.tcp_data.TcpSockets.recv_slice at run
-  rw [row, Std.bind_ok] at run
-  obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
-  cases ready with
-  | true => exact read_into_left run
-  | false =>
-    obtain ⟨more, _, run⟩ := Library.bind_ok_inv run
-    cases more with
-    | true =>
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-      exact ⟨fun _ _ => .inl rfl, rfl⟩
-    | false =>
-      rcases tcp_recv_none_cases run with ⟨-, -, rfl, -⟩ | ⟨-, into⟩
-      · exact ⟨fun _ _ => .inl rfl, rfl⟩
-      · exact read_into_left into
+  obtain ⟨_, there, read⟩ | rfl := StackEffect.tcpSockets_recv_slice_reads run
+  · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (row.symm.trans there))
+    exact read_into_left read
+  · exact ⟨fun _ _ => .inl rfl, rfl⟩
 
 theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit sockets.tcp.RecvError}
     (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
@@ -141,8 +129,8 @@ theorem tcp_send_slice_left
       · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact (mark_input_left mark :)
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨rfl, rfl⟩
+      · simp only [core.slice.Slice.is_empty, Std.bind_ok] at run
+        split at run <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨rfl, rfl⟩)
   rw [left.1, left.2]
   split at drop
   · next given =>

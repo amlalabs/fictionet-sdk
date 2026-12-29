@@ -136,17 +136,19 @@ theorem PublicReached.tcpRecvSlice_returns (reached : PublicReached p before m) 
   | Err _ => exact ⟨_, rfl⟩
   | Ok slot =>
     obtain ⟨_, ready⟩ := tcp_row_ready_returns before.sockets.tcp slot
-    obtain ⟨_, may⟩ := tcp_row_may_recv_returns before.sockets.tcp slot
-    simp only [ready, may, Std.bind_ok]
+    simp only [ready, Std.bind_ok]
     split
     · exact reached.tcpLive.read_into slot out
-    · split
-      · exact ⟨_, rfl⟩
-      · obtain ⟨listens, asked⟩ := tcp_listens_returns before.sockets.tcp slot
-        rw [tcp_recv_none_eq out asked]
-        split
-        · exact ⟨_, rfl⟩
-        · exact reached.tcpLive.read_into slot out
+    · obtain ⟨said, named⟩ := tcp_recv_name_returns before.sockets.tcp slot
+      simp only [named, Std.bind_ok]
+      cases said with
+      | Err _ =>
+        simp only [Library.result_branch_err, Library.result_residual_same, Std.bind_ok]
+        exact ⟨_, rfl⟩
+      | Ok nm =>
+        obtain ⟨_, ends⟩ := tcp_recv_empty_returns before.sockets.tcp nm
+        simp only [Library.result_branch_ok, Std.bind_ok, ends]
+        exact ⟨_, rfl⟩
 
 theorem TcpTableLive.consume_returns (live : TcpTableLive p m one) (handle : sockets.TcpHandle) (count : Usize) :
     ∃ answer next, sockets.tcp_data.TcpSockets.consume p.tcp one handle count = ok (answer, next) := by

@@ -40,7 +40,7 @@ def TcpRestUnread (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst
 private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {table next : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}
     (at_ : TcpLiveAt tcp table handle slot entry row) (received : RingWf (bufLaw laws) row.recv_buffer)
-    (heard : row.recv_buffer.len = 0#usize → row.incarnation.state ≠ .Listen)
+    (unread : row.recv_buffer.len ≠ 0#usize)
     {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.read_into tcp table slot out = ok (answer, next, written)) :
     TcpLivePeekSlice (bufLaw laws) row out answer written ∧ TcpRestUnread tcp laws next slot row answer := by
@@ -51,8 +51,6 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
     obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt)); exact received) read with
   | took found row1 back first second _ count place owned ready counted some_ bytes consumed =>
     obtain rfl := Option.some.inj (Library.ok_inj ((rowsLawful_row_of_row_mut law place).symm.trans at_.rowAt))
-    have unread : found.recv_buffer.len ≠ 0#usize := by
-      intro none_; rw [none_] at counted; change count.val = min _ 0 at counted; omega
     have octets : first.val ++ second.val = ringBytes (bufLaw laws) found.recv_buffer := by
       obtain ⟨a, b, front, octets⟩ := ring_front_spec (bufLaw laws) found.recv_buffer received
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (front.symm.trans ready)
@@ -69,80 +67,42 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
       fun none_ => ⟨row, by rw [hosted]; exact (same.row slot).trans at_.rowAt, received, by rw [none_, List.drop_zero]⟩
     cases nothing with
     | absent gone => exact absurd (gone row at_.rowAt) (by rw [at_.owned]; decide)
-    | noRoom found there unread room =>
+    | noRoom found there _ room =>
       obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt))
       obtain rfl := told
-      refine ⟨.copied 0#usize _ ?_ ?_ ?_, after rfl⟩
-      · intro none_; rw [none_] at unread; exact absurd unread (lt_irrefl 0)
+      refine ⟨.copied 0#usize _ unread ?_ ?_, after rfl⟩
       · rw [room]; exact (Nat.zero_min _).symm
       · simp
     | empty found there none_ =>
       obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt))
-      obtain ⟨said, emptyRun, why⟩ := at_.recv_empty none_
-      rw [tcp_recv_empty_eq (tcp_listens_false at_.rowAt (heard none_))
-        (TcpTop.read_refusal_nothing (who := ⟨slot, found.generation⟩) at_.rowAt rfl at_.owned none_), ite_eq_right (by decide)] at emptyRun
-      cases ends : TcpTop.readEnd found with
-      | none =>
-        rw [ends] at emptyRun told
-        obtain rfl := Library.ok_inj emptyRun
-        obtain rfl := told
-        exact ⟨.nothing none_ why, after rfl⟩
-      | some error =>
-        rw [ends] at emptyRun told
-        obtain ⟨mine, reads, emptyRun⟩ := Library.bind_ok_inv emptyRun
-        obtain rfl := Library.ok_inj emptyRun
-        obtain ⟨_, reads', rfl⟩ := told
-        obtain rfl := Library.ok_inj (reads.symm.trans reads')
-        exact ⟨.refused mine none_ why, after rfl⟩
+      exact absurd none_ unread
 
-/-- `shut`: a row that took the peer's FIN is in no state open to receive, as every row of a
-reached host is. -/
+/-- A read of a connection with no octet unread changes nothing and answers what `recv_empty` says. -/
+theorem TcpLiveAt.recv_slice_empty {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
+    {entry : sockets.TcpEntry} {row : conn.Conn B G} (at_ : TcpLiveAt tcp table handle slot entry row)
+    (none_ : row.recv_buffer.len = 0#usize) (out : Slice U8) :
+    ∃ error, sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Err error, table, out) ∧
+      TcpNothingUnread row error := by
+  obtain ⟨error, ended, why⟩ := at_.recv_empty none_
+  refine ⟨error, ?_, why⟩
+  unfold sockets.tcp_data.TcpSockets.recv_slice
+  simp [at_.selected, tcp_row_ready_eq at_.rowAt, none_, at_.recv_name, core.result.Result.Insts.CoreOpsTry.branch, ended]
+
 theorem tcpSockets_recv_slice_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {table next : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry} {row : conn.Conn B G}
     (at_ : TcpLiveAt tcp table handle slot entry row) (received : RingWf (bufLaw laws) row.recv_buffer)
-    (shut : row.incarnation.recv.fin = true → ¬ TcpReceiveOpen row)
     {out written : Slice U8} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (answer, next, written)) :
     TcpLivePeekSlice (bufLaw laws) row out answer written ∧ TcpRestUnread tcp laws next slot row answer := by
-  unfold sockets.tcp_data.TcpSockets.recv_slice at run
-  simp only [at_.selected, Std.bind_ok] at run
-  obtain ⟨ready, unread, run⟩ := Library.bind_ok_inv run
-  rw [tcp_row_ready_eq at_.rowAt] at unread
-  obtain rfl := Library.ok_inj unread
-  split at run
-  · rename_i some_
-    refine read_into_live laws at_ received (fun none_ => ?_) run
-    rw [none_] at some_
-    exact absurd (of_decide_eq_true some_) (lt_irrefl _)
-  · rename_i notReady
-    have none_ : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos fun some_ =>
-      notReady (decide_eq_true some_))
-    obtain ⟨open_, mayReceive, run⟩ := Library.bind_ok_inv run
-    split at run
-    · rename_i isOpen
-      obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-      refine ⟨.nothing none_ ?_, row, at_.rowAt, received, rfl⟩
-      unfold stream.Tcp.row_may_recv at mayReceive
-      simp only [at_.rowAt, Std.bind_ok] at mayReceive
-      have opens : TcpReceiveOpen row := by
-        cases state : row.incarnation.state <;> simp only [state, Std.bind_ok] at mayReceive <;>
-          first
-          | exact .inl state
-          | exact .inr (.inl state)
-          | exact .inr (.inr state)
-          | (exfalso; have := Library.ok_inj mayReceive; rw [isOpen] at this; simp [none_] at this)
-      refine .more ?_ (.inl opens)
-      rintro (fin | closing | last | waits)
-      · exact shut fin opens
-      all_goals rcases opens with state | state | state <;> simp_all
-    · rcases tcp_recv_none_cases run with ⟨listens, rfl, rfl, rfl⟩ | ⟨other, run⟩
-      · have heard : row.incarnation.state = .Listen := by
-          by_contra other
-          exact absurd (Library.ok_inj ((tcp_listens_false at_.rowAt other).symm.trans listens)) (by decide)
-        exact ⟨.refused _ none_ (.listening heard), row, at_.rowAt, received, rfl⟩
-      · refine read_into_live laws at_ received (fun _ heard => ?_) run
-        exact absurd (Library.ok_inj ((tcp_listens_true at_.rowAt heard).symm.trans other)) (by decide)
+  by_cases none_ : row.recv_buffer.len = 0#usize
+  · obtain ⟨error, read, why⟩ := at_.recv_slice_empty none_ out
+    cases Library.ok_inj (run.symm.trans read)
+    exact ⟨.refused error none_ why, row, at_.rowAt, received, rfl⟩
+  · unfold sockets.tcp_data.TcpSockets.recv_slice at run
+    simp only [at_.selected, tcp_row_ready_eq at_.rowAt, Std.bind_ok, decide_eq_true
+      (show row.recv_buffer.len > 0#usize from Nat.pos_of_ne_zero fun zero => none_ (UScalar.eq_of_val_eq zero)),
+      ↓reduceIte] at run
+    exact read_into_live laws at_ received none_ run
 
 #print axioms tcpSockets_recv_slice_live
 

@@ -82,8 +82,10 @@ theorem PublicReached.tcpSendSlice_returns (reached : PublicReached p before m) 
     cases answer with
     | Err _ => exact ⟨_, rfl⟩
     | Ok count =>
-      dsimp only
-      split <;> exact ⟨_, rfl⟩
+      simp only [core.slice.Slice.is_empty, Std.bind_ok]
+      split
+      · exact ⟨_, rfl⟩
+      · split <;> exact ⟨_, rfl⟩
 
 theorem TcpTableLive.send_name (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ answer, sockets.tcp_calls.TcpSockets.send_name p.tcp one at_ = ok answer := by

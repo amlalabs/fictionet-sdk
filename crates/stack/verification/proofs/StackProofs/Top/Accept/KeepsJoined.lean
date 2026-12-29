@@ -73,7 +73,6 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   | tcpSendWritten => apply keepsProgram_tcpSendWritten
   | tcpRecvSlice => apply keepsProgram_tcpRecvSlice
   | tcpConsume => apply keepsProgram_tcpConsume
-  | tcpReadable => apply keepsProgram_tcpReadable
   | tcpPeek => apply keepsProgram_tcpPeek
   | tcpPeekSlice => apply keepsProgram_tcpPeekSlice
   | addUdp => apply keepsProgram_addUdp

@@ -1,10 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
-import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Effect.Sockets.TcpReadInto
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 /-! # The calls that leave every room alone, and the data calls on another row
@@ -59,36 +57,15 @@ theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (law : SliceL
     {table after : TcpSocks} {handle : sockets.TcpHandle} {out out' : Slice U8} {answer}
     (ran : sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (answer, after, out')) :
     TcpSlotFrame tcp slot table after := by
-  have leave : ∀ {a b : core.result.Result Usize sockets.tcp.RecvError} {t t' : TcpSocks} {c c' : Slice U8},
-      ok (a, t, c) = ok (b, t', c') → t = t' := fun same => (Prod.mk.inj (Library.ok_pair_inj same).2).1
-  have into : ∀ {at_}, sockets.tcp_data.TcpSockets.read_into tcp table at_ out = ok (answer, after, out') →
-      TcpSlotFrame tcp slot table after := by
-    intro at_ run
-    obtain ⟨_, _, _, owes, read, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).moved
-    have kept := tcpReadRecvAt_kept laws slot read
+  obtain ⟨_, _, read⟩ | rfl := StackEffect.tcpSockets_recv_slice_reads ran
+  · obtain ⟨_, _, _, owes, took, moved, rfl⟩ := (StackEffect.tcpSockets_read_into_effect.mp read).moved
+    have kept := tcpReadRecvAt_kept laws slot took
     refine (shown_frame law slot moved).trans ?_
     rw [← moved.host] at kept
     cases owes with
     | true => exact .of_host kept rfl rfl id (fun _ => rfl)
     | false => exact .of_host kept rfl rfl id id
-  unfold sockets.tcp_data.TcpSockets.recv_slice at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => exact leave ran ▸ .refl slot _
-  | Ok _ =>
-    obtain ⟨ready, _, ran⟩ := Library.bind_ok_inv ran
-    cases ready with
-    | true => exact into ran
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ran
-      obtain ⟨may, _, ran⟩ := Library.bind_ok_inv ran
-      cases may with
-      | true => exact leave ran ▸ .refl slot _
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at ran
-        rcases tcp_recv_none_cases ran with ⟨_, _, rfl, _⟩ | ⟨_, ran⟩
-        · exact .refl slot _
-        · exact into ran
+  · exact .refl slot _
 
 theorem tcpSockets_set_options_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     (slot : Usize) {table after : TcpSocks} {handle : sockets.TcpHandle} {options} {answer}
@@ -191,8 +168,8 @@ theorem tcpSockets_send_slice_other (laws : TcpStorageLaws TcpMem) (law : SliceL
       · simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at ran
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
         exact .of_host kept rfl rfl id (fun _ => rfl)
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact .of_host kept rfl rfl id id
+      · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+        split at ran <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .of_host kept rfl rfl id id)
     | Err _ =>
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
       exact .of_host kept rfl rfl id id

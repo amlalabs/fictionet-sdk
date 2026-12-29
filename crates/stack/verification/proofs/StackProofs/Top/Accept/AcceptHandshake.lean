@@ -51,21 +51,19 @@ theorem StandsWith.handshake_waits (stands : StandsWith codeOffsets s n before m
       (fun closed => open_ (by rw [is, closed]; rfl)) young)
 
 /-- With no octet to read, an end that is told as none of the three is the peer's FIN or its reset. -/
-private theorem ends_of_empty {answer : core.result.Result Unit sockets.tcp.RecvError}
-    (asked : sockets.tcp_data.TcpSockets.recv_empty p.tcp before.sockets.tcp nm = ok answer)
-    (other : ∀ e, answer = .Err e → e ≠ .InvalidState ∧ e ≠ .Refused ∧ e ≠ .TimedOut) (e : TcpError)
+private theorem ends_of_empty {told : sockets.tcp.RecvError}
+    (asked : sockets.tcp_data.TcpSockets.recv_empty p.tcp before.sockets.tcp nm = ok told)
+    (other : told ≠ .InvalidState ∧ told ≠ .Refused ∧ told ≠ .TimedOut) (e : TcpError)
     (refusal : fictionet_layer_tcp.stream.Tcp.read_refusal p.tcp.fictionet_layer_tcpmemoryMemoryInst
       before.sockets.tcp.host nm = ok (some e)) : e = .ConnectionClosing ∨ e = .ConnectionReset := by
   unfold sockets.tcp_data.TcpSockets.recv_empty at asked
   obtain ⟨listens, -, asked⟩ := Library.bind_ok_inv asked
   cases listens with
-  | true => exact ((other _ (Library.ok_inj asked).symm).1 rfl).elim
+  | true => exact (other.1 (Library.ok_inj asked).symm).elim
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, refusal, Std.bind_ok] at asked
-    obtain ⟨_, mapped, asked⟩ := Library.bind_ok_inv asked
-    have told := other _ (Library.ok_inj asked).symm
-    unfold sockets.tcp_data.recv_error at mapped
-    cases e <;> cases Library.ok_inj mapped <;> simp at told ⊢
+    unfold sockets.tcp_data.recv_error at asked
+    cases e <;> cases Library.ok_inj asked <;> simp at other ⊢
 
 /-- A look that found something to hand over: octets, or no end but the peer's FIN or its reset. -/
 private theorem waits_of_something (program : ProgramOf codeOffsets s before g r) (minted : h.tag ≠ 0#u64)
@@ -81,19 +79,14 @@ private theorem waits_of_something (program : ProgramOf codeOffsets s before g r
     Option.some.inj (has.symm.trans (recv_name_says program minted row named))
   unfold sockets.listener.SocketSet.nothing_to_hand_over at something
   obtain ⟨_, peek, something⟩ := Library.bind_ok_inv something
-  rcases tcp_peek_cases peek with ⟨e, rfl, looked⟩ | ⟨_, -, ⟨-, looked⟩ | ⟨_, _, -, looked⟩⟩
+  rcases tcp_peek_cases peek with ⟨e, rfl, looked⟩ | ⟨_, _, _, -, -, looked⟩
   · cases looked with
     | unknown row => exact (program.tcp_not_refused (program.tcpTable.name_row has).1 row).elim
     | unnamed => cases Library.ok_inj something
     | over row named runs _ asked =>
       cases same row named
       refine ⟨_, _, runs, .inr (ends_of_empty asked ?_)⟩
-      rintro _ ⟨⟩
       refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> cases Library.ok_inj something
-  · cases looked with
-    | nothing row named runs _ asked =>
-      cases same row named
-      exact ⟨_, _, runs, .inr (ends_of_empty asked nofun)⟩
   · cases looked with
     | octets row named runs some_ =>
       cases same row named

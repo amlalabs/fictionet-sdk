@@ -89,9 +89,7 @@ theorem tcp_recv_empty_returns (table : p.TcpTable) (nm : fictionet_interface_st
   cases refusal with
   | none => exact ⟨_, rfl⟩
   | some error =>
-    obtain ⟨said, named⟩ := tcp_recv_error_returns error
-    simp only [named, Std.bind_ok]
-    exact ⟨_, rfl⟩
+    exact tcp_recv_error_returns error
 
 theorem TcpTableLive.layer_status (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ status, stream.Tcp.status TcpMem one.host nm = ok status := by

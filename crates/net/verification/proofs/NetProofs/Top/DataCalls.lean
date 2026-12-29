@@ -24,7 +24,6 @@ private theorem loanReturned_eq {E : Type} : (loanReturned : core.result.Result 
   cases r <;> rfl
 
 private theorem stream_meets : StreamMeets nativeData where
-  fillBuf _ n stream := tcp_fill_buf_eq n stream
   peek _ n stream max := tcp_peek_eq n stream max
   peekSlice _ n stream out := tcp_peek_slice_eq n stream out
   consume _ n stream count := tcp_consume_eq n stream count

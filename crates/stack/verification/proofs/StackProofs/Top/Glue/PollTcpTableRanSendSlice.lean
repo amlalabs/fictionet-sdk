@@ -224,7 +224,8 @@ theorem public_tcp_send_slice_calls
         · obtain ⟨ts2, mark, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           simpa using tcp_mark_input_host mark
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
+        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          split at run <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl)
     rw [first, still] at wrote
     suffices named : ∃ calls, tcpWriteCalls tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now at_ data = ok calls ∧
         TcpTableRanCalls tcp laws mtu opens ts calls ts' by

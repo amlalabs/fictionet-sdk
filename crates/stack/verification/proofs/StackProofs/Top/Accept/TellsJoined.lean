@@ -43,7 +43,6 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | tcpSendWritten => exact tellsCall_tcpSendWritten ..
   | tcpConsume => exact tellsCall_tcpConsume ..
   | tcpRecvSlice => exact tellsCall_tcpRecvSlice ..
-  | tcpReadable => exact tellsCall_tcpReadable ..
   | tcpPeek => exact tellsCall_tcpPeek ..
   | tcpPeekSlice => exact tellsCall_tcpPeekSlice ..
   | addUdp answer =>

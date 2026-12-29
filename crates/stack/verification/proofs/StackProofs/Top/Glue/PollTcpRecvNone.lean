@@ -1,7 +1,5 @@
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_read_into
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_listens
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_none
 import Library
 import TcpLayer.Top.Calls.RowReads
 
@@ -54,38 +52,12 @@ theorem tcp_recv_empty_eq {listens : Bool} {refusal : Option fictionet_interface
     (asked : sockets.tcp_data.TcpSockets.listens tcp table nm.row = ok listens)
     (read : stream.Tcp.read_refusal tcp.fictionet_layer_tcpmemoryMemoryInst table.host nm = ok refusal) :
     sockets.tcp_data.TcpSockets.recv_empty tcp table nm =
-      (if listens then ok (.Err .InvalidState)
+      if listens then ok .InvalidState
       else match (generalizing := false) refusal with
-        | none => ok (.Ok ())
-        | some error => do
-          let said ← sockets.tcp_data.recv_error error
-          ok (.Err said) : Result (core.result.Result Unit sockets.tcp.RecvError)) := by
+        | none => ok .WouldBlock
+        | some error => sockets.tcp_data.recv_error error := by
   unfold sockets.tcp_data.TcpSockets.recv_empty
   rw [asked, Std.bind_ok, read, Std.bind_ok]
   cases refusal <;> rfl
-
-theorem tcp_recv_none_eq {listens : Bool} (out : Slice U8)
-    (asked : sockets.tcp_data.TcpSockets.listens tcp table at_ = ok listens) :
-    sockets.tcp_data.TcpSockets.recv_none tcp table at_ out =
-      if listens then ok (.Err .InvalidState, table, out)
-      else sockets.tcp_data.TcpSockets.read_into tcp table at_ out := by
-  unfold sockets.tcp_data.TcpSockets.recv_none
-  rw [asked, Std.bind_ok]
-
-/-- With no octet ready the table is left as it was, or TCP reads the row. -/
-theorem tcp_recv_none_cases {after : sockets.tcp.TcpSockets TM TE B G C O} {out written : Slice U8} {answer}
-    (run : sockets.tcp_data.TcpSockets.recv_none tcp table at_ out = ok (answer, after, written)) :
-    (sockets.tcp_data.TcpSockets.listens tcp table at_ = ok true ∧ answer = .Err .InvalidState ∧ after = table ∧
-        written = out) ∨
-      (sockets.tcp_data.TcpSockets.listens tcp table at_ = ok false ∧
-        sockets.tcp_data.TcpSockets.read_into tcp table at_ out = ok (answer, after, written)) := by
-  obtain ⟨listens, asked, _⟩ := Library.bind_ok_inv run
-  rw [tcp_recv_none_eq out asked] at run
-  cases listens with
-  | true =>
-    obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
-    exact .inl ⟨asked, rfl, rfl, rfl⟩
-  | false => exact .inr ⟨asked, run⟩
 
 end StackGlue.Poll

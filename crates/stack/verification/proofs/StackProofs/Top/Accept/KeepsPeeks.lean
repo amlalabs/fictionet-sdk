@@ -7,14 +7,14 @@ import StackProofs.Top.Glue.PollTcpLookCases
 
 /-! # The step law for the calls that show without taking
 
-`KeepsProgram` for `udpMaxSizes` and for the six calls that show without taking: `tcpReadable`,
+`KeepsProgram` for `udpMaxSizes` and for the five calls that show without taking:
 `tcpPeek`, `tcpPeekSlice`, `udpPeek`, `udpPeekOptions` and `udpPeekSlice`. The native state after such a call is the
 state before it, but that `tcpPeekSlice` writes in the socket's entry how many octets it showed. The
 ledger changes in one part only: what was shown of the socket. That the octets of TCP now shown are
 what a RECEIVE may give is what `Tells` says of the call; that what is shown of a datagram is of the
 first in its queue is what the call read (UdpHeadShown.lean).
 
-Seven of the calls of the step law, not a clause of the whole-stack statement. -/
+Six of the calls of the step law, not a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -201,24 +201,14 @@ private theorem StandsWith.looked_runs {n : Nat} {m : PublicModel p} {g : Progra
     obtain rfl := Option.some.inj (has.symm.trans (recv_name_says stands.program minted row named))
     exact (tcpRel_of_reached stands.reached stands.records stands.holds).run_holds_first runs
 
-theorem keepsProgram_tcpReadable (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (answer : core.result.Result (Slice U8) sockets.tcp.RecvError)
-    (ran : sockets.tcp_data.TcpSockets.readable p.tcp before.sockets.tcp handle = ok answer) :
-    KeepsProgram codeOffsets s (PublicCall.tcpReadable (p := p) (before := before) handle minted answer ran) := by
-  refine keeps_tcpShown (call := .tcpReadable handle minted answer ran) (.inl rfl) rfl rfl
-    (fun _ shown => shown.device.choose_spec.2.2.1) fun stands octets is e nm _ has => .inr ?_
-  rcases tcp_readable_cases ran with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ | ⟨first, _, rfl, looked⟩ <;> cases is
-  exact stands.looked_runs minted looked has
-
 theorem keepsProgram_tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (most : Usize)
     (answer : core.result.Result (Slice U8) sockets.tcp.RecvError)
     (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle most = ok answer) :
     KeepsProgram codeOffsets s (PublicCall.tcpPeek (p := p) (before := before) handle minted most answer ran) := by
   refine keeps_tcpShown (call := .tcpPeek handle minted most answer ran) (.inl rfl) rfl rfl
-    (fun _ shown => shown.device.choose_spec.2.2.1) fun stands octets is e nm _ has => ?_
-  rcases tcp_peek_cases ran with ⟨_, rfl, -⟩ | ⟨lent, rfl, ⟨nil, -⟩ | ⟨first, _, front, looked⟩⟩ <;> cases is
-  · exact .inl (by simp [nil])
-  · exact .inr ((stands.looked_runs minted looked has).mono (by rw [front]; exact List.length_take_le' _ _))
+    (fun _ shown => shown.device.choose_spec.2.2.1) fun stands octets is e nm _ has => .inr ?_
+  rcases tcp_peek_cases ran with ⟨_, rfl, -⟩ | ⟨lent, first, _, rfl, front, looked⟩ <;> cases is
+  exact ((stands.looked_runs minted looked has).mono (by rw [front]; exact List.length_take_le' _ _))
 
 theorem keepsProgram_tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8)
@@ -230,8 +220,7 @@ theorem keepsProgram_tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.
     (run.moved.imp_right fun ⟨slot, _, less⟩ => ⟨slot, less⟩) rfl _ _ _ rfl
     (fun _ shown => shown.device.choose_spec.2.2.1) fun _ octets is e nm named _ => .inl ?_
   cases run with
-  | badHandle | noConnection => cases is
-  | @noneReady _ _ _ _ said => cases said <;> cases is; exact Nat.zero_le _
+  | badHandle | noConnection | noneReady => cases is
   | @copied slot shown count _ _ _ _ _ row _ _ _ _ showed raised =>
     cases is
     refine (List.length_take_le _ _).trans ?_
@@ -277,7 +266,6 @@ theorem keepsProgram_udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.
     exact onDevice.1
 
 #print axioms keepsProgram_udpMaxSizes
-#print axioms keepsProgram_tcpReadable
 #print axioms keepsProgram_tcpPeek
 #print axioms keepsProgram_tcpPeekSlice
 #print axioms keepsProgram_udpPeek

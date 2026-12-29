@@ -15,14 +15,12 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type}
 
-/-- The four reads of the connection `row` return, each with its answer. -/
+/-- The three reads of the connection `row` return, each with its answer. -/
 structure TcpLiveObservations (tcp : sockets.TcpMemory TM TE B G C O)
     (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (table : sockets.tcp.TcpSockets TM TE B G C O)
     (handle : sockets.TcpHandle) (slot : Usize) (entry : sockets.TcpEntry) (row : conn.Conn B G) : Prop where
   status : ∃ status, sockets.tcp.TcpSockets.status tcp table handle = ok (.Ok status) ∧
     TcpLiveStatus (bufLaw laws) table entry row status
-  readable : ∃ answer, sockets.tcp_data.TcpSockets.readable tcp table handle = ok answer ∧
-    TcpLiveReadable (bufLaw laws) row answer
   peek : ∀ max, ∃ answer, sockets.tcp_data.TcpSockets.peek tcp table handle max = ok answer ∧
     TcpLivePeek (bufLaw laws) row max answer
   /-- It changes the table by no more than the count of shown octets of its own entry. -/
@@ -45,7 +43,6 @@ theorem tcpSockets_live_observations {tcp : sockets.TcpMemory TM TE B G C O}
     cases Library.ok_inj (at_.rowAt.symm.trans (laws.rows.2.2.1 _ _ slot count (Nat.le_of_not_lt past)))
   have wf := rows.slot_wf slot row ⟨n, count, inside, at_.rowAt⟩
   exact ⟨tcpSockets_status_live laws at_ wf.send_ring,
-    tcpSockets_readable_live laws at_ wf.recv_ring,
     tcpSockets_peek_live laws at_ wf.recv_ring,
     tcpSockets_peek_slice_live laws entries at_ wf.recv_ring⟩
 
@@ -64,24 +61,21 @@ theorem borrowTcpSockets_live_observations {table} {handle : sockets.TcpHandle} 
   tcpSockets_live_observations (tcp := borrowTcpSocketsMemory) borrowTcpStorageLaws borrowTcpEntriesLawful rows at_
 
 /-- A handle the table does not know, such as a removed socket's, is refused by all
-five reads, and the buffer is as it was. -/
+four reads, and the buffer is as it was. -/
 theorem tcpSockets_observations_refused {tcp : sockets.TcpMemory TM TE B G C O}
     {table : sockets.tcp.TcpSockets TM TE B G C O} {handle : sockets.TcpHandle} (max : Usize) (out : Slice U8)
     (refused : sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Err ())) :
     sockets.tcp.TcpSockets.status tcp table handle = ok (.Err ()) ∧
     sockets.tcp.TcpSockets.options tcp table handle = ok (.Err ()) ∧
-    sockets.tcp_data.TcpSockets.readable tcp table handle = ok (.Err .InvalidHandle) ∧
     sockets.tcp_data.TcpSockets.peek tcp table handle max = ok (.Err .InvalidHandle) ∧
     sockets.tcp_data.TcpSockets.peek_slice tcp table handle out = ok (.Err .InvalidHandle, table, out) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · unfold sockets.tcp.TcpSockets.status
     simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
   · unfold sockets.tcp.TcpSockets.options
     simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
-  · unfold sockets.tcp_data.TcpSockets.readable
-    simp only [refused, Std.bind_ok]
   · unfold sockets.tcp_data.TcpSockets.peek
     simp only [refused, Std.bind_ok]
   · exact StackEffect.tcpSockets_peek_slice_effect.mpr (.badHandle refused)

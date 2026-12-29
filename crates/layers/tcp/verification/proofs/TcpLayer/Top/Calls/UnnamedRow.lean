@@ -61,18 +61,6 @@ theorem read_recv_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceM
     rw [over] at refused
     exact (Library.ok_pair_inj (ran.symm.trans refused)).1
 
-/-- A place whose row no OPEN named may receive nothing more. -/
-theorem row_may_recv_unnamed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (unnamed : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
-      row.generation = 0#u64) : stream.Tcp.row_may_recv mem s slot = ok false := by
-  obtain ⟨found, _, read, _⟩ := laws.rows.1 s.rows slot
-  cases found with
-  | none => unfold stream.Tcp.row_may_recv; simp [read]
-  | some row =>
-    obtain ⟨closed, nothing, -⟩ := unnamed_row rel read (unnamed row read)
-    rw [row_may_recv_some read, closed, nothing]
-    rfl
-
 /-- A place whose row no OPEN named takes no SEND. -/
 theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (unnamed : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
