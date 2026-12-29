@@ -1401,6 +1401,38 @@ fn the_wait_for_100_ends_at_its_deadline() {
     assert!(client.seen.contains(&Seen::MayProceed(0)));
 }
 
+#[test]
+fn stepping_only_at_wake_sees_continue_then_idle() {
+    let mut settings = config();
+    settings.idle_timeout = Some(2000);
+    let opened = Time(10_000);
+    let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    let put = request("PUT", "/doc", &fields, &body, true);
+    assert!(client.take_above(opened, put).is_ok());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::Write { .. })
+    ));
+
+    let proceed = client.wake().expect("waiting for Continue");
+    assert_eq!(proceed, Time(11_000));
+    assert!(client.step(proceed));
+    assert!(matches!(
+        client.give_above(),
+        Some(Event::BodyMayProceed { number: 0 })
+    ));
+
+    let idle = client.wake().expect("waiting for activity");
+    assert_eq!(idle, Time(12_000));
+    assert!(client.step(idle));
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::FinishWrite)
+    ));
+}
+
 /// RFC 9112 9.5: an idle connection closes at the configured time.
 #[test]
 fn an_idle_connection_times_out() {
