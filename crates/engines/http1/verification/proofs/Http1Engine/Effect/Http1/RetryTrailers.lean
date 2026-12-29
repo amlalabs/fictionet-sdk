@@ -23,7 +23,7 @@ def TrailerNames (h : Headers) : Prop :=
   ∀ i : Usize, i.val < h.count.val →
     ∃ nm, Headers.name h i = ok nm ∧ headerOnlyField (sb nm) = false
 
-private theorem value_returns (h : Headers) (i : Usize) :
+theorem value_returns (h : Headers) (i : Usize) :
     ∃ v, Headers.value h i = ok v := by
   simp only [Headers.value, Http1BridgeLines.row_spec, lift, bind_ok]
   generalize UScalar.cast _ _ = start
