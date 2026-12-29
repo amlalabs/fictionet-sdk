@@ -4,6 +4,7 @@ import NetProofs.Acceptance.WakeTimeWithoutIp
 import NetProofs.Acceptance.WakeTimeWithoutLink
 import NetProofs.Acceptance.WakeTimeWrong
 import NetProofs.Top.NewNetwork
+import NetProofs.Acceptance.NewNetworkWrongLent
 import NetProofs.Acceptance.NewNetworkWrongMemory
 import NetProofs.Acceptance.NewNetworkWrongRefusal
 import NetProofs.Acceptance.NewNetworkWrongSet
@@ -53,3 +54,9 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.givesLonger_refuted
   NetAccept.losesRowsBlock_refuted
   NetAccept.blamesStack_refuted
+  NetAccept.lent_keeps
+  NetAccept.lent_lends
+  NetAccept.oneShort_refuted
+  NetAccept.oneOver_refuted
+  NetAccept.skipsSize_refuted
+  NetAccept.sizeFirst_refuted

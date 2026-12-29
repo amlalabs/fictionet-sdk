@@ -1,4 +1,4 @@
-import NetProofs.Acceptance.NewMemory
+import NetProofs.Acceptance.LentMemory
 import StackProofs.Top.Glue.PollNetTraceStart
 
 /-! # A new network
@@ -13,17 +13,22 @@ import StackProofs.Top.Glue.PollNetTraceStart
   granted before has gone back**. For a device or limits that are refused, the heap is asked nothing;
 * the network it gives stands on new memory (`NewMemory`), which owns every block the heap gave, and
   is one the whole-stack statement starts from, made on the user's settings, secrets and sizes, at
-  the time the caller gave (`OnSettings`). The time is any `now`.
+  the time the caller gave (`OnSettings`). The time is any `now`;
+* `Limits::try_memory_bytes` answers the octets the blocks of the network need together, no more and
+  no less, or what is wrong with the limits (`Sizes`), and `Limits::memory_bytes` the same number. The link's
+  tables are not among them: they are inside the `Net` that is answered, and take nothing of the lent memory;
+* `Builder::build_in` refuses a device and limits as `Builder::build` does, then memory shorter than that number,
+  with the number itself (`TooSmall`). With as many octets or more it does as `Builder::build` on any heap that has
+  them (`Lends`), and **never answers `Allocation`: `memory_bytes` octets are enough**.
 
-**It is a statement about the public call, on any heap.** `native.build` is the translated
-`Builder::build_on`, all of `Builder::build` but the choice of its heap. No text of it is written by
+**It is a statement about the public calls, on any heap.** `native.build` and `native.buildIn` are the translated
+`Builder::build_on`, all of `Builder::build` and `Builder::build_in` but the choice of the heap. No text of it is written by
 hand, and the memory is no argument: it is what the call itself made. The heap is any that keeps the
 promise of `Heap.lean`. What stands between that promise and the program's allocator is trusted, and
 listed in `docs/proofs.md`.
 
-**`Builder::build_in` is tested, not proved.** It is not translated, and no clause here is about
-it, the caller's arenas or `Error::TooSmall`. Its runs are `crates/net/tests/suite/accept_new_network_lent.rs`
-and `built_sockets.rs`.
+The heap of `Builder::build_in` is any that has the octets of the program's memory to give. What the one it makes
+does with them is trusted, as listed there.
 
 What it names beside the calls:
 
@@ -188,6 +193,22 @@ def Builds {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : d
         ∃ start : PublicNetStart (heapOf acquire R MB driver) (stateOf net dev),
           OnSettings b memory dev now start
 
+/-- A run of `Builder::build_in` from the state `h` of a heap with `octets` to give, when `sized` is what
+`Limits::try_memory_bytes` answers. The first of the device, the limits and the number of octets that is wrong gives
+the error, and the heap is asked nothing. With none wrong it is a run that would do for `Builder::build`, and no
+request was refused. -/
+def BuildsIn {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D)
+    (log : H → List Event) (b : Builder A acquire R MB) (caps : device.DeviceCapabilities) (octets : Usize) (h : H)
+    (dev : D) (now : time.Instant) (run : Result (Answer (heapOf acquire R MB driver) × H × D)) :
+    core.result.Result Usize sockets.layout.LayoutError → Prop :=
+  let device := Serves R MB caps b.hardware
+  let refused why := run = ok (.Err why, h, dev)
+  fun sized => (¬ device → refused .Device) ∧ (device → match sized with
+    | .Err why => refused (.Layout why)
+    | .Ok needed =>
+      if octets < needed then refused (.TooSmall needed)
+      else Builds driver log b caps h dev now run ∧ ∀ h' dev', run ≠ ok (.Err .Allocation, h', dev'))
+
 /-- The statement, for the makers `make`. -/
 structure NewNetworkMeets (make : Makers.{u}) : Prop where
   settings : SettingsKept make
@@ -197,6 +218,17 @@ structure NewNetworkMeets (make : Makers.{u}) : Prop where
     ∀ (b : Builder A acquire R MB) (h : H) (dev : D) (caps : device.DeviceCapabilities),
       driver.capabilities dev = ok caps → ∀ (now : time.Instant),
         Builds driver log b caps h dev now (make.build driver heap b h dev now)
+  /-- `Limits::try_memory_bytes`. -/
+  sizes : ∀ limits, ∃ sized, make.tryMemoryBytes limits = ok sized ∧ Sizes (sizesOf limits) sized
+  /-- `Limits::memory_bytes` gives that number, and panics when there is none. -/
+  size : ∀ limits octets, make.memoryBytes limits = ok octets ↔ make.tryMemoryBytes limits = ok (.Ok octets)
+  /-- `Builder::build_in`, on any heap that has `octets` left. -/
+  buildIn : ∀ {A D : Type} {H : Type u} {acquire : Bool} (R MB : Usize) (driver : device.Device D)
+    (heap : fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed) (log : H → List Event) (left : H → Nat), Keeps heap log → Lends heap left →
+    ∀ (b : Builder A acquire R MB) (octets : Usize) (h : H) (dev : D) (caps : device.DeviceCapabilities),
+      octets.val ≤ left h → driver.capabilities dev = ok caps → ∀ (now : time.Instant),
+        ∃ sized, make.tryMemoryBytes b.limits = ok sized ∧
+          BuildsIn driver log b caps octets h dev now (make.buildIn driver heap b octets h dev now) sized
 
 /-- **A new network is as asked.** The calls that run. -/
 def NewNetworkIsAsAsked : Prop := NewNetworkMeets native.{u}

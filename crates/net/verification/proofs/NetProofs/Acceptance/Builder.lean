@@ -8,11 +8,9 @@ import StackProofs.Lemmas.StandardMessages
 wrong one is another instance. `native` has the ones that run: each field is the translated public
 function itself, and nothing is written by hand over them.
 
-`Builder::build` is not translated itself. It is one line, that calls `build_on` with the heap of the
-builder's allocator (`HeapOf`), and `build_on` is `Makers.build` here, for any heap.
-
-`Builder::build_in` is not among them. It is not translated (Aeneas has no rows of borrowed buffers
-inside a borrow), so no theorem is about it: it is tested, not proved. -/
+`Builder::build` and `Builder::build_in` are not translated themselves. Both only call `build_on`: `build` with the
+heap of the builder's allocator (`HeapOf`), `build_in` with the heap on the program's memory (`Region`) and how many
+octets that has. `Makers.build` and `Makers.buildIn` are `build_on` so called, for any heap. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -66,9 +64,15 @@ structure Makers where
   allocator : ∀ {A B : Type} {acquire R MB}, core.clone.Clone B → Builder A acquire R MB → B → Result (Builder B acquire R MB)
   acquiring : ∀ {A : Type} {acquire R MB}, Builder A acquire R MB → Result (Builder A true R MB)
   ipArenas : ∀ {A : Type} {acquire R MB} (R2 MB2 : Usize), Builder A acquire R MB → Result (Builder A acquire R2 MB2)
-  /-- `Builder::build_on`: the builder, the heap, the device and the time, and nothing else. -/
+  tryMemoryBytes : NetLimits → Result (core.result.Result Usize sockets.layout.LayoutError)
+  memoryBytes : NetLimits → Result Usize
+  /-- `Builder::build`: the builder, the heap, the device and the time, and nothing else. -/
   build : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D),
     fictionet_net.iface.heap.Heap H A → Builder A acquire R MB → H → D → time.Instant →
+      Result (Answer (heapOf acquire R MB driver) × H × D)
+  /-- `Builder::build_in`: the same, on lent octets, and how many they are. -/
+  buildIn : ∀ {A D : Type} {H : Type u} {acquire : Bool} {R MB : Usize} (driver : device.Device D),
+    fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed → Builder A acquire R MB → Usize → H → D → time.Instant →
       Result (Answer (heapOf acquire R MB driver) × H × D)
 
 /-- The calls that run, as translated. -/
@@ -82,12 +86,16 @@ def native : Makers.{u} where
   udpSockets := fictionet_net.net.limits.Limits.udp_sockets
   udpDatagrams := fictionet_net.net.limits.Limits.udp_datagrams
   udpQueueBytes := fictionet_net.net.limits.Limits.udp_queue_bytes
-  builder := fictionet_net.net.NetBorrowTcpBorrowUdp0FalseMutSliceTcpEntryMutSliceU8MutSliceRunMutSliceConnMutSliceU8MutSliceRunMutSliceOwedMutSliceUdpEntryMutSliceMetaMutSliceU8MutSliceSocketMutSliceMetaMutSliceU8AddressesArrayU324ArrayU128471726080.builder
+  builder := fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedFalseBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedBlockUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedBlockSocketBlockMetaBorrowedBlockU8BorrowedBorrowedAddressesArrayU324ArrayU128471726080.builder
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   allocator := fictionet_net.net.builder.Builder.impl.allocator
   acquiring := fictionet_net.net.builder.Builder.acquiring
   ipArenas := fictionet_net.net.builder.Builder.ip_arenas
-  build := fun driver heap b h device now => fictionet_net.net.builder.Builder.build_on driver heap b h device now
+  tryMemoryBytes := fictionet_net.net.limits.Limits.try_memory_bytes
+  memoryBytes := fictionet_net.net.limits.Limits.memory_bytes
+  build := fun driver heap b h device now => fictionet_net.net.builder.Builder.build_on driver heap b none h device now
+  buildIn := fun driver heap b octets h device now =>
+    fictionet_net.net.builder.Builder.build_on driver heap b (some octets) h device now
 
 end NetAccept

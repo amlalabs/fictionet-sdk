@@ -70,10 +70,11 @@ UdpLayer.Top.AddressList 16667402201526275333
 
 /--
 info: BlockModels.Room 8429917742599781140
-NetProofs.Acceptance.Builder 8258453880649838196
+NetProofs.Acceptance.Builder 9725061195805482020
 NetProofs.Acceptance.Heap 16588419886383305399
+NetProofs.Acceptance.LentMemory 13330827015985889286
 NetProofs.Acceptance.NewMemory 2032959860034629144
-NetProofs.Acceptance.NewNetwork 8002272201314886891
+NetProofs.Acceptance.NewNetwork 12970545339576379893
 NetProofs.Top.NewNetwork 9235179224611108504
 StackProofs.Acceptance.PublicNetStart 16846199822280830466
 StackProofs.Acceptance.PublicProfile 12740375059526885723
