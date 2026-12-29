@@ -40,7 +40,10 @@ fn a_port_is_refused_what_no_router_may_hold() {
 fn a_router_is_refused_ports_and_slots_that_do_not_fit() {
     let wire = Wire::new(Medium::Ip, 1500);
     let error_of = |routes, slots: Vec<Slot<1500>>| {
-        OwnedRouter::new(vec![port(wire.clone(), 0)], routes, (), slots).err()
+        Router::builder(vec![port(wire.clone(), 0)], slots)
+            .routes(routes)
+            .build()
+            .err()
     };
     let two = || vec![Slot::EMPTY; 2];
     let past = route(1, cidr(v4([0; 4]), 0), v4(A));
@@ -52,7 +55,7 @@ fn a_router_is_refused_ports_and_slots_that_do_not_fit() {
     assert_eq!(error_of(vec![nowhere], two()), Some(Error::Address));
     assert_eq!(error_of(vec![], vec![Slot::EMPTY]), Some(Error::Slots));
     let large = port(Wire::new(Medium::Ip, 1501), 0);
-    let made = OwnedRouter::new(vec![large.clone()], vec![], (), two());
+    let made = Router::builder(vec![large.clone()], two()).build();
     assert_eq!(made.err(), Some(Error::Slots));
 
     let mut r = rig(&[IP], vec![]);
@@ -67,11 +70,41 @@ fn a_router_is_refused_ports_and_slots_that_do_not_fit() {
 fn a_router_runs_on_arrays_and_slices() {
     let ports = [0, 1].map(|at| port(Wire::new(Medium::Ip, 1500), at));
     let mut slots = [const { Slot::<1500>::EMPTY }; 2];
-    let mut router = Router::new(ports, [], (), &mut slots[..]).unwrap();
+    let mut router = Router::builder(ports, &mut slots[..]).build().unwrap();
     let p = packet4(A, B, 100, 0, 64);
     router.device_mut(0).unwrap().received.push_back(p.clone());
     router.poll(at_ms(0));
     assert_eq!(router.device_mut(1).unwrap().sent, [one_hop_on(&p)]);
+}
+
+#[test]
+fn without_a_rule_every_packet_passes() {
+    let ports = [0, 1].map(|at| port(Wire::new(Medium::Ip, 1500), at));
+    let slots = [Slot::<1500>::EMPTY; 2];
+    let mut router = Router::builder(ports, slots).build().unwrap();
+    let mut passes = |from: usize, p: Vec<u8>| {
+        let expected = one_hop_on(&p);
+        router.device_mut(from).unwrap().received.push_back(p);
+        router.poll(at_ms(0));
+        let out = &mut router.device_mut(1 - from).unwrap().sent;
+        assert_eq!(std::mem::take(out), [expected]);
+    };
+    for protocol in 0..=u8::MAX {
+        for (from, a, b) in [(0, A, B), (1, B, A)] {
+            let mut p = packet4(a, b, 60, 0, 64);
+            p[9] = protocol;
+            seal(&mut p);
+            passes(from, p);
+        }
+        // An IPv6 header that starts with the hop-by-hop options must have them.
+        if protocol != 0 {
+            for (from, a, b) in [(0, A6, B6), (1, B6, A6)] {
+                let mut p = packet6(a, b, 100, 64);
+                p[6] = protocol;
+                passes(from, p);
+            }
+        }
+    }
 }
 
 /// Two types of device: one that receives one packet and takes none, and a wire.
@@ -126,7 +159,9 @@ fn ports_have_devices_of_different_types_in_an_enum() {
         let own = cidr(v4([10, 0, net, 1]), 24);
         Port::new(device, HardwareAddress::Ip, link_secrets(net), &[own]).unwrap()
     });
-    let mut router = Router::new(ports, [], (), [Slot::<1500>::EMPTY; 2]).unwrap();
+    let mut router = Router::builder(ports, [Slot::<1500>::EMPTY; 2])
+        .build()
+        .unwrap();
     router.poll(at_ms(0));
     assert!(matches!(router.device_mut(0), Some(Either::Once(None))));
     let Some(Either::Wire(wire)) = router.device_mut(1) else {

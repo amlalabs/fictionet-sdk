@@ -165,7 +165,11 @@ pub fn rig_with<R: Rule>(
     let ports = (0u8..).zip(wires).map(|(at, w)| port(w, at)).collect();
     let slots = vec![Slot::EMPTY; 9];
     Rig {
-        router: OwnedRouter::new(ports, routes, rule, slots).unwrap(),
+        router: Router::builder(ports, slots)
+            .routes(routes)
+            .rule(rule)
+            .build()
+            .unwrap(),
     }
 }
 
