@@ -3443,7 +3443,11 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             // MAX.SND.WND as the ACKs it was delivered set them (the scans
             // of every earlier segment made a seed of 9830495 take hours).
             // `cover` is RCV.NXT and `edge` the furthest right edge offered,
-            // both past the ISN.
+            // both past the ISN. Text past a FIN that came is ignored (RFC 9293
+            // 3.10.7.4, seventh step: "This should not occur since a FIN has
+            // been received from the remote side"): `end_at` is that FIN's
+            // place.
+            let mut end_at: Option<u32> = None;
             let mut data: Vec<&Tcp> = Vec::new();
             let (mut window_open, mut una, mut max_wnd) = (true, None::<u32>, 0u32);
             let (mut cover, mut acked) = (1u32, 1u32);
@@ -3463,12 +3467,18 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     {
                         let end = from.saturating_add(t.payload.len() as u32);
                         let end = edge.map_or(end, |e| end.min(e));
+                        let end = end_at.map_or(end, |f| end.min(f));
                         // Every copy is owed an ACK until one came.
                         if end > acked {
                             data.push(t);
                         }
                         cover = cover.max(end);
                     }
+                }
+                if delivered && t.has(flag::FIN) && end_at.is_none() {
+                    // Taken once everything before it is there.
+                    end_at = rel(t.seq.wrapping_add(t.payload.len() as u32), isn)
+                        .filter(|f| *f <= cover);
                 }
                 if *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK) {
                     window_open = t.window > 0;
@@ -6760,6 +6770,45 @@ mod tests {
         ));
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn text_past_the_fin_that_came_is_owed_no_ack_past_two_to_the_32() {
+        // 300020000626 (ours>lwip): lwIP's FIN at 4294967280, 16 octets
+        // below 2^32, then text five past it. The receiver takes the FIN,
+        // acknowledges it and ignores the text (RFC 9293 3.10.7.4).
+        let mut s = plain();
+        s.conns[0].extra.wrap[1] = Some(super::super::plan::Wrap {
+            seq_before: Some(38),
+            ts_before: None,
+        });
+        let isn = 4_294_967_258u32;
+        let log = EdgeLog {
+            shift: [(None, None), (Some(7), None)],
+            ..EdgeLog::default()
+        };
+        let (from, back, a) = (Direction::In, Direction::Out, flag::ACK);
+        let stall = |fin: u8| {
+            let mut events = vec![
+                ev(&s, 0, back, true, 5, 0, flag::SYN, 0, &[]),
+                ev(&s, 1, from, true, isn, 6, flag::SYN | a, 0, &[]),
+                ev(&s, 2, back, true, 6, isn.wrapping_add(1), a, 0, &[]),
+            ];
+            for (at, seq, flags, len) in [
+                (3, isn.wrapping_add(1), a | fin, 21),
+                (5, isn.wrapping_add(22), a, 57),
+            ] {
+                events.push(ev(&s, at, from, true, seq, 6, flags, len, &[]));
+                events.push(ev(&s, at + 1, from, false, seq, 6, flags, len, &[]));
+            }
+            events.push(ev(&s, 7, back, true, 6, isn.wrapping_add(23), a, 0, &[]));
+            rules(&s, &outcome(&s, events, log.clone())).contains(&"seq-wrap-stall")
+        };
+        assert!(!stall(flag::FIN));
+        assert!(
+            stall(0),
+            "control: no FIN came, and the text is owed an ACK"
+        );
     }
 
     #[test]
