@@ -18,6 +18,20 @@ variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 open Sender
 
+theorem Sender.response_clean (heads : HeadCalls hH)
+    {initial first written e : Encoder K LINES} {out version status reason buf h data output}
+    {addClose : Bool}
+    (started : Encoder.status_line kK initial out version status reason = ok (.Ok (), first, buf))
+    (lines : rules.write_fields hH kK first buf h = ok (true, written, data))
+    (extra : if addClose then
+        Encoder.field kK written data closeName closeValue = ok (.Ok (), e, output)
+      else e = written ∧ output = data) : Clean e output := by
+  have zero := (Http1Bridge.Encoder.status_line_ok_inv kK started).2.1
+  have base := Sender.fields kK hH heads (Sender.empty (status_started kK started) zero) lines
+  split at extra
+  · exact Sender.field kK base extra
+  · rw [extra.1, extra.2]
+    exact base
 
 /-- The exact encoder and output passed to head validation, including
 the optional Connection field. -/
@@ -45,13 +59,7 @@ theorem response_validation_iff_fields {h response room closes}
   constructor <;> intro all octets out back reason first buf written data facts e output req info date
     ctx read view part started lines checked extra item current today context
   all_goals
-    have zero := (Http1Bridge.Encoder.status_line_ok_inv kK started).2.1
-    have base := Sender.fields kK hH heads (Sender.empty (status_started kK started) zero) lines
-    have clean : Clean e output := by
-      split at extra
-      · exact Sender.field kK base extra
-      · rw [extra.1, extra.2]
-        exact base
+    have clean := response_clean hH kK heads started lines extra
     have step := all octets out back reason first buf written data facts e output req info date ctx
       read view part started lines checked extra item current today context
   · refine (head_tests kK clean _ response.kind _ ?_).mp step
