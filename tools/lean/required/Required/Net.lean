@@ -51,4 +51,5 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.keepsFirst_refuted
   NetAccept.losesFirst_refuted
   NetAccept.givesLonger_refuted
+  NetAccept.losesRowsBlock_refuted
   NetAccept.blamesStack_refuted

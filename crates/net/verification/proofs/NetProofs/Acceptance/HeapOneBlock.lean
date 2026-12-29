@@ -1,5 +1,5 @@
 import NetProofs.Acceptance.Heap
-import NetProofs.Lemmas.FiniteOctets
+import NetProofs.Lemmas.FiniteVec
 
 /-! # A vector of octets that owns one block
 
@@ -14,11 +14,11 @@ set_option autoImplicit false
 namespace NetAccept
 
 /-- Whatever owns blocks owns one at least. -/
-private theorem Owns.some {X : Type} {x : X} {a : Multiset (Type × Usize)} (owns : Owns x a) : 0 < a.card := by
+theorem Owns.some {X : Type} {x : X} {a : Multiset (Type × Usize)} (owns : Owns x a) : 0 < a.card := by
   induction owns <;> simp <;> omega
 
 /-- What owns one block and no more is a vector of its length, or a room. -/
-private theorem Owns.one {X T : Type} {x : X} {n : Usize} {a : Multiset (Type × Usize)} (owns : Owns x a)
+theorem Owns.one {X T : Type} {x : X} {n : Usize} {a : Multiset (Type × Usize)} (owns : Owns x a)
     (one : a = {(T, n)}) :
     (∃ v : alloc.vec.Vec T, v.len = n ∧ HEq x v) ∨ ∃ A, X = fictionet_block.room.Room T A := by
   have card := congrArg Multiset.card one
@@ -43,7 +43,6 @@ private theorem room_ne_vec {A : Type} : alloc.vec.Vec U8 ≠ fictionet_block.ro
   intro same
   let bare (v : alloc.vec.Vec U8) : alloc.vec.Vec U8 := cast same.symm (⟨v, 0#usize⟩ : fictionet_block.room.Room U8 A)
   have injective : Function.Injective bare := fun v w is => by simpa [bare] using is
-  have := finite_octets
   obtain ⟨v, is⟩ := Finite.surjective_of_injective injective (cast same.symm ⟨.new U8, 1#usize⟩)
   simp [bare] at is
 

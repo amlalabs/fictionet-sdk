@@ -1,4 +1,4 @@
-import NetProofs.Acceptance.HeapOneBlock
+import NetProofs.Acceptance.HeapTable
 import NetProofs.Acceptance.HeapWitness
 import NetProofs.Acceptance.Sample
 
@@ -70,6 +70,30 @@ theorem losesFirst_refuted : ¬ NewNetworkMeets (givesInstead (alloc.vec.Vec.new
 theorem givesLonger_refuted : ¬ NewNetworkMeets (givesInstead (same 0#u8 2#usize)) :=
   givesInstead_refuted ((same_len 0#u8 2#usize).trans_ne (by decide))
 
+/-- It asks for a table of one row and for the row's octet. When the next request is refused, it gives back the table,
+whose row has lost its octet. -/
+def losesRowsBlock : Makers.{1} :=
+  { calls with build := fun driver heap b h device now => do
+      let (_, h) ← heap.room (T := alloc.vec.Vec U8) h 1#usize
+      let (_, h) ← heap.room (T := U8) h 1#usize
+      let (third, h) ← heap.room (T := U8) h 1#usize
+      match third with
+      | none => do
+        let h ← heap.give_back h (same (alloc.vec.Vec.new U8) 1#usize)
+        ok (.Err .Allocation, h, device)
+      | some _ => calls.build driver heap b h device now }
+
+theorem losesRowsBlock_refuted : ¬ NewNetworkMeets losesRowsBlock := by
+  intro meets
+  obtain ⟨_, _, events, run, logged, right, -⟩ := on_heapThat meets (fun log => log.length == 2)
+  obtain ⟨rfl, rfl⟩ : _ ∧ _ := by simpa [losesRowsBlock, heapThat] using run
+  obtain rfl : _ = events := logged
+  have table : ∀ {held : alloc.vec.Vec (alloc.vec.Vec U8)} {came},
+      Returned [.granted (alloc.vec.Vec U8) 1#usize, .granted U8 1#usize, .refused, .back held] came → Owns held came
+    | _, _, .granted (.granted (.refused (.back owns .nil))) => by simpa using owns
+  have := (table right.2.2.2.2).rows (.new U8) (by simp [same_val])
+  exact absurd this (by decide)
+
 /-- It tells a refusal of the heap as one of the stack. -/
 def blamesStack : Makers.{1} :=
   { calls with build := fun driver heap b h device now => do
@@ -87,6 +111,7 @@ theorem blamesStack_refuted : ¬ NewNetworkMeets blamesStack := by
 #print axioms keepsFirst_refuted
 #print axioms losesFirst_refuted
 #print axioms givesLonger_refuted
+#print axioms losesRowsBlock_refuted
 #print axioms blamesStack_refuted
 
 end NetAccept
