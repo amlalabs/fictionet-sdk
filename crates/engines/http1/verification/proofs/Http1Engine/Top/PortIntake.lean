@@ -79,9 +79,9 @@ def RetryPublicTurn (states : Nat → Option Engine) (i : Nat) : Prop :=
 
 /-- The same intake is used throughout the history and at the retry. -/
 def RetryReachedWith (s : Engine) : Prop :=
-  ∃ (states : Nat → Option Engine) (turns : Nat)
+  ∃ (states : Nat → Option Engine) (turns : Nat) (opened : fictionet_core.Time)
       (config : Config) (server : Bool) (knowledge : K) (clock : C) (initial : Engine),
-    Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+    Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock =
       ok (some initial) ∧ states 0 = some initial ∧
     (∀ i, i < turns → RetryPublicTurn aR aM cB hH kK cC take states i) ∧ states turns = some s
 

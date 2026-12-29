@@ -486,7 +486,8 @@ theorem http1_server_meets_rfc
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-    (ch : Http1Spec.Choices) (config : Config) (knowledge : K) (clock : C)
+    (ch : Http1Spec.Choices) (opened : fictionet_core.Time)
+    (config : Config) (knowledge : K) (clock : C)
     (hS : Http1Spec.Ref.StrictServer ch)
     (hinv : ch.invalidTeUntilClose = false)
     (hka : ch.honorKeepAlive = true)
@@ -494,7 +495,7 @@ theorem http1_server_meets_rfc
     (hHu : HEAD.val < Usize.max)
     (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config true knowledge clock
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config true knowledge clock
       = ok (some s0)) :
     ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
@@ -557,14 +558,15 @@ theorem http1_client_meets_rfc
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-    (ch : Http1Spec.Choices) (config : Config) (knowledge : K) (clock : C)
+    (ch : Http1Spec.Choices) (opened : fictionet_core.Time)
+    (config : Config) (knowledge : K) (clock : C)
     (hC : Http1Spec.Ref.StrictClient ch)
     (hka : ch.honorKeepAlive = true)
     (h0_empty : ch.emptyLinesBeforeResponse = 0)
     (hHU : HEAD.val + 2 ≤ Usize.max)
     (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config false knowledge clock
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config false knowledge clock
       = ok (some s0)) :
     ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)

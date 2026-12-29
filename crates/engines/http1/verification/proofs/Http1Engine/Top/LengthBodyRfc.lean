@@ -10,9 +10,9 @@ theorem length_body_rfc
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-    (config : Config) (server : Bool) (knowledge : K) (clock : C)
+    (opened : fictionet_core.Time) (config : Config) (server : Bool) (knowledge : K) (clock : C)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config server knowledge clock
       = ok (some s0)) :
     ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)

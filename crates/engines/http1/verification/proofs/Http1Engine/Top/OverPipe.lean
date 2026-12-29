@@ -30,6 +30,7 @@ theorem http1_over_pipe
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (opened : pipe.End → fictionet_core.Time)
     (config : pipe.End → Config) (server : pipe.End → Bool) (knowledge : pipe.End → K)
     (clock : pipe.End → C) (segment : pipe.End → Usize) (mk : over.Make M B)
     (makeLaw : ∀ (m : M) (first second : Slice U8) (buf : B) (m' : M),
@@ -44,7 +45,8 @@ theorem http1_over_pipe
     (pending : Nat → pipe.End → Option (fictionet_interface_byte_stream.Event B))
     (hpipe : pipe.Pipe.new N = ok (pp 0))
     (hover : ∀ e, over.Over.new aR cB e (segment e) = ok (ov 0 e))
-    (hnew : ∀ e, Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC (config e) (server e)
+    (hnew : ∀ e, Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC (opened e)
+      (config e) (server e)
       (knowledge e) (clock e) = ok (some (eng 0 e)))
     (hstart : ∀ e, pending 0 e = none)
     (hrun : ∀ i < T,
