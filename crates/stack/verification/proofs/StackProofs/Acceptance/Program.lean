@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.NewOptions
 import StackProofs.Acceptance.Rules
 import StackProofs.Acceptance.Wire
 
@@ -19,22 +20,6 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
-
-/-- The options of a new TCP socket: ACKs delayed by 10 ms, Nagle's algorithm on, Reno,
-and everything else off. -/
-def newTcpOptions : sockets.tcp.TcpOptions where
-  timeout := none
-  keep_alive := none
-  ack_delay := some ⟨10000#u64⟩
-  nagle_enabled := true
-  hop_limit := none
-  tos := 0#u8
-  congestion_control := .Reno
-  timestamps := false
-
-def newUdpOptions : sockets.udp.UdpOptions where
-  hop_limit := none
-  df_mode := .Want
 
 /-- A connection the program dialled, with what was then: the clock, in microseconds, how many frames
 had gone out and come in, and how long Link's record was. -/

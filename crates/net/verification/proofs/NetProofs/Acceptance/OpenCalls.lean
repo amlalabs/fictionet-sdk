@@ -15,7 +15,7 @@ import StackProofs.Top.Glue.PollReturnsSyncSockets
   clause is an equation, so the call also returns whenever the stack's calls and the program's
   conversions do.
   `listen`, `connect` and `bind_udp` are `listen_with`, `connect_with` and `bind_udp_with` with the settings a new
-  value has (`plainTcp`, `plainUdp`), so what is said of the three `_with` calls is said of them too.
+  socket has (`newTcpOptions`, `newUdpOptions`), so what is said of the three `_with` calls is said of them too.
 * `OpensMeet`: on a network the program reached, what an answer means. A listener is in LISTEN on the
   endpoint named, a stream in SYN-SENT to the remote named (RFC 9293 3.10.1), a UDP socket bound to
   the endpoint named; its handle named no socket before. A program that leaves the port to the network says so with
@@ -51,6 +51,7 @@ Not said here:
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
+open StackAccept (newTcpOptions newUdpOptions)
 
 set_option autoImplicit false
 
@@ -198,12 +199,12 @@ end
 /-- Each call is the stack's. -/
 structure RunsMeet (calls : OpenCalls) : Prop where
   listen : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T ListenEnd) (n : NetOf p) (at_ : T),
-    calls.listen p into n at_ = calls.listenWith p into n at_ plainTcp
+    calls.listen p into n at_ = calls.listenWith p into n at_ newTcpOptions
   connect : ∀ (p : PublicProfile) {T S : Type} (toRemote : core.convert.Into T RemoteEnd)
     (toLocal : core.convert.Into S LocalEnd) (n : NetOf p) (remote : T) (from_ : S),
-    calls.connect p toRemote toLocal n remote from_ = calls.connectWith p toRemote toLocal n remote from_ plainTcp
+    calls.connect p toRemote toLocal n remote from_ = calls.connectWith p toRemote toLocal n remote from_ newTcpOptions
   bindUdp : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T),
-    calls.bindUdp p into n at_ = calls.bindUdpWith p into n at_ plainUdp
+    calls.bindUdp p into n at_ = calls.bindUdpWith p into n at_ newUdpOptions
   /-- The listener keeps the options, for each connection it takes. -/
   listenWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T ListenEnd) (n : NetOf p) (at_ : T)
     (options : TcpOptions), calls.listenWith p into n at_ options = do

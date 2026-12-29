@@ -1,14 +1,16 @@
 import FictionetNet
-import FictionetStack
+import StackProofs.Acceptance.NewOptions
 
 /-! # The settings a socket is opened with
 
 `OptionsMeet` says of `TcpOptions` and `UdpOptions`: a new value has the default the documentation of each
-setting names, each setter sets its own setting and no other, and each getter reads its own. What a setting
-does to a socket is not said here: `OpenCalls.lean` and `SocketCalls.lean` say which call of the stack takes the
-value. -/
+setting names, the same as a socket the stack has just added (`newTcpOptions`, `newUdpOptions`, which the
+whole-stack statement names too), each setter sets its own setting and no other, and each getter reads its own.
+What a setting does to a socket is not said here: `OpenCalls.lean` and `SocketCalls.lean` say which call of the
+stack takes the value. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackAccept (newTcpOptions newUdpOptions)
 
 set_option autoImplicit false
 
@@ -17,22 +19,6 @@ namespace NetAccept
 abbrev TcpOptions := sockets.tcp.TcpOptions
 abbrev UdpOptions := sockets.udp.UdpOptions
 abbrev Wait := Option time.Duration
-
-/-- The defaults: ACKs wait 10 ms at most, Nagle's algorithm is on, Reno, and everything else is off. -/
-def plainTcp : TcpOptions where
-  timeout := none
-  keep_alive := none
-  ack_delay := some { micros := 10000#u64 }
-  nagle_enabled := true
-  hop_limit := none
-  tos := 0#u8
-  congestion_control := .Reno
-  timestamps := false
-
-/-- The defaults: the hop limit of the interface, and Don't Fragment set where the path allows it. -/
-def plainUdp : UdpOptions where
-  hop_limit := none
-  df_mode := .Want
 
 /-- The calls. -/
 structure OptionCalls where
@@ -86,7 +72,7 @@ def nativeOptions : OptionCalls where
 
 /-- Each call does what its name says, and answers. -/
 structure OptionsMeet (calls : OptionCalls) : Prop where
-  tcp : calls.tcp = ok plainTcp
+  tcp : calls.tcp = ok newTcpOptions
   timeout : ∀ o wait, calls.timeout o wait = ok { o with timeout := wait }
   keepAlive : ∀ o wait, calls.keepAlive o wait = ok { o with keep_alive := wait }
   ackDelay : ∀ o wait, calls.ackDelay o wait = ok { o with ack_delay := wait }
@@ -103,7 +89,7 @@ structure OptionsMeet (calls : OptionCalls) : Prop where
   getTos : ∀ o, calls.getTos o = ok o.tos
   getCongestionControl : ∀ o, calls.getCongestionControl o = ok o.congestion_control
   getTimestamps : ∀ o, calls.getTimestamps o = ok o.timestamps
-  udp : calls.udp = ok plainUdp
+  udp : calls.udp = ok newUdpOptions
   udpHopLimit : ∀ o hops, calls.udpHopLimit o hops = ok { o with hop_limit := hops }
   dfMode : ∀ o mode, calls.dfMode o mode = ok { o with df_mode := mode }
   getUdpHopLimit : ∀ o, calls.getUdpHopLimit o = ok o.hop_limit
