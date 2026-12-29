@@ -268,13 +268,6 @@ pub mod ours {
                 fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
             )
             .unwrap();
-        let cli = a
-            .connect_with(
-                Endpoint::new(addr(v6, 2), 80),
-                10000,
-                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
-            )
-            .unwrap();
         let ua = a.bind_udp(5000).unwrap();
         let _ub = b.bind_udp(5001).unwrap();
         let mut srv = None;
@@ -298,9 +291,23 @@ pub mod ours {
                 }
             }};
         }
-        for _ in 0..(if v6 { 60 } else { 3 }) {
+        // An IPv6 address on Ethernet is usable only after the test for a
+        // duplicate.
+        while a.source_address(addr(v6, 2)).is_none() || b.source_address(addr(v6, 1)).is_none() {
+            assert!(now < 10_000, "the addresses are still under test");
             settle!();
-            now += if v6 { 50 } else { 1 };
+            now += 50;
+        }
+        let cli = a
+            .connect_with(
+                Endpoint::new(addr(v6, 2), 80),
+                10000,
+                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+            )
+            .unwrap();
+        for _ in 0..3 {
+            settle!();
+            now += 1;
         }
         for _ in 0..2 {
             now += 1;
