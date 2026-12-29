@@ -18,10 +18,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::rate::IPV4_PREFIX_BITS_DEFAULT]
-    Source: 'crates/engines/dns/src/responder/rate.rs'
+/-- [fictionet_engine_dns::responder::rate::Config]
+    Source: 'crates/engines/dns/src/responder/rate.rs' -/
+structure responder.rate.Config where
+  responses_per_second : Std.U32
+  window_s : Std.U32
+  slip : Std.U32
+  ipv4_prefix_bits : Std.U8
+  ipv6_prefix_bits : Std.U8
+
+/-- [fictionet_engine_dns::responder::rate::builder::Builder]
+    Source: 'crates/engines/dns/src/responder/rate/builder.rs'
     Visibility: public -/
-@[global_simps, irreducible]
-def responder.rate.IPV4_PREFIX_BITS_DEFAULT : Std.U8 := 24#u8
+structure responder.rate.builder.Builder (T : Type _) where
+  config : responder.rate.Config
+  accounts : T
 
 end fictionet_engine_dns

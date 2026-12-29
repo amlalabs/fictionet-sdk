@@ -18,9 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::responder::rate::SLIP_MAX]
-    Source: 'crates/engines/dns/src/responder/rate.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def responder.rate.SLIP_MAX : Std.U32 := 10#u32
+/-- [fictionet_engine_dns::responder::rate::builder::SLIP_MOST]
+    Source: 'crates/engines/dns/src/responder/rate/builder.rs' -/
+@[global_simps, irreducible]
+def responder.rate.builder.SLIP_MOST : Std.U32 := 10#u32
 
 end fictionet_engine_dns

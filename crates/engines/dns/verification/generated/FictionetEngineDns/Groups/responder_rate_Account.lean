@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetEngineDns.Groups.responder_rate_Config
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,34 +30,27 @@ structure responder.rate.Account where
   second : Std.U64
   slipped : Std.U32
 
-/-- [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Account}::clone]:
-    Source: 'crates/engines/dns/src/responder/rate.rs'
+/-- [fictionet_engine_dns::responder::rate::builder::{fictionet_engine_dns::responder::rate::RateLimit<T>}::builder]:
+    Source: 'crates/engines/dns/src/responder/rate/builder.rs'
     Visibility: public -/
-def responder.rate.Account.Insts.CoreCloneClone.clone
-  (self : responder.rate.Account) : Result responder.rate.Account := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::clone::Clone for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'crates/engines/dns/src/responder/rate.rs' -/
-@[expose, reducible]
-def responder.rate.Account.Insts.CoreCloneClone : core.clone.Clone
-  responder.rate.Account := {
-  clone := responder.rate.Account.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::Copy for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'crates/engines/dns/src/responder/rate.rs' -/
-@[expose, reducible]
-def responder.rate.Account.Insts.CoreMarkerCopy : core.marker.Copy
-  responder.rate.Account := {
-  cloneInst := responder.rate.Account.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::responder::rate::Account}]
-    Source: 'crates/engines/dns/src/responder/rate.rs' -/
-@[expose, reducible]
-def responder.rate.Account.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq responder.rate.Account := {
-}
+def responder.rate.builder.RateLimit.builder
+  {T : Type _} (coreconvertAsRefTSliceAccountInst : core.convert.AsRef T (Slice
+  responder.rate.Account)) (coreconvertAsMutTSliceAccountInst :
+  core.convert.AsMut T (Slice responder.rate.Account))
+  (responses_per_second : Std.U32) (accounts : T) :
+  Result (responder.rate.builder.Builder T)
+  := do
+  ok
+    {
+      config :=
+        {
+          responses_per_second,
+          window_s := 15#u32,
+          slip := 2#u32,
+          ipv4_prefix_bits := 24#u8,
+          ipv6_prefix_bits := 56#u8
+        },
+      accounts
+    }
 
 end fictionet_engine_dns
