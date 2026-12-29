@@ -16,7 +16,7 @@ public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.IpArena_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -59,13 +59,13 @@ def Stack.Insts.CoreCloneClone.clone
   let l ← corecloneCloneLinkInst.clone self.link
   let i ←
     fictionet_layer_ip.Ip.Insts.CoreCloneClone.clone
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) (fictionet_layer_ip.Host.Insts.CoreCloneClone
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) (fictionet_layer_ip.icmp.Icmp.Insts.CoreCloneClone
       (IpArena.Insts.CoreCloneClone R MB)
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) (core.clone.CloneArray 4#usize
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) (core.clone.CloneArray 16#usize
       fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone)
       (core.clone.CloneArray MB core.clone.CloneU8)) (core.clone.CloneArray
       4#usize fictionet_layer_ip.Cidr4.Insts.CoreCloneClone)
@@ -79,7 +79,7 @@ def Stack.Insts.CoreCloneClone.clone
       61#usize fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone))
       (fictionet_layer_ip.reasm.Reassembly.Insts.CoreCloneClone
       (IpArena.Insts.CoreCloneClone R MB)
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) (core.clone.CloneArray R core.clone.CloneU8) (core.clone.CloneArray
       4#usize fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone)) self.ip
   ok { self with link := l, ip := i }

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.memory_data_answered
 public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.reasm_SLOTS
+public import FictionetStack.Groups.arena_messages
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,9 +28,8 @@ def arena_data
   (reassembly : Std.Usize) (messages : Std.Usize) : Result Std.Usize := do
   let held ←
     fictionet_layer_ip.memory.data_in reassembly fictionet_layer_ip.reasm.SLOTS
-  let answered ←
-    fictionet_layer_ip.memory.data_answered messages
-      fictionet_layer_ip.icmp.QUEUE
+  let i ← arena_messages reassembly messages
+  let answered ← fictionet_layer_ip.memory.data_answered messages i
   if held < answered
   then ok held
   else ok answered

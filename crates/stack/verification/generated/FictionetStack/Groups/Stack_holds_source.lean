@@ -9,7 +9,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.holds
 public import FictionetLayerUdp.Groups.memory_Addresses_Insts_Fictionet_layer_udpMemoryAddressList_ipv4
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,13 +49,13 @@ def Stack.holds_source
       do
       let i ← lift (core.num.U32.from_be_bytes o)
       fictionet_layer_ip.Host.holds4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i
     | fictionet_core.addresses.Address.V6 o =>
       do
       let i ← lift (core.num.U128.from_be_bytes o)
       fictionet_layer_ip.Host.holds6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i
   if held
   then ok true
@@ -64,7 +64,7 @@ def Stack.holds_source
     let a1 := Array.repeat 4#usize 0#u128
     let b ←
       fictionet_layer_ip.Ip.any_ip
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip
     fictionet_layer_udp.holds
       (fictionet_layer_udp.memory.Addresses.Insts.Fictionet_layer_udpMemoryAddressList

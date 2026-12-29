@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Host_configured6
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.Stack_copied
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,7 +42,7 @@ def Stack.sync6
   := do
   let c ←
     fictionet_layer_ip.Host.configured6
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip.host
   if c.changes = self.generation
   then ok (false, self)

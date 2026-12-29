@@ -36,17 +36,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; R], [fictionet_layer_ip::icmp::Message; 4usize], [u8; MB], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena<R, MB>}]
+/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; R], [fictionet_layer_ip::icmp::Message; 16usize], [u8; MB], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena<R, MB>}]
     Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
   (R : Std.Usize) (MB : Std.Usize) : fictionet_layer_ip.memory.Memory (IpArena
   R MB) (Array fictionet_layer_ip.Cidr4 4#usize) (Array
   fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4
   8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize) := {
   coreconvertAsRefSelf_Addresses4SliceCidr4Inst :=
@@ -74,9 +74,9 @@ def
   coreconvertAsMutSelf_ReassemblySliceU8Inst :=
     Array.Insts.CoreConvertAsMutSlice Std.U8 R
   coreconvertAsRefSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 4#usize
+    Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 16#usize
   coreconvertAsMutSelf_MessagesSliceMessageInst :=
-    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.icmp.Message 4#usize
+    Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.icmp.Message 16#usize
   coreconvertAsRefSelf_MessageBytesSliceU8Inst :=
     Array.Insts.CoreConvertAsRefSlice Std.U8 MB
   coreconvertAsMutSelf_MessageBytesSliceU8Inst :=
@@ -110,7 +110,7 @@ def tx.Stack.prepare_ip
   := do
   let (o, i) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip self.last_now
   match o with
   | none => ok (none, { self with ip := i })
@@ -154,7 +154,7 @@ def tx.Stack.prepare_ip
         do
         let i1 ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
             R MB) i self.last_now why
         ok ({ self with link := l, ip := i1 }, tx.IpStep.DrainLink none)
     let self2 ←

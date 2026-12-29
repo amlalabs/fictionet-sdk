@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_LinkPlan
 public import FictionetStack.Groups.tx_Stack_prepare_lower_ip
 public import FictionetStack.Groups.tx_Stack_needs_ip_drain
@@ -53,7 +53,7 @@ def tx.Stack.prepare_lower_link
     else
       let h ←
         fictionet_layer_ip.Host.path_mtu_clock
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
           R MB) self1.ip.host self1.last_now
       ok (none, { self1 with ip := { self1.ip with host := h } })
   | some plan => ok (some (tx.LowerStep.Link plan), self1)

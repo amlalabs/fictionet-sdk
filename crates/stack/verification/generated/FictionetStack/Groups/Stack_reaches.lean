@@ -6,7 +6,7 @@ public import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 public import FictionetLayerIp.Groups.Host_reaches4
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,7 +48,7 @@ def Stack.reaches
       let i ← lift (core.num.U32.from_be_bytes s)
       let i1 ← lift (core.num.U32.from_be_bytes d)
       fictionet_layer_ip.Host.reaches4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host i i1 self.last_now
     | fictionet_core.addresses.Address.V6 _ => ok false
   | fictionet_core.addresses.Address.V6 _ =>
@@ -58,7 +58,7 @@ def Stack.reaches
       let i ← lift (core.num.U128.from_be_bytes d)
       let o ←
         fictionet_layer_ip.Host.next_hop6_at
-          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
           R MB) self.ip.host i self.last_now
       ok (core.option.Option.is_some o)
 

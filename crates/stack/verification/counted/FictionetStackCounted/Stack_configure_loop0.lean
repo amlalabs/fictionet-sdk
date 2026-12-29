@@ -102,7 +102,7 @@ def Stack.configure_loop1
   (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
@@ -115,7 +115,7 @@ def Stack.configure_loop1
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × (fictionet_layer_link.Link LM Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
@@ -128,7 +128,7 @@ def Stack.configure_loop1
     let cidr ← _root_.Counted.lift (Array.index_usize addrs4 i)
     let (added, host1) ←
       fictionet_layer_ip.Counted.Host.add4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) host cidr
     let (host2, broadcasts1, broadcast_count1, cidr1) ←
       if added
@@ -308,17 +308,17 @@ def Stack.configure
       addrs6 { «end» := len6 })
   let b ←
     fictionet_layer_ip.Counted.Ip.addrs_valid
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) s s1
   if b
   then
     let host ←
       fictionet_layer_ip.Counted.Host.set_now
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host self.last_now
     let (redirect, host1) ←
       fictionet_layer_ip.Counted.Host.take_redirect4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) host self.last_now
     let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
       i10, i11, i12, i13, i14, i15, w, w1, w2) ←
@@ -471,11 +471,11 @@ def Stack.configure
     let host3 ← install_routes host2 self.last_now routing
     let i47 ←
       fictionet_layer_ip.Counted.Ip.configured
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host3 }
     let i48 ←
       fictionet_layer_ip.Counted.Ip.set_gateway4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) i47 self.last_now routing.gateway4 redirect
     let s4 ←
       _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
@@ -483,7 +483,7 @@ def Stack.configure
         fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 })
     let i49 ←
       fictionet_layer_ip.Counted.Ip.configure6
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) i48 self.last_now s4 routing.gateway6
     let self1 ←
       Stack.copied fictionet_layer_linkmemoryMemoryInst
@@ -580,7 +580,7 @@ theorem Stack.configure_loop1.up
   (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
@@ -622,7 +622,7 @@ theorem Stack.configure_loop1.down
   (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
@@ -664,7 +664,7 @@ theorem Stack.configure_loop1.erase
   (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-  fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours

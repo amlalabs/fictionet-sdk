@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.sizes_sat_mul_usize
-public import FictionetLayerIp.Groups.reasm_SLOTS
 public import FictionetLayerIp.Groups.reasm_HEAD
+public import FictionetLayerIp.Groups.reasm_SLOTS
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

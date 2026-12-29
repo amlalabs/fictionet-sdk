@@ -62,7 +62,7 @@ structure Stack (LM : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
+    fictionet_layer_ip.icmp.Message 16#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)
   turn : fictionet_core.layer.Turn

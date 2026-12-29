@@ -44,7 +44,7 @@ public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_IpOnlyPlan
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_LinkPlan
 public import FictionetStack.Groups.tx_Stack_prepare_lower_ip
 public import FictionetStack.Groups.tx_Stack_needs_ip_drain
@@ -253,9 +253,11 @@ public import FictionetStack.Groups.iface_InterfaceOf_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_Went_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
+public import FictionetStack.Groups.arena_messages
 public import FictionetStack.Groups.arena_data
 public import FictionetStack.Groups.arena_mtu
 public import FictionetStack.Groups.iface_held_mtu
+public import FictionetStack.Groups.ip_limits
 public import FictionetStack.Groups.iface_takes_device
 public import FictionetStack.Groups.Stack_set_loopback
 public import FictionetStack.Groups.ip_layer

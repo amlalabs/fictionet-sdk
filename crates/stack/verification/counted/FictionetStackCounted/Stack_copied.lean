@@ -38,7 +38,7 @@ def Stack.copied
   _root_.Counted.tick.{0}
   let c ←
     fictionet_layer_ip.Counted.Host.configured6
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip.host
   let p ←
     Stack.first_addresses fictionet_layer_linkmemoryMemoryInst
@@ -48,7 +48,7 @@ def Stack.copied
       { self with generation := c.changes, sources := p }
   let mtu ←
     fictionet_layer_ip.Counted.Ip.mtu
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip
   let i ←
     _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu fictionet_layer_ip.v4.HEADER))

@@ -51,12 +51,12 @@ structure net.builder.Builder (A : Type _) (ACQUIRE : Bool) (R : Std.Usize) (MB
   receive_limit : Std.Usize
   allocator : A
 
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false, 7172usize, 6080usize>}::new]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<alloc::alloc::Global, false, 7172usize, 24320usize>}::new]:
     Source: 'crates/net/src/net/builder.rs' -/
-def net.builder.BuilderGlobalFalse71726080.new
+def net.builder.BuilderGlobalFalse717224320.new
   (hardware : address.HardwareAddress) (secrets : net.secrets.Secrets)
   (limits : net.limits.Limits) :
-  Result (net.builder.Builder alloc.alloc.Global false 7172#usize 6080#usize)
+  Result (net.builder.Builder alloc.alloc.Global false 7172#usize 24320#usize)
   := do
   let g ← memory.DEFAULT_ALLOCATOR
   ok

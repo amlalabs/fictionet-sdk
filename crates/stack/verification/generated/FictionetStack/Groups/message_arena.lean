@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.sizes_sat_mul_usize
+public import FictionetLayerIp.Groups.icmp_QUEUE
 public import FictionetLayerIp.Groups.memory_reassembly_data
 public import FictionetLayerIp.Groups.memory_reply_bytes
 public import FictionetLayerIp.Groups.reasm_SLOTS
@@ -25,9 +26,12 @@ namespace fictionet_stack
 /-- [fictionet_stack::message_arena]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
-def message_arena (mtu : Std.Usize) : Result Std.Usize := do
+def message_arena
+  (mtu : Std.Usize) (messages : Std.Usize) : Result Std.Usize := do
+  massert (messages >= fictionet_layer_ip.reasm.SLOTS)
+  massert (messages <= fictionet_layer_ip.icmp.QUEUE)
   let i ← fictionet_layer_ip.memory.reassembly_data mtu
   let i1 ← fictionet_layer_ip.memory.reply_bytes i
-  fictionet_core.sizes.sat_mul_usize fictionet_layer_ip.icmp.QUEUE i1
+  fictionet_core.sizes.sat_mul_usize messages i1
 
 end fictionet_stack

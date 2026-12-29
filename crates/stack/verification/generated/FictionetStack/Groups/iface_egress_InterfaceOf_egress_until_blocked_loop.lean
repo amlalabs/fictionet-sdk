@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Ip_expire_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.time_Instant
-public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 public import FictionetStack.Groups.sockets_udp_UdpSockets
@@ -322,7 +322,7 @@ def iface.egress.InterfaceOf.egress_until_blocked
   else
     let i ←
       fictionet_layer_ip.Ip.expire
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self1.stack.ip self1.stack.last_now
     let (p, self2, socket_set1) ←
       iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
