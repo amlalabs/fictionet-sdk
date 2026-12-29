@@ -126,6 +126,7 @@ theorem Tcp.report_eq
                     let b3 ←
                       match effect with
                       | icmp.Effect.Kept => ok false
+                      | icmp.Effect.Advise => ok false
                       | icmp.Effect.Abort => ok true
                     let row2 ←
                       if b3
@@ -137,14 +138,29 @@ theorem Tcp.report_eq
                           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                           row1
                       else ok row1
-                    if row2.reports.pending
+                    let b4 ←
+                      if row2.reports.pending
+                      then ok true
+                      else ok self.reports_owed
+                    let b5 ←
+                      match effect with
+                      | icmp.Effect.Kept => ok false
+                      | icmp.Effect.Advise => ok true
+                      | icmp.Effect.Abort => ok false
+                    if b5
                     then
                       let t := row_mut_back (some row2)
                       ok
-                        { self with rows := t, reports_owed := true, too_big := o2
+                        {
+                          self
+                            with
+                            rows := t,
+                            reports_owed := b4,
+                            advice_owed := true,
+                            too_big := o2
                         }
                     else
                       let t := row_mut_back (some row2)
-                      ok { self with rows := t, too_big := o2 }) := rfl
+                      ok { self with rows := t, reports_owed := b4, too_big := o2 }) := rfl
 
 end TcpEffect

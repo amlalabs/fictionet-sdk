@@ -227,7 +227,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_rst hag2 _ hent2 (fun e he s n hs => by simp only [List.mem_cons, List.mem_nil_iff, or_false] at he; subst he; cases hs; exact hq.rst)) ?_
     rr_fields
     case r1 =>
-      exact hrec1.1.r1.snoc_sent_keep id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag2 hent2
+      exact hrec1.1.r1.snoc_sent_keep id rfl rfl rfl id rfl rfl rfl rfl rfl id hag2 hent2
         (fun hs => by
           rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet inc1.agreed tx hq] at hs
           cases hs)

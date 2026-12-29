@@ -92,7 +92,7 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (next : row'.send.next = row.send.next)
+    (may : MaySendUna row' → MaySendUna row)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es)
@@ -138,7 +138,7 @@ theorem R1Row.of_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     rw [agreed, log] at cnt0
     show AdviceSince inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
-    refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega)
+    refine (h.advice (four f) (may nx) (by omega)
       (answeredKept cnt pa) ?_).append_nosend noSend
     intro s
     exact nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, peer s.2.2.1,
@@ -263,7 +263,7 @@ theorem R1Row.append_calm {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (next : row'.send.next = row.send.next)
+    (may : MaySendUna row' → MaySendUna row)
     (recover : row'.congestion.recover = row.congestion.recover)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
@@ -280,7 +280,7 @@ theorem R1Row.append_calm {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (peer : (peerSyn inc.proto).isSome = true → (peerSyn inc'.proto).isSome = true)
     (syns : ourSyns inc'.proto = ourSyns inc.proto) :
     R1Row row' inc' :=
-  h.of_received four iss una smax next handoff agreed log noTimer noSend
+  h.of_received four iss una smax may handoff agreed log noTimer noSend
     (fun _ g => by rw [una, recover, recovery]; exact g) (fun _ pa => answered pa) peer syns
     (Or.inl (fun k st => sameR1Stall_append_calm calm st))
     (fun _ adv on => ⟨by rw [← advised]; exact adv, by rw [← settings]; exact on⟩) (clock h.clock)

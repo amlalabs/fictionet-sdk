@@ -20,11 +20,11 @@ variable {B E : Type}
 /-- Updated `send.max` after transmitting a segment ending at `endSeq`. -/
 def sentMaxSeq (self4 : conn.Conn B E) (endSeq : U64) : U64 :=
   if endSeq > self4.incarnation.send.max then endSeq else self4.incarnation.send.max
-/-- The path retry can go while the ordinary cursor is at SND.MAX and no
-ordinary resend or fast recovery owns the next send. -/
-abbrev sentRepairReady (self : conn.Conn B E) : Bool :=
+/-- A segment below the ordinary cursor is the path retry's while no ordinary
+resend or fast recovery owns the next send. -/
+abbrev sentRepairReady (self : conn.Conn B E) (plan : output.Plan) : Bool :=
   (self.flight.retry_end != 0#u64) &&
-    decide (self.incarnation.send.next = self.incarnation.send.max) &&
+    decide (plan.seq < self.incarnation.send.next) &&
     decide (self.incarnation.send.window > 0#u64) &&
     (match self.incarnation.resend with | .No => true | .First | .Lost => false) &&
     (match self.incarnation.congestion.recovery with | .Fast => false | .None | .Timeout => true)
@@ -32,13 +32,13 @@ abbrev sentRepairReady (self : conn.Conn B E) : Bool :=
 /-- Whether `Conn::sent` repairs path-MTU data for `plan`. -/
 def sentRepairCond (self : conn.Conn B E) (plan : output.Plan) : Bool :=
   (decide (plan.seq < self.incarnation.send.max) && decide (plan.text > 0#u64)) &&
-    sentRepairReady self
+    sentRepairReady self plan
 
 /-- The send began with pending FIN repair in the selected retry interval. -/
 abbrev sentRepairsFin (self : conn.Conn B E) (plan : output.Plan) : Bool :=
   decide (plan.seq < self.incarnation.send.max) &&
     (decide (plan.text > 0#u64) || (plan.flags &&& arrive.FIN) != 0#u8) &&
-    sentRepairReady self && self.flight.retry_fin
+    sentRepairReady self plan && self.flight.retry_fin
 
 /-- Stage 0 of `Conn::sent`: updating flight tracking on retransmitted bytes (path-MTU repair or ordinary retransmit). -/
 inductive SentRepairRun (self : conn.Conn B E) (plan : output.Plan) : flight.Flight E → Prop

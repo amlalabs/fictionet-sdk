@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Log.KeepAliveNoSegment
 import TcpLayer.Lemmas.Data.Rfc.Tick.RecReadsSnocLastTimerOrAdvice
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Row.Recovery.CongQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
@@ -16,7 +17,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 A negative-advice entry (`.negativeAdvice t`, RFC 9293 section 3.8.3 (b)) is no protocol event,
 no call, no send and no setting. `advice_log_kept` keeps every group of `adviceKept` across it:
-all groups but the congestion, CUBIC and ECN fields and the LISTEN log, which the step proves
+all groups but the ECN field and the LISTEN log, which the step proves
 (`TcpLayerTopAdviceEntry.rmi_snoc_advice`). The call-log event is `.negativeAdvice nm pair t`,
 the record's host event `.conn nm ⟨some pair, none, .entry (.negativeAdvice t)⟩`.
 -/
@@ -140,13 +141,13 @@ theorem streamClosed_snoc_advice {net? : Option Network} {a : Agreed} {tr : List
     obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t0 hi hest hect heo
     exact ⟨k, t', hik, (keep hk).1, (keep hk).2⟩
 
-/-- The log observers a negative-advice entry keeps. Not kept: the congestion, CUBIC and ECN
-fields and the LISTEN log; the step proves the fields reading them. -/
+/-- The log observers a negative-advice entry keeps. Not kept: the ECN field and the LISTEN log;
+the step proves the fields reading them. -/
 def adviceKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .windowProbes, .newest, .invalidAckAt, .karnF, .listenCarried,
-   .closures]
+   .closures, .congF, .cubicCa]
 
 theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (pair : Lookup.Pair AddressesRoutes.Address)
@@ -179,10 +180,15 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
         List.mem_singleton] at he
       subst he; simp [AckSend])
   case karnF => exact TcpLayerTopFrame.karn_kept_snoc (fun _ _ h => by cases h)
+  case congF =>
+    exact TcpLayerTopRowRecovery.cong_kept_snoc (quiet t) rfl (fun _ _ => nofun) (fun _ _ => nofun)
   all_goals first
     | exact False.elim ((by decide : _ ∉ adviceKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto]
   case newest => exact fun _ h => h
+  case cubicCa =>
+    rw [cubicCaBounds_snoc_quiet _ _ (.negativeAdvice t) (fun _ _ eq => by cases eq)
+      (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
   case names =>
     rw [toHostLog_advice, TcpLayerTopRecoverable.names_append]
     exact fun _ member => List.mem_append_left _ member

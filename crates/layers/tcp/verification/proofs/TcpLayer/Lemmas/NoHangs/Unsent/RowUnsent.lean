@@ -65,15 +65,8 @@ theorem row_unsent_lt
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c a built run
   have sil := sent_silent run ready.iss_una ready.una_max ready.rto_ge send.cap ready.ut_ms_ok ready.idle_ok
     send.clocks ready.plan_facts.seq_le_max send.starts ready.acked ready.syn_received_no_fin
-  have posOfCond : sentRepairCond c built.plan = true → 0 < built.plan.text.val := by
-    intro hc
-    simp only [sentRepairCond, Bool.and_eq_true, decide_eq_true_eq] at hc
-    exact hc.1.2
-  have cursorRepair : sentRepairCond c built.plan = true →
-      c.flight.retry_at.val ≤ built.plan.seq.val := fun hc =>
-    (TcpLayerFlight.plan_path_retry_retry_bounds
-      (TcpLayerPathRetry.ready_repair_selected ready hc) (posOfCond hc)).2.1
-  obtain ⟨una_a, retryLe, retryCond, retryFin⟩ := sent_retry iR iM eR eM run cursorRepair
+  obtain ⟨una_a, retryLe, retryCond, retryFin⟩ := sent_retry iR iM eR eM run
+    (TcpLayerPathRetry.ready_repair_selected ready)
   obtain ⟨_, _, _, ⟨_, _, _, dataEnd, _, hde, _, _, _, _, _, _, _, _, finEq⟩⟩ :=
     TcpLayerFlight.sent_flight_trace iR iM eR eM run
   have nextA : c.incarnation.send.next.val ≤ a.incarnation.send.next.val := by
@@ -328,31 +321,33 @@ theorem row_unsent_lt
             change built.plan.seq.val < c.incarnation.send.max.val; omega
           have htext : built.plan.text > 0#u64 := positive
           have hnz : (c.flight.retry_end != 0#u64) = true := bne_iff_ne.mpr rp.retryActive
+          have hbelow : built.plan.seq < c.incarnation.send.next := rp.belowNext
           have hwin : c.incarnation.send.window > 0#u64 := rp.windowOpen
           unfold sentRepairCond sentRepairReady
           rw [rp.noResend]
           cases hrec : c.incarnation.congestion.recovery with
           | Fast => exact absurd hrec rp.notFast
-          | None => simp [hseq, htext, hnz, rp.atMax, hwin]
-          | Timeout => simp [hseq, htext, hnz, rp.atMax, hwin]
-        obtain ⟨_, _, unaSeq, _, _, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure selected
+          | None => simp [hseq, htext, hnz, hbelow, hwin]
+          | Timeout => simp [hseq, htext, hnz, hbelow, hwin]
+        obtain ⟨_, unaSeq, _, _, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure selected
         obtain ⟨_, _, _, _, endBound, _⟩ :=
           TcpLayerFlight.plan_path_retry_retry_bounds selected positive
         exact repairPart_lt_data una_a rp.retryActive rp.afterRetryCursor unaSeq
           (by omega) endBound (by have := rp.withinMax; rw [hFa]; omega) (le_of_eq hFa)
           (retryCond cond)
-      | fin pending _ empty flags beforeMax =>
+      | fin pending _ empty flags =>
         have fcond : sentRepairsFin c built.plan = true := by
-          have hseq : built.plan.seq < c.incarnation.send.max := beforeMax
+          have hseq : built.plan.seq < c.incarnation.send.max := rp.belowNext.trans_le ready.next_max
           have hnz : (c.flight.retry_end != 0#u64) = true := bne_iff_ne.mpr rp.retryActive
+          have hbelow : built.plan.seq < c.incarnation.send.next := rp.belowNext
           have hwin : c.incarnation.send.window > 0#u64 := rp.windowOpen
           have hf := ack_fin_bit _ flags
           unfold sentRepairsFin sentRepairReady
           rw [rp.noResend, pending]
           cases hrec : c.incarnation.congestion.recovery with
           | Fast => exact absurd hrec rp.notFast
-          | None => simp [hseq, hnz, rp.atMax, hwin, hf]
-          | Timeout => simp [hseq, hnz, rp.atMax, hwin, hf]
+          | None => simp [hseq, hnz, hbelow, hwin, hf]
+          | Timeout => simp [hseq, hnz, hbelow, hwin, hf]
         exact repairPart_lt_fin rp.retryActive pending (retryFin empty fcond)
           (shrinks rp.noResend selected)
   -- Sum up.

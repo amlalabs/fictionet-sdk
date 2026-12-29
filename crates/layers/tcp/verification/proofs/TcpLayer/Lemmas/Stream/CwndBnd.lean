@@ -352,8 +352,9 @@ theorem row_initial_count {nm : Nat} {x : Tx}
       change built.plan.seq.val + built.plan.text.val < source.incarnation.send.max.val at bound
       rw [send] at bound
       omega
-    · obtain ⟨_, _, _, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+    · obtain ⟨_, _, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
       rw [send] at withinMax
+      have nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
       omega
 
 /-- **`EmitStreamOblResidual.cwndBnd_new` at the emit**, from the row's facts: `floor` (a resend
@@ -467,7 +468,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
   have roomy := limitedTransmitRoom_of_run (source := src) rows slot four live sackRow hrm hest hissMax
     srcEq srcCwnd
   have lost := TcpLayerTopInv.hlost_of_rowsInv rows slot
-  have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ src built.plan srcPlan
+  have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ src built.plan (esend ▸ nextMax) srcPlan
     (fun hl => by rw [eresend] at hl; rw [esack, esend]; exact lost hl)
   unfold TcpLayerSegmentOut.PlanOk TcpLayerSegmentOut.LimitedTransmitPlan at hpo
   rw [esend, eagreed] at hpo

@@ -497,7 +497,6 @@ theorem icmp_error_with_quote_spec {B E : Type}
          | .Quench .. => False
          | .Hard .. | .Soft .. => (eff, after) = TcpEffect.icmpDisposition row msg v6 said
          | .TooBig mtu =>
-           eff = .Kept ∧
            ∃ reduced,
              icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced ∧
              (reduced = row ∨
@@ -512,8 +511,8 @@ theorem icmp_error_with_quote_spec {B E : Type}
                   incarnation.agreed := { row.agreed with send_mss := smss },
                   incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
                   incarnation.send_cold := { row.send_cold with path_mss := pmss } }) ∧
-             TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (.Kept, after) ∧
-             IcmpPathRowFrame row reduced after ∧
+             TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (eff, after) ∧
+             IcmpPathAnswer row reduced eff after ∧
              TcpLayerTopInv.FlightWf law after.flight
                after.send.iss.val after.send.una.val after.send.max.val textBound) := by
   obtain ⟨said, kind, _, _, _⟩ := icmp_reading_spec msg v6
@@ -530,13 +529,13 @@ theorem icmp_error_with_quote_spec {B E : Type}
         rcases reducedFields with rfl | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
         all_goals exact ⟨rfl, rfl⟩
       obtain ⟨sameSend, sameFlight⟩ := reducedFrame
-      obtain ⟨after, retryRun, frame, flightAfter⟩ := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
+      obtain ⟨eff, after, retryRun, frame, flightAfter⟩ := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
         quotedSeq total ihl mtu pos kind position flight path
         (by rw [sameSend, sameFlight]; exact flightWf) (by rw [sameSend]; exact maxInRange)
       have step := (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6
-        quotedSeq total ihl (.Kept, after)).mpr retryRun
-      exact ⟨.TooBig mtu, .Kept, after, kind, step,
-        Or.inr ⟨pos, position, flight.1, flight.2, rfl, reduced, path, reducedFields,
+        quotedSeq total ihl (eff, after)).mpr retryRun
+      exact ⟨.TooBig mtu, eff, after, kind, step,
+        Or.inr ⟨pos, position, flight.1, flight.2, reduced, path, reducedFields,
           retryRun, frame, flightAfter⟩⟩
     · exact ⟨.Hard, _, _, kind,
         icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq total ihl

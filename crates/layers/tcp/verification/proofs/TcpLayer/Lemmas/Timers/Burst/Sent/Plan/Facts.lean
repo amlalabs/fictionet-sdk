@@ -37,7 +37,6 @@ inductive PathRetryOccupation (send : conn.Sending) (finPending : Bool) (pl : ou
   | data (positive : 0 < pl.text.val)
   | fin (pending : finPending = true) (sent : send.fin = .Sent pl.seq)
       (empty : pl.text = 0#u64) (flags : pl.flags = arrive.ACK ||| arrive.FIN)
-      (before_max : pl.seq.val < send.max.val)
 
 abbrev PlanRetryOccupies {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Prop :=
   PathRetryOccupation row.incarnation.send row.flight.retry_fin pl
@@ -47,7 +46,7 @@ structure PathRetryProgress (send : conn.Sending) (resend : conn.Resend)
     (recovery : congestion.Recovery) (retryAt retryEnd : U64) (finPending : Bool)
     (pl : output.Plan) : Prop where
   noResend : resend = .No
-  atMax : send.next = send.max
+  belowNext : pl.seq.val < send.next.val
   windowOpen : send.window > 0#u64
   notFast : recovery ≠ .Fast
   retryActive : retryEnd ≠ 0#u64
@@ -129,10 +128,10 @@ def PlanKind {B E : Type}
   (TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧ TcpEffect.LimitedTransmitRoomRun eR eM c true ∧
     (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
 
-/-- A path-MTU retry segment planned with `SND.NXT = SND.MAX` and no resend owed. -/
+/-- A path-MTU retry segment planned below SND.NXT with no resend owed. -/
 structure PathRetryBounds (send : conn.Sending) (recovery : congestion.Recovery)
     (timerResentEnd : U64) (finPending : Bool) (pl : output.Plan) : Prop where
-  atMax : send.next = send.max
+  belowNext : pl.seq.val < send.next.val
   aboveUna : send.una.val ≤ pl.seq.val
   occupies : PathRetryOccupation send finPending pl
   withinMax : pl.seq.val + pl.text.val ≤ send.max.val
@@ -163,7 +162,7 @@ def PlanNew {B E : Type}
 
 /-- `PlanNew` for a plan with no resend owed, or with text at SND.MAX: a resend owed plans a
 segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_no_resend`, and a
-path-MTU retry plans below SND.MAX with `SND.NXT = SND.MAX`. -/
+path-MTU retry plans below SND.NXT. -/
 def PlanAtMax {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan) : Prop :=

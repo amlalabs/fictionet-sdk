@@ -24,7 +24,7 @@ variable {B E : Type}
 /-- A path-retry plan goes only into an open send window. -/
 theorem window_pos (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p)) :
     0 < row.incarnation.send.window.val := by
-  obtain ⟨_, _, una, _, within, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  obtain ⟨_, una, _, within, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | data positive _ _ => omega
   | fin _ _ _ _ _ _ opened _ => exact opened
@@ -33,7 +33,7 @@ theorem window_pos (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p
 theorem occupies (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p)) :
     0 < p.text.val ∨
       ((p.flags &&& arrive.FIN) ≠ 0#u8 ∧ (p.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) := by
-  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | data positive _ _ => exact Or.inl positive
   | fin _ _ _ _ flags _ _ _ =>

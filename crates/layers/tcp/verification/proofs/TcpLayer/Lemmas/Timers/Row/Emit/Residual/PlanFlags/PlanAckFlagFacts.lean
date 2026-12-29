@@ -224,7 +224,7 @@ theorem plan_path_retry_flag_facts {B E : Type}
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
       p.seq.val + p.text.val = at0.val) ∧
     p.flags.val.testBit 4 = true := by
-  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | @data fin raw _ again result =>
     obtain ⟨r2, r1, r0, rfs, r4⟩ := plan_again_flag_facts bR bM eR eM c _ _ raw again
@@ -632,7 +632,7 @@ theorem psh_path_retry {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : PshOk c p := by
-  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | @data fin raw _ again result =>
     have hraw := psh_again bR bM eR eM c _ _ raw again

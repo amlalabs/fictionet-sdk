@@ -105,6 +105,7 @@ theorem rowRecords_snoc_close
       (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0)
     (resend : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (flight : row'.flight = row.flight := by rfl)
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
@@ -157,7 +158,9 @@ theorem rowRecords_snoc_close
           rw [agreed, log, proj_snoc_close_user, established_snoc_closeRequested] at he
           exact he) limitedBit) sendNext (by rw [sendCold]) resend
       (by unfold TcpLayerTopRowRecovery.RoundColdKept; rw [sendCold]; simp) (by rw [ecn]) settings
-      (TcpEffect.resendAnswered_congr answered smax una) iwCount
+      (TcpEffect.resendAnswered_congr answered smax una)
+      (Or.imp (fun atUna => sendNext.symm.trans (atUna.trans una)) (·.of_le una
+        (by rw [finQ, finNone]; exact ⟨nofun, nofun⟩) (flight ▸ .refl _))) iwCount
       (fun lt => TcpLayerTopRowIwCount.LtCredit.of_same lt (fun _ => four0) (by rw [sendCold])
         (ltLogKept_snoc_close agreed log)
         (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))

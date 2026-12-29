@@ -170,6 +170,7 @@ theorem rowRecords_plain_main
         · rw [ite_eq_right due] at hack_s
           exact i_da.owed_origin (hack_s.1.symm.trans owed))
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
+      (hflight := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).flight)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by
         obtain ⟨_, _, _, _, _, -, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk

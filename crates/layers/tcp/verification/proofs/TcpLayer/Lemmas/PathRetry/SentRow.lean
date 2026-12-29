@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.PathRetry.SentTable
 import TcpLayer.Lemmas.PathRetry.SentOnce
+import TcpLayer.Lemmas.NoHangs.Unsent.SentRetry
 
 /-! # The path retry across `Conn::sent`
 
@@ -200,7 +201,8 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
   have once := retry.once.after_sent (mark := mark) wf room seqLe small textPastIss dataValue una
     unaMax finAfter table.packets sync time wireSeq wireLen finOne wireSend
     (fun pos low below outside => unoccupied pos low below (by omega)) flagsClear finPlace finSame
-  refine retry.after_sent history table.keeps pendingAfter once una mss ?_ ?_
+  refine retry.after_sent history table.keeps pendingAfter once
+    (TcpLayerNoHangs.sent_retry bR bM eR eM run retryPlan).2.1 una mss ?_ ?_
   · intro pos low outside selectable
     have below := selectable.below wf
     refine unoccupied pos low below ?_

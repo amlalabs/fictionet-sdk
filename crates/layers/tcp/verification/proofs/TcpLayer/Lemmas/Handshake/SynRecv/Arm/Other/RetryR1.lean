@@ -2,7 +2,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
 import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Advice.Rel
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Waited
 
@@ -167,18 +166,13 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     show phase inc.agreed inc1.proto ≠ .start
     rw [hproto1, TcpLayerTopDataArriveRfcCore.phase_snoc_nonProcess _ _ _ hne, env.phase]
     decide
-  have hnest : established inc1.agreed inc1.proto = false := by
-    show established inc.agreed inc1.proto = false
-    rw [hproto1, TcpLayerTopDataArriveRfcCore.established_snoc_nonProcess _ _ _ hne]
-    exact TcpLayerTopRowsInvPlusArriveSynRecv.established_false_of_synReceived inc.agreed inc.proto
-      env.phase
   have htime : s1.clock.val = t := by
     show s2.clock.val = _
     rw [F.clock2]; exact F.clock_eq.symm
   -- The negative advice, the advised row and the host's flag.
   obtain ⟨hRel2, hAt2, hOT2, cs2, hcs2, hR2, hRows2, hNB2, hDue2⟩ :=
     TcpLayerTopAdviceEntry.rel_snoc_advice hRel1 hR1 hRows1 hNB1 hDue1 hslot1 hup hro hao hft
-      hcs1_nm started hnest htime
+      hcs1_nm started htime
   have hlog : l ++ [ev, adv] = (l ++ [ev]) ++ [adv] := by simp
   rw [hlog]
   refine ⟨⟨sfT, harr, hobsT⟩, hRel2, ?_, ?_, cs2, fun n => ?_, hR2, hRows2, hNB2, hDue2⟩

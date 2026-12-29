@@ -144,7 +144,7 @@ theorem RowPathRetry.frame {law : PoolProofs.Lawful eR eM} {before after : conn.
   refine ⟨flightAtWireCut_frame retry.history tracked una max fin silent,
     by rw [tracked]; exact retry.marked, ?_, by rw [tracked, max]; exact retry.pending,
     retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
-      (.of_unsent (unsent_of_silent silent))⟩
+      (.of_unsent (unsent_of_silent silent)), by rw [tracked, una]; exact retry.cursor⟩
   intro active
   rw [tracked] at active
   obtain ⟨j, limit, armed⟩ := retry.armed active

@@ -299,7 +299,7 @@ theorem rowRecords_of_rowStepOk
         (by rw [hkept.first_handoff, hpres.rtt]; exact fun _ put => ⟨put, rfl⟩))
       (advisedKept := fun _ a s => ⟨hpres.retrans_r1_adv a, hstep.r1_adv_reports a s⟩)
       (window := by rw [hpres.send]) (probeSince := hstep.retrans_probe)
-      (answered := TcpEffect.resendAnswered_frame hstep.probe_ans_eq hpres.send)
+      (answered := TcpEffect.resendAnswered_frame hstep.probe_ans_eq hpres.send) (may := (·.of_same hpres.send hpres.flight))
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (fun hf => hpres.state ▸ hf)
         (by rw [hpres.send]) (by rw [hpres.send])
         (fun q => by unfold textStart at q ⊢; rw [hpres.send, hpres.send_buffer] at q; exact q)

@@ -65,7 +65,8 @@ Completes the ICMP error arrival obligation (`ArriveObl` for `.Upward (.Error p 
 - `TcpLayerTopHandshakeArriveIcmpEndPathEcn`: the ECN observers, window, ecn_sync and karn_sync after the path reduction
 - `TcpLayerTopHandshakeArriveIcmpEndPathChecks`: OnTime, kept, frame, lifecycle, queue and the due, row and not-before checks after the path reduction
 - `TcpLayerTopHandshakeArriveIcmpEndPathRecords`: the row records of the path cut and the branch without a reduction
-- `TcpLayerTopHandshakeArriveIcmpEndTooBig`: arrive_icmp_too_big_records
+- `TooBig`: `path_cut_records`, the path-MTU cut of a Packet Too Big
+- `TooBig.Answer`: `arrive_icmp_too_big_records` and `arrive_icmp_too_big_advised`
 - `TcpLayerTopHandshakeArriveIcmpEndRecords`: arrive_icmp_records and arrive_icmp_plus
 -/
 

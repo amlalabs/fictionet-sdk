@@ -306,7 +306,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
       have := son _ seg; subst this
       exact syn _ planned
     | pathRetry _ _ _ retry _ =>
-      obtain ⟨_, _, _, _, within, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      obtain ⟨_, _, _, within, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
       have := TcpEffect.window_le_openWindow c.incarnation.send
       exact Or.inr (Or.inl (by omega))
     | pathRetryAck _ _ _ _ _ ack => exact plan_ack_text iR iM eR eM _ _ ack

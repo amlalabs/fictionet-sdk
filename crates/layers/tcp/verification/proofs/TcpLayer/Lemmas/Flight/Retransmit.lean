@@ -356,7 +356,9 @@ theorem flight_retransmitted_total {E : Type _}
         · exact (hsh_p h).2.2.1 j hj hjlt
         · exact (hsuff_p h).2.2 j hj hjlt
       let f2p : flight.Flight E :=
-        { f2 with pending_packet_end := retransPendingEnd f2.pending_packet_end start end_ }
+        { f2 with
+          retry_at := retransRetryAt f2.retry_at start end_
+          pending_packet_end := retransPendingEnd f2.pending_packet_end start end_ }
       have hwf2p : FlightWf lw f2p iss una maxBound textBound :=
         hwf2.of_marks hwf2.retry_end_le hwf2.retry_after_syn hwf2.fin_storage
       have alone : f2p.len.val = 0 → (nonEmptyParts parts.val).length ≤ 1 := by

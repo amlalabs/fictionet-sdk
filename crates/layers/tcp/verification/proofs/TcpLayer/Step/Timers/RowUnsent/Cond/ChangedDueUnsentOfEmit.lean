@@ -483,16 +483,16 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
       refine ⟨fun f run pos => old.guard f run pos, fun f nx cnt pa nsa => ?_,
         fun f => old.report f, fun f run adv on => old.advised f run adv on,
         fun f run a z st => old.clock f run a z st⟩
-      have nx' : (match after.incarnation.congestion.recovery with
+      refine old.advice f (nx.imp_left fun atUna => ?_) cnt pa nsa
+      change (match after.incarnation.congestion.recovery with
           | .Timeout => after.incarnation.send.max
-          | _ => after.incarnation.send.next) = after.incarnation.send.una := nx
+          | _ => after.incarnation.send.next) = after.incarnation.send.una at atUna
       cases hrec : after.incarnation.congestion.recovery with
       | Timeout =>
-        rw [hrec] at nx'
+        rw [hrec] at atUna
         have lt := (h.1.resent_sync f).2.2.2.2 hrec
-        exact absurd (congrArg UScalar.val nx') (Nat.ne_of_gt lt)
-      | None => rw [hrec] at nx'; exact old.advice f nx' cnt pa nsa
-      | Fast => rw [hrec] at nx'; exact old.advice f nx' cnt pa nsa
+        exact absurd (congrArg UScalar.val atUna) (Nat.ne_of_gt lt)
+      | None | Fast => rwa [hrec] at atUna
     case fast_gate =>
       intro hf
       obtain ⟨n, s, lm, fa⟩ := h.1.fast_gate hf

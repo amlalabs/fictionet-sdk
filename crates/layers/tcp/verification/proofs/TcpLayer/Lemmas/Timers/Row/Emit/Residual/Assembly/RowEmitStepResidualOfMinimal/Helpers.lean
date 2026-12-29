@@ -356,9 +356,9 @@ theorem emit_ceil_after
   have hsackS : TcpLayerSackInv.SackBoardInv (runsLaw laws) source := by
     have hss' : source.incarnation.send = row.incarnation.send := hss
     unfold TcpLayerSackInv.SackBoardInv; rw [hsk, hss']; exact w_sack
-  have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ source s'.built.plan hpl
-    (TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hsackS)
   have hss' : source.incarnation.send = row.incarnation.send := hss
+  have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ source s'.built.plan (by rw [hss']; exact hnm) hpl
+    (TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hsackS)
   unfold TcpLayerSegmentOut.PlanOk TcpLayerSegmentOut.LimitedTransmitPlan at hpo
   rw [hss'] at hpo
   have hnew : s'.built.plan.seq.val + s'.built.plan.text.val ≤

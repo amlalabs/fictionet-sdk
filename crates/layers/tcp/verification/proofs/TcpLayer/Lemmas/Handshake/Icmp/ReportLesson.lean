@@ -178,6 +178,8 @@ theorem report_finds (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     simp only [uncurry_apply_pair] at run
     obtain ⟨_, _, run⟩ := bind_ok_inv run
     obtain ⟨row2, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
     have kept : s'.too_big = lesson := by
       split at run <;> obtain rfl := ok_inj run <;> rfl
     refine .row i row number pos slot four ⟨six, by rw [ends]; exact pair, sequence⟩ lift (kept.trans ?_)

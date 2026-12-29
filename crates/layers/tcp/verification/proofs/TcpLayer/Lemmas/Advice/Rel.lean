@@ -11,7 +11,7 @@ import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The negative-advice entry through the relation
 
-`rel_snoc_advice`: a live row of a log not yet synchronized, written back with its negative
+`rel_snoc_advice`: a live row, written back with its negative
 advice owed (`advised`) and the host's advice flag raised, logs `.negativeAdvice nm pair t` at
 the host clock (RFC 9293 section 3.8.3 (b): advice passed to IP; the call layer records it
 without a datagram). The relation, `At`, `OnTime` and the invariants of the grown log come from
@@ -55,7 +55,6 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hft : HasFourTuple row.state)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (started : phase inc.agreed inc.proto ≠ .start)
-    (hnest : established inc.agreed inc.proto = false)
     (ht : s.clock.val = t) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let nm := slotRecordId at_ row
@@ -99,7 +98,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := slot.slot_wf.connected four
     exact ⟨issUna, unaNext.trans nextMax, span_of_room flight⟩
   have matchAfter : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm (advised row) inc' :=
-    rmi_snoc_advice (pair := inc.pair) matched bounds notListen started hnest (by exact_flag obligations)
+    rmi_snoc_advice (pair := inc.pair) matched bounds notListen started (by exact_flag obligations)
   have hcs'_nm : cs' nm = init ++ [inc'] := by simp [cs']
   have hcs'_other : ∀ n, n ≠ nm → cs' n = cs n := fun n hn => by simp [cs', hn]
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

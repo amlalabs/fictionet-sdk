@@ -131,7 +131,7 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
       (by rw [una, sameUna]) (by rw [tracked, finResent, sameFlight])
       (fun _ => by rw [show after.send.fin = before.send.fin from fin.trans sameFin])
       (.of_unsent unsentNew)
-  refine ⟨newHistory, ?_, ?_, pendingAfter, onceAfter⟩
+  refine ⟨newHistory, ?_, ?_, pendingAfter, onceAfter, ?_⟩
   · rw [tracked]
     intro partial_
     rcases retryCase with ⟨_, whole⟩ | ⟨_, stop, samePending⟩
@@ -197,5 +197,10 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
       have same : conn.Fin.Sent at0 = conn.Fin.Sent at_ := sent0.symm.trans sent
       cases same
       exact cutBacks_at_reduction cut
+  · rw [tracked, una]
+    intro active
+    rcases retryCase with ⟨stopped, _⟩ | ⟨start, _⟩
+    · exact (active stopped).elim
+    · exact (congrArg UScalar.val start).ge
 
 end TcpLayerPathRetry

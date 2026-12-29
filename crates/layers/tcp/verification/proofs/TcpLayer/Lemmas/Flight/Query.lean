@@ -607,11 +607,11 @@ private theorem path_retry_window_bounds {B E : Type} {row : conn.Conn B E}
     {allowed edge edge1 : U64}
     (allowedOk : seq.min64 row.incarnation.send.window row.incarnation.congestion.cwnd = ok allowed)
     (edgeOk : seq.min64 (core.num.U64.saturating_add row.incarnation.send.una allowed)
-      row.incarnation.send.max = ok edge)
+      row.incarnation.send.next = ok edge)
     (clamped : PlanPathRetryEdge row edge edge1) :
     edge1.val ≤ row.incarnation.send.una.val + row.incarnation.send.window.val ∧
     edge1.val ≤ row.incarnation.send.una.val + row.incarnation.congestion.cwnd.val ∧
-    edge1.val ≤ row.incarnation.send.max.val := by
+    edge1.val ≤ row.incarnation.send.next.val := by
   obtain ⟨edgeLe, _⟩ := plan_path_retry_edge_bounds clamped
   have allowedVal := min64_val allowedOk
   have edgeVal := min64_val edgeOk
@@ -670,7 +670,7 @@ theorem plan_path_retry_retry_source {B E : Type}
     have hed_v : ed.val ≤ row.incarnation.send.una.val + row.incarnation.send.window.val := by
       rw [min64_eq, Result.ok.injEq] at hedge
       have hv := lesser_val (core.num.U64.saturating_add row.incarnation.send.una al)
-        row.incarnation.send.max
+        row.incarnation.send.next
       have hs := Library.u64_saturating_add_val row.incarnation.send.una al
       rw [← hedge]; omega
     have hret_ne : row.flight.retry_end ≠ 0#u64 := by
@@ -708,18 +708,6 @@ theorem plan_path_retry_retry_bounds {B E : Type}
     plan_path_retry_retry_source h payload
   exact ⟨retry, cursor, una, text, endBound, held, window, recovery, timeout⟩
 
-/-- `Conn::plan_path_retry` returning `some p` implies `retransmissions < R1_RETRANSMISSIONS`. -/
-theorem plan_path_retry_below_r1 {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row : conn.Conn B E} {p : output.Plan}
-    (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p)) :
-    row.incarnation.retrans.retransmissions.val < conn.R1_RETRANSMISSIONS.val := by
-  match (plan_path_retry_effect bR bM eR eM row (some p)).mp h with
-  | .planned (below_r1 := hr1) .. | .no_hole (below_r1 := hr1) .. =>
-    have hge : ¬ (conn.R1_RETRANSMISSIONS.val ≤ row.incarnation.retrans.retransmissions.val) := hr1
-    omega
-
 /-- `Conn::plan_path_retry` returning `some p` stays within `SND.UNA + cwnd` (RFC 5681 section 2). -/
 theorem plan_path_retry_cwnd_bound {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -753,7 +741,7 @@ theorem plan_path_retry_cwnd_bound {B E : Type}
     have hed_v : ed.val ≤ row.incarnation.send.una.val + row.incarnation.congestion.cwnd.val := by
       rw [min64_eq, Result.ok.injEq] at hedge
       have hv := lesser_val (core.num.U64.saturating_add row.incarnation.send.una al)
-        row.incarnation.send.max
+        row.incarnation.send.next
       have hs := Library.u64_saturating_add_val row.incarnation.send.una al
       rw [← hedge]; omega
     simp only [path_retry_data_seq, path_retry_data_text, hseq, htx]
@@ -791,7 +779,7 @@ inductive PathRetryPayload {B E : Type}
       (sent : row.incarnation.send.fin = .Sent p.seq)
       (no_text : p.text = 0#u64)
       (flags : p.flags = arrive.ACK ||| arrive.FIN)
-      (before_max : p.seq.val < row.incarnation.send.max.val)
+      (before_next : p.seq.val < row.incarnation.send.next.val)
       (window_open : row.incarnation.send.window > 0#u64)
       (after_timeout : row.incarnation.congestion.recovery = .Timeout →
         p.seq.val + p.text.val ≤
@@ -803,30 +791,29 @@ theorem plan_path_retry_some_pure {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {p : output.Plan}
     (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p)) :
-    row.incarnation.send.next = row.incarnation.send.max ∧
     row.incarnation.ecn.timer_hold = false ∧
     row.incarnation.send.una.val ≤ p.seq.val ∧
     p.text.val ≤ row.incarnation.agreed.send_mss.val ∧
     p.seq.val + p.text.val ≤ row.incarnation.send.una.val + row.incarnation.send.window.val ∧
-    p.seq.val + p.text.val ≤ row.incarnation.send.max.val ∧
+    p.seq.val + p.text.val ≤ row.incarnation.send.next.val ∧
     PathRetryPayload bR bM eR eM row p := by
   match (plan_path_retry_effect bR bM eR eM row (some p)).mp h with
-  | .no_hole (at_max := atMax) (no_hold := noHold) (allowed_ok := allowed)
+  | .no_hole (no_hold := noHold) (allowed_ok := allowed)
       (edge_ok := edge) (edge1_ok := clamped) (fin_ok := fin) (fin_plan := selected) .. =>
     obtain ⟨position, rfl, rfl, _⟩ := path_retry_fin_only_some selected
     have reads := path_retry_fin_candidate_some fin
-    obtain ⟨wnd, _, maximum⟩ := path_retry_window_bounds allowed edge clamped
+    obtain ⟨wnd, _, newest⟩ := path_retry_window_bounds allowed edge clamped
     have before : position.val < _ := reads.within
     have aboveUna : row.incarnation.send.una.val ≤ position.val := reads.una
     obtain ⟨_, timeoutBound⟩ := plan_path_retry_edge_bounds clamped
-    exact ⟨atMax, noHold, aboveUna, Nat.zero_le _, by change position.val + 0 ≤ _; omega,
+    exact ⟨noHold, aboveUna, Nat.zero_le _, by change position.val + 0 ≤ _; omega,
       by change position.val + 0 ≤ _; omega,
       .fin reads.pending reads.cursor reads.sent rfl rfl (by change position.val < _; omega)
         (by change 0 < row.incarnation.send.window.val; omega)
         (fun timeout => by have := timeoutBound timeout; change position.val + 0 ≤ _; omega)⟩
   | .planned (allowed := al) (edge := ed) (edge1 := ed1) (start := st) («end» := en) (held := hd)
       (span := sp) (avail := av) (dmss := dm) (text := tx)
-      (at_max := hnm) (no_hold := hhold) (allowed_ok := hall) (edge_ok := hedge) (edge1_ok := hedge1) (hole_some := hhole)
+      (no_hold := hhold) (allowed_ok := hall) (edge_ok := hedge) (edge1_ok := hedge1) (hole_some := hhole)
       (sub_ok := hsub) (avail_ok := hav)
       (data_mss_ok := hdm) (min_ok := hmin) (text_pos := hpos) (plan_ok := hpl) .. =>
     obtain ⟨hseq, htx⟩ := plan_again_fields bR bM eR eM hpl
@@ -846,19 +833,32 @@ theorem plan_path_retry_some_pure {B E : Type}
     have hall_v : al.val = min row.incarnation.send.window.val row.incarnation.congestion.cwnd.val := by
       rw [min64_eq, Result.ok.injEq] at hall; rw [← hall]; exact lesser_val _ _
     have hed_v : ed.val ≤ row.incarnation.send.una.val + row.incarnation.send.window.val ∧
-        ed.val ≤ row.incarnation.send.max.val := by
+        ed.val ≤ row.incarnation.send.next.val := by
       rw [min64_eq, Result.ok.injEq] at hedge
       have hv := lesser_val (core.num.U64.saturating_add row.incarnation.send.una al)
-        row.incarnation.send.max
+        row.incarnation.send.next
       have hs := Library.u64_saturating_add_val row.incarnation.send.una al
       rw [← hedge]; omega
-    refine ⟨hnm, hhold, ?_, ?_, ?_, ?_, .data ?_ ?_ rfl⟩
+    refine ⟨hhold, ?_, ?_, ?_, ?_, .data ?_ ?_ rfl⟩
     · simpa only [path_retry_data_seq, hseq] using huna_st
     · simp only [path_retry_data_text, htx]; omega
     · simp only [path_retry_data_seq, path_retry_data_text, hseq, htx]; omega
     · simp only [path_retry_data_seq, path_retry_data_text, hseq, htx]; omega
     · simpa only [path_retry_data_text, htx] using htx_pos
     · simpa only [path_retry_data_seq, path_retry_data_text, hseq, htx] using hpl
+
+/-- A planned path retry takes positions from SND.UNA to SND.NXT. -/
+theorem plan_path_retry_span {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row : conn.Conn B E} {p : output.Plan}
+    (h : output.Conn.plan_path_retry bR bM eR eM row = ok (some p)) :
+    row.incarnation.send.una.val ≤ p.seq.val ∧
+      p.seq.val < row.incarnation.send.next.val ∧ p.seq.val + p.text.val ≤ row.incarnation.send.next.val := by
+  obtain ⟨_, una, _, _, next, payload⟩ := plan_path_retry_some_pure h
+  cases payload with
+  | data positive _ _ => omega
+  | fin _ _ _ _ _ before _ _ => exact ⟨una, before, next⟩
 
 theorem plan_path_retry_total {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -871,71 +871,67 @@ theorem plan_path_retry_total {B E : Type}
     (hsack : row.sacked.len.val ≤ (lw.view row.sacked.rows).length) :
     ∃ out : Option output.Plan,
       output.Conn.plan_path_retry bR bM eR eM row = ok out := by
-  by_cases hnm : row.incarnation.send.next = row.incarnation.send.max
-  · cases hhold : row.incarnation.ecn.timer_hold with
-    | true =>
-      exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.ecn_hold hnm hhold)⟩
-    | false =>
-      by_cases hr1 : row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS
-      · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.r1_reached hnm hhold hr1)⟩
-      · by_cases hfast : row.incarnation.congestion.recovery = .Fast
-        · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.fast_recovery hnm hhold hr1 hfast)⟩
-        · set allowed := lesser row.incarnation.send.window row.incarnation.congestion.cwnd
-          have hall_ok : seq.min64 row.incarnation.send.window row.incarnation.congestion.cwnd = ok allowed :=
-            min64_eq _ _
-          set wndEdge := core.num.U64.saturating_add row.incarnation.send.una allowed
-          set edge := lesser wndEdge row.incarnation.send.max
-          have hedge_ok : seq.min64 wndEdge row.incarnation.send.max = ok edge := min64_eq _ _
-          obtain ⟨edge1, hedge1, _⟩ : ∃ edge1, PlanPathRetryEdge row edge edge1 ∧ edge1.val ≤ edge.val := by
-            cases hrec : row.incarnation.congestion.recovery with
-            | Fast => exact absurd hrec hfast
-            | None => exact ⟨edge, .none_rec hrec, Nat.le_refl _⟩
-            | Timeout =>
-              set cap := greater row.incarnation.send.una row.incarnation.send_cold.timer_resent.end
-              have hcap : seq.max64 row.incarnation.send.una row.incarnation.send_cold.timer_resent.end = ok cap :=
-                max64_eq _ _
-              set edge1 := lesser edge cap
-              have hclamp : seq.min64 edge cap = ok edge1 := min64_eq _ _
-              have hlv : edge1.val = min edge.val cap.val := lesser_val edge cap
-              exact ⟨edge1, .timeout_rec hrec hcap hclamp, by omega⟩
-          obtain ⟨fin, selected⟩ := path_retry_fin_candidate_total lw row edge1 hsack
-          obtain ⟨ho, hhole, hhole_post⟩ := next_path_retry_hole_total hwf hlim hsack
-            row.incarnation.send.una edge1 row.incarnation.agreed.send_mss
-          cases ho with
-          | none =>
-            exact ⟨pathRetryFinOnly row fin, (plan_path_retry_effect bR bM eR eM row _).mpr
-              (.no_hole hnm hhold hr1 hfast hall_ok hedge_ok hedge1 selected hhole rfl)⟩
-          | some pr =>
-            rcases pr with ⟨st, en⟩
-            obtain ⟨_, hst_lt, _, _, hen_max, _⟩ := hhole_post st en rfl
-            by_cases hskip : row.incarnation.send.una ≤ row.incarnation.congestion.recover ∧
-                st ≠ row.incarnation.send.una
-            · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr
-                (.post_rto_skip hnm hhold hr1 hfast hall_ok hedge_ok hedge1 selected hhole hskip.1 hskip.2)⟩
-            · have hord : row.incarnation.send.una ≤ row.incarnation.congestion.recover →
-                  st = row.incarnation.send.una := by
-                intro hle
-                by_contra hne
-                exact hskip ⟨hle, hne⟩
-              obtain ⟨off, hoff, _⟩ := sub0_exists st row.incarnation.send.una
-              obtain ⟨held, hheld, _⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) off
-              obtain ⟨span, hsub, hspanv⟩ := Library.sub_ok en st (by omega)
-              set av := lesser span held
-              have hav_ok : seq.min64 span held = ok av := min64_eq span held
-              have havv : av.val = min span.val held.val := lesser_val span held
-              obtain ⟨dm, hdm, _⟩ := data_mss_total_local bR bM eR eM row
-              set tx := lesser av dm
-              have hmin_ok : seq.min64 av dm = ok tx := min64_eq av dm
-              have htxv : tx.val = min av.val dm.val := lesser_val av dm
-              by_cases htz : tx = 0#u64
-              · rw [htz] at hmin_ok
-                exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr
-                  (.zero_text hnm hhold hr1 hfast hall_ok hedge_ok hedge1 selected hhole hord hoff hheld hsub hav_ok hdm hmin_ok)⟩
-              · have hlim64 : seq.LIMIT.val ≤ UScalar.max .U64 := by rw [seq.LIMIT_val, u64_max_eq]; omega
-                obtain ⟨p, hpl, _, _⟩ := plan_again_total_local bR bM eR eM row st tx (by omega)
-                exact ⟨some (pathRetryDataPlan fin p), (plan_path_retry_effect bR bM eR eM row _).mpr
-                  (.planned hnm hhold hr1 hfast hall_ok hedge_ok hedge1 selected hhole hord hoff hheld
-                    hsub hav_ok hdm hmin_ok htz hpl)⟩
-  · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.rewound hnm)⟩
+  cases hhold : row.incarnation.ecn.timer_hold with
+  | true =>
+    exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.ecn_hold hhold)⟩
+  | false =>
+    by_cases hfast : row.incarnation.congestion.recovery = .Fast
+    · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr (.fast_recovery hhold hfast)⟩
+    · set allowed := lesser row.incarnation.send.window row.incarnation.congestion.cwnd
+      have hall_ok : seq.min64 row.incarnation.send.window row.incarnation.congestion.cwnd = ok allowed :=
+        min64_eq _ _
+      set wndEdge := core.num.U64.saturating_add row.incarnation.send.una allowed
+      set edge := lesser wndEdge row.incarnation.send.next
+      have hedge_ok : seq.min64 wndEdge row.incarnation.send.next = ok edge := min64_eq _ _
+      obtain ⟨edge1, hedge1, _⟩ : ∃ edge1, PlanPathRetryEdge row edge edge1 ∧ edge1.val ≤ edge.val := by
+        cases hrec : row.incarnation.congestion.recovery with
+        | Fast => exact absurd hrec hfast
+        | None => exact ⟨edge, .none_rec hrec, Nat.le_refl _⟩
+        | Timeout =>
+          set cap := greater row.incarnation.send.una row.incarnation.send_cold.timer_resent.end
+          have hcap : seq.max64 row.incarnation.send.una row.incarnation.send_cold.timer_resent.end = ok cap :=
+            max64_eq _ _
+          set edge1 := lesser edge cap
+          have hclamp : seq.min64 edge cap = ok edge1 := min64_eq _ _
+          have hlv : edge1.val = min edge.val cap.val := lesser_val edge cap
+          exact ⟨edge1, .timeout_rec hrec hcap hclamp, by omega⟩
+      obtain ⟨fin, selected⟩ := path_retry_fin_candidate_total lw row edge1 hsack
+      obtain ⟨ho, hhole, hhole_post⟩ := next_path_retry_hole_total hwf hlim hsack
+        row.incarnation.send.una edge1 row.incarnation.agreed.send_mss
+      cases ho with
+      | none =>
+        exact ⟨pathRetryFinOnly row fin, (plan_path_retry_effect bR bM eR eM row _).mpr
+          (.no_hole hhold hfast hall_ok hedge_ok hedge1 selected hhole rfl)⟩
+      | some pr =>
+        rcases pr with ⟨st, en⟩
+        obtain ⟨_, hst_lt, _, _, hen_max, _⟩ := hhole_post st en rfl
+        by_cases hskip : row.incarnation.send.una ≤ row.incarnation.congestion.recover ∧
+            st ≠ row.incarnation.send.una
+        · exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr
+            (.post_rto_skip hhold hfast hall_ok hedge_ok hedge1 selected hhole hskip.1 hskip.2)⟩
+        · have hord : row.incarnation.send.una ≤ row.incarnation.congestion.recover →
+              st = row.incarnation.send.una := by
+            intro hle
+            by_contra hne
+            exact hskip ⟨hle, hne⟩
+          obtain ⟨off, hoff, _⟩ := sub0_exists st row.incarnation.send.una
+          obtain ⟨held, hheld, _⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) off
+          obtain ⟨span, hsub, hspanv⟩ := Library.sub_ok en st (by omega)
+          set av := lesser span held
+          have hav_ok : seq.min64 span held = ok av := min64_eq span held
+          have havv : av.val = min span.val held.val := lesser_val span held
+          obtain ⟨dm, hdm, _⟩ := data_mss_total_local bR bM eR eM row
+          set tx := lesser av dm
+          have hmin_ok : seq.min64 av dm = ok tx := min64_eq av dm
+          have htxv : tx.val = min av.val dm.val := lesser_val av dm
+          by_cases htz : tx = 0#u64
+          · rw [htz] at hmin_ok
+            exact ⟨none, (plan_path_retry_effect bR bM eR eM row none).mpr
+              (.zero_text hhold hfast hall_ok hedge_ok hedge1 selected hhole hord hoff hheld hsub hav_ok hdm hmin_ok)⟩
+          · have hlim64 : seq.LIMIT.val ≤ UScalar.max .U64 := by rw [seq.LIMIT_val, u64_max_eq]; omega
+            obtain ⟨p, hpl, _, _⟩ := plan_again_total_local bR bM eR eM row st tx (by omega)
+            exact ⟨some (pathRetryDataPlan fin p), (plan_path_retry_effect bR bM eR eM row _).mpr
+              (.planned hhold hfast hall_ok hedge_ok hedge1 selected hhole hord hoff hheld
+                hsub hav_ok hdm hmin_ok htz hpl)⟩
 
 end TcpLayerFlight

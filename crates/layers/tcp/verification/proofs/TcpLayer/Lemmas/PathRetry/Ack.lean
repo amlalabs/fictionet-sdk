@@ -62,7 +62,7 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
     (history : FlightAtWireCut law after agreed (tr ++ es))
     (origin : FlightAcknowledgeOrigin law before.flight after.flight ack)
     (retryFin : after.flight.retry_fin = true → before.flight.retry_fin = true)
-    (una : before.send.una.val ≤ after.send.una.val)
+    (una : before.send.una.val ≤ after.send.una.val) (acked : after.send.una = ack)
     (max : before.send.max.val ≤ after.send.max.val)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (fin : ∀ at_ : U64, after.send.fin = .Sent at_ ↔ before.send.fin = .Sent at_)
@@ -77,7 +77,7 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
     · exact Or.inr whole
     · exact Or.inl samePending
   refine ⟨history, ?_, ?_, retry.pending.of_groups max mark (groupAt_of_run origin.groups),
-    retry.once.frame (.of_groups origin.groups) una origin.finResent fin (.of_unsent unsent)⟩
+    retry.once.frame (.of_groups origin.groups) una origin.finResent fin (.of_unsent unsent), ?_⟩
   · intro partial_
     rcases origin.retry with ⟨unchanged, _⟩ | ⟨_, whole⟩ | ⟨sameEnd, _, whole | ⟨_, samePending⟩⟩
     · rw [unchanged] at partial_ ⊢
@@ -105,5 +105,11 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
       exact (armed.data pos (una.trans low) (selectable.of_ack origin)).append inside.le unsent
     · intro pending at_ sent low
       exact (armed.fin (retryFin pending) at_ ((fin at_).mp sent) (una.trans low)).append inside.le unsent
+  · intro active
+    rcases origin.retry with ⟨unchanged, stopped⟩ | ⟨stopped, _⟩ | ⟨_, at_, _⟩
+    · exact (active (unchanged ▸ stopped)).elim
+    · exact (active stopped).elim
+    · rw [acked, at_]
+      exact Nat.le_max_right _ _
 
 end TcpLayerPathRetry

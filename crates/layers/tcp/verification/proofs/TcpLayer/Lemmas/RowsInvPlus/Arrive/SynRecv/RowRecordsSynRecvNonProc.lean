@@ -232,7 +232,7 @@ theorem rowRecovery_synRecv_nonProc
     [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag _ hlog (by simp)) ?_
   rr_fields
   case r1 =>
-    exact old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag hlog
+    exact old.r1.append_calm id rfl rfl rfl id rfl rfl rfl rfl rfl id hag hlog
       (TcpLayerTopRowRecovery.Calm.single
         (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd)
         (fun x' m' h hp => by cases h; exact hne hp.2) hdef_eq

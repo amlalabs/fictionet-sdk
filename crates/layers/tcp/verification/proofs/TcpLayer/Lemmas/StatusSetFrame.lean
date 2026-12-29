@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.CongQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
@@ -93,19 +94,8 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
   intro o ho
   cases o
   case congF =>
-    intro B E bR bM eR eM lwB lwE row before four established'
-    rw [hproto] at established'
-    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, history⟩ := before four established'
-    rw [htr, hproto, congestionNow_snoc_user, dupAcks_snoc_user, inRecovery_snoc_user,
-      lossEpisode_snoc_user, rtoRecoveryPoint_snoc_user]
-    refine ⟨c1, c2, c3, c4, c5, c6, c7, ?_, c9, c10, c11,
-      TcpLayerTopFrame.congestion_history_snoc inc (.user t uc) (lossEpisode_snoc_user _ _ t uc)
-        (fun _ _ => nofun) (fun _ _ => nofun) (fun _ _ => nofun) history⟩
-    intro episode found
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 episode found
-    exact ⟨e1, e2, e3, e4, e5, TcpLayerTopInv.round_part_append (es := [Entry.user t uc])
-      (fun e he _ _ => by rw [List.mem_singleton.mp he]; intro h; cases h)
-      e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
+    exact TcpLayerTopRowRecovery.cong_kept_snoc hquiet
+      (by cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at kind <;> rfl) (fun _ _ => nofun) (fun _ _ => nofun)
   case ecnF =>
     intro B E bR bM eR eM lwB lwE row before four
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := before four

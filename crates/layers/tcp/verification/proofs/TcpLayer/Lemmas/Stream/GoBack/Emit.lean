@@ -222,8 +222,8 @@ theorem row_seq_plan
 
 /-- **An occupying send starts at SND.NXT or at SND.UNA, or is a path repair** after a timeout
 with no SACK since (RFC 1191 section 6.4): at SND.NXT, or the first segment again at SND.UNA, or a
-repair of a packet the path-MTU reduction cut. The repair starts at an outstanding position with
-SND.NXT at SND.MAX, and its first position meets the path-MTU arm of the retransmission timing
+repair of a packet the path-MTU reduction cut. The repair starts at an outstanding position below
+SND.NXT, and its first position meets the path-MTU arm of the retransmission timing
 rule against the row's log: the reduction that armed the retry, the position's last packet above
 the new limit at that reduction, and no stream send of it since (`RowPathRetry`). -/
 theorem row_seq_origin
@@ -238,15 +238,15 @@ theorem row_seq_origin
     (retry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (flightWf : RowFlightWf (runsLaw laws) row) :
     built.plan.seq.val = row.send.next.val ∨ built.plan.seq.val = row.send.una.val ∨
-      (row.send.next = row.send.max ∧ row.send.una.val ≤ built.plan.seq.val ∧
-        built.plan.seq.val < row.send.max.val ∧
+      (row.send.una.val ≤ built.plan.seq.val ∧
+        built.plan.seq.val < row.send.next.val ∧
         TcpLayerPathRetry.PathRetryArm inc.agreed (entries inc.log)
           (UInt32.ofNat built.plan.seq.val)) := by
   rcases row_seq_plan rows slot four sackRow ready hcur nosack occ with atNext | atUna | ⟨src, source⟩
   · exact Or.inl atNext
   · exact Or.inr (Or.inl atUna)
-  · obtain ⟨atMax, low, high, _⟩ := source.span
-    exact Or.inr (Or.inr ⟨atMax, low, high, source.first_arm retry flightWf
+  · obtain ⟨low, high, _⟩ := source.span
+    exact Or.inr (Or.inr ⟨low, high, source.first_arm retry flightWf
       ((rows.slot_wf at_ row slot).connected four).max_lt_limit⟩)
 
 /-- **`EmitStreamOblResidual.timResend_new` at the emit** (RFC 2018 section 5.1, RFC 6675

@@ -72,7 +72,7 @@ def ArmedCut (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agr
 /-- The flight table of `row` against its log: stored packet lengths are
 those of the last packets on the wire, an armed retry has its reduction, and
 the pending mark is on a packet boundary at or below SND.MAX. Each packet with
-a send time went once. -/
+a send time went once. The cursor of an armed retry is at or past SND.UNA. -/
 structure RowPathRetry (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agreed)
     (tr : List (Entry Message)) : Prop where
   history : FlightAtWireCut law row agreed tr
@@ -80,6 +80,7 @@ structure RowPathRetry (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (ag
   armed : row.flight.retry_end ≠ 0#u64 → ArmedCut law row agreed tr
   pending : PendingWf law row.flight row.send.max.val
   once : FlightSentOnce law row agreed tr
+  cursor : row.flight.retry_end ≠ 0#u64 → row.send.una.val ≤ row.flight.retry_at.val
 
 /-- A table with no retry armed asks for no reduction. -/
 theorem RowPathRetry.of_idle {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
@@ -89,6 +90,6 @@ theorem RowPathRetry.of_idle {law : PoolProofs.Lawful eR eM} {row : conn.Conn B 
     (once : FlightSentOnce law row agreed tr) :
     RowPathRetry law row agreed tr :=
   ⟨history, fun partial_ => (partial_ whole).elim, fun active => (active stopped).elim,
-    .of_unmarked whole, once⟩
+    .of_unmarked whole, once, fun active => (active stopped).elim⟩
 
 end TcpLayerPathRetry

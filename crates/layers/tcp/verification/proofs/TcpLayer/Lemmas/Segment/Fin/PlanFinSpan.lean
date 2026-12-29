@@ -274,7 +274,7 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
       exact plan_syn_fin_span iR iM eR eM c _ pl (bit0_syn_ack _ rfl) ho
     | fresh _ _ _ hs => exact plan_no_resend_fin_span iR iM eR eM c pl hN hs
     | pathRetry _ _ _ hpr _ =>
-      obtain ⟨_, _, aboveUna, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
+      obtain ⟨_, aboveUna, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
       cases payload with
       | @data fin raw positive again planned =>
         obtain ⟨_, _, _, _, _, heldText, _, _, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds hpr positive

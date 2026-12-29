@@ -1,15 +1,13 @@
 import TcpLayer.Lemmas.Advice.LogKept
 import TcpLayer.Lemmas.Advice.Advised
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
-import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 
 /-! # A row's match across a negative-advice entry
 
 `advised row` is the row with its negative advice owed (`negative_advice_owed`), which no field
-of `RowMatchesInc` reads. `rmi_snoc_advice`: a row of a log not yet synchronized
-(`established = false`), outside LISTEN and past its start, that matches its log, matches it
-with the advice entry appended, its advice owed. The frame (`rowMatchesInc_frame_extendLast`)
-keeps every field but the congestion, CUBIC, ECN and LISTEN-log ones, proved here.
+of `RowMatchesInc` reads. `rmi_snoc_advice`: a row outside LISTEN and past its start that
+matches its log matches it with the advice entry appended, its advice owed. The frame
+(`rowMatchesInc_frame_extendLast`) keeps every field but the ECN and LISTEN-log ones, proved here.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -53,7 +51,6 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row)
     (notListen : row.state ≠ .Listen)
     (started : phase inc.agreed inc.proto ≠ .start)
-    (hnest : established inc.agreed inc.proto = false)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc deviceMtu lwB lwE (l ++ [.negativeAdvice nm pair t]) nm (advised row)
@@ -69,16 +66,6 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (fun p _ => advised_parts row p) adviceKept kept ?_
   frame_rest
   case listen_sync => exact fun hlis => absurd hlis notListen
-  case cong_sync =>
-    intro _ hest
-    change established inc.agreed inc'.proto = true at hest
-    rw [hproto', hnest] at hest
-    cases hest
-  case cubic_sync =>
-    intro four notTimeWait active
-    have old := (hrm.cubic_sync four notTimeWait active).1
-    rw [hnest] at old
-    cases old
   case ecn_sync =>
     intro four
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := hrm.ecn_sync four

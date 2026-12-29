@@ -4,7 +4,7 @@ import TcpWork.Explore.Rows
 /-! # Every row within what a plan reads, from the invariant
 
 Under `TcpTopInvPlus`, each row of the table has its SACK scoreboard, early
-runs and flight within their places and, in a synchronized state, SND.MAX
+runs and flight within their places and, in a synchronized state, SND.NXT
 within two of SND.UNA past the send buffer's octets (`row_tables`): with the
 places at most `R`, `E`, `F` and the buffers' octets at most `S`, the table
 has `RowsWork R E F S`. -/

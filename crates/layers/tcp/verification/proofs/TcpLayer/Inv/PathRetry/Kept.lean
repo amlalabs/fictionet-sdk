@@ -65,7 +65,8 @@ theorem RowPathRetry.frame_idle {B E : Type}
     fun active => by rw [tracked] at active; exact (active idle).elim,
     by rw [tracked, max]; exact retry.pending,
     retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
-      (.of_unsent (unsent_of_silent silent))⟩
+      (.of_unsent (unsent_of_silent silent)),
+    fun active => by rw [tracked] at active; exact (active idle).elim⟩
 
 /-- `RowRetry.of_silent_one` for a step that may change the MSS when no retry
 is armed (a path-MTU report that arms none). -/
@@ -181,7 +182,8 @@ theorem RowPathRetry.inert_idle {B E : Type}
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked,
     fun active => by rw [tracked] at active; exact (active idle).elim,
     by rw [tracked, max]; exact retry.pending,
-    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin]) inert⟩
+    retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin]) inert,
+    fun active => by rw [tracked] at active; exact (active idle).elim⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna

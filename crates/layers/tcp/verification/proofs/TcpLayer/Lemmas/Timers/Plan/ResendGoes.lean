@@ -271,11 +271,6 @@ theorem ResendGoes.open_ (goes : ResendGoes row) {out : output.Planned}
     have closed : row.incarnation.send.window = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos shut)
     cases ok_inj ((plan_first_closed iR iM eR eM ⟨goes.next, goes.out, closed, goes.slow, text, goes.mss.1⟩).symm.trans
       (kept ((goes.probe closed).resolve_right text)))
-  have rewound : output.Conn.plan_path_retry iR iM eR eM row = ok none :=
-    (TcpEffect.plan_path_retry_effect iR iM eR eM row _).mpr (.rewound fun same => by
-      have := congrArg UScalar.val (goes.next.symm.trans same)
-      have := goes.out
-      omega)
   match (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
   | .syn at_ syn seg =>
     rw [(TcpEffect.plan_syn_effect iR iM eR eM row _ _).mpr (.syn at_)] at syn
@@ -283,7 +278,9 @@ theorem ResendGoes.open_ (goes : ResendGoes row) {out : output.Planned}
     exact ⟨_, (ok_inj seg).symm⟩
   | .fresh _ no _ run => exact goes.new_ (open_ fun first => nomatch no.symm.trans first) run
   | .pathRetry .. | .pathRetryAck .. => exact ⟨_, rfl⟩
-  | .pathRetryHeld _ _ _ retry _ _ => cases ok_inj (rewound.symm.trans retry)
+  | .pathRetryHeld _ _ _ retry _ _ =>
+    obtain ⟨una, next, _⟩ := TcpLayerFlight.plan_path_retry_span retry
+    exact absurd (una.trans_lt next) (Nat.lt_irrefl _ <| goes.next ▸ ·)
   | .owed _ _ run =>
     match (TcpEffect.plan_owed_effect iR iM eR eM row _).mp run with
     | .direct .. | .held_ack .. => exact ⟨_, rfl⟩

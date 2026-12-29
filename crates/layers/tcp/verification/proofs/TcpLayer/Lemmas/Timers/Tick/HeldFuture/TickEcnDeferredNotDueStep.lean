@@ -704,6 +704,9 @@ theorem rowRecords_of_held_future
         rw [hretrans] at a
         refine ⟨a, ?_⟩
         rw [hrow1, hready, hI] at s; exact s)
+      (may := (·.of_same hsend (by
+        obtain ⟨_, _, _, _, _, -, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        rw [hrow1, hready, hI])))
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by

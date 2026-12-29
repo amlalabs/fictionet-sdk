@@ -262,7 +262,7 @@ theorem placed_path_retry {c : conn.Conn B E} {pl : output.Plan}
   have candidate : ∀ {allowed edge edge1 : U64} {fin : Option U64} {at_ : U64},
       seq.min64 c.incarnation.send.window c.incarnation.congestion.cwnd = ok allowed →
       seq.min64 (core.num.U64.saturating_add c.incarnation.send.una allowed)
-        c.incarnation.send.max = ok edge →
+        c.incarnation.send.next = ok edge →
       TcpEffect.PlanPathRetryEdge c edge edge1 →
       TcpEffect.PathRetryFin eR eM c edge1 fin → fin = some at_ →
       at_.val < c.incarnation.send.una.val + c.incarnation.send.window.val := by
@@ -305,7 +305,7 @@ theorem placed_path_retry {c : conn.Conn B E} {pl : output.Plan}
     cases fin with
     | none => exact placed_of_bit0 (bit0_without_fin _)
     | some at_ => exact placed_again iR iM eR eM again
-  | .rewound .. | .ecn_hold .. | .r1_reached .. | .fast_recovery .. | .post_rto_skip ..
+  | .ecn_hold .. | .fast_recovery .. | .post_rto_skip ..
   | .zero_text .. => cases same
 
 /-- **Every planned FIN has its place in the send window.** In SYN-RECEIVED our SYN is not

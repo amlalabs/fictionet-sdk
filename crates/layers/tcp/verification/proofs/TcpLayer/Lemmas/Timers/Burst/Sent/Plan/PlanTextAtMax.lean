@@ -257,12 +257,13 @@ private theorem plan_walk {B E : Type}
       exact cond_of <| planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
         (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
     | pathRetry _ noResend active hpr _ =>
-      obtain ⟨hnm, _, huna_s, _, _, hle_m, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
+      obtain ⟨_, huna_s, _, _, hle_n, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
       have retryActive : c.flight.retry_end ≠ 0#u64 := by
         rw [TcpEffect.flight_has_retry_eq, Result.ok.injEq] at active
         exact bne_iff_ne.mp active
       have notFast := TcpLayerFlight.plan_path_retry_not_fast hpr
-      have progress : PlanRetryOccupies c pl ∧
+      have next_max := hnext_max hft
+      have progress : PlanRetryOccupies c pl ∧ pl.seq.val < c.incarnation.send.next.val ∧
           c.flight.retry_at.val ≤ pl.seq.val ∧ c.incarnation.send.window > 0#u64 ∧
           (c.incarnation.congestion.recovery = .Timeout → pl.seq.val + pl.text.val ≤
             max c.incarnation.send.una.val c.incarnation.send_cold.timer_resent.end.val) ∧
@@ -271,18 +272,18 @@ private theorem plan_walk {B E : Type}
         | data positive _ _ =>
           obtain ⟨_, cursor, _, _, _, _, window, _, timeout⟩ :=
             TcpLayerFlight.plan_path_retry_retry_bounds hpr positive
-          exact ⟨.data positive, cursor, window, timeout, fun empty => by rw [empty] at positive; exact (Nat.lt_irrefl 0 positive).elim⟩
-        | fin pending cursor sent empty flags beforeMax window timeout =>
-          exact ⟨.fin pending sent empty flags beforeMax, cursor, window, timeout, fun _ => by
+          exact ⟨.data positive, by omega, cursor, window, timeout, fun empty => by rw [empty] at positive; exact (Nat.lt_irrefl 0 positive).elim⟩
+        | fin pending cursor sent empty flags beforeNext window timeout =>
+          exact ⟨.fin pending sent empty flags, beforeNext, cursor, window, timeout, fun _ => by
             rw [flags, arrive.ACK_eq, arrive.FIN_eq]
             decide⟩
-      obtain ⟨occupied, cursor, window, timeout, finIfEmpty⟩ := progress
+      obtain ⟨occupied, below, cursor, window, timeout, finIfEmpty⟩ := progress
       have windowPositive : 0 < c.incarnation.send.window.val := window
       exact cond_of ⟨⟨Or.inl ((hiss hft).trans huna_s), by omega,
         Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-          ⟨noResend, hnm, window, notFast, retryActive, cursor, occupied, hle_m⟩)))),
+          ⟨noResend, below, window, notFast, retryActive, cursor, occupied, hle_n.trans next_max⟩)))),
         fun _ _ empty absent => (finIfEmpty empty absent).elim⟩,
-        fun _ _ => Or.inr ⟨hnm, huna_s, occupied, hle_m, windowPositive, timeout⟩⟩
+        fun _ _ => Or.inr ⟨below, huna_s, occupied, hle_n.trans next_max, windowPositive, timeout⟩⟩
     | pathRetryAck _ _ _ _ _ ho =>
       exact cond_of <| planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho
     | fresh _ _ _ h =>

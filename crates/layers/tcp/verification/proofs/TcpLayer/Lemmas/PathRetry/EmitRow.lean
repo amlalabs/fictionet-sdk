@@ -163,7 +163,7 @@ theorem RowRetry.after_emit_row
         have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) sourceEq
         exact e
       have lost := TcpLayerTopInv.hlost_of_rowsInv rows slot
-      have planOk := TcpLayerSegmentOut.plan_ok _ _ _ _ source built.plan sourcePlan
+      have planOk := TcpLayerSegmentOut.plan_ok _ _ _ _ source built.plan (sendEq ▸ ready.next_max) sourcePlan
         (fun lostOwed => by
           rw [resendEq] at lostOwed
           rw [sackEq, sendEq]

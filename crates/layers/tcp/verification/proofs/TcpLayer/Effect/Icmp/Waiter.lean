@@ -41,7 +41,8 @@ theorem icmp_abort_opening {row next : conn.Conn B E}
       ok (.Abort, next)) : next.incarnation.state = .SynSent ∨ next.incarnation.state = .SynReceived := by
   generalize answered : (icmp.Effect.Abort, next) = answer at run
   cases (icmp_error_with_quote_effect iR iM eR eM row message v6 quoted total ihl _).mp run with
-  | quench | outside | tooBig | tooBigRetry => cases answered
+  | quench | outside | tooBig => cases answered
+  | tooBigRetry => exact absurd (congrArg Prod.fst answered).symm icmpRetryEffect_ne_abort
   | @ordinary said =>
     unfold icmpDisposition at answered
     have same := congrArg (·.2.incarnation.state) answered

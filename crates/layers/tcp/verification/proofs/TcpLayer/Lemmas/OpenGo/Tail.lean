@@ -283,7 +283,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       hack hverd hgo hrun
   have keep : TailKeep c2 c' :=
     ⟨by rw [hshape], by rw [hshape], by rw [hshape], by rw [hshape], by rw [hshape],
-      by rw [hshape], by rw [hshape], by rw [hshape], by rw [hecn], by rw [hecn]⟩
+      by rw [hshape], by rw [hshape], by rw [hshape], by rw [hecn], by rw [hecn], by rw [hshape]⟩
   have timer : c'.timers.retransmit = c2.timers.retransmit ∨
       (c'.state = .TimeWait ∧ c'.timers.retransmit = seq.FAR) := by
     rcases htm with ⟨e, -⟩ | ⟨tw, far, -⟩
@@ -427,7 +427,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c'.settings = c6.settings ∧ c'.timers.time_wait = c6.timers.time_wait ∧
       c'.tw_at_far = c6.tw_at_far := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;>
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨lastKeep, lastSack, lastState, lastRto, lastOwner, lastSettings, lastTimeWait, lastAtFar⟩ := last
   have sack6 : c6.sacked = c5.sacked := by
     have f := step.frame

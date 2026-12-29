@@ -149,7 +149,7 @@ theorem open_go_retry {net : TcpProtoSpec.Network}
       (fun at_ sent => fin' ▸ sent) outstanding unsent
     exact old.after_ack history origin
       (fun retryFin => TcpLayerPathRetry.acknowledge_retry_fin run (by rw [← flight']; exact retryFin))
-      unaUp (by rw [max']) mss' (fun _ => by rw [show c'.send.fin = c.send.fin from fin']) unsent
+      unaUp (by rw [una']; exact ite_eq_left adv) (by rw [max']) mss' (fun _ => by rw [show c'.send.fin = c.send.fin from fin']) unsent
       unconfirmed
   · have tracked : c'.flight = c.flight := flight'.trans (kept adv)
     have una : c'.send.una = c.send.una := by rw [una']; simp only [adv, ↓reduceIte]

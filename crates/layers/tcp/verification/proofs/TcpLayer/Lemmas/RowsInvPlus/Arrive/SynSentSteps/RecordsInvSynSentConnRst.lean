@@ -329,7 +329,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rr_fields
   case r1 =>
     have r1Mid : TcpLayerTopRowRecovery.R1Row { row with now := eff, owes := ow } incMid :=
-      old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id rfl hlogMid
+      old.r1.append_calm id rfl rfl rfl id rfl rfl rfl rfl rfl id rfl hlogMid
         (TcpLayerTopRowRecovery.Calm.single
           (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd1)
           (fun x' m' h hp => by cases h; exact hne hp.2) hdef1
@@ -350,7 +350,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hlogMid, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
           rfl)
-    exact r1Mid.snoc_sent_keep id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag
+    exact r1Mid.snoc_sent_keep id rfl rfl rfl id rfl rfl rfl rfl rfl id hag
       (by rw [hlog, hlogMid])
       (fun hs => by
         rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet inc.agreed tx hq] at hs

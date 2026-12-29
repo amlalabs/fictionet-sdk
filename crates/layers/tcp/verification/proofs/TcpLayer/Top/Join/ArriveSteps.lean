@@ -50,7 +50,7 @@ structure ArriveSteps (mem : memory.Memory M Bf Rn Rw Ow) (Ready Taken : conn.Co
   reported : ∀ {row next last message v6 quoted total ihl effect}, SameHolder row last →
     icmp.Conn.icmp_error_with_quote mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row message v6 quoted total ihl = ok (effect, next) → (effect = .Kept → last = next) →
+      row message v6 quoted total ihl = ok (effect, next) → (effect ≠ .Abort → last = next) →
     (effect = .Abort → ¬ TcpEffect.Opened last.incarnation.state) → Taken row last
 
 namespace ArriveSteps

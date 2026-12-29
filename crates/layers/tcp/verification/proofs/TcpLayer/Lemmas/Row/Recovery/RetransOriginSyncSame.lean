@@ -80,7 +80,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
     (timerStart : TimerStart row inc → TimerStart row' inc' := by timer_keep)
-    (holdStart : HoldStart row inc → HoldStart row' inc' := by hold_keep) :
+    (holdStart : HoldStart row inc → HoldStart row' inc' := by hold_keep)
+    (may : MaySendUna row' → MaySendUna row := by may_keep) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
@@ -105,7 +106,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
       log (fun e he => (quiet e he).not_sent),
     h.lost_owed.of_same four una smax resend recovery,
     specRound_append_quiet h.spec_round four recovery repair una roundCold resend agreed log quiet,
-    h.r1.append_quiet four iss una smax next recover recovery handoff agreed log quiet advisedKept
+    h.r1.append_quiet four iss una smax may recover recovery handoff agreed log quiet advisedKept
       (fun c => c.of_same four iss una smax handoff window probeSince answered count),
     iwRow (h.iw_count.of_log (iwLogKept_append_quiet agreed log quiet)),
     ltRow (h.lt_credit.of_log (ltLogKept_append_quiet agreed log quiet)),
@@ -485,7 +486,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     RowRecovery row' inc := by
   have r1 : R1Row row' inc :=
     h.r1.append_quiet (es := []) four (by rw [k.send]) (by rw [k.send]) (by rw [k.send])
-      (by rw [k.send]) (by rw [k.cong]) (by rw [k.cong]) (by rw [k.retrans])
+      (·.of_same k.send k.flight) (by rw [k.cong]) (by rw [k.cong]) (by rw [k.retrans])
       rfl (by simp) (by simp)
       (fun _ a s => ⟨by rw [← k.retrans]; exact a, by rw [← settings]; exact s⟩)
       (fun c => c.of_same four (by rw [k.send]) (by rw [k.send]) (by rw [k.send])
@@ -494,7 +495,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     (Nat.le_of_eq (by rw [k.send])) (fun p hp => by rw [k.send]; exact hp) (by rw [k.cold])
   have lostFast : LostFast row' := h.lost_owed.of_same four (by rw [k.send]) (by rw [k.send])
     resend (by rw [k.cong])
-  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold, holdEnd⟩ := k
+  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold, holdEnd, -⟩ := k
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate,
     h.go_back.of_same four send rfl [] (by simp) (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),

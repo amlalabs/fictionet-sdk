@@ -4,9 +4,9 @@ import TcpLayer.Lemmas.Flight.RetryFields
 
 `RetryLe f f'`: the table `f'` ends the path repair of `f` (`retry_end = 0`),
 or keeps its end, moves its cursor `retry_at` on or keeps it, and owes the
-FIN only if `f` did. `replace_groups`, `replace_packet`, `retransmitted`,
-`record_fin` and `record` keep the repair or end it;
-`repaired` moves the cursor to the end of the repaired octets
+FIN only if `f` did. `replace_groups`, `replace_packet`, `record_fin` and
+`record` keep the repair or end it; `repaired` and `retransmitted` move the
+cursor to the end of the octets sent
 (`crates/layers/tcp/src/flight.rs`). -/
 
 open Aeneas Aeneas.Std Result
@@ -89,20 +89,21 @@ theorem replace_packet_kept {E : Type _}
   match (flight_replace_packet_effect eR eM f offset group packet repaired una out).mp h with
   | .mk (replace_ok := hrep) .. => exact replace_groups_kept hrep
 
-theorem retransmitted_kept {E : Type _}
+theorem retransmitted_le {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {f out : flight.Flight E} {start «end» una : U64}
     (h : flight.Flight.retransmitted eR eM f start «end» una = ok out) :
-    RetryKept f out := by
+    RetryLe f out := by
   match (flight_retransmitted_effect eR eM f start «end» una out).mp h with
-  | .empty .. => exact Or.inl ⟨rfl, rfl, rfl⟩
-  | .zero_cap (cancel_ok := hcan) .. => exact Or.inr (cancel_end hcan)
+  | .empty .. => exact .refl f
+  | .zero_cap (cancel_ok := hcan) .. => exact Or.inl (cancel_end hcan)
   | .replaced (cap_step := hc) (discard_ok := hd) (replace_ok := hrep) .. =>
-    have k1 := hc.retry_fields.trans (discard_acked_kept hd)
-    rcases replace_groups_kept hrep with k2 | z
-    · exact Or.inl ⟨k2.upper.trans k1.upper, k2.cursor.trans k1.cursor, k2.fin.trans k1.fin⟩
-    · exact Or.inr z
+    have kept := hc.retry_fields.trans (discard_acked_kept hd)
+    refine (RetryLe.of_fields kept).trans (RetryLe.trans ?_ (replace_groups_kept hrep).le)
+    refine Or.inr ⟨rfl, ?_, id⟩
+    rw [retransRetryAt_val]
+    split <;> omega
 
 /-- `repaired` moves the cursor to `end`, keeping the end and the FIN, or ends the repair. -/
 theorem repaired_fields {E : Type _}

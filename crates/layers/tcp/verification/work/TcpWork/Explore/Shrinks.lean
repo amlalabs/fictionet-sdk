@@ -5,8 +5,8 @@ import TcpWork.Explore.Basic
 A row's `output.Conn.plan` and `output.Conn.build` take work by four of its
 numbers: its SACK scoreboard's and its early runs' lengths, its flight's
 length, and, in a synchronized state that plans with `plan_open`, how far
-SND.MAX lies past SND.UNA (`openSpan`). `RowWork R E F S` bounds them by the
-table places `R`, `E`, `F` and the send buffer's `S` octets (SND.MAX at most
+SND.NXT lies past SND.UNA (`openSpan`). `RowWork R E F S` bounds them by the
+table places `R`, `E`, `F` and the send buffer's `S` octets (SND.NXT at most
 two past the buffer's text: the SYN and the FIN). `Shrinks a b` says the step
 from `a` to `b` raises none of the four: it grows no table (`Grows a b 0 0 0`)
 and raises no open span. A step that keeps them, clears a table, or leaves the
@@ -20,50 +20,50 @@ namespace fictionet_layer_tcp.Counted
 
 variable {B E : Type _}
 
-/-- How far SND.MAX (`mx`) lies past SND.UNA (`una`) in a state that plans
+/-- How far SND.NXT (`nx`) lies past SND.UNA (`una`) in a state that plans
 with `plan_open`, `0` in any other. -/
 def spanOf : conn.State → Nat → Nat → Nat
-  | .Closed, _mx, _una => 0
-  | .Listen, _mx, _una => 0
-  | .SynSent, _mx, _una => 0
-  | .SynReceived, _mx, _una => 0
-  | .Established, mx, una => mx - una
-  | .FinWait1, mx, una => mx - una
-  | .FinWait2, mx, una => mx - una
-  | .CloseWait, mx, una => mx - una
-  | .Closing, mx, una => mx - una
-  | .LastAck, mx, una => mx - una
-  | .TimeWait, _mx, _una => 0
+  | .Closed, _nx, _una => 0
+  | .Listen, _nx, _una => 0
+  | .SynSent, _nx, _una => 0
+  | .SynReceived, _nx, _una => 0
+  | .Established, nx, una => nx - una
+  | .FinWait1, nx, una => nx - una
+  | .FinWait2, nx, una => nx - una
+  | .CloseWait, nx, una => nx - una
+  | .Closing, nx, una => nx - una
+  | .LastAck, nx, una => nx - una
+  | .TimeWait, _nx, _una => 0
 
-theorem spanOf_Closed (mx una : Nat) : spanOf .Closed mx una = 0 := rfl
+theorem spanOf_Closed (nx una : Nat) : spanOf .Closed nx una = 0 := rfl
 
-theorem spanOf_Listen (mx una : Nat) : spanOf .Listen mx una = 0 := rfl
+theorem spanOf_Listen (nx una : Nat) : spanOf .Listen nx una = 0 := rfl
 
-theorem spanOf_SynSent (mx una : Nat) : spanOf .SynSent mx una = 0 := rfl
+theorem spanOf_SynSent (nx una : Nat) : spanOf .SynSent nx una = 0 := rfl
 
-theorem spanOf_SynReceived (mx una : Nat) : spanOf .SynReceived mx una = 0 := rfl
+theorem spanOf_SynReceived (nx una : Nat) : spanOf .SynReceived nx una = 0 := rfl
 
-theorem spanOf_Established (mx una : Nat) : spanOf .Established mx una = mx - una := rfl
+theorem spanOf_Established (nx una : Nat) : spanOf .Established nx una = nx - una := rfl
 
-theorem spanOf_FinWait1 (mx una : Nat) : spanOf .FinWait1 mx una = mx - una := rfl
+theorem spanOf_FinWait1 (nx una : Nat) : spanOf .FinWait1 nx una = nx - una := rfl
 
-theorem spanOf_FinWait2 (mx una : Nat) : spanOf .FinWait2 mx una = mx - una := rfl
+theorem spanOf_FinWait2 (nx una : Nat) : spanOf .FinWait2 nx una = nx - una := rfl
 
-theorem spanOf_CloseWait (mx una : Nat) : spanOf .CloseWait mx una = mx - una := rfl
+theorem spanOf_CloseWait (nx una : Nat) : spanOf .CloseWait nx una = nx - una := rfl
 
-theorem spanOf_Closing (mx una : Nat) : spanOf .Closing mx una = mx - una := rfl
+theorem spanOf_Closing (nx una : Nat) : spanOf .Closing nx una = nx - una := rfl
 
-theorem spanOf_LastAck (mx una : Nat) : spanOf .LastAck mx una = mx - una := rfl
+theorem spanOf_LastAck (nx una : Nat) : spanOf .LastAck nx una = nx - una := rfl
 
-theorem spanOf_TimeWait (mx una : Nat) : spanOf .TimeWait mx una = 0 := rfl
+theorem spanOf_TimeWait (nx una : Nat) : spanOf .TimeWait nx una = 0 := rfl
 
-theorem spanOf_same (st : conn.State) (mx : Nat) : spanOf st mx mx = 0 := by
+theorem spanOf_same (st : conn.State) (nx : Nat) : spanOf st nx nx = 0 := by
   cases st <;> simp [spanOf]
 
-/-- How far SND.MAX lies past SND.UNA in a state that plans with `plan_open`,
+/-- How far SND.NXT lies past SND.UNA in a state that plans with `plan_open`,
 `0` in any other. -/
 def openSpan (row : conn.Conn B E) : Nat :=
-  spanOf row.incarnation.state row.incarnation.send.max.val row.incarnation.send.una.val
+  spanOf row.incarnation.state row.incarnation.send.next.val row.incarnation.send.una.val
 
 /-- The step from `a` to `b` raises none of the numbers a plan reads: it
 grows no table and raises no open span. -/
@@ -96,7 +96,7 @@ theorem RowWork.shrink {R E' F S : Nat} {a b : conn.Conn B E} (h : RowWork R E' 
 theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
     (he : b.early.len = a.early.len) (hf : b.flight.len = a.flight.len)
     (hst : b.incarnation.state = a.incarnation.state)
-    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hm : b.incarnation.send.next = a.incarnation.send.next)
     (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
   unfold Shrinks Grows openSpan
   rw [hs, he, hf, hst, hm, hu]
@@ -106,7 +106,7 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
 theorem Shrinks.of_same {a b c : conn.Conn B E} (h : Shrinks b c) (hs : b.sacked.len = a.sacked.len)
     (he : b.early.len = a.early.len) (hf : b.flight.len = a.flight.len)
     (hst : b.incarnation.state = a.incarnation.state)
-    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hm : b.incarnation.send.next = a.incarnation.send.next)
     (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a c :=
   (Shrinks.of_eq hs he hf hst hm hu).trans h
 
@@ -128,21 +128,21 @@ theorem Shrinks.of_listen {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sac
   omega
 
 /-- A row whose three tables are no longer than another's, with its state,
-SND.MAX and SND.UNA, shrinks from it. -/
+SND.NXT and SND.UNA, shrinks from it. -/
 theorem Shrinks.of_le {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
     (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
     (hst : b.incarnation.state = a.incarnation.state)
-    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hm : b.incarnation.send.next = a.incarnation.send.next)
     (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
   unfold Shrinks Grows openSpan
   rw [hst, hm, hu]
   omega
 
-/-- A row with SND.MAX at SND.UNA, its three tables no longer than another's,
+/-- A row with SND.NXT at SND.UNA, its three tables no longer than another's,
 shrinks from it: it has nothing outstanding. -/
 theorem Shrinks.of_seated {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
     (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
-    (hm : b.incarnation.send.max = b.incarnation.send.una) : Shrinks a b := by
+    (hm : b.incarnation.send.next = b.incarnation.send.una) : Shrinks a b := by
   unfold Shrinks Grows openSpan
   rw [hm, spanOf_same]
   omega

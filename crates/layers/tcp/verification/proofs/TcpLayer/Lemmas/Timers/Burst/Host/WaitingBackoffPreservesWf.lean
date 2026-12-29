@@ -253,27 +253,22 @@ theorem PreparedRowReady.syn_received_no_fin {Bf Rn : Type}
   | opened hop _ =>
     rcases hop with h | h | h | h | h | h <;> rw [hsrc_st] at h <;> cases h
 
-theorem PreparedRowReady.path_retry_selected {Bf Rn : Type}
+/-- With no resend owed, a prepared segment below SND.NXT that uses sequence space is the path
+retry the planner gives on the row. -/
+theorem PreparedRowReady.path_retry_below {Bf Rn : Type}
     {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {c : conn.Conn Bf Rn} {built : output.Built} {len : Usize}
     (ready : PreparedRowReady iR iM eR eM c built len)
-    (repair : TcpLayerTopTimersBurstSent.PlanPathRetryProgress c built.plan) :
+    (noResend : c.incarnation.resend = .No)
+    (below : built.plan.seq.val < c.incarnation.send.next.val)
+    (occupies : 0 < built.plan.text.val ∨
+      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
     output.Conn.plan_path_retry iR iM eR eM c = ok (some built.plan) := by
-  have occupies : 0 < built.plan.text.val ∨
-      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
-    cases repair.occupies with
-    | data positive => exact Or.inl positive
-    | fin pending sent empty flags before =>
-      right
-      rw [flags, arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]
-      decide
-  have beforeMax : built.plan.seq.val < c.incarnation.send.max.val := by
-    cases repair.occupies with
-    | data positive =>
-      have noLater := repair.withinMax
-      omega
-    | fin pending sent empty flags before => exact before
+  have una_next : c.incarnation.send.una.val ≤ c.incarnation.send.next.val := by
+    rcases ready.plan_start noResend occupies with ⟨atNext, _⟩ | retry
+    · exact (below.ne (congrArg UScalar.val atNext)).elim
+    · exact retry.aboveUna.trans below.le
   obtain ⟨source, rowEq, cwndVal, planned⟩ := ready.plan_source occupies
   have cwndEq : source.congestion.cwnd = c.congestion.cwnd := UScalar.eq_of_val_eq cwndVal
   rw [← cwndEq] at rowEq
@@ -283,26 +278,36 @@ theorem PreparedRowReady.path_retry_selected {Bf Rn : Type}
   have resendEq : source.incarnation.resend = c.incarnation.resend := by
     have read := congrArg (fun row : conn.Conn Bf Rn => row.incarnation.resend) rowEq
     exact read
-  have atMax : source.incarnation.send.next = source.incarnation.send.max := by
-    rw [sendEq]
-    exact repair.atMax
-  have noResend : source.incarnation.resend = .No := resendEq.trans repair.noResend
   rcases TcpLayerTopTimersBurstSent.plan_owed_origin iR iM eR eM source built.plan
       (fun _ => by rw [sendEq]; exact ready.iss_una)
       (fun _ => by rw [sendEq]; exact ready.iss_next)
-      (fun _ _ => by rw [sendEq, repair.atMax]; exact ready.una_max)
+      (fun _ _ => by rw [sendEq]; exact una_next)
       (fun _ => by rw [sendEq]; exact ready.next_max)
       (fun _ => by rw [sendEq]; exact ready.una_max) planned occupies with
     atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
-  · have atEnd : built.plan.seq = c.incarnation.send.max := atNext.trans (atMax.trans (congrArg conn.Sending.max sendEq))
-    rw [atEnd] at beforeMax
-    exact (Nat.lt_irrefl _ beforeMax).elim
-  · rw [noResend] at first
+  · rw [atNext, sendEq] at below
+    exact (Nat.lt_irrefl _ below).elim
+  · rw [resendEq, noResend] at first
     cases first
-  · rw [noResend] at lost
+  · rw [resendEq, noResend] at lost
     cases lost
   · rw [← rowEq]
     exact (TcpEffect.plan_path_retry_context_eq iR iM eR eM source c.now c.incarnation.cc).trans chosen
+
+theorem PreparedRowReady.path_retry_selected {Bf Rn : Type}
+    {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {c : conn.Conn Bf Rn} {built : output.Built} {len : Usize}
+    (ready : PreparedRowReady iR iM eR eM c built len)
+    (repair : TcpLayerTopTimersBurstSent.PlanPathRetryProgress c built.plan) :
+    output.Conn.plan_path_retry iR iM eR eM c = ok (some built.plan) := by
+  refine ready.path_retry_below repair.noResend repair.belowNext ?_
+  cases repair.occupies with
+  | data positive => exact Or.inl positive
+  | fin pending sent empty flags =>
+    right
+    rw [flags, arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]
+    decide
 
 /-- At the SYN cursor a prepared segment with SYN clear comes only from
 retransmission denial. The ordinary planner would have selected the SYN. -/

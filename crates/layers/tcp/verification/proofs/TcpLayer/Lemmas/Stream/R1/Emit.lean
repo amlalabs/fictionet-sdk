@@ -60,7 +60,8 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowRecovery (RowRecovery R1Row AdviceSince SynAckFirst r1Pos)
+open TcpLayerScoreboard (ok_inj)
+open TcpLayerTopRowRecovery (RowRecovery R1Row AdviceSince SynAckFirst r1Pos MaySendUna)
 
 set_option autoImplicit false
 
@@ -75,6 +76,27 @@ variable {Bf Rn : Type}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
+/-- A path retry planned at SND.UNA owes SND.UNA. -/
+theorem retryOwesUna_of_planned {row : conn.Conn Bf Rn} {plan : output.Plan}
+    (running : flight.Flight.has_retry row.flight = ok true)
+    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
+    (atUna : plan.seq.val = row.send.una.val)
+    (finSent : row.send.fin = .Sent row.send.una → row.send_buffer.len.val = 0) :
+    TcpLayerTopRowRecovery.RetryOwesUna row := by
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+  cases payload with
+  | data positive _ _ =>
+    obtain ⟨_, cursor, _, positive, upper, held, _⟩ :=
+      TcpLayerFlight.plan_path_retry_retry_bounds chosen positive
+    dsimp only [conn.Conn.send] at *
+    exact ⟨atUna ▸ cursor, .inl ⟨fun finAt => by have := finSent finAt; omega,
+      atUna ▸ (by omega : plan.seq.val < row.flight.retry_end.val)⟩⟩
+  | fin pending cursor sent _ _ _ _ _ =>
+    have same : plan.seq = row.send.una := UScalar.eq_of_val_eq atUna
+    refine ⟨atUna ▸ cursor, .inr ⟨same ▸ sent, pending, fun stopped => ?_⟩⟩
+    rw [TcpEffect.flight_has_retry_eq, stopped] at running
+    exact absurd (ok_inj running) (by decide)
+
 /-- **`R1AtSend` at the row emit**, from the row's two R1 facts. -/
 theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Tx}
@@ -85,7 +107,7 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
     (r1 : R1Row row inc)
     (sendsUna : occupies x.seg (r1Pos row) = true →
       3 ≤ retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
-      row.send.next = row.send.una)
+      MaySendUna row)
     (firstSynAck : SynAckFirst row inc → occupies x.seg (r1Pos row) = true →
       x.seg.isSynAck = true ∧ (sndState inc.agreed inc.proto).iss = some (r1Pos row)) :
     R1AtSend tcpEndpointConfig inc.agreed (entries inc.log) x := by
@@ -236,38 +258,29 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       (fun _ => by rw [sendEq]; exact issUna) (fun _ => by rw [sendEq]; exact issNext)
       (fun _ _ => by rw [sendEq]; exact unaNext) (fun _ => by rw [sendEq]; exact nextMax)
       (fun _ => by rw [sendEq]; exact unaMax) plan sequence with
-      atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
+      atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, running, chosen⟩
     · have eq := congrArg UScalar.val atNext
       rw [sendEq] at eq
-      exact UScalar.eq_of_val_eq (eq.symm.trans atUna)
-    · exact owed (by rw [← resendEq, first]; intro h; cases h)
-    · exact owed (by rw [← resendEq, lost]; intro h; cases h)
-    · -- a path repair is planned only below R1 (`plan_path_retry_below_r1`)
-      exfalso
-      have below := TcpLayerFlight.plan_path_retry_below_r1 chosen
-      have retransEq : source.incarnation.retrans = row.incarnation.retrans := by
-        have equal := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.retrans) sourceEq
+      exact .inl (UScalar.eq_of_val_eq (eq.symm.trans atUna))
+    · exact .inl (owed (by rw [← resendEq, first]; intro h; cases h))
+    · exact .inl (owed (by rw [← resendEq, lost]; intro h; cases h))
+    · -- the path retry sends SND.UNA from its cursor
+      have sendRead : source.send = row.send := sendEq
+      have flightRead : source.flight = row.flight := by
+        have equal := congrArg (fun r : conn.Conn Bf Rn => r.flight) sourceEq
         exact equal
-      rw [retransEq, conn.R1_RETRANSMISSIONS_val] at below
-      obtain ⟨_, _, _, _, _, seqMax, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
-      rw [sendEq] at seqMax
-      have flight : row.send.una.val < row.send.max.val := by
-        cases payload with
-        | data textPositive _ _ =>
-          dsimp only [conn.Conn.send] at *
-          omega
-        | fin _ _ _ _ _ beforeMax _ _ =>
-          rw [sendEq] at beforeMax
-          dsimp only [conn.Conn.send] at *
-          omega
-      have count := (recovery.retrans_origin_sync four flight).2.2
-      unfold r1Pos at reached
-      have cap : (3 : Nat) ≤ U8.max := by scalar_tac
-      have counted : 3 ≤ row.retrans.retransmissions.val := by
-        rw [count]
-        exact Nat.le_min.mpr ⟨reached, cap⟩
-      dsimp only [conn.Conn.retrans] at *
-      omega
+      have bufferRead : source.send_buffer = row.send_buffer := by
+        have equal := congrArg (fun r : conn.Conn Bf Rn => r.send_buffer) sourceEq
+        exact equal
+      have owes := retryOwesUna_of_planned running chosen (sendRead ▸ atUna) fun finAt => by
+        rw [sendRead] at finAt
+        have queued := (((rows.slot_wf at_ row slot).connected four).fin_sent _ finAt).1 (Nat.le_refl _)
+        unfold textStart at queued
+        rw [bufferRead]
+        omega
+      unfold TcpLayerTopRowRecovery.RetryOwesUna at owes
+      rw [sendRead, flightRead] at owes
+      exact .inr owes
   · rintro ⟨same, issMax, peer, _⟩ occupied
     obtain ⟨atUna, nonempty, _⟩ := geometry occupied
     have atIss : built.plan.seq.val = row.send.iss.val := by rw [atUna, same]

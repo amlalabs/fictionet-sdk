@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.ResendAnswered
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.NoHangs.Unsent.RetryLe
 import TcpLayer.Lemmas.Scoreboard
 
 /-!
@@ -23,7 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 Three `RowRecovery` facts about the stall at SND.UNA that give `R1Ok` at a stream send
 (`TcpLayerTopStreamR1.R1AtSend`):
 
-* `R1Advice` (a): when the row may send SND.UNA next (SND.NXT = SND.UNA) and
+* `R1Advice` (a): when the row may send SND.UNA next (`MaySendUna`) and
   R1's three timeouts of SND.UNA are counted with the probes unanswered, a negative-advice entry
   follows the last stream send of SND.UNA. A row whose next send at ISS is the first <SYN,ACK>
   after a crossing SYN is excepted (`SynAckFirst`).
@@ -75,11 +76,55 @@ def ReportInStall (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) : Prop :=
       reached a (tr.take k) y t (thresholds tcpEndpointConfig a (tr.take k) y).1 = true ∧
       tr[k]? = some (.report t .excessiveRetransmission)
 
+/-- The path retry still owes SND.UNA: its cursor is not past it, and it owes the octet there, or
+the FIN when that is what is there. -/
+def RetryOwesUna (row : conn.Conn Bf Rn) : Prop :=
+  row.flight.retry_at.val ≤ row.send.una.val ∧
+    ((row.send.fin ≠ .Sent row.send.una ∧ row.send.una.val < row.flight.retry_end.val) ∨
+      (row.send.fin = .Sent row.send.una ∧ row.flight.retry_fin = true ∧
+        row.flight.retry_end ≠ 0#u64))
+
+/-- The row may send SND.UNA next: the send cursor is at it, or the path retry still owes it. -/
+def MaySendUna (row : conn.Conn Bf Rn) : Prop :=
+  row.send.next = row.send.una ∨ RetryOwesUna row
+
+/-- A step that keeps or ends the path retry makes it owe no new SND.UNA. -/
+theorem RetryOwesUna.of_le {row row' : conn.Conn Bf Rn} (owes : RetryOwesUna row')
+    (una : row'.send.una = row.send.una)
+    (fin : row'.send.fin = .Sent row.send.una ↔ row.send.fin = .Sent row.send.una)
+    (flight : TcpLayerNoHangs.RetryLe row.flight row'.flight) : RetryOwesUna row := by
+  unfold RetryOwesUna at owes ⊢
+  rw [una, ne_eq, fin] at owes
+  obtain ⟨cursor, what⟩ := owes
+  rcases flight with stopped | ⟨sameEnd, moved, finOwed⟩
+  · rw [stopped] at what
+    exact what.elim (fun data => absurd data.2 (Nat.not_lt_zero _)) (fun fin => absurd rfl fin.2.2)
+  · rw [sameEnd] at what
+    exact ⟨moved.trans cursor, what.imp_right fun ⟨at_, owed, on⟩ => ⟨at_, finOwed owed, on⟩⟩
+
+/-- A step that keeps the send cursor and keeps or ends the path retry. -/
+theorem MaySendUna.of_le {row row' : conn.Conn Bf Rn} (may : MaySendUna row')
+    (una : row'.send.una = row.send.una) (next : row'.send.next = row.send.next)
+    (fin : row'.send.fin = row.send.fin)
+    (flight : TcpLayerNoHangs.RetryLe row.flight row'.flight) : MaySendUna row :=
+  may.imp (fun atUna => next.symm.trans (atUna.trans una)) (·.of_le una (by rw [fin]) flight)
+
+/-- A step that keeps the send sequence state and the path retry. -/
+theorem MaySendUna.of_same {row row' : conn.Conn Bf Rn} (may : MaySendUna row')
+    (send : row'.send = row.send) (flight : row'.flight = row.flight) : MaySendUna row := by
+  unfold MaySendUna RetryOwesUna at may ⊢
+  rwa [send, flight] at may
+
+/-- The row may send SND.UNA next only if it might before: its new row is written as the old one
+with other fields changed, or with equations in context. -/
+macro "may_keep" : tactic =>
+  `(tactic| first | exact id | (subst_vars; exact id) | (unfold MaySendUna RetryOwesUna; simp only [*]; exact id))
+
 /-- (a) Negative advice since the last stream send of SND.UNA, once R1 is reached and the row
-sends from SND.UNA next (SND.NXT = SND.UNA), unless that send is the first <SYN,ACK>
+may send SND.UNA next, unless that send is the first <SYN,ACK>
 (`SynAckFirst`). -/
 def R1Advice (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.send.next = row.send.una →
+  HasFourTuple row.state → MaySendUna row →
   3 ≤ retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
   probesAnswered inc.agreed inc.proto = false →
   ¬ SynAckFirst row inc →

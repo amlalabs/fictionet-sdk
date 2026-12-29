@@ -234,6 +234,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
               | skip noRetx => exact .skip noRetx
             have consumed := TcpLayerFlight.sent_path_retry_consumes_work
               (row := rowAtClock (effNow s now) old)
+              ready.next_max
               (show (rowAtClock (effNow s now) old).incarnation.resend = .No from oldRepair.noResend)
               chosenAt positive oldRun
             have kept : TcpLayerFlight.flightRetryWork finished ≤
@@ -242,7 +243,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
               | none _ => exact le_refl _
               | recorded _ _ recorded => exact (TcpLayerFlight.flight_record_fin_retry_work recorded).1
             exact kept.trans_lt consumed
-          | fin pending _ empty flags _ =>
+          | fin pending _ empty flags =>
             have noText : ¬ (s.built.plan.text > 0#u64) := by rw [empty]; decide
             have untouched : stored = old.flight := by
               cases repairRun with

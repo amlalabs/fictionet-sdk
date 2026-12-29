@@ -243,6 +243,7 @@ that is `Apart` with every run ending at or before the highest position
 sent, under the storage law `PoolProofs.Lawful` for the scoreboard's
 storage (`hlost`, which is asked for in no other state). -/
 theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
+    (nextMax : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (hlost : c.incarnation.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful eR eM,
@@ -407,9 +408,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       have := son _ seg; subst this
       exact syn _ planned
     | .pathRetry (retry := retry) .. =>
-      obtain ⟨_, _, aboveUna, mssBound, _, withinMax, _⟩ :=
+      obtain ⟨_, aboveUna, mssBound, _, withinNext, _⟩ :=
         TcpLayerFlight.plan_path_retry_some_pure retry
-      exact Or.inr (Or.inr (Or.inl ⟨aboveUna, by omega, mssBound, Or.inr withinMax⟩))
+      exact Or.inr (Or.inr (Or.inl ⟨aboveUna, by omega, mssBound, Or.inr (withinNext.trans nextMax)⟩))
     | .pathRetryAck (ackOk := ack) .. => exact plan_ack_ok iR iM eR eM _ _ ack
     | .fresh (run := next) .. => exact nw next
     | .owed (run := hs) .. =>

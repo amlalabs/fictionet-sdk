@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.Errored
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Lemmas.Advice.Advised
 import TcpLayer.Lemmas.Flight.Mutate
 import TcpLayer.Lemmas.Flight.Groups
 import TcpLayer.Lemmas.Flight.FinHistory
@@ -273,6 +274,14 @@ structure IcmpPathRowFrame {B E : Type} (row reduced after : conn.Conn B E) : Pr
   keepsOwed : reduced.owes = true → after.owes = true
   unchanged : reduced = row → after = row
 
+/-- What a report of a path MTU answers: the path-MTU row with its retry, or, for a resend past
+R1, the same of the row that owes negative advice (RFC 9293 section 3.8.3 (b)). -/
+def IcmpPathAnswer {B E : Type} (row reduced : conn.Conn B E) (eff : icmp.Effect)
+    (after : conn.Conn B E) : Prop :=
+  (eff = .Kept ∧ IcmpPathRowFrame row reduced after) ∨
+    (eff = .Advise ∧ IcmpPathRowFrame (TcpLayerTopAdviceEntry.advised row)
+      (TcpLayerTopAdviceEntry.advised reduced) after)
+
 /-- The cut keeps only groups already present and arms FIN from its own packet. -/
 structure IcmpPathRepairOrigin {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -445,6 +454,7 @@ theorem FlightAtWireCut.path_retry_data {B E Message : Type}
     {plan : output.Plan} {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore} {wireEnd : Nat}
     (history : FlightAtWireCut law row agreed trace) (wf : RowFlightWf law row)
     (maxInRange : row.send.max.val < seq.LIMIT.val) (room : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val) (sent : TcpEffect.SentRepairRun eR eM row plan after)
@@ -458,8 +468,9 @@ theorem FlightAtWireCut.path_retry_data {B E Message : Type}
     (packetBytes : plan.text.val + flightDataHeaderLen agreed ≤ packet.bytes.length) :
     FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
   have origin :=
-    TcpLayerFlight.sent_path_retry_packet_origin wf maxInRange noResend chosen positive sent
-  obtain ⟨_, _, afterUna, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+    TcpLayerFlight.sent_path_retry_packet_origin wf maxInRange nextMax noResend chosen positive sent
+  obtain ⟨_, afterUna, _, _, withinNext, _⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+  have withinMax := withinNext.trans nextMax
   refine history.replace_packet_data origin wireSend ?_ (by omega)
   intro i pos present fromUna low high
   have location := origin i pos present low high
@@ -543,8 +554,9 @@ theorem icmp_quote_keeps_path_update {B E : Type}
     (flightWf : TcpLayerTopInv.FlightWf law reduced.flight
       reduced.send.iss.val reduced.send.una.val reduced.send.max.val textBound)
     (maxInRange : reduced.send.max.val < seq.LIMIT.val) :
-    ∃ after, TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (.Kept, after) ∧
-      IcmpPathRowFrame row reduced after ∧
+    ∃ eff after,
+      TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (eff, after) ∧
+      IcmpPathAnswer row reduced eff after ∧
       TcpLayerTopInv.FlightWf law after.flight
         after.send.iss.val after.send.una.val after.send.max.val textBound := by
   by_cases retry : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
@@ -554,12 +566,14 @@ theorem icmp_quote_keeps_path_update {B E : Type}
       reduced.send.una reduced.send.max reduced.incarnation.agreed.send_mss (TcpEffect.icmpRetryFin reduced)
       (Nat.le_refl _) (fun _ => synced)
       (fun eligible => flightWf.fin_storage (Or.inl (TcpEffect.icmp_retry_fin_has_history reduced eligible)))
-    refine ⟨{ reduced with owes := true, flight := updated },
-      .tooBigRetry kind position inFlight path lowered synced beginRetry,
-      ⟨rfl, fun _ => rfl, ?_⟩, wellFormed⟩
-    intro same
-    rw [same] at lowered
-    exact (Nat.lt_irrefl _ lowered).elim
-  · exact ⟨reduced, .tooBig kind position inFlight path retry, ⟨rfl, id, id⟩, flightWf⟩
+    refine ⟨_, _, .tooBigRetry kind position inFlight path lowered synced beginRetry, ?_, wellFormed⟩
+    have moved {P : Prop} (same : reduced.incarnation.agreed = row.incarnation.agreed) : P := by
+      rw [same] at lowered
+      exact (Nat.lt_irrefl _ lowered).elim
+    unfold IcmpPathAnswer TcpEffect.icmpRetryEffect TcpEffect.icmpRetryRow
+    cases TcpEffect.icmpRetryAdvises reduced updated
+    · exact .inl ⟨rfl, rfl, fun _ => rfl, fun same => moved (congrArg (·.incarnation.agreed) same)⟩
+    · exact .inr ⟨rfl, rfl, fun _ => rfl, fun same => moved (congrArg (·.incarnation.agreed) same)⟩
+  · exact ⟨.Kept, reduced, .tooBig kind position inFlight path retry, .inl ⟨rfl, rfl, id, id⟩, flightWf⟩
 
 end TcpLayerTopHandshakeIcmpSpecs

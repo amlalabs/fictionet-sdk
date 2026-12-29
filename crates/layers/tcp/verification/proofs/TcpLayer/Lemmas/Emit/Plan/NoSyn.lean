@@ -254,7 +254,7 @@ theorem plan_text_no_syn (c : conn.Conn B E) (pl : output.Plan)
       have := son _ seg; subst this
       exact plan_syn_no_syn iR iM eR eM c _ _ planned
     | pathRetry _ _ _ retry _ =>
-      obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
       cases payload with
       | @data fin raw _ again planned =>
         have rawBit := plan_again_no_syn iR iM eR eM c _ _ raw again

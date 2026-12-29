@@ -6,7 +6,7 @@ import TcpWork.Flight.FlightOversized
 The cursor read, then the walk from it: at most `edge - una + 1` rounds
 (`next_path_retry_hole_loop_rounds_le_una`), each a `Flight.oversized` over
 the flight's `len` groups and a `Runs.first_hole` over the SACKed runs. The
-bound takes any `top` at or above `edge` (SND.MAX for the planner). -/
+bound takes any `top` at or above `edge` (SND.NXT for the planner). -/
 
 open Aeneas Aeneas.Std Result Counted
 

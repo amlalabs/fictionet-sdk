@@ -41,14 +41,13 @@ a window above one SMSS above one new SMSS (`PathMtuWindow.small_of_small`). -/
 theorem rowRecords_of_size_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
+    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool}
     (hr0 : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
-      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss },
-      flight := stored })
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
@@ -95,7 +94,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- 1. `RowRecovery after inc'`
     refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss] (by rr_parts_by [ha_shape])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss, .pathRetry] (by rr_parts_by [ha_shape])
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag' [e] hent' (by simp [e])) ?_
     rr_fields
     case r1 =>
@@ -125,7 +124,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       have hpos_snoc : earliestRtoPosition inc.agreed (entries inc.log ++ [e]) =
           earliestRtoPosition inc.agreed (entries inc.log) := by rw [← hent']; exact herp_eq
       exact hrec0.r1.append_calm (by rw [ha_shape]; exact id) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (fun c => c.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])

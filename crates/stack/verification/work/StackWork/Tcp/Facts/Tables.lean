@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 For a row in a slot, under `TcpTopInvPlus`: its SACK scoreboard and its early
 runs hold at most their tables' places (`RunsInv.len_le`), its flight at most
 its arena's places (`FlightCapWf`), its send buffer at most its storage's
-octets (`RingWf`), and, with a four-tuple, SND.MAX lies at most two past
+octets (`RingWf`), and, with a four-tuple, SND.NXT lies at most two past
 SND.UNA and the send buffer's octets (`send_max_le_buf`, `iss_le_una`: the
 SYN's and the FIN's places). -/
 
@@ -36,7 +36,7 @@ theorem row_tables {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cook
     row.flight.len.val ≤ flightPlaces (runsLaw laws) row.flight ∧
     row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
     (HasFourTuple row.incarnation.state →
-      row.incarnation.send.max.val - row.incarnation.send.una.val ≤
+      row.incarnation.send.next.val - row.incarnation.send.una.val ≤
         row.send_buffer.len.val + 2) := by
   obtain ⟨cs, -, plus, -, -⟩ := inv.witness
   have rows := plus.1
@@ -63,7 +63,8 @@ theorem row_tables {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cook
   · intro hft
     have hb := (rows.rows i row slot).send_max_le_buf hft
     have hiss := (wf.connected hft).iss_le_una
-    simp only [fictionet_layer_tcp.conn.Conn.send] at hiss
+    have hnext := (wf.connected hft).next_le_max
+    simp only [fictionet_layer_tcp.conn.Conn.send] at hiss hnext
     simp only [fictionet_layer_tcp.conn.Conn.send, textStart, Nat.max_def] at hb
     repeat' split at hb
     all_goals omega

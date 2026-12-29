@@ -119,48 +119,17 @@ theorem sentHasFin_val (plan : output.Plan) :
     rfl
 
 /-- A segment `Conn::sent` treats as a path repair is the plan
-`Conn::plan_path_retry` gives on the row: the planner made it from a copy
-that differs in the congestion window, the controller and the clock only,
-and with no resend owed and SND.NXT at SND.MAX a segment below SND.MAX is
-the path retry (`plan_owed_origin`). -/
+`Conn::plan_path_retry` gives on the row: with no resend owed a segment below
+SND.NXT is the path retry. -/
 theorem ready_repair_selected {c : conn.Conn B E} {built : output.Built}
     {len : Usize} (ready : PreparedRowReady bR bM eR eM c built len)
     (repair : sentRepairCond c built.plan = true) :
     output.Conn.plan_path_retry bR bM eR eM c = ok (some built.plan) := by
   simp only [sentRepairCond, sentRepairReady, Bool.and_eq_true, decide_eq_true_eq] at repair
-  obtain ⟨⟨beforeMax, positiveRaw⟩, ⟨⟨⟨⟨_, atMaxRow⟩, _⟩, noResendRow⟩, _⟩⟩ := repair
-  have positive : 0 < built.plan.text.val := positiveRaw
-  have noResend : c.incarnation.resend = .No := by
-    revert noResendRow
-    cases c.incarnation.resend <;> simp
-  have occupies : 0 < built.plan.text.val ∨
-      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := Or.inl positive
-  obtain ⟨source, rowEq, cwndVal, planned⟩ := ready.plan_source occupies
-  have cwndEq : source.congestion.cwnd = c.congestion.cwnd := UScalar.eq_of_val_eq cwndVal
-  rw [← cwndEq] at rowEq
-  have sendEq : source.incarnation.send = c.incarnation.send := by
-    have read := congrArg (fun row : conn.Conn B E => row.incarnation.send) rowEq
-    exact read
-  have resendEq : source.incarnation.resend = c.incarnation.resend := by
-    have read := congrArg (fun row : conn.Conn B E => row.incarnation.resend) rowEq
-    exact read
-  rcases TcpLayerTopTimersBurstSent.plan_owed_origin bR bM eR eM source built.plan
-      (fun _ => by rw [sendEq]; exact ready.iss_una)
-      (fun _ => by rw [sendEq]; exact ready.iss_next)
-      (fun _ _ => by rw [sendEq, atMaxRow]; exact ready.una_max)
-      (fun _ => by rw [sendEq]; exact ready.next_max)
-      (fun _ => by rw [sendEq]; exact ready.una_max) planned occupies with
-    atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
-  · have atEnd : built.plan.seq = c.incarnation.send.max :=
-      atNext.trans ((congrArg conn.Sending.next sendEq).trans atMaxRow)
-    rw [atEnd] at beforeMax
-    exact (lt_irrefl _ beforeMax).elim
-  · rw [resendEq, noResend] at first
-    cases first
-  · rw [resendEq, noResend] at lost
-    cases lost
-  · rw [← rowEq]
-    exact (TcpEffect.plan_path_retry_context_eq bR bM eR eM source c.now c.incarnation.cc).trans chosen
+  obtain ⟨⟨_, positive⟩, ⟨⟨⟨⟨_, belowNext⟩, _⟩, noResendRow⟩, _⟩⟩ := repair
+  refine ready.path_retry_below ?_ belowNext (.inl positive)
+  revert noResendRow
+  cases c.incarnation.resend <;> simp
 
 /-- Two positions within 2^31 of each other on the same side of the wire
 wrap are the same position. -/

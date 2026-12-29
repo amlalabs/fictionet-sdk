@@ -216,6 +216,7 @@ theorem idleRestartReceipt_plus
             (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hframe.state]; exact id))
           (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (by rw [hframe.state]; exact id)
             (by rw [hframe.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hframe.state]; exact id))
+          (may := (·.of_same hframe.send (by rw [hframe.eq])))
           hOldRec.1
           (by rw [hframe.state]; exact id) (by rw [hframe.send]) (by rw [hframe.send])
           (by rw [hframe.send]) (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])

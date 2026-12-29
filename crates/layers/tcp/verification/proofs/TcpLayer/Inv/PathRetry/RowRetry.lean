@@ -114,7 +114,7 @@ theorem RowPathRetry.quiet {B E Message : Type}
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked, ?_,
     by rw [tracked, max]; exact retry.pending,
     retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
-      (.of_unsent unsent)⟩
+      (.of_unsent unsent), by rw [tracked, una]; exact retry.cursor⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna

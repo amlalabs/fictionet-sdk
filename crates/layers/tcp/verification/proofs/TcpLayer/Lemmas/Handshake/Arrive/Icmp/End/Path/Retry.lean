@@ -33,21 +33,23 @@ theorem too_big_run_cases {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {row reduced after : conn.Conn B E} {msg : fictionet_interface_datagrams.IcmpMessage}
-    {v6 : Bool} {quotedSeq : U32} {total ihl : U16} {mtu : U32} {pos : U64}
+    {v6 : Bool} {quotedSeq : U32} {total ihl : U16} {mtu : U32} {pos : U64} {eff : icmp.Effect}
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
     (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
     (run : TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl
-      (.Kept, after)) :
+      (eff, after)) :
     (¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
-        reduced.incarnation.send.iss < reduced.incarnation.send.una) ∧ after = reduced) ∨
+        reduced.incarnation.send.iss < reduced.incarnation.send.una) ∧ eff = .Kept ∧
+      after = reduced) ∨
     ((reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
         reduced.incarnation.send.iss < reduced.incarnation.send.una) ∧
+      eff = TcpEffect.icmpRetryEffect reduced after.flight ∧
       flight.Flight.begin_retry eR eM reduced.flight reduced.incarnation.send.una
         reduced.incarnation.send.max reduced.incarnation.agreed.send_mss
         (TcpEffect.icmpRetryFin reduced) = ok after.flight) := by
-  generalize result : ((icmp.Effect.Kept, after) : icmp.Effect × conn.Conn B E) = res at run
+  generalize result : (eff, after) = res at run
   cases run with
   | quench quench =>
     cases TcpLayerScoreboard.ok_inj (reading.symm.trans quench)
@@ -62,15 +64,15 @@ theorem too_big_run_cases {B E : Type}
     cases sameMtu
     have same := TcpLayerScoreboard.ok_inj (path.symm.trans pathMtu)
     subst same
-    obtain ⟨_, rfl⟩ := Prod.mk.inj result
-    exact Or.inl ⟨noRetry, rfl⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    exact Or.inl ⟨noRetry, rfl, rfl⟩
   | tooBigRetry said _ _ pathMtu lowered synced beginRetry =>
     have sameMtu := TcpLayerScoreboard.ok_inj (reading.symm.trans said)
     cases sameMtu
     have same := TcpLayerScoreboard.ok_inj (path.symm.trans pathMtu)
     subst same
-    obtain ⟨_, rfl⟩ := Prod.mk.inj result
-    exact Or.inr ⟨⟨lowered, synced⟩, beginRetry⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    exact Or.inr ⟨⟨lowered, synced⟩, rfl, beginRetry⟩
   | ordinary said ordinary _ _ =>
     rcases ordinary with hard | soft
     · subst hard

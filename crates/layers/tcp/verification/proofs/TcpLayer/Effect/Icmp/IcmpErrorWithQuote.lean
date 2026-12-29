@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import Library
 import ReceiveBufferProofs
 import TcpLayer.Effect.Flight.FinNeedsRepair
+import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.Effect.Icmp.SentUnacknowledged
 
 /-! # `Conn::icmp_error_with_quote`, the one place proofs read it
@@ -91,6 +92,28 @@ theorem icmp_retry_fin_has_history (row : conn.Conn B E) (eligible : icmpRetryFi
   rw [zero] at oversized
   exact (Nat.not_lt_zero _ oversized).elim
 
+/-- A retry the reported MTU arms once R1 is reached: the resend is one more
+transmission, so negative advice is owed before it (RFC 9293 section 3.8.3 (b)). -/
+abbrev icmpRetryAdvises (row : conn.Conn B E) (f : flight.Flight E) : Bool :=
+  f.retry_end != 0#u64 && decide (row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS)
+
+/-- The row once a reported MTU has set the flight retry to `f`. -/
+abbrev icmpRetryRow (row : conn.Conn B E) (f : flight.Flight E) : conn.Conn B E :=
+  { row with
+    owes := true
+    flight := f
+    incarnation.retrans.negative_advice_owed :=
+      icmpRetryAdvises row f || row.incarnation.retrans.negative_advice_owed }
+
+/-- The answer once a reported MTU has set the flight retry to `f`. -/
+def icmpRetryEffect (row : conn.Conn B E) (f : flight.Flight E) : icmp.Effect :=
+  if icmpRetryAdvises row f then .Advise else .Kept
+
+theorem icmpRetryEffect_ne_abort {row : conn.Conn B E} {f : flight.Flight E} :
+    icmpRetryEffect row f ≠ .Abort := by
+  unfold icmpRetryEffect
+  split <;> nofun
+
 /-- What a run of `icmp_error_with_quote` answered. -/
 inductive IcmpErrorWithQuoteRun (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -125,7 +148,7 @@ inductive IcmpErrorWithQuoteRun (self : conn.Conn B E)
         reduced.incarnation.send.una reduced.incarnation.send.max
         reduced.incarnation.agreed.send_mss (icmpRetryFin reduced) = ok f) :
       IcmpErrorWithQuoteRun self message v6 quotedSeq total ihl
-        (.Kept, { reduced with owes := true, flight := f })
+        (icmpRetryEffect reduced f, icmpRetryRow reduced f)
   /-- A hard or soft error for a segment in flight: recorded. -/
   | ordinary {said : icmp.Reading} {pos : U64} (reading : icmp.reading message v6 = ok said)
       (ordinary : said = .Hard ∨ said = .Soft)
@@ -195,6 +218,14 @@ private theorem tooBig_eq (self : conn.Conn B E)
   simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn,
     limit_segment_path_mtu, pathMtu, hcond]
 
+private theorem retry_armed (row : conn.Conn B E) (f : flight.Flight E) :
+    (if icmpRetryAdvises row f then
+        ok (.Advise, { row with owes := true, flight := f, incarnation.retrans.negative_advice_owed := true })
+      else ok (.Kept, { row with owes := true, flight := f }) : Result (icmp.Effect × conn.Conn B E)) =
+      ok (icmpRetryEffect row f, icmpRetryRow row f) := by
+  unfold icmpRetryEffect icmpRetryRow
+  cases icmpRetryAdvises row f <;> rfl
+
 private theorem tooBigRetry_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
     (total ihl : U16) {mtu : U32} {pos : U64} {reduced : conn.Conn B E} {f : flight.Flight E}
@@ -208,7 +239,7 @@ private theorem tooBigRetry_eq (self : conn.Conn B E)
       reduced.incarnation.send.una reduced.incarnation.send.max
       reduced.incarnation.agreed.send_mss (icmpRetryFin reduced) = ok f) :
     icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
-      ok (.Kept, { reduced with owes := true, flight := f }) := by
+      ok (icmpRetryEffect reduced f, icmpRetryRow reduced f) := by
   have isIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = true := by
     obtain ⟨atOrAbove, belowMax⟩ := inFlight
     simp [atOrAbove, belowMax]
@@ -218,16 +249,21 @@ private theorem tooBigRetry_eq (self : conn.Conn B E)
   cases fin : reduced.incarnation.send.fin with
   | None | Queued =>
     simp only [icmpRetryFin, icmpFinOutstanding, fin, Bool.false_and] at beginRetry
-    simp [bind_ok, uncurry_apply_pair, beginRetry]
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, beginRetry, flight_has_retry_eq]
     rw [← fin]
+    exact retry_armed reduced f
   | Sent at_ =>
     by_cases outstanding : reduced.incarnation.send.una ≤ at_
     · simp only [icmpRetryFin, icmpFinOutstanding, fin, outstanding, decide_true, Bool.true_and] at beginRetry
-      simp [outstanding, bind_ok, uncurry_apply_pair, flight_fin_needs_repair_eq] at beginRetry ⊢
-      rw [beginRetry, bind_ok, ← fin]
-    · simp only [icmpRetryFin, icmpFinOutstanding, fin, outstanding, decide_false, Bool.false_and] at beginRetry
-      simp [outstanding, bind_ok, uncurry_apply_pair, beginRetry]
+      simp only [outstanding, bind_ok, uncurry_apply_pair, ↓reduceIte, flight_fin_needs_repair_eq,
+        beginRetry, flight_has_retry_eq]
       rw [← fin]
+      exact retry_armed reduced f
+    · simp only [icmpRetryFin, icmpFinOutstanding, fin, outstanding, decide_false, Bool.false_and] at beginRetry
+      simp only [outstanding, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, beginRetry,
+        flight_has_retry_eq]
+      rw [← fin]
+      exact retry_armed reduced f
 
 private theorem ordinary_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)

@@ -117,7 +117,8 @@ theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
   refine ⟨newHistory, by rw [tracked]; exact retry.marked, ?_,
     by rw [tracked, max]; exact retry.pending,
     retry.once.kept tracked una (fun _ => by rw [show after.send.fin = before.send.fin from fin])
-      (.of_unsent fun e member z m same => by rw [List.mem_singleton.mp member] at same; cases same)⟩
+      (.of_unsent fun e member z m same => by rw [List.mem_singleton.mp member] at same; cases same),
+    by rw [tracked, una]; exact retry.cursor⟩
   intro active
   rw [tracked] at active
   obtain ⟨j0, limit0, armed0⟩ := retry.armed active

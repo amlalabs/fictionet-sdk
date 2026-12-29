@@ -655,7 +655,8 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
       if endSeq = seqNo then old.send.next.val else max endSeq.val old.send.next.val)
     (maxSent : row.send.max.val = max endSeq.val old.send.max.val)
     (planBound : seqNo.val ≤ old.send.max.val) (endBound : seqNo.val ≤ endSeq.val)
-    (starts : endSeq ≠ seqNo → seqNo = old.send.next ∨ old.send.next = old.send.max)
+    (starts : endSeq ≠ seqNo → seqNo = old.send.next ∨
+      seqNo.val ≤ max old.send.una.val old.send_cold.timer_resent.end.val)
     (permitted : endSeq ≠ seqNo → endSeq.val < old.send.max.val →
       0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss ∨
         endSeq.val ≤ old.send.una.val + 1)
@@ -688,24 +689,31 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
       · rw [same]
         omega
       · omega
-    · have atNext : seqNo.val = old.send.next.val := by
-        rcases starts empty with atNext | atMax
-        · rw [atNext]
-        · have := congrArg UScalar.val atMax
-          omega
-      have below := oldCursor (by omega)
+    · have below := oldCursor (by omega)
+      have start : seqNo.val ≤ max (old.send.una.val + 1) old.send_cold.timer_resent.end.val := by
+        rcases starts empty with atNext | known
+        · rwa [atNext]
+        · omega
       rw [frontier active, una]
+      unfold TcpLayerTopTimersEmitSent.timerResentAfter
       by_cases goes : TcpLayerTopTimersEmitSent.ByTimer old.send.una old.send.iss seqNo old.send.max endSeq
           old.send.window synFlags true
-      · unfold TcpLayerTopTimersEmitSent.timerResentAfter TcpEffect.joinedRun
-        rw [ite_eq_left goes]
-        split <;> simp only [TcpEffect.lesser_val, TcpEffect.greater_val] <;> omega
+      · rw [ite_eq_left goes]
+        unfold TcpEffect.joinedRun
+        split
+        · next behind =>
+          have behind : old.send_cold.timer_resent.end.val ≤ old.send.una.val := behind
+          simp only [TcpEffect.lesser_val]
+          omega
+        · simp only [TcpEffect.lesser_val, TcpEffect.greater_val]
+          omega
       · have probe : endSeq.val ≤ old.send.una.val + 1 := by
           rcases permitted empty (by omega) with window | syn | unacked | probe
           · exact absurd ⟨rfl, by omega, used, .inl window⟩ goes
           · exact absurd ⟨rfl, by omega, used, .inr (.inl syn)⟩ goes
           · exact absurd ⟨rfl, by omega, used, .inr (.inr unacked)⟩ goes
           · exact probe
+        rw [ite_eq_right goes]
         omega
 
 #print axioms timer_resend_cursor_sent

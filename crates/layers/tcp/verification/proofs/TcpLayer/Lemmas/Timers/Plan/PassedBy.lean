@@ -159,7 +159,7 @@ private theorem open_passed {P : Prop} {out : output.Planned} (una : row.incarna
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
   | syn _ syn seg => exact (passed.not_syn syn seg).elim
   | fresh _ _ _ run => exact new_ run
-  | pathRetry _ _ _ retry _ => exact (passed.not_from_una (TcpLayerFlight.plan_path_retry_some_pure retry).2.2.1).elim
+  | pathRetry _ _ _ retry _ => exact (passed.not_from_una (TcpLayerFlight.plan_path_retry_some_pure retry).2.1).elim
   | pathRetryAck _ _ _ _ _ ack => exact (passed.not_ack ack (TcpEffect.segment_or_nothing_segment.mpr rfl)).elim
   | pathRetryHeld _ _ _ retry capped _ =>
     have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped

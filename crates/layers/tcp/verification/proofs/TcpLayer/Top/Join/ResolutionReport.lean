@@ -86,17 +86,19 @@ theorem ArriveSteps.report {Ready Taken : conn.Conn Bf Rn → conn.Conn Bf Rn �
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, flag, run⟩ := Library.bind_ok_inv run
       obtain ⟨reported, closed, run⟩ := Library.bind_ok_inv run
-      have same : TcpEffect.Keeps reported row ∧ (effect = .Kept → reported = described) ∧
+      have same : TcpEffect.Keeps reported row ∧ (effect ≠ .Abort → reported = described) ∧
           (effect = .Abort → ¬ TcpEffect.Opened reported.incarnation.state) := by
         have prior := TcpEffect.icmp_error_with_quote_waiter icmp
         cases effect with
-        | Kept =>
+        | Kept | Advise =>
           obtain rfl := Library.ok_inj flag
           exact ⟨Library.ok_inj closed ▸ prior, fun _ => (Library.ok_inj closed).symm, nofun⟩
         | Abort =>
           obtain rfl := Library.ok_inj flag
-          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, nofun,
+          exact ⟨(TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_opening icmp)).trans prior, (absurd rfl ·),
             fun _ => hard_closed closed⟩
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       split at run <;> obtain rfl := Library.ok_inj run <;>
         exact steps.write laws held read rfl (steps.reported (.of_waiter same.1) icmp same.2.1 same.2.2)
 

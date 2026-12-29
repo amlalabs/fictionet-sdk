@@ -534,7 +534,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact (old.hold_start.arrival hag hlog (fun echo => hne echo.1) (by simp) (by simp)).of_same id
       rfl rfl rfl rfl ⟨rfl, rfl⟩ rfl
   case r1 =>
-    exact old.r1.append_calm id rfl rfl rfl rfl rfl rfl rfl rfl rfl id hag hlog
+    exact old.r1.append_calm id rfl rfl rfl id rfl rfl rfl rfl rfl id hag hlog
       (TcpLayerTopRowRecovery.Calm.single
         (by rw [TcpLayerTopRowRecovery.proj_snoc_received]; exact hsnd)
         (fun x' m' h hp => by cases h; exact hne hp.2) hdef_eq

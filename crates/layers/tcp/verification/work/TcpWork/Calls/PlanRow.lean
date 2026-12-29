@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace fictionet_layer_tcp.Counted
 
 /-- One row's `output.Conn.plan` with SACKed runs in `R` places, a flight in
-`F` places and SND.MAX within `S + 2` of SND.UNA. -/
+`F` places and SND.NXT within `S + 2` of SND.UNA. -/
 def planWorkOf (R F S : Nat) : Nat := 140 + 10 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
 /-- `plan_row` for a row with `RowWork R E F S`: its fixed steps (the ISS seated
@@ -44,7 +44,7 @@ theorem output.Conn.plan.rowWork (i1 : core.convert.AsRef B (Slice Std.U8))
   refine (output.Conn.plan.work i1 i2 i3 i4 row ((S + 3) * (13 + 15 * F + 2 * R)) ?_).mono ?_
   · intro hopen
     have hspan : openSpan row =
-        row.incarnation.send.max.val - row.incarnation.send.una.val := by
+        row.incarnation.send.next.val - row.incarnation.send.una.val := by
       unfold openSpan
       rcases hopen with e | e | e | e | e | e <;> rw [e] <;> rfl
     exact Nat.mul_le_mul (by omega) (by omega)

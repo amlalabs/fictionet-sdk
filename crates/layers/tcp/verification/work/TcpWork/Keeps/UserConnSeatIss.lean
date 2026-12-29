@@ -4,7 +4,7 @@ import TcpWork.Explore.Shrinks
 
 /-! # What `user.Conn.seat_iss` keeps of the row
 
-It puts SND.UNA and SND.MAX at the ISS, so no octet is outstanding after it,
+It puts SND.UNA and SND.NXT at the ISS, so no octet is outstanding after it,
 and keeps the tables. It grows no table and raises no open span:
 `user.Conn.seat_iss.keeps` reads it off the twin's run (`keep_walk`), and
 `shrinks_seat_iss` states it of the translated function. -/

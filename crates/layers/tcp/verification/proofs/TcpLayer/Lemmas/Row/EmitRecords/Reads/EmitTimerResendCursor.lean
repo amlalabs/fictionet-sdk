@@ -154,7 +154,8 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey d
   refine TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent s'.built.plan.seq endSeq
     (s'.built.plan.flags &&& arrive.SYN) (reads.timer_resend_cursor C.hfour) cursor.recovery ?_ cursor.una
     C.hcore.send_iss_eq ?_ cursor.next_val cursor.max_val C.ready.plan_facts.seq_le_max (by omega)
-    (fun occ => (timeout_plan_start C timeout (cursor.end_ne.mp occ)).imp_right (·.atMax))
+    (fun occ => (timeout_plan_start C timeout (cursor.end_ne.mp occ)).imp_right fun repair =>
+      (Nat.le_add_right _ _).trans (repair.afterTimeout timeout))
     (fun occ => timeout_plan_permitted C timeout (cursor.end_ne.mp occ)) frontier active
   · -- the resend stays owed only by an empty segment
     by_cases none : row'.resend = .No

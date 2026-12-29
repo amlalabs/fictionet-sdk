@@ -94,7 +94,7 @@ def unblockedBound (n : Nat) : Nat := 28 * n + 4
 def pullBound (n : Nat) : Nat := 5 * n + 8
 
 /-- One row's `output.Conn.plan`: a fixed number of steps, walks over its `R`
-SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.MAX lies
+SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.NXT lies
 within the send buffer's `S` octets, SYN and FIN of SND.UNA), each over the
 `F` flight groups and the `R` runs. -/
 def planBound (R F S : Nat) : Nat := 140 + 10 * R + (S + 3) * (13 + 15 * F + 2 * R)

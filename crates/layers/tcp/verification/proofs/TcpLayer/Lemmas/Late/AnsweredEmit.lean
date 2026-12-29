@@ -41,8 +41,6 @@ theorem starts_at_una (ready : PreparedRowReady bR bM eR eM row built len) (reco
     {lw : PoolProofs.Lawful eR eM} (board : TcpLayerSackInv.SackBoardInv lw row) (back : Rewound row)
     (takes : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
     built.plan.seq = row.send.una := by
-  have behind : row.send.next ≠ row.send.max := fun same =>
-    back.out.ne (congrArg UScalar.val (back.next.symm.trans same))
   obtain ⟨source, same, -, plan⟩ := ready.plan_source takes
   have send : source.incarnation.send = row.incarnation.send := by rw [← same]
   have resend : source.incarnation.resend = row.incarnation.resend := by rw [← same]
@@ -50,17 +48,20 @@ theorem starts_at_una (ready : PreparedRowReady bR bM eR eM row built len) (reco
       (fun _ => by rw [send]; exact ready.iss_una) (fun _ => by rw [send]; exact ready.iss_next)
       (fun _ _ => by rw [send]; exact (congrArg UScalar.val back.next).ge) (fun _ => by rw [send]; exact ready.next_max)
       (fun _ => by rw [send]; exact ready.una_max) plan takes with
-    next | ⟨-, planned⟩ | ⟨lost, -⟩ | ⟨-, -, retry⟩
+    next | ⟨-, planned⟩ | ⟨lost, -⟩ | ⟨-, running, retry⟩
   · rw [next, send]; exact back.next
   · have rxt := back.rxt
     rw [← same] at board rxt
     exact (TcpLayerSackRecovery.plan_first_at_una (row := source) planned board (by rw [send]; exact ready.una_max)
       rxt).trans (congrArg (·.una) send)
   · exact absurd ((recovery.fast_gate ready.live).2.2.2
-      (recovery.lost_owed ready.live back.out (resend.symm.trans lost))).1 behind
-  · have atMax := (TcpLayerFlight.plan_path_retry_some_pure retry).1
-    rw [send] at atMax
-    exact absurd atMax behind
+      (recovery.lost_owed ready.live back.out (resend.symm.trans lost))).1 fun same =>
+        back.out.ne (congrArg UScalar.val (back.next.symm.trans same))
+  · obtain ⟨from_, below, _⟩ := (⟨congrArg (·.flight) same, send, congrArg (·.incarnation.agreed) same,
+      congrArg (·.incarnation.congestion.recover) same, running, retry⟩ :
+        TcpLayerPathRetry.PlanSource bR bM eR eM row source built.plan).span
+    rw [back.next] at below
+    omega
 
 /-- An acknowledgment alone leaves the row gone back: SND.NXT and SND.MAX stay, no octet counts for Timestamps, and the
 octet owed into a closed window is still owed. -/

@@ -5,8 +5,8 @@ import CoreProofs.Lemmas.CountedBound
 /-! # `seq.min64` is at most its second argument, `seq.max64` at least it
 
 With `seq.min64_le` and `seq.max64_ge` (`FlightOversizedAdvances`), the
-facts the planner's edges need: an edge cut by `min64` against SND.MAX lies
-at or below SND.MAX, also when it is cut once more. -/
+facts the planner's edges need: an edge cut by `min64` against SND.NXT lies
+at or below SND.NXT, also when it is cut once more. -/
 
 open Aeneas Aeneas.Std Result Counted
 

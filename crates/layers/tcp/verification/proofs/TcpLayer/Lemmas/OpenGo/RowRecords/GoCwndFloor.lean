@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import TcpLayer.Lemmas.OpenGo.RowRecords.DeferredRtoOriginProbeTime
 import TcpLayer.Lemmas.OpenGo.RowRecords.GoRtoArmed
 import TcpLayer.Lemmas.OpenGo.RowRecords.Tail
+import TcpLayer.Lemmas.OpenGo.Retry.Flight
 import TcpLayer.Lemmas.OpenGo.Tail
 import TcpLayer.Lemmas.Row.DeferredOrigin.Rx.OfTimeWait
 import TcpLayer.Lemmas.Row.Path
@@ -400,7 +401,7 @@ theorem ack_r1 (k : TailKeep c2 c')
   obtain ⟨hu1, _, _, iss2, smax, -, ack, -, una, -, high, newLog, sameWire, stall, -⟩ :=
     TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (bufLaw laws) (runsLaw laws)
       henv hm sent decoded processed isAck hack
-  obtain ⟨handoff, -, -, -, -⟩ :=
+  obtain ⟨handoff, -, finKept, -, -⟩ :=
     TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hack
   obtain ⟨settings2, next2⟩ :=
     TcpLayerTopOpenGoTail.ack_go_settings_next (bufLaw laws) (runsLaw laws) henv hack
@@ -460,6 +461,13 @@ theorem ack_r1 (k : TailKeep c2 c')
       exact TcpLayerTopRowRecoveryAck.ofNat_ne_of_lt (by omega) (by omega)
   · -- SND.UNA stays
     have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
+    have may : MaySendUna c2 → MaySendUna c := by
+      obtain ⟨acked, unaAcked, _, kept⟩ :=
+        TcpLayerTopOpenGoRetryFlight.ack_go_flight (bufLaw laws) (runsLaw laws) henv hack
+      have stays : ¬ c.send.una.val < acked.val := fun moves => by
+        rw [ite_eq_left moves, u2] at unaAcked
+        exact Nat.ne_of_lt moves (congrArg UScalar.val unaAcked)
+      exact (·.of_le u2 (next2 u2) finKept (kept stays ▸ .refl _))
     have notNew : acksNew inc.agreed inc.proto x = false := by
       rw [newLog]; exact decide_eq_false adv
     have shift (acked : c.send.iss.val < c.send.una.val) :
@@ -514,7 +522,7 @@ theorem ack_r1 (k : TailKeep c2 c')
           simp [z1, isAck, processed]
         rw [hagreed, hlog, split]
         omega
-      refine R1Row.of_received old (fun _ => four) iss2 u2 smax (next2 u2) handoff hagreed hlog
+      refine R1Row.of_received old (fun _ => four) iss2 u2 smax may handoff hagreed hlog
         noTimer noSend (fun pos => absurd pos (by rw [cnt0]; exact Nat.lt_irrefl 0))
         (fun c3 => absurd c3 (by rw [cnt0]; decide)) peer syns
         (Or.inr ⟨fun k₀ hk₀ st => ?_, fun _ => r1off⟩)
@@ -626,7 +634,7 @@ theorem ack_r1 (k : TailKeep c2 c')
           st
         rw [split]
         exact sameR1Stall_append_calm (Calm.of_reaction react) one
-      refine R1Row.of_received old (fun _ => four) iss2 u2 smax (next2 u2) handoff hagreed hlog
+      refine R1Row.of_received old (fun _ => four) iss2 u2 smax may handoff hagreed hlog
         noTimer noSend ?_ ?_ peer syns (Or.inl ext)
         (fun _ a on => ⟨advKept a, by rw [← settings2]; exact on⟩) clock'
       · -- the guard: no entry into fast recovery under it

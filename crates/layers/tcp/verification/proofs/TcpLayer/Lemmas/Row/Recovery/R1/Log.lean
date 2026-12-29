@@ -622,6 +622,37 @@ theorem r1_threshold (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) :
 
 variable {Bf Rn : Type}
 
+/-- Quiet entries keep the advice clause of a row that keeps the parts it reads. -/
+theorem R1Advice.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : R1Advice row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (may : MaySendUna row' → MaySendUna row) (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    R1Advice row' inc' := by
+  intro f nx cnt pa nsa
+  have hy : r1Pos row' = r1Pos row := by
+    show UInt32.ofNat row'.send.una.val = UInt32.ofNat row.send.una.val
+    rw [una]
+  rw [agreed, log, hy] at cnt
+  rw [agreed, log, hy]
+  refine (h (four f) (may nx) (cnt.trans (retransmissionTimeouts_append_le inc.agreed (entries inc.log) es
+    (r1Pos row) fun e he => (quiet e he).2.1)) ?_ ?_).append_nosend (fun e he => (quiet e he).not_sent)
+  · have e : probesAnswered inc'.agreed (proj (entries inc'.log)) =
+        probesAnswered inc.agreed (proj (entries inc.log)) := by
+      rw [agreed, log, append_quiet_of_snoc (fun tr => probesAnswered inc.agreed (proj tr))
+        (probesAnswered_snoc_quiet' inc.agreed) _ _ quiet]
+    exact e.symm.trans pa
+  · intro s
+    refine nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, ?_, ?_⟩
+    · change (peerSyn (proj (entries inc'.log))).isSome = true
+      rw [log, append_quiet_of_snoc (fun tr => peerSyn (proj tr)) peerSyn_snoc_quiet' _ _ quiet]
+      exact s.2.2.1
+    · change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
+      rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_quiet _ _ quiet]
+      exact s.2.2.2
+
 /-- **The quiet frame of the R1 facts.** A step that keeps the row parts they read and appends
 only quiet entries keeps them. -/
 theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -629,7 +660,7 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (next : row'.send.next = row.send.next)
+    (may : MaySendUna row' → MaySendUna row)
     (recover : row'.congestion.recover = row.congestion.recover)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
@@ -645,28 +676,11 @@ theorem R1Row.append_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     rw [una]
   have nt : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he => (quiet e he).2.1
   have count := retransmissionTimeouts_append_le inc.agreed (entries inc.log) es (r1Pos row) nt
-  refine ⟨fun f lt pos => ?_, fun f nx cnt pa nsa => ?_, fun f => ?_, fun f run adv on => ?_,
-    clock h.clock⟩
+  refine ⟨fun f lt pos => ?_, h.advice.append_quiet four iss una smax may agreed log quiet,
+    fun f => ?_, fun f run adv on => ?_, clock h.clock⟩
   · rw [agreed, log, hy] at pos
     rw [una, recover, recovery]
     exact h.guard (four f) (by rw [← una, ← smax, ← handoff]; exact lt) (by omega)
-  · rw [agreed, log, hy] at cnt
-    rw [agreed, log, hy]
-    refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega) ?_ ?_).append_nosend
-      (fun e he => (quiet e he).not_sent)
-    · have e : probesAnswered inc'.agreed (proj (entries inc'.log)) =
-          probesAnswered inc.agreed (proj (entries inc.log)) := by
-        rw [agreed, log, append_quiet_of_snoc (fun tr => probesAnswered inc.agreed (proj tr))
-          (probesAnswered_snoc_quiet' inc.agreed) _ _ quiet]
-      exact e.symm.trans pa
-    · intro s
-      refine nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, ?_, ?_⟩
-      · change (peerSyn (proj (entries inc'.log))).isSome = true
-        rw [log, append_quiet_of_snoc (fun tr => peerSyn (proj tr)) peerSyn_snoc_quiet' _ _ quiet]
-        exact s.2.2.1
-      · change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
-        rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_quiet _ _ quiet]
-        exact s.2.2.2
   · show ReportInStall inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
     exact (h.report (four f)).append_quiet quiet
@@ -686,6 +700,8 @@ theorem R1Row.of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (h : R1Row ro
     (una : row'.send.una = row.send.una := by rr_keep)
     (smax : row'.send.max = row.send.max := by rr_keep)
     (next : row'.send.next = row.send.next := by rr_keep)
+    (fin : row'.send.fin = row.send.fin := by rr_keep)
+    (flight : row'.flight = row.flight := by rr_keep)
     (recover : row'.congestion.recover = row.congestion.recover := by rr_keep)
     (recovery : row'.congestion.recovery = row.congestion.recovery := by rr_keep)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rr_keep)
@@ -696,7 +712,8 @@ theorem R1Row.of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (h : R1Row ro
     (answered : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row := by rr_keep)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions := by rr_keep) :
     R1Row row' inc :=
-  h.append_quiet (es := []) four iss una smax next recover recovery handoff rfl
+  h.append_quiet (es := []) four iss una smax
+    (fun may => may.of_le una next fin (flight ▸ .refl _)) recover recovery handoff rfl
     (by simp) (by simp) (fun _ a s => ⟨by rw [← advised]; exact a, by rw [← settings]; exact s⟩)
     (fun c => c.of_same four iss una smax handoff window probeSince answered fun _ => count)
 

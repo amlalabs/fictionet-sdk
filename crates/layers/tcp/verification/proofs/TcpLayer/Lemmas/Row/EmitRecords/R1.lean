@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
 import TcpLayer.Lemmas.Row.EmitRecords.R1.FreshText
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitDeferredOrigin
+import TcpLayer.Lemmas.Row.EmitRecords.MaySend
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B.EmitStateOfNoFin
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.Origin
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
@@ -48,6 +49,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Tick.Row.FirstProbe
+import TcpLayer.Lemmas.Timers.Row.Emit.Stream.Push
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -61,8 +63,8 @@ import TcpLayer.Lemmas.Cookie.Tag
   (`fresh_text_unanswered`), so the clock clause carries.
 * A send from nothing outstanding with no deferred handoff that puts data outstanding restarts
   the count at zero and clears the mark (the timer is stopped or held, `unheld_deferred`).
-* After the send SND.NXT = SND.UNA only for a send with no sequence space, which occupies no
-  position and is no SYN, so the advice, the probes answered and the first <SYN,ACK> carry.
+* After the send the row may send SND.UNA next only when the segment did not carry it
+  (`emit_may`) and is no SYN, so the advice, the probes answered and the first <SYN,ACK> carry.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -71,7 +73,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
-open TcpLayerTopRowRecovery (RowRecovery)
+open TcpLayerTopRowRecovery (RowRecovery MaySendUna)
 
 set_option autoImplicit false
 
@@ -110,7 +112,6 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
   have hset : row'.settings = row.settings := C.hcore.settings_eq
   have hmaxv : row'.incarnation.send.max.val = max end1.val row.incarnation.send.max.val :=
     C.hcur.max_val
-  have hnextv := C.hcur.next_val
   have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val :=
     unaNext.trans nextMax
   have seqLe : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
@@ -137,39 +138,33 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     · cases hf : row.retrans.first_handoff
       · rfl
       · exact absurd (Or.inr hf) nr
-  -- after the send SND.NXT = SND.UNA only for a send with no sequence space
-  have nextFacts : row'.send.next = row'.send.una →
-      end1 = s'.built.plan.seq ∧ row.send.next = row.send.una := by
-    intro e
-    have ev := congrArg UScalar.val e
-    change row'.incarnation.send.next.val = row'.incarnation.send.una.val at ev
-    rw [hnextv, hu] at ev
-    by_cases hes : end1 = s'.built.plan.seq
-    · rw [ite_eq_left hes] at ev
-      exact ⟨hes, UScalar.eq_of_val_eq ev⟩
-    · rw [ite_eq_right hes] at ev
-      exfalso
-      have sequence := C.hcur.end_ne.mp hes
-      have unaLe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
-        C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una unaNext nextMax sequence
-      have ne : end1.val ≠ s'.built.plan.seq.val := fun v => hes (UScalar.eq_of_val_eq v)
-      have mx : max end1.val row.incarnation.send.next.val ≥ end1.val := Nat.le_max_left _ _
+  -- a send after which the row may send SND.UNA again carried nothing, or text past SND.UNA
+  have pastUna : MaySendUna row' → occupies tx.seg (TcpLayerTopRowRecovery.r1Pos row) = false := by
+    intro may
+    have atSeq : tx.seg.header.seq = UInt32.ofNat s'.built.plan.seq.val := by rw [hseg]; exact C.hseq
+    unfold occupies TcpLayerTopRowRecovery.r1Pos
+    rw [atSeq, TcpLayerAcceptable.inRange32_eq, decide_eq_false_iff_not]
+    rcases (emit_may C may).2 with empty | above
+    · have := congrArg UScalar.val empty
       omega
-  have emptyOf : end1 = s'.built.plan.seq → tx.seg.segLen = 0 := fun e => by
-    have := congrArg UScalar.val e
-    omega
-  have dataOf : end1 = s'.built.plan.seq → tx.seg.data = [] ∧ tx.seg.header.flags.syn = false ∧
-      tx.seg.header.flags.fin = false := by
-    intro e
-    have z := emptyOf e
-    unfold Segment.segLen at z
-    refine ⟨List.eq_nil_of_length_eq_zero (by split_ifs at z; omega), ?_, ?_⟩
-    · cases hs : tx.seg.header.flags.syn
-      · rfl
-      · simp only [hs, ↓reduceIte] at z; omega
-    · cases hs : tx.seg.header.flags.fin
-      · rfl
-      · simp only [hs, ↓reduceIte] at z; omega
+    · have text := TcpLayerTopTimersRowEmitStreamPush.ready_text_le _ _ _ _ _ _ _ C.ready C.hspan
+      have room := ((C.hRowsP.1.slot_wf at_ row C.hslot).connected C.hfour).send_room.1
+      have ends := C.hcur.end_val
+      simp only [UInt32.toNat_ofNat']
+      dsimp only [conn.Conn.send] at *
+      split_ifs at ends <;> omega
+  have noSyn : MaySendUna row' → tx.seg.header.flags.syn = false := by
+    intro may
+    by_contra syn
+    have syn : tx.seg.header.flags.syn = true := by simpa using syn
+    have atIss := congrArg UScalar.val
+      (C.hplan.1.syn_at_iss (C.hsyn.symm.trans (hseg ▸ syn))).1
+    have occupied : 0 < tx.seg.segLen := by unfold Segment.segLen; simp [syn]
+    rcases (emit_may C may).2 with empty | above
+    · have := congrArg UScalar.val empty
+      omega
+    · dsimp only [conn.Conn.send] at *
+      omega
   -- a running row after a send from a row that was not running: the send started the stall
   have started : ¬ (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
       (row'.send.una.val < row'.send.max.val ∨ row'.retrans.first_handoff = .Deferred) →
@@ -250,32 +245,43 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' c
     rw [retransmissionTimeouts_of_no_position _ _ _ (by simp [earliestRtoPosition, flight, origin])]
       at pos
     exact absurd pos (Nat.lt_irrefl 0)
-  · -- SND.NXT = SND.UNA after the send
-    intro nx
-    obtain ⟨hes, nx0⟩ := nextFacts nx
-    refine ⟨nx0, fun _ => ?_⟩
-    unfold occupies
-    rw [emptyOf hes]
-    simp [TcpLayerAcceptable.inRange32_eq]
+  · -- the next send of SND.UNA
+    exact fun may => ⟨(emit_may C may).1, fun _ => pastUna may⟩
   · -- the probes answered
-    intro _ nx pa
-    obtain ⟨hes, _⟩ := nextFacts nx
-    obtain ⟨hdata, -, noFin⟩ := dataOf hes
+    intro _ may pa
     change probesAnswered inc.agreed
       (proj (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)) = false at pa
     rw [hent, hproto2, TcpLayerTopTimersRowEmitActive.probesAnswered_snoc_sent _ _ _
       (TcpLayerTopTimersRowEmitActive.adoptedZero_snoc_sent _ _ _)] at pa
     have np : isEffProbe inc.agreed inc.proto tx.seg = false := by
-      unfold isEffProbe
-      rw [hdata, noFin]
-      rfl
+      by_contra probe
+      simp only [isEffProbe, Bool.not_eq_false, Bool.and_eq_true, beq_iff_eq] at probe
+      obtain ⟨⟨octet, atUna⟩, _⟩ := probe
+      have filled : 0 < tx.seg.segLen := by
+        unfold Segment.segLen
+        rcases (Bool.or_eq_true _ _).mp octet with text | fin
+        · have := bne_iff_ne.mp text
+          omega
+        · simp [fin]
+      have past := pastUna may
+      have sent : row.send.iss.val < row.send.max.val := by
+        rcases (emit_may C may).2 with empty | above
+        · have := congrArg UScalar.val empty
+          omega
+        · dsimp only [conn.Conn.send] at *
+          omega
+      unfold Segment.firstDataSeq at atUna
+      unfold occupies at past
+      rw [(C.hrm0.snd_sync C.hfour sent).2.1] at atUna
+      simp [noSyn may, TcpLayerAcceptable.inRange32_eq, TcpLayerTopRowRecovery.r1Pos] at atUna past
+      rw [atUna] at past
+      simp at past
+      omega
     rw [np] at pa
     exact pa
   · -- the first <SYN,ACK> is still to go
-    rintro ⟨same, issMax, peer, syns⟩ nx
-    obtain ⟨hes, _⟩ := nextFacts nx
-    have noSyn : tx.seg.isSyn = false := by
-      unfold Segment.isSyn; exact (dataOf hes).2.1
+    rintro ⟨same, issMax, peer, syns⟩ may
+    have noSyn : tx.seg.isSyn = false := noSyn may
     have hp : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
       change proj (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = _
       rw [hent, hproto2]

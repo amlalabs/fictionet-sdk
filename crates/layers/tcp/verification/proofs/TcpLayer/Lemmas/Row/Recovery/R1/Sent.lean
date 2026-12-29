@@ -120,15 +120,14 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
     (log : entries inc'.log = entries inc.log ++ [.sent x m])
     (counted : 0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
       row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred)
-    (nextCases : row'.send.next = row'.send.una →
-      row.send.next = row.send.una ∧
+    (mayCases : MaySendUna row' → MaySendUna row ∧
         (streamSend inc.agreed (proj (entries inc.log)) x.seg = true →
           occupies x.seg (r1Pos row) = false))
     (answeredKept : 3 ≤ retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
-      row'.send.next = row'.send.una →
+      MaySendUna row' →
       probesAnswered inc'.agreed inc'.proto = false →
       probesAnswered inc.agreed inc.proto = false)
-    (synAck : SynAckFirst row inc → row'.send.next = row'.send.una → SynAckFirst row' inc')
+    (synAck : SynAckFirst row inc → MaySendUna row' → SynAckFirst row' inc')
     (stall : isWindowProbe inc.agreed (entries inc.log) x.seg = false →
       ∀ k, sameR1Stall inc.agreed (entries inc.log) (r1Pos row) k (entries inc.log).length →
         sameR1Stall inc.agreed (entries inc.log ++ [Entry.sent x m]) (r1Pos row) k
@@ -156,7 +155,7 @@ theorem R1Row.sent {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Tx} {m
     rw [una, recover, recovery]
     exact h.guard (four f) (counted (by omega)) (by omega)
   · rw [agreed, log, hy] at cnt
-    obtain ⟨nx0, noOcc⟩ := nextCases nx
+    obtain ⟨nx0, noOcc⟩ := mayCases nx
     show AdviceSince inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
     exact (h.advice (four f) nx0 (by omega) (answeredKept (by omega) nx pa)
@@ -182,7 +181,7 @@ theorem R1Row.snoc_sent_keep {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (next : row'.send.next = row.send.next)
+    (may : MaySendUna row' → MaySendUna row)
     (recover : row'.congestion.recover = row.congestion.recover)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
@@ -220,7 +219,7 @@ theorem R1Row.snoc_sent_keep {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {
   · rw [agreed, log, hy] at cnt
     show AdviceSince inc'.agreed (entries inc'.log) (r1Pos row')
     rw [agreed, log, hy]
-    refine (h.advice (four f) (by rw [← next, ← una]; exact nx) (by omega) (answered pa) ?_).snoc_sent
+    refine (h.advice (four f) (may nx) (by omega) (answered pa) ?_).snoc_sent
       noOcc
     intro s
     exact nsa ⟨by rw [una, iss]; exact s.1, by rw [iss, smax]; exact s.2.1, peer s.2.2.1,

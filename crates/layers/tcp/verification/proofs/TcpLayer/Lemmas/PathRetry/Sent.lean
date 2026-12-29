@@ -1,4 +1,5 @@
 import TcpLayer.Inv.PathRetry.Frame
+import TcpLayer.Lemmas.NoHangs.Unsent.RetryLe
 
 /-! # The path retry across a sent segment
 
@@ -55,7 +56,7 @@ theorem CutBacks.snoc_sent {agreed : Agreed} {tr : List (Entry Message)} {j limi
 row; `outside` and `finOutside` say which positions the segment on the wire
 does not carry; `pending` is the pending mark's place in the new table, which
 `FlightRecordPost.pending`, `RetransmittedCut.sentKeeps` and
-`RepairedCut.sentKeeps` give. -/
+`RepairedCut.sentKeeps` give, and `moved` that the segment did not move the retry's cursor back. -/
 theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
     {agreed : Agreed} {tr : List (Entry Message)} {packet : Tx} {mark : SendMore}
     {start finish : Nat}
@@ -65,6 +66,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
       before.agreed.send_mss.val start finish)
     (pending : PendingWf law after.flight after.send.max.val)
     (once : FlightSentOnce law after agreed (tr ++ [.sent packet mark]))
+    (moved : TcpLayerNoHangs.RetryLe before.flight after.flight)
     (una : after.send.una = before.send.una)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (outside : ∀ pos, before.send.una.val ≤ pos → (pos < start ∨ finish ≤ pos) →
@@ -75,7 +77,8 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
       before.flight.retry_fin = true ∧ before.send.fin = .Sent at_ ∧
         occupies packet.seg (UInt32.ofNat at_.val) = false) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
-  refine ⟨history, keeps.marked, ?_, pending, once⟩
+  refine ⟨history, keeps.marked, ?_, pending, once, fun active => by
+    rw [una]; exact (retry.cursor (keeps.running active)).trans (moved.resolve_left active).2.1⟩
   intro active
   obtain ⟨j, limit, armed⟩ := retry.armed (keeps.running active)
   have inside := armed.index_lt

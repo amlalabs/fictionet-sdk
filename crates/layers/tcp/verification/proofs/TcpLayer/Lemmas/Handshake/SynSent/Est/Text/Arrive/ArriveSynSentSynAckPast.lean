@@ -803,6 +803,7 @@ theorem arrive_synSent_synAck_past
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => ⟨TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := by rw [hA])
+        (flight := by rw [hA])
         (settings := by rw [hA])
         (limBit := fun h h0 => h (by rw [hA] at h0; exact h0))
         (iwBit := by rw [hA]) (sendBuf := by rw [hA])

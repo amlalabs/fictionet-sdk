@@ -491,7 +491,7 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
   | syn _ ho h =>
     exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (TcpEffect.segment_or_nothing_segment.mp h ▸ ho)
   | pathRetry _ _ _ retry _ =>
-    obtain ⟨_, _, hu, _, _, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+    obtain ⟨_, hu, _, _, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
     rcases TcpLayerPathRetryPlan.occupies retry with pos | ⟨fin, occ⟩
     · exact Or.inl ⟨hu, Or.inr (Or.inl pos), Or.inl pos⟩
     · exact Or.inl ⟨hu, Or.inr (Or.inr fin), Or.inr occ⟩

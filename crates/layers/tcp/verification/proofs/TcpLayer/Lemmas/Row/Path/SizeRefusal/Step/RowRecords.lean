@@ -72,7 +72,7 @@ theorem size_row_records {Bf Rn : Type}
   | some vars =>
     have stateRead : w.state = row.state := by rw [rowShape]
     exact TcpLayerTopHandshakeArriveIcmp.rowRecords_of_icmp_note w.changed w.soft_error w.reports cut rfl
-      (Or.inr (Or.inr ⟨t, vars, rfl⟩)) rfl
+      (Or.inr (Or.inr (Or.inl ⟨t, vars, rfl⟩))) rfl
       (by rw [sizeNext_entries, sizeNext_entries]; simp [sizeSuffix, sizeTagEntries, sizeCongestionTail])
       (fun _ _ _ => by rw [stateRead]; exact synced rfl)
       (by rw [sizeNext_rebuilt, sizeNext_rebuilt])

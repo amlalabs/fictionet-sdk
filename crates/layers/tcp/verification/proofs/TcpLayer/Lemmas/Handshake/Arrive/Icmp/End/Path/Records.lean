@@ -116,7 +116,7 @@ theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
 /-- The row records across the native path-MTU cut of a matched ICMP `TooBig`: the
 row's path MSS, send MSS, congestion window and congestion MSS change, `owes` may be
 set, and the log gains `.wire (.pathMtuReduced t n)`, given the learned path of the
-new row against the new log. -/
+new row against the new log and the advice a resend the cut arms waits for. -/
 theorem rowRecords_of_path_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -140,6 +140,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (honeSegment : row.send.una.val = row.send.iss.val + 1 →
       row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
     (hsent : row.send.max ≠ row.send.iss)
+    (advice : TcpLayerTopRowRecovery.R1Advice after inc)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
@@ -174,7 +175,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- 1. `RowRecovery after inc'`
     refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss] (by rr_parts_by [ha_shape])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .cwnd, .mss, .pathRetry] (by rr_parts_by [ha_shape])
       [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag' [e] hent' (by simp [e])) ?_
     rr_fields
     case r1 =>
@@ -203,12 +204,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         · exact TcpLayerTopRowRecovery.ordinary_of_origin _ _ _ y o ho hseq hdef_snoc
       have hpos_snoc : earliestRtoPosition inc.agreed (entries inc.log ++ [e]) =
           earliestRtoPosition inc.agreed (entries inc.log) := by rw [← hent']; exact herp_eq
-      exact hrec0.r1.append_calm (by rw [ha_shape]; exact id) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (fun c => c.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]; rfl) fun _ => by rw [ha_shape])
+      have advised : TcpLayerTopRowRecovery.R1Row after inc := by
+        subst ha_shape
+        exact ⟨hrec0.r1.guard, advice, hrec0.r1.report, hrec0.r1.advised, hrec0.r1.clock⟩
+      exact advised.append_calm id rfl rfl rfl id rfl rfl rfl rfl rfl id
         hag' hent'
         (TcpLayerTopRowRecovery.Calm.single (by rw [hq_after]; rfl)
           (fun x m h => by simp [e] at h) hdef_snoc

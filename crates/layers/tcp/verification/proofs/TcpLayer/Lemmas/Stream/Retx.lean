@@ -491,7 +491,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
     have maxLim := ((rows.slot_wf at_ row slot).connected four).max_lt_limit
     right; right; left
     refine source.arm retry flightWf maxLim hZseq.1 ?_
-    obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+    obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
     cases payload with
     | data tpos _ _ =>
       by_cases hzt : Z < built.plan.seq.val + built.plan.text.val

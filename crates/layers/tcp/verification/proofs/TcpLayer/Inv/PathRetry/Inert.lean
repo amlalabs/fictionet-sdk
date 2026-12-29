@@ -105,7 +105,8 @@ theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after 
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) := by
   refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked, ?_,
-    by rw [tracked, max]; exact retry.pending, retry.once.kept tracked una fin inert⟩
+    by rw [tracked, max]; exact retry.pending, retry.once.kept tracked una fin inert,
+    by rw [tracked, una]; exact retry.cursor⟩
   · intro i pos indexed fromUna
     rw [tracked] at indexed ⊢
     rw [una] at fromUna

@@ -600,11 +600,11 @@ theorem sent_total_and_core_at {B E : Type}
       (chosen : output.Conn.plan_path_retry bR bM eR eM c = ok (some b.plan)) :
       TcpLayerFlight.flightRetryWork c1.flight < TcpLayerFlight.flightRetryWork c.flight := by
     rw [finalWork]
-    obtain ⟨atMax, noHold, aboveUna, withinMss, withinWindow, withinMax, payload⟩ :=
+    obtain ⟨noHold, aboveUna, withinMss, withinWindow, withinMax, payload⟩ :=
       TcpLayerFlight.plan_path_retry_some_pure chosen
     cases payload with
     | data positive _ _ =>
-      have byteRepair := TcpLayerFlight.sent_path_retry_consumes_work noResend chosen positive hrep_run
+      have byteRepair := TcpLayerFlight.sent_path_retry_consumes_work ready.next_max noResend chosen positive hrep_run
       have kept : TcpLayerFlight.flightRetryWork self3.flight ≤ TcpLayerFlight.flightRetryWork f0 := by
         cases hend_run with
         | plain => rw [hflt2]

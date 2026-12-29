@@ -85,18 +85,20 @@ theorem sent_path_retry_native_repair {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
+    (nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val)
     (sent : SentRepairRun eR eM row plan tracked) :
     ∃ end_, plan.seq + plan.text = ok end_ ∧
       flight.Flight.repaired eR eM row.flight row.send.una plan.seq end_ row.agreed.send_mss = ok tracked := by
-  obtain ⟨atMax, _, _, _, _, withinMax, _⟩ := plan_path_retry_some_pure chosen
+  obtain ⟨_, _, _, _, withinMax, _⟩ := plan_path_retry_some_pure chosen
   obtain ⟨active, _, _, _, _, _, window, notFast, _⟩ :=
     plan_path_retry_retry_bounds chosen positive
-  have beforeMax : plan.seq < row.incarnation.send.max := by
-    change plan.seq.val < row.incarnation.send.max.val
+  have belowNext : plan.seq < row.incarnation.send.next := by
+    change plan.seq.val < row.incarnation.send.next.val
     omega
+  have beforeMax : plan.seq < row.incarnation.send.max := belowNext.trans_le nextMax
   have hasText : plan.text > 0#u64 := positive
   have repairSelected : sentRepairCond row plan = true := by
     cases recovery : row.incarnation.congestion.recovery <;>
@@ -115,13 +117,14 @@ theorem sent_path_retry_consumes_range {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
+    (nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val)
     (sent : SentRepairRun eR eM row plan tracked) :
     tracked.retry_end.val - tracked.retry_at.val < row.flight.retry_end.val - row.flight.retry_at.val := by
   obtain ⟨_, afterCursor, _, _, withinRetry, _, _, _, _⟩ := plan_path_retry_retry_bounds chosen positive
-  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair noResend chosen positive sent
+  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair nextMax noResend chosen positive sent
   have endValue : end_.val = plan.seq.val + plan.text.val := Library.add_val endOk
   rcases flight_repaired_retry_fields repair with ⟨keptEnd, nextCursor⟩ | cancelled
   · rw [keptEnd, nextCursor, endValue]
@@ -138,11 +141,12 @@ theorem sent_path_retry_packet_origin {B E : Type}
     {textBound : Nat}
     (wf : FlightWf law row.flight row.send.iss.val row.send.una.val row.send.max.val textBound)
     (maxInRange : row.send.max.val < seq.LIMIT.val)
+    (nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val) (sent : SentRepairRun eR eM row plan tracked) :
     PacketReplacementOrigin law row.flight tracked plan.seq.val (plan.seq.val + plan.text.val) := by
-  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair noResend chosen positive sent
+  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair nextMax noResend chosen positive sent
   have endValue : end_.val = plan.seq.val + plan.text.val := Library.add_val endOk
   have selected := plan_path_retry_data_in_packet wf maxInRange chosen positive
   rw [← endValue] at selected ⊢
@@ -153,31 +157,36 @@ theorem sent_path_retry_consumes_work {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
+    (nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (noResend : row.incarnation.resend = .No)
     (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (positive : 0 < plan.text.val) (sent : SentRepairRun eR eM row plan tracked) :
     flightRetryWork tracked < flightRetryWork row.flight := by
-  have bytes := sent_path_retry_consumes_range noResend chosen positive sent
+  have bytes := sent_path_retry_consumes_range nextMax noResend chosen positive sent
   cases oldFin : row.flight.retry_fin <;> cases newFin : tracked.retry_fin <;>
     simp only [flightRetryWork_data_eq, flightRetryWork_with_fin_eq, oldFin, newFin] <;> omega
 
-theorem flight_retransmitted_retry_fields {E : Type _}
+/-- What a resend from the cursor or before it sent is not sent again by the path repair. -/
+theorem flight_retransmitted_retry_past {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {f out : flight.Flight E} {start «end» una : U64}
-    (h : flight.Flight.retransmitted eR eM f start «end» una = ok out) :
-    (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  match (flight_retransmitted_effect eR eM f start «end» una out).mp h with
-  | .empty .. => exact Or.inl ⟨rfl, rfl⟩
-  | .zero_cap (cancel_ok := hcan) .. =>
+    (h : flight.Flight.retransmitted eR eM f start «end» una = ok out)
+    (text : start < «end») (from_cursor : start ≤ f.retry_at) :
+    out.retry_end = 0#u64 ∨ «end» ≤ out.retry_at := by
+  cases (flight_retransmitted_effect eR eM f start «end» una out).mp h with
+  | empty none => exact (Nat.not_lt_of_le none text).elim
+  | zero_cap _ _ _ _ hcan =>
     rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
-    rw [← hcan]; exact Or.inr rfl
-  | .replaced (cap_step := hc) (discard_ok := hd) (replace_ok := hrep) .. =>
-    obtain ⟨hce, hca, _⟩ := hc.retry_fields
-    obtain ⟨hde, hda, _⟩ := discard_acked_retry_fields hd
-    rcases flight_replace_groups_retry_fields hrep with ⟨h1, h2⟩ | h0
-    · exact Or.inl ⟨h1.trans (hde.trans hce), h2.trans (hda.trans hca)⟩
-    · exact Or.inr h0
+    rw [← hcan]; exact Or.inl rfl
+  | replaced _ hc _ hd _ _ _ _ _ _ hrep =>
+    rcases flight_replace_groups_retry_fields hrep with ⟨_, cursor⟩ | ended
+    · right
+      change «end».val ≤ out.retry_at.val
+      rw [cursor, retransRetryAt_val, (discard_acked_retry_fields hd).cursor, hc.retry_fields.cursor,
+        ite_eq_left from_cursor]
+      omega
+    · exact Or.inl ended
 
 private theorem drop_small_retry_fields {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}

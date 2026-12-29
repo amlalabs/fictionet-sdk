@@ -229,6 +229,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (holdEnd : row'.ecn.hold_end = row.ecn.hold_end := by rr_keep)
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (answered : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row := by rr_keep)
+    (may : TcpLayerTopRowRecovery.MaySendUna row' → TcpLayerTopRowRecovery.MaySendUna row)
     (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
     (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc')
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
@@ -266,7 +267,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       (fun he => by rwa [hproto, agreed, established_snoc_closeRequested] at he)
       (fun hep => by rwa [agreed, log, lossEpisode_snoc_close] at hep)
       (by simp),
-    h.r1.append_calm four iss una smax next (by rw [congestion]) (by rw [congestion])
+    h.r1.append_calm four iss una smax may (by rw [congestion]) (by rw [congestion])
       (by rw [retrans]) (by rw [retrans]) settings
       (fun c => c.of_same four iss una smax (by rw [retrans]) window (by rw [retrans]) answered
         (fun _ => by rw [retrans])) agreed log

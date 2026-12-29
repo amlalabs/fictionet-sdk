@@ -171,9 +171,9 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     have positive : 0 < plan.text.val := by
       simp only [sentRepairCond, Bool.and_eq_true, decide_eq_true_eq] at cond
       exact cond.1.2
-    obtain ⟨_, _, _, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
     obtain ⟨i, present, active, _, _, groupStart, _, groupEnd, _, why⟩ :=
       TcpLayerFlight.plan_path_retry_witness wf maxInRange chosen positive
+    obtain ⟨_, _, _, _, stopsBefore, _⟩ := wf.groups_wf i present
     have finishEq : min dataEnd.val row.incarnation.send.max.val = dataEnd.val := by omega
     rw [finishEq]
     obtain ⟨result, actual, resultWf, _, cutOf⟩ := TcpLayerFlight.flight_repaired_total wf maxInRange

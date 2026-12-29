@@ -273,7 +273,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
     (timerStart : TcpLayerTopRowRecovery.TimerStart row inc → TcpLayerTopRowRecovery.TimerStart row' inc' := by timer_keep)
-    (holdStart : TcpLayerTopRowRecovery.HoldStart row inc → TcpLayerTopRowRecovery.HoldStart row' inc' := by hold_keep) :
+    (holdStart : TcpLayerTopRowRecovery.HoldStart row inc → TcpLayerTopRowRecovery.HoldStart row' inc' := by hold_keep)
+    (may : TcpLayerTopRowRecovery.MaySendUna row' → TcpLayerTopRowRecovery.MaySendUna row := by may_keep) :
     RowRecords deviceMtu lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -291,7 +292,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (probeSince := retrans.probe_since)
-      (answered := TcpEffect.resendAnswered_frame answered send) (timerStart := timerStart) (holdStart := holdStart) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (fun four => state ▸ four) (by rw [send]) (by rw [send])
+      (answered := TcpEffect.resendAnswered_frame answered send) (may := may) (timerStart := timerStart) (holdStart := holdStart) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [send]) (by rw [congestion]) sendCold.limited
       retrans.since retrans.count retrans.handoff agreed log quiet (fun st => state ▸ st) (by rw [congestion])
       karnUnsampled rtoEst
@@ -479,9 +480,10 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
       by intro _ flag; exact flag)
     (timerStart : TcpLayerTopRowRecovery.TimerStart row inc → TcpLayerTopRowRecovery.TimerStart row' inc' := by timer_keep)
-    (holdStart : TcpLayerTopRowRecovery.HoldStart row inc → TcpLayerTopRowRecovery.HoldStart row' inc' := by hold_keep) :
+    (holdStart : TcpLayerTopRowRecovery.HoldStart row inc → TcpLayerTopRowRecovery.HoldStart row' inc' := by hold_keep)
+    (may : TcpLayerTopRowRecovery.MaySendUna row' → TcpLayerTopRowRecovery.MaySendUna row := by may_keep) :
     RowRecords deviceMtu lwE row' inc' :=
-  rowRecords_of_append_finAckOwed (timerStart := timerStart) (holdStart := holdStart) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq)
+  rowRecords_of_append_finAckOwed (may := may) (timerStart := timerStart) (holdStart := holdStart) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq)
     (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq)
     (limitedEq := limitedEq)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
@@ -599,7 +601,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
     (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
       by intro _ flag; exact flag)
-    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag)
+    (may : TcpLayerTopRowRecovery.MaySendUna row' → TcpLayerTopRowRecovery.MaySendUna row := by may_keep) :
     RowRecords deviceMtu lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -629,7 +632,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       (fun f => ⟨state ▸ f.1, fun t => f.2 (state.trans t)⟩) ⟨by rw [ecn], by rw [ecn]⟩
       (by rw [send]; exact fun idle => ⟨idle, fun _ => retransmit⟩)
       (by rw [retrans, rtt]; exact fun _ put => ⟨put, rfl⟩))
-    (ackSource := ackSource) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (cursor := cursor) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
+    (ackSource := ackSource) (may := may) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (cursor := cursor) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
     (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
     (by unfold TcpLayerTopDataGeneralGoProcAlive.effProbeSent; rw [hproto, agreed])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state

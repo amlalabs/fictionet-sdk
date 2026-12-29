@@ -128,14 +128,15 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hackOrigin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR := by
       intro owed; exact Or.inl owed)
     (htimer : TcpLayerTopRowRecovery.TimerStart r0 inc → TcpLayerTopRowRecovery.TimerStart r1 inc := by timer_keep)
-    (holdStart : TcpLayerTopRowRecovery.HoldStart r0 inc → TcpLayerTopRowRecovery.HoldStart r1 inc := by hold_keep) :
+    (holdStart : TcpLayerTopRowRecovery.HoldStart r0 inc → TcpLayerTopRowRecovery.HoldStart r1 inc := by hold_keep)
+    (hflight : r1.flight = r0.flight := by rr_keep) :
     RowRecords deviceMtu (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
   have answered : TcpLayerTopRowRecovery.RPart.probeAnswered.Same r0 r1 := hpa
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
-      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend, .sendBufLen, .iwBit] (by rr_parts_by [hstate, hsend, hscold, hcong, hret, hreports])
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit, .resend, .sendBufLen, .iwBit] (by rr_parts_by [hstate, hsend, hscold, hcong, hret, hreports, hflight])
       [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync, .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin, .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back, .go_back_pending, .rxt_high, .lost_owed] (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) ?_
     rr_fields
     case r1 =>

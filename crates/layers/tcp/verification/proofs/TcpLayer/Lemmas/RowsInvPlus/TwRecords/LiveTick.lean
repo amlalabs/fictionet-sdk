@@ -61,6 +61,7 @@ theorem rowRecords_tw_preserved
     (iwRow := fun _ => TcpLayerTopRowIwCount.IwCount.of_tw keeps.state)
     (ltRow := fun _ => TcpLayerTopRowIwCount.LtCredit.of_tw keeps.state)
     (inc' := inc) (es := [])
+    (may := (·.of_same keeps.send keeps.flight))
     (advisedKept := fun run => by
       rcases run with lt | held
       · rw [keeps.send, huna_max] at lt; exact absurd lt (Nat.lt_irrefl _)

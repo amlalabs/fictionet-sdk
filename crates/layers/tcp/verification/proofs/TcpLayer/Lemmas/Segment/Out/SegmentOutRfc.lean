@@ -626,7 +626,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
         (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val)) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text.val = 0 ∧ c.incarnation.send.max = c.incarnation.send.una)) := by
-  have hpo := plan_ok iR iM eR eM c pl hplan hlost
+  have hpo := plan_ok iR iM eR eM c pl hX hplan hlost
   obtain ⟨hsq, htlt⟩ := PlanOk.native_bounds c pl hpo hN hX hN2 hW
   obtain ⟨s, k1, k2, k3, k4, k5, _, _⟩ := segment_written_rfc_with_flags iR iM eR eM c pl b out out' hsq htlt hN2
     hsum hml hbuf hbuild hw

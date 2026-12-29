@@ -340,11 +340,11 @@ theorem crossing_recovery_unsent {B E : Type}
     · change 3 ≤ retransmissionTimeouts a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc
         inc a x more).log) (TcpLayerTopRowRecovery.r1Pos after) at cnt
       rw [ent, hy] at cnt
-      have old0 := old.r1.advice four nextUna (le_trans cnt (countLe _)) unanswered notFirst
+      have old0 := old.r1.advice four (.inl nextUna) (le_trans cnt (countLe _)) unanswered notFirst
       change TcpLayerTopRowRecovery.AdviceSince a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc
         inc a x more).log) (TcpLayerTopRowRecovery.r1Pos after)
       rw [ent, hy]
-      have prior := (old.r1.agreed_noProc a noProc).advice four nextUna
+      have prior := (old.r1.agreed_noProc a noProc).advice four (.inl nextUna)
         (by change 3 ≤ retransmissionTimeouts a (entries inc.log) _
             rw [TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc a
               inc.agreed noProc]

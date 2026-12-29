@@ -131,7 +131,7 @@ theorem nh_path_retry {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : NoHigh p := by
-  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
   cases payload with
   | data _ again result =>
     have hraw := nh_again bR bM eR eM c _ _ _ again

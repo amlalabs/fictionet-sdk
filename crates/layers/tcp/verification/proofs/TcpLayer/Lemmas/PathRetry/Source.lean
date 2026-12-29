@@ -34,23 +34,14 @@ structure PlanSource (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.A
   running : flight.Flight.has_retry src.flight = ok true
   chosen : output.Conn.plan_path_retry bR bM eR eM src = ok (some plan)
 
-/-- A planned path retry leaves SND.NXT at SND.MAX and starts at an
-outstanding position. -/
+/-- A planned path retry takes positions from SND.UNA to SND.NXT. -/
 theorem PlanSource.span {row src : conn.Conn B E} {plan : output.Plan}
     (source : PlanSource bR bM eR eM row src plan) :
-    row.send.next = row.send.max ∧ row.send.una.val ≤ plan.seq.val ∧
-      plan.seq.val < row.send.max.val ∧ plan.seq.val + plan.text.val ≤ row.send.max.val := by
-  obtain ⟨atMax, _, una, _, _, max, payload⟩ :=
-    TcpLayerFlight.plan_path_retry_some_pure source.chosen
-  rw [source.send] at atMax una max
-  refine ⟨atMax, una, ?_, max⟩
-  cases payload with
-  | data positive _ _ =>
-    change plan.seq.val < row.incarnation.send.max.val
-    omega
-  | fin _ _ _ _ _ before _ _ =>
-    rw [source.send] at before
-    exact before
+    row.send.una.val ≤ plan.seq.val ∧
+      plan.seq.val < row.send.next.val ∧ plan.seq.val + plan.text.val ≤ row.send.next.val := by
+  have span := TcpLayerFlight.plan_path_retry_span source.chosen
+  rw [source.send] at span
+  exact span
 
 /-- While SND.UNA is at or below `recover` the repair starts at SND.UNA
 (RFC 6675 section 5.1: after a timeout the first segment goes first). -/
@@ -116,7 +107,7 @@ theorem PlanSource.first_arm {law : PoolProofs.Lawful eR eM} {row src : conn.Con
     (maxInRange : row.send.max.val < seq.LIMIT.val) :
     PathRetryArm agreed tr (UInt32.ofNat plan.seq.val) := by
   refine source.arm retry wf maxInRange (Nat.le_refl _) ?_
-  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure source.chosen
+  obtain ⟨_, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure source.chosen
   cases payload with
   | data positive _ _ => exact Or.inl (by omega)
   | fin _ _ sent _ flags _ _ _ =>

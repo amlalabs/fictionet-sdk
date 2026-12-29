@@ -85,7 +85,8 @@ private theorem sent_cold_kept {row out : conn.Conn B E} {plan : output.Plan}
   Kept.of_eq (TcpLayerTopTimersBurstSent.sent_cold_fields iR iM eR eM _ _ _ _ _ _ run).1
     ⟨rfl, rfl, rfl⟩
 
-private theorem hasFin_of_none {plan : output.Plan} (none : sentSynFin plan = 0#u8) :
+/-- A segment without a SYN or FIN carries no FIN. -/
+theorem hasFin_of_none {plan : output.Plan} (none : sentSynFin plan = 0#u8) :
     sentHasFin plan = 0#u64 := by
   unfold sentHasFin
   rw [none, arrive.FIN_eq]

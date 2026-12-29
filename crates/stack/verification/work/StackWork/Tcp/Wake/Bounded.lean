@@ -9,7 +9,7 @@ import StackWork.Tcp.Bounds
 `wake` walks the `n` rows and plans each row that owes a segment once
 (`Tcp.earliest.work`). Under the invariant each row's plan takes at most
 `planBound` (`output.Conn.plan.work`): its SACKed runs fit their `R`
-places, its flight its `F` places, and a synchronized row's SND.MAX lies
+places, its flight its `F` places, and a synchronized row's SND.NXT lies
 within its send buffer's `S` octets and two of SND.UNA (`row_tables`). -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLayerTopRowsInvPlus
@@ -53,7 +53,7 @@ theorem plan_work_of_inv {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     have hft : HasFourTuple row.incarnation.state := by
       rcases hst with e | e | e | e | e | e <;> rw [e] <;> trivial
     have hout := ho hft
-    show (row.incarnation.send.max.val - row.incarnation.send.una.val + 1) *
+    show (row.incarnation.send.next.val - row.incarnation.send.una.val + 1) *
       (13 + 15 * row.flight.len.val + 2 * row.sacked.len.val) ≤ _
     exact Nat.mul_le_mul (by omega) (by omega)
   · show 140 + 10 * row.sacked.len.val + _ ≤ _

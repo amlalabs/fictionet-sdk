@@ -68,7 +68,7 @@ inductive RPart where
   | repair | sackAgreed | resend | limitedCredit | epBudget | epSent | epPartial | limitedBit
   | epRoundUntil | epLastSeq
   | rxt | four | r1Advised | reportSwitch | probeAnswered
-  | sendBufLen | iwBit | iwSent | cwnd | mss | ntw
+  | sendBufLen | iwBit | iwSent | cwnd | mss | ntw | pathRetry
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -119,6 +119,7 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .r1Advised, r, r' => r'.retrans.r1_advised = r.retrans.r1_advised
   | .reportSwitch, r, r' => r'.settings.reports = r.settings.reports
   | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
+  | .pathRetry, r, r' => TcpEffect.FlightRetryFields r.flight r'.flight
 
 /-- A field of `RowRecovery`. -/
 inductive RFld where
@@ -232,8 +233,8 @@ def RFld.reads : RFld → List RPart
   | .recover_cover => [.state, .sendUna, .sendMax, .recover]
   | .timer_start => [.four, .ntw, .sendUna, .sendMax, .handoff, .retryClock, .timerRetransmit, .rtt]
   | .hold_start => [.four, .ntw, .sendUna, .sendMax, .handoff, .timerRetransmit, .timerHold, .rtt]
-  | .r1 => [.four, .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .recover, .recovery,
-      .retryClock, .handoff, .probeSince, .r1Advised, .reportSwitch, .probeAnswered]
+  | .r1 => [.four, .sendIss, .sendUna, .sendNext, .sendMax, .sendFin, .sendWindow, .recover,
+      .recovery, .pathRetry, .retryClock, .handoff, .probeSince, .r1Advised, .reportSwitch, .probeAnswered]
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
 def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
@@ -534,7 +535,10 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have pa : TcpEffect.resendAnswered row' = TcpEffect.resendAnswered row :=
       TcpEffect.resendAnswered_congr (e .probeAnswered (by simp [RFld.reads])) m u
     have old : R1Row row inc := h
-    exact old.append_quiet (es := []) s i u m n rc ry d rfl (by simp) (by simp)
+    have fin : row'.send.fin = row.send.fin := e .sendFin (by simp [RFld.reads])
+    have marks : TcpEffect.FlightRetryFields row.flight row'.flight :=
+      e .pathRetry (by simp [RFld.reads])
+    exact old.append_quiet (es := []) s i u m (fun may => may.of_le u n fin (.of_fields marks)) rc ry d rfl (by simp) (by simp)
       (fun _ a' s' => ⟨by rw [← a]; exact a', by rw [← rs]; exact s'⟩)
       (fun c => c.of_same s i u m d w p pa fun _ => c2)
   | recover_cover =>
@@ -640,8 +644,9 @@ macro_rules
       | (simp only [TcpLayerTopRowRecovery.RPart.Same, and_self, $hs,*]; done)
       | exact rfl
       | exact ⟨rfl, rfl⟩
+      | exact ⟨rfl, rfl, rfl⟩
       | exact id
-      | (simp only [TcpLayerTopRowRecovery.RPart.Same, $hs,*]; exact id)))
+      | (simp only [TcpLayerTopRowRecovery.RPart.Same, $hs,*]; first | exact id | exact ⟨rfl, rfl, rfl⟩)))
 
 #print axioms RFld.row_frame
 #print axioms rowRecovery_frame

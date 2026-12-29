@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 import TcpLayer.Effect.Flight.AppendGroup
+import TcpLayer.Effect.Seq.Max64
 import Library
 import FictionetLayerTcp.Groups.flight_Flight_retransmitted
 
@@ -66,6 +67,19 @@ inductive RetransSuffix {E : Type _}
 def retransPendingEnd (pending start «end» : U64) : U64 :=
   if (pending != 0#u64) && decide (start < pending) && decide («end» ≥ pending) then 0#u64 else pending
 
+/-- The cursor of the path repair when `[start, end)` is retransmitted: past `end` if the
+resend starts at or before it. -/
+def retransRetryAt (cursor start «end» : U64) : U64 :=
+  if start ≤ cursor then greater cursor «end» else cursor
+
+theorem retransRetryAt_val (cursor start «end» : U64) :
+    (retransRetryAt cursor start «end»).val =
+      if start ≤ cursor then max cursor.val «end».val else cursor.val := by
+  unfold retransRetryAt
+  split
+  · exact greater_val cursor «end»
+  · rfl
+
 /-- What a run of `Flight::retransmitted` answers. -/
 inductive RetransmittedRun {E : Type _}
     (eR : core.convert.AsRef E (Slice assemble.Run))
@@ -96,7 +110,9 @@ inductive RetransmittedRun {E : Type _}
       (prefix_step : RetransPrefix eR eM self2 first start (pref, pref_tail))
       (suffix_step : RetransSuffix eR eM self2 last «end» end1 (after_, suff, suff_head))
       (replace_ok : flight.Flight.replace_groups eR eM
-        { self2 with pending_packet_end := retransPendingEnd self2.pending_packet_end start «end» }
+        { self2 with
+          retry_at := retransRetryAt self2.retry_at start «end»
+          pending_packet_end := retransPendingEnd self2.pending_packet_end start «end» }
         first after_
         (Array.to_slice (Array.make 5#usize [pref, pref_tail, sent, suff_head, suff])) =
         ok out) :
@@ -109,6 +125,13 @@ theorem flight_retransmitted_effect {E : Type _}
     (self : flight.Flight E) (start «end» una : U64) (out : flight.Flight E) :
     flight.Flight.retransmitted eR eM self start «end» una = ok out ↔
       RetransmittedRun eR eM self start «end» una out := by
+  have evalCursor (cursor : U64) :
+      (if start ≤ cursor then seq.max64 cursor «end» else ok cursor) =
+        ok (retransRetryAt cursor start «end») := by
+    unfold retransRetryAt
+    split
+    · exact max64_eq cursor «end»
+    · rfl
   constructor
   · intro h
     unfold flight.Flight.retransmitted at h
@@ -187,6 +210,9 @@ theorem flight_retransmitted_effect {E : Type _}
             · simp only [hst, ↓reduceIte, decide_false, Bool.false_and] at hpend ⊢
               exact (Library.ok_inj hpend).symm
         subst hpendEq
+        obtain ⟨cursor, hcursor, h⟩ := Library.bind_ok_inv h
+        rw [evalCursor] at hcursor
+        cases Library.ok_inj hcursor
         simp only [lift, bind_ok] at h
         exact .replaced hle hcapStep hcz hdisc hfirst hend1 hlast hsent hPref hSuff h
   · intro run
@@ -260,7 +286,7 @@ theorem flight_retransmitted_effect {E : Type _}
             · simp only [hen, ↓reduceIte, decide_false, Bool.false_eq_true]
           · simp only [hst, ↓reduceIte, decide_false, Bool.false_and, Bool.false_eq_true]
       simp only [hgt, ↓reduceIte, evalCap hc, bind_ok, hcp, hdisc, hfirst, hend1, hlast, hsent,
-        evalPref, evalSuff, evalPend, lift]
+        evalPref, evalSuff, evalPend, evalCursor, lift]
       exact hrep
 
 end TcpEffect

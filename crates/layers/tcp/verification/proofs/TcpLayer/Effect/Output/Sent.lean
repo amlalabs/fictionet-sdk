@@ -184,7 +184,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
       all_goals
         by_cases pending : (self.flight.retry_end != 0#u64) = true
-        · by_cases next : self.incarnation.send.next = self.incarnation.send.max
+        · by_cases next : built.plan.seq < self.incarnation.send.next
           · by_cases window : self.incarnation.send.window > 0#u64
             · cases resend : self.incarnation.resend <;>
                 cases recovery : self.incarnation.congestion.recovery <;>
@@ -594,7 +594,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
           simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
         all_goals
           by_cases pending : (self.flight.retry_end != 0#u64) = true
-          · by_cases next : self.incarnation.send.next = self.incarnation.send.max
+          · by_cases next : built.plan.seq < self.incarnation.send.next
             · by_cases window : self.incarnation.send.window > 0#u64
               · cases resend : self.incarnation.resend <;>
                   cases recovery : self.incarnation.congestion.recovery <;>
