@@ -20,12 +20,14 @@ def congestion.cubic_ssthresh
   C Std.U64
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (lift (UScalar.cast .U128 flight))
-  let i1 ← _root_.Counted.lift (i * 7#u128)
-  let i2 ← _root_.Counted.lift (i1 / 10#u128)
-  let scaled ← _root_.Counted.lift (lift (UScalar.cast .U64 i2))
-  let i3 ← 2#u64 * mss
-  seq.max64 scaled i3
+  let i ← _root_.Counted.lift (flight / 10#u64)
+  let i1 ← 7#u64 * i
+  let i2 ← _root_.Counted.lift (flight % 10#u64)
+  let i3 ← 7#u64 * i2
+  let i4 ← _root_.Counted.lift (i3 / 10#u64)
+  let scaled ← _root_.Counted.lift (i1 + i4)
+  let i5 ← 2#u64 * mss
+  seq.max64 scaled i5
 
 theorem congestion.cubic_ssthresh.up
   (flight : Std.U64) (mss : Std.U64)  :

@@ -667,23 +667,25 @@ pub const fn cubic_target(
     }
 }
 
-/// RFC 9438 section 4.6 Figure 5: `ssthresh = max(flight * beta_cubic, 2 * SMSS)`
-/// with `beta_cubic = 0.7` (`7 / 10`).
+/// RFC 9438 section 4.6 Figure 5: `ssthresh = max(flight * beta_cubic, 2 * SMSS)`,
+/// `beta_cubic = 0.7`. `flight * 7` may not fit in a `u64`: `flight / 10` and
+/// `flight % 10` are multiplied apart, and then no product is above
+/// `max(flight, 63)`.
 #[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_ssthresh(flight: u64, mss: u64) -> u64 {
-    let scaled = ((flight as u128) * 7u128 / 10u128) as u64;
+    let scaled = 7 * (flight / 10) + 7 * (flight % 10) / 10;
     max64(scaled, 2 * mss)
 }
 
 /// RFC 9438 section 4.7 fast convergence: before window reduction, if fast
 /// convergence is enabled and `cwnd < W_max`, reduce `W_max = cwnd * (1 + beta) / 2`
-/// (`17 / 20`), else `W_max = cwnd`.
+/// (`17 / 20`, computed as in `cubic_ssthresh`), else `W_max = cwnd`.
 #[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_w_max_update(cwnd: u64, w_max: u64, fast_convergence: bool) -> u64 {
     if fast_convergence & (cwnd < w_max) {
-        ((cwnd as u128) * 17u128 / 20u128) as u64
+        17 * (cwnd / 20) + 17 * (cwnd % 20) / 20
     } else {
         cwnd
     }
@@ -734,7 +736,7 @@ pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion,
     let mut cb_out = cb;
     cb_out.w_max = cubic_w_max_update(c.cwnd, cb.w_max, cb.fast_convergence);
     cb_out.cwnd_prior = c.cwnd;
-    let raw = ((flight as u128) * 7u128 / 10u128) as u64;
+    let raw = 7 * (flight / 10) + 7 * (flight % 10) / 10;
     out.cwnd = max64(raw, c.mss);
     out.ssthresh = max64(raw, 2 * c.mss);
     cb_out.epoch_active = false;

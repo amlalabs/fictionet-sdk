@@ -27,10 +27,12 @@ def congestion.cubic_w_max_update
   := do
   if fast_convergence && (cwnd < w_max)
   then
-    let i ← lift (UScalar.cast .U128 cwnd)
-    let i1 ← i * 17#u128
-    let i2 ← i1 / 20#u128
-    ok (UScalar.cast .U64 i2)
+    let i ← cwnd / 20#u64
+    let i1 ← 17#u64 * i
+    let i2 ← cwnd % 20#u64
+    let i3 ← 17#u64 * i2
+    let i4 ← i3 / 20#u64
+    i1 + i4
   else ok cwnd
 
 end fictionet_layer_tcp

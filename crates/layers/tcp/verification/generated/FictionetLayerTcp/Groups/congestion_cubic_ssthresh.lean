@@ -24,11 +24,13 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 def congestion.cubic_ssthresh
   (flight : Std.U64) (mss : Std.U64) : Result Std.U64 := do
-  let i ← lift (UScalar.cast .U128 flight)
-  let i1 ← i * 7#u128
-  let i2 ← i1 / 10#u128
-  let scaled ← lift (UScalar.cast .U64 i2)
-  let i3 ← 2#u64 * mss
-  seq.max64 scaled i3
+  let i ← flight / 10#u64
+  let i1 ← 7#u64 * i
+  let i2 ← flight % 10#u64
+  let i3 ← 7#u64 * i2
+  let i4 ← i3 / 10#u64
+  let scaled ← i1 + i4
+  let i5 ← 2#u64 * mss
+  seq.max64 scaled i5
 
 end fictionet_layer_tcp

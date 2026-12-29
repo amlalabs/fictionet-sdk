@@ -21,10 +21,12 @@ def congestion.cubic_w_max_update
   _root_.Counted.tick.{0}
   if fast_convergence && (cwnd < w_max)
   then
-    let i ← _root_.Counted.lift (lift (UScalar.cast .U128 cwnd))
-    let i1 ← _root_.Counted.lift (i * 17#u128)
-    let i2 ← _root_.Counted.lift (i1 / 20#u128)
-    _root_.Counted.C.pure (UScalar.cast .U64 i2)
+    let i ← _root_.Counted.lift (cwnd / 20#u64)
+    let i1 ← 17#u64 * i
+    let i2 ← _root_.Counted.lift (cwnd % 20#u64)
+    let i3 ← 17#u64 * i2
+    let i4 ← _root_.Counted.lift (i3 / 20#u64)
+    i1 + i4
   else _root_.Counted.C.pure cwnd
 
 theorem congestion.cubic_w_max_update.up

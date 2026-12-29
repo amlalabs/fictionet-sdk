@@ -1,5 +1,5 @@
 import FictionetLayerTcp
-import Library
+import TcpLayer.Lemmas.Cubic.ShareRun
 
 /-! # `congestion::cubic_w_max_update`, the one place proofs read it
 
@@ -50,33 +50,8 @@ theorem cubic_w_max_update_eq (cwnd w_max : U64) (fast_convergence : Bool) :
   unfold congestion.cubic_w_max_update wMaxUpdated
   cases hcond : (fast_convergence && decide (cwnd < w_max)) with
   | true =>
-    simp only [↓reduceIte, lift, bind_ok]
-    have hcast : (UScalar.cast .U128 cwnd).val = cwnd.val := by
-      rw [UScalar.cast_val_eq]
-      have := cwnd.hBounds
-      simp at *
-      omega
-    have hmax128 : UScalar.max .U128 = 2 ^ 128 - 1 := by
-      rw [UScalar.max_def]
-      simp [UScalarTy.numBits]
-    have hprod_le : (UScalar.cast .U128 cwnd).val * (17#u128 : U128).val ≤ UScalar.max .U128 := by
-      rw [hcast, hmax128]
-      have := cwnd.hBounds
-      simp at *
-      omega
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-      (UScalar.mul_spec (x := UScalar.cast .U128 cwnd) (y := 17#u128) hprod_le)
-    rw [hi1, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec i1 (y := 20#u128) (by decide)
-    rw [hi2, bind_ok]
-    apply congrArg ok
-    apply UScalar.eq_of_val_eq
-    have hi2_val : i2.val = cwnd.val * 17 / 20 := by
-      rw [hi2v, hi1v, hcast]; rfl
-    rw [UScalar.cast_val_eq, hi2_val]
-    have := cwnd.hBounds
-    simp at *
-    omega
+    simp only [↓reduceIte]
+    exact CubicShare.run (by decide) (by decide) (by scalar_tac) rfl
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
 

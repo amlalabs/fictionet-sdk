@@ -22,14 +22,16 @@ def congestion.cubic_on_ece
   := counted_do
   _root_.Counted.tick.{0}
   let i ← congestion.cubic_w_max_update c.cwnd cb.w_max cb.fast_convergence
-  let i1 ← _root_.Counted.lift (lift (UScalar.cast .U128 flight))
-  let i2 ← _root_.Counted.lift (i1 * 7#u128)
-  let i3 ← _root_.Counted.lift (i2 / 10#u128)
-  let raw ← _root_.Counted.lift (lift (UScalar.cast .U64 i3))
-  let i4 ← seq.max64 raw c.mss
-  let i5 ← 2#u64 * c.mss
-  let i6 ← seq.max64 raw i5
-  _root_.Counted.C.pure ({ c with cwnd := i4, ssthresh := i6 },
+  let i1 ← _root_.Counted.lift (flight / 10#u64)
+  let i2 ← 7#u64 * i1
+  let i3 ← _root_.Counted.lift (flight % 10#u64)
+  let i4 ← 7#u64 * i3
+  let i5 ← _root_.Counted.lift (i4 / 10#u64)
+  let raw ← _root_.Counted.lift (i2 + i5)
+  let i6 ← seq.max64 raw c.mss
+  let i7 ← 2#u64 * c.mss
+  let i8 ← seq.max64 raw i7
+  _root_.Counted.C.pure ({ c with cwnd := i6, ssthresh := i8 },
     {
       cb
         with
