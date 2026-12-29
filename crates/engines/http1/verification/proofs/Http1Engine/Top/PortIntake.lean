@@ -46,7 +46,9 @@ theorem intake_room {cmd returned : Command B H} {needed : Usize}
             ok (.Err (.Room rejected again), after) := by
   obtain ⟨count, item, state, retry⟩ := intake_room_effect aR aM cB hH kK cC refused
   refine ⟨item, state, count.counted, ?_⟩
-  refine ⟨count.old, count.replace, count.octets, ?_⟩
+  apply Exists.intro count.old
+  apply Exists.intro count.replace
+  apply Exists.intro count.octets
   exact ⟨count.buffer, count.readable, count.short, retry⟩
 
 local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
