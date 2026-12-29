@@ -1,6 +1,6 @@
 //! The octets of IP's arenas for a link MTU, asked at run time.
 
-use fictionet_stack::{arena_mtu, message_arena, reassembly_arena};
+use fictionet_stack::{message_arena, reassembly_arena};
 
 /// The arenas of the largest IP datagram, 65,535 octets (RFC 791 section
 /// 3.1), have their exact size.
@@ -21,27 +21,4 @@ fn an_arena_past_a_usize_is_usize_max() {
     }
     assert!(message_arena(usize::MAX / 4 - 64, 4) < usize::MAX);
     assert_eq!(message_arena(usize::MAX / 4, 4), usize::MAX);
-}
-
-/// No arena is for fewer messages than a stack keeps.
-#[test]
-#[should_panic(expected = "4 to 16 ICMP messages")]
-fn an_arena_for_three_messages_is_refused() {
-    let _ = message_arena(1500, 3);
-}
-
-/// No arena is for more messages than a stack keeps.
-#[test]
-#[should_panic(expected = "4 to 16 ICMP messages")]
-fn an_arena_for_seventeen_messages_is_refused() {
-    let _ = message_arena(1500, 17);
-}
-
-/// The MTU that arenas of any size take is at most what a reassembled
-/// datagram holds.
-#[test]
-fn arenas_of_any_size_have_an_mtu() {
-    assert_eq!(arena_mtu(usize::MAX, usize::MAX), 65_535);
-    assert_eq!(arena_mtu(usize::MAX, 0), 20);
-    assert_eq!(arena_mtu(0, usize::MAX), 20);
 }

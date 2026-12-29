@@ -9,7 +9,6 @@ use std::ops::RangeInclusive;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
-use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::time::Instant;
 
 use super::memory::net_sized;
@@ -89,14 +88,10 @@ fn fragments4(message: &[u8], piece: usize) -> Vec<Vec<u8>> {
     message.chunks(piece).enumerate().map(fragment).collect()
 }
 
-/// What a host with arenas of `R` and `MB` octets on a link of `mtu` sends
+/// What a host made for packets of up to `most` octets on a link of `mtu` sends
 /// to an IPv4 Echo Request of `count` octets of data in fragments of `piece`
 /// octets: the data asked for, and the packets.
-fn reply4<const R: usize, const MB: usize>(
-    mtu: usize,
-    count: usize,
-    piece: usize,
-) -> (Vec<u8>, Vec<Vec<u8>>) {
+fn reply4(most: usize, mtu: usize, count: usize, piece: usize) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut wire = Wire {
         rx: Default::default(),
         tx: Default::default(),
@@ -107,9 +102,8 @@ fn reply4<const R: usize, const MB: usize>(
     let mut net = Net::builder(
         HardwareAddress::Ip,
         super::secrets_of(1, 1),
-        net_sized(1, 4096, 1, 4, 8192),
+        net_sized(1, 4096, 1, 4, 8192).packet_bytes(most),
     )
-    .ip_arenas::<R, MB>()
     .build(&mut wire, now)
     .unwrap();
     let local = Cidr::new(Address::from(LOCAL4), 24).unwrap();
@@ -127,15 +121,13 @@ fn reply4<const R: usize, const MB: usize>(
     (data, packets)
 }
 
-/// A host whose arenas are made for a narrow link still reassembles a
+/// A host made for a narrow link still reassembles a
 /// datagram of 576 octets there (RFC 1122 section 3.3.2), and answers an
 /// Echo Request of that length with all its data.
 #[test]
 fn a_reassembled_echo_longer_than_the_link_carries_is_answered_whole() {
     const MTU: usize = 100;
-    const R: usize = reassembly_arena(MTU);
-    const MB: usize = message_arena(MTU, 16);
-    let (data, packets) = reply4::<R, MB>(MTU, 548, 80);
+    let (data, packets) = reply4(MTU, MTU, 548, 80);
     assert!(packets.iter().all(|p| p.len() <= MTU), "the link\x27s MTU");
     let reply: Vec<u8> = packets.iter().flat_map(|p| p[20..].to_vec()).collect();
     assert_eq!(reply.len(), 556, "in {} packets", packets.len());
@@ -161,10 +153,11 @@ fn fragments6(packet: &[u8], piece: usize) -> Vec<Vec<u8>> {
     payload.chunks(piece).enumerate().map(fragment).collect()
 }
 
-/// What a host with arenas of `R` and `MB` octets on a link of `mtu` sends
+/// What a host made for packets of up to `most` octets on a link of `mtu` sends
 /// to a fragmented Echo Request of each of `lengths` octets, as long as it
 /// is once reassembled: the data asked for, and the packets.
-fn replies<const R: usize, const MB: usize>(
+fn replies(
+    most: usize,
     mtu: usize,
     lengths: RangeInclusive<usize>,
 ) -> Vec<(Vec<u8>, Vec<Vec<u8>>)> {
@@ -178,9 +171,8 @@ fn replies<const R: usize, const MB: usize>(
     let mut net = Net::builder(
         HardwareAddress::Ip,
         super::secrets_of(1, 1),
-        net_sized(1, 4096, 1, 4, 8192),
+        net_sized(1, 4096, 1, 4, 8192).packet_bytes(most),
     )
-    .ip_arenas::<R, MB>()
     .build(&mut wire, now)
     .unwrap();
     let local = Address::V6(LOCAL6.to_be_bytes());
@@ -200,8 +192,8 @@ fn replies<const R: usize, const MB: usize>(
 }
 
 /// Each of those requests is answered with all its data.
-fn answers_each<const R: usize, const MB: usize>(mtu: usize, lengths: RangeInclusive<usize>) {
-    for (data, packets) in replies::<R, MB>(mtu, lengths) {
+fn answers_each(most: usize, mtu: usize, lengths: RangeInclusive<usize>) {
+    for (data, packets) in replies(most, mtu, lengths) {
         let len = data.len() + 48;
         assert!(
             !packets.is_empty(),
@@ -216,59 +208,40 @@ fn answers_each<const R: usize, const MB: usize>(mtu: usize, lengths: RangeInclu
 
 /// A slot of the reassembly arena holds whole blocks of eight octets after
 /// the IPv6 header, so it takes a little more than the link's MTU. A host
-/// answers those requests too, whatever arenas it was given.
+/// answers those requests too.
 #[test]
 fn every_ipv6_echo_a_host_reassembles_is_answered_whole() {
-    const R: usize = reassembly_arena(1500);
-    const MB: usize = message_arena(1500, 16);
-    const JUMBO_R: usize = reassembly_arena(9000);
-    const JUMBO_MB: usize = message_arena(9000, 4);
-    answers_each::<R, MB>(1500, 1501..=1520);
-    answers_each::<JUMBO_R, JUMBO_MB>(9000, 9001..=9024);
-    answers_each::<JUMBO_R, MB>(1500, 1501..=1520);
-    answers_each::<R, JUMBO_MB>(1500, 1501..=1520);
+    answers_each(1500, 1500, 1501..=1520);
+    answers_each(9000, 9000, 9001..=9024);
+    answers_each(9000, 1500, 9001..=9024);
 }
 
 /// A request longer than the slot takes is not answered: no fragment
 /// past the slot's end is kept.
 #[test]
 fn an_ipv6_echo_longer_than_a_host_reassembles_is_not_answered() {
-    const R: usize = reassembly_arena(1500);
-    const MB: usize = message_arena(1500, 16);
-    let answered: Vec<bool> = replies::<R, MB>(1500, 1519..=1522)
+    let answered: Vec<bool> = replies(1500, 1500, 1519..=1522)
         .iter()
         .map(|(_, packets)| !packets.is_empty())
         .collect();
     assert_eq!(answered, [true, true, false, false]);
 }
 
-/// Runs `test` on a thread whose stack holds a network with arenas for the
-/// longest datagram.
-fn with_a_large_stack(test: impl FnOnce() + Send + 'static) {
-    std::thread::Builder::new()
-        .stack_size(32 << 20)
-        .spawn(test)
-        .unwrap()
-        .join()
-        .unwrap();
-}
+/// Room for the longest IPv6 packet: 65,535 octets after the header.
+const LONGEST: usize = 65_575;
 
 /// The longest Echo Request that Total Length can say, 65,535 octets (RFC
 /// 791 section 3.1), is answered whole; fragments that complete to one octet
 /// more are not.
 #[test]
 fn the_longest_ipv4_echo_is_answered_whole() {
-    const R: usize = reassembly_arena(65_575);
-    const MB: usize = message_arena(65_575, 4);
-    with_a_large_stack(|| {
-        let (data, packets) = reply4::<R, MB>(1500, 65_507, 1480);
-        assert!(!packets.is_empty(), "no reply");
-        let reply: Vec<u8> = packets.iter().flat_map(|p| p[20..].to_vec()).collect();
-        assert_eq!(reply[0], 0);
-        assert!(reply[8..] == data);
-        let (_, packets) = reply4::<R, MB>(1500, 65_508, 1480);
-        assert!(packets.is_empty(), "a reply longer than Total Length");
-    });
+    let (data, packets) = reply4(LONGEST, 1500, 65_507, 1480);
+    assert!(!packets.is_empty(), "no reply");
+    let reply: Vec<u8> = packets.iter().flat_map(|p| p[20..].to_vec()).collect();
+    assert_eq!(reply[0], 0);
+    assert!(reply[8..] == data);
+    let (_, packets) = reply4(LONGEST, 1500, 65_508, 1480);
+    assert!(packets.is_empty(), "a reply longer than Total Length");
 }
 
 /// The longest Echo Request that Payload Length can say, 65,535 octets after
@@ -277,14 +250,10 @@ fn the_longest_ipv4_echo_is_answered_whole() {
 /// points at its Fragment Offset (RFC 8200 section 4.5).
 #[test]
 fn the_longest_ipv6_echo_is_answered_whole() {
-    const R: usize = reassembly_arena(65_575);
-    const MB: usize = message_arena(65_575, 4);
-    with_a_large_stack(|| {
-        answers_each::<R, MB>(1500, 65_575..=65_575);
-        for (_, packets) in replies::<R, MB>(1500, 65_576..=65_576) {
-            assert_eq!(packets.len(), 1);
-            assert_eq!(packets[0][40..42], [4, 0], "Parameter Problem, Code 0");
-            assert_eq!(packets[0][44..48], [0, 0, 0, 42], "the Fragment Offset");
-        }
-    });
+    answers_each(LONGEST, 1500, 65_575..=65_575);
+    for (_, packets) in replies(LONGEST, 1500, 65_576..=65_576) {
+        assert_eq!(packets.len(), 1);
+        assert_eq!(packets[0][40..42], [4, 0], "Parameter Problem, Code 0");
+        assert_eq!(packets[0][44..48], [0, 0, 0, 42], "the Fragment Offset");
+    }
 }

@@ -14,21 +14,9 @@ use fictionet_net::error::{
 };
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::{Limits, Net, Route, TcpListener, TcpStream, UdpMetadata};
-use fictionet_net::{
-    PollIngressSingleResult, PollResult,
-    memory::{OwnedLink, OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
-};
+use fictionet_net::{OwnedNet, PollIngressSingleResult, PollResult};
 
-/// A network whose interface is configured for a 9000-octet link: it uses
-/// each device's MTU here, up to 9000.
 use fictionet_core::{Address, Cidr, Endpoint};
-type V6Net = Net<
-    OwnedTcp,
-    OwnedUdp<false>,
-    OwnedLink,
-    { reassembly_arena(9000) },
-    { message_arena(9000, 4) },
->;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
@@ -90,15 +78,19 @@ fn v6(a: u128) -> Address {
     Address::v6(a)
 }
 
-fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
+/// A network that uses each device's MTU here, up to 9000.
+fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> OwnedNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last), limits)
-        .ip_arenas()
-        .build(device, Instant::from_millis(0))
-        .unwrap();
+    let mut net = Net::builder(
+        hardware,
+        super::secrets_of(u64::from(last), last),
+        limits.packet_bytes(9000),
+    )
+    .build(device, Instant::from_millis(0))
+    .unwrap();
     let set = net.set_ip_addrs(&[Cidr::new(v6(address), 64).unwrap()]);
     let ip_mtu = match device.medium {
         Medium::Ethernet => device.mtu - 14,
@@ -115,8 +107,8 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
 }
 
 struct World {
-    a: V6Net,
-    b: V6Net,
+    a: OwnedNet,
+    b: OwnedNet,
     da: Pipe,
     db: Pipe,
     log: Shared,
@@ -194,20 +186,20 @@ impl World {
 }
 
 /// A connection from `net` to `remote`, from `local`, with immediate ACKs.
-fn connect(net: &mut V6Net, remote: Endpoint, local: impl Into<LocalEndpoint>) -> TcpStream {
+fn connect(net: &mut OwnedNet, remote: Endpoint, local: impl Into<LocalEndpoint>) -> TcpStream {
     net.connect_with(remote, local, TcpOptions::new().ack_delay(None))
         .unwrap()
 }
 
 /// A listener of `net` on port 80 with immediate ACKs.
-fn listen(net: &mut V6Net) -> TcpListener {
+fn listen(net: &mut OwnedNet) -> TcpListener {
     net.listen_with(80, TcpOptions::new().ack_delay(None))
         .unwrap()
 }
 
 /// The connection `listener` took, its listener closed at once as the old
 /// listening socket became the connection.
-fn accept(net: &mut V6Net, mut listener: TcpListener) -> TcpStream {
+fn accept(net: &mut OwnedNet, mut listener: TcpListener) -> TcpStream {
     let stream = net
         .accept(&mut listener)
         .unwrap()
@@ -456,7 +448,7 @@ fn is_ns_from_a_for(frame: &[u8], target: u128) -> bool {
 fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
     let mut w = World::new(Medium::Ethernet);
     w.run(2000, 100);
-    let socket = |net: &mut V6Net, port: u16| net.bind_udp(port).unwrap();
+    let socket = |net: &mut OwnedNet, port: u16| net.bind_udp(port).unwrap();
     let silent = B + 1;
     let to_silent = Endpoint::new(v6(silent), 5002);
     let waiting = socket(&mut w.a, 5000);

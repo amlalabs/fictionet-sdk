@@ -7,19 +7,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::memory::{
-    OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena,
-    reassembly_arena,
-};
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::{Net, TcpListener, TcpStream};
+use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
-/// A network whose interface's arenas are `R` and `MB` octets.
-type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, OwnedLink, R, MB>;
-
-/// The arenas of an interface configured for a 9000-octet link.
-const JR: usize = reassembly_arena(9000);
-const JM: usize = message_arena(9000, 4);
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -63,7 +53,8 @@ impl Device for Pipe {
     }
 }
 
-fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -> NetOf<R, MB> {
+/// A network that sends packets of up to `packets` octets.
+fn net(device: &mut Pipe, last: u8, v6: bool, packets: usize) -> OwnedNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
@@ -71,9 +62,8 @@ fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -
     let mut net = Net::builder(
         hardware,
         super::secrets_of(u64::from(last), last),
-        net_tcp_only(1, 65535),
+        net_tcp_only(1, 65535).packet_bytes(packets),
     )
-    .ip_arenas()
     .build(device, Instant::from_millis(0))
     .unwrap();
     let own = [
@@ -89,19 +79,20 @@ fn v6_of(last: u8) -> Address {
 }
 
 /// The world's link: its medium, device MTU (the frame without FCS on
-/// Ethernet), whether the connection is over IPv6, and the IP MTU of a
+/// Ethernet), the longest packet the networks are made for, whether the connection is over IPv6, and the IP MTU of a
 /// path in the middle that fragments A's packets to B, if any.
 #[derive(Clone, Copy)]
 struct Opts {
     medium: Medium,
     mtu: usize,
+    packets: usize,
     v6: bool,
     fragment: Option<usize>,
 }
 
-struct World<const R: usize, const MB: usize> {
-    a: NetOf<R, MB>,
-    b: NetOf<R, MB>,
+struct World {
+    a: OwnedNet,
+    b: OwnedNet,
     da: Pipe,
     db: Pipe,
     client: TcpStream,
@@ -115,12 +106,7 @@ struct World<const R: usize, const MB: usize> {
     longest: usize,
 }
 
-/// Two networks configured for a 9000-octet link.
-type Jumbo = World<JR, JM>;
-/// Two networks configured for a 1500-octet link.
-type Standard = World<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
-
-impl<const R: usize, const MB: usize> World<R, MB> {
+impl World {
     fn with(opts: Opts) -> Self {
         let mut w = Self::opening_with(opts);
         for _ in 0..4 {
@@ -133,6 +119,7 @@ impl<const R: usize, const MB: usize> World<R, MB> {
         Self::opening_with(Opts {
             medium,
             mtu,
+            packets: 9000,
             v6: false,
             fragment: None,
         })
@@ -142,6 +129,7 @@ impl<const R: usize, const MB: usize> World<R, MB> {
         let Opts {
             medium,
             mtu,
+            packets,
             v6,
             fragment,
         } = opts;
@@ -164,8 +152,8 @@ impl<const R: usize, const MB: usize> World<R, MB> {
             mtu,
             sent: n,
         };
-        let mut a = net(&mut da, 1, v6);
-        let mut b = net(&mut db, 2, v6);
+        let mut a = net(&mut da, 1, v6, packets);
+        let mut b = net(&mut db, 2, v6, packets);
         let listener = b
             .listen_with(80, TcpOptions::new().ack_delay(None))
             .unwrap();
@@ -272,10 +260,11 @@ fn tcp_carries_data_over_a_9000_octet_ethernet_link() {
 fn tcp_carries_data_over_a_9000_octet_ethernet_link_over_ipv6() {
     // The same over IPv6: the server offers 8940 (9000 less the 40-octet
     // IPv6 header and 20 of TCP), and segments of that size arrive.
-    let w = carries::<JR, JM>(
+    let w = carries(
         Opts {
             medium: Medium::Ethernet,
             mtu: 9014,
+            packets: 9000,
             v6: true,
             fragment: None,
         },
@@ -295,10 +284,11 @@ fn full_jumbo_segments_arrive_and_are_as_long_as_the_mss_offered() {
         } else {
             9000
         };
-        let w = carries::<JR, JM>(
+        let w = carries(
             Opts {
                 medium,
                 mtu,
+                packets: 9000,
                 v6: false,
                 fragment: None,
             },
@@ -315,10 +305,11 @@ fn a_jumbo_segment_fragmented_on_the_way_is_reassembled() {
     // since EMTU_R is at least its link MTU (RFC 1122 section 3.3.2), for
     // IPv4 and IPv6.
     for v6 in [false, true] {
-        let w = carries::<JR, JM>(
+        let w = carries(
             Opts {
                 medium: Medium::Ethernet,
                 mtu: 9014,
+                packets: 9000,
                 v6,
                 fragment: Some(1500),
             },
@@ -329,28 +320,31 @@ fn a_jumbo_segment_fragmented_on_the_way_is_reassembled() {
 }
 
 #[test]
-fn an_interface_configured_for_1500_uses_a_9000_octet_device_at_1500() {
-    // The interface's arenas are sized for its configured MTU: one for
-    // 1500 octets offers the MSS of 1500 on a 9000-octet device (1460),
-    // and sends no segment longer, so what it offers it receives (RFC 9293
-    // 3.7.1, MUST-67).
-    let w: Standard = carries(
-        Opts {
-            medium: Medium::Ethernet,
-            mtu: 9014,
-            v6: false,
-            fragment: None,
-        },
-        40_000,
-    );
-    assert_eq!(w.longest, 1460);
+fn a_network_for_shorter_packets_uses_a_9000_octet_device_at_their_length() {
+    // A network made for packets of up to 1500 octets, or 1280, offers the
+    // MSS of that MTU on a 9000-octet device, and sends no segment longer
+    // (RFC 9293 3.7.1, MUST-67).
+    for packets in [1500, 1280, 577] {
+        let w = carries(
+            Opts {
+                medium: Medium::Ethernet,
+                mtu: 9014,
+                packets,
+                v6: false,
+                fragment: None,
+            },
+            40_000,
+        );
+        assert_eq!(w.longest, packets - 40);
+    }
 }
 
 fn carries_5000_octets(medium: Medium, mtu: usize) {
-    carries::<JR, JM>(
+    carries(
         Opts {
             medium,
             mtu,
+            packets: 9000,
             v6: false,
             fragment: None,
         },
@@ -359,8 +353,8 @@ fn carries_5000_octets(medium: Medium, mtu: usize) {
 }
 
 /// Sends `len` octets from A to B and checks they arrive; the world after.
-fn carries<const R: usize, const MB: usize>(opts: Opts, len: usize) -> World<R, MB> {
-    let mut w = World::<R, MB>::with(opts);
+fn carries(opts: Opts, len: usize) -> World {
+    let mut w = World::with(opts);
     let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
     let mut sink = vec![0; 65535];
     let mut got = Vec::new();
@@ -485,7 +479,7 @@ fn both_ends_advertise_the_ipv4_device_mss() {
         (1500, 1460),
         (9000, 8960),
     ] {
-        let mut w = Jumbo::opening(Medium::Ip, mtu);
+        let mut w = World::opening(Medium::Ip, mtu);
         let now = Instant::from_millis(w.now);
         w.a.poll(now, &mut w.da);
         assert_eq!(offered_mss(&w.db.rx.borrow()[0], 0x02), Some(mss), "{mtu}");

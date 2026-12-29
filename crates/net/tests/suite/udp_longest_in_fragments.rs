@@ -5,7 +5,6 @@
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::HardwareAddress;
-use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net};
@@ -125,46 +124,32 @@ fn fragments6(data: &[u8]) -> Vec<Vec<u8>> {
     packets
 }
 
-/// What the socket reads after `packets` came, one a poll. The network holds
-/// its reassembly arena inline and is larger than a test thread's stack, so
-/// it is made on a thread with more.
-#[expect(
-    clippy::large_stack_frames,
-    reason = "the network holds an arena for the longest datagram inline"
-)]
+/// What the socket reads after `packets` came, one a poll.
 fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
-    let run = move || {
-        let mut wire = Wire {
-            waiting: None,
-            frame: Vec::new(),
-        };
-        let limits = Limits::new()
-            .tcp_sockets(0)
-            .udp_sockets(1)
-            .udp_datagrams(1)
-            .udp_queue_bytes(1 << 17);
-        let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
-            .ip_arenas::<{ reassembly_arena(65_575) }, { message_arena(65_575, 4) }>()
-            .build(&mut wire, Instant::ZERO)
-            .unwrap();
-        net.set_ip_addrs(&[cidr]).unwrap();
-        let socket = net.bind_udp(PORT).unwrap();
-        for (n, packet) in packets.into_iter().enumerate() {
-            wire.waiting = Some(packet);
-            let _ = net.poll(Instant::from_micros(1_000 + n as i64), &mut wire);
-            assert!(wire.waiting.is_none(), "packet {n} was taken");
-        }
-        let mut buffer = vec![0; 65_535];
-        let (len, _) = net.udp_mut(&socket).recv_from(&mut buffer).ok()?;
-        buffer.truncate(len);
-        Some(buffer)
+    let mut wire = Wire {
+        waiting: None,
+        frame: Vec::new(),
     };
-    std::thread::Builder::new()
-        .stack_size(32 << 20)
-        .spawn(run)
-        .unwrap()
-        .join()
-        .unwrap()
+    let limits = Limits::new()
+        .tcp_sockets(0)
+        .udp_sockets(1)
+        .udp_datagrams(1)
+        .udp_queue_bytes(1 << 17)
+        .packet_bytes(65_575);
+    let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[cidr]).unwrap();
+    let socket = net.bind_udp(PORT).unwrap();
+    for (n, packet) in packets.into_iter().enumerate() {
+        wire.waiting = Some(packet);
+        let _ = net.poll(Instant::from_micros(1_000 + n as i64), &mut wire);
+        assert!(wire.waiting.is_none(), "packet {n} was taken");
+    }
+    let mut buffer = vec![0; 65_535];
+    let (len, _) = net.udp_mut(&socket).recv_from(&mut buffer).ok()?;
+    buffer.truncate(len);
+    Some(buffer)
 }
 
 /// A datagram one block of eight under the longest that a slot held before

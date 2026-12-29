@@ -24,7 +24,7 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
     let need = fewer.layout().expect("a layout");
     let mut heap = HeapOf(allocator.clone());
     let later = HeapOf(allocator.clone());
-    let (link, sockets) =
+    let ((link, ip), sockets) =
         owned_on::<false, _, _, _>(&mut heap, later, &fewer.config(), &need).expect("memory");
     drop(heap);
     assert!(Rc::strong_count(&allocator) > 1);
@@ -39,7 +39,7 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
     };
     let builder = Net::builder(HardwareAddress::Ip, secrets, fewer.udp_sockets(2));
     let mut device = Loopback::new(Medium::Ip);
-    let made = builder.on(link, sockets, &mut device, Instant::ZERO);
+    let made = builder.on(link, ip, sockets, &mut device, Instant::ZERO);
     assert!(matches!(made, Err(BuildError::ArenasRefused)));
     assert_eq!(Rc::strong_count(&allocator), 1);
 }

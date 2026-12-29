@@ -59,6 +59,14 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
         ..limits()
     };
     assert_eq!(size_of(&bad), Err(c(Code::Layout)));
+    for (packet_bytes, icmp_messages) in [(67, 0), (0, 3)] {
+        let bad = Limits {
+            packet_bytes,
+            icmp_messages,
+            ..limits()
+        };
+        assert_eq!(size_of(&bad), Err(c(Code::Layout)));
+    }
     let huge = Limits {
         tcp_sockets: usize::MAX,
         ..limits()
@@ -68,6 +76,22 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
         assert_eq!(fnet_layout(ptr::null(), &mut 0), c(Code::Null));
         assert_eq!(fnet_layout(&raw const none, ptr::null_mut()), c(Code::Null));
     }
+}
+
+/// 0 is the default of either: 16 messages, and packets of up to 1500.
+#[test]
+fn layout_follows_the_packets_and_the_messages() {
+    let of = |packet_bytes, icmp_messages| {
+        let limits = Limits {
+            packet_bytes,
+            icmp_messages,
+            ..Limits::default()
+        };
+        size_of(&limits).unwrap()
+    };
+    assert_eq!(of(0, 0), of(1500, 16));
+    assert_eq!(of(0, 32) - of(0, 16), 2 * (of(0, 16) - of(0, 8)));
+    assert!(of(0, 4) < of(0, 0) && of(0, 0) < of(9000, 0));
 }
 
 #[test]
@@ -130,6 +154,14 @@ fn new_refuses_what_it_cannot_take() {
         udp_queue_bytes: 10,
         ..l
     };
+    for (packet_bytes, icmp_messages) in [(67, 0), (0, 3)] {
+        let bad = Limits {
+            packet_bytes,
+            icmp_messages,
+            ..limits()
+        };
+        assert_eq!(size_of(&bad), Err(c(Code::Layout)));
+    }
     let huge = Limits {
         tcp_sockets: usize::MAX,
         ..l

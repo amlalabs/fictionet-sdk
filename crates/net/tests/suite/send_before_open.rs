@@ -6,7 +6,7 @@
 use fictionet_core::{Address, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -16,8 +16,8 @@ use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 use super::tcp_read_after_end::{BUFFER, LIMITS, Port, World, secrets};
 
 /// Writes `data` at the start of the send room and commits it.
-fn queue<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn queue<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     s: &TcpStream,
     data: &[u8],
 ) -> Result<(), SendError> {
@@ -27,8 +27,8 @@ fn queue<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// Every octet ready on `s`, taken run by run.
-fn take<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn take<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     s: &TcpStream,
 ) -> Vec<u8> {
     let mut got = Vec::new();
@@ -40,8 +40,8 @@ fn take<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// Both send calls refuse with `error`.
-fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     s: &TcpStream,
     error: SendError,
 ) {
@@ -50,8 +50,8 @@ fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     assert_eq!(tcp.send_with(|_| (1, ())), Err(error));
 }
 
-fn state<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &Net<TM, UM, LM>,
+fn state<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &Net<TM, UM, LM, IM>,
     s: &TcpStream,
 ) -> State {
     net.tcp(s).status().unwrap().state
@@ -91,8 +91,8 @@ mod rules {
 
     /// Two opens that cross (RFC 9293 section 3.5): both ends, each in
     /// SYN-RECEIVED, their SYN-ACKs not yet carried.
-    fn crossed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-        w: &mut World<TM, UM, LM>,
+    fn crossed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+        w: &mut World<TM, UM, LM, IM>,
     ) -> (TcpStream, TcpStream) {
         let ours = w.net.connect(Endpoint::new(THERE, 702), 701).unwrap();
         let theirs = w.peer.connect(Endpoint::new(HERE, 701), 702).unwrap();
@@ -114,8 +114,9 @@ mod rules {
         TM: TcpMemory,
         UM: UdpMemory,
         LM: LinkMemory,
+        IM: IpMemory,
     >(
-        mut w: World<TM, UM, LM>,
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
         let ours = w
@@ -147,8 +148,9 @@ mod rules {
         TM: TcpMemory,
         UM: UdpMemory,
         LM: LinkMemory,
+        IM: IpMemory,
     >(
-        mut w: World<TM, UM, LM>,
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let (ours, theirs) = crossed(&mut w);
         assert_eq!(queue(&mut w.net, &ours, b"one "), Ok(()));
@@ -165,8 +167,9 @@ mod rules {
         TM: TcpMemory,
         UM: UdpMemory,
         LM: LinkMemory,
+        IM: IpMemory,
     >(
-        mut w: World<TM, UM, LM>,
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let mut listener = w.peer.listen(80).unwrap();
         let ours = w
@@ -201,8 +204,13 @@ mod rules {
         assert_eq!(got, sent);
     }
 
-    pub fn a_refused_open_takes_no_more<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-        mut w: World<TM, UM, LM>,
+    pub fn a_refused_open_takes_no_more<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+        IM: IpMemory,
+    >(
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let ours = w
             .net
@@ -222,8 +230,9 @@ mod rules {
         TM: TcpMemory,
         UM: UdpMemory,
         LM: LinkMemory,
+        IM: IpMemory,
     >(
-        mut w: World<TM, UM, LM>,
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let (ours, theirs) = crossed(&mut w);
         assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
@@ -236,8 +245,13 @@ mod rules {
         refused(&mut w.net, &ours, SendError::InvalidState);
     }
 
-    pub fn after_our_close_nothing_more_is_taken<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-        mut w: World<TM, UM, LM>,
+    pub fn after_our_close_nothing_more_is_taken<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+        IM: IpMemory,
+    >(
+        mut w: World<TM, UM, LM, IM>,
     ) {
         let (ours, _theirs) = crossed(&mut w);
         assert_eq!(queue(&mut w.net, &ours, b"last"), Ok(()));

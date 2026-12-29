@@ -15,7 +15,6 @@ use fictionet_stack::sockets::{
     Capacities, SocketSet, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
-use fictionet_stack::{message_arena, reassembly_arena};
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -27,17 +26,27 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
     )
 }
 
+/// IP's memory for packets of up to `mtu` octets and for `messages` ICMP
+/// messages.
+fn ip_arenas(
+    mtu: usize,
+    messages: usize,
+) -> fictionet_layer_ip::Arenas<fictionet_layer_ip::OwnedIp<Global>> {
+    fictionet_layer_ip::Arenas::on(
+        Block::repeat(0, fictionet_stack::reassembly_arena(mtu), Global).unwrap(),
+        Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
+        Block::repeat(0, fictionet_stack::message_arena(mtu, messages), Global).unwrap(),
+    )
+}
+
 /// The device MTU the connection opens at.
 const LARGE: usize = 9000;
 const BUFFER: usize = 32768;
 /// The octets of text sent after the move.
 const TEXT: usize = 20000;
 
-type Interface = InterfaceOf<
-    fictionet_layer_link::OwnedLink<Global>,
-    { reassembly_arena(LARGE) },
-    { message_arena(LARGE, 4) },
->;
+type Interface =
+    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 type Sockets = SocketSet<Streams, Datagrams>;
 
 struct Streams;
@@ -131,10 +140,12 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
     let ids = Ipv4IdKey::new([last; 32]);
     let mut made = Interface::new(
         host_arenas(),
+        ip_arenas(LARGE, 4),
         None,
         sources,
         ports,
         ids,
+        LARGE,
         device,
         Instant::from_millis(0),
     )

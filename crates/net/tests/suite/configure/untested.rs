@@ -7,7 +7,7 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::BindError;
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -44,8 +44,8 @@ fn own(net: u16) -> Cidr {
 
 /// The host with its address on network 1 tested, and the one on network 2
 /// as `second` says; with a default router if `router`.
-fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     second: Second,
     router: bool,
 ) {
@@ -71,8 +71,8 @@ fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 
 /// The host starts a connection and sends a datagram from its tested
 /// address to `to`; the stations its SYN and its datagram went to.
-fn sends_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn sends_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     to: Address,
 ) -> [Option<u8>; 2] {
     h.sent.clear();
@@ -93,8 +93,8 @@ fn sends_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// Whether the host asked for the link address of `target`.
-fn asked<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &Host<TM, UM, LM>,
+fn asked<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &Host<TM, UM, LM, IM>,
     target: Address,
 ) -> bool {
     h.sent.iter().any(|s| {
@@ -102,8 +102,8 @@ fn asked<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     })
 }
 
-fn a_neighbour_is_reached<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn a_neighbour_is_reached<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     second: Second,
     router: bool,
 ) {
@@ -130,8 +130,8 @@ fn a_neighbour_on_the_network_of_a_duplicate_is_reached() {
     reached(Second::Duplicate);
 }
 
-fn not_an_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn not_an_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     second: Second,
 ) {
     start(&mut h, second, false);
@@ -174,8 +174,8 @@ fn an_untested_address_is_no_source_and_is_not_answered_for() {
     }
 }
 
-fn other_networks<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn other_networks<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     second: Second,
     router: bool,
 ) {

@@ -5,7 +5,7 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::Ipv6Address;
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::{Net, OwnedNet};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
@@ -44,7 +44,9 @@ pub(super) const CHANGES: [Change; 9] = [
 ];
 
 /// The host with its addresses tested and its default routes through `R1`.
-pub(super) fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(h: &mut Host<TM, UM, LM>) {
+pub(super) fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
+) {
     h.addresses(&[cidr(V6, OWN), cidr(V4, OWN)]);
     h.routes(&[default_route(V4, R1), default_route(V6, R1)]);
     h.run(3000);
@@ -52,8 +54,8 @@ pub(super) fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(h: &mut Host<T
     h.sent.clear();
 }
 
-pub(super) fn apply<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+pub(super) fn apply<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     change: Change,
 ) {
     let defaults = [default_route(V4, R1), default_route(V6, R1)];
@@ -86,8 +88,8 @@ pub(super) fn apply<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     }
 }
 
-fn echo_requests_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn echo_requests_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     change: Change,
 ) {
     start(&mut h);
@@ -111,8 +113,8 @@ fn echo_requests_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     assert_eq!(h.tested(), new, "{change:?}: only a new address is tested");
 }
 
-fn solicitations_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn solicitations_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     change: Change,
 ) {
     start(&mut h);
@@ -139,8 +141,8 @@ fn solicitations_are_answered<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     }
 }
 
-fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     change: Change,
 ) {
     start(&mut h);
@@ -177,8 +179,8 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     assert_eq!(sent, queued.chain(0..150).collect::<Vec<_>>(), "{change:?}");
 }
 
-fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     change: Change,
 ) {
     let mut wire = Wire::default();
@@ -200,7 +202,7 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     h.run(50);
     let server = h.net.accept(&mut listener).unwrap().expect("accepted");
     let mut buf = [0; 4096];
-    let mut exchange = |h: &mut Host<TM, UM, LM>| {
+    let mut exchange = |h: &mut Host<TM, UM, LM, IM>| {
         h.net.tcp_mut(&server).send(&[1; 100]).unwrap();
         let peer = &mut h.peer.as_mut().unwrap().0;
         peer.tcp_mut(&client).send(&[2; 100]).unwrap();
@@ -257,8 +259,8 @@ fn a_connection_runs_on_across_a_change() {
     }
 }
 
-fn answers<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn answers<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     last: u8,
 ) -> bool {
     h.sent.clear();
@@ -267,7 +269,9 @@ fn answers<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     h.sent.iter().any(super::Sent::is_echo_reply)
 }
 
-fn replaced<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut h: Host<TM, UM, LM>) {
+fn replaced<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
+) {
     // As many addresses as the link has places: the new ones take the
     // places of the ones left out.
     let set = |from: u8| [0, 1, 2, 3].map(|i| cidr(V6, from + i));

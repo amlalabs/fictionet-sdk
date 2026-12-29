@@ -76,8 +76,9 @@ unsafe impl Allocator for Ledger {
 
 /// How many blocks the network of [`builder`] is made of: three TCP rows of
 /// five, two UDP rows of four, the tables of the rows, the entries and the
-/// resets owed, and the link's two tables of neighbours and its notices.
-const BLOCKS: usize = 3 * 5 + 2 * 4 + 5 + 3;
+/// resets owed, the link's two tables of neighbours and its notices, and IP's
+/// reassembly, its places for messages and their octets.
+const BLOCKS: usize = 3 * 5 + 2 * 4 + 5 + 3 + 3;
 
 pub const fn builder() -> Builder {
     let limits = Limits::new().tcp_sockets(3).udp_sockets(2);

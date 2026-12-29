@@ -3,7 +3,7 @@
 //! time a TCP socket call runs at, across two interfaces.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -98,21 +98,24 @@ fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
 }
 
 /// Gives `net` the address 10.0.0.`last`/24.
-fn address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut Net<TM, UM, LM>, last: u8) {
+fn address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
+    last: u8,
+) {
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
 }
 
-fn egress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn egress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     now: Instant,
     device: &mut Pipe,
 ) -> PollResult {
     net.poll_egress(now, device)
 }
 
-fn ingress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    net: &mut Net<TM, UM, LM>,
+fn ingress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
     now: Instant,
     device: &mut Pipe,
 ) -> PollIngressSingleResult {

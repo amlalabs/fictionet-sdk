@@ -5,13 +5,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::memory::{OwnedLink, OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
-use fictionet_net::{Net, UdpSocket};
+use fictionet_net::{Net, OwnedNet, UdpSocket};
 
-/// A network whose interface is configured for a 9000-octet link.
 use fictionet_core::{Address, Cidr, Endpoint};
-type JumboNet =
-    Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(MTU) }, { message_arena(MTU, 4) }>;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
@@ -54,13 +50,12 @@ impl Device for Pipe {
 }
 
 /// A network at 10.0.0.`last` on `device`, its sockets' memory `limits`.
-fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) -> JumboNet {
+fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) -> OwnedNet {
     let mut net = Net::builder(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         super::secrets_of(seed, last),
-        limits,
+        limits.packet_bytes(MTU),
     )
-    .ip_arenas()
     .build(device, Instant::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
@@ -69,8 +64,8 @@ fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) ->
 }
 
 struct World {
-    a: JumboNet,
-    b: JumboNet,
+    a: OwnedNet,
+    b: OwnedNet,
     da: Pipe,
     db: Pipe,
     ua: UdpSocket,

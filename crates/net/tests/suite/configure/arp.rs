@@ -4,7 +4,7 @@
 //! sender address of the ARP requests that go after the change.
 
 use fictionet_core::Endpoint;
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -27,7 +27,9 @@ fn request(last: u8) -> Vec<u8> {
 
 /// The last octets of the addresses the host says it has, in the replies
 /// that leave once the device takes frames again.
-fn claimed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(h: &mut Host<TM, UM, LM>) -> Vec<u8> {
+fn claimed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
+) -> Vec<u8> {
     h.wire.full.set(false);
     h.net.poll(Instant::from_millis(h.now + 1), &mut h.wire);
     let frames = h.wire.tx.borrow();
@@ -37,8 +39,8 @@ fn claimed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(h: &mut Host<TM, UM, LM
     replies.map(|f| f[31]).collect()
 }
 
-fn replies_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn replies_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     after: &[u8],
     expected: &[u8],
 ) {
@@ -65,8 +67,8 @@ fn a_queued_arp_reply_goes_only_for_an_address_still_held() {
 
 /// The sender address of a request is the source the host picks for the
 /// neighbor, whatever order the addresses it kept are given in.
-fn request_after<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn request_after<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     before: &[u8],
     after: &[u8],
 ) {

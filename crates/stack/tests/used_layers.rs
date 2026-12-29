@@ -60,6 +60,19 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
     )
 }
 
+/// IP's memory for packets of up to `mtu` octets and for `messages` ICMP
+/// messages.
+fn ip_arenas(
+    mtu: usize,
+    messages: usize,
+) -> fictionet_layer_ip::Arenas<fictionet_layer_ip::OwnedIp<Global>> {
+    fictionet_layer_ip::Arenas::on(
+        Block::repeat(0, fictionet_stack::reassembly_arena(mtu), Global).unwrap(),
+        Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
+        Block::repeat(0, fictionet_stack::message_arena(mtu, messages), Global).unwrap(),
+    )
+}
+
 const BUF: usize = 512;
 const RUNS: usize = 8;
 const ROWS: usize = 2;
@@ -291,15 +304,13 @@ impl Device for Wire {
     }
 }
 
-type Iface = InterfaceOf<
-    fictionet_layer_link::OwnedLink<Global>,
-    { fictionet_stack::reassembly_arena(1500) },
-    { fictionet_stack::message_arena(1500, 16) },
->;
+type Iface =
+    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 
 fn iface(wire: &mut Wire) -> Iface {
     let mut iface = Iface::new(
         host_arenas(),
+        ip_arenas(1500, 16),
         None,
         fictionet_layer_link::Sources {
             nd: NdSource::new([1; 32]),
@@ -307,6 +318,7 @@ fn iface(wire: &mut Wire) -> Iface {
         },
         PortSource::new([3; 32]),
         fictionet_core::Ipv4IdKey::new([4; 32]),
+        1500,
         wire,
         Instant::from_millis(0),
     )

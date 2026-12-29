@@ -8,12 +8,9 @@ use std::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::memory::{
-    Borrowed, NoHeap, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
-    message_arena,
-};
+use fictionet_net::memory::LayoutError;
 use fictionet_net::time::Instant;
-use fictionet_net::{BorrowedNet, Limits, Net, OwnedNet};
+use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::support::fixed_pipe::FixedPipe;
@@ -291,17 +288,14 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
     }
 }
 
-/// A network that keeps as many ICMP messages as its `MB` octets hold, on
-/// memory of the caller. Host 3 sends an Echo Request in each of `requests`
-/// polls, and the frame that tells its link address comes only after them:
-/// the replies it gets.
-fn replies_after_the_lookup<const MB: usize>(v6: bool, requests: i64) -> usize {
-    const LIMITS: Limits = Limits::new();
-    let mut memory = vec![MaybeUninit::uninit(); LIMITS.memory_bytes()];
+/// Host 3 sends an Echo Request in each of `requests` polls, and the frame
+/// that tells its link address comes only after them: the replies it gets
+/// from a network of `limits`, on memory of the caller.
+fn replies_after_the_lookup(limits: Limits, v6: bool, requests: i64) -> usize {
+    let mut memory = vec![MaybeUninit::uninit(); limits.memory_bytes()];
     let (mut port, mut wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
-    let mut net = Net::builder(hardware, super::secrets_of(1, 5), LIMITS)
-        .ip_arenas::<STANDARD_REASSEMBLY, MB>()
+    let mut net = Net::builder(hardware, super::secrets_of(1, 5), limits)
         .build_in(&mut memory, &mut port, Instant::ZERO)
         .unwrap();
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
@@ -329,14 +323,14 @@ fn replies_after_the_lookup<const MB: usize>(v6: bool, requests: i64) -> usize {
 /// Replies").
 #[test]
 fn requests_before_the_arp_reply_are_answered() {
-    let answered = replies_after_the_lookup::<STANDARD_MESSAGES>(false, 5);
+    let answered = replies_after_the_lookup(Limits::new(), false, 5);
     assert_eq!(answered, 5);
 }
 
 /// The same over IPv6 (RFC 4443 section 4.2).
 #[test]
 fn requests_before_the_neighbor_advertisement_are_answered() {
-    let answered = replies_after_the_lookup::<STANDARD_MESSAGES>(true, 5);
+    let answered = replies_after_the_lookup(Limits::new(), true, 5);
     assert_eq!(answered, 5);
 }
 
@@ -345,23 +339,18 @@ fn requests_before_the_neighbor_advertisement_are_answered() {
 #[test]
 fn a_network_keeps_as_many_messages_as_asked_for() {
     for v6 in [false, true] {
-        let four = replies_after_the_lookup::<{ message_arena(1500, 4) }>(v6, 20);
-        let seven = replies_after_the_lookup::<{ message_arena(1500, 7) }>(v6, 20);
-        let default = replies_after_the_lookup::<STANDARD_MESSAGES>(v6, 20);
-        assert_eq!((four, seven, default), (4, 7, 16), "v6 {v6}");
+        assert_eq!(replies_after_the_lookup(Limits::new(), v6, 28), 16);
+        for count in [4, 7, 17, 25] {
+            let limits = Limits::new().icmp_messages(count);
+            assert_eq!(replies_after_the_lookup(limits, v6, 28), count, "v6 {v6}");
+        }
     }
 }
 
-/// Each message less takes its 1520 octets off the network.
+/// Fewer than four places have no layout.
 #[test]
-fn a_network_for_fewer_messages_is_smaller() {
-    type Keeps<const MB: usize> = Net<
-        OwnedTcp<Borrowed<'static>>,
-        OwnedUdp<false, Borrowed<'static>, NoHeap>,
-        OwnedLink<Borrowed<'static>>,
-        STANDARD_REASSEMBLY,
-        MB,
-    >;
-    let less = size_of::<BorrowedNet<'static>>() - size_of::<Keeps<{ message_arena(1500, 4) }>>();
-    assert_eq!(less, 12 * 1520);
+fn a_network_keeps_at_least_four_messages() {
+    let octets = |count| Limits::new().icmp_messages(count).try_memory_bytes();
+    assert_eq!(octets(3), Err(LayoutError::InvalidConfig));
+    assert!(octets(4).unwrap() < octets(16).unwrap());
 }

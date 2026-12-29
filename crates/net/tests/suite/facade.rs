@@ -16,7 +16,7 @@ use fictionet_net::error::{
     ConnectError, InvalidHandle, ListenError, OptionsError, RecvError, SendError, UdpOptionsError,
     UdpRecvError,
 };
-use fictionet_net::memory::{LinkMemory, TcpMemory, UdpMemory};
+use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
@@ -150,7 +150,9 @@ fn server_end(port: u16) -> Endpoint {
 
 /// TCP rows of `net` a new socket can take now: as many as take a
 /// listener, each closed again.
-fn tcp_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut Net<TM, UM, LM>) -> usize {
+fn tcp_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
+) -> usize {
     let mut open = Vec::new();
     while let Ok(l) = net.listen(60_000 + open.len() as u16) {
         open.push(l);
@@ -1262,12 +1264,11 @@ fn the_builder_makes_each_kind_of_network() {
 }
 
 #[test]
-fn ip_arenas_take_a_device_mtu_above_1500() {
-    use fictionet_net::memory::{message_arena, reassembly_arena};
+fn packet_bytes_takes_a_device_mtu_above_1500() {
     let (mut d, _) = pipes();
     d.mtu = 9000;
     let (local, remote) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 0, 0, 2]));
-    // The standard arenas take a 1500-octet link: the interface uses that.
+    // By default a network sends packets of up to 1500 octets.
     let mut standard = Net::builder(
         HardwareAddress::Ip,
         secrets(1),
@@ -1285,9 +1286,9 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
         Limits::new()
             .tcp_sockets(1)
             .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096),
+            .tcp_send_bytes(4096)
+            .packet_bytes(9000),
     )
-    .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>()
     .build(&mut d, Instant::ZERO)
     .unwrap();
     jumbo.set_ip_addrs(&[address(1)]).unwrap();

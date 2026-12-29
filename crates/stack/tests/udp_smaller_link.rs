@@ -21,7 +21,6 @@ use fictionet_stack::sockets::{
     UdpSendError, UdpTo,
 };
 use fictionet_stack::time::Instant;
-use fictionet_stack::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
 /// neighbours and 32 notices.
@@ -33,8 +32,21 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
     )
 }
 
+/// IP's memory for packets of up to `mtu` octets and for `messages` ICMP
+/// messages.
+fn ip_arenas(
+    mtu: usize,
+    messages: usize,
+) -> fictionet_layer_ip::Arenas<fictionet_layer_ip::OwnedIp<Global>> {
+    fictionet_layer_ip::Arenas::on(
+        Block::repeat(0, fictionet_stack::reassembly_arena(mtu), Global).unwrap(),
+        Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
+        Block::repeat(0, fictionet_stack::message_arena(mtu, messages), Global).unwrap(),
+    )
+}
+
 type Interface =
-    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 
 struct HeapTcp;
 
@@ -187,10 +199,12 @@ fn on_link(mtu: usize) -> (Interface, Wire) {
     };
     let iface = Interface::new(
         host_arenas(),
+        ip_arenas(1500, 16),
         None,
         sources,
         PortSource::new([5; 32]),
         Ipv4IdKey::new([6; 32]),
+        1500,
         &mut wire,
         Instant::ZERO,
     )

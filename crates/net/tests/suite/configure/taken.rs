@@ -6,7 +6,7 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::UdpMetadata;
 use fictionet_net::UdpSocket;
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -26,8 +26,8 @@ fn ours(network: Address, prefix: u8) -> Route {
 }
 
 /// `any_ip` on, the host's address, `routes`, and a socket on port 4000.
-fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     routes: &[Route],
 ) -> UdpSocket {
     h.net.set_any_ip(true);
@@ -38,13 +38,16 @@ fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// The host's station that a packet went to; bare IP has none.
-fn station<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(h: &Host<TM, UM, LM>, last: u8) -> u8 {
+fn station<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &Host<TM, UM, LM, IM>,
+    last: u8,
+) -> u8 {
     if h.wire.bare { 0 } else { last }
 }
 
 /// Sends a datagram from `from` to `to`; what left for it.
-fn send<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn send<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     u: &UdpSocket,
     from: Address,
     to: Address,
@@ -58,8 +61,8 @@ fn send<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// What left for a ping of `to` by `from`, and where it went.
-fn ping<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn ping<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     from: (u8, Address),
     to: Address,
 ) -> Vec<(Address, u8)> {
@@ -74,8 +77,8 @@ fn ping<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 /// section 3.2.1.3 (d) and (e): "It MUST NOT be used as a source address"),
 /// whether the route that covers it is for every address or for that
 /// network. The socket goes on.
-fn no_send_from_a_broadcast<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn no_send_from_a_broadcast<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     route: Route,
 ) {
     let u = start(&mut h, &[route, ours(SITE, 24)]);
@@ -97,8 +100,13 @@ fn a_broadcast_address_of_the_hosts_network_is_no_source() {
 
 /// The last address of a network the host is not on, and of a `/31` it is
 /// on, is an address like any other (RFC 3021 section 2.1).
-fn sends_from_an_address_that_is_no_broadcast<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn sends_from_an_address_that_is_no_broadcast<
+    TM: TcpMemory,
+    UM: UdpMemory,
+    LM: LinkMemory,
+    IM: IpMemory,
+>(
+    mut h: Host<TM, UM, LM, IM>,
 ) {
     let u = start(&mut h, &[default_route(V4, OWN)]);
     let last = Address::V4([198, 51, 100, 255]);
@@ -121,8 +129,8 @@ fn a_last_address_that_is_no_broadcast_is_a_source() {
 /// destination is on a connected network, the datagram is sent directly to
 /// the destination host"), by a datagram, an Echo Reply and a Port
 /// Unreachable, with a default router and without.
-fn neighbor_is_direct<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn neighbor_is_direct<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     routes: &[Route],
 ) {
     let u = start(&mut h, routes);
@@ -156,8 +164,8 @@ fn redirect(sent: &Sent) -> Vec<u8> {
 /// A path off the link goes by the router, and by the one a Redirect named
 /// (RFC 1122 section 3.2.2.2: "A host receiving a Redirect message MUST
 /// update its routing information accordingly").
-fn redirect_is_followed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn redirect_is_followed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     own: Address,
 ) {
     let u = start(&mut h, &[default_route(V4, R1), ours(SITE, 24)]);
@@ -180,8 +188,8 @@ fn a_redirect_is_followed_from_an_address_taken_in() {
 /// A datagram from a link-local address goes to no router (RFC 3927 section
 /// 2.7: a packet whose source is in `169.254/16` "MUST NOT be sent to any
 /// router for forwarding"), and reaches a neighbor.
-fn link_local_goes_to_no_router<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn link_local_goes_to_no_router<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
 ) {
     let own = Address::V4([169, 254, 7, 7]);
     let u = start(&mut h, &[default_route(V4, R1), ours(own, 16)]);
@@ -198,8 +206,8 @@ fn a_link_local_address_taken_in_goes_to_no_router() {
 
 /// An address no route gives to the host stays no source, and one the host
 /// takes in stays one while its route lives.
-fn only_what_is_taken_in_is_a_source<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn only_what_is_taken_in_is_a_source<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
 ) {
     let routes = [default_route(V4, R1), ours(SITE, 24)];
     let u = start(&mut h, &routes);
@@ -218,8 +226,13 @@ fn an_address_no_route_gives_the_host_is_no_source() {
 /// `any_ip` turned on or off after the sockets took the host's addresses
 /// reaches them at the next poll: UDP sends from an address the host takes
 /// in while it is on, and from none while it is off.
-fn a_later_change_reaches_the_sockets<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn a_later_change_reaches_the_sockets<
+    TM: TcpMemory,
+    UM: UdpMemory,
+    LM: LinkMemory,
+    IM: IpMemory,
+>(
+    mut h: Host<TM, UM, LM, IM>,
 ) {
     h.addresses(&[cidr(V4, OWN)]);
     h.routes(&[ours(SITE, 24)]);
@@ -243,8 +256,13 @@ fn any_ip_changed_after_the_sockets_synced_reaches_udp() {
 
 /// The last of four IPv4 addresses goes from 10.0.0.100/16 to 10.0.3.228/16: the
 /// sockets follow, and UDP sends from the new address and not from the old one.
-fn the_last_of_four_addresses_changes<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn the_last_of_four_addresses_changes<
+    TM: TcpMemory,
+    UM: UdpMemory,
+    LM: LinkMemory,
+    IM: IpMemory,
+>(
+    mut h: Host<TM, UM, LM, IM>,
 ) {
     let v4 = |c: u8, d: u8| Address::V4([10, 0, c, d]);
     let table = |last: Address| {

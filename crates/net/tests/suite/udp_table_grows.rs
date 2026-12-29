@@ -16,7 +16,7 @@ use super::allocator::{Ledger, builder};
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 
 fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger> {
-    let mut net: Net<_, _, _> = builder()
+    let mut net: Net<_, _, _, _> = builder()
         .allocator(ledger)
         .build(device, Instant::ZERO)
         .expect("a network");

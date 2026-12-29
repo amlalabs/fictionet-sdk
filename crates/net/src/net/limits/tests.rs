@@ -32,3 +32,17 @@ fn the_places_follow_the_sockets_unless_they_are_set() {
         Err(LayoutError::Overflow)
     );
 }
+
+/// Packets and messages that no memory has room for are refused before memory
+/// is asked for.
+#[test]
+fn packets_and_messages_past_a_usize_have_no_layout() {
+    let some = Limits::new();
+    for limits in [
+        some.packet_bytes(usize::MAX),
+        some.icmp_messages(usize::MAX),
+        some.packet_bytes(1 << 20).icmp_messages(usize::MAX >> 20),
+    ] {
+        assert_eq!(limits.layout(), Err(LayoutError::Overflow), "{limits:?}");
+    }
+}

@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::BuildError;
-use fictionet_net::memory::{message_arena, reassembly_arena};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
@@ -58,21 +57,9 @@ impl Device for Port {
     }
 }
 
-/// The octets of data one of the four datagrams being reassembled can hold in an arena of
-/// `R`: eight for each nine octets past a head of 128, and no more than IP has.
-const fn holds(r: usize) -> usize {
-    let data = if r / 4 < 128 {
-        0
-    } else {
-        (r / 4 - 128) / 9 * 8
-    };
-    if data < 65536 { data } else { 65536 }
-}
-
-fn one_arena<const R: usize, const MB: usize>(
-    rng: &mut Rng,
-    arms: &mut BTreeMap<&'static str, u64>,
-) {
+fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
+    let packets = rng.of(&[0, 67, 68, 100, 576, 1279, 1280, 1500, 9000, 70_000]);
+    let messages = rng.of(&[0, 3, 4, 16, 17]);
     let medium = rng.of(&[Medium::Ethernet, Medium::Ip]);
     let near = rng.of(&[
         0, 14, 67, 68, 69, 81, 82, 83, 576, 1279, 1280, 1281, 1293, 1294, 1500, 1514, 9000, 70000,
@@ -123,7 +110,9 @@ fn one_arena<const R: usize, const MB: usize>(
         2 => u.payload_bytes = usize::MAX / 2,
         _ => {}
     }
-    let limits = super::memory::limits_of(&t, &u);
+    let limits = super::memory::limits_of(&t, &u)
+        .packet_bytes(packets)
+        .icmp_messages(messages);
 
     // What the RFCs and the documentation say.
     let on_ethernet = medium == Medium::Ethernet;
@@ -132,13 +121,12 @@ fn one_arena<const R: usize, const MB: usize>(
     } else {
         near
     };
-    let data = holds(R).min((MB / 4).saturating_sub(40) / 8 * 8);
-    let mtu = device_mtu.min(data + 20);
     // RFC 894: on an Ethernet, IP datagrams go in Ethernet frames, so the station has an address.
     let station = !on_ethernet || (ethernet && mac[0].is_multiple_of(2) && mac != [0; 6]);
-    let serves =
-        mtu >= 68 && data + 20 >= mtu.max(576) && (mtu < 1280 || data + 40 >= 1500) && station;
-    let valid = t.resets != 0
+    let serves = device_mtu >= 68 && station;
+    let valid = packets >= 68
+        && messages >= 4
+        && t.resets != 0
         && t.receive_bytes <= usize::MAX / 2
         && t.send_bytes <= usize::MAX / 2
         && u.entries != 0
@@ -151,22 +139,16 @@ fn one_arena<const R: usize, const MB: usize>(
         && (2 * u.sockets).checked_mul(u.payload_bytes).is_some();
 
     let now = rng.of(&[0, 1, 1000, 86_400_000, 1 << 40]);
-    let answer = Net::builder(hardware, secrets, limits)
-        .ip_arenas::<R, MB>()
-        .build(&mut device, Instant::from_millis(now));
+    let answer =
+        Net::builder(hardware, secrets, limits).build(&mut device, Instant::from_millis(now));
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
     let mut net = match answer {
         Err(BuildError::Device) => {
-            assert!(
-                !serves,
-                "refused R {R} MB {MB} mtu {near} {medium:?} {hardware:?}"
-            );
+            assert!(!serves, "refused mtu {near} {medium:?} {hardware:?}");
             return hit(if !station {
                 "station address"
-            } else if mtu < 68 {
-                "mtu below 68"
             } else {
-                "arenas too small to reassemble"
+                "mtu below 68"
             });
         }
         Err(BuildError::Layout(_)) => {
@@ -187,17 +169,22 @@ fn one_arena<const R: usize, const MB: usize>(
     };
     assert!(
         serves && valid && fits,
-        "made R {R} MB {MB} mtu {near} {medium:?} {hardware:?} {limits:?}"
+        "made mtu {near} {medium:?} {hardware:?} {limits:?}"
     );
     hit("made");
     assert_eq!(net.ip_addrs().iter().count(), 0);
+
+    // It sends no packet longer than the device or the program allows.
+    let me = Address::V4([10, 0, 0, 1]);
+    net.set_ip_addrs(&[Cidr::new(me, 24).unwrap()]).unwrap();
+    let mtu = device_mtu.min(packets).min(65_535);
+    let whole = net.udp_max_sizes(me, Address::V4([10, 0, 0, 2]), 0).1;
+    assert_eq!(whole, mtu - 20, "packets {packets} mtu {near} {medium:?}");
 
     // It is made at `now`: its clock does not go back to a poll before it.
     if on_ethernet || t.connections == 0 {
         return;
     }
-    let me = Address::V4([10, 0, 0, 1]);
-    net.set_ip_addrs(&[Cidr::new(me, 24).unwrap()]).unwrap();
     let there = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let _client = net.connect(there, LocalPort::Any).unwrap();
     net.poll(Instant::from_millis(0), &mut device);
@@ -221,16 +208,9 @@ fn one_arena<const R: usize, const MB: usize>(
 fn a_new_network_is_as_asked() {
     let mut arms = BTreeMap::new();
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
-    for _ in 0..4000 {
-        one_arena::<{ reassembly_arena(1500) }, { message_arena(1500, 16) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(9000) }, { message_arena(9000, 4) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(68) }, { message_arena(68, 16) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(1500) }, { message_arena(100, 4) }>(&mut rng, &mut arms);
-        one_arena::<{ reassembly_arena(1500) }, 271>(&mut rng, &mut arms);
-        one_arena::<2000, { message_arena(1500, 16) }>(&mut rng, &mut arms);
-        one_arena::<6500, { message_arena(1500, 16) }>(&mut rng, &mut arms);
-        one_arena::<0, 0>(&mut rng, &mut arms);
+    for _ in 0..32_000 {
+        one_network(&mut rng, &mut arms);
     }
     println!("{arms:#?}");
-    assert_eq!(arms.len(), 9, "arms not reached");
+    assert_eq!(arms.len(), 8, "arms not reached");
 }

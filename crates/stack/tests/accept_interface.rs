@@ -32,6 +32,19 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
     )
 }
 
+/// IP's memory for packets of up to `mtu` octets and for `messages` ICMP
+/// messages.
+fn ip_arenas(
+    mtu: usize,
+    messages: usize,
+) -> fictionet_layer_ip::Arenas<fictionet_layer_ip::OwnedIp<Global>> {
+    fictionet_layer_ip::Arenas::on(
+        Block::repeat(0, fictionet_stack::reassembly_arena(mtu), Global).unwrap(),
+        Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
+        Block::repeat(0, fictionet_stack::message_arena(mtu, messages), Global).unwrap(),
+    )
+}
+
 /// A device that brings nothing and takes what it is given.
 struct Wire {
     medium: Medium,
@@ -57,11 +70,8 @@ impl Device for Wire {
     fn send(&mut self) {}
 }
 
-type Iface = InterfaceOf<
-    fictionet_layer_link::OwnedLink<Global>,
-    { fictionet_stack::reassembly_arena(1500) },
-    { fictionet_stack::message_arena(1500, 16) },
->;
+type Iface =
+    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 
 fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
     iface_from(medium, address, Instant::from_millis(7))
@@ -74,6 +84,7 @@ fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
     };
     Iface::new(
         host_arenas(),
+        ip_arenas(1500, 16),
         address,
         fictionet_layer_link::Sources {
             nd: NdSource::new([1; 32]),
@@ -81,6 +92,7 @@ fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
         },
         PortSource::new([3; 32]),
         Ipv4IdKey::new([4; 32]),
+        1500,
         &mut wire,
         now,
     )

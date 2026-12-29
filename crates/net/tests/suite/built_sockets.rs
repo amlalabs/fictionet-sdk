@@ -4,7 +4,7 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{BindError, ListenError};
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
@@ -24,7 +24,9 @@ const LIMITS: Limits = Limits::new()
 
 type Device = FixedLoopback<8, 1500>;
 
-fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut Net<TM, UM, LM>) {
+fn every_socket_is_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    net: &mut Net<TM, UM, LM, IM>,
+) {
     let here = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(here, 24).unwrap()]).unwrap();
     let streams: Vec<_> = (0..3)

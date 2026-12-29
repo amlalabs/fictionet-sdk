@@ -7,7 +7,7 @@
 use fictionet_core::{Address, Endpoint};
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::error::{BindError, UdpSendError};
-use fictionet_net::memory::LinkMemory;
+use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::{UdpMetadata, UdpSocket};
@@ -70,8 +70,8 @@ const CASES: [Case; 8] = [
 ];
 
 /// The datagrams that left: source, station and data.
-fn left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &Host<TM, UM, LM>,
+fn left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &Host<TM, UM, LM, IM>,
 ) -> Vec<(u8, u8, Vec<u8>)> {
     let last = |s: &super::Sent| *super::octets(s.src).last().unwrap();
     h.sent
@@ -86,8 +86,8 @@ fn left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 }
 
 /// Both rows take a socket, so no closed one keeps a row; the sockets stay.
-fn rows_are_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    h: &mut Host<TM, UM, LM>,
+fn rows_are_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    h: &mut Host<TM, UM, LM, IM>,
     case: &str,
 ) {
     let one = h.net.bind_udp(LocalPort::Any).unwrap();
@@ -97,8 +97,8 @@ fn rows_are_free<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     h.net.close(two.unwrap()).unwrap();
 }
 
-fn closed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn closed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     family: Family,
     held: Held,
     source: Source,
@@ -111,7 +111,7 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
     let to = source.to(family, Endpoint::new(far(family), 5000));
-    let open = |h: &mut Host<TM, UM, LM>| -> Result<UdpSocket, BindError> {
+    let open = |h: &mut Host<TM, UM, LM, IM>| -> Result<UdpSocket, BindError> {
         match source {
             Source::Bound => h.net.bind_udp(Endpoint::new(near(family, A), PORT)),
             Source::Chosen | Source::Unspecified => h.net.bind_udp(PORT),
@@ -199,8 +199,8 @@ fn a_closed_sockets_datagrams_follow_the_addresses_and_routes() {
 /// and the socket closed after leaves no row taken. A change during the
 /// test, of the routes or of nothing, does not start it again. Once it ends
 /// a send goes, from the address that replaced the first when one did.
-fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     replaced: bool,
 ) {
     h.addresses(&[cidr(V6, A)]);
@@ -239,8 +239,8 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
 /// datagram goes, and the socket closes. The datagram named no source, or the
 /// unspecified one: it was to go from the address given up, and never goes,
 /// from that address given again neither (RFC 1122 section 3.2.1.3).
-fn closed_with_no_address_left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
-    mut h: Host<TM, UM, LM>,
+fn closed_with_no_address_left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
     family: Family,
     next: u8,
     source: Source,
@@ -277,7 +277,9 @@ fn a_closed_sockets_datagram_does_not_wait_for_the_hosts_next_address() {
 
 /// A socket on a held address closes while a second address is tested, and
 /// the neighbor answers only after the test.
-fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut h: Host<TM, UM, LM>) {
+fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
+    mut h: Host<TM, UM, LM, IM>,
+) {
     h.addresses(&[cidr(V6, A)]);
     h.routes(&[default_route(V6, R1)]);
     h.run(3000);
