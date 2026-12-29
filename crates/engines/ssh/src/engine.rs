@@ -302,6 +302,7 @@ pub enum Place {
 /// Clone snapshots the engine for replay in a separate run. Only one copy
 /// may drive the live connection because its packet sequence numbers and
 /// key epochs are part of the snapshot.
+#[derive(Clone)]
 pub struct Ssh<B, W: World<B>, A> {
     pub closed: bool,
     pub identification_sent: bool,
@@ -369,58 +370,6 @@ pub struct Ssh<B, W: World<B>, A> {
     pub settings: Settings,
     pub world: W,
     pub accounts: A,
-}
-
-impl<B: Clone, W: World<B> + Clone, A: Clone> Clone for Ssh<B, W, A>
-where
-    W::Num: Clone,
-    W::Material: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            closed: self.closed,
-            identification_sent: self.identification_sent,
-            send_sequence: self.send_sequence,
-            receive_sequence: self.receive_sequence,
-            unaccounted: self.unaccounted,
-            send_epoch: self.send_epoch,
-            receive_epoch: self.receive_epoch,
-            transmitted: self.transmitted,
-            sent_under_keys: self.sent_under_keys,
-            receive_keys_at: self.receive_keys_at,
-            strict: self.strict,
-            ext_info: self.ext_info,
-            now: self.now,
-            key_since: self.key_since,
-            random_index: self.random_index,
-            output: self.output.clone(),
-            ready: self.ready.clone(),
-            held: self.held.clone(),
-            transport_ready: self.transport_ready.clone(),
-            inbox: self.inbox.clone(),
-            arrivals: self.arrivals.clone(),
-            kept_before: self.kept_before,
-            inbox_payload: self.inbox_payload,
-            notices: self.notices.clone(),
-            channels: self.channels.clone(),
-            send_material: self.send_material.clone(),
-            receive_material: self.receive_material.clone(),
-            exchange: self.exchange.clone(),
-            session_id: self.session_id.clone(),
-            peer_identification: self.peer_identification.clone(),
-            service: self.service.clone(),
-            auth: self.auth.clone(),
-            openings: self.openings.clone(),
-            local_forwards: self.local_forwards.clone(),
-            remote_forwards: self.remote_forwards.clone(),
-            global_in: self.global_in.clone(),
-            global_out: self.global_out.clone(),
-            spare: self.spare.clone(),
-            settings: self.settings,
-            world: self.world.clone(),
-            accounts: self.accounts.clone(),
-        }
-    }
 }
 
 /// The effects of a sent message, read before the message moves into the
